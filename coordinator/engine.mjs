@@ -333,7 +333,7 @@ export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const git = (args, options = {}) => execFileSync("git", args, { cwd: repositoryRoot, ...options });
   const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const status = git(["status", "--porcelain=v1", "--untracked-files=all", "-z"]);
+  const status = git(["status", "--porcelain=v1", "--untracked-files=all", "-z"]).toString("utf8");
   if (status.length === 0) return { commit, dirty: false, dirtyDigest: null };
   const statusLines = status.split("\0").filter(Boolean);
   const trackedChanges = statusLines.filter((line) => !line.startsWith("??")).map((line) => line.slice(0, 2));
