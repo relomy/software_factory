@@ -2,12 +2,14 @@
 
 A small software factory intended to reduce human coordination of coding agents.
 
-Status: planning only. Implementation and spike execution have not started. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
+Status: local Sandcastle/Luna smoke passed; GitHub Actions integration is next. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
 
 ## Start here
 
 - [Technical spike plan](docs/technical-spike-plan.md): experiments, pass criteria, stop conditions, and deployment inputs.
-- `spikes/`: reserved for experiment scripts.
+- [Current decisions and next steps](docs/current-state.md): start here when resuming.
+- [Observed spike results](docs/spike-results.md): execution evidence and retained diagnostic locations.
+- `spikes/`: local experiment scripts.
 
 ## Agreed scope
 
