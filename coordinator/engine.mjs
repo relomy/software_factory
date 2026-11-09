@@ -18,7 +18,7 @@ export async function loadTask(taskPath) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, resumeChecks = false, intervention } = options;
+  const { signal, resumeChecks = false, readinessOnly = false, intervention } = options;
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
   validateTask(task);
@@ -115,6 +115,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         }
         if (readiness.result !== "ready") {
           return await finish(statePath, state, "triage", { reason: readiness.reason });
+        }
+        if (readinessOnly) {
+          return await finish(statePath, state, "readiness-complete", { readinessVerdict: "ready" });
         }
 
         const implementation = await phase("implementation");

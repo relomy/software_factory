@@ -6,10 +6,11 @@ import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
 
 async function main(args) {
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--resume-checks [--intervention <note>]] [runner options]");
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--readiness-only] [--resume-checks [--intervention <note>]] [runner options]");
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
+  if (options.readinessOnly && options.resumeChecks) throw new Error("--readiness-only cannot be combined with --resume-checks");
   if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
@@ -30,6 +31,7 @@ async function main(args) {
     state = await runTask(task, phaseRunner, stateDirectory, {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
+      readinessOnly: options.readinessOnly,
       intervention: options.intervention,
       executionConfig: {
         runner: options.runner,
@@ -37,6 +39,7 @@ async function main(args) {
         repositoryPath: options.repositoryPath ?? null,
         branch: options.branch ?? null,
         checkCommands: options.checks,
+        readinessOnly: options.readinessOnly,
       },
     });
   } finally {
@@ -56,11 +59,15 @@ async function main(args) {
 }
 
 function parseOptions(args) {
-  const options = { runner: "fixture", deadlineMinutes: 15, checks: [] };
+  const options = { runner: "fixture", deadlineMinutes: 15, checks: [], readinessOnly: false };
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     if (option === "--resume-checks") {
       options.resumeChecks = true;
+      continue;
+    }
+    if (option === "--readiness-only") {
+      options.readinessOnly = true;
       continue;
     }
     if (option === "--intervention") {
@@ -98,6 +105,7 @@ async function makePhaseRunner(options, task, stateDirectory) {
     model: options.model,
     codexHome: options.codexHome,
     checks: options.checks,
+    readOnly: options.readinessOnly,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
     runtimeDirectory: resolve(stateDirectory, "runtime", task.id),

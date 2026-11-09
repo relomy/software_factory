@@ -19,7 +19,7 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory }) {
+  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, readOnly = false }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
@@ -27,8 +27,8 @@ export class SandcastlePhaseRunner {
       throw new Error("Sandcastle execution requires --repo, --branch, --model, --codex-home, and task cache directory");
     }
     if (!runtimeDirectory) throw new Error("Sandcastle execution requires a task-owned runtime directory");
-    if (!Array.isArray(checks) || checks.length === 0 || checks.some((command) => !command.trim())) {
-      throw new Error("Sandcastle execution requires at least one explicit --check command");
+    if (!Array.isArray(checks) || checks.some((command) => !command.trim()) || (!readOnly && checks.length === 0)) {
+      throw new Error("Sandcastle execution requires explicit --check commands unless running read-only readiness");
     }
     if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) || branch.includes("..") || branch.endsWith("/")) {
       throw new Error("Branch must be a safe, explicit Git branch name");
@@ -42,6 +42,7 @@ export class SandcastlePhaseRunner {
     this.model = model;
     this.codexHome = resolve(codexHome);
     this.checks = checks;
+    this.readOnly = readOnly;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
     this.cacheDirectory = resolve(cacheDirectory);
     this.gitToolPath = undefined;
@@ -114,7 +115,7 @@ export class SandcastlePhaseRunner {
           mounts: [
             { hostPath: this.codexHome, sandboxPath: this.codexHome },
             { hostPath: this.cacheDirectory, sandboxPath: this.cacheDirectory },
-            { hostPath: this.runtimeDirectory, sandboxPath: this.runtimeDirectory },
+            { hostPath: this.runtimeDirectory, sandboxPath: this.runtimeDirectory, readonly: this.readOnly },
           ],
         }),
       });
@@ -137,10 +138,21 @@ export class SandcastlePhaseRunner {
       if (!Array.isArray(presentKeys) || presentKeys.length > 0) {
         throw new Error("Sandbox environment contains disallowed provider configuration");
       }
+      if (this.readOnly) await this.assertWorktreeReadOnly();
     } catch (error) {
       await this.close();
       throw error;
     }
+  }
+
+  async assertWorktreeReadOnly() {
+    const probe = `.factory-readonly-probe-${process.pid}`;
+    const result = await this.sandbox.exec(`touch ${shellQuote(probe)}`);
+    if (result.exitCode === 0 || !/Operation not permitted|Permission denied/u.test(result.stderr)) {
+      throw new Error("Read-only Seatbelt preflight did not demonstrate a denied worktree write");
+    }
+    const absence = await this.sandbox.exec(`test ! -e ${shellQuote(probe)}`);
+    if (absence.exitCode !== 0) throw new Error("Read-only Seatbelt preflight unexpectedly created its probe file");
   }
 
   async ensureTaskRepository() {

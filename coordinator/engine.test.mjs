@@ -16,6 +16,27 @@ const task = {
 };
 const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
 
+test("readiness-only stops after ready without entering implementation", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-readiness-only-test-"));
+  const calls = [];
+  try {
+    const state = await runTask(task, {
+      async run(phase, context) {
+        calls.push(phase);
+        await context.captureEvidence({ returnedState: "available", returned: { stdout: "ready" } });
+        return { result: "ready" };
+      },
+    }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
+
+    assert.equal(state.status, "readiness-complete");
+    assert.equal(state.readinessVerdict, "ready");
+    assert.deepEqual(calls, ["readiness"]);
+    assert.deepEqual(state.history.map(({ phase }) => phase), ["readiness"]);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("checks-only resume continues the saved head into independent review", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   const implementedHead = "3".repeat(40);
