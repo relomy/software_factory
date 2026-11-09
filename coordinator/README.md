@@ -68,6 +68,26 @@ node coordinator/cli.mjs readiness publish \
 
 The shared factory policy adds `needs-human`, removes only `agent:readiness` when present, and preserves every unrelated label. Publication places one comment marked with task and readiness-attempt identity. A retry finds the marker before posting and records the comment URL/time and label outcomes in an owner-only publication record. When the result label is absent from the GitHub repository, the command creates it with a neutral gray color before applying it. Publication never reruns readiness or calls a model.
 
+### Explicit continuation from a human answer
+
+A published question ends its run. To continue, explicitly name the ended task and one comment on that same issue:
+
+```sh
+node coordinator/cli.mjs readiness continue \
+  --repo /path/to/project \
+  --issue 247 \
+  --task-id github-owner-project-issue-247-readiness \
+  --answer-comment-id 123456789 \
+  --branch main \
+  --codex-home "$HOME/.local/share/software-factory/codex-home"
+```
+
+Continuation fetches the named comment from the target issue and requires a still-open issue, the latest published readiness question, unchanged pinned issue requirements, a non-empty human comment newer than the question, and a completed `needs-human` parent run. Factory readiness comments and answers for a superseded question are rejected. The answer body and SHA-256 digest, source comment ID/URL, question comment ID/digest, readiness-attempt identity, and parent/child task identities are recorded in owner-only state. The original run history is retained; each answer creates a distinct readiness-only child run whose request contains the pinned answer. Readiness results do not authorize implementation.
+
+The explicit trigger is local command invocation; no polling, automatic comment event, or label trigger is configured. Repeat dispatch for the same unchanged answer resolves to its child run. If the dispatcher stopped after pinning but before the child state was created, repeating the same explicit command can start that same child identity; the shared task lease prevents two child runs from executing at once. If the comment was edited after pinning, continuation fails closed. `--repin-answer` records the previous digest/body and explicitly authorizes a new child identity for the edited content.
+
+The linked answer chain stops after three answer-driven runs total. A subsequent question stays `needs-human`; the limit is shared by descendants so a chain cannot loop indefinitely. A later question can be published by naming its child `--task-id`, then answered with the same explicit `readiness continue` command. Each child remains readiness-only and respects the configured run deadline.
+
 Readiness attempts write owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the denied-write probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured.
 
 Deterministic checks, including mock setup failure/retry and branch setup, run with:

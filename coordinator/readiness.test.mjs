@@ -1,13 +1,170 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import { readinessTaskId, reconcileReadinessPublication } from "./readiness.mjs";
+import { answerTaskId, continueFromHumanAnswer, readinessTaskId, reconcileReadinessPublication } from "./readiness.mjs";
+import { acquireLease, releaseLease, runTask } from "./engine.mjs";
 
 test("readiness task identity is reusable for issues other than 247", () => {
   assert.equal(readinessTaskId("relomy/dk_results", 312), "github-relomy-dk_results-issue-312-readiness");
   assert.equal(readinessTaskId("owner/project", 4), "github-owner-project-issue-4-readiness");
+});
+
+test("answer continuation pins an identified comment, starts a linked child identity once, and preserves the question evidence", async () => {
+  const fixture = await answerFixture();
+  try {
+    const before = structuredClone(fixture.parent);
+    const first = await continueFromHumanAnswer(fixture.args);
+    assert.equal(first.duplicate, false);
+    assert.equal(first.taskId, answerTaskId(fixture.taskId, fixture.issueNumber, "201", fixture.digest("Answer")));
+    const second = await continueFromHumanAnswer(fixture.args);
+    assert.equal(second.duplicate, true);
+    assert.equal(second.recoverable, true);
+    assert.equal(second.taskId, first.taskId);
+    assert.deepEqual(fixture.parent.history, before.history);
+    const saved = await fixture.savedParent();
+    assert.equal(saved.history[0].result.questions[0], "Which behavior should this use?");
+    assert.equal(saved.events.filter((event) => event.type === "human-answer-dispatched").length, 1);
+    const child = JSON.parse(await readFile(first.taskPath, "utf8"));
+    assert.match(child.request, /Answer comment ID: 201/u);
+    assert.match(child.request, /Which behavior should this use\?/u);
+    assert.match(child.request, /Answer content SHA-256/u);
+    const pin = JSON.parse(await readFile(join(fixture.directory, saved.answerRuns[0].pinPath), "utf8"));
+    assert.equal(pin.digest, fixture.digest("Answer"));
+    assert.equal(pin.question.attempt, 1);
+    assert.equal(pin.commentId, "201");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("an answer creates a new terminal run while the ended parent attempt stays intact", async () => {
+  const fixture = await answerFixture();
+  try {
+    const originalHistory = structuredClone(fixture.parent.history);
+    const dispatched = await continueFromHumanAnswer(fixture.args);
+    const task = JSON.parse(await readFile(dispatched.taskPath, "utf8"));
+    const child = await runTask(task, { async run() { return { result: "question", questions: ["One more detail?"] }; } }, fixture.directory, {
+      coordinatorIdentity: { commit: "coordinator-test" },
+      readinessOnly: true,
+      executionConfig: { runner: "fixture", checkCommands: [], readinessOnly: true },
+    });
+    assert.equal(child.taskId, dispatched.taskId);
+    assert.equal(child.status, "needs-human");
+    assert.equal(child.answerLineage.rootTaskId, fixture.taskId);
+    assert.deepEqual(child.history.map(({ phase }) => phase), ["readiness"]);
+    const duplicate = await continueFromHumanAnswer(fixture.args);
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.recoverable, false);
+    assert.equal(duplicate.status, "needs-human");
+    const parent = await fixture.savedParent();
+    assert.equal(parent.status, "needs-human");
+    assert.deepEqual(parent.history, originalHistory);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("edited answers require explicit repinning and retain prior pin and run evidence", async () => {
+  const fixture = await answerFixture();
+  try {
+    const first = await continueFromHumanAnswer(fixture.args);
+    fixture.comments[1].body = "Edited answer";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /edited since pinning/u);
+    const updated = await continueFromHumanAnswer({ ...fixture.args, repinAnswer: true });
+    assert.equal(updated.duplicate, false);
+    assert.notEqual(updated.taskId, first.taskId);
+    const saved = await fixture.savedParent();
+    assert.equal(saved.answerRuns.length, 2);
+    const pin = JSON.parse(await readFile(join(fixture.directory, saved.answerRuns[1].pinPath), "utf8"));
+    assert.equal(pin.digest, fixture.digest("Edited answer"));
+    assert.equal(pin.revisions.length, 1);
+    assert.equal(pin.revisions[0].body, "Answer");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("missing, factory-authored, and superseded answer comments are refused", async () => {
+  const fixture = await answerFixture();
+  try {
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, answerCommentId: "404" }), /does not exist/u);
+    fixture.comments[1].body = "<!-- software-factory-readiness:another-task/readiness-2 -->\nAnswer";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /Factory-authored/u);
+    fixture.comments[1].body = "Answer";
+    fixture.comments[1].created_at = "2026-11-08T00:00:00Z";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /predates/u);
+    assert.equal((await fixture.savedParent()).answerRuns, undefined);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("edited readiness question comments cannot be used as the parent question", async () => {
+  const fixture = await answerFixture();
+  try {
+    fixture.comments[0].body += " Edited";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /edited after publication/u);
+    assert.equal((await fixture.savedParent()).answerRuns, undefined);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("the selected answer must belong to the saved current question attempt and target issue", async () => {
+  const fixture = await answerFixture();
+  try {
+    const parentPath = join(fixture.directory, `${fixture.taskId}.json`);
+    const changedQuestion = await fixture.savedParent();
+    changedQuestion.questions = ["A different question?"];
+    await writeFile(parentPath, JSON.stringify(changedQuestion));
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /current human question/u);
+    changedQuestion.questions = ["Which behavior should this use?"];
+    await writeFile(parentPath, JSON.stringify(changedQuestion));
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, issueNumber: 10, issue: { ...fixture.issue, number: 10 } }), /not linked to this issue/u);
+    assert.equal((await fixture.savedParent()).answerRuns, undefined);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("answer continuation rejects changed issue requirements and a held task lease without state changes", async () => {
+  const fixture = await answerFixture();
+  try {
+    const lease = await acquireLease(fixture.directory, fixture.taskId);
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /single-active-task lease/u);
+    await releaseLease(lease, fixture.taskId);
+    const before = await readFile(join(fixture.directory, `${fixture.taskId}.json`), "utf8");
+    fixture.issue.body = "Changed requirements";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /requirements changed/u);
+    assert.equal(await readFile(join(fixture.directory, `${fixture.taskId}.json`), "utf8"), before);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("answer-driven runs stop at their cap and duplicate dispatch creates no additional run", async () => {
+  const fixture = await answerFixture();
+  try {
+    for (let index = 0; index < 3; index += 1) {
+      const comment = { ...fixture.comments[1], id: String(201 + index), body: `Answer ${index}`, created_at: `2026-11-09T00:0${index + 1}:00Z` };
+      fixture.comments.push(comment);
+      await continueFromHumanAnswer({ ...fixture.args, answerCommentId: comment.id });
+    }
+    const history = structuredClone(fixture.parent.history);
+    const duplicate = await continueFromHumanAnswer({ ...fixture.args, answerCommentId: "201" });
+    assert.equal(duplicate.duplicate, true);
+    const fourth = { ...fixture.comments[1], id: "204", body: "Fourth answer", created_at: "2026-11-09T00:04:00Z" };
+    fixture.comments.push(fourth);
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, answerCommentId: "204" }), /run limit \(3\)/u);
+    const saved = await fixture.savedParent();
+    assert.equal(saved.answerRuns.length, 3);
+    assert.deepEqual(saved.history, history);
+  } finally {
+    await fixture.cleanup();
+  }
 });
 
 test("publication retry reconciles its marker and preserves unrelated labels", async () => {
@@ -161,6 +318,38 @@ function completedQuestionState(taskId) {
     status: "needs-human",
     questions: ["Question for issue 312?", "Second question?"],
     history: [{ phase: "readiness", status: "completed", attempt: 1 }],
+  };
+}
+
+async function answerFixture() {
+  const directory = await mkdtemp(join(tmpdir(), "readiness-answer-"));
+  const taskId = readinessTaskId("owner/project", 9);
+  const issueNumber = 9;
+  const issue = { number: issueNumber, state: "OPEN", title: "Question", body: "Original requirements", url: "https://example.test/issues/9" };
+  const parent = {
+    taskId, status: "needs-human", questions: ["Which behavior should this use?"],
+    inputIdentity: { specRevision: "b".repeat(40) }, events: [{ type: "task-started" }],
+    history: [{ phase: "readiness", status: "completed", attempt: 1, result: { result: "question", questions: ["Which behavior should this use?"] } }],
+  };
+  const question = {
+    id: "100", body: `<!-- software-factory-readiness:${taskId}/readiness-1 -->\nQuestion`,
+    created_at: "2026-11-09T00:00:00Z", html_url: "https://example.test/comment/100",
+  };
+  const answer = { id: "201", body: "Answer", created_at: "2026-11-09T00:01:00Z", html_url: "https://example.test/comment/201" };
+  const comments = [question, answer];
+  await mkdir(join(directory, "requests"), { recursive: true });
+  await writeFile(join(directory, `${taskId}.json`), JSON.stringify(parent));
+  await writeFile(join(directory, "requests", `${taskId}.json`), JSON.stringify({ id: taskId, title: issue.title, request: issue.body, input: { head: "a".repeat(40), specRevision: "b".repeat(40) } }));
+  await writeFile(join(directory, `publication-${taskId}-readiness-1.json`), JSON.stringify({ status: "published", comment: {
+    id: "100", url: question.html_url, bodyDigest: createHash("sha256").update(question.body).digest("hex"),
+  } }));
+  const github = { async listComments(repo, number) { assert.equal(repo, "owner/project"); assert.equal(number, issueNumber); return comments; } };
+  const digest = (text) => createHash("sha256").update(text).digest("hex");
+  return {
+    directory, taskId, issueNumber, issue, parent, comments, digest,
+    args: { stateDirectory: directory, taskId, repository: "owner/project", issueNumber, issue, answerCommentId: "201", github },
+    async savedParent() { return JSON.parse(await readFile(join(directory, `${taskId}.json`), "utf8")); },
+    async cleanup() { await rm(directory, { recursive: true, force: true }); },
   };
 }
 
