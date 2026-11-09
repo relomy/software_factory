@@ -400,7 +400,7 @@ async function finish(statePath, state, status, details = {}) {
   return state;
 }
 
-async function acquireLease(stateDirectory, taskId) {
+export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");
   const token = randomUUID();
   let handle;
@@ -424,7 +424,7 @@ async function acquireLease(stateDirectory, taskId) {
   return { path, token };
 }
 
-async function releaseLease(lock, taskId) {
+export async function releaseLease(lock, taskId) {
   try {
     const owner = JSON.parse(await readFile(lock.path, "utf8"));
     if (owner.taskId === taskId && owner.token === lock.token) {

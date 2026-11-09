@@ -4,6 +4,7 @@ import { resolve, join } from "node:path";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { acquireLease, releaseLease } from "./engine.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const defaultStatePath = () => join(homedir(), ".local/share/software-factory/coordinator");
@@ -83,6 +84,16 @@ export async function runReadinessCommand(args) {
 }
 
 export async function reconcileReadinessPublication({ stateDirectory, taskId, repository, issueNumber, issue, state, github }) {
+  await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
+  const lease = await acquireLease(stateDirectory, taskId);
+  try {
+    return await reconcileReadinessPublicationUnderLease({ stateDirectory, taskId, repository, issueNumber, issue, state, github });
+  } finally {
+    await releaseLease(lease, taskId);
+  }
+}
+
+async function reconcileReadinessPublicationUnderLease({ stateDirectory, taskId, repository, issueNumber, issue, state, github }) {
   const history = state.history.filter((entry) => entry.phase === "readiness" && entry.status === "completed");
   if (!history.length) throw new Error(`Task ${taskId} has no completed readiness attempt`);
   const last = history.at(-1);
