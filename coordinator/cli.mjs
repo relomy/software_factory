@@ -6,7 +6,7 @@ import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
 
 async function main(args) {
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--resume-checks] [runner options]");
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--resume-checks [--intervention <note>]] [runner options]");
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
@@ -27,7 +27,18 @@ async function main(args) {
 
   let state;
   try {
-    state = await runTask(task, phaseRunner, stateDirectory, { signal: controller.signal, resumeChecks: options.resumeChecks });
+    state = await runTask(task, phaseRunner, stateDirectory, {
+      signal: controller.signal,
+      resumeChecks: options.resumeChecks,
+      intervention: options.intervention,
+      executionConfig: {
+        runner: options.runner,
+        model: options.runner === "sandcastle" ? options.model : null,
+        repositoryPath: options.repositoryPath ?? null,
+        branch: options.branch ?? null,
+        checkCommands: options.checks,
+      },
+    });
   } finally {
     clearTimeout(deadline);
     process.off("SIGINT", onInterrupt);
@@ -50,6 +61,13 @@ function parseOptions(args) {
     const option = args[index];
     if (option === "--resume-checks") {
       options.resumeChecks = true;
+      continue;
+    }
+    if (option === "--intervention") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--intervention requires a short operator note");
+      options.intervention = value;
+      index += 1;
       continue;
     }
     const value = args[index + 1];

@@ -1,7 +1,9 @@
-import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, readdir, readlink, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
@@ -15,33 +17,83 @@ export async function loadTask(taskPath) {
   return task;
 }
 
-export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), { signal, resumeChecks = false } = {}) {
+export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
+  const { signal, resumeChecks = false, intervention } = options;
+  const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
+  const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
   validateTask(task);
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
-    const state = await loadOrStartState(task, statePath, resumeChecks);
+    const state = await loadOrStartState(task, statePath, resumeChecks, coordinatorIdentity, executionConfig, intervention);
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
-      state.history.push({ phase: name, status: "started", at: new Date().toISOString() });
+      const historyEntry = {
+        phase: name,
+        status: "started",
+        attempt: state.history.filter((entry) => entry.phase === name).length + 1,
+        at: new Date().toISOString(),
+      };
+      state.history.push(historyEntry);
       await persist(statePath, state);
 
-      const rawResult = await phaseRunner.run(name, {
-        task,
-        inputIdentity: state.inputIdentity,
-        currentHead: state.currentHead,
-        correctionCycles: state.correctionCycles,
-        signal,
-        ...context,
-      });
-      const result = normalizeResult(name, rawResult);
+      try {
+        const rawResult = await phaseRunner.run(name, {
+          task,
+          inputIdentity: state.inputIdentity,
+          currentHead: state.currentHead,
+          coordinatorIdentity: state.coordinatorIdentity,
+          correctionCycles: state.correctionCycles,
+          phaseAttempt: historyEntry.attempt,
+          checkAttempt: name === "checks" ? state.checkAttempts.length + 1 : undefined,
+          signal,
+          ...context,
+        });
+        const result = normalizeResult(name, rawResult);
 
-      state.history.push({ phase: name, status: "completed", result, at: new Date().toISOString() });
-      await persist(statePath, state);
-      return result;
+        historyEntry.status = "completed";
+        historyEntry.result = result;
+        historyEntry.completedAt = new Date().toISOString();
+        if (name === "checks") {
+          state.checkAttempts.push({
+            attempt: state.checkAttempts.length + 1,
+            head: context.head ?? state.currentHead,
+            result: result.result,
+            findings: result.findings ?? [],
+            diagnostics: result.diagnostics ?? [],
+            at: historyEntry.completedAt,
+          });
+        }
+        if (result.result === "question") {
+          state.events.push({
+            type: "human-question",
+            phase: name,
+            questions: result.questions,
+            at: new Date().toISOString(),
+          });
+        }
+        await persist(statePath, state);
+        return result;
+      } catch (error) {
+        historyEntry.status = "failed";
+        historyEntry.error = error instanceof Error ? error.message : String(error);
+        historyEntry.completedAt = new Date().toISOString();
+        if (name === "checks") {
+          state.checkAttempts.push({
+            attempt: state.checkAttempts.length + 1,
+            head: context.head ?? state.currentHead,
+            result: "error",
+            error: historyEntry.error,
+            diagnostics: [],
+            at: historyEntry.completedAt,
+          });
+        }
+        await persist(statePath, state);
+        throw error;
+      }
     };
 
     try {
@@ -93,7 +145,12 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         if (review.reviewedHead !== state.currentHead || review.specRevision !== state.inputIdentity.specRevision) {
           throw new Error("Review identity does not match the current head and input specification");
         }
-        state.reviewedHeads.push({ head: review.reviewedHead, specRevision: review.specRevision });
+        state.reviewedHeads.push({
+          head: review.reviewedHead,
+          specRevision: review.specRevision,
+          specContentDigest: state.inputIdentity.specContentDigest,
+          taskContentDigest: state.inputIdentity.taskContentDigest,
+        });
         await persist(statePath, state);
 
         if (review.result === "question") {
@@ -141,22 +198,36 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks) {
+async function loadOrStartState(task, statePath, resumeChecks, coordinatorIdentity, executionConfig, intervention) {
   if (await exists(statePath)) {
     if (!resumeChecks) throw new Error(`Task ${task.id} already has a state record; use --resume-checks only after checks-failed`);
     const state = JSON.parse(await readFile(statePath, "utf8"));
-    const identityMatches = state.inputIdentity?.head === task.input.head
-      && state.inputIdentity?.specRevision === task.input.specRevision;
+    const identityMatches = sameIdentity(state.inputIdentity, taskContentIdentity(task));
     const lastHistory = state.history?.at(-1);
     const lastFailedChecks = lastHistory?.phase === "checks"
       && lastHistory.status === "completed"
       && lastHistory.result?.result === "failed";
-    if (state.taskId !== task.id || !identityMatches || state.status !== "checks-failed" || !lastFailedChecks) {
+    if (
+      state.taskId !== task.id
+      || !identityMatches
+      || !sameIdentity(state.coordinatorIdentity, coordinatorIdentity)
+      || !sameIdentity(state.executionConfig, executionConfig)
+      || state.status !== "checks-failed"
+      || !lastFailedChecks
+    ) {
       throw new Error("--resume-checks requires the matching task identity and a saved checks-failed state");
     }
     requireHead(state.currentHead, "saved current head");
     state.status = "running";
     state.currentPhase = "checks";
+    state.checkAttempts ??= [];
+    state.events ??= [];
+    state.events.push({
+      type: "resume",
+      operation: "checks",
+      intervention: typeof intervention === "string" && intervention.length > 0 ? intervention : null,
+      at: new Date().toISOString(),
+    });
     delete state.finishedAt;
     delete state.findings;
     delete state.error;
@@ -169,15 +240,84 @@ async function loadOrStartState(task, statePath, resumeChecks) {
     taskId: task.id,
     status: "running",
     currentPhase: "accepted",
-    inputIdentity: { head: task.input.head, specRevision: task.input.specRevision },
+    inputIdentity: taskContentIdentity(task),
+    coordinatorIdentity,
+    executionConfig,
     currentHead: task.input.head,
     correctionCycles: 0,
     reviewedHeads: [],
+    checkAttempts: [],
+    events: [
+      { type: "task-started", at: new Date().toISOString() },
+      ...(typeof intervention === "string" && intervention.length > 0
+        ? [{ type: "operator-intervention", note: intervention, at: new Date().toISOString() }]
+        : []),
+    ],
     history: [],
     startedAt: new Date().toISOString(),
   };
   await persist(statePath, state);
   return state;
+}
+
+export async function captureCoordinatorIdentity() {
+  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const git = (args, options = {}) => execFileSync("git", args, { cwd: repositoryRoot, ...options });
+  const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const status = git(["status", "--porcelain=v1", "--untracked-files=all", "-z"]);
+  if (status.length === 0) return { commit, dirty: false, dirtyDigest: null };
+
+  const digest = createHash("sha256");
+  digest.update(status);
+  digest.update(git(["diff", "--binary", "HEAD", "--"]));
+  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).toString("utf8");
+  for (const path of untracked.split("\0").filter(Boolean)) {
+    await addPathToDigest(digest, repositoryRoot, path);
+  }
+  return { commit, dirty: true, dirtyDigest: digest.digest("hex") };
+}
+
+async function addPathToDigest(digest, repositoryRoot, path) {
+  const entryPath = join(repositoryRoot, path);
+  const info = await lstat(entryPath);
+  digest.update(`\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`);
+  if (info.isSymbolicLink()) {
+    digest.update(await readlink(entryPath));
+    return;
+  }
+  if (info.isDirectory()) {
+    for (const name of (await readdir(entryPath)).sort()) {
+      if (name === ".git") continue;
+      await addPathToDigest(digest, repositoryRoot, join(path, name));
+    }
+    return;
+  }
+  digest.update(await readFile(entryPath));
+}
+
+function taskContentIdentity(task) {
+  return {
+    head: task.input.head,
+    specRevision: task.input.specRevision,
+    taskContentDigest: sha256(canonicalJson(task)),
+    specContentDigest: sha256(canonicalJson({ title: task.title ?? null, request: task.request ?? null })),
+  };
+}
+
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function sameIdentity(left, right) {
+  return canonicalJson(left) === canonicalJson(right);
 }
 
 async function finish(statePath, state, status, details = {}) {
@@ -288,6 +428,9 @@ function normalizeResult(phase, value) {
     return {
       result: value.result,
       ...(value.findings ? { findings: requireStrings(value.findings, "check findings", { allowEmpty: true }) } : {}),
+      ...(Array.isArray(value.diagnostics)
+        ? { diagnostics: requireStrings(value.diagnostics, "check diagnostics", { allowEmpty: true }) }
+        : {}),
       ...(value.result === "question" ? { questions: requireStrings(value.questions, "check questions") } : {}),
     };
   }
