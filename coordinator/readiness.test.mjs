@@ -40,6 +40,27 @@ test("answer continuation pins an identified comment, starts a linked child iden
   }
 });
 
+test("a published legacy parent continues by its explicit task identity without changing its saved evidence", async () => {
+  const fixture = await answerFixture("dk-results-issue-247-readiness-attempt3", "relomy/dk_results", 247);
+  try {
+    const paths = [
+      join(fixture.directory, `${fixture.taskId}.json`),
+      join(fixture.directory, "requests", `${fixture.taskId}.json`),
+      join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`),
+    ];
+    const before = await Promise.all(paths.map((path) => readFile(path)));
+    const result = await continueFromHumanAnswer(fixture.args);
+    assert.equal(result.duplicate, false);
+    const child = JSON.parse(await readFile(result.taskPath, "utf8"));
+    assert.equal(child.input.answerLineage.rootTaskId, fixture.taskId);
+    assert.deepEqual(await Promise.all(paths.map((path) => readFile(path))), before);
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, repository: "other/project" }), /Legacy answer continuation requires/u);
+    assert.deepEqual(await Promise.all(paths.map((path) => readFile(path))), before);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("an answer creates a new terminal run while the ended parent attempt stays intact", async () => {
   const fixture = await answerFixture();
   try {
@@ -138,7 +159,7 @@ test("the selected answer must belong to the saved current question attempt and 
     await assert.rejects(continueFromHumanAnswer(fixture.args), /current human question/u);
     changedQuestion.questions = ["Which behavior should this use?"];
     await writeFile(parentPath, JSON.stringify(changedQuestion));
-    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, issueNumber: 10, issue: { ...fixture.issue, number: 10 } }), /not linked to this issue/u);
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, issueNumber: 10, issue: { ...fixture.issue, number: 10 } }), /not linked to this issue|matching published task/u);
     assert.equal((await fixture.savedParent()).answerRuns, undefined);
   } finally {
     await fixture.cleanup();
@@ -336,10 +357,9 @@ function completedQuestionState(taskId) {
   };
 }
 
-async function answerFixture() {
+async function answerFixture(taskIdOverride, repository = "owner/project", issueNumber = 9) {
   const directory = await mkdtemp(join(tmpdir(), "readiness-answer-"));
-  const taskId = readinessTaskId("owner/project", 9);
-  const issueNumber = 9;
+  const taskId = taskIdOverride ?? readinessTaskId(repository, issueNumber);
   const issue = { number: issueNumber, state: "OPEN", title: "Question", body: "Original requirements", url: "https://example.test/issues/9" };
   const parent = {
     taskId, status: "needs-human", questions: ["Which behavior should this use?"],
@@ -355,14 +375,14 @@ async function answerFixture() {
   await mkdir(join(directory, "requests"), { recursive: true });
   await writeFile(join(directory, `${taskId}.json`), JSON.stringify(parent));
   await writeFile(join(directory, "requests", `${taskId}.json`), JSON.stringify({ id: taskId, title: issue.title, request: issue.body, input: { head: "a".repeat(40), specRevision: "b".repeat(40) } }));
-  await writeFile(join(directory, `publication-${taskId}-readiness-1.json`), JSON.stringify({ status: "published", comment: {
+  await writeFile(join(directory, `publication-${taskId}-readiness-1.json`), JSON.stringify({ taskId, identity: `${taskId}/readiness-1`, repository, issueNumber, status: "published", comment: {
     id: "100", url: question.html_url, bodyDigest: createHash("sha256").update(question.body).digest("hex"),
   } }));
-  const github = { async listComments(repo, number) { assert.equal(repo, "owner/project"); assert.equal(number, issueNumber); return comments; } };
+  const github = { async listComments(repo, number) { assert.equal(repo, repository); assert.equal(number, issueNumber); return comments; } };
   const digest = (text) => createHash("sha256").update(text).digest("hex");
   return {
     directory, taskId, issueNumber, issue, parent, comments, digest,
-    args: { stateDirectory: directory, taskId, repository: "owner/project", issueNumber, issue, answerCommentId: "201", github },
+    args: { stateDirectory: directory, taskId, repository, issueNumber, issue, answerCommentId: "201", github },
     async savedParent() { return JSON.parse(await readFile(join(directory, `${taskId}.json`), "utf8")); },
     async cleanup() { await rm(directory, { recursive: true, force: true }); },
   };

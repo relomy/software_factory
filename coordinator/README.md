@@ -76,13 +76,16 @@ A published question ends its run. To continue, explicitly name the ended task a
 node coordinator/cli.mjs readiness continue \
   --repo /path/to/project \
   --issue 247 \
-  --task-id github-owner-project-issue-247-readiness \
+  --task-id <exact-published-parent-task-id> \
   --answer-comment-id 123456789 \
   --branch main \
-  --codex-home "$HOME/.local/share/software-factory/codex-home"
+  --codex-home "$HOME/.local/share/software-factory/codex-home" \
+  --state-dir "$HOME/.local/share/software-factory/coordinator"
 ```
 
 Continuation fetches the named comment from the target issue and requires a still-open issue, the latest published readiness question, unchanged pinned issue requirements, a non-empty human comment newer than the question, and a completed `needs-human` parent run. Factory readiness comments and answers for a superseded question are rejected. The answer body and SHA-256 digest, source comment ID/URL, question comment ID/digest, readiness-attempt identity, and parent/child task identities are recorded in owner-only state. The original run history is retained; each answer creates a distinct readiness-only child run whose request contains the pinned answer. Readiness results do not authorize implementation.
+
+For legacy parents without the generated `github-<owner>-<repo>-issue-<number>-readiness` identity, pass the exact saved `--task-id` and its `--state-dir`. Such a parent is accepted only when its completed attempt and published record agree on that task, repository, issue, and current question; the target issue title/body must still match the pinned request. The child remains linked to that legacy parent identity.
 
 The explicit trigger is local command invocation; no polling, automatic comment event, or label trigger is configured. Repeat dispatch for the same unchanged answer resolves to its child run. If the dispatcher stopped after pinning but before the child state was created, repeating the same explicit command can start that same child identity; the shared task lease prevents two child runs from executing at once. If the comment was edited after pinning, continuation fails closed. `--repin-answer` records the previous digest/body and explicitly authorizes a new child identity for the edited content.
 

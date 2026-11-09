@@ -141,7 +141,10 @@ export async function continueFromHumanAnswer({
     const requestPath = join(stateDirectory, "requests", `${taskId}.json`);
     const pinnedRequest = JSON.parse(await readFile(requestPath, "utf8"));
     const lineage = pinnedRequest.input?.answerLineage ?? { rootTaskId: taskId, runCount: 0 };
-    if (lineage.rootTaskId !== readinessTaskId(repository, issueNumber)) throw new Error("Answer continuation task is not linked to this issue's readiness identity");
+    const canonicalRoot = readinessTaskId(repository, issueNumber);
+    const legacyRoot = lineage.rootTaskId === taskId;
+    const legacyIdentity = taskId !== canonicalRoot && legacyRoot;
+    if (lineage.rootTaskId !== canonicalRoot && !legacyRoot) throw new Error("Answer continuation task is not linked to this issue's readiness identity");
     if (state.answerLineage && state.answerLineage.rootTaskId !== lineage.rootTaskId) throw new Error("Saved task state has a different answer lineage");
     const questionAttempt = state.history?.filter((entry) => entry.phase === "readiness" && entry.status === "completed" && entry.result?.result === "question").at(-1);
     if (!questionAttempt || !sameStrings(questionAttempt.result.questions, state.questions)) {
@@ -151,6 +154,10 @@ export async function continueFromHumanAnswer({
     const marker = `<!-- software-factory-readiness:${identity} -->`;
     const publicationPath = join(stateDirectory, `publication-${taskId}-readiness-${questionAttempt.attempt}.json`);
     const publication = await readJsonIfExists(publicationPath);
+    if (legacyIdentity && (publication?.taskId !== taskId || publication?.identity !== identity
+      || publication?.repository !== repository || publication?.issueNumber !== issueNumber)) {
+      throw new Error("Legacy answer continuation requires a matching published task, repository, and issue record");
+    }
     if (publication?.status !== "published" || !publication.comment?.id) {
       throw new Error("The current readiness question has no completed publication record");
     }
@@ -213,10 +220,12 @@ export async function continueFromHumanAnswer({
     const duplicateLineageRun = lineageRecord.runs.find((run) => run.parentTaskId === taskId && run.commentId === normalizedCommentId && run.digest === digest);
     if (duplicateLineageRun) {
       if (!state.answerRuns.some((run) => run.commentId === normalizedCommentId && run.digest === digest)) {
-        state.answerRuns.push(duplicateLineageRun);
-        state.events ??= [];
-        state.events.push({ type: "human-answer-dispatched", ...duplicateLineageRun, reconciled: true });
-        await writePrivateJson(parentPath, state);
+        if (!legacyIdentity) {
+          state.answerRuns.push(duplicateLineageRun);
+          state.events ??= [];
+          state.events.push({ type: "human-answer-dispatched", ...duplicateLineageRun, reconciled: true });
+          await writePrivateJson(parentPath, state);
+        }
       }
       const childState = await readJsonIfExists(join(stateDirectory, `${duplicateLineageRun.childTaskId}.json`));
       return {
@@ -269,10 +278,12 @@ export async function continueFromHumanAnswer({
     }
     lineageRecord.runs.push(runRecord);
     await writePrivateJson(lineagePath, lineageRecord);
-    state.answerRuns.push(runRecord);
-    state.events ??= [];
-    state.events.push({ type: "human-answer-dispatched", ...runRecord });
-    await writePrivateJson(parentPath, state);
+    if (!legacyIdentity) {
+      state.answerRuns.push(runRecord);
+      state.events ??= [];
+      state.events.push({ type: "human-answer-dispatched", ...runRecord });
+      await writePrivateJson(parentPath, state);
+    }
     return { duplicate: false, taskId: childTaskId, status: "dispatched", answer: runRecord, taskPath };
   } finally {
     await releaseLease(lease, taskId);
