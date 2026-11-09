@@ -19,7 +19,7 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, readOnly = false }) {
+  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
@@ -43,6 +43,7 @@ export class SandcastlePhaseRunner {
     this.codexHome = resolve(codexHome);
     this.checks = checks;
     this.readOnly = readOnly;
+    this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
     this.cacheDirectory = resolve(cacheDirectory);
     this.gitToolPath = undefined;
@@ -51,7 +52,65 @@ export class SandcastlePhaseRunner {
   }
 
   async run(phase, context) {
-    await this.open(context.signal, context.currentHead);
+    try {
+      await this.open(context.signal, context.currentHead);
+    } catch (error) {
+      if (phase === "readiness") {
+        error.preModelSetupFailure = true;
+        await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
+        await chmod(this.diagnosticsDirectory, 0o700);
+        const attempt = context.phaseAttempt ?? 1;
+        let sourceSnapshot;
+        try {
+          sourceSnapshot = this.gitToolPath ? await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+        } catch (snapshotError) {
+          sourceSnapshot = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+        }
+        let sourceAfter;
+        try {
+          sourceAfter = this.gitToolPath ? await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+        } catch (snapshotError) {
+          sourceAfter = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+        }
+        let taskSnapshot;
+        try {
+          taskSnapshot = this.gitToolPath ? await captureRepositorySnapshot(this.repositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+        } catch (snapshotError) {
+          taskSnapshot = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+        }
+        let taskSnapshotAfter;
+        try {
+          taskSnapshotAfter = this.gitToolPath ? await captureRepositorySnapshot(this.repositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+        } catch (snapshotError) {
+          taskSnapshotAfter = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+        }
+        await this.writeDiagnostic(
+          `${this.task.id}-readiness-attempt-${String(attempt).padStart(3, "0")}-setup.json`,
+          `${JSON.stringify({
+            stage: "runner-setup",
+            modelInvoked: false,
+            retryable: true,
+            error: error instanceof Error ? { name: error.name, message: error.message } : String(error),
+            invocation: {
+              runner: "sandcastle",
+              model: this.model,
+              sourceRepositoryPath: this.sourceRepositoryPath,
+              branch: this.branch,
+              authDirectory: this.codexHome,
+              deadlineMinutes: this.deadlineMinutes,
+              readinessOnly: this.readOnly,
+              providerFallback: "none",
+            },
+            sourceBefore: sourceSnapshot,
+            sourceAfter,
+            taskRuntimeRepository: this.repositoryPath,
+            taskWorktreeBefore: taskSnapshot,
+            taskWorktreeAfter: taskSnapshotAfter,
+          }, null, 2)}\n`,
+        );
+      }
+      throw error;
+    }
     if (phase === "checks") return await this.runChecks(context);
     if (!["readiness", "implementation", "review", "correction"].includes(phase)) {
       throw new Error(`Unsupported Sandcastle phase: ${phase}`);
@@ -153,6 +212,12 @@ export class SandcastlePhaseRunner {
     }
     const absence = await this.sandbox.exec(`test ! -e ${shellQuote(probe)}`);
     if (absence.exitCode !== 0) throw new Error("Read-only Seatbelt preflight unexpectedly created its probe file");
+    this.readOnlyPreflight = {
+      command: `touch ${probe}`,
+      exitCode: result.exitCode,
+      stderr: result.stderr,
+      probeAbsent: true,
+    };
   }
 
   async ensureTaskRepository() {
@@ -286,8 +351,30 @@ export class SandcastlePhaseRunner {
     const count = context.phaseAttempt ?? (this.phaseCounts.get(phase) ?? 0) + 1;
     this.phaseCounts.set(phase, count);
     const logPath = join(this.diagnosticsDirectory, `${this.task.id}-${phase}-${count}.log`);
+    const preflightPath = join(this.diagnosticsDirectory, `${this.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`);
+    const sourceBefore = await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath);
+    const boundary = {
+      invocation: {
+        runner: "sandcastle",
+        model: this.model,
+        sourceRepositoryPath: this.sourceRepositoryPath,
+        branch: this.branch,
+        authDirectory: this.codexHome,
+        deadlineMinutes: this.deadlineMinutes,
+        readinessOnly: this.readOnly,
+        checks: this.checks,
+        providerFallback: "none",
+      },
+      sourceBefore,
+      taskWorktreeBefore: { head: beforeHead, status: beforeStatus },
+      readOnlyPreflight: this.readOnlyPreflight ?? null,
+      modelInvoked: false,
+    };
+    await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
     let result;
     try {
+      boundary.modelInvoked = true;
+      await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
       result = await this.sandbox.run({
         name: `factory-${phase}`,
         agent: codex(this.model, { captureSessions: false }),
@@ -300,6 +387,13 @@ export class SandcastlePhaseRunner {
       });
       await context.captureEvidence?.({ returnedState: "available", returned: result });
     } finally {
+      boundary.sourceAfter = await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath);
+      try {
+        boundary.taskWorktreeAfter = { head: await this.readHead(), status: await this.readWorkingTreeStatus() };
+      } catch (error) {
+        boundary.taskWorktreeAfter = { unavailable: error instanceof Error ? error.message : String(error) };
+      }
+      await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
       await chmodIfPresent(logPath);
     }
 
@@ -412,6 +506,23 @@ export class SandcastlePhaseRunner {
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
   }
+}
+
+async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
+  const git = (args) => execFileSync(gitToolPath, args, { cwd: repositoryPath, encoding: "utf8" }).trim();
+  const head = git(["rev-parse", "HEAD"]);
+  const status = git(["status", "--porcelain=v1", "--untracked-files=all"]);
+  const lines = status ? status.split("\n") : [];
+  return {
+    head,
+    status,
+    dirty: lines.length > 0,
+    changedPaths: lines.map((line) => ({
+      status: line.slice(0, 2),
+      path: line.slice(3),
+      kind: line.startsWith("??") ? "untracked" : "tracked-change",
+    })),
+  };
 }
 
 export function ensureLocalBranch(gitToolPath, repositoryPath, branch) {

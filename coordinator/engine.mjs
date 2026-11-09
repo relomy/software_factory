@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 
 export const MAX_CORRECTION_CYCLES = 2;
+export const MAX_SETUP_RETRIES = 1;
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -18,7 +19,8 @@ export async function loadTask(taskPath) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, resumeChecks = false, readinessOnly = false, intervention } = options;
+  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention } = options;
+  if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
   validateTask(task);
@@ -27,7 +29,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
-    const state = await loadOrStartState(task, statePath, resumeChecks, coordinatorIdentity, executionConfig, intervention);
+    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention);
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
@@ -90,6 +92,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         historyEntry.evidence.push(evidenceRef);
         historyEntry.status = "failed";
         historyEntry.error = error instanceof Error ? error.message : String(error);
+        if (error?.preModelSetupFailure === true) {
+          historyEntry.failureBoundary = { stage: "runner-setup", modelInvoked: false, retryable: true };
+        }
         historyEntry.completedAt = new Date().toISOString();
         if (name === "checks") {
           state.checkAttempts.push({
@@ -212,12 +217,51 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks, coordinatorIdentity, executionConfig, intervention) {
+async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention) {
   if (await exists(statePath)) {
-    if (!resumeChecks) throw new Error(`Task ${task.id} already has a state record; use --resume-checks only after checks-failed`);
+    if (!resumeChecks && !retrySetup) throw new Error(`Task ${task.id} already has a state record; use an explicit supported resume operation`);
     const state = JSON.parse(await readFile(statePath, "utf8"));
     const identityMatches = sameIdentity(state.inputIdentity, taskContentIdentity(task));
     const lastHistory = state.history?.at(-1);
+    if (retrySetup) {
+      const historicalSetupFailure = lastHistory?.failureBoundary?.stage === "runner-setup"
+        && lastHistory.failureBoundary.modelInvoked === false
+        && lastHistory.failureBoundary.retryable === true;
+      const legacySetupFailure = lastHistory?.phase === "readiness"
+        && lastHistory.status === "failed"
+        && lastHistory.evidence?.length > 0
+        && /fatal: a branch named .* already exists|branch .* is already checked out/u.test(lastHistory.error ?? "");
+      const priorSetupRetries = (state.events ?? []).filter((event) => event.type === "retry" && event.operation === "readiness-setup").length;
+      if (
+        state.taskId !== task.id
+        || !identityMatches
+        || !sameRetryExecutionConfig(state.executionConfig, executionConfig)
+        || state.status !== "failed"
+        || lastHistory?.phase !== "readiness"
+        || lastHistory.status !== "failed"
+        || (!historicalSetupFailure && !legacySetupFailure)
+        || priorSetupRetries >= MAX_SETUP_RETRIES
+        || state.history.some((entry) => entry.phase === "readiness" && entry.status === "completed")
+      ) {
+        throw new Error("--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation");
+      }
+      state.events ??= [];
+      state.events.push({
+        type: "retry",
+        operation: "readiness-setup",
+        priorCoordinatorIdentity: state.coordinatorIdentity,
+        retryCoordinatorIdentity: coordinatorIdentity,
+        retryExecutionConfig: executionConfig,
+        intervention: typeof intervention === "string" && intervention.length > 0 ? intervention : null,
+        at: new Date().toISOString(),
+      });
+      state.status = "running";
+      state.currentPhase = "accepted";
+      delete state.finishedAt;
+      delete state.error;
+      await persist(statePath, state);
+      return state;
+    }
     const lastFailedChecks = lastHistory?.phase === "checks"
       && lastHistory.status === "completed"
       && lastHistory.result?.result === "failed";
@@ -248,6 +292,7 @@ async function loadOrStartState(task, statePath, resumeChecks, coordinatorIdenti
     await persist(statePath, state);
     return state;
   }
+  if (retrySetup) throw new Error(`No failed readiness setup state exists for task ${task.id}`);
   if (resumeChecks) throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
   const state = {
@@ -274,12 +319,24 @@ async function loadOrStartState(task, statePath, resumeChecks, coordinatorIdenti
   return state;
 }
 
+function sameRetryExecutionConfig(prior, current) {
+  if (sameIdentity(prior, current)) return true;
+  if (!prior || !current) return false;
+  const allowedLegacyKeys = new Set(["runner", "model", "repositoryPath", "branch", "checkCommands", "readinessOnly"]);
+  const priorKeys = Object.keys(prior);
+  if (priorKeys.length !== allowedLegacyKeys.size || priorKeys.some((key) => !allowedLegacyKeys.has(key))) return false;
+  return priorKeys.every((key) => sameIdentity(prior[key], current[key]));
+}
+
 export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const git = (args, options = {}) => execFileSync("git", args, { cwd: repositoryRoot, ...options });
   const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const status = git(["status", "--porcelain=v1", "--untracked-files=all", "-z"]);
   if (status.length === 0) return { commit, dirty: false, dirtyDigest: null };
+  const statusLines = status.split("\0").filter(Boolean);
+  const trackedChanges = statusLines.filter((line) => !line.startsWith("??")).map((line) => line.slice(0, 2));
+  const untrackedPaths = statusLines.filter((line) => line.startsWith("??")).map((line) => line.slice(3));
 
   const digest = createHash("sha256");
   digest.update(status);
@@ -288,7 +345,7 @@ export async function captureCoordinatorIdentity() {
   for (const path of untracked.split("\0").filter(Boolean)) {
     await addPathToDigest(digest, repositoryRoot, path);
   }
-  return { commit, dirty: true, dirtyDigest: digest.digest("hex") };
+  return { commit, dirty: true, dirtyDigest: digest.digest("hex"), trackedChanges, untrackedPaths };
 }
 
 async function addPathToDigest(digest, repositoryRoot, path) {

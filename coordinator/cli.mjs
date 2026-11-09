@@ -6,11 +6,12 @@ import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
 
 async function main(args) {
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--readiness-only] [--resume-checks [--intervention <note>]] [runner options]");
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--readiness-only] [--retry-setup [--intervention <note>]] [--resume-checks [--intervention <note>]] [runner options]");
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
   if (options.readinessOnly && options.resumeChecks) throw new Error("--readiness-only cannot be combined with --resume-checks");
+  if (options.retrySetup && (!options.readinessOnly || options.resumeChecks)) throw new Error("--retry-setup requires --readiness-only and cannot be combined with --resume-checks");
   if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
@@ -31,15 +32,18 @@ async function main(args) {
     state = await runTask(task, phaseRunner, stateDirectory, {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
+      retrySetup: options.retrySetup,
       readinessOnly: options.readinessOnly,
       intervention: options.intervention,
       executionConfig: {
         runner: options.runner,
         model: options.runner === "sandcastle" ? options.model : null,
+        authDirectory: options.runner === "sandcastle" && options.codexHome ? resolve(options.codexHome) : null,
         repositoryPath: options.repositoryPath ?? null,
         branch: options.branch ?? null,
         checkCommands: options.checks,
         readinessOnly: options.readinessOnly,
+        deadlineMinutes: options.deadlineMinutes,
       },
     });
   } finally {
@@ -64,6 +68,10 @@ function parseOptions(args) {
     const option = args[index];
     if (option === "--resume-checks") {
       options.resumeChecks = true;
+      continue;
+    }
+    if (option === "--retry-setup") {
+      options.retrySetup = true;
       continue;
     }
     if (option === "--readiness-only") {
@@ -109,6 +117,7 @@ async function makePhaseRunner(options, task, stateDirectory) {
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
     runtimeDirectory: resolve(stateDirectory, "runtime", task.id),
+    deadlineMinutes: options.deadlineMinutes,
   });
 }
 

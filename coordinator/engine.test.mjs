@@ -37,6 +37,121 @@ test("readiness-only stops after ready without entering implementation", async (
   }
 });
 
+test("explicit retry repeats only a proven pre-model setup failure and preserves both attempts", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-setup-test-"));
+  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
+  const retryIdentity = { ...setupIdentity, authDirectory: "/private/task-auth", deadlineMinutes: 15 };
+  try {
+    const setupError = new Error("task clone setup rejected before model invocation");
+    setupError.preModelSetupFailure = true;
+    await assert.rejects(runTask(task, { async run() { throw setupError; } }, stateDirectory, {
+      coordinatorIdentity,
+      readinessOnly: true,
+      executionConfig: setupIdentity,
+    }), /task clone setup rejected/);
+    const first = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    const firstEvidence = first.history[0].evidence[0].path;
+    assert.deepEqual(first.history[0].failureBoundary, { stage: "runner-setup", modelInvoked: false, retryable: true });
+
+    const calls = [];
+    const completed = await runTask(task, { async run(phase, context) {
+      calls.push(phase);
+      await context.captureEvidence({ returnedState: "available", returned: { stdout: "ready" } });
+      return { result: "ready" };
+    } }, stateDirectory, {
+      retrySetup: true,
+      readinessOnly: true,
+      coordinatorIdentity: { ...coordinatorIdentity, commit: "b".repeat(40) },
+      executionConfig: retryIdentity,
+      intervention: "explicit setup retry",
+    });
+
+    const saved = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    assert.equal(completed.status, "readiness-complete");
+    assert.deepEqual(calls, ["readiness"]);
+    assert.equal(saved.history.length, 2);
+    assert.equal(saved.history[0].status, "failed");
+    assert.equal(saved.history[0].evidence[0].path, firstEvidence);
+    assert.equal(saved.history[1].attempt, 2);
+    assert.equal(saved.history[1].status, "completed");
+    assert.equal(saved.events.at(-1).type, "retry");
+    assert.equal(saved.events.at(-1).retryExecutionConfig.authDirectory, "/private/task-auth");
+    assert.equal(saved.coordinatorIdentity.commit, coordinatorIdentity.commit);
+    assert.equal(saved.status, "readiness-complete");
+    assert.equal(saved.history.filter((entry) => entry.phase === "readiness" && entry.status === "completed").length, 1);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("setup retry rejects model attempts, completed readiness, changed identity, and unrelated failures", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-denied-test-"));
+  try {
+    const completed = await runTask(task, { async run() { return { result: "ready" }; } }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
+    assert.equal(completed.status, "readiness-complete");
+    let calls = 0;
+    await assert.rejects(runTask(task, { async run() { calls += 1; } }, stateDirectory, {
+      retrySetup: true,
+      readinessOnly: true,
+      coordinatorIdentity,
+      executionConfig: { runner: "fixture", checkCommands: [] },
+    }), /proven to have stopped before model invocation/);
+    assert.equal(calls, 0);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("setup retry rejects a changed task or execution configuration before invoking a runner", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-identity-test-"));
+  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
+  const setupError = new Error("branch 'main' is already checked out in worktree");
+  setupError.preModelSetupFailure = true;
+  try {
+    await assert.rejects(runTask(task, { async run() { throw setupError; } }, stateDirectory, {
+      coordinatorIdentity,
+      readinessOnly: true,
+      executionConfig: setupIdentity,
+    }), /already checked out/);
+    let calls = 0;
+    await assert.rejects(runTask({ ...task, request: `${task.request} changed` }, { async run() { calls += 1; } }, stateDirectory, {
+      retrySetup: true,
+      readinessOnly: true,
+      coordinatorIdentity,
+      executionConfig: setupIdentity,
+    }), /same task\/config/);
+    await assert.rejects(runTask(task, { async run() { calls += 1; } }, stateDirectory, {
+      retrySetup: true,
+      readinessOnly: true,
+      coordinatorIdentity,
+      executionConfig: { ...setupIdentity, branch: "factory/other" },
+    }), /same task\/config/);
+    assert.equal(calls, 0);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("setup retry is capped at one explicit retry per task identity", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-cap-test-"));
+  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
+  let calls = 0;
+  const failBeforeModel = async () => {
+    calls += 1;
+    const error = new Error("setup failed before model invocation");
+    error.preModelSetupFailure = true;
+    throw error;
+  };
+  try {
+    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, executionConfig: setupIdentity }));
+    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, retrySetup: true, executionConfig: setupIdentity }));
+    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, retrySetup: true, executionConfig: setupIdentity }), /same task\/config/);
+    assert.equal(calls, 2);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("checks-only resume continues the saved head into independent review", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   const implementedHead = "3".repeat(40);

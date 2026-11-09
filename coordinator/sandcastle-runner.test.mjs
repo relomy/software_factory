@@ -45,6 +45,34 @@ test("detached task clone root releases its branch for Sandcastle's named worktr
   }
 });
 
+test("read-only preflight captures the exact denied write result and confirms no probe was created", async () => {
+  const runner = makeRunner();
+  const commands = [];
+  runner.sandbox = {
+    async exec(command) {
+      commands.push(command);
+      if (command.startsWith("touch ")) return { exitCode: 1, stderr: "touch: Operation not permitted" };
+      return { exitCode: 0, stderr: "" };
+    },
+  };
+
+  await runner.assertWorktreeReadOnly();
+
+  assert.deepEqual(commands.map((command) => command.split(" ")[0]), ["touch", "test"]);
+  assert.deepEqual(runner.readOnlyPreflight, {
+    command: commands[0].replaceAll("'", ""),
+    exitCode: 1,
+    stderr: "touch: Operation not permitted",
+    probeAbsent: true,
+  });
+});
+
+test("read-only preflight rejects a successful or unexplained write probe", async () => {
+  const runner = makeRunner();
+  runner.sandbox = { async exec() { return { exitCode: 0, stderr: "" }; } };
+  await assert.rejects(runner.assertWorktreeReadOnly(), /did not demonstrate a denied worktree write/);
+});
+
 test("each deterministic check attempt writes distinct diagnostic files", async () => {
   const runner = new SandcastlePhaseRunner({
     task,
