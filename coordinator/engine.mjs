@@ -18,9 +18,25 @@ export async function loadTask(taskPath) {
   return task;
 }
 
+export function implementationTaskFromReadiness(parentTask) {
+  const id = `${parentTask.id}-implementation`;
+  if (id.length > 64) throw new Error("Readiness parent task id is too long for an implementation continuation");
+  return {
+    ...parentTask,
+    id,
+    input: {
+      ...parentTask.input,
+      implementationLineage: { parentTaskId: parentTask.id },
+    },
+  };
+}
+
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention } = options;
+  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, intervention } = options;
   if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
+  if (implementationParentTask && (resumeChecks || retrySetup || readinessOnly)) {
+    throw new Error("Readiness implementation continuation cannot be combined with another resume mode");
+  }
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
   validateTask(task);
@@ -29,7 +45,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
-    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention);
+    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, stateDirectory);
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
@@ -113,7 +129,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     };
 
     try {
-      if (!resumeChecks) {
+      if (!resumeChecks && !implementationParentTask) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: readiness.questions });
@@ -124,7 +140,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         if (readinessOnly) {
           return await finish(statePath, state, "readiness-complete", { readinessVerdict: "ready" });
         }
+      }
 
+      if (!resumeChecks) {
         const implementation = await phase("implementation");
         if (implementation.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: implementation.questions });
@@ -217,7 +235,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention) {
+async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, stateDirectory) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup) throw new Error(`Task ${task.id} already has a state record; use an explicit supported resume operation`);
     const state = JSON.parse(await readFile(statePath, "utf8"));
@@ -292,6 +310,65 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     await persist(statePath, state);
     return state;
   }
+  if (implementationParentTask) {
+    const parentTask = implementationParentTask;
+    const parentStatePath = join(stateDirectory, `${parentTask.id}.json`);
+    let parentState;
+    try {
+      parentState = JSON.parse(await readFile(parentStatePath, "utf8"));
+    } catch (error) {
+      if (error?.code === "ENOENT") throw new Error(`Readiness parent state is missing for task ${parentTask.id}`);
+      throw error;
+    }
+    const readinessEntries = parentState.history?.filter((entry) => entry.phase === "readiness") ?? [];
+    if (
+      parentState.taskId !== parentTask.id
+      || !sameIdentity(parentState.inputIdentity, taskContentIdentity(parentTask))
+      || parentState.status !== "readiness-complete"
+      || parentState.readinessVerdict !== "ready"
+      || readinessEntries.length !== 1
+      || readinessEntries[0].status !== "completed"
+      || readinessEntries[0].result?.result !== "ready"
+      || parentState.history.length !== 1
+      || task.input.implementationLineage?.parentTaskId !== parentTask.id
+      || task.title !== parentTask.title
+      || task.request !== parentTask.request
+      || !sameIdentity(withoutImplementationLineage(task.input), parentTask.input)
+      || taskContentIdentity(task).specContentDigest !== parentState.inputIdentity.specContentDigest
+    ) {
+      throw new Error("Implementation continuation requires the matching completed ready-only parent and unchanged pinned task content");
+    }
+    const state = {
+      taskId: task.id,
+      status: "running",
+      currentPhase: "accepted",
+      inputIdentity: taskContentIdentity(task),
+      coordinatorIdentity,
+      executionConfig,
+      currentHead: task.input.head,
+      correctionCycles: 0,
+      reviewedHeads: [],
+      checkAttempts: [],
+      ...(task.input.answerLineage ? { answerLineage: task.input.answerLineage } : {}),
+      implementationParent: {
+        taskId: parentTask.id,
+        inputIdentity: parentState.inputIdentity,
+        readinessAttempt: readinessEntries[0].attempt,
+        readinessFinishedAt: parentState.finishedAt,
+      },
+      events: [
+        { type: "task-started", at: new Date().toISOString() },
+        { type: "implementation-continuation", parentTaskId: parentTask.id, readinessAttempt: readinessEntries[0].attempt, at: new Date().toISOString() },
+        ...(typeof intervention === "string" && intervention.length > 0
+          ? [{ type: "operator-intervention", note: intervention, at: new Date().toISOString() }]
+          : []),
+      ],
+      history: [],
+      startedAt: new Date().toISOString(),
+    };
+    await persist(statePath, state);
+    return state;
+  }
   if (retrySetup) throw new Error(`No failed readiness setup state exists for task ${task.id}`);
   if (resumeChecks) throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
@@ -318,6 +395,11 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
   };
   await persist(statePath, state);
   return state;
+}
+
+function withoutImplementationLineage(input) {
+  const { implementationLineage: _implementationLineage, ...originalInput } = input;
+  return originalInput;
 }
 
 function sameRetryExecutionConfig(prior, current) {

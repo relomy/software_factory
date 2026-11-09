@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { implementationTaskFromReadiness, runTask } from "./engine.mjs";
 
 const task = {
   id: "pilot-task",
@@ -32,6 +32,60 @@ test("readiness-only stops after ready without entering implementation", async (
     assert.equal(state.readinessVerdict, "ready");
     assert.deepEqual(calls, ["readiness"]);
     assert.deepEqual(state.history.map(({ phase }) => phase), ["readiness"]);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("implementation continuation consumes pinned ready evidence once and preserves its parent", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-continuation-test-"));
+  const parentTask = { ...task, input: { ...task.input, answerLineage: { rootTaskId: "pilot-task", runCount: 1 } } };
+  const calls = [];
+  try {
+    const parent = await runTask(parentTask, {
+      async run(phase) { calls.push(phase); return { result: "ready" }; },
+    }, stateDirectory, { coordinatorIdentity, readinessOnly: true, executionConfig: { runner: "sandcastle", readinessOnly: true } });
+    const parentBytes = await readFile(join(stateDirectory, `${parentTask.id}.json`));
+    const implementationTask = implementationTaskFromReadiness(parentTask);
+
+    const completed = await runTask(implementationTask, {
+      async run(phase, context) {
+        calls.push(phase);
+        if (phase === "implementation") return { result: "implemented", head: "4".repeat(40) };
+        if (phase === "checks") return { result: "passed" };
+        return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
+      },
+    }, stateDirectory, {
+      coordinatorIdentity,
+      implementationParentTask: parentTask,
+      executionConfig: { runner: "sandcastle", readinessOnly: false, checkCommands: ["npm test"] },
+    });
+
+    assert.equal(parent.status, "readiness-complete");
+    assert.equal(completed.status, "human-review");
+    assert.equal(completed.taskId, "pilot-task-implementation");
+    assert.deepEqual(calls, ["readiness", "implementation", "checks", "review"]);
+    assert.deepEqual(completed.implementationParent.taskId, parentTask.id);
+    assert.equal(completed.implementationParent.readinessAttempt, 1);
+    assert.deepEqual(await readFile(join(stateDirectory, `${parentTask.id}.json`)), parentBytes);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("implementation continuation rejects non-ready or changed parent task identity before invoking a runner", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-denied-test-"));
+  try {
+    const parentTask = task;
+    await runTask(parentTask, { async run() { return { result: "not-ready", reason: "needs clarification" }; } }, stateDirectory, {
+      coordinatorIdentity,
+      readinessOnly: true,
+    });
+    let calls = 0;
+    await assert.rejects(runTask(implementationTaskFromReadiness(parentTask), {
+      async run() { calls += 1; return { result: "implemented", head: "4".repeat(40) }; },
+    }, stateDirectory, { coordinatorIdentity, implementationParentTask: parentTask }), /matching completed ready-only parent/);
+    assert.equal(calls, 0);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }

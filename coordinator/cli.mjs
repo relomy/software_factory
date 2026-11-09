@@ -2,7 +2,7 @@
 
 import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
+import { defaultStateDirectory, implementationTaskFromReadiness, loadTask, runTask } from "./engine.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 
 async function main(args) {
@@ -12,13 +12,17 @@ async function main(args) {
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
+  if (options.implementationAfterReadiness && (options.readinessOnly || options.resumeChecks || options.retrySetup)) {
+    throw new Error("--implement-after-readiness cannot be combined with readiness-only or resume options");
+  }
   if (options.readinessOnly && options.resumeChecks) throw new Error("--readiness-only cannot be combined with --resume-checks");
   if (options.retrySetup && (!options.readinessOnly || options.resumeChecks)) throw new Error("--retry-setup requires --readiness-only and cannot be combined with --resume-checks");
   if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
 
-  const task = await loadTask(resolve(options.task));
+  const suppliedTask = await loadTask(resolve(options.task));
+  const task = options.implementationAfterReadiness ? implementationTaskFromReadiness(suppliedTask) : suppliedTask;
   const stateDirectory = options.stateDir ? resolve(options.stateDir) : defaultStateDirectory();
   const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
   const controller = new AbortController();
@@ -36,6 +40,7 @@ async function main(args) {
       resumeChecks: options.resumeChecks,
       retrySetup: options.retrySetup,
       readinessOnly: options.readinessOnly,
+      implementationParentTask: options.implementationAfterReadiness ? suppliedTask : undefined,
       intervention: options.intervention,
       executionConfig: {
         runner: options.runner,
@@ -78,6 +83,10 @@ function parseOptions(args) {
     }
     if (option === "--readiness-only") {
       options.readinessOnly = true;
+      continue;
+    }
+    if (option === "--implement-after-readiness") {
+      options.implementationAfterReadiness = true;
       continue;
     }
     if (option === "--intervention") {

@@ -91,6 +91,25 @@ The explicit trigger is local command invocation; no polling, automatic comment 
 
 The linked answer chain stops after three answer-driven runs total. A subsequent question stays `needs-human`; the limit is shared by descendants so a chain cannot loop indefinitely. A later question can be published by naming its child `--task-id`, then answered with the same explicit `readiness continue` command. Each child remains readiness-only and respects the configured run deadline.
 
+### Explicit implementation from ready evidence
+
+When an operator authorizes implementation, continue a completed ready-only task by passing its saved request manifest to the ordinary `run` command with `--implement-after-readiness`. This creates the deterministic child identity `<parent-task-id>-implementation`, validates the parent manifest against its completed `ready` state, and starts directly at implementation. The new child state records its parent task and readiness attempt. It then uses the ordinary configured checks, independent review, and bounded correction policy; readiness is not called again. A repeat fails closed because the child state already exists.
+
+```sh
+node coordinator/cli.mjs run \
+  --task "$HOME/.local/share/software-factory/coordinator/requests/<ready-task-id>.json" \
+  --implement-after-readiness \
+  --runner sandcastle \
+  --repo /path/to/project \
+  --branch factory/task-123 \
+  --model gpt-6-luna \
+  --codex-home "$HOME/.local/share/software-factory/codex-home" \
+  --check 'uv run --locked pytest' \
+  --check 'scripts/check-quality.sh'
+```
+
+The parent request, readiness state, source head, and title/request content must match exactly. This explicit transition does not publish a comment, label, branch, or pull request; those remain operator actions.
+
 Readiness attempts write owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the denied-write probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured.
 
 Deterministic checks, including mock setup failure/retry and branch setup, run with:
