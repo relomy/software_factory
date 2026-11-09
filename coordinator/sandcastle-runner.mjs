@@ -170,6 +170,7 @@ export class SandcastlePhaseRunner {
     const branchHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.repositoryPath, encoding: "utf8" }).trim();
     const sourceHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.sourceRepositoryPath, encoding: "utf8" }).trim();
     if (branchHead !== sourceHead) throw new Error(`Task clone branch is at ${branchHead}, but the app branch is at ${sourceHead}`);
+    detachRootForSandcastle(this.gitToolPath, this.repositoryPath, branchHead);
   }
 
   async assertNoApiKeysInSandcastleEnv(repositoryPath) {
@@ -420,6 +421,10 @@ export function ensureLocalBranch(gitToolPath, repositoryPath, branch) {
   }).trim().split("\n").filter(Boolean);
   if (localRefs.includes(`refs/heads/${branch}`)) return;
   execFileSync(gitToolPath, ["branch", branch, `refs/remotes/origin/${branch}`], { cwd: repositoryPath });
+}
+
+export function detachRootForSandcastle(gitToolPath, repositoryPath, commit) {
+  execFileSync(gitToolPath, ["update-ref", "--no-deref", "HEAD", commit], { cwd: repositoryPath });
 }
 
 function phasePrompt(phase, task, context, checks) {

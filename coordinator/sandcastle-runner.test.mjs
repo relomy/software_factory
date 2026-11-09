@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ensureLocalBranch, SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { detachRootForSandcastle, ensureLocalBranch, SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 
 const task = {
   id: "check-retention-test",
@@ -23,6 +23,24 @@ test("task repository setup accepts the local branch created by clone --no-check
     assert.doesNotThrow(() => ensureLocalBranch("git", repositoryPath, "main"));
     assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim(), head);
   } finally {
+    await rm(repositoryPath, { recursive: true, force: true });
+  }
+});
+
+test("detached task clone root releases its branch for Sandcastle's named worktree", async () => {
+  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-detached-root-test-"));
+  const worktreePath = `${repositoryPath}-worktree`;
+  try {
+    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
+    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
+    const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
+
+    detachRootForSandcastle("git", repositoryPath, head);
+    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim(), "HEAD");
+    execFileSync("git", ["-C", repositoryPath, "worktree", "add", "--quiet", worktreePath, "main"]);
+    assert.equal(execFileSync("git", ["-C", worktreePath, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), head);
+  } finally {
+    await rm(worktreePath, { recursive: true, force: true });
     await rm(repositoryPath, { recursive: true, force: true });
   }
 });
