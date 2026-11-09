@@ -1,0 +1,24 @@
+# Software Factory
+
+A small software factory intended to reduce human coordination of coding agents.
+
+Status: planning only. Implementation and spike execution have not started. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
+
+## Start here
+
+- [Technical spike plan](docs/technical-spike-plan.md): experiments, pass criteria, stop conditions, and deployment inputs.
+- `spikes/`: reserved for experiment scripts.
+
+## Agreed scope
+
+Start with one application project, provisionally DK Results, and one active agent run across all tasks. Evaluate GitHub Actions coordinating execution on the Mac mini through Sandcastle with Codex subscription authentication, without automatic billing or provider fallback.
+
+Explicit agent:explore, agent:implement, and agent:review labels request tasks; triage labels describe readiness. Exploration requires human authorization before implementation. Implementation receives independent readiness assessment and fresh-context review, with at most two automatic correction cycles. Humans retain merge and deployment control.
+
+The full specification supplied in the planning conversation has not yet been transcribed here. This summary and the spike plan do not replace it.
+
+## Artifact placement
+
+Keep plans and sanitized results in `docs/`, and experiment scripts in `spikes/`. Execute experiments in a dedicated Mac mini account and workspace. Use a separate private scratch GitHub repository for experimental issues and PRs once creation is authorized.
+
+Credentials and runtime state stay outside Git. Supplementary evidence may live in `~/.agents/wiki/software_factory/attachments/`; durable conclusions belong here.
