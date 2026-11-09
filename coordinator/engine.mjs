@@ -87,7 +87,8 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
             head: context.head ?? state.currentHead,
             result: "error",
             error: historyEntry.error,
-            diagnostics: [],
+            diagnostics: Array.isArray(error?.diagnostics) ? error.diagnostics : [],
+            ...(error?.checkDiagnostic ? { diagnostic: error.checkDiagnostic } : {}),
             at: historyEntry.completedAt,
           });
         }

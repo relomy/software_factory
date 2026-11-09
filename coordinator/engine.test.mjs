@@ -140,6 +140,40 @@ test("normal task completion records pinned identities and a passing check attem
   }
 });
 
+test("check errors preserve diagnostic filenames and structured failure metadata", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-check-error-test-"));
+  const diagnostic = {
+    result: "error",
+    head: "3".repeat(40),
+    attempt: 1,
+    check: "check-01",
+    reason: "Run aborted",
+    partialOutput: { stdout: "captured", stderr: "unavailable", stdoutTruncated: false },
+  };
+  try {
+    await assert.rejects(runTask(task, {
+      async run(phase) {
+        if (phase === "readiness") return { result: "ready" };
+        if (phase === "implementation") return { result: "implemented", head: diagnostic.head };
+        const error = new Error(diagnostic.reason);
+        error.diagnostics = ["check-attempt-001-check-01.stdout", "check-attempt-001-check-01.error.json"];
+        error.checkDiagnostic = diagnostic;
+        throw error;
+      },
+    }, stateDirectory, { coordinatorIdentity }), /Run aborted/);
+
+    const saved = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    assert.equal(saved.checkAttempts[0].result, "error");
+    assert.deepEqual(saved.checkAttempts[0].diagnostics, [
+      "check-attempt-001-check-01.stdout",
+      "check-attempt-001-check-01.error.json",
+    ]);
+    assert.deepEqual(saved.checkAttempts[0].diagnostic, diagnostic);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("human question is terminal and preserved as an intervention event", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-question-test-"));
   try {

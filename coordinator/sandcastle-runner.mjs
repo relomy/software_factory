@@ -16,6 +16,7 @@ const DISALLOWED_PROVIDER_ENV = [
 ];
 const PHASE_TIMEOUT_SECONDS = 600;
 const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
+const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
   constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory }) {
@@ -188,13 +189,41 @@ export class SandcastlePhaseRunner {
       const checkTempDirectory = await mkdtemp(join(checkTempRoot, "check-"));
       await chmod(checkTempDirectory, 0o700);
       try {
-        const result = await this.execWithDeadline(
-          `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
-          CHECK_TIMEOUT_MS,
-          context.signal,
-        );
         const stdout = `${attemptPrefix}-${name}.stdout`;
         const stderr = `${attemptPrefix}-${name}.stderr`;
+        let result;
+        try {
+          result = await this.execWithDeadline(
+            `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
+            CHECK_TIMEOUT_MS,
+            context.signal,
+          );
+        } catch (error) {
+          const failure = error instanceof Error ? error : new Error(String(error));
+          const metadataName = `${attemptPrefix}-${name}.error.json`;
+          const partialStdout = typeof failure.partialStdout === "string" ? failure.partialStdout : "";
+          if (failure.partialStdoutAvailable) {
+            await this.writeDiagnostic(stdout, partialStdout);
+            diagnostics.push(stdout);
+          }
+          const diagnostic = {
+            result: "error",
+            head: context.currentHead ?? this.task.input.head,
+            attempt,
+            check: name,
+            reason: failure.message,
+            partialOutput: {
+              stdout: failure.partialStdoutAvailable ? "captured" : "unavailable",
+              stderr: "unavailable",
+              stdoutTruncated: Boolean(failure.partialStdoutTruncated),
+            },
+          };
+          await this.writeDiagnostic(metadataName, `${JSON.stringify(diagnostic, null, 2)}\n`);
+          diagnostics.push(metadataName);
+          failure.diagnostics = diagnostics;
+          failure.checkDiagnostic = diagnostic;
+          throw failure;
+        }
         await this.writeDiagnostic(stdout, result.stdout);
         await this.writeDiagnostic(stderr, result.stderr);
         diagnostics.push(stdout, stderr);
@@ -315,19 +344,40 @@ export class SandcastlePhaseRunner {
   }
 
   async execWithDeadline(command, milliseconds, signal) {
-    const execPromise = this.sandbox.exec(command);
+    let partialStdout = "";
+    let partialStdoutTruncated = false;
+    const execPromise = this.sandbox.exec(command, {
+      onLine: (line) => {
+        const next = `${partialStdout}${partialStdout ? "\n" : ""}${line}`;
+        if (next.length > PARTIAL_OUTPUT_LIMIT) {
+          partialStdout = next.slice(-PARTIAL_OUTPUT_LIMIT);
+          partialStdoutTruncated = true;
+        } else {
+          partialStdout = next;
+        }
+      },
+    });
     let timer;
     let abortHandler;
     const interrupted = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error("Deterministic check exceeded its 10-minute limit")), milliseconds);
       abortHandler = () => reject(signal.reason ?? new Error("Run aborted"));
       signal?.addEventListener("abort", abortHandler, { once: true });
+      if (signal?.aborted) abortHandler();
     });
     try {
       return await Promise.race([execPromise, interrupted]);
     } catch (error) {
-      await this.close();
-      throw error;
+      const failure = error instanceof Error ? error : new Error(String(error));
+      failure.partialStdout = partialStdout;
+      failure.partialStdoutAvailable = true;
+      failure.partialStdoutTruncated = partialStdoutTruncated;
+      try {
+        await this.close();
+      } catch (closeError) {
+        failure.closeError = closeError instanceof Error ? closeError.message : String(closeError);
+      }
+      throw failure;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", abortHandler);
