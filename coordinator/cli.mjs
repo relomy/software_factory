@@ -6,7 +6,7 @@ import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
 
 async function main(args) {
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [runner options]");
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--resume-checks] [runner options]");
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
@@ -27,7 +27,7 @@ async function main(args) {
 
   let state;
   try {
-    state = await runTask(task, phaseRunner, stateDirectory, { signal: controller.signal });
+    state = await runTask(task, phaseRunner, stateDirectory, { signal: controller.signal, resumeChecks: options.resumeChecks });
   } finally {
     clearTimeout(deadline);
     process.off("SIGINT", onInterrupt);
@@ -48,6 +48,10 @@ function parseOptions(args) {
   const options = { runner: "fixture", deadlineMinutes: 15, checks: [] };
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
+    if (option === "--resume-checks") {
+      options.resumeChecks = true;
+      continue;
+    }
     const value = args[index + 1];
     if (!value || value.startsWith("--")) throw new Error(`${option} requires a value`);
     if (option === "--task") options.task = value;
@@ -77,6 +81,8 @@ async function makePhaseRunner(options, task, stateDirectory) {
     codexHome: options.codexHome,
     checks: options.checks,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+    cacheDirectory: resolve(stateDirectory, "cache", task.id),
+    runtimeDirectory: resolve(stateDirectory, "runtime", task.id),
   });
 }
 

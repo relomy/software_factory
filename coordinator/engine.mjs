@@ -15,29 +15,14 @@ export async function loadTask(taskPath) {
   return task;
 }
 
-export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), { signal } = {}) {
+export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), { signal, resumeChecks = false } = {}) {
   validateTask(task);
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
-    if (await exists(statePath)) {
-      throw new Error(`Task ${task.id} already has a state record; use a new task id`);
-    }
-
-    const state = {
-      taskId: task.id,
-      status: "running",
-      currentPhase: "accepted",
-      inputIdentity: { head: task.input.head, specRevision: task.input.specRevision },
-      currentHead: task.input.head,
-      correctionCycles: 0,
-      reviewedHeads: [],
-      history: [],
-      startedAt: new Date().toISOString(),
-    };
-    await persist(statePath, state);
+    const state = await loadOrStartState(task, statePath, resumeChecks);
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
@@ -60,20 +45,22 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     };
 
     try {
-      const readiness = await phase("readiness");
-      if (readiness.result === "question") {
-        return await finish(statePath, state, "needs-human", { questions: readiness.questions });
-      }
-      if (readiness.result !== "ready") {
-        return await finish(statePath, state, "triage", { reason: readiness.reason });
-      }
+      if (!resumeChecks) {
+        const readiness = await phase("readiness");
+        if (readiness.result === "question") {
+          return await finish(statePath, state, "needs-human", { questions: readiness.questions });
+        }
+        if (readiness.result !== "ready") {
+          return await finish(statePath, state, "triage", { reason: readiness.reason });
+        }
 
-      const implementation = await phase("implementation");
-      if (implementation.result === "question") {
-        return await finish(statePath, state, "needs-human", { questions: implementation.questions });
+        const implementation = await phase("implementation");
+        if (implementation.result === "question") {
+          return await finish(statePath, state, "needs-human", { questions: implementation.questions });
+        }
+        state.currentHead = requireHead(implementation.head, "implementation head");
+        await persist(statePath, state);
       }
-      state.currentHead = requireHead(implementation.head, "implementation head");
-      await persist(statePath, state);
 
       while (true) {
         const checks = await phase("checks", { head: state.currentHead });
@@ -81,6 +68,24 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           return await finish(statePath, state, "needs-human", { questions: checks.questions });
         }
         if (checks.result !== "passed") {
+          if (resumeChecks && state.correctionCycles < MAX_CORRECTION_CYCLES) {
+            const correction = await phase("correction", {
+              head: state.currentHead,
+              findings: checks.findings ?? [],
+            });
+            if (correction.result === "question") {
+              return await finish(statePath, state, "needs-human", {
+                questions: correction.questions,
+                findings: checks.findings ?? [],
+              });
+            }
+            const correctedHead = requireHead(correction.head, "correction head");
+            if (correctedHead === state.currentHead) throw new Error("Correction must produce a new head");
+            state.currentHead = correctedHead;
+            state.correctionCycles += 1;
+            await persist(statePath, state);
+            continue;
+          }
           return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [] });
         }
 
@@ -134,6 +139,45 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       await releaseLease(lock, task.id);
     }
   }
+}
+
+async function loadOrStartState(task, statePath, resumeChecks) {
+  if (await exists(statePath)) {
+    if (!resumeChecks) throw new Error(`Task ${task.id} already has a state record; use --resume-checks only after checks-failed`);
+    const state = JSON.parse(await readFile(statePath, "utf8"));
+    const identityMatches = state.inputIdentity?.head === task.input.head
+      && state.inputIdentity?.specRevision === task.input.specRevision;
+    const lastHistory = state.history?.at(-1);
+    const lastFailedChecks = lastHistory?.phase === "checks"
+      && lastHistory.status === "completed"
+      && lastHistory.result?.result === "failed";
+    if (state.taskId !== task.id || !identityMatches || state.status !== "checks-failed" || !lastFailedChecks) {
+      throw new Error("--resume-checks requires the matching task identity and a saved checks-failed state");
+    }
+    requireHead(state.currentHead, "saved current head");
+    state.status = "running";
+    state.currentPhase = "checks";
+    delete state.finishedAt;
+    delete state.findings;
+    delete state.error;
+    await persist(statePath, state);
+    return state;
+  }
+  if (resumeChecks) throw new Error(`No saved checks-failed state exists for task ${task.id}`);
+
+  const state = {
+    taskId: task.id,
+    status: "running",
+    currentPhase: "accepted",
+    inputIdentity: { head: task.input.head, specRevision: task.input.specRevision },
+    currentHead: task.input.head,
+    correctionCycles: 0,
+    reviewedHeads: [],
+    history: [],
+    startedAt: new Date().toISOString(),
+  };
+  await persist(statePath, state);
+  return state;
 }
 
 async function finish(statePath, state, status, details = {}) {
