@@ -3,10 +3,12 @@
 import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
+import { runReadinessCommand } from "./readiness.mjs";
 
 async function main(args) {
+  if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [--readiness-only] [--retry-setup [--intervention <note>]] [--resume-checks [--intervention <note>]] [runner options]");
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options]");
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");

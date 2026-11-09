@@ -43,20 +43,32 @@ No actual application task, sandbox, or model invocation was made while adding t
 
 The filesystem lease serializes all tasks sharing one state directory. A process crash leaves its lock in place deliberately, so another process cannot silently duplicate work. Inspect the lock owner and process before removing a stale lease by hand. General crash recovery is not implemented.
 
-### Issue #247 readiness-only command
+### Reusable issue readiness command
 
-Use the issue-specific command below to fetch issue #247's current title/body with `gh`, pin the source branch head and exact title/body Git blob, save the task payload owner-only, and run one readiness-only Sandcastle task with explicit Luna. It makes no issue changes and does not require an Actions runner or account setup.
+Fetch an issue through `gh`, pin its exact title/body and source branch head, save the task manifest owner-only, and run one readiness-only Sandcastle task. The repository is inferred from `origin`; `--issue` is the issue number. Task identity, retry behavior, fetching, Sandcastle execution, and evidence capture are shared across issues.
 
 ```sh
-node coordinator/issue-247-readiness.mjs \
-  --repo /path/to/dk_results \
+node coordinator/cli.mjs readiness \
+  --repo /path/to/project \
+  --issue 247 \
   --branch main \
   --codex-home "$HOME/.local/share/software-factory/codex-home"
 ```
 
-The command uses the fixed task id `dk-results-issue-247-readiness` and the default coordinator state directory. It records the source repository, branch, model, auth directory path (never auth contents), checks, and deadline in execution configuration. For a proven failed pre-model readiness setup, rerun the same command with `--retry-setup`; the existing task, base/spec identity, and execution configuration must match. The retry appends a new readiness attempt and keeps all prior evidence. It is refused after any completed readiness result, after a model attempt, or for an unrelated failure. Existing issue #247 artifacts with the historical pre-model branch errors are recognized narrowly; their original coordinator identity remains intact and the retry event records the new coordinator identity/configuration.
+The task id defaults to `github-<owner>-<repo>-issue-<number>-readiness`; use `--task-id` to resume or reconcile a previously pinned task. A proven failed pre-model setup can be retried with `--retry-setup`, subject to the existing same-task/configuration checks and one-retry cap. Completed readiness cannot be retried. Repository-specific pinned input values and results remain task data; execution and publication policy live in the coordinator.
 
-Each readiness attempt writes owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the exact denied write-probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured. The initial implementation does not post issue comments.
+To publish the existing readiness result, use the same command with `publish` and the task identity:
+
+```sh
+node coordinator/cli.mjs readiness publish \
+  --repo /path/to/project \
+  --issue 247 \
+  --task-id github-owner-project-issue-247-readiness
+```
+
+The shared factory policy adds `needs-human`, removes only `agent:readiness` when present, and preserves every unrelated label. Publication places one comment marked with task and readiness-attempt identity. A retry finds the marker before posting and records the comment URL/time and label outcomes in an owner-only publication record. When the result label is absent from the GitHub repository, the command creates it with a neutral gray color before applying it. Publication never reruns readiness or calls a model.
+
+Readiness attempts write owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the denied-write probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured.
 
 Deterministic checks, including mock setup failure/retry and branch setup, run with:
 
