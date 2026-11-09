@@ -16,8 +16,8 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     timeout-minutes: 15
     env:
-      CODEX_HOME_FOR_SPIKE: /var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/tmp.RsZrZkoHDR/codex-home
-      DIAGNOSTIC_DIR_FOR_SPIKE: /var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/tmp.RsZrZkoHDR/diagnostics/actions-${{ github.run_id }}
+      CODEX_HOME_FOR_SPIKE: /Users/alewando/.local/share/software-factory/codex-home
+      DIAGNOSTIC_DIR_FOR_SPIKE: /Users/alewando/.local/share/software-factory/diagnostics/actions-${{ github.run_id }}
       FIXTURE_REPO_FOR_SPIKE: /Users/alewando/Repo/software_factory/spikes/sandcastle-smoke/workspace
       FIXTURE_BRANCH_FOR_SPIKE: spike/actions-${{ github.run_id }}
     steps:
