@@ -2,7 +2,7 @@
 
 A small software factory intended to reduce human coordination of coding agents.
 
-Status: local Sandcastle/Luna smoke passed; GitHub Actions integration is next. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
+Status: local Sandcastle/Luna smoke and one manual GitHub Actions dispatch passed; see [current decisions and next steps](docs/current-state.md) for the runner setup and limits. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
 
 ## Start here
 

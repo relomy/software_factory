@@ -6,9 +6,13 @@ Updated: 2026-11-09
 
 Local end-to-end execution through Sandcastle 0.14.0 native macOS Seatbelt and Codex CLI 0.167.0 succeeded with explicit `gpt-6-luna`. Direct execution returned DIAGNOSTIC-OK; Sandcastle then edited the fixture to exactly eight bytes, `smoke-ok`. ChatGPT login was recognized, API-key environment variables were absent, and reading the external sentinel returned EPERM. See [results](spike-results.md) for evidence, limitations, retained runtime paths, and cleanup instructions.
 
+On 2026-11-09, the user superseded the earlier preparation-only boundary and authorized runner installation/registration, a trusted-branch workflow commit and push, and a real manual dispatch. The [manual Actions run](https://github.com/relomy/software_factory/actions/runs/42602945335) completed successfully in 17 seconds on `main` at `ab23ecdbd57970b9d103e953aea8fe0385de7f41`. Startup checks reported ChatGPT login, no API-key environment variables, and denied the external sentinel with EPERM. The fixed script used `gpt-6-luna`; direct Codex exited 0; Sandcastle reported `fixtureEditedAsRequested: true`. An independent host check confirmed the retained `spike/actions-42602945335` worktree contains exactly eight bytes, `smoke-ok`, without a trailing newline. Diagnostics remain owner-only at `/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/tmp.RsZrZkoHDR/diagnostics/actions-42602945335/`.
+
+The repository-specific `software-factory-mac-mini` runner (Actions runner 2.338.2) is registered online and installed as a per-user LaunchAgent. It runs as the existing `alewando` admin account because the proven task-owned Codex auth cache is available there; no dedicated OS account was created. The workflow is manual-only, checks out `main`, accepts no inputs, has read-only repository permissions, serializes its own runs, and has a 15-minute deadline. It uses a separate Actions work directory and a separate Sandcastle fixture worktree. A no-model deterministic abort check also passed: SIGTERM stopped a fixture child process, its uncommitted edit survived, and Git status still identified the modified file. The check's owner-only files remain under `/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/tmp.RsZrZkoHDR/diagnostics/actions-42602945335/abort-check-R4K6g7/`. This does not establish Actions cancellation or restart recovery.
+
 The startup fix was mounting the whole task-owned temporary CODEX_HOME writable, allowing Codex runtime state. This is not the personal Codex directory. Agent commands can read the supplied credential; credential secrecy from the agent is not claimed. Native isolation has documented Keychain, network, and process limitations; one sentinel check is not proof of complete isolation.
 
-No Docker installation, Actions runner registration, automatic scheduling, application-code modification, or production deployment occurred. No model process remains. The final sandbox handle closed; credential directory, logs, and fixture worktree were retained. Do not describe the closed handle as a live sandbox.
+No Docker installation, automatic scheduling, application-code modification, or production deployment occurred. No API billing or fallback was used. No model process remains. The final sandbox handle closed; credential directory, logs, and fixture worktrees were retained. Do not describe the closed handle as a live sandbox.
 
 ## Factory decisions
 
@@ -32,19 +36,13 @@ Use fresh Luna subagents for subsequent tasks; do not keep reusing the old prefl
 
 Keep the diagnostic environment and useful work available during debugging. Stop failed/hung processes separately; do not tear down credentials and logs after every attempt. Retain full raw diagnostic output owner-only outside Git; redact actual secrets from chat and committed artifacts. Do not discard useful errors under the guise of sanitization.
 
-## Next: minimal GitHub Actions integration
+## Next: continue the Actions spike cautiously
 
-The user agreed to move toward Actions and asked for a proposal. The following integration was proposed, but runner/account installation and registration have not yet been performed:
+The initial manual-dispatch acceptance criterion passed. The action is intentionally a fixture smoke only; it does not implement factory ticket discovery or durable request reconciliation. The runner is tied to this machine, current login account, owner-only temporary Codex auth directory, and local fixture checkout. The `/var/folders/...` runtime path can expire, so verify it before a later dispatch. Treat the runner as able to execute trusted `main` code with this account's access; Sandcastle Seatbelt is not a VM boundary.
 
-1. Read-only inspection by a fresh Luna agent of existing runner setup and prerequisites.
-2. Prepare a manual-dispatch task in this private repository that runs the proven fixture smoke on the Mac mini. No arbitrary prompt input or PR-triggered execution initially; use trusted default-branch code.
-3. Use a repository-specific self-hosted runner, separate workspace, and preferably a dedicated execution account. Account provisioning, authentication placement, and runner registration still need concrete implementation preparation and any human-only setup.
-4. Explicit named branch/worktree, one active execution, overall wall-clock deadline, and no API fallback. Preserve full local logs; publish a concise Actions result without secrets.
-5. Acceptance: manual Run in GitHub produces a verified Luna fixture edit on the Mac mini with no local intervention.
-6. Before unattended operation, perform one cheap deterministic abort check: fixture change survives, process stops, and work remains discoverable. No model request needed. Defer comprehensive crash/restart matrices.
-7. Then add explicit label-request discovery, durable request reconciliation, pause/window behavior, and eventually periodic reconciliation. Actions events wake the orchestrator; concurrency is not a durable ticket queue.
+Before expanding triggers, separately test actual Actions cancellation and restart recovery. Keep PR, issue-label, schedule, arbitrary prompt, automatic merge, API billing, and production triggers disabled until their own gates are explicitly authorized and validated. Actions concurrency is not a durable ticket queue.
 
-Do not let recovery testing delay initial Actions integration. Do not build a generic framework, quota predictor, custom credential broker, or observability platform for the spike.
+Do not build a generic framework, quota predictor, custom credential broker, or observability platform for the spike.
 
 ## Repository and runtime housekeeping
 
