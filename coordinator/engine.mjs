@@ -18,24 +18,28 @@ export async function loadTask(taskPath) {
   return task;
 }
 
-export function implementationTaskFromReadiness(parentTask) {
-  const id = `${parentTask.id}-implementation`;
+export function implementationTaskFromReadiness(parentTask, { retryOf } = {}) {
+  const attempt = retryOf ? 2 : 1;
+  const id = retryOf ? `${parentTask.id}-implementation-retry1` : `${parentTask.id}-implementation`;
   if (id.length > 64) throw new Error("Readiness parent task id is too long for an implementation continuation");
   return {
     ...parentTask,
     id,
     input: {
       ...parentTask.input,
-      implementationLineage: { parentTaskId: parentTask.id },
+      implementationLineage: { parentTaskId: parentTask.id, attempt, ...(retryOf ? { retryOf } : {}) },
     },
   };
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, intervention } = options;
+  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention } = options;
   if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
   if (implementationParentTask && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error("Readiness implementation continuation cannot be combined with another resume mode");
+  }
+  if (implementationRetryFromTaskId && (!implementationParentTask || !intervention)) {
+    throw new Error("Implementation setup recovery requires a readiness parent and an explicit intervention note");
   }
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
@@ -45,7 +49,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
-    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, stateDirectory);
+    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory);
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
@@ -235,7 +239,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, stateDirectory) {
+async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup) throw new Error(`Task ${task.id} already has a state record; use an explicit supported resume operation`);
     const state = JSON.parse(await readFile(statePath, "utf8"));
@@ -321,6 +325,39 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
       throw error;
     }
     const readinessEntries = parentState.history?.filter((entry) => entry.phase === "readiness") ?? [];
+    const lineage = task.input.implementationLineage;
+    const isRetry = typeof implementationRetryFromTaskId === "string";
+    const expectedParentChild = implementationTaskFromReadiness(parentTask);
+    let failedAttempt;
+    if (isRetry) {
+      if (implementationRetryFromTaskId !== expectedParentChild.id || lineage.retryOf !== implementationRetryFromTaskId || lineage.attempt !== 2) {
+        throw new Error("Implementation setup recovery must name the first deterministic implementation child");
+      }
+      try {
+        failedAttempt = JSON.parse(await readFile(join(stateDirectory, `${implementationRetryFromTaskId}.json`), "utf8"));
+      } catch (error) {
+        if (error?.code === "ENOENT") throw new Error(`Failed implementation state is missing for task ${implementationRetryFromTaskId}`);
+        throw error;
+      }
+      const branch = failedAttempt.executionConfig?.branch;
+      const branchSeedFailure = typeof branch === "string"
+        && failedAttempt.error?.includes(`git branch ${branch} refs/remotes/origin/${branch}`)
+        && failedAttempt.error?.includes(`fatal: not a valid object name: 'refs/remotes/origin/${branch}'`);
+      if (
+        failedAttempt.status !== "failed"
+        || failedAttempt.taskId !== implementationRetryFromTaskId
+        || !sameIdentity(failedAttempt.inputIdentity, taskContentIdentity(expectedParentChild))
+        || failedAttempt.implementationParent?.taskId !== parentTask.id
+        || failedAttempt.history?.length !== 1
+        || failedAttempt.history[0].phase !== "implementation"
+        || failedAttempt.history[0].status !== "failed"
+        || !branchSeedFailure
+      ) {
+        throw new Error("Implementation recovery requires the recorded pre-model task-branch seed failure");
+      }
+    } else if (lineage.attempt !== 1 || lineage.retryOf) {
+      throw new Error("Initial implementation continuation must use its first deterministic run identity");
+    }
     if (
       parentState.taskId !== parentTask.id
       || !sameIdentity(parentState.inputIdentity, taskContentIdentity(parentTask))
@@ -330,7 +367,7 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
       || readinessEntries[0].status !== "completed"
       || readinessEntries[0].result?.result !== "ready"
       || parentState.history.length !== 1
-      || task.input.implementationLineage?.parentTaskId !== parentTask.id
+      || lineage.parentTaskId !== parentTask.id
       || task.title !== parentTask.title
       || task.request !== parentTask.request
       || !sameIdentity(withoutImplementationLineage(task.input), parentTask.input)
@@ -355,10 +392,18 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
         inputIdentity: parentState.inputIdentity,
         readinessAttempt: readinessEntries[0].attempt,
         readinessFinishedAt: parentState.finishedAt,
+        ...(isRetry ? { recoveredFromTaskId: implementationRetryFromTaskId } : {}),
       },
       events: [
         { type: "task-started", at: new Date().toISOString() },
         { type: "implementation-continuation", parentTaskId: parentTask.id, readinessAttempt: readinessEntries[0].attempt, at: new Date().toISOString() },
+        ...(isRetry ? [{
+          type: "implementation-setup-recovery",
+          recoveredFromTaskId: implementationRetryFromTaskId,
+          priorErrorDigest: sha256(failedAttempt.error),
+          intervention,
+          at: new Date().toISOString(),
+        }] : []),
         ...(typeof intervention === "string" && intervention.length > 0
           ? [{ type: "operator-intervention", note: intervention, at: new Date().toISOString() }]
           : []),

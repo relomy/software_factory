@@ -108,7 +108,7 @@ node coordinator/cli.mjs run \
   --check 'scripts/check-quality.sh'
 ```
 
-The parent request, readiness state, source head, and title/request content must match exactly. This explicit transition does not publish a comment, label, branch, or pull request; those remain operator actions.
+The parent request, readiness state, source head, and title/request content must match exactly. If the first implementation child fails with the recorded missing remote task-branch ref before model invocation, an operator may explicitly recover once with `--retry-implementation-setup <failed-task-id>` and a required `--intervention <note>`. Recovery creates `<parent-task-id>-implementation-retry1`, verifies the original failure record, and preserves the failed child. Other failures do not qualify. This transition does not publish a comment, label, branch, or pull request; those remain operator actions.
 
 Readiness attempts write owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the denied-write probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured.
 

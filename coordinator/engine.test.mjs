@@ -91,6 +91,49 @@ test("implementation continuation rejects non-ready or changed parent task ident
   }
 });
 
+test("explicit setup recovery preserves the failed child and creates a linked bounded retry identity", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-recovery-test-"));
+  const parentTask = task;
+  const executionConfig = { runner: "sandcastle", branch: "factory/pilot-task", readinessOnly: false, checkCommands: ["npm test"] };
+  const intervention = "Verified the captured Git branch-seed failure occurred before the model call; retry once after the coordinator branch fix.";
+  try {
+    await runTask(parentTask, { async run() { return { result: "ready" }; } }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
+    const firstChild = implementationTaskFromReadiness(parentTask);
+    const firstError = new Error("Command failed: /path/git branch factory/pilot-task refs/remotes/origin/factory/pilot-task\nfatal: not a valid object name: 'refs/remotes/origin/factory/pilot-task'");
+    await assert.rejects(runTask(firstChild, { async run(phase) {
+      assert.equal(phase, "implementation");
+      throw firstError;
+    } }, stateDirectory, { coordinatorIdentity, implementationParentTask: parentTask, executionConfig }), /not a valid object name/);
+    const failedBytes = await readFile(join(stateDirectory, `${firstChild.id}.json`));
+
+    const retryTask = implementationTaskFromReadiness(parentTask, { retryOf: firstChild.id });
+    const retryCalls = [];
+    const recovered = await runTask(retryTask, { async run(phase, context) {
+      retryCalls.push(phase);
+      if (phase === "implementation") return { result: "implemented", head: "4".repeat(40) };
+      if (phase === "checks") return { result: "passed" };
+      return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
+    } }, stateDirectory, {
+      coordinatorIdentity,
+      implementationParentTask: parentTask,
+      implementationRetryFromTaskId: firstChild.id,
+      executionConfig,
+      intervention,
+    });
+
+    assert.equal(recovered.status, "human-review");
+    assert.equal(recovered.taskId, "pilot-task-implementation-retry1");
+    assert.deepEqual(retryCalls, ["implementation", "checks", "review"]);
+    assert.equal(recovered.implementationParent.recoveredFromTaskId, firstChild.id);
+    assert.equal(recovered.events[2].type, "implementation-setup-recovery");
+    assert.equal(recovered.events[2].intervention, intervention);
+    assert.match(recovered.events[2].priorErrorDigest, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await readFile(join(stateDirectory, `${firstChild.id}.json`)), failedBytes);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("explicit retry repeats only a proven pre-model setup failure and preserves both attempts", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-setup-test-"));
   const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
