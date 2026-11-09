@@ -158,7 +158,11 @@ export async function continueFromHumanAnswer({
     const questionComment = comments.find((comment) => String(comment.id) === String(publication.comment.id));
     if (!questionComment || !questionComment.body?.includes(marker)) throw new Error("The published readiness question comment is missing or changed");
     const questionDigest = createHash("sha256").update(questionComment.body).digest("hex");
-    if (publication.comment.bodyDigest && publication.comment.bodyDigest !== questionDigest) throw new Error("The published readiness question comment was edited after publication");
+    const expectedQuestionBody = `${marker}\n### Readiness questions\n\n${state.questions.map((question) => `- ${question}`).join("\n")}\n\nPlease answer these questions before implementation proceeds.`;
+    if ((publication.comment.bodyDigest && publication.comment.bodyDigest !== questionDigest)
+      || (!publication.comment.bodyDigest && questionComment.body !== expectedQuestionBody)) {
+      throw new Error("The published readiness question comment was edited after publication");
+    }
     const answer = comments.find((comment) => String(comment.id) === normalizedCommentId);
     if (!answer) throw new Error(`Answer comment ${normalizedCommentId} does not exist on issue #${issueNumber}`);
     if (String(answer.id) === String(questionComment.id) || /<!--\s*software-factory-readiness:/u.test(answer.body ?? "")) {

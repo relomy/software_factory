@@ -113,6 +113,21 @@ test("edited readiness question comments cannot be used as the parent question",
   }
 });
 
+test("legacy publication without a digest verifies the canonical question body", async () => {
+  const fixture = await answerFixture();
+  try {
+    const publicationPath = join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`);
+    const publication = JSON.parse(await readFile(publicationPath, "utf8"));
+    delete publication.comment.bodyDigest;
+    await writeFile(publicationPath, JSON.stringify(publication));
+    fixture.comments[0].body += " Edited";
+    await assert.rejects(continueFromHumanAnswer(fixture.args), /edited after publication/u);
+    assert.equal((await fixture.savedParent()).answerRuns, undefined);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("the selected answer must belong to the saved current question attempt and target issue", async () => {
   const fixture = await answerFixture();
   try {
@@ -332,7 +347,7 @@ async function answerFixture() {
     history: [{ phase: "readiness", status: "completed", attempt: 1, result: { result: "question", questions: ["Which behavior should this use?"] } }],
   };
   const question = {
-    id: "100", body: `<!-- software-factory-readiness:${taskId}/readiness-1 -->\nQuestion`,
+    id: "100", body: `<!-- software-factory-readiness:${taskId}/readiness-1 -->\n### Readiness questions\n\n- Which behavior should this use?\n\nPlease answer these questions before implementation proceeds.`,
     created_at: "2026-11-09T00:00:00Z", html_url: "https://example.test/comment/100",
   };
   const answer = { id: "201", body: "Answer", created_at: "2026-11-09T00:01:00Z", html_url: "https://example.test/comment/201" };
