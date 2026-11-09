@@ -95,7 +95,7 @@ try {
         explicitModel: "gpt-6-luna",
         iterationCount: result.iterations.length,
         commitCount: result.commits.length,
-        fixtureEditedAsRequested: fixtureText === "smoke-ok\n",
+        fixtureEditedAsRequested: fixtureText === "smoke-ok",
       }));
     } catch (error) {
       const raw = `${String(error?.message ?? "")}${error?.stack ? `\n${error.stack}` : ""}`;

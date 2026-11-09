@@ -1,7 +1,7 @@
 # Software factory technical spike
 
 Date: 2026-11-09
-Status: Partial local spike executed; see [sanitized results](spike-results.md). Experiments 1–4 remain incomplete.
+Status: Core of experiment 1 passed in a local fixture; see [sanitized results](spike-results.md). Experiments 2–4 remain incomplete.
 Authorization: User authorized a local technical spike, pinned Sandcastle installation, and local fixture work. No credentials changes, GitHub writes, or factory implementation performed.
 
 ## Decision to answer

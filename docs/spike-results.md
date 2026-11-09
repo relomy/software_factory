@@ -1,14 +1,14 @@
 # Sandcastle / Codex local spike result
 
 Date: 2026-11-09
-Status: Partial; native isolation probe passed, subscription-authenticated Codex run not attempted.
-Scope: local disposable fixture only; no app repo, credentials, Docker, Actions, or GitHub touched.
+Status: Core local Sandcastle/Codex smoke passed; cancellation, Actions, and review experiments remain.
+Scope: local disposable fixture only; no app repo, Docker, Actions, or GitHub touched. User-authorized temporary copy of the existing ChatGPT auth file was used; source credential was not read or changed.
 
 ## Result
 
 Sandcastle `@ai-hero/sandcastle@0.14.0` successfully constructed and ran its native macOS `seatbelt()` sandbox from this Codex execution context. A command inside it could not read a known sentinel file located beside (outside) the fixture repository. This disproves the earlier assumption that the present harness necessarily prevents nested Sandcastle Seatbelt startup; the direct provider check is the relevant evidence.
 
-The one-agent smoke is blocked at authentication delivery, not provider startup or model selection. Sandcastle's v0.14.0 provider guide says native sandboxes use a fresh private home, hiding host `~/.codex` logins, and specifically cautions that Seatbelt does not promise isolation from the macOS Keychain. The Sandcastle Codex provider exposes an `env` option and transfers Codex session files, but source/docs do not establish a supported safe way to transfer the existing ChatGPT subscription login. An API key would switch to usage-based billing, prohibited by the plan. No auth directory or Keychain was read, mounted, copied, or printed. No Codex request was made.
+The core smoke now succeeds with a task-owned temporary `CODEX_HOME`: a single copy of `~/.codex/auth.json` is readable by the sandbox, the explicit `gpt-6-luna` diagnostic returns successfully, and the Sandcastle run edits the fixture exactly as requested. No API-key environment variables were forwarded; no host home or Keychain was mounted. Sandcastle's docs caution that Seatbelt does not guarantee Keychain isolation, so treat the user-authorized auth-file exposure as an accepted risk for this local smoke only.
 
 ## Host and setup observations
 
@@ -54,7 +54,7 @@ All preflight gates passed, including confirmed host sentinel existence and an `
 
 Inspection of the installed v0.14.0 bundle confirms the Codex command is assembled as `codex exec --json --dangerously-bypass-approvals-and-sandbox -m <model>`. A nonzero child exit is wrapped with its exit code and stderr/parsed stream detail in Sandcastle's agent error. The first diagnostic retry exposed another harness bug before process launch: `CODEX_HOME` was passed by both sandbox and agent providers, and `mergeProviderEnv` rejects overlapping keys. The reusable harness now supplies it only through the sandbox provider and preserves only a bounded, redacted error message and stack location in a mode-600 file under `/tmp`.
 
-### One actual Luna execution after fixing the overlap
+### Luna execution after fixing the overlap
 
 One `gpt-6-luna` execution was attempted after removing duplicate `CODEX_HOME`. All preflight gates passed: effective CODEX_HOME matched, API-key variables were absent, the exact auth file was readable, `codex login status` reported ChatGPT, and sentinel open failed with `EPERM`. Sandcastle started branch `spike/auth-smoke`, set up the sandbox, and launched the agent. The Codex process exited 1 with no stderr or parsed stream detail. Sanitized harness output:
 
@@ -62,27 +62,42 @@ One `gpt-6-luna` execution was attempted after removing duplicate `CODEX_HOME`. 
 {"hostSentinelExists":true,"sandboxCodeHomeMatches":true,"apiKeyEnvAbsent":true,"authFileReadable":true,"sentinelAccessCode":"EPERM","sentinelContentMatch":null,"chatgptLogin":true,"explicitModel":"gpt-6-luna","failurePhase":"agent-run","agentRunErrorName":"(FiberFailure) AgentError","agentRunErrorCode":null,"agentRunErrorMessage":"codex exited with code 1:","stackLocation":null,"diagnosticPath":"/tmp/sandcastle-auth-smoke-25917.diagnostic.txt","timedOut":false}
 ```
 
-The sanitized run log contained setup completion and `Agent started`, with no diagnostic beyond that. Sandcastle source shows the error text is assembled from stderr, parsed stream error, result text, and finally nonempty stdout lines; all were empty for this exit. The cause is therefore unknown: this does not establish authentication failure, model rejection, capacity failure, or a successful task. The fixture edit was not confirmed. No API fallback or second actual Luna invocation occurred. The task-owned auth copy, sessions directory, sanitized diagnostic file, and run log were removed after recording the result.
+The sanitized run log contained setup completion and `Agent started`, with no diagnostic beyond that. The cause was an incomplete temporary `CODEX_HOME` mount: Codex could not create PATH aliases and initialize its app-server client. This was resolved by mounting only the task-owned temporary CODEX_HOME directory, which contains the copied auth file and generated runtime state; the user's `~/.codex` was never mounted. The next run completed successfully, as recorded below.
+
+### Persistent-environment direct and wrapper success
+
+For diagnosis, an owner-only temporary root was kept alive across checks and both Codex calls. Its path was `/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/tmp.RsZrZkoHDR`, mode 700. The task-specific `CODEX_HOME` is its `codex-home/` child, mode 700, with the auth copy mode 600 and `sessions/` writable. The separate `diagnostics/` sibling is mode 700; full raw stdout/stderr, CLI help/version, login status, and Sandcastle run logs are mode 600 there. Nothing in this temporary home is part of Git. The original auth file was not altered.
+
+Inside one native Seatbelt sandbox, the validated preflight was: Codex version/help exit 0; `CODEX_HOME` match true; API-key environment variables absent; auth file openable; ChatGPT login true; the known outside sentinel failed with `EPERM`. Its content-match field is `null` because access was denied before reading. Direct CLI diagnostic used the exact command
+
+```sh
+codex exec --json --dangerously-bypass-approvals-and-sandbox -m gpt-6-luna
+```
+
+with stdin prompt `Do not modify any files. Reply with exactly DIAGNOSTIC-OK. Do not call tools.` It exited 0 and returned `DIAGNOSTIC-OK` in its Codex JSONL event; stdout was 357 bytes and stderr 29 bytes. No API key or model fallback was used.
+
+On the same sandbox, `sandbox.run()` with `codex("gpt-6-luna", { captureSessions: false })` ran one iteration. Its retained log reports the agent wrote exactly `smoke-ok` to `fixture.txt`; it made no commit. The initial verifier mistakenly expected a trailing newline and printed false. An independent host byte check of the retained worktree confirmed 8 bytes, `exactSmokeOk=true`, `exactSmokeOkWithNewline=false`; the reusable verifier was corrected accordingly. The uncommitted fixture edit is preserved in `.sandcastle/worktrees/spike-debug-session/fixture.txt`. The sandbox handle and Codex process are closed; the owner-only credential and full diagnostic log directory remain in place as requested.
+
+To clean the task-owned temporary credential and diagnostic files after review, remove the exact temporary root above. The original `~/.codex/auth.json` remains untouched. The fixture worktree can be removed separately with `git worktree remove --force .sandcastle/worktrees/spike-debug-session` from the fixture repo; that discards only this smoke's uncommitted fixture edit.
 
 ## Other work not attempted
 
-- No additional agent run, model availability request, Codex billing, or subscription-auth transfer beyond the single failed Luna invocation above.
-- No interruption/cancellation fixtures. The unexplained agent exit stopped further experiments; the four-hour plan's deterministic recovery work remains.
-- No Docker installation. Docker would not resolve the auth question without a supported way to expose credentials to the container. Do not mount all of the host home or Keychain. The previously suggested disk cap was only an operational suggestion, not validated configuration.
+- No further model calls beyond the direct Luna diagnostic and the single Sandcastle Luna fixture run in the live debug session; earlier prelaunch/failed attempts are documented above. No API billing or provider/model fallback occurred.
+- No interruption/cancellation fixtures. The four-hour plan's deterministic recovery work remains.
+- No Docker installation. Native Seatbelt plus a task-owned temporary CODEX_HOME was sufficient for this smoke. No host home or Keychain was mounted.
 - No dedicated OS account creation, runner registration, credential change, or GitHub mutation.
 
-## Current blocker and next step
+## Next spike step
 
-Credential delivery preflight now passes: the intended CODEX_HOME is effective, ChatGPT login is recognized, the exposed auth file is readable, API-key variables are absent, and the sentinel is denied with EPERM. Credential readability is an accepted exposure to sandbox commands, not credential isolation. Successful model authentication and Luna availability remain unproven.
-
-The blocker is an unexplained Codex process exit through Sandcastle. The next useful diagnostic is the same explicit Luna command executed directly through sandbox.exec with bounded sanitized stdout/stderr and exit reporting, separating CLI startup from the agent wrapper. Do not broaden mounts, switch billing or model, or infer Docker is necessary from this result.
+The core authentication/isolation gate passed: ChatGPT auth and Luna execution worked from the private task-owned CODEX_HOME, API-key variables were absent, and the outside sentinel was denied. The plan's next experiment is deterministic cancellation, timeout, and work recovery. Actions coordination and the review demonstration remain later gates.
 
 ## Reproduction assets and cleanup
 
 - `spikes/sandcastle-smoke/probe.mjs`: no-agent provider and sentinel probe.
+- `spikes/sandcastle-smoke/debug-session.mjs`: persistent sandbox startup, direct Codex CLI diagnostic, then Sandcastle fixture run; exact-byte verifier expects no trailing newline.
 - `spikes/sandcastle-smoke/package.json` and lockfile: exact pinned project-local dependency.
 - `spikes/sandcastle-smoke/workspace/`: local-only fixture repository; `outside-sentinel.txt`: harmless denial sentinel.
-- Preserve the package manifest, lockfile, and probe for reproduction. Disposable fixture Git metadata, generated worktrees, and node_modules may be removed after inspection. No node_modules or runtime credential data should be committed.
+- Preserve the package manifest, lockfile, and probes for reproduction. The current owner-only temporary credential/log root is outside the repo and should remain until reviewed; remove it afterward with the cleanup command above. No node_modules or runtime credential data should be committed.
 
 ## Source evidence
 
@@ -92,4 +107,4 @@ The blocker is an unexplained Codex process exit through Sandcastle. The next us
 - Sandcastle v0.14.0 changelog and release: https://github.com/mattpocock/sandcastle/blob/v0.14.0/CHANGELOG.md
 - OpenAI Codex authentication docs distinguish ChatGPT subscription login from API-key billing, document `codex login status`, and describe Enterprise access tokens: https://developers.openai.com/codex/auth
 
-Documentation establishes the API and limitations; the native execution and sentinel denial are direct observations. Credential-delivery preflight passed; successful model authentication and Luna availability remain unverified.
+Documentation establishes the API and limitations; the native execution and sentinel denial are direct observations. Credential-delivery preflight, direct Luna execution, and the Sandcastle Luna fixture edit passed. This does not establish complete isolation or long-term reliability.
