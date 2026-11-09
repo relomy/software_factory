@@ -27,6 +27,27 @@ test("task repository setup accepts the local branch created by clone --no-check
   }
 });
 
+test("task branch creation starts at the pinned base and rejects a reused branch at another head", async () => {
+  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-pinned-branch-test-"));
+  try {
+    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
+    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
+    const baseHead = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
+
+    assert.doesNotThrow(() => ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead));
+    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "factory/task-123"], { encoding: "utf8" }).trim(), baseHead);
+    const tree = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main^{tree}"], { encoding: "utf8" }).trim();
+    const advancedHead = execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit-tree", tree, "-p", baseHead, "-m", "advance task branch"], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", repositoryPath, "update-ref", "refs/heads/factory/task-123", advancedHead]);
+    assert.throws(
+      () => ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead),
+      /expected pinned base/,
+    );
+  } finally {
+    await rm(repositoryPath, { recursive: true, force: true });
+  }
+});
+
 test("detached task clone root releases its branch for Sandcastle's named worktree", async () => {
   const repositoryPath = await mkdtemp(join(tmpdir(), "factory-detached-root-test-"));
   const worktreePath = `${repositoryPath}-worktree`;

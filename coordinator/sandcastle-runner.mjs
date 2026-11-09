@@ -231,7 +231,8 @@ export class SandcastlePhaseRunner {
     if (!cloned) {
       execFileSync(this.gitToolPath, ["clone", "--no-hardlinks", "--no-checkout", "--quiet", this.sourceRepositoryPath, this.repositoryPath]);
     }
-    ensureLocalBranch(this.gitToolPath, this.repositoryPath, this.branch);
+    ensureLocalBranch(this.gitToolPath, this.sourceRepositoryPath, this.branch, this.task.input.head);
+    ensureLocalBranch(this.gitToolPath, this.repositoryPath, this.branch, this.task.input.head);
     const branchHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.repositoryPath, encoding: "utf8" }).trim();
     const sourceHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.sourceRepositoryPath, encoding: "utf8" }).trim();
     if (branchHead !== sourceHead) throw new Error(`Task clone branch is at ${branchHead}, but the app branch is at ${sourceHead}`);
@@ -525,13 +526,18 @@ async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   };
 }
 
-export function ensureLocalBranch(gitToolPath, repositoryPath, branch) {
+export function ensureLocalBranch(gitToolPath, repositoryPath, branch, startPoint = `refs/remotes/origin/${branch}`) {
   const localRefs = execFileSync(gitToolPath, ["branch", "--list", "--format=%(refname)", branch], {
     cwd: repositoryPath,
     encoding: "utf8",
   }).trim().split("\n").filter(Boolean);
-  if (localRefs.includes(`refs/heads/${branch}`)) return;
-  execFileSync(gitToolPath, ["branch", branch, `refs/remotes/origin/${branch}`], { cwd: repositoryPath });
+  const expectedHead = execFileSync(gitToolPath, ["rev-parse", startPoint], { cwd: repositoryPath, encoding: "utf8" }).trim();
+  if (localRefs.includes(`refs/heads/${branch}`)) {
+    const actualHead = execFileSync(gitToolPath, ["rev-parse", branch], { cwd: repositoryPath, encoding: "utf8" }).trim();
+    if (actualHead !== expectedHead) throw new Error(`Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`);
+    return;
+  }
+  execFileSync(gitToolPath, ["branch", branch, expectedHead], { cwd: repositoryPath });
 }
 
 export function detachRootForSandcastle(gitToolPath, repositoryPath, commit) {
