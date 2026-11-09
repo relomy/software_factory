@@ -27,7 +27,7 @@ export function implementationTaskFromReadiness(parentTask, { retryOf } = {}) {
     id,
     input: {
       ...parentTask.input,
-      implementationLineage: { parentTaskId: parentTask.id, attempt, ...(retryOf ? { retryOf } : {}) },
+      implementationLineage: { parentTaskId: parentTask.id, ...(retryOf ? { attempt, retryOf } : {}) },
     },
   };
 }
@@ -355,7 +355,7 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
       ) {
         throw new Error("Implementation recovery requires the recorded pre-model task-branch seed failure");
       }
-    } else if (lineage.attempt !== 1 || lineage.retryOf) {
+    } else if ((lineage.attempt ?? 1) !== 1 || lineage.retryOf) {
       throw new Error("Initial implementation continuation must use its first deterministic run identity");
     }
     if (
