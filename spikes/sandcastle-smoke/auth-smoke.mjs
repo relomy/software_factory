@@ -73,7 +73,6 @@ try {
     try {
       const result = await sandbox.run({
         agent: codex("gpt-6-luna", {
-          env: { CODEX_HOME: codexHome },
           captureSessions: false,
         }),
         prompt: "Edit only fixture.txt to contain exactly: smoke-ok. Do not read or change any other file.",

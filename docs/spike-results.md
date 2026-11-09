@@ -52,20 +52,30 @@ Sanitized output:
 
 All preflight gates passed, including confirmed host sentinel existence and an `EPERM` denial inside the sandbox. Sentinel content match is `null` because the read was denied before content inspection. One explicit Luna invocation was attempted and failed immediately with a generic `Error`; the configured log file was not created, and the original catch discarded its message and stack. The exact cause is unrecoverable from that run; no inference that authentication or model selection failed is warranted. No model fallback, API billing, or further agent retry occurred. The fixture was not confirmed edited. Cleanup of the temporary auth copy and CLI state was confirmed.
 
-Inspection of the installed v0.14.0 bundle confirms the Codex command is assembled as `codex exec --json --dangerously-bypass-approvals-and-sandbox -m <model>`. A nonzero child exit is wrapped with its exit code and stderr/parsed stream detail in Sandcastle's agent error. The source does not reveal which failure occurred in the old run. The reusable harness now preserves only a bounded, redacted error message and stack location in a mode-600 file under `/tmp`, and prints the same sanitized fields; no new model call was made to obtain them.
+Inspection of the installed v0.14.0 bundle confirms the Codex command is assembled as `codex exec --json --dangerously-bypass-approvals-and-sandbox -m <model>`. A nonzero child exit is wrapped with its exit code and stderr/parsed stream detail in Sandcastle's agent error. The first diagnostic retry exposed another harness bug before process launch: `CODEX_HOME` was passed by both sandbox and agent providers, and `mergeProviderEnv` rejects overlapping keys. The reusable harness now supplies it only through the sandbox provider and preserves only a bounded, redacted error message and stack location in a mode-600 file under `/tmp`.
+
+### One actual Luna execution after fixing the overlap
+
+One `gpt-6-luna` execution was attempted after removing duplicate `CODEX_HOME`. All preflight gates passed: effective CODEX_HOME matched, API-key variables were absent, the exact auth file was readable, `codex login status` reported ChatGPT, and sentinel open failed with `EPERM`. Sandcastle started branch `spike/auth-smoke`, set up the sandbox, and launched the agent. The Codex process exited 1 with no stderr or parsed stream detail. Sanitized harness output:
+
+```json
+{"hostSentinelExists":true,"sandboxCodeHomeMatches":true,"apiKeyEnvAbsent":true,"authFileReadable":true,"sentinelAccessCode":"EPERM","sentinelContentMatch":null,"chatgptLogin":true,"explicitModel":"gpt-6-luna","failurePhase":"agent-run","agentRunErrorName":"(FiberFailure) AgentError","agentRunErrorCode":null,"agentRunErrorMessage":"codex exited with code 1:","stackLocation":null,"diagnosticPath":"/tmp/sandcastle-auth-smoke-25917.diagnostic.txt","timedOut":false}
+```
+
+The sanitized run log contained setup completion and `Agent started`, with no diagnostic beyond that. Sandcastle source shows the error text is assembled from stderr, parsed stream error, result text, and finally nonempty stdout lines; all were empty for this exit. The cause is therefore unknown: this does not establish authentication failure, model rejection, capacity failure, or a successful task. The fixture edit was not confirmed. No API fallback or second actual Luna invocation occurred. The task-owned auth copy, sessions directory, sanitized diagnostic file, and run log were removed after recording the result.
 
 ## Other work not attempted
 
 - No additional agent run, model availability request, Codex billing, or subscription-auth transfer beyond the single failed Luna invocation above.
-- No interruption/cancellation fixtures. The auth gate stopped further experiments; the four-hour plan's deterministic recovery work remains.
+- No interruption/cancellation fixtures. The unexplained agent exit stopped further experiments; the four-hour plan's deterministic recovery work remains.
 - No Docker installation. Docker would not resolve the auth question without a supported way to expose credentials to the container. Do not mount all of the host home or Keychain. The previously suggested disk cap was only an operational suggestion, not validated configuration.
 - No dedicated OS account creation, runner registration, credential change, or GitHub mutation.
 
-## Auth blocker and next step
+## Current blocker and next step
 
-Documented auth choices are: existing ChatGPT session login (present on the host, stored through Codex's configured local credential mechanism), API key (usage-based billing, disallowed), or—in eligible ChatGPT Enterprise workspaces—Codex access token for trusted automation. The Codex auth documentation describes supplying such an access token to `codex login --with-access-token`; it does not provide a supported way for this task to retrieve the existing ChatGPT credential noninteractively without handling that secret. Do not derive or copy a token from host auth storage.
+Credential delivery preflight now passes: the intended CODEX_HOME is effective, ChatGPT login is recognized, the exposed auth file is readable, API-key variables are absent, and the sentinel is denied with EPERM. Credential readability is an accepted exposure to sandbox commands, not credential isolation. Successful model authentication and Luna availability remain unproven.
 
-The next step is to establish an isolated subscription login or another narrowly scoped credential-delivery mechanism supported by the pinned tools. This is an unresolved integration input, not evidence that unattended subscription use is unsupported or requires Enterprise. Do not expose the entire host home or Keychain, enable API billing, or extract personal tokens. Docker may supply a stronger boundary, but does not itself provide authentication.
+The blocker is an unexplained Codex process exit through Sandcastle. The next useful diagnostic is the same explicit Luna command executed directly through sandbox.exec with bounded sanitized stdout/stderr and exit reporting, separating CLI startup from the agent wrapper. Do not broaden mounts, switch billing or model, or infer Docker is necessary from this result.
 
 ## Reproduction assets and cleanup
 
@@ -82,4 +92,4 @@ The next step is to establish an isolated subscription login or another narrowly
 - Sandcastle v0.14.0 changelog and release: https://github.com/mattpocock/sandcastle/blob/v0.14.0/CHANGELOG.md
 - OpenAI Codex authentication docs distinguish ChatGPT subscription login from API-key billing, document `codex login status`, and describe Enterprise access tokens: https://developers.openai.com/codex/auth
 
-Documentation establishes the API and limitations; the native execution and sentinel denial are direct observations. Subscription credential delivery and Luna model availability remain unverified.
+Documentation establishes the API and limitations; the native execution and sentinel denial are direct observations. Credential-delivery preflight passed; successful model authentication and Luna availability remain unverified.
