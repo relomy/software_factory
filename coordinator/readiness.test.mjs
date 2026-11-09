@@ -43,13 +43,16 @@ test("answer continuation pins an identified comment, starts a linked child iden
 test("a published legacy parent continues by its explicit task identity without changing its saved evidence", async () => {
   const fixture = await answerFixture("dk-results-issue-247-readiness-attempt3", "relomy/dk_results", 247);
   try {
+    const parentRequestPath = join(fixture.directory, "issue-247-task-attempt3.json");
+    await writeFile(parentRequestPath, await readFile(join(fixture.directory, "requests", `${fixture.taskId}.json`)));
     const paths = [
       join(fixture.directory, `${fixture.taskId}.json`),
       join(fixture.directory, "requests", `${fixture.taskId}.json`),
+      parentRequestPath,
       join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`),
     ];
     const before = await Promise.all(paths.map((path) => readFile(path)));
-    const result = await continueFromHumanAnswer(fixture.args);
+    const result = await continueFromHumanAnswer({ ...fixture.args, parentRequestPath });
     assert.equal(result.duplicate, false);
     const child = JSON.parse(await readFile(result.taskPath, "utf8"));
     assert.equal(child.input.answerLineage.rootTaskId, fixture.taskId);

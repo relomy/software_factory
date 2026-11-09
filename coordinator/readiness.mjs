@@ -13,7 +13,7 @@ const readinessRequestLabel = "agent:readiness";
 
 export async function runReadinessCommand(args) {
   if (args.includes("--help") || args.includes("-h")) {
-    process.stdout.write("Usage: node coordinator/cli.mjs readiness --repo <checkout> --issue <number> --branch <branch> --codex-home <task-owned auth dir> [options]\n       node coordinator/cli.mjs readiness publish --repo <checkout> --issue <number> --task-id <id> [options]\n       node coordinator/cli.mjs readiness continue --repo <checkout> --issue <number> --task-id <id> --answer-comment-id <id> --branch <branch> --codex-home <task-owned auth dir> [--repin-answer] [options]\n");
+    process.stdout.write("Usage: node coordinator/cli.mjs readiness --repo <checkout> --issue <number> --branch <branch> --codex-home <task-owned auth dir> [options]\n       node coordinator/cli.mjs readiness publish --repo <checkout> --issue <number> --task-id <id> [options]\n       node coordinator/cli.mjs readiness continue --repo <checkout> --issue <number> --task-id <id> --answer-comment-id <id> --branch <branch> --codex-home <task-owned auth dir> [--parent-request <saved request.json>] [--repin-answer] [options]\n");
     return;
   }
   const action = ["publish", "continue"].includes(args[0]) ? args[0] : "run";
@@ -27,6 +27,7 @@ export async function runReadinessCommand(args) {
     const result = await continueFromHumanAnswer({
       stateDirectory, taskId, repository, issueNumber: options.issue, issue,
       answerCommentId: options.answerCommentId, repinAnswer: options.repinAnswer,
+      parentRequestPath: options.parentRequest,
       github: githubClient,
     });
     if (result.duplicate && !result.recoverable) {
@@ -124,7 +125,7 @@ export function answerTaskId(taskId, issueNumber, commentId, digest) {
 
 export async function continueFromHumanAnswer({
   stateDirectory, taskId, repository, issueNumber, issue,
-  answerCommentId, repinAnswer = false, github,
+  answerCommentId, repinAnswer = false, parentRequestPath, github,
 }) {
   if (typeof answerCommentId !== "string" && typeof answerCommentId !== "number") throw new Error("An explicit answer comment ID is required");
   const normalizedCommentId = String(answerCommentId);
@@ -138,7 +139,7 @@ export async function continueFromHumanAnswer({
     if (state.taskId !== taskId || state.status !== "needs-human" || !state.questions?.length) {
       throw new Error(`Task ${taskId} is not waiting for a human answer`);
     }
-    const requestPath = join(stateDirectory, "requests", `${taskId}.json`);
+    const requestPath = parentRequestPath ?? join(stateDirectory, "requests", `${taskId}.json`);
     const pinnedRequest = JSON.parse(await readFile(requestPath, "utf8"));
     const lineage = pinnedRequest.input?.answerLineage ?? { rootTaskId: taskId, runCount: 0 };
     const canonicalRoot = readinessTaskId(repository, issueNumber);
@@ -397,6 +398,7 @@ function parseArgs(args, publish = false, continuing = false) {
     else if (option === "--state-dir") options.stateDir = resolve(value);
     else if (option === "--task-id") options.taskId = value;
     else if (option === "--answer-comment-id") options.answerCommentId = value;
+    else if (option === "--parent-request") options.parentRequest = resolve(value);
     else if (option === "--model") options.model = value;
     else if (option === "--deadline-minutes") options.deadlineMinutes = Number(value);
     else throw new Error(`Unknown option: ${option}`);
@@ -406,6 +408,7 @@ function parseArgs(args, publish = false, continuing = false) {
   if (options.taskId && !/^[A-Za-z0-9._-]+$/.test(options.taskId)) throw new Error("--task-id may contain only letters, numbers, dot, underscore, and hyphen");
   if (!publish && (!options.branch || !options.codexHome)) throw new Error("Readiness execution requires --branch and --codex-home");
   if (continuing && (!options.taskId || !options.answerCommentId)) throw new Error("readiness continue requires explicit --task-id and --answer-comment-id");
+  if (!continuing && options.parentRequest) throw new Error("--parent-request is only valid with readiness continue");
   if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) throw new Error("--deadline-minutes must be an integer from 1 to 120");
   return options;
 }
