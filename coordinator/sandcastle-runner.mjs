@@ -165,9 +165,8 @@ export class SandcastlePhaseRunner {
     }
     if (!cloned) {
       execFileSync(this.gitToolPath, ["clone", "--no-hardlinks", "--no-checkout", "--quiet", this.sourceRepositoryPath, this.repositoryPath]);
-      const remoteBranch = `refs/remotes/origin/${this.branch}`;
-      execFileSync(this.gitToolPath, ["branch", this.branch, remoteBranch], { cwd: this.repositoryPath });
     }
+    ensureLocalBranch(this.gitToolPath, this.repositoryPath, this.branch);
     const branchHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.repositoryPath, encoding: "utf8" }).trim();
     const sourceHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.sourceRepositoryPath, encoding: "utf8" }).trim();
     if (branchHead !== sourceHead) throw new Error(`Task clone branch is at ${branchHead}, but the app branch is at ${sourceHead}`);
@@ -412,6 +411,15 @@ export class SandcastlePhaseRunner {
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
   }
+}
+
+export function ensureLocalBranch(gitToolPath, repositoryPath, branch) {
+  const localRefs = execFileSync(gitToolPath, ["branch", "--list", "--format=%(refname)", branch], {
+    cwd: repositoryPath,
+    encoding: "utf8",
+  }).trim().split("\n").filter(Boolean);
+  if (localRefs.includes(`refs/heads/${branch}`)) return;
+  execFileSync(gitToolPath, ["branch", branch, `refs/remotes/origin/${branch}`], { cwd: repositoryPath });
 }
 
 function phasePrompt(phase, task, context, checks) {

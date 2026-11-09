@@ -1,13 +1,31 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { ensureLocalBranch, SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 
 const task = {
   id: "check-retention-test",
   request: "Run the configured check.",
   input: { head: "1".repeat(40), specRevision: "2".repeat(40) },
 };
+
+test("task repository setup accepts the local branch created by clone --no-checkout", async () => {
+  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-branch-test-"));
+  try {
+    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
+    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
+    const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", repositoryPath, "update-ref", "refs/remotes/origin/main", head]);
+
+    assert.doesNotThrow(() => ensureLocalBranch("git", repositoryPath, "main"));
+    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim(), head);
+  } finally {
+    await rm(repositoryPath, { recursive: true, force: true });
+  }
+});
 
 test("each deterministic check attempt writes distinct diagnostic files", async () => {
   const runner = new SandcastlePhaseRunner({
