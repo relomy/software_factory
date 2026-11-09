@@ -9,7 +9,7 @@ Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches pas
 - [Technical spike plan](docs/technical-spike-plan.md): experiments, pass criteria, stop conditions, and deployment inputs.
 - [Current decisions and next steps](docs/current-state.md): start here when resuming.
 - [Observed spike results](docs/spike-results.md): execution evidence and retained diagnostic locations.
-- [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires an administrator password and prompts securely for the new account password.
+- [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires administrator authorization, prompts securely for a new account password, and can safely complete the exact partial account left by an interrupted prior run.
 - `spikes/`: local experiment scripts.
 
 ## Agreed scope
