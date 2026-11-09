@@ -153,8 +153,11 @@ export async function continueFromHumanAnswer({
     }
     const identity = `${taskId}/readiness-${questionAttempt.attempt}`;
     const marker = `<!-- software-factory-readiness:${identity} -->`;
-    const publicationPath = join(stateDirectory, `publication-${taskId}-readiness-${questionAttempt.attempt}.json`);
-    const publication = await readJsonIfExists(publicationPath);
+    const attemptPublicationPath = join(stateDirectory, `publication-${taskId}-readiness-${questionAttempt.attempt}.json`);
+    const legacyPublicationPath = join(stateDirectory, `publication-${taskId}.json`);
+    const attemptPublication = await readJsonIfExists(attemptPublicationPath);
+    const legacyPublication = await readJsonIfExists(legacyPublicationPath);
+    const publication = attemptPublication ?? (legacyPublication?.identity === identity ? legacyPublication : null);
     if (legacyIdentity && (publication?.taskId !== taskId || publication?.identity !== identity
       || publication?.repository !== repository || publication?.issueNumber !== issueNumber)) {
       throw new Error("Legacy answer continuation requires a matching published task, repository, and issue record");

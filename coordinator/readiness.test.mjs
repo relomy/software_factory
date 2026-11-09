@@ -45,11 +45,15 @@ test("a published legacy parent continues by its explicit task identity without 
   try {
     const parentRequestPath = join(fixture.directory, "issue-247-task-attempt3.json");
     await writeFile(parentRequestPath, await readFile(join(fixture.directory, "requests", `${fixture.taskId}.json`)));
+    const attemptPublicationPath = join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`);
+    const legacyPublicationPath = join(fixture.directory, `publication-${fixture.taskId}.json`);
+    await writeFile(legacyPublicationPath, await readFile(attemptPublicationPath));
+    await rm(attemptPublicationPath);
     const paths = [
       join(fixture.directory, `${fixture.taskId}.json`),
       join(fixture.directory, "requests", `${fixture.taskId}.json`),
       parentRequestPath,
-      join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`),
+      legacyPublicationPath,
     ];
     const before = await Promise.all(paths.map((path) => readFile(path)));
     const result = await continueFromHumanAnswer({ ...fixture.args, parentRequestPath });
