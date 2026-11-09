@@ -6,7 +6,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 const codexHome = process.env.CODEX_HOME_FOR_SPIKE;
 const diagnosticDir = process.env.DIAGNOSTIC_DIR_FOR_SPIKE;
 if (!codexHome || !diagnosticDir) throw new Error("private CODEX_HOME and diagnostic directory are required");
-const repo = path.resolve("workspace");
+const repo = path.resolve(process.env.FIXTURE_REPO_FOR_SPIKE || "workspace");
 const sentinelPath = path.resolve("outside-sentinel.txt");
 await fs.access(sentinelPath);
 await fs.mkdir(diagnosticDir, { recursive: true, mode: 0o700 });
@@ -38,7 +38,7 @@ const relevantLines = (value) => redact(value).split("\n")
   .slice(-12).join("\n").slice(0, 1600);
 
 const sandbox = await createSandbox({
-  branch: "spike/debug-session",
+  branch: process.env.FIXTURE_BRANCH_FOR_SPIKE || "spike/debug-session",
   cwd: repo,
   sandbox: seatbelt({
     env: {
@@ -145,6 +145,7 @@ try {
             fixtureEditedAsRequested: fixtureText === "smoke-ok",
               diagnosticDir,
             }));
+            if (fixtureText !== "smoke-ok") process.exitCode = 6;
           }
         } catch (error) {
           const raw = `${String(error?.message ?? "")}\n${error?.stack ?? ""}`;
