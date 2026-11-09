@@ -80,14 +80,14 @@ On the same sandbox, `sandbox.run()` with `codex("gpt-6-luna", { captureSessions
 
 To clean the task-owned temporary credential and diagnostic files after review, remove the exact temporary root above. The original `~/.codex/auth.json` remains untouched. The fixture worktree can be removed separately with `git worktree remove --force .sandcastle/worktrees/spike-debug-session` from the fixture repo; that discards only this smoke's uncommitted fixture edit.
 
-## Other work not attempted
+## Other work not attempted during the initial local spike
 
 - No further model calls beyond the direct Luna diagnostic and the single Sandcastle Luna fixture run in the live debug session; earlier prelaunch/failed attempts are documented above. No API billing or provider/model fallback occurred.
 - No interruption/cancellation fixtures. The four-hour plan's deterministic recovery work remains.
 - No Docker installation. Native Seatbelt plus a task-owned temporary CODEX_HOME was sufficient for this smoke. No host home or Keychain was mounted.
 - No dedicated OS account creation, runner registration, credential change, or GitHub mutation.
 
-## Next spike step
+## Next step from the initial local spike
 
 The core authentication/isolation gate passed: ChatGPT auth and Luna execution worked from the private task-owned CODEX_HOME, API-key variables were absent, and the outside sentinel was denied. The plan's next experiment is deterministic cancellation, timeout, and work recovery. Actions coordination and the review demonstration remain later gates.
 
