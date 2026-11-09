@@ -45,13 +45,13 @@ test("a published legacy parent continues by its explicit task identity without 
   try {
     const parentRequestPath = join(fixture.directory, "issue-247-task-attempt3.json");
     await writeFile(parentRequestPath, await readFile(join(fixture.directory, "requests", `${fixture.taskId}.json`)));
+    await rm(join(fixture.directory, "requests"), { recursive: true, force: true });
     const attemptPublicationPath = join(fixture.directory, `publication-${fixture.taskId}-readiness-1.json`);
     const legacyPublicationPath = join(fixture.directory, `publication-${fixture.taskId}.json`);
     await writeFile(legacyPublicationPath, await readFile(attemptPublicationPath));
     await rm(attemptPublicationPath);
     const paths = [
       join(fixture.directory, `${fixture.taskId}.json`),
-      join(fixture.directory, "requests", `${fixture.taskId}.json`),
       parentRequestPath,
       legacyPublicationPath,
     ];
@@ -61,7 +61,7 @@ test("a published legacy parent continues by its explicit task identity without 
     const child = JSON.parse(await readFile(result.taskPath, "utf8"));
     assert.equal(child.input.answerLineage.rootTaskId, fixture.taskId);
     assert.deepEqual(await Promise.all(paths.map((path) => readFile(path))), before);
-    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, repository: "other/project" }), /Legacy answer continuation requires/u);
+    await assert.rejects(continueFromHumanAnswer({ ...fixture.args, parentRequestPath, repository: "other/project" }), /Legacy answer continuation requires/u);
     assert.deepEqual(await Promise.all(paths.map((path) => readFile(path))), before);
   } finally {
     await fixture.cleanup();

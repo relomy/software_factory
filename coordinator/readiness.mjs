@@ -271,6 +271,8 @@ export async function continueFromHumanAnswer({
       },
     };
     try {
+      await mkdir(join(stateDirectory, "requests"), { recursive: true, mode: 0o700 });
+      await chmod(join(stateDirectory, "requests"), 0o700);
       await writeFile(taskPath, `${JSON.stringify(childTask, null, 2)}\n`, { mode: 0o600, flag: "wx" });
       await chmod(taskPath, 0o600);
     } catch (error) {
