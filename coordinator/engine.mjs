@@ -15,7 +15,7 @@ export async function loadTask(taskPath) {
   return task;
 }
 
-export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory()) {
+export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), { signal } = {}) {
   validateTask(task);
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
@@ -49,6 +49,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         inputIdentity: state.inputIdentity,
         currentHead: state.currentHead,
         correctionCycles: state.correctionCycles,
+        signal,
         ...context,
       });
       const result = normalizeResult(name, rawResult);
@@ -68,6 +69,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       }
 
       const implementation = await phase("implementation");
+      if (implementation.result === "question") {
+        return await finish(statePath, state, "needs-human", { questions: implementation.questions });
+      }
       state.currentHead = requireHead(implementation.head, "implementation head");
       await persist(statePath, state);
 
@@ -104,6 +108,12 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           head: state.currentHead,
           findings: review.findings ?? [],
         });
+        if (correction.result === "question") {
+          return await finish(statePath, state, "needs-human", {
+            questions: correction.questions,
+            findings: review.findings ?? [],
+          });
+        }
         const correctedHead = requireHead(correction.head, "correction head");
         if (correctedHead === state.currentHead) {
           throw new Error("Correction must produce a new head");
@@ -118,7 +128,11 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       throw error;
     }
   } finally {
-    await releaseLease(lock, task.id);
+    try {
+      await phaseRunner.close?.();
+    } finally {
+      await releaseLease(lock, task.id);
+    }
   }
 }
 
@@ -213,14 +227,23 @@ function normalizeResult(phase, value) {
       ...(value.result === "question" ? { questions: requireStrings(value.questions, "readiness questions") } : {}),
     };
   }
-  if (phase === "implementation") return { head: requireHead(value.head, "implementation head") };
+  if (phase === "implementation" || phase === "correction") {
+    if (value.result === "question") {
+      return { result: "question", questions: requireStrings(value.questions, `${phase} questions`) };
+    }
+    if (value.result !== "implemented") throw new Error(`Unsupported ${phase} result: ${value.result}`);
+    return {
+      result: "implemented",
+      head: requireHead(value.head, `${phase} head`),
+    };
+  }
   if (phase === "checks") {
     if (!["passed", "failed", "question"].includes(value.result)) {
       throw new Error(`Unsupported checks result: ${value.result}`);
     }
     return {
       result: value.result,
-      ...(value.findings ? { findings: requireStrings(value.findings, "check findings") } : {}),
+      ...(value.findings ? { findings: requireStrings(value.findings, "check findings", { allowEmpty: true }) } : {}),
       ...(value.result === "question" ? { questions: requireStrings(value.questions, "check questions") } : {}),
     };
   }
@@ -232,7 +255,7 @@ function normalizeResult(phase, value) {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
       specRevision: requireHead(value.specRevision, "review specification revision"),
       result: value.result,
-      ...(value.findings ? { findings: requireStrings(value.findings, "review findings") } : {}),
+      ...(value.findings ? { findings: requireStrings(value.findings, "review findings", { allowEmpty: true }) } : {}),
       ...(value.result === "question" ? { questions: requireStrings(value.questions, "review questions") } : {}),
     };
     if (value.result === "blocking" && !result.findings?.length) {
@@ -240,13 +263,12 @@ function normalizeResult(phase, value) {
     }
     return result;
   }
-  if (phase === "correction") return { head: requireHead(value.head, "correction head") };
   throw new Error(`Unknown task phase: ${phase}`);
 }
 
-function requireStrings(values, name) {
-  if (!Array.isArray(values) || values.length === 0 || values.some((value) => typeof value !== "string" || value.length === 0)) {
-    throw new Error(`${name} must be a non-empty array of non-empty strings`);
+function requireStrings(values, name, { allowEmpty = false } = {}) {
+  if (!Array.isArray(values) || (!allowEmpty && values.length === 0) || values.some((value) => typeof value !== "string" || value.length === 0)) {
+    throw new Error(`${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`);
   }
   return values;
 }

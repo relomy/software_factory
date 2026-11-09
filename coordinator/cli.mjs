@@ -5,13 +5,34 @@ import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory, loadTask, runTask } from "./engine.mjs";
 
 async function main(args) {
-  if (args[0] !== "run") throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--state-dir <directory>]");
+  if (args[0] !== "run") {
+    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [--runner fixture|sandcastle] [runner options]");
+  }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
+  if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) {
+    throw new Error("--deadline-minutes must be an integer from 1 to 120");
+  }
 
   const task = await loadTask(resolve(options.task));
   const stateDirectory = options.stateDir ? resolve(options.stateDir) : defaultStateDirectory();
-  const state = await runTask(task, new FixturePhaseRunner(), stateDirectory);
+  const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
+  const controller = new AbortController();
+  const abort = (signalName) => controller.abort(new Error(`Received ${signalName}`));
+  const onInterrupt = () => abort("SIGINT");
+  const onTerminate = () => abort("SIGTERM");
+  process.once("SIGINT", onInterrupt);
+  process.once("SIGTERM", onTerminate);
+  const deadline = setTimeout(() => controller.abort(new Error("Run exceeded its deadline")), options.deadlineMinutes * 60_000);
+
+  let state;
+  try {
+    state = await runTask(task, phaseRunner, stateDirectory, { signal: controller.signal });
+  } finally {
+    clearTimeout(deadline);
+    process.off("SIGINT", onInterrupt);
+    process.off("SIGTERM", onTerminate);
+  }
   console.log(JSON.stringify({
     taskId: state.taskId,
     status: state.status,
@@ -24,13 +45,39 @@ async function main(args) {
 }
 
 function parseOptions(args) {
-  const options = {};
+  const options = { runner: "fixture", deadlineMinutes: 15, checks: [] };
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--task") options.task = args[++index];
-    else if (args[index] === "--state-dir") options.stateDir = args[++index];
-    else throw new Error(`Unknown option: ${args[index]}`);
+    const option = args[index];
+    const value = args[index + 1];
+    if (!value || value.startsWith("--")) throw new Error(`${option} requires a value`);
+    if (option === "--task") options.task = value;
+    else if (option === "--state-dir") options.stateDir = value;
+    else if (option === "--runner") options.runner = value;
+    else if (option === "--repo") options.repositoryPath = value;
+    else if (option === "--branch") options.branch = value;
+    else if (option === "--model") options.model = value;
+    else if (option === "--codex-home") options.codexHome = value;
+    else if (option === "--check") options.checks.push(value);
+    else if (option === "--deadline-minutes") options.deadlineMinutes = Number(value);
+    else throw new Error(`Unknown option: ${option}`);
+    index += 1;
   }
   return options;
+}
+
+async function makePhaseRunner(options, task, stateDirectory) {
+  if (options.runner === "fixture") return new FixturePhaseRunner();
+  if (options.runner !== "sandcastle") throw new Error(`Unknown runner: ${options.runner}`);
+  const { SandcastlePhaseRunner } = await import("./sandcastle-runner.mjs");
+  return new SandcastlePhaseRunner({
+    task,
+    repositoryPath: options.repositoryPath,
+    branch: options.branch,
+    model: options.model,
+    codexHome: options.codexHome,
+    checks: options.checks,
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+  });
 }
 
 main(process.argv.slice(2)).catch((error) => {

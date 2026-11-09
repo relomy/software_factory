@@ -1,6 +1,6 @@
 # Local coordinator skeleton
 
-This no-model skeleton makes the factory phase policy reviewable before connecting agent calls. Run the deterministic fixture directly from the repository root:
+This coordinator keeps factory phase policy separate from Sandcastle's execution API. Run the deterministic fixture directly from the repository root:
 
 ```sh
 node coordinator/cli.mjs run --task coordinator/fixtures/human-question.json
@@ -8,7 +8,38 @@ node coordinator/cli.mjs run --task coordinator/fixtures/human-question.json
 
 It runs readiness, implementation, checks, review, and correction phases from scripted fixture outcomes. The fixture has two blocking reviews and two corrections, then ends at `needs-human` with the question recorded. State and the single-active-task lease default to `~/.local/share/software-factory/coordinator/`; pass `--state-dir <path>` for a separate local coordination domain. Each task id can be run once because resume/reconciliation is not implemented yet.
 
-The engine depends on `phaseRunner.run(phase, context)`. `FixturePhaseRunner` is deterministic and has no model, repository, GitHub, or Sandcastle access. The next integration replaces that fixture adapter with bounded Sandcastle calls: use `run()` for independent readiness/review/implementation invocations, `createSandbox()` when sequential phases need the same branch, Sandcastle's structured output and abort signal support, and its returned commit identities. Keep deterministic project checks and the factory policy gates in the coordinator.
+Sandcastle task files use a normalized shape: `id`, optional `title`, `request`, and `input` with full Git object ids for `head` and `specRevision`. These fields identify the reviewed source and requirements; implementation prompts receive the request text as data.
+
+The engine depends on `phaseRunner.run(phase, context)`. `FixturePhaseRunner` is deterministic and has no model, repository, GitHub, or Sandcastle access. `SandcastlePhaseRunner` supplies the production execution seam using Sandcastle's `createSandbox()` and reusable worktree handle, explicit Codex calls, abort signals, logging, and returned commit identities. Deterministic project checks and the factory policy gates remain in the coordinator.
+
+## Sandcastle execution mode
+
+The optional `SandcastlePhaseRunner` pins `@ai-hero/sandcastle@0.14.0` locally to this directory. Install its locked dependency without lifecycle scripts:
+
+```sh
+npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
+```
+
+An explicit run has this shape:
+
+```sh
+node coordinator/cli.mjs run \
+  --task /path/to/task.json \
+  --runner sandcastle \
+  --repo /path/to/project \
+  --branch factory/task-123 \
+  --model gpt-6-luna \
+  --codex-home "$HOME/.local/share/software-factory/codex-home" \
+  --check 'npm test'
+```
+
+The Sandcastle mode is opt-in; fixture mode remains the default. It requires an explicit task branch, model, task-owned Codex home, repository path, and one or more `--check` commands. The auth directory and `auth.json` must be owned by the executing user and owner-only; the personal `~/.codex` directory and symlinked auth file are rejected. Check commands come from trusted local configuration/CLI arguments, never from task text. They execute inside the Seatbelt worktree, one at a time, with a ten-minute per-check limit; the task deadline defaults to 15 minutes and can be set with `--deadline-minutes`. Seatbelt receives only `CODEX_HOME` and its normal private runtime environment. The adapter rejects API-key entries and provider overrides in the target repository's `.sandcastle/.env` and verifies that none are present inside the sandbox. It does not fall back to another provider or model.
+
+The adapter creates one Sandcastle worktree at the task's recorded base commit and reuses that sandbox across phases. Each readiness, implementation, review, or correction invocation is a fresh Codex call (`captureSessions: false`); the reviewer is instructed to make no edits, and the adapter rejects a changed or dirty worktree after review. Implementations and corrections must commit; the resulting Git head is what the coordinator records. Human approval remains a handoff, and the adapter does not push, merge, or deploy.
+
+Sandcastle 0.14.0 exposes its structured `Output` helper on top-level `run()`, but not on reusable `createSandbox().run()`. Since phases need the same named task worktree, this adapter asks for one `<factory-result>` JSON block and strictly parses it, then the coordinator validates its shape. Sandcastle still supplies process invocation, sandboxing, worktrees, cancellation, logs, and commit identities.
+
+No actual application task, sandbox, or model invocation was made while adding this adapter. A real run requires an operator-reviewed task file, repository path and base commit, branch, model, task-owned auth directory, and deterministic check commands. No pilot project or ticket is selected by this adapter.
 
 The filesystem lease serializes all tasks sharing one state directory. A process crash leaves its lock in place deliberately, so another process cannot silently duplicate work. Inspect the lock owner and process before removing a stale lease by hand. Crash recovery and resuming an incomplete state record are not implemented.
 
