@@ -1,8 +1,8 @@
 # Software factory technical spike
 
 Date: 2026-11-09
-Status: Plan captured; execution not started.
-Authorization: Planning artifact only. No installation, credentials changes, GitHub writes, or factory implementation performed or authorized by this document.
+Status: Partial local spike executed; see [sanitized results](spike-results.md). Experiments 1–4 remain incomplete.
+Authorization: User authorized a local technical spike, pinned Sandcastle installation, and local fixture work. No credentials changes, GitHub writes, or factory implementation performed.
 
 ## Decision to answer
 

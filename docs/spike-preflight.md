@@ -1,4 +1,4 @@
-# Sandcastle / Codex spike preflight
+# Sandcastle / Codex spike preflight (superseded by `docs/spike-results.md`)
 
 Date: 2026-11-09
 Status: Preflight only; no packages installed, credentials read or changed, or GitHub resources modified.
