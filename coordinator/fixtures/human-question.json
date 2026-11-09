@@ -1,0 +1,46 @@
+{
+  "id": "fixture-human-question",
+  "input": {
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "specRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "outcomes": {
+    "readiness": { "result": "ready" },
+    "implementation": { "head": "1111111111111111111111111111111111111111" },
+    "checks": [
+      { "head": "1111111111111111111111111111111111111111", "result": "passed" },
+      { "head": "2222222222222222222222222222222222222222", "result": "passed" },
+      { "head": "3333333333333333333333333333333333333333", "result": "passed" }
+    ],
+    "reviews": [
+      {
+        "reviewedHead": "1111111111111111111111111111111111111111",
+        "specRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "result": "blocking",
+        "findings": ["Fixture blocking finding 1"]
+      },
+      {
+        "reviewedHead": "2222222222222222222222222222222222222222",
+        "specRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "result": "blocking",
+        "findings": ["Fixture blocking finding 2"]
+      },
+      {
+        "reviewedHead": "3333333333333333333333333333333333333333",
+        "specRevision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "result": "question",
+        "questions": ["Which of these two fixture behaviors is intended?"]
+      }
+    ],
+    "corrections": [
+      {
+        "fromHead": "1111111111111111111111111111111111111111",
+        "head": "2222222222222222222222222222222222222222"
+      },
+      {
+        "fromHead": "2222222222222222222222222222222222222222",
+        "head": "3333333333333333333333333333333333333333"
+      }
+    ]
+  }
+}

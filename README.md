@@ -10,6 +10,7 @@ Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches pas
 - [Current decisions and next steps](docs/current-state.md): start here when resuming.
 - [Observed spike results](docs/spike-results.md): execution evidence and retained diagnostic locations.
 - [Sandcastle orchestration assessment](docs/sandcastle-orchestration-assessment.md): pinned 0.14.0 capability mapping and the smallest recommended coordinator design.
+- [Coordinator skeleton](coordinator/cli.mjs): deterministic local-only state machine and fixture entry point; it does not call a model or GitHub. See [coordinator notes](coordinator/README.md).
 - [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires administrator authorization, prompts securely for a new account password, and can safely complete the exact partial account left by an interrupted prior run.
 - `spikes/`: local experiment scripts.
 
