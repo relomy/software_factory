@@ -2,13 +2,14 @@
 
 A small software factory intended to reduce human coordination of coding agents.
 
-Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches passed, including a run using persistent task-owned Codex auth state. The runner still uses the existing admin account; a dedicated non-admin account migration is pending privileged setup. See [current decisions and next steps](docs/current-state.md) for evidence and limits. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
+Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches passed, including a run using persistent task-owned Codex auth state. A dedicated non-admin `factory` account was created and verified; the runner and task-owned Codex auth state have not been migrated from the existing admin account. See [current decisions and next steps](docs/current-state.md) for evidence and limits. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
 
 ## Start here
 
 - [Technical spike plan](docs/technical-spike-plan.md): experiments, pass criteria, stop conditions, and deployment inputs.
 - [Current decisions and next steps](docs/current-state.md): start here when resuming.
 - [Observed spike results](docs/spike-results.md): execution evidence and retained diagnostic locations.
+- [Sandcastle orchestration assessment](docs/sandcastle-orchestration-assessment.md): pinned 0.14.0 capability mapping and the smallest recommended coordinator design.
 - [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires administrator authorization, prompts securely for a new account password, and can safely complete the exact partial account left by an interrupted prior run.
 - `spikes/`: local experiment scripts.
 
