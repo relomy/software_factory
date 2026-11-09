@@ -22,10 +22,11 @@ test("checks-only resume continues the saved head into independent review", asyn
   const firstCalls = [];
   try {
     const failed = await runTask(task, {
-      async run(phase) {
+      async run(phase, context) {
         firstCalls.push(phase);
         if (phase === "readiness") return { result: "ready" };
         if (phase === "implementation") return { result: "implemented", head: implementedHead };
+        await context.captureEvidence({ returnedState: "available", returned: { stdout: "attempt one", iterations: [{ usage: { inputTokens: 8, outputTokens: 3 } }] } });
         return { result: "failed", findings: ["check failed"], diagnostics: ["attempt-1.stdout"] };
       },
     }, stateDirectory, { coordinatorIdentity });
@@ -37,7 +38,10 @@ test("checks-only resume continues the saved head into independent review", asyn
     const completed = await runTask(task, {
       async run(phase, context) {
         resumedCalls.push(phase);
-        if (phase === "checks") return { result: "passed", diagnostics: ["attempt-2.stdout"] };
+        if (phase === "checks") {
+          await context.captureEvidence({ returnedState: "available", returned: { stdout: "attempt two", iterations: [{ usage: { inputTokens: 9, outputTokens: 4 } }] } });
+          return { result: "passed", diagnostics: ["attempt-2.stdout"] };
+        }
         assert.equal(phase, "review");
         return {
           result: "approved",
@@ -65,6 +69,10 @@ test("checks-only resume continues the saved head into independent review", asyn
       { attempt: 2, result: "passed" },
     ]);
     assert.deepEqual(saved.checkAttempts.map(({ diagnostics }) => diagnostics), [["attempt-1.stdout"], ["attempt-2.stdout"]]);
+    const checkEvidence = saved.history.filter((entry) => entry.phase === "checks").map((entry) => entry.evidence[0]);
+    assert.equal(checkEvidence.length, 2);
+    assert.notEqual(checkEvidence[0].path, checkEvidence[1].path);
+    assert.equal(JSON.parse(await readFile(join(stateDirectory, checkEvidence[1].path), "utf8")).returned.iterations[0].usage.inputTokens, 9);
     assert.deepEqual(saved.events.map(({ type }) => type), ["task-started", "resume"]);
     assert.equal(saved.events[1].intervention, "corrected isolated check path");
   } finally {
@@ -135,6 +143,90 @@ test("normal task completion records pinned identities and a passing check attem
     assert.deepEqual(state.coordinatorIdentity, coordinatorIdentity);
     assert.equal(state.checkAttempts.length, 1);
     assert.deepEqual(state.checkAttempts[0].diagnostics, ["check-attempt-001-check-01.stdout"]);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("phase evidence keeps the full returned object apart from normalized policy results", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-evidence-test-"));
+  const raw = {
+    iterations: [{ sessionId: "session-1", usage: { inputTokens: 101, cacheCreationInputTokens: 5, cacheReadInputTokens: 7, outputTokens: 13 }, contextWindow: { inputTokens: 126, contextWindow: 200000 } }],
+    completionSignal: "done",
+    stdout: "<factory-result>{\"result\":\"ready\"}</factory-result>",
+    commits: [{ sha: "c".repeat(40) }],
+    branch: "factory/task",
+    logFilePath: "/private/logs/run.log",
+    futureField: { retained: true },
+    absentField: undefined,
+    resume: () => {},
+  };
+  try {
+    const state = await runTask(task, {
+      async run(phase, context) {
+        if (phase === "readiness") {
+          await context.captureEvidence({ returnedState: "available", returned: raw });
+          return { result: "ready", ignoredByPolicy: "still in raw evidence" };
+        }
+        if (phase === "implementation") return { result: "implemented", head: "3".repeat(40) };
+        if (phase === "checks") return { result: "passed" };
+        return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
+      },
+    }, stateDirectory, { coordinatorIdentity });
+    const reference = state.history[0].evidence[0];
+    assert.equal(reference.path.startsWith("evidence/pilot-task/readiness-attempt-001-"), true);
+    const artifact = JSON.parse(await readFile(join(stateDirectory, reference.path), "utf8"));
+    assert.deepEqual(artifact.returned.iterations[0].usage, raw.iterations[0].usage);
+    assert.equal(artifact.returned.sessionId, undefined);
+    assert.equal(artifact.returned.futureField.retained, true);
+    assert.deepEqual(artifact.returned.absentField, { $type: "undefined" });
+    assert.deepEqual(artifact.returned.resume, { $type: "function", name: "resume" });
+    assert.equal(state.history[0].result.ignoredByPolicy, undefined);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("invalid phase verdict preserves returned evidence and records structured failure with unknown usage", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-invalid-evidence-test-"));
+  const raw = { stdout: "invalid verdict", iterations: [{ sessionId: "s-2" }], newField: "kept" };
+  try {
+    await assert.rejects(runTask(task, {
+      async run(phase, context) {
+        if (phase === "readiness") {
+          await context.captureEvidence({ returnedState: "available", returned: raw });
+          return { result: "unexpected" };
+        }
+      },
+    }, stateDirectory, { coordinatorIdentity }), /Unsupported readiness result/);
+    const state = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    const refs = state.history[0].evidence;
+    assert.equal(refs.length, 2);
+    const returnedArtifact = JSON.parse(await readFile(join(stateDirectory, refs[0].path), "utf8"));
+    assert.deepEqual(returnedArtifact.returned, raw);
+    const failureArtifact = JSON.parse(await readFile(join(stateDirectory, refs[1].path), "utf8"));
+    assert.match(failureArtifact.error.fields.message, /Unsupported readiness result/);
+    assert.equal(state.history[0].result, undefined);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("thrown errors retain non-enumerable partial data without inventing usage", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-thrown-evidence-test-"));
+  const error = new Error("transport stopped");
+  Object.defineProperty(error, "partialResult", { value: { stdout: "partial response", iterations: [{ sessionId: "partial-session" }] } });
+  try {
+    await assert.rejects(runTask(task, {
+      async run(phase) {
+        if (phase === "readiness") throw error;
+      },
+    }, stateDirectory, { coordinatorIdentity }), /transport stopped/);
+    const state = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    const evidence = JSON.parse(await readFile(join(stateDirectory, state.history[0].evidence[0].path), "utf8"));
+    assert.equal(evidence.error.fields.partialResult.stdout, "partial response");
+    assert.equal(evidence.error.fields.partialResult.iterations[0].usage, undefined);
+    assert.equal(evidence.error.fields.partialResult.iterations[0].sessionId, "partial-session");
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }

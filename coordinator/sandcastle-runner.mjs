@@ -286,6 +286,7 @@ export class SandcastlePhaseRunner {
         signal: context.signal,
         logging: { type: "file", path: logPath },
       });
+      await context.captureEvidence?.({ returnedState: "available", returned: result });
     } finally {
       await chmodIfPresent(logPath);
     }
