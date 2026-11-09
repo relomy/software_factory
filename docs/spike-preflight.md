@@ -1,6 +1,6 @@
 # Sandcastle / Codex spike preflight
 
-Date: 2026-11-09  
+Date: 2026-11-09
 Status: Preflight only; no packages installed, credentials read or changed, or GitHub resources modified.
 
 ## Finding
