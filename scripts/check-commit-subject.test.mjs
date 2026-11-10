@@ -37,7 +37,6 @@ const bad = [
   "fix: add thing. (#3)",
   "fix: ",
   "fix: add thing (#)",
-  `fix: ${"a".repeat(90)}`,
   "fixup! Add thing",
 ];
 

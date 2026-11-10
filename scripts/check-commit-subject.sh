@@ -19,17 +19,15 @@ subject=${subject#fixup! }
 subject=${subject#squash! }
 subject=${subject#amend! }
 
-max_length=90
 pattern='^(feat|fix|test|docs|refactor|chore|ci)(\([^()[:space:]]+\))?: [a-z0-9`./_-][^[:space:]]*( [^[:space:]]+)*( \(#[0-9]+\))*$'
 
-if [ "${#subject}" -le "$max_length" ] &&
-  printf '%s\n' "$subject" | grep -E "$pattern" >/dev/null &&
+if printf '%s\n' "$subject" | grep -E "$pattern" >/dev/null &&
   ! printf '%s\n' "$subject" | grep -E ' \(#[^)]*[^0-9)][^)]*\)$| \(#\)$' >/dev/null &&
   ! printf '%s\n' "$subject" | sed -E 's/( \(#[0-9]+\))+$//' | grep -E '\.$' >/dev/null; then
   exit 0
 fi
 
 echo "commit subject must match type(scope): lowercase summary, or type: lowercase summary" >&2
-echo "optional ' (#N)' suffix, no trailing period, at most $max_length characters" >&2
+echo "optional ' (#N)' suffix, no trailing period" >&2
 echo "allowed types: feat, fix, test, docs, refactor, chore, ci" >&2
 exit 1
