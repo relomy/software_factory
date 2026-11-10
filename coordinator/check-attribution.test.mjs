@@ -145,7 +145,7 @@ test("a question from the head run passes through without a baseline run", async
   assert.equal(calls.length, 1);
 });
 
-test("the correction request carries labelled introduced and unknown failures only as work to do", () => {
+test("the correction request is made by introduced failures and carries every label as context", () => {
   const request = correctionRequest({
     checks: {
       result: "failed",
@@ -175,7 +175,7 @@ test("the correction request carries labelled introduced and unknown failures on
   ]);
 });
 
-test("there is no correction request when every failure is pre-existing and the hook gate is clean", () => {
+test("there is no correction request when no failure is introduced and the hook gate is clean", () => {
   const checks = {
     result: "failed",
     failures: [
@@ -194,6 +194,13 @@ test("there is no correction request when every failure is pre-existing and the 
     }),
     null
   );
+  const unknown = {
+    result: "failed",
+    failures: [
+      { check: "check-03", finding: "check-03 failed", attribution: "unknown" },
+    ],
+  };
+  assert.equal(correctionRequest({ checks: unknown }), null);
 });
 
 test("a detected hook bypass requests correction even when checks passed", () => {

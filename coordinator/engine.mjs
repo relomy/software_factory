@@ -407,6 +407,10 @@ export async function runTask(
           ...(failedStage ? { failedStage } : {}),
         },
       ];
+      // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
+      // unknown), so nothing is corrected or published.
+      if (!request && checks?.failures?.length > 0)
+        return { ended: await finish(statePath, state, ...exhausted) };
       if (!request && (await rangeRejected())) {
         request = correctionRequest({ checks, hookBypass: state.hookBypass });
         exhausted = ["needs-human", {}];

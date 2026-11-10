@@ -7,7 +7,9 @@
 //   introduced   passes (or is absent from the failures) on the starting commit, fails at the head
 //   pre-existing fails on the starting commit too
 //   unknown      no baseline result: the re-run threw or asked a question, or head is the starting commit
-// Callers treat `unknown` like `introduced` (fail towards correcting).
+// Only `introduced` failures go to correction. A run left with only `pre-existing` or `unknown` failures ends
+// checks-failed: name-level attribution can hide a new break inside an already-failing check, so those runs
+// are never published.
 //
 // Seam: `runner.head(commit)` and `runner.baseline(commit)` each resolve to a checks result
 // ({ result: "passed" | "failed" | "question", findings, ... }). The engine adapts its phase runner (the
@@ -64,14 +66,14 @@ function checkName(finding) {
 }
 
 // The single correction decision: it depends only on the attributed checks result and the hook-gate result.
-// Returns `{ findings }` (labelled, for the correction prompt) when something introduced, unknown, or a
-// hook-gate failure needs fixing, otherwise null. Pre-existing failures alone never request correction; they
-// ride along as labelled context when a correction happens anyway.
+// Returns `{ findings }` (labelled, for the correction prompt) when something introduced or a hook-gate
+// failure needs fixing, otherwise null. Pre-existing and unknown failures alone never request correction;
+// they ride along as labelled context when a correction happens anyway.
 export function correctionRequest({ checks, hookBypass }) {
   const failures = checks?.failures ?? [];
   const hookFailed = hookBypass?.detected === true;
   const needsWork = failures.some(
-    (failure) => failure.attribution !== "pre-existing"
+    (failure) => failure.attribution === "introduced"
   );
   if (!needsWork && !hookFailed) return null;
   return {

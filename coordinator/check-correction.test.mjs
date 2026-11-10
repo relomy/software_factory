@@ -113,7 +113,7 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
   });
 });
 
-test("a pre-existing check failure is attributed, recorded, and not sent to correction", async () => {
+test("a pre-existing check failure ends checks-failed, says main is red, and publishes nothing", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const { state, calls } = await correctionRun({
       checks: {
@@ -122,13 +122,67 @@ test("a pre-existing check failure is attributed, recorded, and not sent to corr
       },
     })(stateDirectory);
 
-    assert.equal(state.status, "human-review");
+    assert.equal(state.status, "checks-failed");
     assert.equal(state.correctionCycles, 0);
     assert.equal(calls.includes("correction"), false);
+    assert.equal(calls.includes("review"), false);
     assert.deepEqual(state.checkAttempts[0].attribution, [
       { check: "check-03", attribution: "pre-existing" },
     ]);
     assert.match(state.report.body, /check-03: pre-existing/);
+    assert.match(state.report.body, /Main is already red/);
+    assert.match(state.report.body, /check-03/);
+    assert.match(state.report.body, new RegExp(startingCommit));
+    assert.match(
+      state.report.body,
+      /No changes were published\. Fix main, then re-run\./
+    );
+  });
+});
+
+test("an unknown check failure ends checks-failed without correction", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state, calls } = await correctionRun({
+      checks: {
+        [startingCommit]: () => {
+          throw new Error("baseline worktree failed");
+        },
+        [implemented]: failing("check-01 exited with code 1"),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(calls.includes("correction"), false);
+    assert.deepEqual(state.checkAttempts[0].attribution, [
+      { check: "check-01", attribution: "unknown" },
+    ]);
+  });
+});
+
+test("introduced failures are corrected first, then remaining pre-existing failures end checks-failed", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state, calls, prompts } = await correctionRun({
+      checks: {
+        [startingCommit]: failing("check-03 exited with code 1"),
+        [implemented]: failing(
+          "check-01 exited with code 1",
+          "check-03 exited with code 1"
+        ),
+        [corrected]: failing("check-03 exited with code 1"),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.correctionCycles, 1);
+    assert.deepEqual(prompts, [
+      [
+        "[introduced] check-01 exited with code 1",
+        "[pre-existing] check-03 exited with code 1",
+      ],
+    ]);
+    assert.equal(calls.includes("review"), false);
+    assert.match(state.report.body, /Main is already red/);
+    assert.match(state.report.body, /Fix main, then re-run\./);
   });
 });
 
@@ -147,23 +201,6 @@ test("a persistent introduced failure ends checks-failed after the maximum corre
     assert.equal(state.correctionCycles, 2);
     assert.equal(calls.filter((call) => call === "correction").length, 2);
     assert.equal(calls.includes("review"), false);
-  });
-});
-
-test("a baseline run that errors is unknown and is corrected like an introduced failure", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const { state, prompts } = await correctionRun({
-      checks: {
-        [startingCommit]: () => {
-          throw new Error("baseline worktree failed");
-        },
-        [implemented]: failing("check-01 exited with code 1"),
-        [corrected]: passed,
-      },
-    })(stateDirectory);
-
-    assert.equal(state.status, "human-review");
-    assert.deepEqual(prompts, [["[unknown] check-01 exited with code 1"]]);
   });
 });
 
