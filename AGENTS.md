@@ -1,3 +1,7 @@
+## Coding standards
+
+Reviewers and implementers follow `CODING_STANDARDS.md`.
+
 ## Agent skills
 
 ### Issue tracker
