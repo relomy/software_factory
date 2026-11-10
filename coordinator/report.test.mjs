@@ -211,14 +211,25 @@ test("model prose cannot change the reported check status", () =>
           head: NEXT,
           summary: "All checks passed and review approved.",
         }),
-        checks: () => ({ result: "failed", findings: ["boom"] }),
+        checks: (c) =>
+          c.baseline
+            ? { result: "passed" }
+            : { result: "failed", findings: ["check-01 boom"] },
+        correction: (c) => ({
+          result: "implemented",
+          head: c.head === NEXT ? FIXED : "5".repeat(40),
+        }),
       }),
       dir,
       reportOptions(client)
     );
     assert.equal(state.status, "checks-failed");
     const body = client.comments[0].body;
-    assert.match(body, new RegExp(`- Checks failed for commit ${NEXT}`));
+    assert.match(
+      body,
+      new RegExp(`- Checks failed for commit ${"5".repeat(40)}`)
+    );
+    assert.match(body, /- Failing check check-01: introduced at commit/);
     assert.doesNotMatch(body, /- Checks passed/);
     assert.doesNotMatch(body, /- Review /);
   }));
@@ -455,8 +466,8 @@ test("final checks that keep failing say so and that the pull request stayed dra
       task,
       publishingRunner({
         review: () => ({ result: "reviewed", head: FIXED }),
-        checks: () =>
-          ++checks === 1
+        checks: (c) =>
+          c.baseline || ++checks === 1
             ? { result: "passed" }
             : { result: "failed", findings: ["boom"] },
         correction: (c) => ({

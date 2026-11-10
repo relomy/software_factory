@@ -6,6 +6,7 @@ export async function openTaskSandboxes({
   worktree: { cwd, branch, baseBranch },
   sandboxProvider,
   optionsFor,
+  discardWorktree,
 }) {
   const worktree = await createWorktree({
     cwd,
@@ -29,6 +30,40 @@ export async function openTaskSandboxes({
     checks() {
       checks ??= open("checks");
       return checks;
+    },
+    // A throwaway checks sandbox on its own worktree at `commit` (a branch `<branch>-baseline` created at that
+    // commit), for re-running checks against a baseline. The task worktree is never moved, so the model's
+    // commits and files are untouched. The sandbox, worktree and branch are removed when `use` settles;
+    // `discardWorktree` removes what Sandcastle preserves (a dirty worktree, the branch).
+    async withBaselineChecks(commit, use) {
+      const baselineBranch = `${branch}-baseline`;
+      const baseline = await createWorktree({
+        cwd,
+        branchStrategy: {
+          type: "branch",
+          branch: baselineBranch,
+          baseBranch: commit,
+        },
+      });
+      try {
+        const sandbox = await baseline.createSandbox({
+          sandbox: sandboxProvider(optionsFor("checks")),
+        });
+        try {
+          return await use(sandbox);
+        } finally {
+          await sandbox.close();
+        }
+      } finally {
+        try {
+          await baseline.close();
+        } finally {
+          await discardWorktree?.({
+            worktreePath: baseline.worktreePath,
+            branch: baselineBranch,
+          });
+        }
+      }
     },
     async close() {
       const failures = [];

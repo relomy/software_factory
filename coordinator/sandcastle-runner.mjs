@@ -280,6 +280,9 @@ export class SandcastlePhaseRunner {
           baseBranch: this.task.input.head,
         },
         sandboxProvider: this.sandboxProvider,
+        // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
+        discardWorktree: ({ worktreePath, branch }) =>
+          this.discardWorktree({ worktreePath, branch }),
         optionsFor: (scope) =>
           nativeSandboxOptions({
             codexHome: this.codexHome,
@@ -327,6 +330,25 @@ export class SandcastlePhaseRunner {
     }
   }
 
+  // Host-side removal of a throwaway worktree and its branch (the same three steps as the operator cleanup
+  // command, each tolerating "already gone"), so the source checkout's refs end as they began.
+  discardWorktree({ worktreePath, branch }) {
+    const git = (args) => {
+      try {
+        execFileSync(this.gitToolPath, args, {
+          cwd: this.sourceRepositoryPath,
+          stdio: "ignore",
+          env: gitChildEnv(),
+        });
+      } catch {
+        // Already removed by Sandcastle: nothing to do.
+      }
+    };
+    if (worktreePath) git(["worktree", "remove", "--force", worktreePath]);
+    git(["worktree", "prune"]);
+    git(["branch", "-D", branch]);
+  }
+
   // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
   sourceGitGuard() {
     this.guard ??= openSourceGitGuard({
@@ -334,6 +356,7 @@ export class SandcastlePhaseRunner {
         execFileSync(this.gitToolPath, args, {
           cwd: this.sourceRepositoryPath,
           encoding: "utf8",
+          env: gitChildEnv(),
         }).trim(),
       taskBranch: this.branch,
     });
@@ -388,12 +411,24 @@ export class SandcastlePhaseRunner {
     }
   }
 
+  // A baseline run (`context.baseline`, `context.head` = the baseline commit) executes the same checks in a
+  // throwaway worktree at that commit, in a checks sandbox with the same options and guards; the task worktree
+  // is never touched.
   async runChecks(context) {
-    const checkTempRoot = await this.prepareCheckEnvironment();
+    if (context.baseline)
+      return await this.taskSandboxes.withBaselineChecks(
+        context.head,
+        (sandbox) => this.runChecksIn(context, sandbox)
+      );
+    return await this.runChecksIn(context);
+  }
+
+  async runChecksIn(context, sandbox) {
+    const checkTempRoot = await this.prepareCheckEnvironment(sandbox);
     const failures = [];
     const diagnostics = [];
     const attempt = context.checkAttempt ?? 1;
-    const attemptPrefix = `check-attempt-${String(attempt).padStart(3, "0")}`;
+    const attemptPrefix = `check-${context.baseline ? "baseline-" : ""}attempt-${String(attempt).padStart(3, "0")}`;
     for (const [index, command] of this.checks.entries()) {
       context.signal?.throwIfAborted();
       const name = `check-${String(index + 1).padStart(2, "0")}`;
@@ -407,7 +442,8 @@ export class SandcastlePhaseRunner {
           result = await this.execWithDeadline(
             `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
             CHECK_TIMEOUT_MS,
-            context.signal
+            context.signal,
+            sandbox
           );
         } catch (error) {
           const failure =
@@ -462,7 +498,9 @@ export class SandcastlePhaseRunner {
       : { result: "failed", findings: failures, diagnostics };
   }
 
-  async prepareCheckEnvironment() {
+  // `sandbox` defaults to the task worktree's checks sandbox; a baseline run supplies its own.
+  async prepareCheckEnvironment(sandbox) {
+    sandbox ??= await this.taskSandboxes.checks();
     const venv = venvDirectory(this.runtimeDirectory);
     let hasVirtualenv = true;
     try {
@@ -471,7 +509,6 @@ export class SandcastlePhaseRunner {
       if (error?.code !== "ENOENT") throw error;
       hasVirtualenv = false;
     }
-    const sandbox = await this.taskSandboxes.checks();
     if (!hasVirtualenv) {
       const versionResult = await sandbox.exec("cat .python-version");
       const requestedPython =
@@ -761,10 +798,10 @@ export class SandcastlePhaseRunner {
     return result;
   }
 
-  async execWithDeadline(command, milliseconds, signal) {
+  async execWithDeadline(command, milliseconds, signal, checkSandbox) {
+    checkSandbox ??= await this.taskSandboxes.checks();
     let partialStdout = "";
     let partialStdoutTruncated = false;
-    const checkSandbox = await this.taskSandboxes.checks();
     const execPromise = checkSandbox.exec(command, {
       onLine: (line) => {
         const next = `${partialStdout}${partialStdout ? "\n" : ""}${line}`;
@@ -934,6 +971,7 @@ export function nativeSandboxOptions({
 export function resolveCommandLineToolsGit(execFile = execFileSync) {
   const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], {
     encoding: "utf8",
+    env: gitChildEnv(),
   }).trim();
   if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
     throw new Error("xcrun did not resolve Git inside Command Line Tools");

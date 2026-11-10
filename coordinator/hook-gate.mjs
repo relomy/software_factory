@@ -14,6 +14,7 @@ import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { gitChildEnv } from "./git-env.mjs";
 
 // Tracked hook config a hook can read from the working tree. The in-tree `core.hooksPath` directory is added per run.
 const HOOK_CONFIG_PATHS = [
@@ -211,7 +212,7 @@ function hookEnvironment() {
 function git(cwd, ...args) {
   return execFileSync("git", args, {
     cwd,
-    env: hookEnvironment(),
+    env: gitChildEnv(hookEnvironment()),
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();

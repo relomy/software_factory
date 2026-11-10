@@ -102,6 +102,7 @@ export function buildRunReport(state) {
         ? "The final checks, run after the independent review, did not pass. The pull request stayed draft."
         : "Implementation checks did not pass."
     );
+    lines.push(...mainAlreadyRedLines(state));
   } else if (state.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
@@ -167,6 +168,12 @@ export function buildRunReport(state) {
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}`
     );
   else lines.push("- Checks were not run.");
+  // Attribution comes from re-running the checks on the starting commit, never from the model's text.
+  for (const attempt of state.checkAttempts ?? [])
+    for (const { check, attribution } of attempt.attribution ?? [])
+      lines.push(
+        `- Failing check ${check}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+      );
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -183,6 +190,32 @@ export function buildRunReport(state) {
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
+}
+
+// Every remaining failure fails on the starting commit too, so the run is blocked by a red main, not by its
+// own change. Name-level attribution can hide a new break inside an already-failing check, so it is not
+// published or corrected.
+function mainAlreadyRedLines(state) {
+  const attribution = state.checkAttempts?.at(-1)?.attribution ?? [];
+  const preExisting = attribution.filter(
+    (a) => a.attribution === "pre-existing"
+  );
+  if (preExisting.length === 0 || preExisting.length !== attribution.length)
+    return [];
+  const names = (state.baselineChecks?.findings ?? []).length
+    ? state.baselineChecks.findings
+    : preExisting.map(({ check }) => check);
+  return [
+    "",
+    `Main is already red: ${[...new Set(preExisting.map(({ check }) => check))].join(", ")} fails on the starting commit ${state.startingCommit}, so these failures are not caused by this run.`,
+    "",
+    "Failing on the starting commit:",
+    ...names.map((name) => `- ${name}`),
+    "",
+    state.publication?.branch
+      ? "Fix main, then re-run."
+      : "No changes were published. Fix main, then re-run.",
+  ];
 }
 
 function describeWriterIdentity(identity) {

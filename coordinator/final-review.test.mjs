@@ -170,6 +170,8 @@ test("failed final checks get a bounded correction, then another check run, then
     const phases = [];
     const runner = {
       async run(phase, context) {
+        // The starting commit passes, so the final-check failure is attributed as introduced.
+        if (context.baseline) return { result: "passed" };
         phases.push(phase);
         if (phase === "implementation")
           return { result: "implemented", head: implemented };
@@ -178,7 +180,7 @@ test("failed final checks get a bounded correction, then another check run, then
           return { result: "reviewed", head: reviewed };
         }
         if (phase === "correction") {
-          assert.deepEqual(context.findings, ["lint broke"]);
+          assert.deepEqual(context.findings, ["[introduced] lint broke"]);
           corrected = await commit(work, "four\n");
           return { result: "implemented", head: corrected };
         }
@@ -220,6 +222,7 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
     let n = 0;
     const runner = {
       async run(phase, context) {
+        if (context.baseline) return { result: "passed" };
         if (phase === "implementation")
           return { result: "implemented", head: implemented };
         if (phase === "review")
@@ -343,17 +346,23 @@ test("the hook gate runs before the draft push and again before the post-review 
     assert.equal(git(remote, "rev-parse", `factory/${task.id}`), reviewed);
   }));
 
-test("a failing gate before the draft push publishes nothing and ends needs-human", () =>
+test("a gate that correction cannot fix before the draft push publishes nothing and ends needs-human", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events = [];
     const evidence = ["abc: commit-msg rejects this commit"];
     const phases = [];
+    let n = 0;
     const runner = {
       async run(phase) {
         phases.push(phase);
         if (phase === "implementation")
           return { result: "implemented", head: implemented };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commit(work, `fix${++n}\n`),
+          };
         return { result: "passed" };
       },
     };
@@ -372,16 +381,22 @@ test("a failing gate before the draft push publishes nothing and ends needs-huma
     assert.equal(git(remote, "branch", "--list"), "");
   }));
 
-test("a hook bypass in the reviewer's commit ends needs-human without the post-review push or ready", () =>
+test("a hook bypass in the reviewer's commit that correction cannot fix ends needs-human without the post-review push or ready", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events = [];
     const evidence = ["abc: commit-msg rejects this commit"];
+    let n = 0;
     const runner = {
       async run(phase) {
         if (phase === "implementation")
           return { result: "implemented", head: implemented };
         if (phase === "checks") return { result: "passed" };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commit(work, `fix${++n}\n`),
+          };
         return { result: "reviewed", head: await commit(work, "three\n") };
       },
     };

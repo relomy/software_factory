@@ -155,9 +155,16 @@ test("failed checks publish nothing", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const head = await commitChange(work, "two\n");
     const trackerCalls = [];
+    let fixes = 0;
     const failing = {
-      async run(phase) {
+      async run(phase, context) {
+        if (context.baseline) return { result: "passed" };
         if (phase === "implementation") return { result: "implemented", head };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commitChange(work, `fix${++fixes}\n`),
+          };
         return { result: "failed", findings: ["bad"] };
       },
     };

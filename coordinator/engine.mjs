@@ -18,6 +18,10 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { reportRun } from "./report.mjs";
 import { publishDraftPullRequest, completeReview } from "./publication.mjs";
+import {
+  correctionRequest,
+  runChecksAndAttribute,
+} from "./check-attribution.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
@@ -183,6 +187,14 @@ export async function runTask(
       await persist(statePath, state);
     }
 
+    // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
+    const recordSourceGitNotes = async (lines) => {
+      state.sourceGitInformational = [
+        ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
+      ];
+      await persist(statePath, state);
+    };
+
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
       const historyEntry = {
@@ -237,13 +249,7 @@ export async function runTask(
             await persist(statePath, state);
             return evidenceRef;
           },
-          // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
-          recordSourceGitNotes: async (lines) => {
-            state.sourceGitInformational = [
-              ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
-            ];
-            await persist(statePath, state);
-          },
+          recordSourceGitNotes,
           signal,
           ...context,
         });
@@ -313,11 +319,112 @@ export async function runTask(
       }
     };
 
-    // Verify startingCommit..currentHead against the target repo's hooks. Called before every push the
-    // coordinator makes (the draft branch push and any later push) and before a publication-less run ends
-    // human-review. A hook the model's commits skipped is a contract violation: the caller ends the run
-    // needs-human with the result in state (a later issue routes this into correction). A head already
-    // verified clean is not re-run.
+    // Checks at one head, with each failure attributed (introduced / pre-existing / unknown) by re-running the
+    // checks once on the starting commit (see check-attribution.mjs). The baseline run is the same checks
+    // phase on another commit; it is not a run phase, so it adds no history or check attempt. Its result does
+    // not depend on the head, so it is kept for the rest of the run.
+    let baselineChecks;
+    const baselineAt = (commit) => {
+      baselineChecks ??= (async () => {
+        try {
+          const result = await phaseRunner.run("checks", {
+            task,
+            baseline: true,
+            head: commit,
+            currentHead: commit,
+            startingCommit: state.startingCommit,
+            checkAttempt: state.checkAttempts.length,
+            signal,
+            recordSourceGitNotes,
+          });
+          state.baselineChecks = {
+            commit,
+            result: result.result,
+            findings: result.findings ?? [],
+          };
+          return result;
+        } catch (error) {
+          state.baselineChecks = {
+            commit,
+            error: error instanceof Error ? error.message : String(error),
+          };
+          throw error;
+        } finally {
+          await persist(statePath, state);
+        }
+      })();
+      return baselineChecks;
+    };
+    const attributedChecks = async (head) => {
+      const checks = await runChecksAndAttribute(
+        { head, baseCommit: state.startingCommit ?? task.input.head },
+        {
+          runner: {
+            head: (commit) => phase("checks", { head: commit }),
+            baseline: baselineAt,
+          },
+        }
+      );
+      if (checks.failures.length > 0) {
+        state.checkAttempts.at(-1).attribution = checks.failures.map(
+          ({ check, attribution }) => ({ check, attribution })
+        );
+        await persist(statePath, state);
+      }
+      return checks;
+    };
+
+    // One correction cycle on the current head. Returns the finished state when the run ends (a question);
+    // otherwise the head and the shared cycle budget advance and it returns undefined.
+    const correct = async (findings) => {
+      const correction = await phase("correction", {
+        head: state.currentHead,
+        findings,
+      });
+      if (correction.result === "question") {
+        return await finish(statePath, state, "needs-human", {
+          questions: correction.questions,
+          findings,
+        });
+      }
+      const correctedHead = requireHead(correction.head, "correction head");
+      if (correctedHead === state.currentHead)
+        throw new Error("Correction must produce a new head");
+      state.currentHead = correctedHead;
+      state.correctionCycles += 1;
+      await persist(statePath, state);
+    };
+
+    // The correction decision for a head whose checks just ran: attributed check failures, then the hook gate
+    // (run only when the checks leave nothing to correct). Returns undefined when nothing needs correcting
+    // (the head may proceed), `{ ended }` when the run ends here, or `{}` after a correction (re-check).
+    const correctIfNeeded = async (checks, { failedStage } = {}) => {
+      let request = correctionRequest({ checks });
+      let exhausted = [
+        "checks-failed",
+        {
+          findings: checks?.findings ?? [],
+          ...(failedStage ? { failedStage } : {}),
+        },
+      ];
+      // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
+      // unknown), so nothing is corrected or published.
+      if (!request && checks?.failures?.length > 0)
+        return { ended: await finish(statePath, state, ...exhausted) };
+      if (!request && (await rangeRejected())) {
+        request = correctionRequest({ checks, hookBypass: state.hookBypass });
+        exhausted = ["needs-human", {}];
+      }
+      if (!request) return undefined;
+      if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
+        return { ended: await finish(statePath, state, ...exhausted) };
+      return { ended: await correct(request.findings) };
+    };
+
+    // Verify startingCommit..currentHead against the target repo's hooks. Run once on every head whose checks
+    // passed, before it is pushed, reviewed or handed off. A hook the model's commits skipped is a failure like
+    // a failed check: it enters correction, and the run ends needs-human only when correction (within the
+    // shared budget) cannot fix it. A head already verified clean is not re-run.
     let verifiedHead;
     const rangeRejected = async () => {
       if (!hookGate || verifiedHead === state.currentHead) return false;
@@ -370,45 +477,25 @@ export async function runTask(
       await persist(statePath, state);
 
       // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
-      if (state.currentHead !== publishedHead) {
-        while (true) {
-          const checks = await phase("checks", { head: state.currentHead });
+      let checksCovered = state.currentHead === publishedHead;
+      while (true) {
+        let checks;
+        if (!checksCovered) {
+          checks = await attributedChecks(state.currentHead);
           if (checks.result === "question") {
             return await finish(statePath, state, "needs-human", {
               questions: checks.questions,
             });
           }
-          if (checks.result === "passed") break;
-          if (
-            state.correctionCycles >= MAX_CORRECTION_CYCLES ||
-            signal?.aborted
-          ) {
-            return await finish(statePath, state, "checks-failed", {
-              findings: checks.findings ?? [],
-              failedStage: "final-checks",
-            });
-          }
-          const correction = await phase("correction", {
-            head: state.currentHead,
-            findings: checks.findings ?? [],
-          });
-          if (correction.result === "question") {
-            return await finish(statePath, state, "needs-human", {
-              questions: correction.questions,
-              findings: checks.findings ?? [],
-            });
-          }
-          const correctedHead = requireHead(correction.head, "correction head");
-          if (correctedHead === state.currentHead)
-            throw new Error("Correction must produce a new head");
-          state.currentHead = correctedHead;
-          state.correctionCycles += 1;
-          await persist(statePath, state);
         }
+        const step = await correctIfNeeded(checks, {
+          failedStage: "final-checks",
+        });
+        if (!step) break;
+        if (step.ended) return step.ended;
+        checksCovered = false;
       }
 
-      if (await rangeRejected())
-        return await finish(statePath, state, "needs-human");
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
       state.events.push({
@@ -464,43 +551,17 @@ export async function runTask(
       }
 
       while (true) {
-        const checks = await phase("checks", { head: state.currentHead });
+        const checks = await attributedChecks(state.currentHead);
         if (checks.result === "question") {
           return await finish(statePath, state, "needs-human", {
             questions: checks.questions,
           });
         }
-        if (checks.result !== "passed") {
-          if (resumeChecks && state.correctionCycles < MAX_CORRECTION_CYCLES) {
-            const correction = await phase("correction", {
-              head: state.currentHead,
-              findings: checks.findings ?? [],
-            });
-            if (correction.result === "question") {
-              return await finish(statePath, state, "needs-human", {
-                questions: correction.questions,
-                findings: checks.findings ?? [],
-              });
-            }
-            const correctedHead = requireHead(
-              correction.head,
-              "correction head"
-            );
-            if (correctedHead === state.currentHead)
-              throw new Error("Correction must produce a new head");
-            state.currentHead = correctedHead;
-            state.correctionCycles += 1;
-            await persist(statePath, state);
-            continue;
-          }
-          return await finish(statePath, state, "checks-failed", {
-            findings: checks.findings ?? [],
-          });
-        }
+        const step = await correctIfNeeded(checks);
+        if (step?.ended) return step.ended;
+        if (step) continue;
 
         if (publication && state.publication?.commit !== state.currentHead) {
-          if (await rangeRejected())
-            return await finish(statePath, state, "needs-human");
           state.publication = await publishDraftPullRequest({
             publication,
             task,
@@ -543,8 +604,6 @@ export async function runTask(
           );
         }
         if (review.result === "approved" || review.result === "reviewed") {
-          if (await rangeRejected())
-            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: [],
           });
@@ -553,30 +612,13 @@ export async function runTask(
           throw new Error(`Unsupported review result: ${review.result}`);
         }
         if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-          if (await rangeRejected())
-            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: review.findings ?? [],
           });
         }
 
-        const correction = await phase("correction", {
-          head: state.currentHead,
-          findings: review.findings ?? [],
-        });
-        if (correction.result === "question") {
-          return await finish(statePath, state, "needs-human", {
-            questions: correction.questions,
-            findings: review.findings ?? [],
-          });
-        }
-        const correctedHead = requireHead(correction.head, "correction head");
-        if (correctedHead === state.currentHead) {
-          throw new Error("Correction must produce a new head");
-        }
-        state.currentHead = correctedHead;
-        state.correctionCycles += 1;
-        await persist(statePath, state);
+        const ended = await correct(review.findings ?? []);
+        if (ended) return ended;
       }
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
