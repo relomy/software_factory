@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
+    "setup": "npm ci && npm ci --prefix coordinator",
     "format:check": "prettier --ignore-unknown --check .",
     "test": "node --test coordinator/*.test.mjs"
   },
