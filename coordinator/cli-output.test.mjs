@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,8 +115,10 @@ test("the cleanup command removes a present worktree and tolerates being run twi
   const f = await cleanupFixture({ removeWorktreeFirst: false });
   try {
     assert.equal(f.run().status, 0);
+    assert.equal(existsSync(f.path), false);
     assert.equal(f.branches(), "");
     assert.equal(f.run().status, 0);
+    assert.equal(f.branches(), "");
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

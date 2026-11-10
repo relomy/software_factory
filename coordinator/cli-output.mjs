@@ -47,13 +47,13 @@ export function sandcastleWorktree(repositoryPath, branch) {
     "worktrees",
     branch.replaceAll("/", "-")
   );
-  // Three independent steps joined by ";" so a missing worktree or branch never blocks the rest.
-  // update-ref -d succeeds when the branch is already gone, unlike branch -D.
+  // Three independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
+  // Steps 1 and 3 fail when the worktree or branch is already gone, so they tolerate that with "|| true".
   const repo = quote(repositoryPath);
   const cleanupCommand = [
-    `rm -rf ${quote(path)}`,
+    `git -C ${repo} worktree remove --force ${quote(path)} || true`,
     `git -C ${repo} worktree prune`,
-    `git -C ${repo} update-ref -d ${quote(`refs/heads/${branch}`)}`,
+    `git -C ${repo} branch -D ${quote(branch)} || true`,
   ].join("; ");
   return { path, cleanupCommand };
 }
