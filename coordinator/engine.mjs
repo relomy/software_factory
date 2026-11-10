@@ -20,7 +20,8 @@ export async function loadTask(taskPath, { headOptional = false } = {}) {
   return task;
 }
 
-export function resolveMainTip({ repositoryPath, ref = "main" }) {
+export function resolveMainTip({ repositoryPath }) {
+  const ref = "main"; // No arbitrary baseline selector.
   try {
     return requireHead(execFileSync("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], {
       cwd: repositoryPath,
@@ -50,6 +51,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     if (startFromMain) {
       // A new implementation run starts from the main tip resolved now, never from prior worktrees or edits.
       startingCommit = resolveMainTip(startFromMain);
+      if (task.input.head !== undefined && task.input.head !== startingCommit) {
+        throw new Error(`Task head ${task.input.head} is not the current main tip ${startingCommit}; main moved since it was resolved`);
+      }
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
     const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention);
@@ -62,7 +66,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     if (startingCommit) {
       state.startingCommit = startingCommit;
       state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
-      state.events.push({ type: "implementation-started", startingCommit, ref: startFromMain.ref ?? "main", at: new Date().toISOString() });
+      state.events.push({ type: "implementation-started", startingCommit, ref: "main", at: new Date().toISOString() });
       await persist(statePath, state);
     }
 

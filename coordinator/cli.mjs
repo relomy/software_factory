@@ -54,7 +54,7 @@ async function main(args) {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
       retrySetup: options.retrySetup,
-      startFromMain: startingCommit ? { repositoryPath: resolve(options.repositoryPath), ref: startingCommit } : undefined,
+      startFromMain: startingCommit ? { repositoryPath: resolve(options.repositoryPath) } : undefined,
       readinessOnly: options.readinessOnly,
       intervention: options.intervention,
       ...(writers ? {

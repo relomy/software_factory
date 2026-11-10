@@ -118,12 +118,18 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
   }), /Cannot resolve main/);
   assert.deepEqual(calls, []);
   await assert.rejects(readFile(join(stateDirectory, "direct-task.json")), { code: "ENOENT" });
-  // The single-active-run lease was released, so a corrected invocation can proceed.
-  const state = await runTask(directTask, directRunner([]), stateDirectory, {
+  // No arbitrary baseline selector: a ref option does not rescue the run.
+  await assert.rejects(runTask(directTask, directRunner([]), stateDirectory, {
     coordinatorIdentity,
     startFromMain: { repositoryPath: repository, ref: "trunk" },
+  }), /Cannot resolve main/);
+  // The single-active-run lease was released, so a corrected invocation can proceed.
+  git(repository, "branch", "-m", "trunk", "main");
+  const state = await runTask(directTask, directRunner([]), stateDirectory, {
+    coordinatorIdentity,
+    startFromMain: { repositoryPath: repository },
   });
-  assert.equal(state.startingCommit, git(repository, "rev-parse", "trunk"));
+  assert.equal(state.startingCommit, git(repository, "rev-parse", "main"));
 }));
 
 test("direct run cannot be combined with readiness or resume modes", () => withEnvironment(async ({ stateDirectory }) => {
@@ -134,4 +140,11 @@ test("direct run cannot be combined with readiness or resume modes", () => withE
       ...extra,
     }), /Direct implementation/);
   }
+}));
+
+test("a task head that is not the current main tip is refused", () => withEnvironment(async ({ stateDirectory, repository }) => {
+  await assert.rejects(runTask({ ...directTask, input: { ...directTask.input, head: "9".repeat(40) } }, directRunner([]), stateDirectory, {
+    coordinatorIdentity,
+    startFromMain: { repositoryPath: repository },
+  }), /current main tip/);
 }));
