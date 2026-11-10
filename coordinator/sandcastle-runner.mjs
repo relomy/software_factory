@@ -375,12 +375,14 @@ export class SandcastlePhaseRunner {
     if (phase === "readiness" || phase === "review") {
       const output = parseTaggedJson(result.stdout);
       if (phase === "review") {
+        // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
         const afterHead = await this.readHead();
         const afterStatus = await this.readWorkingTreeStatus();
-        if (afterHead !== beforeHead || afterStatus) {
-          throw new Error("Review phase changed the worktree; Sandcastle preserved its diagnostic path");
-        }
-        return { ...output, reviewedHead: beforeHead, specRevision: this.task.input.specRevision };
+        if (afterStatus) throw new Error("Review left uncommitted changes in the Sandcastle worktree");
+        const { summary, questions } = output;
+        return output.result === "question"
+          ? { result: "question", questions, head: afterHead }
+          : { result: "reviewed", head: afterHead, reviewedHead: beforeHead, specRevision: this.task.input.specRevision, ...(summary ? { summary } : {}) };
       }
       const afterHead = await this.readHead();
       const afterStatus = await this.readWorkingTreeStatus();

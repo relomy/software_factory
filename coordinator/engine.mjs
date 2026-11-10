@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { reportRun } from "./report.mjs";
-import { publishDraftPullRequest } from "./publication.mjs";
+import { publishDraftPullRequest, completeReview } from "./publication.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
@@ -163,6 +163,67 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       }
     };
 
+    // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
+    // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
+    // the guarded update, review comment, and ready transition.
+    const finalReview = async () => {
+      const publishedHead = state.currentHead;
+      const review = await phase("review", { head: publishedHead });
+      if (review.reviewedHead !== undefined && review.reviewedHead !== publishedHead) {
+        throw new Error("Review identity does not match the published head");
+      }
+      if (review.specRevision !== undefined && review.specRevision !== state.inputIdentity.specRevision) {
+        throw new Error("Review identity does not match the input specification");
+      }
+      state.reviewedHeads.push({
+        head: publishedHead,
+        resultHead: review.head ?? publishedHead,
+        specRevision: state.inputIdentity.specRevision,
+        specContentDigest: state.inputIdentity.specContentDigest,
+        taskContentDigest: state.inputIdentity.taskContentDigest,
+      });
+      if (!["reviewed", "question"].includes(review.result)) {
+        throw new Error(`Unsupported final review result: ${review.result}`);
+      }
+      if (review.result === "question") {
+        if (review.head) state.currentHead = review.head;
+        await persist(statePath, state);
+        return await finish(statePath, state, "needs-human", { questions: review.questions });
+      }
+      state.reviewSummary = review.summary ?? null;
+      state.currentHead = review.head ?? publishedHead;
+      await persist(statePath, state);
+
+      // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
+      if (state.currentHead !== publishedHead) {
+        while (true) {
+          const checks = await phase("checks", { head: state.currentHead });
+          if (checks.result === "question") {
+            return await finish(statePath, state, "needs-human", { questions: checks.questions });
+          }
+          if (checks.result === "passed") break;
+          if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted) {
+            return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [] });
+          }
+          const correction = await phase("correction", { head: state.currentHead, findings: checks.findings ?? [] });
+          if (correction.result === "question") {
+            return await finish(statePath, state, "needs-human", { questions: correction.questions, findings: checks.findings ?? [] });
+          }
+          const correctedHead = requireHead(correction.head, "correction head");
+          if (correctedHead === state.currentHead) throw new Error("Correction must produce a new head");
+          state.currentHead = correctedHead;
+          state.correctionCycles += 1;
+          await persist(statePath, state);
+        }
+      }
+
+      state.publication = await completeReview({ publication, task, state });
+      state.review = state.publication.review;
+      state.events.push({ type: "review-completed", commit: state.currentHead, at: new Date().toISOString() });
+      await persist(statePath, state);
+      return await finish(statePath, state, "human-review", { findings: [] });
+    };
+
     try {
       if (!resumeChecks && !implementationParentTask && !startFromMain) {
         const readiness = await phase("readiness");
@@ -222,6 +283,8 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           await persist(statePath, state);
         }
 
+        if (publication) return await finalReview();
+
         const review = await phase("review", { head: state.currentHead });
         if (review.reviewedHead !== state.currentHead || review.specRevision !== state.inputIdentity.specRevision) {
           throw new Error("Review identity does not match the current head and input specification");
@@ -237,7 +300,10 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         if (review.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: review.questions, findings: review.findings ?? [] });
         }
-        if (review.result === "approved") {
+        if (review.result === "reviewed" && review.head !== state.currentHead) {
+          throw new Error("Reviewer changed the head; reviewer commits require publication wiring for final checks");
+        }
+        if (review.result === "approved" || review.result === "reviewed") {
           return await finish(statePath, state, "human-review", { findings: [] });
         }
         if (review.result !== "blocking") {
@@ -751,6 +817,16 @@ function normalizeResult(phase, value) {
         ? { diagnostics: requireStrings(value.diagnostics, "check diagnostics", { allowEmpty: true }) }
         : {}),
       ...(value.result === "question" ? { questions: requireStrings(value.questions, "check questions") } : {}),
+    };
+  }
+  if (phase === "review" && (value.result === "reviewed" || (value.result === "question" && value.reviewedHead === undefined))) {
+    return {
+      result: value.result,
+      ...(value.head !== undefined ? { head: requireHead(value.head, "review head") } : {}),
+      ...(value.reviewedHead !== undefined ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") } : {}),
+      ...(value.specRevision !== undefined ? { specRevision: requireHead(value.specRevision, "review specification revision") } : {}),
+      ...(typeof value.summary === "string" && value.summary ? { summary: value.summary } : {}),
+      ...(value.result === "question" ? { questions: requireStrings(value.questions, "review questions") } : {}),
     };
   }
   if (phase === "review") {

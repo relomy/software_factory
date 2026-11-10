@@ -43,6 +43,33 @@ export async function publishDraftPullRequest({ publication, task, state }) {
   return { branch, commit, startingCommit: state.startingCommit ?? null, pullRequest };
 }
 
+export function reviewMarker(taskId) {
+  return `<!-- software-factory-review:${taskId} -->`;
+}
+
+// Final review handoff, run only after final checks passed on `state.currentHead`.
+//   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
+//   tracker.markReady({ pullRequest }) -> { number, url, draft }
+// The branch is updated with an expected-SHA lease against the last published commit, so a remote
+// head that moved since publication refuses the push and nothing further is written.
+export async function completeReview({ publication, task, state }) {
+  const { tracker } = publication;
+  const published = await publishDraftPullRequest({ publication, task, state });
+  const marker = reviewMarker(task.id);
+  const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
+  const comment = await tracker.postReviewComment({
+    pullRequest: published.pullRequest,
+    marker,
+    body: `${marker}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${summary}`,
+  });
+  const pullRequest = await tracker.markReady({ pullRequest: published.pullRequest });
+  return {
+    ...published,
+    pullRequest,
+    review: { commit: published.commit, commentId: comment?.id ?? null, readyAt: new Date().toISOString() },
+  };
+}
+
 // Git effect over a local checkout (a bare repo or any URL is a valid remote).
 // `env` carries git credential configuration for production; nothing is read from an ambient login.
 export function createGitPublisher({ repositoryPath, remote = "origin", env = {} }) {

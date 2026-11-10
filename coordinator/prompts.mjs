@@ -29,6 +29,7 @@ export async function renderPhasePrompt(phase, task, context, checks) {
     baseCommit: task.input.head,
     currentCommit: context.currentHead,
     request: task.request,
+    discussion: (task.input.answers ?? []).map((answer) => `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`).join("\n") || "No further discussion recorded.",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
     findings: (context.findings ?? []).map((finding) => `- ${finding}`).join("\n"),
   };

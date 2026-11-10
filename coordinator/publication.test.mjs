@@ -42,6 +42,8 @@ function fakeTracker(calls, existing = null) {
       calls.push(["create", args]);
       return { number: 7, url: "https://example.invalid/pull/7", draft: true };
     },
+    async postReviewComment() { return { id: 1 }; },
+    async markReady({ pullRequest }) { return { ...pullRequest, draft: false }; },
   };
 }
 
@@ -51,7 +53,7 @@ function runner(order, head) {
       order.push(phase);
       if (phase === "implementation") return { result: "implemented", head };
       if (phase === "checks") return { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
+      return { result: "reviewed", head: context.currentHead };
     },
   };
 }
