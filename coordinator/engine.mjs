@@ -20,20 +20,6 @@ export async function loadTask(taskPath, { headOptional = false } = {}) {
   return task;
 }
 
-export function implementationTaskFromReadiness(parentTask, { retryOf } = {}) {
-  const attempt = retryOf ? 2 : 1;
-  const id = retryOf ? `${parentTask.id}-implementation-retry1` : `${parentTask.id}-implementation`;
-  if (id.length > 64) throw new Error("Readiness parent task id is too long for an implementation continuation");
-  return {
-    ...parentTask,
-    id,
-    input: {
-      ...parentTask.input,
-      implementationLineage: { parentTaskId: parentTask.id, ...(retryOf ? { attempt, retryOf } : {}) },
-    },
-  };
-}
-
 export function resolveMainTip({ repositoryPath, ref = "main" }) {
   try {
     return requireHead(execFileSync("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], {
@@ -47,17 +33,11 @@ export function resolveMainTip({ repositoryPath, ref = "main" }) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention, publication, discussionReader, writerIdentity } = options;
-  if (startFromMain && (resumeChecks || retrySetup || readinessOnly || implementationParentTask)) {
+  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention, publication, discussionReader, writerIdentity } = options;
+  if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
   }
   if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
-  if (implementationParentTask && (resumeChecks || retrySetup || readinessOnly)) {
-    throw new Error("Readiness implementation continuation cannot be combined with another resume mode");
-  }
-  if (implementationRetryFromTaskId && (!implementationParentTask || !intervention)) {
-    throw new Error("Implementation setup recovery requires a readiness parent and an explicit intervention note");
-  }
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
   validateTask(task, { headOptional: Boolean(startFromMain) });
@@ -72,7 +52,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       startingCommit = resolveMainTip(startFromMain);
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
-    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory);
+    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention);
     if (options.report) reportTargets.set(state, options.report);
     if (writerIdentity) {
       // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
@@ -196,8 +176,6 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         head: publishedHead,
         resultHead: review.head ?? publishedHead,
         specRevision: state.inputIdentity.specRevision,
-        specContentDigest: state.inputIdentity.specContentDigest,
-        taskContentDigest: state.inputIdentity.taskContentDigest,
       });
       if (!["reviewed", "question"].includes(review.result)) {
         throw new Error(`Unsupported final review result: ${review.result}`);
@@ -242,7 +220,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     };
 
     try {
-      if (!resumeChecks && !implementationParentTask && !startFromMain) {
+      if (!resumeChecks && !startFromMain) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: readiness.questions });
@@ -309,8 +287,6 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         state.reviewedHeads.push({
           head: review.reviewedHead,
           specRevision: review.specRevision,
-          specContentDigest: state.inputIdentity.specContentDigest,
-          taskContentDigest: state.inputIdentity.taskContentDigest,
         });
         await persist(statePath, state);
 
@@ -362,7 +338,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory) {
+async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup) throw new Error(`Task ${task.id} already has a state record; use an explicit supported resume operation`);
     const state = JSON.parse(await readFile(statePath, "utf8"));
@@ -437,106 +413,6 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     await persist(statePath, state);
     return state;
   }
-  if (implementationParentTask) {
-    const parentTask = implementationParentTask;
-    const parentStatePath = join(stateDirectory, `${parentTask.id}.json`);
-    let parentState;
-    try {
-      parentState = JSON.parse(await readFile(parentStatePath, "utf8"));
-    } catch (error) {
-      if (error?.code === "ENOENT") throw new Error(`Readiness parent state is missing for task ${parentTask.id}`);
-      throw error;
-    }
-    const readinessEntries = parentState.history?.filter((entry) => entry.phase === "readiness") ?? [];
-    const lineage = task.input.implementationLineage;
-    const isRetry = typeof implementationRetryFromTaskId === "string";
-    const expectedParentChild = implementationTaskFromReadiness(parentTask);
-    let failedAttempt;
-    if (isRetry) {
-      if (implementationRetryFromTaskId !== expectedParentChild.id || lineage.retryOf !== implementationRetryFromTaskId || lineage.attempt !== 2) {
-        throw new Error("Implementation setup recovery must name the first deterministic implementation child");
-      }
-      try {
-        failedAttempt = JSON.parse(await readFile(join(stateDirectory, `${implementationRetryFromTaskId}.json`), "utf8"));
-      } catch (error) {
-        if (error?.code === "ENOENT") throw new Error(`Failed implementation state is missing for task ${implementationRetryFromTaskId}`);
-        throw error;
-      }
-      const branch = failedAttempt.executionConfig?.branch;
-      const branchSeedFailure = typeof branch === "string"
-        && failedAttempt.error?.includes(`git branch ${branch} refs/remotes/origin/${branch}`)
-        && failedAttempt.error?.includes(`fatal: not a valid object name: 'refs/remotes/origin/${branch}'`);
-      if (
-        failedAttempt.status !== "failed"
-        || failedAttempt.taskId !== implementationRetryFromTaskId
-        || !sameIdentity(failedAttempt.inputIdentity, taskContentIdentity(expectedParentChild))
-        || failedAttempt.implementationParent?.taskId !== parentTask.id
-        || failedAttempt.history?.length !== 1
-        || failedAttempt.history[0].phase !== "implementation"
-        || failedAttempt.history[0].status !== "failed"
-        || !branchSeedFailure
-      ) {
-        throw new Error("Implementation recovery requires the recorded pre-model task-branch seed failure");
-      }
-    } else if ((lineage.attempt ?? 1) !== 1 || lineage.retryOf) {
-      throw new Error("Initial implementation continuation must use its first deterministic run identity");
-    }
-    if (
-      parentState.taskId !== parentTask.id
-      || !sameIdentity(parentState.inputIdentity, taskContentIdentity(parentTask))
-      || parentState.status !== "readiness-complete"
-      || parentState.readinessVerdict !== "ready"
-      || readinessEntries.length !== 1
-      || readinessEntries[0].status !== "completed"
-      || readinessEntries[0].result?.result !== "ready"
-      || parentState.history.length !== 1
-      || lineage.parentTaskId !== parentTask.id
-      || task.title !== parentTask.title
-      || task.request !== parentTask.request
-      || !sameIdentity(withoutImplementationLineage(task.input), parentTask.input)
-      || taskContentIdentity(task).specContentDigest !== parentState.inputIdentity.specContentDigest
-    ) {
-      throw new Error("Implementation continuation requires the matching completed ready-only parent and unchanged pinned task content");
-    }
-    const state = {
-      taskId: task.id,
-      status: "running",
-      currentPhase: "accepted",
-      inputIdentity: taskContentIdentity(task),
-      coordinatorIdentity,
-      executionConfig,
-      currentHead: task.input.head,
-      correctionCycles: 0,
-      reviewedHeads: [],
-      checkAttempts: [],
-      ...(task.input.answerLineage ? { answerLineage: task.input.answerLineage } : {}),
-      implementationParent: {
-        taskId: parentTask.id,
-        inputIdentity: parentState.inputIdentity,
-        readinessAttempt: readinessEntries[0].attempt,
-        readinessFinishedAt: parentState.finishedAt,
-        ...(isRetry ? { recoveredFromTaskId: implementationRetryFromTaskId } : {}),
-      },
-      events: [
-        { type: "task-started", at: new Date().toISOString() },
-        { type: "implementation-continuation", parentTaskId: parentTask.id, readinessAttempt: readinessEntries[0].attempt, at: new Date().toISOString() },
-        ...(isRetry ? [{
-          type: "implementation-setup-recovery",
-          recoveredFromTaskId: implementationRetryFromTaskId,
-          priorErrorDigest: sha256(failedAttempt.error),
-          intervention,
-          at: new Date().toISOString(),
-        }] : []),
-        ...(typeof intervention === "string" && intervention.length > 0
-          ? [{ type: "operator-intervention", note: intervention, at: new Date().toISOString() }]
-          : []),
-      ],
-      history: [],
-      startedAt: new Date().toISOString(),
-    };
-    await persist(statePath, state);
-    return state;
-  }
   if (retrySetup) throw new Error(`No failed readiness setup state exists for task ${task.id}`);
   if (resumeChecks) throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
@@ -563,11 +439,6 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
   };
   await persist(statePath, state);
   return state;
-}
-
-function withoutImplementationLineage(input) {
-  const { implementationLineage: _implementationLineage, ...originalInput } = input;
-  return originalInput;
 }
 
 function sameRetryExecutionConfig(prior, current) {
@@ -618,12 +489,7 @@ async function addPathToDigest(digest, repositoryRoot, path) {
 }
 
 function taskContentIdentity(task) {
-  return {
-    head: task.input.head,
-    specRevision: task.input.specRevision,
-    taskContentDigest: sha256(canonicalJson(task)),
-    specContentDigest: sha256(canonicalJson({ title: task.title ?? null, request: task.request ?? null })),
-  };
+  return { head: task.input.head, specRevision: task.input.specRevision, title: task.title ?? null, request: task.request ?? null };
 }
 
 function canonicalJson(value) {
@@ -632,10 +498,6 @@ function canonicalJson(value) {
     return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
   }
   return JSON.stringify(value);
-}
-
-function sha256(value) {
-  return createHash("sha256").update(value).digest("hex");
 }
 
 function sameIdentity(left, right) {

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { implementationTaskFromReadiness, runTask } from "./engine.mjs";
+import { runTask } from "./engine.mjs";
 
 const task = {
   id: "pilot-task",
@@ -32,103 +32,6 @@ test("readiness-only stops after ready without entering implementation", async (
     assert.equal(state.readinessVerdict, "ready");
     assert.deepEqual(calls, ["readiness"]);
     assert.deepEqual(state.history.map(({ phase }) => phase), ["readiness"]);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("implementation continuation consumes pinned ready evidence once and preserves its parent", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-continuation-test-"));
-  const parentTask = { ...task, input: { ...task.input, answerLineage: { rootTaskId: "pilot-task", runCount: 1 } } };
-  const calls = [];
-  try {
-    const parent = await runTask(parentTask, {
-      async run(phase) { calls.push(phase); return { result: "ready" }; },
-    }, stateDirectory, { coordinatorIdentity, readinessOnly: true, executionConfig: { runner: "sandcastle", readinessOnly: true } });
-    const parentBytes = await readFile(join(stateDirectory, `${parentTask.id}.json`));
-    const implementationTask = implementationTaskFromReadiness(parentTask);
-
-    const completed = await runTask(implementationTask, {
-      async run(phase, context) {
-        calls.push(phase);
-        if (phase === "implementation") return { result: "implemented", head: "4".repeat(40) };
-        if (phase === "checks") return { result: "passed" };
-        return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
-      },
-    }, stateDirectory, {
-      coordinatorIdentity,
-      implementationParentTask: parentTask,
-      executionConfig: { runner: "sandcastle", readinessOnly: false, checkCommands: ["npm test"] },
-    });
-
-    assert.equal(parent.status, "readiness-complete");
-    assert.equal(completed.status, "human-review");
-    assert.equal(completed.taskId, "pilot-task-implementation");
-    assert.deepEqual(calls, ["readiness", "implementation", "checks", "review"]);
-    assert.deepEqual(completed.implementationParent.taskId, parentTask.id);
-    assert.equal(completed.implementationParent.readinessAttempt, 1);
-    assert.deepEqual(await readFile(join(stateDirectory, `${parentTask.id}.json`)), parentBytes);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("implementation continuation rejects non-ready or changed parent task identity before invoking a runner", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-denied-test-"));
-  try {
-    const parentTask = task;
-    await runTask(parentTask, { async run() { return { result: "not-ready", reason: "needs clarification" }; } }, stateDirectory, {
-      coordinatorIdentity,
-      readinessOnly: true,
-    });
-    let calls = 0;
-    await assert.rejects(runTask(implementationTaskFromReadiness(parentTask), {
-      async run() { calls += 1; return { result: "implemented", head: "4".repeat(40) }; },
-    }, stateDirectory, { coordinatorIdentity, implementationParentTask: parentTask }), /matching completed ready-only parent/);
-    assert.equal(calls, 0);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("explicit setup recovery preserves the failed child and creates a linked bounded retry identity", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-implementation-recovery-test-"));
-  const parentTask = task;
-  const executionConfig = { runner: "sandcastle", branch: "factory/pilot-task", readinessOnly: false, checkCommands: ["npm test"] };
-  const intervention = "Verified the captured Git branch-seed failure occurred before the model call; retry once after the coordinator branch fix.";
-  try {
-    await runTask(parentTask, { async run() { return { result: "ready" }; } }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
-    const firstChild = implementationTaskFromReadiness(parentTask);
-    const firstError = new Error("Command failed: /path/git branch factory/pilot-task refs/remotes/origin/factory/pilot-task\nfatal: not a valid object name: 'refs/remotes/origin/factory/pilot-task'");
-    await assert.rejects(runTask(firstChild, { async run(phase) {
-      assert.equal(phase, "implementation");
-      throw firstError;
-    } }, stateDirectory, { coordinatorIdentity, implementationParentTask: parentTask, executionConfig }), /not a valid object name/);
-    const failedBytes = await readFile(join(stateDirectory, `${firstChild.id}.json`));
-
-    const retryTask = implementationTaskFromReadiness(parentTask, { retryOf: firstChild.id });
-    const retryCalls = [];
-    const recovered = await runTask(retryTask, { async run(phase, context) {
-      retryCalls.push(phase);
-      if (phase === "implementation") return { result: "implemented", head: "4".repeat(40) };
-      if (phase === "checks") return { result: "passed" };
-      return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
-    } }, stateDirectory, {
-      coordinatorIdentity,
-      implementationParentTask: parentTask,
-      implementationRetryFromTaskId: firstChild.id,
-      executionConfig,
-      intervention,
-    });
-
-    assert.equal(recovered.status, "human-review");
-    assert.equal(recovered.taskId, "pilot-task-implementation-retry1");
-    assert.deepEqual(retryCalls, ["implementation", "checks", "review"]);
-    assert.equal(recovered.implementationParent.recoveredFromTaskId, firstChild.id);
-    assert.equal(recovered.events[2].type, "implementation-setup-recovery");
-    assert.equal(recovered.events[2].intervention, intervention);
-    assert.match(recovered.events[2].priorErrorDigest, /^[a-f0-9]{64}$/);
-    assert.deepEqual(await readFile(join(stateDirectory, `${firstChild.id}.json`)), failedBytes);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -291,12 +194,8 @@ test("checks-only resume continues the saved head into independent review", asyn
     assert.equal(saved.history.filter((entry) => entry.phase === "implementation").length, 1);
     assert.equal(saved.reviewedHeads[0].head, implementedHead);
     assert.equal(saved.reviewedHeads[0].specRevision, task.input.specRevision);
-    assert.equal(saved.reviewedHeads[0].specContentDigest, saved.inputIdentity.specContentDigest);
-    assert.equal(saved.reviewedHeads[0].taskContentDigest, saved.inputIdentity.taskContentDigest);
-    assert.equal(saved.inputIdentity.specRevision, task.input.specRevision);
-    assert.match(saved.inputIdentity.taskContentDigest, /^[a-f0-9]{64}$/);
-    assert.match(saved.inputIdentity.specContentDigest, /^[a-f0-9]{64}$/);
-    assert.notEqual(saved.inputIdentity.specContentDigest, saved.inputIdentity.specRevision);
+    assert.deepEqual(saved.inputIdentity, { head: task.input.head, specRevision: task.input.specRevision, title: task.title, request: task.request });
+    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), ["head", "specRevision"]);
     assert.deepEqual(saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })), [
       { attempt: 1, result: "failed" },
       { attempt: 2, result: "passed" },

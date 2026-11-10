@@ -8,7 +8,7 @@ node coordinator/cli.mjs run --task coordinator/fixtures/human-question.json
 
 It runs readiness, implementation, checks, review, and correction phases from scripted fixture outcomes. The fixture has two blocking reviews and two corrections, then ends at `needs-human` with the question recorded. State and the single-active-task lease default to `~/.local/share/software-factory/coordinator/`; pass `--state-dir <path>` for a separate local coordination domain. A saved `checks-failed` task can use the narrow `--resume-checks` path described below; this is not general crash recovery.
 
-Sandcastle task files use a normalized shape: `id`, optional `title`, `request`, and `input` with full Git object ids for `head` and `specRevision`. The object ids identify source revisions. State separately stores SHA-256 digests for canonical task content and the title/request content; those digests are content identities, not Git object ids. The coordinator also pins its Git commit and, when dirty, a SHA-256 digest of tracked changes and untracked file contents. Execution state records the configured runner, model, source repository path, branch, and exact check commands.
+Sandcastle task files use a normalized shape: `id`, optional `title`, `request`, and `input` with full Git object ids for `head` and `specRevision`. The object ids identify source revisions. State stores the task identity as plain fields (head, spec revision, title, request) with no content digests. The coordinator also pins its Git commit and, when dirty, a SHA-256 digest of tracked changes and untracked file contents. Execution state records the configured runner, model, source repository path, branch, and exact check commands.
 
 The engine depends on `phaseRunner.run(phase, context)`. `FixturePhaseRunner` is deterministic and has no model, repository, GitHub, or Sandcastle access. `SandcastlePhaseRunner` supplies the production execution seam using Sandcastle's `createSandbox()` and reusable worktree handle, explicit Codex calls, abort signals, logging, and returned commit identities. Deterministic project checks and the factory policy gates remain in the coordinator.
 
@@ -51,7 +51,7 @@ The filesystem lease serializes all tasks sharing one state directory. A process
 
 Decision (operator, 2026-11-09): issue #1 is deferred. `--implement-from-main` requires `--issue <number>` (the report target; the repository is inferred from `origin`; pull requests are based on `main`), or `--no-writers` to skip every GitHub write. The run gets the issue reporter, the gh-backed draft PR publication (find by marker, create draft, review comment deduped by marker, mark ready), and a discussion reader that gives the reviewer the issue and pull request discussion in addition to `input.answers` (a read failure is recorded as a `discussion-read-failed` event and does not fail the run). Writers use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set (never passed on the command line; used as `GH_TOKEN` for `gh` and as a git auth header for push); otherwise they fall back to the operator's current `gh` login and ambient git credentials. The identity actually used (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output, and the ended-run report. Adapters live in `coordinator/gh.mjs` and take an injected command runner; tests use a fake `gh` and never touch GitHub.
 
-Reconciliation disposition for ticket #4: the readiness-parent continuation and setup-recovery lineage paths (`--implement-after-readiness`, `--retry-implementation-setup`) are left in place unmodified and are no longer required for implementation; their removal is deferred rather than silently deleted. The uncommitted question-follow-up edits that the spec describes are not present in the committed source and were not touched.
+Reconciliation disposition: the readiness-parent continuation and setup-recovery lineage paths (`--implement-after-readiness`, `--retry-implementation-setup`), the input-identity digests, and the final-review digest fields were removed, per the spec ("Remove the special digest identity, child lineage, and legacy compatibility requirements"). The followup1 lineage diff was dropped by the operator on 2026-11-09 and is not carried forward.
 
 ### Reusable issue readiness command
 
@@ -101,25 +101,6 @@ The explicit trigger is local command invocation; no polling, automatic comment 
 
 The linked answer chain stops after three answer-driven runs total. A subsequent question stays `needs-human`; the limit is shared by descendants so a chain cannot loop indefinitely. A later question can be published by naming its child `--task-id`, then answered with the same explicit `readiness continue` command. Each child remains readiness-only and respects the configured run deadline.
 
-### Explicit implementation from ready evidence
-
-When an operator authorizes implementation, continue a completed ready-only task by passing its saved request manifest to the ordinary `run` command with `--implement-after-readiness`. This creates the deterministic child identity `<parent-task-id>-implementation`, validates the parent manifest against its completed `ready` state, and starts directly at implementation. The new child state records its parent task and readiness attempt. It then uses the ordinary configured checks, independent review, and bounded correction policy; readiness is not called again. A repeat fails closed because the child state already exists.
-
-```sh
-node coordinator/cli.mjs run \
-  --task "$HOME/.local/share/software-factory/coordinator/requests/<ready-task-id>.json" \
-  --implement-after-readiness \
-  --runner sandcastle \
-  --repo /path/to/project \
-  --branch factory/task-123 \
-  --model gpt-6-luna \
-  --codex-home "$HOME/.local/share/software-factory/codex-home" \
-  --check 'uv run --locked pytest' \
-  --check 'scripts/check-quality.sh'
-```
-
-The parent request, readiness state, source head, and title/request content must match exactly. If the first implementation child fails with the recorded missing remote task-branch ref before model invocation, an operator may explicitly recover once with `--retry-implementation-setup <failed-task-id>` and a required `--intervention <note>`. Recovery creates `<parent-task-id>-implementation-retry1`, verifies the original failure record, and preserves the failed child. Other failures do not qualify. This transition does not publish a comment, label, branch, or pull request; those remain operator actions.
-
 Readiness attempts write owner-only setup or preflight evidence, including pre/post source head and status, task-worktree head/status, the denied-write probe stderr, and changed-path kinds (`tracked-change` or `untracked`). Provider credential values are never captured.
 
 Deterministic checks, including mock setup failure/retry and branch setup, run with:
@@ -144,7 +125,7 @@ Seatbelt mounts the task-owned runtime directory, task uv cache, supplied task-o
 
 Model-free proof of this layout (real Sandcastle and Seatbelt, no model, no credentials): `node coordinator/native-worktree-check.mjs [--output evidence.json]`. It is not part of `node --test coordinator/*.test.mjs`. Recorded run: `docs/evidence/native-worktree-seatbelt-check-2026-11-09.json`. Fixture tests with fake sandboxes are not evidence of OS sandbox access or interpreter activation.
 
-`--resume-checks` is a narrow recovery path for a saved `checks-failed` task. It requires the same task id, base head, spec revision, task/spec content digests, coordinator commit/dirty digest, and execution configuration, plus a completed failed check attempt. It resumes at the saved current app head, skips readiness and implementation, and may use the remaining portion of the existing two-cycle correction limit. An optional `--intervention <note>` records the operator's reason for resuming. Human questions and resume actions are recorded in the task event history. Check attempts retain their head, outcome, findings, and attempt-specific diagnostic filenames. If a deterministic check times out or is cancelled, Sandcastle's streaming callback preserves a bounded stdout tail and an error JSON records the head, attempt, reason, and unavailable stderr; stdout truncation is marked explicitly. Questions still end at `needs-human`; after successful checks the ordinary fresh-context review runs against the exact current head and task/spec content. It refuses mismatched identity or any other saved state. This does not provide general crash recovery or restart of an interrupted model phase.
+`--resume-checks` is a narrow recovery path for a saved `checks-failed` task. It requires the same task id, base head, spec revision, task content (title and request), coordinator commit/dirty digest, and execution configuration, plus a completed failed check attempt. It resumes at the saved current app head, skips readiness and implementation, and may use the remaining portion of the existing two-cycle correction limit. An optional `--intervention <note>` records the operator's reason for resuming. Human questions and resume actions are recorded in the task event history. Check attempts retain their head, outcome, findings, and attempt-specific diagnostic filenames. If a deterministic check times out or is cancelled, Sandcastle's streaming callback preserves a bounded stdout tail and an error JSON records the head, attempt, reason, and unavailable stderr; stdout truncation is marked explicitly. Questions still end at `needs-human`; after successful checks the ordinary fresh-context review runs against the exact current head and task/spec content. It refuses mismatched identity or any other saved state. This does not provide general crash recovery or restart of an interrupted model phase.
 
 Terminal `human-review` and `needs-human` states are handoffs. This coordinator has no GitHub adapter, merge operation, deployment operation, or trigger integration.
 

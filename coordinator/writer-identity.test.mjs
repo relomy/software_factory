@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
-import { renderPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.mjs";
 import { buildRunReport, createIssueReporter } from "./report.mjs";
 import { createProductionPublication } from "./publication.mjs";
 
@@ -71,7 +71,7 @@ test("the reviewer receives issue and PR discussion from the injected reader", (
   await runTask(task, runner(seen), dir, { coordinatorIdentity, discussionReader });
   assert.deepEqual(seen.review.discussion, ["issue #7 comment (bob): use X"]);
   assert.equal(calls.length, 1);
-  const rendered = await renderPhasePrompt("review", { ...task, input: { ...task.input, answers: ["ans"] } }, { currentHead: NEXT, discussion: seen.review.discussion }, []);
+  const rendered = await buildPhasePrompt("review", { ...task, input: { ...task.input, answers: ["ans"] } }, { currentHead: NEXT, discussion: seen.review.discussion }, []);
   assert.match(rendered.arguments.discussion, /- ans\n- issue #7 comment \(bob\): use X/);
 }));
 
