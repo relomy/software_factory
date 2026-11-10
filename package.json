@@ -2,7 +2,8 @@
   "name": "software-factory-tooling",
   "private": true,
   "scripts": {
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "node --test coordinator/*.test.mjs"
   },
   "devDependencies": {
     "husky": "^9.1.7",
