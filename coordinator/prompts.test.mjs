@@ -33,6 +33,30 @@ test("each phase maps to its native template file and passes verbatim args", asy
   }
 });
 
+test("only the review phase compares against the review base; other phases keep the starting commit", async () => {
+  const reviewContext = {
+    ...context,
+    startingCommit: "3".repeat(40),
+    reviewBase: "4".repeat(40),
+  };
+  const review = await buildPhasePrompt("review", task, reviewContext, []);
+  assert.equal(review.arguments.baseCommit, "4".repeat(40));
+  const correction = await buildPhasePrompt(
+    "correction",
+    task,
+    reviewContext,
+    []
+  );
+  assert.equal(correction.arguments.baseCommit, "3".repeat(40));
+  const withoutBase = await buildPhasePrompt(
+    "review",
+    task,
+    { ...reviewContext, reviewBase: undefined },
+    []
+  );
+  assert.equal(withoutBase.arguments.baseCommit, "3".repeat(40));
+});
+
 test("prompt arguments carry no digest or coordinator identity", async () => {
   const built = await buildPhasePrompt("implementation", task, context, [
     "npm test",

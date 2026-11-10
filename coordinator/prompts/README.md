@@ -19,7 +19,9 @@ conditional prose.
   to fix the commit, or report a blocker, when a hook rejects it. `correction.md` (no Sandcastle counterpart) carries the same rule.
 - Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
   makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
-  `request`, `discussion`).
+  `request`, `discussion`). `baseCommit` is the run's starting commit, except in the `review` phase of a `--review-pr` run, where
+  it is the merge-base with the pull request's target branch (the starting commit there is the PR head, which would make the
+  reviewer's `git diff` and `git log` empty). The template text is unchanged.
 - `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
