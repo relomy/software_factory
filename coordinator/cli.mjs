@@ -139,9 +139,16 @@ export async function main(
     options.repositoryPath &&
     !options.readinessOnly &&
     options.reviewPullRequest === undefined
-  )
-    // --implement-from-main: the main tip; an explicit task: the task's head.
+  ) {
+    // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
+    if (!options.implementFromMain)
+      ensureCommitAvailable(
+        resolve(options.repositoryPath),
+        task.input.head,
+        "Task head"
+      );
     commands = await loadConfig(task.input.head);
+  }
 
   // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
   // A PR-head run reports to the pull request itself.
@@ -165,7 +172,8 @@ export async function main(
     });
     ensureCommitAvailable(
       resolve(options.repositoryPath),
-      reviewPullRequest.head
+      reviewPullRequest.head,
+      "Pull request head"
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
     // Commands come from the target branch's tip, never the PR head (the checks still run on the head).
@@ -180,7 +188,8 @@ export async function main(
     options,
     task,
     stateDirectory,
-    commands.checks
+    commands.checks,
+    commands.setup
   );
   const controller = new AbortController();
   const abort = (signalName) =>
@@ -347,7 +356,8 @@ function parseOptions(args) {
   return options;
 }
 
-// The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused.
+// The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused,
+// and so is one that records no check commands.
 async function savedCommands(stateDirectory, taskId) {
   const saved = await readSavedState(stateDirectory, taskId);
   if (!saved)
@@ -357,6 +367,10 @@ async function savedCommands(stateDirectory, taskId) {
   if (!Array.isArray(setupCommands))
     throw new Error(
       `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`
+    );
+  if (!Array.isArray(checkCommands))
+    throw new Error(
+      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`
     );
   return {
     setup: setupCommands,
@@ -380,7 +394,9 @@ function fetchBranchTip(repositoryPath, branch) {
   return git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).trim();
 }
 
-function ensureCommitAvailable(repositoryPath, commit) {
+// The commit is in the source checkout, fetched from origin when it is not; otherwise a clear error, not a raw
+// git failure from whatever reads it first.
+function ensureCommitAvailable(repositoryPath, commit, label = "Commit") {
   try {
     execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
       cwd: repositoryPath,
@@ -388,15 +404,21 @@ function ensureCommitAvailable(repositoryPath, commit) {
       stdio: "ignore",
     });
   } catch {
-    execFileSync("git", ["fetch", "origin", commit], {
-      cwd: repositoryPath,
-      env: gitChildEnv(),
-      stdio: "ignore",
-    });
+    try {
+      execFileSync("git", ["fetch", "origin", commit], {
+        cwd: repositoryPath,
+        env: gitChildEnv(),
+        stdio: "ignore",
+      });
+    } catch {
+      throw new Error(
+        `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
+      );
+    }
   }
 }
 
-async function makePhaseRunner(options, task, stateDirectory, checks) {
+async function makePhaseRunner(options, task, stateDirectory, checks, setup) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
     throw new Error(`Unknown runner: ${options.runner}`);
@@ -408,6 +430,7 @@ async function makePhaseRunner(options, task, stateDirectory, checks) {
     model: options.model,
     codexHome: options.codexHome,
     checks,
+    setup,
     readOnly: options.readinessOnly,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),

@@ -228,6 +228,20 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
   assert.equal(new Set(written).size, 4);
 });
 
+test("each check runs under a 5-minute limit", async () => {
+  const runner = makeRunner();
+  const limits = [];
+  runner.open = async () => {};
+  runner.prepareCheckEnvironment = async () => tmpdir();
+  runner.writeDiagnostic = async () => {};
+  runner.execWithDeadline = async (_command, milliseconds) => {
+    limits.push(milliseconds);
+    return { exitCode: 0, stdout: "", stderr: "" };
+  };
+  await runner.run("checks", { checkAttempt: 1 });
+  assert.deepEqual(limits, [5 * 60 * 1000]);
+});
+
 test("timed out checks retain streamed stdout while the sandbox closes", async () => {
   const runner = makeRunner();
   const written = new Map();
@@ -257,7 +271,7 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
         "check-attempt-002-check-01.stdout",
         "check-attempt-002-check-01.error.json",
       ]);
-      assert.match(error.message, /10-minute limit/);
+      assert.match(error.message, /5-minute limit/);
       return true;
     }
   );
@@ -272,7 +286,7 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
       head: "b".repeat(40),
       attempt: 2,
       check: "check-01",
-      reason: "Deterministic check exceeded its 10-minute limit",
+      reason: "Deterministic check exceeded its 5-minute limit",
       partialOutput: {
         stdout: "captured",
         stderr: "unavailable",
@@ -431,8 +445,14 @@ async function nativeFixture() {
 }
 
 // The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved.
-function nativeRunner(fixture, createSandbox, worktreeOptions = []) {
+function nativeRunner(
+  fixture,
+  createSandbox,
+  worktreeOptions = [],
+  extra = {}
+) {
   return new SandcastlePhaseRunner({
+    ...extra,
     task: { ...task, input: { ...task.input, head: fixture.head } },
     repositoryPath: fixture.source,
     branch: "factory/native-test",
@@ -547,6 +567,97 @@ test("fixture: native worktree setup failure is reported as observed, with no cl
     await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
       code: "ENOENT",
     });
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+// A model sandbox whose exec answers the runner's own git/env probes and records everything else.
+function setupSandbox(fixture, { setupResult = {} } = {}) {
+  const commands = [];
+  return {
+    commands,
+    async exec(command) {
+      if (command === "git rev-parse HEAD")
+        return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+      if (command.startsWith("git status"))
+        return { exitCode: 0, stdout: "", stderr: "" };
+      if (command.startsWith("node -e"))
+        return { exitCode: 0, stdout: "[]", stderr: "" };
+      commands.push(command);
+      return { exitCode: 0, stdout: "", stderr: "", ...setupResult };
+    },
+    async close() {},
+  };
+}
+
+test("fixture: the setup commands run in the model sandbox before the model preflights, one at a time in file order", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture);
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["npm ci", "npm run build"],
+    });
+    await runner.open();
+    assert.deepEqual(sandbox.commands, ["npm ci", "npm run build"]);
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a failing setup command leaves no open sandbox and is not mistaken for a retryable readiness setup failure", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture, { setupResult: { exitCode: 9 } });
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["npm ci"],
+    });
+    await assert.rejects(runner.run("readiness", {}), (error) => {
+      assert.equal(error.setupFailure.command, "npm ci");
+      assert.equal(error.setupFailure.exitCode, 9);
+      assert.equal(error.preModelSetupFailure, undefined);
+      return true;
+    });
+    assert.equal(runner.sandbox, undefined);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: setup that leaves tracked or unignored files fails with a message about ignoring its output", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture);
+    const exec = sandbox.exec;
+    sandbox.exec = async (command) =>
+      command.startsWith("git status")
+        ? { exitCode: 0, stdout: "?? setup.marker\n", stderr: "" }
+        : exec(command);
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["touch setup.marker"],
+    });
+    await assert.rejects(
+      runner.open(),
+      /Setup left uncommitted changes[\s\S]*gitignore[\s\S]*\?\? setup\.marker/
+    );
+    assert.equal(runner.sandbox, undefined);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: read-only readiness refuses setup commands, since it never runs them", async () => {
+  const fixture = await nativeFixture();
+  try {
+    assert.throws(
+      () =>
+        nativeRunner(fixture, async () => ({}), [], {
+          readOnly: true,
+          setup: ["npm ci"],
+        }),
+      /read-only readiness does not run setup/
+    );
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
   }
