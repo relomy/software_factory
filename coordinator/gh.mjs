@@ -8,37 +8,64 @@
 // use a fake and never reach GitHub.
 import { spawn } from "node:child_process";
 import { createIssueReporter } from "./report.mjs";
-import { closingReference, createProductionPublication } from "./publication.mjs";
+import {
+  closingReference,
+  createProductionPublication,
+} from "./publication.mjs";
 import { repositorySlug } from "./readiness.mjs";
 import { credentialToken } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
-  return (args, options = {}) => new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      env: { ...process.env, GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0", ...env, ...options.env },
-      stdio: ["pipe", "pipe", "pipe"],
+  return (args, options = {}) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(command, args, {
+        env: {
+          ...process.env,
+          GH_PROMPT_DISABLED: "1",
+          GIT_TERMINAL_PROMPT: "0",
+          ...env,
+          ...options.env,
+        },
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk;
+      });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve(stdout);
+        else
+          reject(
+            new Error(
+              `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
+            )
+          );
+      });
+      child.stdin.on("error", () => {});
+      child.stdin.end(options.input ?? "");
     });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("error", reject);
-    child.on("close", (code) => {
-      if (code === 0) resolve(stdout);
-      else reject(new Error(`gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`));
-    });
-    child.stdin.on("error", () => {});
-    child.stdin.end(options.input ?? "");
-  });
 }
 
 // Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
-export async function resolveWriterIdentity({ credential, gh = createGhRunner() } = {}) {
+export async function resolveWriterIdentity({
+  credential,
+  gh = createGhRunner(),
+} = {}) {
   const token = credentialToken(credential);
   let login = null;
   try {
-    const out = (await gh(["api", "user", "--jq", ".login"], token ? { env: { GH_TOKEN: token } } : {})).trim();
+    const out = (
+      await gh(
+        ["api", "user", "--jq", ".login"],
+        token ? { env: { GH_TOKEN: token } } : {}
+      )
+    ).trim();
     login = out || null;
   } catch {
     login = null;
@@ -48,26 +75,50 @@ export async function resolveWriterIdentity({ credential, gh = createGhRunner() 
 
 const FACTORY_MARKER = "<!-- software-factory-";
 
-export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}) {
+export function createGhTracker({
+  repo,
+  gh = createGhRunner(),
+  credential,
+} = {}) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const token = credentialToken(credential);
   const env = token ? { GH_TOKEN: token } : undefined;
-  const call = (args, input) => gh(args, { ...(env ? { env } : {}), ...(input !== undefined ? { input } : {}) });
+  const call = (args, input) =>
+    gh(args, {
+      ...(env ? { env } : {}),
+      ...(input !== undefined ? { input } : {}),
+    });
   const json = async (args) => JSON.parse((await call(args)) || "null");
   const pages = async (path) => {
     const data = await json(["api", path, "--paginate", "--slurp"]);
     return (data ?? []).flat();
   };
 
-  const listComments = async (issue) => pages(`repos/${repo}/issues/${issue}/comments`);
+  const listComments = async (issue) =>
+    pages(`repos/${repo}/issues/${issue}/comments`);
 
   async function postComment(issue, body) {
-    const created = JSON.parse(await call(["api", "--method", "POST", `repos/${repo}/issues/${issue}/comments`, "--input", "-"], JSON.stringify({ body })) || "null");
+    const created = JSON.parse(
+      (await call(
+        [
+          "api",
+          "--method",
+          "POST",
+          `repos/${repo}/issues/${issue}/comments`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ body })
+      )) || "null"
+    );
     return { id: created?.id ?? null };
   }
 
   const who = (entry) => entry.user?.login ?? "unknown";
-  const visible = (entry) => typeof entry.body === "string" && entry.body.trim() !== "" && !entry.body.includes(FACTORY_MARKER);
+  const visible = (entry) =>
+    typeof entry.body === "string" &&
+    entry.body.trim() !== "" &&
+    !entry.body.includes(FACTORY_MARKER);
 
   return {
     listComments,
@@ -75,13 +126,39 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
 
     async findPullRequest({ branch, marker }) {
       // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
-      const list = await json(["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "number,url,isDraft,body,state"]);
+      const list = await json([
+        "pr",
+        "list",
+        "--repo",
+        repo,
+        "--head",
+        branch,
+        "--state",
+        "all",
+        "--json",
+        "number,url,isDraft,body,state",
+      ]);
       const found = findByMarker(list, marker);
-      return found ? { number: found.number, url: found.url, draft: Boolean(found.isDraft), state: String(found.state ?? "open").toLowerCase() } : null;
+      return found
+        ? {
+            number: found.number,
+            url: found.url,
+            draft: Boolean(found.isDraft),
+            state: String(found.state ?? "open").toLowerCase(),
+          }
+        : null;
     },
 
     async getPullRequest({ number }) {
-      const pr = await json(["pr", "view", String(number), "--repo", repo, "--json", "number,url,isDraft,state,headRefName,headRefOid,body"]);
+      const pr = await json([
+        "pr",
+        "view",
+        String(number),
+        "--repo",
+        repo,
+        "--json",
+        "number,url,isDraft,state,headRefName,headRefOid,body",
+      ]);
       return {
         number: pr.number,
         url: pr.url,
@@ -94,15 +171,38 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
     },
 
     async createDraftPullRequest({ branch, base, title, body }) {
-      const out = await call(["pr", "create", "--repo", repo, "--draft", "--head", branch, "--base", base, "--title", title, "--body-file", "-"], body);
+      const out = await call(
+        [
+          "pr",
+          "create",
+          "--repo",
+          repo,
+          "--draft",
+          "--head",
+          branch,
+          "--base",
+          base,
+          "--title",
+          title,
+          "--body-file",
+          "-",
+        ],
+        body
+      );
       const url = out.trim().split("\n").at(-1);
       const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
-      if (!Number.isInteger(number)) throw new Error(`Could not read the pull request number from gh output: ${url}`);
+      if (!Number.isInteger(number))
+        throw new Error(
+          `Could not read the pull request number from gh output: ${url}`
+        );
       return { number, url, draft: true };
     },
 
     async postReviewComment({ pullRequest, marker, body }) {
-      const existing = findByMarker(await pages(`repos/${repo}/issues/${pullRequest.number}/comments`), marker);
+      const existing = findByMarker(
+        await pages(`repos/${repo}/issues/${pullRequest.number}/comments`),
+        marker
+      );
       if (existing) return { id: existing.id };
       return postComment(pullRequest.number, body);
     },
@@ -117,21 +217,40 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
       const lines = [];
       if (issue !== undefined && issue !== null) {
         const body = await json(["api", `repos/${repo}/issues/${issue}`]);
-        if (body && visible(body)) lines.push(`issue #${issue} (${who(body)}): ${body.body.trim()}`);
-        for (const comment of await pages(`repos/${repo}/issues/${issue}/comments`)) {
-          if (visible(comment)) lines.push(`issue #${issue} comment (${who(comment)}): ${comment.body.trim()}`);
+        if (body && visible(body))
+          lines.push(`issue #${issue} (${who(body)}): ${body.body.trim()}`);
+        for (const comment of await pages(
+          `repos/${repo}/issues/${issue}/comments`
+        )) {
+          if (visible(comment))
+            lines.push(
+              `issue #${issue} comment (${who(comment)}): ${comment.body.trim()}`
+            );
         }
       }
       if (pullRequest?.number !== undefined) {
         const n = pullRequest.number;
-        for (const comment of await pages(`repos/${repo}/issues/${n}/comments`)) {
-          if (visible(comment)) lines.push(`pull request #${n} comment (${who(comment)}): ${comment.body.trim()}`);
+        for (const comment of await pages(
+          `repos/${repo}/issues/${n}/comments`
+        )) {
+          if (visible(comment))
+            lines.push(
+              `pull request #${n} comment (${who(comment)}): ${comment.body.trim()}`
+            );
         }
-        for (const comment of await pages(`repos/${repo}/pulls/${n}/comments`)) {
-          if (visible(comment)) lines.push(`pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body.trim()}`);
+        for (const comment of await pages(
+          `repos/${repo}/pulls/${n}/comments`
+        )) {
+          if (visible(comment))
+            lines.push(
+              `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body.trim()}`
+            );
         }
         for (const review of await pages(`repos/${repo}/pulls/${n}/reviews`)) {
-          if (visible(review)) lines.push(`pull request #${n} review ${review.state} (${who(review)}): ${review.body.trim()}`);
+          if (visible(review))
+            lines.push(
+              `pull request #${n} review ${review.state} (${who(review)}): ${review.body.trim()}`
+            );
         }
       }
       return lines;
@@ -142,23 +261,74 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
 // Resolves identity once and builds every production writer for a `--implement-from-main` run.
 // `closesIssue` is the source issue a draft pull request should close on merge (implementation runs only);
 // `closesRepo` names its repository when it differs from `repo`.
-export async function createGhWriters({ repo, issue, closesIssue, closesRepo, credential, repositoryPath, remote, base = "main", gh = createGhRunner() }) {
+export async function createGhWriters({
+  repo,
+  issue,
+  closesIssue,
+  closesRepo,
+  credential,
+  repositoryPath,
+  remote,
+  base = "main",
+  gh = createGhRunner(),
+}) {
   const token = credentialToken(credential);
   const identity = await resolveWriterIdentity({ credential: token, gh });
   const tracker = createGhTracker({ repo, gh, credential: token });
   const allowGhFallback = !token;
-  const reporter = createIssueReporter({ credential: token, client: tracker, allowGhFallback });
-  const closes = closesIssue === undefined || closesIssue === null ? undefined : closingReference({ issue: closesIssue, issueRepo: closesRepo, repo });
-  const publication = createProductionPublication({ credential: token, repositoryPath, remote, tracker, base, allowGhFallback, closes });
-  const discussionReader = ({ pullRequest } = {}) => tracker.readDiscussion({ issue, pullRequest });
-  return { identity, tracker, reporter, publication, discussionReader, report: { repo, issue, reporter } };
+  const reporter = createIssueReporter({
+    credential: token,
+    client: tracker,
+    allowGhFallback,
+  });
+  const closes =
+    closesIssue === undefined || closesIssue === null
+      ? undefined
+      : closingReference({ issue: closesIssue, issueRepo: closesRepo, repo });
+  const publication = createProductionPublication({
+    credential: token,
+    repositoryPath,
+    remote,
+    tracker,
+    base,
+    allowGhFallback,
+    closes,
+  });
+  const discussionReader = ({ pullRequest } = {}) =>
+    tracker.readDiscussion({ issue, pullRequest });
+  return {
+    identity,
+    tracker,
+    reporter,
+    publication,
+    discussionReader,
+    report: { repo, issue, reporter },
+  };
 }
 
 export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 
 // Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
 // FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.
-export async function createImplementationWriters({ repositoryPath, issue, closesIssue, closesRepo, env = process.env, gh, repo, base = "main" }) {
+export async function createImplementationWriters({
+  repositoryPath,
+  issue,
+  closesIssue,
+  closesRepo,
+  env = process.env,
+  gh,
+  repo,
+  base = "main",
+}) {
   const slug = repo ?? repositorySlug(repositoryPath);
-  return createGhWriters({ repo: slug, issue, closesIssue, closesRepo, credential: env[WRITER_TOKEN_ENV], repositoryPath, base, ...(gh ? { gh } : {}) });
+  return createGhWriters({
+    repo: slug,
+    issue,
+    closesIssue,
+    closesRepo,
+    credential: env[WRITER_TOKEN_ENV],
+    repositoryPath,
+    base,
+    ...(gh ? { gh } : {}),
+  });
 }

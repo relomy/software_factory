@@ -31,7 +31,12 @@ The first command installed the exact pinned package locally. `probe.mjs` create
 Sanitized output:
 
 ```json
-{"constructor":"ok","probeExitCode":1,"outsideSentinelReadable":false,"outsideSentinelDenied":true}
+{
+  "constructor": "ok",
+  "probeExitCode": 1,
+  "outsideSentinelReadable": false,
+  "outsideSentinelDenied": true
+}
 ```
 
 This is limited evidence for the one sentinel path, not a complete isolation assessment. Sandcastle documents native network access as open (including host localhost), the host toolchain and PATH directories readable, host processes not fully hidden, and macOS detached process-group limitations. Its native profile is therefore not a VM boundary.
@@ -47,7 +52,17 @@ Command: `env CODEX_HOME_FOR_SPIKE=<private temporary directory> node auth-smoke
 Sanitized output:
 
 ```json
-{"hostSentinelExists":true,"sandboxCodeHomeMatches":true,"apiKeyEnvAbsent":true,"authFileReadable":true,"sentinelAccessCode":"EPERM","sentinelContentMatch":null,"chatgptLogin":true,"agentRunErrorName":"Error","timedOut":false}
+{
+  "hostSentinelExists": true,
+  "sandboxCodeHomeMatches": true,
+  "apiKeyEnvAbsent": true,
+  "authFileReadable": true,
+  "sentinelAccessCode": "EPERM",
+  "sentinelContentMatch": null,
+  "chatgptLogin": true,
+  "agentRunErrorName": "Error",
+  "timedOut": false
+}
 ```
 
 All preflight gates passed, including confirmed host sentinel existence and an `EPERM` denial inside the sandbox. Sentinel content match is `null` because the read was denied before content inspection. One explicit Luna invocation was attempted and failed immediately with a generic `Error`; the configured log file was not created, and the original catch discarded its message and stack. The exact cause is unrecoverable from that run; no inference that authentication or model selection failed is warranted. No model fallback, API billing, or further agent retry occurred. The fixture was not confirmed edited. Cleanup of the temporary auth copy and CLI state was confirmed.
@@ -59,7 +74,23 @@ Inspection of the installed v0.14.0 bundle confirms the Codex command is assembl
 One `gpt-6-luna` execution was attempted after removing duplicate `CODEX_HOME`. All preflight gates passed: effective CODEX_HOME matched, API-key variables were absent, the exact auth file was readable, `codex login status` reported ChatGPT, and sentinel open failed with `EPERM`. Sandcastle started branch `spike/auth-smoke`, set up the sandbox, and launched the agent. The Codex process exited 1 with no stderr or parsed stream detail. Sanitized harness output:
 
 ```json
-{"hostSentinelExists":true,"sandboxCodeHomeMatches":true,"apiKeyEnvAbsent":true,"authFileReadable":true,"sentinelAccessCode":"EPERM","sentinelContentMatch":null,"chatgptLogin":true,"explicitModel":"gpt-6-luna","failurePhase":"agent-run","agentRunErrorName":"(FiberFailure) AgentError","agentRunErrorCode":null,"agentRunErrorMessage":"codex exited with code 1:","stackLocation":null,"diagnosticPath":"/tmp/sandcastle-auth-smoke-25917.diagnostic.txt","timedOut":false}
+{
+  "hostSentinelExists": true,
+  "sandboxCodeHomeMatches": true,
+  "apiKeyEnvAbsent": true,
+  "authFileReadable": true,
+  "sentinelAccessCode": "EPERM",
+  "sentinelContentMatch": null,
+  "chatgptLogin": true,
+  "explicitModel": "gpt-6-luna",
+  "failurePhase": "agent-run",
+  "agentRunErrorName": "(FiberFailure) AgentError",
+  "agentRunErrorCode": null,
+  "agentRunErrorMessage": "codex exited with code 1:",
+  "stackLocation": null,
+  "diagnosticPath": "/tmp/sandcastle-auth-smoke-25917.diagnostic.txt",
+  "timedOut": false
+}
 ```
 
 The sanitized run log contained setup completion and `Agent started`, with no diagnostic beyond that. The cause was an incomplete temporary `CODEX_HOME` mount: Codex could not create PATH aliases and initialize its app-server client. This was resolved by mounting only the task-owned temporary CODEX_HOME directory, which contains the copied auth file and generated runtime state; the user's `~/.codex` was never mounted. The next run completed successfully, as recorded below.

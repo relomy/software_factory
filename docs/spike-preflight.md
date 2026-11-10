@@ -36,7 +36,8 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 const result = await run({
   agent: codex("gpt-6-luna"),
   sandbox: seatbelt(),
-  prompt: "Edit only fixture.txt to contain exactly: smoke-ok. Do not run other commands.",
+  prompt:
+    "Edit only fixture.txt to contain exactly: smoke-ok. Do not run other commands.",
   branchStrategy: "none",
   maxIterations: 1,
 });

@@ -28,16 +28,16 @@ The installed archive was inspected directly, including both template `main.mts`
 
 ## Requirement mapping
 
-| Factory requirement | Sandcastle 0.14.0 coverage | Factory-owned responsibility |
-| --- | --- | --- |
-| Readiness assessment before implementation | No matching stage or gate in templates | Call a readiness task; validate its structured result and stop/return to triage when rejected. |
-| Implement, then run project checks | Agent execution and host/sandbox `exec()` are available; no policy gate | Invoke implementer, then deterministic repository checks; do not interpret a commit as passing checks. |
-| Fresh-context independent review | A second `run()` can launch a separate agent invocation; built-in reviewer pattern exists | Start a fresh review invocation after checks, bind it to a reviewed diff/head, and classify only blocking findings for correction. |
-| At most two correction cycles | `maxIterations` limits one agent invocation; it does not implement this cross-stage loop | Persist and enforce a correction counter at the coordinator boundary; end with unresolved findings after cycle two. |
-| Questions end a run; answers trigger another | No task handoff state or human interaction service | Treat a validated question result as terminal `needs-human`; persist the open question and resume only on a later trigger/answer. |
-| Bind verdict to reviewed head and requirements | Commit SHA results are available; no review identity policy | Persist the input/spec revision and exact Git head (and preferably diff/base identity) with each verdict; invalidate it after relevant changes. |
-| One active task across task kinds | No durable global lock or cross-process scheduler | Acquire a single-writer lock/lease in durable factory metadata before starting any task; reject/defer duplicates and recover stale leases explicitly. |
-| Human retains merge/deploy boundary | Named branches and commit information support a handoff; templates may merge | Return a branch/PR candidate and review evidence. Do not run a merge task or deployment automatically. |
+| Factory requirement                            | Sandcastle 0.14.0 coverage                                                                | Factory-owned responsibility                                                                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Readiness assessment before implementation     | No matching stage or gate in templates                                                    | Call a readiness task; validate its structured result and stop/return to triage when rejected.                                                        |
+| Implement, then run project checks             | Agent execution and host/sandbox `exec()` are available; no policy gate                   | Invoke implementer, then deterministic repository checks; do not interpret a commit as passing checks.                                                |
+| Fresh-context independent review               | A second `run()` can launch a separate agent invocation; built-in reviewer pattern exists | Start a fresh review invocation after checks, bind it to a reviewed diff/head, and classify only blocking findings for correction.                    |
+| At most two correction cycles                  | `maxIterations` limits one agent invocation; it does not implement this cross-stage loop  | Persist and enforce a correction counter at the coordinator boundary; end with unresolved findings after cycle two.                                   |
+| Questions end a run; answers trigger another   | No task handoff state or human interaction service                                        | Treat a validated question result as terminal `needs-human`; persist the open question and resume only on a later trigger/answer.                     |
+| Bind verdict to reviewed head and requirements | Commit SHA results are available; no review identity policy                               | Persist the input/spec revision and exact Git head (and preferably diff/base identity) with each verdict; invalidate it after relevant changes.       |
+| One active task across task kinds              | No durable global lock or cross-process scheduler                                         | Acquire a single-writer lock/lease in durable factory metadata before starting any task; reject/defer duplicates and recover stale leases explicitly. |
+| Human retains merge/deploy boundary            | Named branches and commit information support a handoff; templates may merge              | Return a branch/PR candidate and review evidence. Do not run a merge task or deployment automatically.                                                |
 
 ## Smallest reusable architecture
 

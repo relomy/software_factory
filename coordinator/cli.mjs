@@ -3,7 +3,12 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import { defaultStateDirectory, loadTask, resolveMainTip, runTask } from "./engine.mjs";
+import {
+  defaultStateDirectory,
+  loadTask,
+  resolveMainTip,
+  runTask,
+} from "./engine.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { createImplementationWriters } from "./gh.mjs";
 import { resolveFactoryPullRequest } from "./publication.mjs";
@@ -11,66 +16,131 @@ import { resolveFactoryPullRequest } from "./publication.mjs";
 async function main(args) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
-    throw new Error("Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options]");
+    throw new Error(
+      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options]"
+    );
   }
   const options = parseOptions(args.slice(1));
   if (!options.task) throw new Error("--task is required");
-  if (options.readinessOnly && options.resumeChecks) throw new Error("--readiness-only cannot be combined with --resume-checks");
-  if (options.retrySetup && (!options.readinessOnly || options.resumeChecks)) throw new Error("--retry-setup requires --readiness-only and cannot be combined with --resume-checks");
-  if (!Number.isInteger(options.deadlineMinutes) || options.deadlineMinutes < 1 || options.deadlineMinutes > 120) {
+  if (options.readinessOnly && options.resumeChecks)
+    throw new Error("--readiness-only cannot be combined with --resume-checks");
+  if (options.retrySetup && (!options.readinessOnly || options.resumeChecks))
+    throw new Error(
+      "--retry-setup requires --readiness-only and cannot be combined with --resume-checks"
+    );
+  if (
+    !Number.isInteger(options.deadlineMinutes) ||
+    options.deadlineMinutes < 1 ||
+    options.deadlineMinutes > 120
+  ) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
 
   if (options.reviewPullRequest !== undefined) {
-    if (!Number.isInteger(options.reviewPullRequest) || options.reviewPullRequest < 1) throw new Error("--review-pr requires a pull request number");
+    if (
+      !Number.isInteger(options.reviewPullRequest) ||
+      options.reviewPullRequest < 1
+    )
+      throw new Error("--review-pr requires a pull request number");
     if (!options.repositoryPath) throw new Error("--review-pr requires --repo");
-    if (options.noWriters) throw new Error("--review-pr cannot be combined with --no-writers (the review publishes to the pull request)");
-    if (options.implementFromMain || options.readinessOnly || options.resumeChecks || options.retrySetup || options.issue !== undefined) {
-      throw new Error("--review-pr cannot be combined with --implement-from-main, --issue, readiness, or resume options");
+    if (options.noWriters)
+      throw new Error(
+        "--review-pr cannot be combined with --no-writers (the review publishes to the pull request)"
+      );
+    if (
+      options.implementFromMain ||
+      options.readinessOnly ||
+      options.resumeChecks ||
+      options.retrySetup ||
+      options.issue !== undefined
+    ) {
+      throw new Error(
+        "--review-pr cannot be combined with --implement-from-main, --issue, readiness, or resume options"
+      );
     }
   }
-  if (options.implementFromMain && (!options.repositoryPath || options.readinessOnly || options.resumeChecks || options.retrySetup)) {
-    throw new Error("--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options");
+  if (
+    options.implementFromMain &&
+    (!options.repositoryPath ||
+      options.readinessOnly ||
+      options.resumeChecks ||
+      options.retrySetup)
+  ) {
+    throw new Error(
+      "--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options"
+    );
   }
-  if (options.implementFromMain && !options.noWriters && !Number.isInteger(options.issue)) {
-    throw new Error("--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes");
+  if (
+    options.implementFromMain &&
+    !options.noWriters &&
+    !Number.isInteger(options.issue)
+  ) {
+    throw new Error(
+      "--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes"
+    );
   }
-  if (!options.implementFromMain && options.reviewPullRequest === undefined && (options.issue !== undefined || options.noWriters)) {
-    throw new Error("--issue and --no-writers apply only to --implement-from-main");
+  if (
+    !options.implementFromMain &&
+    options.reviewPullRequest === undefined &&
+    (options.issue !== undefined || options.noWriters)
+  ) {
+    throw new Error(
+      "--issue and --no-writers apply only to --implement-from-main"
+    );
   }
-  const suppliedTask = await loadTask(resolve(options.task), { headOptional: options.implementFromMain || options.reviewPullRequest !== undefined });
+  const suppliedTask = await loadTask(resolve(options.task), {
+    headOptional:
+      options.implementFromMain || options.reviewPullRequest !== undefined,
+  });
   let task = suppliedTask;
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
-  const startingCommit = options.implementFromMain ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }) : undefined;
-  if (startingCommit) task = { ...task, input: { ...task.input, head: startingCommit } };
-  const stateDirectory = options.stateDir ? resolve(options.stateDir) : defaultStateDirectory();
+  const startingCommit = options.implementFromMain
+    ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) })
+    : undefined;
+  if (startingCommit)
+    task = { ...task, input: { ...task.input, head: startingCommit } };
+  const stateDirectory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
 
   // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
   // A PR-head run reports to the pull request itself.
   const reportIssue = options.reviewPullRequest ?? options.issue;
-  const writers = (options.implementFromMain || options.reviewPullRequest !== undefined) && !options.noWriters
-    ? await createImplementationWriters({
-      repositoryPath: resolve(options.repositoryPath),
-      issue: reportIssue,
-      // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
-      closesIssue: options.implementFromMain ? options.issue : undefined,
-    })
-    : undefined;
+  const writers =
+    (options.implementFromMain || options.reviewPullRequest !== undefined) &&
+    !options.noWriters
+      ? await createImplementationWriters({
+          repositoryPath: resolve(options.repositoryPath),
+          issue: reportIssue,
+          // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
+          closesIssue: options.implementFromMain ? options.issue : undefined,
+        })
+      : undefined;
   let reviewPullRequest;
   if (options.reviewPullRequest !== undefined) {
     // The run starts from the pull request's current head, whatever it is now.
-    reviewPullRequest = await resolveFactoryPullRequest({ tracker: writers.tracker, number: options.reviewPullRequest });
-    ensureCommitAvailable(resolve(options.repositoryPath), reviewPullRequest.head);
+    reviewPullRequest = await resolveFactoryPullRequest({
+      tracker: writers.tracker,
+      number: options.reviewPullRequest,
+    });
+    ensureCommitAvailable(
+      resolve(options.repositoryPath),
+      reviewPullRequest.head
+    );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
   }
   const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
   const controller = new AbortController();
-  const abort = (signalName) => controller.abort(new Error(`Received ${signalName}`));
+  const abort = (signalName) =>
+    controller.abort(new Error(`Received ${signalName}`));
   const onInterrupt = () => abort("SIGINT");
   const onTerminate = () => abort("SIGTERM");
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
-  const deadline = setTimeout(() => controller.abort(new Error("Run exceeded its deadline")), options.deadlineMinutes * 60_000);
+  const deadline = setTimeout(
+    () => controller.abort(new Error("Run exceeded its deadline")),
+    options.deadlineMinutes * 60_000
+  );
 
   let state;
   try {
@@ -78,20 +148,27 @@ async function main(args) {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
       retrySetup: options.retrySetup,
-      startFromMain: startingCommit ? { repositoryPath: resolve(options.repositoryPath) } : undefined,
+      startFromMain: startingCommit
+        ? { repositoryPath: resolve(options.repositoryPath) }
+        : undefined,
       readinessOnly: options.readinessOnly,
       reviewPullRequest,
       intervention: options.intervention,
-      ...(writers ? {
-        report: writers.report,
-        publication: writers.publication,
-        discussionReader: writers.discussionReader,
-        writerIdentity: writers.identity,
-      } : {}),
+      ...(writers
+        ? {
+            report: writers.report,
+            publication: writers.publication,
+            discussionReader: writers.discussionReader,
+            writerIdentity: writers.identity,
+          }
+        : {}),
       executionConfig: {
         runner: options.runner,
         model: options.runner === "sandcastle" ? options.model : null,
-        authDirectory: options.runner === "sandcastle" && options.codexHome ? resolve(options.codexHome) : null,
+        authDirectory:
+          options.runner === "sandcastle" && options.codexHome
+            ? resolve(options.codexHome)
+            : null,
         repositoryPath: options.repositoryPath ?? null,
         branch: options.branch ?? null,
         checkCommands: options.checks,
@@ -104,20 +181,31 @@ async function main(args) {
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
   }
-  console.log(JSON.stringify({
-    taskId: state.taskId,
-    status: state.status,
-    correctionCycles: state.correctionCycles,
-    currentHead: state.currentHead,
-    reviewedHeads: state.reviewedHeads,
-    writerIdentity: state.writerIdentity ?? null,
-    questions: state.questions ?? [],
-    stateFile: resolve(stateDirectory, `${state.taskId}.json`),
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        taskId: state.taskId,
+        status: state.status,
+        correctionCycles: state.correctionCycles,
+        currentHead: state.currentHead,
+        reviewedHeads: state.reviewedHeads,
+        writerIdentity: state.writerIdentity ?? null,
+        questions: state.questions ?? [],
+        stateFile: resolve(stateDirectory, `${state.taskId}.json`),
+      },
+      null,
+      2
+    )
+  );
 }
 
 function parseOptions(args) {
-  const options = { runner: "fixture", deadlineMinutes: 15, checks: [], readinessOnly: false };
+  const options = {
+    runner: "fixture",
+    deadlineMinutes: 15,
+    checks: [],
+    readinessOnly: false,
+  };
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     if (option === "--resume-checks") {
@@ -134,7 +222,8 @@ function parseOptions(args) {
     }
     if (option === "--review-pr") {
       const value = args[index + 1];
-      if (!value || value.startsWith("--")) throw new Error("--review-pr requires a pull request number");
+      if (!value || value.startsWith("--"))
+        throw new Error("--review-pr requires a pull request number");
       options.reviewPullRequest = Number(value);
       index += 1;
       continue;
@@ -149,13 +238,15 @@ function parseOptions(args) {
     }
     if (option === "--intervention") {
       const value = args[index + 1];
-      if (!value || value.startsWith("--")) throw new Error("--intervention requires a short operator note");
+      if (!value || value.startsWith("--"))
+        throw new Error("--intervention requires a short operator note");
       options.intervention = value;
       index += 1;
       continue;
     }
     const value = args[index + 1];
-    if (!value || value.startsWith("--")) throw new Error(`${option} requires a value`);
+    if (!value || value.startsWith("--"))
+      throw new Error(`${option} requires a value`);
     if (option === "--task") options.task = value;
     else if (option === "--state-dir") options.stateDir = value;
     else if (option === "--runner") options.runner = value;
@@ -165,7 +256,8 @@ function parseOptions(args) {
     else if (option === "--model") options.model = value;
     else if (option === "--codex-home") options.codexHome = value;
     else if (option === "--check") options.checks.push(value);
-    else if (option === "--deadline-minutes") options.deadlineMinutes = Number(value);
+    else if (option === "--deadline-minutes")
+      options.deadlineMinutes = Number(value);
     else throw new Error(`Unknown option: ${option}`);
     index += 1;
   }
@@ -174,15 +266,22 @@ function parseOptions(args) {
 
 function ensureCommitAvailable(repositoryPath, commit) {
   try {
-    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: repositoryPath, stdio: "ignore" });
+    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
+      cwd: repositoryPath,
+      stdio: "ignore",
+    });
   } catch {
-    execFileSync("git", ["fetch", "origin", commit], { cwd: repositoryPath, stdio: "ignore" });
+    execFileSync("git", ["fetch", "origin", commit], {
+      cwd: repositoryPath,
+      stdio: "ignore",
+    });
   }
 }
 
 async function makePhaseRunner(options, task, stateDirectory) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
-  if (options.runner !== "sandcastle") throw new Error(`Unknown runner: ${options.runner}`);
+  if (options.runner !== "sandcastle")
+    throw new Error(`Unknown runner: ${options.runner}`);
   const { SandcastlePhaseRunner } = await import("./sandcastle-runner.mjs");
   return new SandcastlePhaseRunner({
     task,
