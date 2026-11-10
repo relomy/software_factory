@@ -20,6 +20,38 @@ const coordinatorIdentity = {
   dirtyDigest: null,
 };
 
+test("a phase failure records the failing phase and error in the run state", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-failed-phase-test-")
+  );
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "readiness") return { result: "ready" };
+            throw new Error(
+              'Agent sandbox preflight probe "git status" failed'
+            );
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /preflight probe/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.failedPhase, "implementation");
+    assert.match(saved.error, /preflight probe "git status" failed/);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("readiness-only stops after ready without entering implementation", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-readiness-only-test-")

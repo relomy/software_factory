@@ -543,6 +543,8 @@ export async function runTask(
       }
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
+      // finish() moves currentPhase to "finished"; keep the phase that failed.
+      state.failedPhase = state.currentPhase;
       await finish(statePath, state, "failed");
       throw error;
     }
