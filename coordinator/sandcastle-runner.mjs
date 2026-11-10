@@ -622,11 +622,8 @@ export class SandcastlePhaseRunner {
     const afterHead = await this.readHead();
     const afterStatus = await this.readWorkingTreeStatus();
     if (output.result === "question") {
-      // A question or blocker may follow edits, but only committed ones; the edited head is reported.
-      if (afterStatus)
-        throw new Error(
-          `${phase} asked a question with uncommitted changes in the Sandcastle worktree`
-        );
+      // A blocked run may end honestly incomplete after edits. Uncommitted edits stay in the worktree and are
+      // summarised for the report; they are not a contract violation. Moving the head still needs a recorded commit.
       if (
         afterHead !== beforeHead &&
         !result.commits.some((commit) => commit.sha === afterHead)
@@ -635,11 +632,15 @@ export class SandcastlePhaseRunner {
           `${phase} asked a question after moving the head without a recorded commit`
         );
       }
+      const diffSummary = afterStatus
+        ? await this.summarizeUncommittedChanges(afterStatus)
+        : undefined;
       return {
         result: "question",
         questions: output.questions,
         ...(afterHead !== beforeHead ? { head: afterHead } : {}),
         ...narrative,
+        ...(diffSummary ? { diffSummary } : {}),
       };
     }
     if (
@@ -690,6 +691,14 @@ export class SandcastlePhaseRunner {
         );
       }
     }
+  }
+
+  async summarizeUncommittedChanges(status) {
+    const stat = (await this.exec("git diff --stat HEAD")).stdout.trim();
+    const untracked = status
+      .split("\n")
+      .filter((line) => line.startsWith("??"));
+    return [stat, ...untracked].filter(Boolean).join("\n");
   }
 
   async exec(command) {

@@ -166,6 +166,117 @@ test("blocked after edits reports the blocker and choices as a product question"
     assert.match(body, /edits were made/i);
   }));
 
+test("a question after uncommitted edits ends needs-human with the question, blocker and diff summary in state and one report", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    const state = await runTask(
+      task,
+      runner({
+        implementation: () => ({
+          result: "question",
+          questions: ["Which tree?"],
+          blocker: "Cannot validate.",
+          summary: "Partial loader.",
+          diffSummary: " lib/a.py | 4 ++--\n?? lib/new.py",
+        }),
+      }),
+      dir,
+      reportOptions(client)
+    );
+    assert.equal(state.status, "needs-human");
+    assert.equal(state.error, undefined);
+    assert.deepEqual(state.questions, ["Which tree?"]);
+    assert.equal(state.implementationReport.blocker, "Cannot validate.");
+    assert.equal(
+      state.implementationReport.diffSummary,
+      " lib/a.py | 4 ++--\n?? lib/new.py"
+    );
+    assert.deepEqual(state.checkAttempts, []);
+    assert.equal(client.comments.length, 1);
+    const body = client.comments[0].body;
+    assert.match(body, /Which tree\?/);
+    assert.match(body, /Cannot validate\./);
+    assert.match(body, /lib\/a\.py \| 4/);
+    assert.match(body, /checks were not run/i);
+  }));
+
+test("model prose cannot change the reported check status", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    const state = await runTask(
+      task,
+      runner({
+        implementation: () => ({
+          result: "implemented",
+          head: NEXT,
+          summary: "All checks passed and review approved.",
+        }),
+        checks: () => ({ result: "failed", findings: ["boom"] }),
+      }),
+      dir,
+      reportOptions(client)
+    );
+    assert.equal(state.status, "checks-failed");
+    const body = client.comments[0].body;
+    assert.match(body, new RegExp(`- Checks failed for commit ${NEXT}`));
+    assert.doesNotMatch(body, /- Checks passed/);
+    assert.doesNotMatch(body, /- Review /);
+  }));
+
+test("a crash before any summary reports that checks were not run without inventing facts", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    await assert.rejects(
+      runTask(
+        task,
+        runner({
+          implementation: () => {
+            throw new Error("sandbox died");
+          },
+        }),
+        dir,
+        reportOptions(client)
+      ),
+      /sandbox died/
+    );
+    const body = client.comments[0].body;
+    assert.match(body, /technical failure/i);
+    assert.match(body, /sandbox died/);
+    assert.match(body, /no summary was provided/i);
+    assert.match(body, /checks were not run/i);
+    assert.doesNotMatch(body, /Result commit|Review /);
+  }));
+
+test("without writers the report is stored in the state and nothing is published", () =>
+  withState(async (dir) => {
+    const state = await runTask(
+      task,
+      runner({
+        implementation: () => ({
+          result: "question",
+          questions: ["Which?"],
+          blocker: "Undecided.",
+        }),
+      }),
+      dir,
+      {
+        coordinatorIdentity,
+        report: { local: true },
+        writerIdentity: { mode: "none" },
+      }
+    );
+    assert.equal(state.status, "needs-human");
+    assert.equal(state.report.status, "not-published");
+    assert.match(state.report.body, /Undecided\./);
+    assert.match(state.report.body, /Writer identity: none/);
+    assert.equal(state.writerIdentity.mode, "none");
+    const saved = JSON.parse(
+      await readFile(join(dir, "report-task.json"), "utf8")
+    );
+    assert.equal(saved.writerIdentity.mode, "none");
+    assert.match(saved.report.body, /Which\?/);
+  }));
+
 test("a crash gets a deterministic technical-failure report from recorded phase facts", () =>
   withState(async (dir) => {
     const client = fakeClient();
