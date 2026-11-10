@@ -89,6 +89,41 @@ test("a source git change ends the run failed with the diff in state and report"
   }
 });
 
+test("informational source git notes are recorded in state and the report without failing the run", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-source-git-notes-test-")
+  );
+  const note = "refs/remotes/origin/main: aaa -> bbb";
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            if (phase === "readiness") return { result: "ready" };
+            await context.recordSourceGitNotes([note]);
+            throw new Error("later failure");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /later failure/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(saved.sourceGitInformational, [note]);
+    assert.equal(saved.sourceGitChanges, undefined);
+    assert.match(
+      buildRunReport(saved),
+      /Remote-tracking refs changed[\s\S]*- refs\/remotes\/origin\/main: aaa -> bbb/
+    );
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("readiness-only stops after ready without entering implementation", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-readiness-only-test-")

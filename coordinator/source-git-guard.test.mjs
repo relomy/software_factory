@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -101,8 +101,7 @@ test("a line added to packed-refs is reported", async () => {
     );
     assert.deepEqual(changes, [
       "refs: unreadable after the phase (fatal: unexpected line in .git/packed-refs: # probe)",
-      "packed-refs: created",
-      "packed-refs: + # probe",
+      "packed-refs: unparseable line: # probe",
     ]);
   });
 });
@@ -130,6 +129,105 @@ test("a phase that throws without touching the source keeps its own error", asyn
       }),
       /^Error: model crashed$/
     );
+  });
+});
+
+// What a `git fetch` leaves behind, run as the guarded work, with the informational notes captured.
+async function guarded(guard, work) {
+  const notes = [];
+  let changes = [];
+  try {
+    await guard.around(work, {
+      onInformational: (lines) => notes.push(...lines),
+    });
+  } catch (error) {
+    changes = error.sourceGitChanges;
+  }
+  return { changes, notes };
+}
+
+test("a fetch-style refs/remotes change passes and is recorded as informational", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    const { changes, notes } = await guarded(guard, async () =>
+      run(repo, "update-ref", "refs/remotes/origin/main", main)
+    );
+    assert.deepEqual(changes, []);
+    assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${main}`]);
+  });
+});
+
+test("a packed-refs rewrite that touches only refs/remotes passes", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    const older = run(repo, "rev-parse", "main~1");
+    run(repo, "update-ref", "refs/remotes/origin/main", main);
+    run(repo, "pack-refs", "--all");
+    const { changes, notes } = await guarded(guard, async () => {
+      run(repo, "update-ref", "refs/remotes/origin/main", older);
+      run(repo, "update-ref", "refs/remotes/origin/topic", main);
+      run(repo, "pack-refs", "--all");
+    });
+    assert.deepEqual(changes, []);
+    assert.deepEqual(notes.sort(), [
+      `refs/remotes/origin/main: ${main} -> ${older}`,
+      `refs/remotes/origin/topic: created at ${main}`,
+    ]);
+  });
+});
+
+test("a packed-refs rewrite that moves main still fails", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    const older = run(repo, "rev-parse", "main~1");
+    run(repo, "pack-refs", "--all");
+    const { changes } = await guarded(guard, async () => {
+      run(repo, "update-ref", "refs/heads/main", older);
+      run(repo, "pack-refs", "--all");
+    });
+    assert.ok(changes.includes(`refs/heads/main: ${main} -> ${older}`));
+    assert.ok(changes.some((line) => line.startsWith("packed-refs: ")));
+  });
+});
+
+test("a corrupted packed-refs fails even when the refs around it are remotes", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    run(repo, "update-ref", "refs/remotes/origin/main", main);
+    run(repo, "pack-refs", "--all");
+    const path = join(repo, ".git", "packed-refs");
+    const { changes } = await guarded(guard, async () =>
+      appendFile(path, "junk line\n")
+    );
+    assert.ok(changes.includes("packed-refs: unparseable line: junk line"));
+  });
+});
+
+test("other namespaces and tags still fail alongside remotes changes", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    const { changes, notes } = await guarded(guard, async () => {
+      run(repo, "update-ref", "refs/remotes/origin/main", main);
+      run(repo, "update-ref", "refs/notes/x", main);
+      run(repo, "tag", "v1", "main");
+    });
+    assert.deepEqual(changes.sort(), [
+      `refs/notes/x: created at ${main}`,
+      `refs/tags/v1: created at ${main}`,
+    ]);
+    assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${main}`]);
+  });
+});
+
+test("the sandbox env disables automatic gc through git's environment config", async () => {
+  await withGuard(async ({ guard }) => {
+    assert.deepEqual(guard.sandboxEnv, {
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_KEY_0: "gc.auto",
+      GIT_CONFIG_VALUE_0: "0",
+      GIT_CONFIG_KEY_1: "maintenance.auto",
+      GIT_CONFIG_VALUE_1: "false",
+    });
   });
 });
 

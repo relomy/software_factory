@@ -182,7 +182,13 @@ export class SandcastlePhaseRunner {
       }
       throw error;
     }
-    if (phase === "checks") return await this.runChecks(context);
+    if (phase === "checks") {
+      // Checks run model-authored code, so they get the same source-git detection as a model phase.
+      const guard = await this.sourceGitGuard();
+      return await guard.around(() => this.runChecks(context), {
+        onInformational: context.recordSourceGitNotes,
+      });
+    }
     if (
       !["readiness", "implementation", "review", "correction"].includes(phase)
     ) {
@@ -253,7 +259,8 @@ export class SandcastlePhaseRunner {
     );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
-      const { readOnlyMounts: sourceGitMounts } = await this.sourceGitGuard();
+      const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
+        await this.sourceGitGuard();
       const workspaceMetadataPaths = await existingFiles(
         this.sourceRepositoryPath,
         ["pyproject.toml"]
@@ -282,6 +289,7 @@ export class SandcastlePhaseRunner {
             workspaceMetadataPaths,
             xcrunCachePath,
             sourceGitMounts,
+            sourceGitEnv,
           }),
       });
       this.sandbox = this.taskSandboxes.model;
@@ -549,24 +557,26 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       const guard = await this.sourceGitGuard();
-      result = await guard.around(() =>
-        this.sandbox.run({
-          name: `factory-${phase}`,
-          // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-          agent: codex(this.model, {
-            captureSessions: false,
-            ...(agentTempDirectory
-              ? { env: { TMPDIR: agentTempDirectory } }
-              : {}),
+      result = await guard.around(
+        () =>
+          this.sandbox.run({
+            name: `factory-${phase}`,
+            // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+            agent: codex(this.model, {
+              captureSessions: false,
+              ...(agentTempDirectory
+                ? { env: { TMPDIR: agentTempDirectory } }
+                : {}),
+            }),
+            promptFile: built.promptFile,
+            promptArgs: built.arguments,
+            maxIterations: 1,
+            idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+            completionTimeoutSeconds: 15,
+            signal: context.signal,
+            logging: { type: "file", path: logPath },
           }),
-          promptFile: built.promptFile,
-          promptArgs: built.arguments,
-          maxIterations: 1,
-          idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
-          completionTimeoutSeconds: 15,
-          signal: context.signal,
-          logging: { type: "file", path: logPath },
-        })
+        { onInformational: context.recordSourceGitNotes }
       );
       const sessionId = result.iterations?.find(
         (iteration) => iteration.sessionId
@@ -876,9 +886,11 @@ export function nativeSandboxOptions({
   workspaceMetadataPaths = [],
   xcrunCachePath,
   sourceGitMounts = [],
+  sourceGitEnv = {},
 }) {
   return {
     env: {
+      ...sourceGitEnv,
       CODEX_HOME: codexHome,
       UV_CACHE_DIR: cacheDirectory,
       UV_PROJECT_ENVIRONMENT: venvDirectory(runtimeDirectory),

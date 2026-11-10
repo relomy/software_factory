@@ -234,6 +234,13 @@ export async function runTask(
             await persist(statePath, state);
             return evidenceRef;
           },
+          // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
+          recordSourceGitNotes: async (lines) => {
+            state.sourceGitInformational = [
+              ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
+            ];
+            await persist(statePath, state);
+          },
           signal,
           ...context,
         });

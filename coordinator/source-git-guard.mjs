@@ -3,12 +3,17 @@ import { join } from "node:path";
 
 const PREVIEW_LINES = 10;
 
-// Protects the source checkout's git data from a model phase, in two layers that need no cooperation from the model.
-// Prevention: `readOnlyMounts` are for the sandbox provider's native `mounts`, so the model cannot write the source
-// `HEAD`, `packed-refs` or `description`. Detection: `around(work)` snapshots every ref plus `HEAD` and `packed-refs`
-// on the host before and after `work`, and throws `sourceGitChanges` for anything but the task branch ref. Refs can
-// not be made read-only (the task branch lives under refs/heads), so detection is what covers them. No auto-restore.
-// `git(args)` runs git in the source repository; the caller owns that dependency.
+// Protects the source checkout's git data from a sandboxed phase (model or checks), in two layers that need no
+// cooperation from the model. Prevention: `readOnlyMounts` are for the sandbox provider's native `mounts`, so the
+// sandbox cannot write the source `HEAD`, `packed-refs` or `description`; `sandboxEnv` turns automatic gc off in the
+// sandbox only (gc would repack refs behind the guard's back; the operator's own git is unaffected). Detection:
+// `around(work)` snapshots every ref plus `HEAD` and the parsed `packed-refs` on the host before and after `work`,
+// and throws `sourceGitChanges` for anything but the task branch ref. Refs under `refs/remotes/` are different: a
+// `git fetch` legitimately moves them, so they never fail the run and go to `onInformational(lines)` instead.
+// Refs can not be made read-only (the task branch lives under refs/heads), so detection is what covers them.
+// No auto-restore. `git(args)` runs git in the source repository; the caller owns that dependency.
+const REMOTES = "refs/remotes/";
+
 export async function openSourceGitGuard({ git, taskBranch }) {
   const gitDir = await git(["rev-parse", "--absolute-git-dir"]);
   const commonDir = await git([
@@ -20,11 +25,19 @@ export async function openSourceGitGuard({ git, taskBranch }) {
 
   const snapshot = async () => ({
     head: await readOrNull(join(gitDir, "HEAD")),
-    packedRefs: await readOrNull(join(commonDir, "packed-refs")),
+    packed: parsePackedRefs(await readOrNull(join(commonDir, "packed-refs"))),
     ...(await readRefs(git)),
   });
 
   return {
+    sandboxEnv: {
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_KEY_0: "gc.auto",
+      GIT_CONFIG_VALUE_0: "0",
+      GIT_CONFIG_KEY_1: "maintenance.auto",
+      GIT_CONFIG_VALUE_1: "false",
+    },
+
     readOnlyMounts: (
       await existing([
         join(gitDir, "HEAD"),
@@ -33,7 +46,7 @@ export async function openSourceGitGuard({ git, taskBranch }) {
       ])
     ).map((path) => ({ hostPath: path, sandboxPath: path, readonly: true })),
 
-    async around(work) {
+    async around(work, { onInformational } = {}) {
       const before = await snapshot();
       let outcome;
       try {
@@ -41,11 +54,16 @@ export async function openSourceGitGuard({ git, taskBranch }) {
       } catch (error) {
         outcome = { error };
       }
-      const changes = diffSnapshots(before, await snapshot(), taskRef);
+      const { changes, informational } = diffSnapshots(
+        before,
+        await snapshot(),
+        taskRef
+      );
+      if (informational.length > 0) await onInformational?.(informational);
       if (changes.length > 0) {
         throw Object.assign(
           new Error(
-            `The model phase changed the source repository's git data (${changes.length} change${changes.length === 1 ? "" : "s"}); nothing was restored`,
+            `A sandboxed phase changed the source repository's git data (${changes.length} change${changes.length === 1 ? "" : "s"}); nothing was restored`,
             outcome.error ? { cause: outcome.error } : undefined
           ),
           { sourceGitChanges: changes }
@@ -95,21 +113,44 @@ async function readRefs(git) {
   }
 }
 
+// Reads packed-refs into `{ refs, error }`; `refs` maps a name to its line text (peeled lines included), so two
+// parses compare as ref sets, not bytes. Anything git would reject is an `error`, which is always a finding.
+function parsePackedRefs(raw) {
+  if (raw === null) return { raw, refs: {} };
+  const refs = {};
+  let last;
+  const lines = raw.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  for (const [index, line] of lines.entries()) {
+    if (index === 0 && /^# pack-refs with:/u.test(line)) continue;
+    const entry = /^[0-9a-f]{40,64} (refs\/\S+)$/u.exec(line);
+    if (entry) {
+      last = entry[1];
+      refs[last] = line;
+    } else if (/^\^[0-9a-f]{40,64}$/u.test(line) && last)
+      refs[last] += `\n${line}`;
+    else return { raw, refs, error: line };
+  }
+  return { raw, refs };
+}
+
 function diffSnapshots(before, after, taskRef) {
   const changes = [];
+  const informational = [];
   if (before.refsError || after.refsError) {
     if (before.refsError !== after.refsError)
       changes.push(
         `refs: unreadable ${after.refsError ? `after the phase (${after.refsError})` : "before the phase, readable after"}`
       );
-  } else changes.push(...diffRefs(before.refs, after.refs, taskRef));
+  } else
+    for (const line of diffRefs(before.refs, after.refs, taskRef))
+      (line.startsWith(REMOTES) ? informational : changes).push(line);
   if (before.head !== after.head)
     changes.push(
       `HEAD: ${JSON.stringify(before.head?.trim() ?? null)} -> ${JSON.stringify(after.head?.trim() ?? null)}`
     );
-  if (before.packedRefs !== after.packedRefs)
-    changes.push(...describePackedRefs(before.packedRefs, after.packedRefs));
-  return changes;
+  changes.push(...diffPackedRefs(before.packed, after.packed, taskRef));
+  return { changes, informational };
 }
 
 function diffRefs(beforeRefs, afterRefs, taskRef) {
@@ -130,28 +171,35 @@ function diffRefs(beforeRefs, afterRefs, taskRef) {
   return changes;
 }
 
-function describePackedRefs(before, after) {
-  if (before === null) return ["packed-refs: created", ...lineDiff("", after)];
-  if (after === null) return ["packed-refs: deleted"];
-  return ["packed-refs: changed", ...lineDiff(before, after)];
-}
-
-function lineDiff(before, after) {
-  const lines = (text) => text.split("\n").filter(Boolean);
-  const old = new Set(lines(before));
-  const now = new Set(lines(after));
-  const diff = [
-    ...lines(before)
-      .filter((line) => !now.has(line))
-      .map((line) => `- ${line}`),
-    ...lines(after)
-      .filter((line) => !old.has(line))
-      .map((line) => `+ ${line}`),
-  ].map((line) => `packed-refs: ${line}`);
-  return diff.length > PREVIEW_LINES
+// Only the parsed ref set matters: a rewrite that differs in `refs/remotes/` lines (or the header) alone is
+// informational, and the loose-or-packed ref comparison above already reports those refs.
+function diffPackedRefs(before, after, taskRef) {
+  if (after.error && after.raw !== before.raw)
+    return [`packed-refs: unparseable line: ${after.error}`];
+  if (before.error && !after.error)
+    return ["packed-refs: unparseable before the phase, readable after"];
+  const guarded = (refs) =>
+    Object.fromEntries(
+      Object.entries(refs).filter(
+        ([name]) => name !== taskRef && !name.startsWith(REMOTES)
+      )
+    );
+  const old = guarded(before.refs);
+  const now = guarded(after.refs);
+  const diff = [];
+  for (const name of Object.keys(old))
+    if (old[name] !== now[name]) diff.push(`- ${old[name]}`);
+  for (const name of Object.keys(now))
+    if (old[name] !== now[name]) diff.push(`+ ${now[name]}`);
+  const lines = diff
+    .flatMap((entry) =>
+      entry.split("\n").map((line, i) => (i ? `  ${line}` : line))
+    )
+    .map((line) => `packed-refs: ${line}`);
+  return lines.length > PREVIEW_LINES
     ? [
-        ...diff.slice(0, PREVIEW_LINES),
-        `packed-refs: ... ${diff.length - PREVIEW_LINES} more lines`,
+        ...lines.slice(0, PREVIEW_LINES),
+        `packed-refs: ... ${lines.length - PREVIEW_LINES} more lines`,
       ]
-    : diff;
+    : lines;
 }

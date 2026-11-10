@@ -127,6 +127,13 @@ export function buildRunReport(state) {
       "",
       ...state.sourceGitChanges.map((change) => `- ${change}`)
     );
+  if (state.sourceGitInformational?.length)
+    lines.push(
+      "",
+      "Remote-tracking refs changed in the source repository (informational, e.g. a fetch):",
+      "",
+      ...state.sourceGitInformational.map((change) => `- ${change}`)
+    );
   if (state.findings?.length)
     lines.push(
       "",
