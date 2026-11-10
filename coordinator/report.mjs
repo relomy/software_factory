@@ -45,6 +45,9 @@ export function createIssueReporter({
 export async function reportRun({ report, state }) {
   try {
     const body = buildRunReport(state);
+    // Without writers nothing is published: the report is kept in state and printed by the CLI.
+    if (report.local)
+      return { status: "not-published", body, at: new Date().toISOString() };
     const outcome = await report.reporter.publish({
       issue: report.issue,
       taskId: state.taskId,
@@ -108,6 +111,15 @@ export function buildRunReport(state) {
       "Choices made:",
       ...model.choices.map((choice) => `- ${choice}`)
     );
+  if (model.diffSummary)
+    lines.push(
+      "",
+      "Uncommitted edits left in the worktree:",
+      "",
+      "```",
+      model.diffSummary,
+      "```"
+    );
   if (state.findings?.length)
     lines.push(
       "",
@@ -131,6 +143,7 @@ export function buildRunReport(state) {
     lines.push(
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}`
     );
+  else lines.push("- Checks were not run.");
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -150,6 +163,8 @@ export function buildRunReport(state) {
 }
 
 function describeWriterIdentity(identity) {
+  if (identity.mode === "none")
+    return "Writer identity: none (--no-writers; no GitHub writes were made)";
   const login = identity.login
     ? `current gh login: ${identity.login}`
     : "gh login not resolved";

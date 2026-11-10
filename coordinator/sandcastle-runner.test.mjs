@@ -721,21 +721,33 @@ test("implementation passes summary, choices and blocker through, and a question
   }
 });
 
-test("a question after edits still rejects uncommitted changes", async () => {
+test("a question after uncommitted edits is a blocked result carrying a diff summary, not an error", async () => {
   const harness = await agentPhaseHarness(async () => ({
     stdout:
-      '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      '<factory-result>{"result":"question","questions":["Which tree?"],"blocker":"Unsure","summary":"Partial"}</factory-result>',
     commits: [],
     iterations: [{}],
   }));
+  const baseProbe = harness.state.probeResult;
+  harness.state.probeResult = (command) =>
+    command === "git diff --stat HEAD"
+      ? {
+          exitCode: 0,
+          stdout:
+            " lib/a.py | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)\n",
+          stderr: "",
+        }
+      : baseProbe(command);
   try {
     let calls = 0;
     harness.runner.readWorkingTreeStatus = async () =>
-      calls++ === 0 ? "" : " M file";
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      /uncommitted changes/
-    );
+      calls++ === 0 ? "" : " M lib/a.py\n?? lib/new.py";
+    const result = await harness.runner.run("implementation", harness.context);
+    assert.equal(result.result, "question");
+    assert.deepEqual(result.questions, ["Which tree?"]);
+    assert.equal(result.blocker, "Unsure");
+    assert.match(result.diffSummary, /lib\/a\.py \| 4/);
+    assert.match(result.diffSummary, /\?\? lib\/new\.py/);
   } finally {
     await harness.cleanup();
   }

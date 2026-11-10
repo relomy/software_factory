@@ -131,6 +131,7 @@ export async function runTask(
     if (options.report) reportTargets.set(state, options.report);
     if (writerIdentity) {
       // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
+      // `none` (--no-writers) is recorded explicitly rather than left absent.
       state.writerIdentity = {
         mode: writerIdentity.mode,
         login: writerIdentity.login ?? null,
@@ -412,12 +413,13 @@ export async function runTask(
 
       if (!resumeChecks && !reviewPullRequest) {
         const implementation = await phase("implementation");
-        const { summary, choices, blocker } = implementation;
+        const { summary, choices, blocker, diffSummary } = implementation;
         state.implementationReport = {
           summary,
           choices,
           blocker,
-          edited: implementation.head !== undefined,
+          ...(diffSummary ? { diffSummary } : {}),
+          edited: implementation.head !== undefined || Boolean(diffSummary),
         };
         if (implementation.result === "question") {
           if (implementation.head) state.currentHead = implementation.head;
@@ -1051,6 +1053,9 @@ function normalizeResult(phase, value) {
           ? { head: requireHead(value.head, `${phase} head`) }
           : {}),
         ...narrative,
+        ...(typeof value.diffSummary === "string" && value.diffSummary
+          ? { diffSummary: value.diffSummary }
+          : {}),
       };
     }
     if (value.result !== "implemented")
