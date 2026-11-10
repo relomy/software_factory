@@ -15,6 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gitChildEnv } from "./git-env.mjs";
 import { SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
 
 const argv = process.argv.slice(2);
@@ -34,7 +35,7 @@ const git = (cwd, ...args) =>
       "user.email=check@example.com",
       ...args,
     ],
-    { encoding: "utf8" }
+    { encoding: "utf8", env: gitChildEnv() }
   ).trim();
 
 const root = await realpath(

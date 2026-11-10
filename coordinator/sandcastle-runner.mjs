@@ -25,6 +25,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -799,6 +800,7 @@ async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
     execFileSync(gitToolPath, args, {
       cwd: repositoryPath,
       encoding: "utf8",
+      env: gitChildEnv(),
     }).trim();
   const head = git(["rev-parse", "HEAD"]);
   const status = git(["status", "--porcelain=v1", "--untracked-files=all"]);
@@ -913,6 +915,7 @@ export function ensureLocalBranch(
     {
       cwd: repositoryPath,
       encoding: "utf8",
+      env: gitChildEnv(),
     }
   )
     .trim()
@@ -921,11 +924,13 @@ export function ensureLocalBranch(
   const expectedHead = execFileSync(gitToolPath, ["rev-parse", startPoint], {
     cwd: repositoryPath,
     encoding: "utf8",
+    env: gitChildEnv(),
   }).trim();
   if (localRefs.includes(`refs/heads/${branch}`)) {
     const actualHead = execFileSync(gitToolPath, ["rev-parse", branch], {
       cwd: repositoryPath,
       encoding: "utf8",
+      env: gitChildEnv(),
     }).trim();
     if (actualHead !== expectedHead)
       throw new Error(
@@ -935,6 +940,7 @@ export function ensureLocalBranch(
   }
   execFileSync(gitToolPath, ["branch", branch, expectedHead], {
     cwd: repositoryPath,
+    env: gitChildEnv(),
   });
 }
 

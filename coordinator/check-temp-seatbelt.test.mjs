@@ -1,6 +1,7 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3.13 or Command Line Tools Git.
 import assert from "node:assert/strict";
+import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
 import {
   chmod,

@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { gitChildEnv } from "./git-env.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import {
@@ -292,11 +293,13 @@ function ensureCommitAvailable(repositoryPath, commit) {
   try {
     execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
       cwd: repositoryPath,
+      env: gitChildEnv(),
       stdio: "ignore",
     });
   } catch {
     execFileSync("git", ["fetch", "origin", commit], {
       cwd: repositoryPath,
+      env: gitChildEnv(),
       stdio: "ignore",
     });
   }
