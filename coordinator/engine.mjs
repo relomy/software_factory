@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.mjs";
 import { reportRun } from "./report.mjs";
 import { publishDraftPullRequest, completeReview } from "./publication.mjs";
 
@@ -41,6 +42,7 @@ export function resolveMainTip({ repositoryPath }) {
         {
           cwd: repositoryPath,
           encoding: "utf8",
+          env: gitChildEnv(),
           stdio: ["ignore", "pipe", "pipe"],
         }
       ).trim(),
@@ -732,7 +734,11 @@ function sameRetryExecutionConfig(prior, current) {
 export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const git = (args, options = {}) =>
-    execFileSync("git", args, { cwd: repositoryRoot, ...options });
+    execFileSync("git", args, {
+      cwd: repositoryRoot,
+      env: gitChildEnv(),
+      ...options,
+    });
   const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   const status = git([
     "status",

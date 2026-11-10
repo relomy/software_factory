@@ -1,3 +1,4 @@
+import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";

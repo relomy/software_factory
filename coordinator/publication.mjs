@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.mjs";
+import { gitChildEnv } from "./git-env.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -162,7 +163,7 @@ export function createGitPublisher({
   const run = (args) =>
     execFileAsync("git", args, {
       cwd: repositoryPath,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env },
+      env: gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env }),
     });
   return {
     async remoteBranchSha({ branch }) {

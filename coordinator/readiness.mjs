@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { acquireLease, releaseLease } from "./engine.mjs";
+import { gitChildEnv } from "./git-env.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const defaultStatePath = () =>
@@ -934,7 +935,11 @@ async function writePrivateJson(path, value) {
 }
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: "utf8", ...options });
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    ...options,
+    env: gitChildEnv(options.env),
+  });
   if (result.error) throw result.error;
   if (result.status !== 0)
     throw new Error(

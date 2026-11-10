@@ -1,0 +1,2 @@
+subject=$(sed -n '1p' "$1")
+sh scripts/check-commit-subject.sh "$subject"

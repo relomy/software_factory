@@ -20,6 +20,21 @@ Source: https://github.com/relomy/software_factory/pull/17.
 - Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first.
 - Flag unformatted files. CI enforces `npm run format:check`.
 
+## Commit subjects
+
+Source: operator commit style, derived from `capture_workflow` history (2026-11-10). A husky `commit-msg` hook runs `scripts/check-commit-subject.sh`; run `npm run setup` to install it.
+
+- Flag a subject not shaped `type(scope): lowercase imperative summary`, with an optional ` (#N)` suffix. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`. The scope is optional and any short name (`coordinator`, `prompts`, `docs`, `spikes`). No trailing period.
+- Merge, revert and autosquash (`fixup!`, `squash!`, `amend!`) subjects pass the hook.
+
+Examples:
+
+```
+feat(coordinator): map end status to exit code (#26)
+docs: add CODING_STANDARDS.md and point AGENTS.md at it (#21)
+chore(spikes): drop stale sandcastle workspace
+```
+
 ## Sandcastle
 
 - Flag custom factory machinery where a native Sandcastle mechanism exists (templates, native prompt files, env and sandbox options).

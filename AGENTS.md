@@ -4,6 +4,8 @@ Fresh checkout or worktree: run `npm run setup` before `npm test`.
 
 Reviewers and implementers follow `CODING_STANDARDS.md`.
 
+PR titles must use the commit subject format in `CODING_STANDARDS.md`, because squash merges use the PR title as the commit subject on main.
+
 ## Agent skills
 
 ### Issue tracker
@@ -20,4 +22,4 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`, created when needed. See `do
 
 ## CI
 
-CI runs Ubuntu only; run `npm test` locally on macOS before merging sandbox changes (Seatbelt tests need macOS).
+CI runs Ubuntu only, and Seatbelt tests need macOS. A husky `pre-push` hook now runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
