@@ -43,6 +43,12 @@ No actual application task, sandbox, or model invocation was made while adding t
 
 The filesystem lease serializes all tasks sharing one state directory. A process crash leaves its lock in place deliberately, so another process cannot silently duplicate work. Inspect the lock owner and process before removing a stale lease by hand. General crash recovery is not implemented.
 
+### Direct implementation run
+
+`--implement-from-main --repo <checkout>` (with `--runner`, `--branch`, etc. as above) starts a normal bounded implementation run without readiness. The operator invocation is the authorization. The task's `input.head` is optional and ignored; the coordinator resolves the repository's `main` tip to a commit SHA at run start and records it as `startingCommit` in the run record, together with the request (`title`, `request`, `input.answers`). The same SHA is the run's base commit. Only committed `main` content is used, so uncommitted edits in the source checkout and prior retained worktrees are never inherited. Readiness stays a separate read-only command, and the flag cannot be combined with readiness, resume, or continuation options. Run ids stay ordinary (one state record per task id).
+
+Reconciliation disposition for ticket #4: the readiness-parent continuation and setup-recovery lineage paths (`--implement-after-readiness`, `--retry-implementation-setup`) are left in place unmodified and are no longer required for implementation; their removal is deferred rather than silently deleted. The uncommitted question-follow-up edits that the spec describes are not present in the committed source and were not touched.
+
 ### Reusable issue readiness command
 
 Fetch an issue through `gh`, pin its exact title/body and source branch head, save the task manifest owner-only, and run one readiness-only Sandcastle task. The repository is inferred from `origin`; `--issue` is the issue number. Task identity, retry behavior, fetching, Sandcastle execution, and evidence capture are shared across issues.

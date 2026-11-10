@@ -2,7 +2,7 @@
 
 import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import { defaultStateDirectory, implementationTaskFromReadiness, loadTask, runTask } from "./engine.mjs";
+import { defaultStateDirectory, implementationTaskFromReadiness, loadTask, resolveMainTip, runTask } from "./engine.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 
 async function main(args) {
@@ -24,10 +24,16 @@ async function main(args) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
 
-  const suppliedTask = await loadTask(resolve(options.task));
-  const task = options.implementationAfterReadiness
+  if (options.implementFromMain && (!options.repositoryPath || options.readinessOnly || options.resumeChecks || options.retrySetup || options.implementationAfterReadiness)) {
+    throw new Error("--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options");
+  }
+  const suppliedTask = await loadTask(resolve(options.task), { headOptional: options.implementFromMain });
+  let task = options.implementationAfterReadiness
     ? implementationTaskFromReadiness(suppliedTask, { retryOf: options.retryImplementationSetup })
     : suppliedTask;
+  // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
+  const startingCommit = options.implementFromMain ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }) : undefined;
+  if (startingCommit) task = { ...task, input: { ...task.input, head: startingCommit } };
   const stateDirectory = options.stateDir ? resolve(options.stateDir) : defaultStateDirectory();
   const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
   const controller = new AbortController();
@@ -44,6 +50,7 @@ async function main(args) {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
       retrySetup: options.retrySetup,
+      startFromMain: startingCommit ? { repositoryPath: resolve(options.repositoryPath), ref: startingCommit } : undefined,
       readinessOnly: options.readinessOnly,
       implementationParentTask: options.implementationAfterReadiness ? suppliedTask : undefined,
       implementationRetryFromTaskId: options.retryImplementationSetup,
@@ -89,6 +96,10 @@ function parseOptions(args) {
     }
     if (option === "--readiness-only") {
       options.readinessOnly = true;
+      continue;
+    }
+    if (option === "--implement-from-main") {
+      options.implementFromMain = true;
       continue;
     }
     if (option === "--implement-after-readiness") {

@@ -12,9 +12,9 @@ export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
 }
 
-export async function loadTask(taskPath) {
+export async function loadTask(taskPath, { headOptional = false } = {}) {
   const task = JSON.parse(await readFile(taskPath, "utf8"));
-  validateTask(task);
+  validateTask(task, { headOptional });
   return task;
 }
 
@@ -32,8 +32,23 @@ export function implementationTaskFromReadiness(parentTask, { retryOf } = {}) {
   };
 }
 
+export function resolveMainTip({ repositoryPath, ref = "main" }) {
+  try {
+    return requireHead(execFileSync("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], {
+      cwd: repositoryPath,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim(), "main tip");
+  } catch (error) {
+    throw new Error(`Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`);
+  }
+}
+
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention } = options;
+  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention } = options;
+  if (startFromMain && (resumeChecks || retrySetup || readinessOnly || implementationParentTask)) {
+    throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
+  }
   if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
   if (implementationParentTask && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error("Readiness implementation continuation cannot be combined with another resume mode");
@@ -43,13 +58,25 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
-  validateTask(task);
+  validateTask(task, { headOptional: Boolean(startFromMain) });
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
 
   try {
+    let startingCommit;
+    if (startFromMain) {
+      // A new implementation run starts from the main tip resolved now, never from prior worktrees or edits.
+      startingCommit = resolveMainTip(startFromMain);
+      task = { ...task, input: { ...task.input, head: startingCommit } };
+    }
     const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory);
+    if (startingCommit) {
+      state.startingCommit = startingCommit;
+      state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
+      state.events.push({ type: "implementation-started", startingCommit, ref: startFromMain.ref ?? "main", at: new Date().toISOString() });
+      await persist(statePath, state);
+    }
 
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
@@ -67,6 +94,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           task,
           inputIdentity: state.inputIdentity,
           currentHead: state.currentHead,
+          startingCommit: state.startingCommit,
           coordinatorIdentity: state.coordinatorIdentity,
           correctionCycles: state.correctionCycles,
           phaseAttempt: historyEntry.attempt,
@@ -133,7 +161,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     };
 
     try {
-      if (!resumeChecks && !implementationParentTask) {
+      if (!resumeChecks && !implementationParentTask && !startFromMain) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: readiness.questions });
@@ -639,13 +667,13 @@ async function exists(path) {
   }
 }
 
-function validateTask(task) {
+function validateTask(task, { headOptional = false } = {}) {
   if (!task || typeof task !== "object") throw new Error("Task must be a JSON object");
   if (typeof task.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(task.id)) {
     throw new Error("Task id must contain 1–64 lowercase letters, digits, or hyphens");
   }
   if (!task.input || typeof task.input !== "object") throw new Error("Task input identity is required");
-  requireHead(task.input.head, "input head");
+  if (!headOptional) requireHead(task.input.head, "input head");
   requireHead(task.input.specRevision, "spec revision");
 }
 
