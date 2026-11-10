@@ -4,6 +4,8 @@ Fresh checkout or worktree: run `npm run setup` before `npm test`.
 
 Reviewers and implementers follow `CODING_STANDARDS.md`.
 
+PR titles must use the commit subject format in `CODING_STANDARDS.md`, because squash merges use the PR title as the commit subject on main.
+
 ## Agent skills
 
 ### Issue tracker
