@@ -26,6 +26,7 @@ import {
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
+const SOURCE_GIT_PREVIEW_LINES = 10;
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -292,6 +293,19 @@ export async function runTask(
         historyEntry.status = "failed";
         historyEntry.error =
           error instanceof Error ? error.message : String(error);
+        // The model finished before the phase failed (the source git guard fires after it): keep what it did.
+        if (error?.modelWork) {
+          historyEntry.modelWork = error.modelWork;
+          if (name === "implementation") {
+            const { head, summary, choices, blocker } = error.modelWork;
+            state.implementationReport = {
+              summary,
+              choices,
+              blocker,
+              edited: head !== undefined,
+            };
+          }
+        }
         if (error?.preModelSetupFailure === true) {
           historyEntry.failureBoundary = {
             stage: "runner-setup",
@@ -656,9 +670,27 @@ export async function runTask(
         });
       }
       state.error = error instanceof Error ? error.message : String(error);
-      // A model phase that changed the source repository's git data: keep the exact diff (nothing is restored).
-      if (Array.isArray(error?.sourceGitChanges))
-        state.sourceGitChanges = error.sourceGitChanges;
+      // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
+      // run evidence, and the state and report keep a short preview with a pointer to it.
+      if (Array.isArray(error?.sourceGitChanges)) {
+        const failed = state.history.at(-1);
+        const evidence = await writePhaseEvidence(
+          stateDirectory,
+          task.id,
+          "source-git-diff",
+          failed?.attempt ?? 1,
+          { changes: error.sourceGitChanges }
+        );
+        failed?.evidence?.push(evidence);
+        state.sourceGitChanges = error.sourceGitChanges.slice(
+          0,
+          SOURCE_GIT_PREVIEW_LINES
+        );
+        state.sourceGitDiff = {
+          path: evidence.path,
+          lines: error.sourceGitChanges.length,
+        };
+      }
       // finish() moves currentPhase to "finished"; keep the phase that failed.
       state.failedPhase = state.currentPhase;
       await finish(statePath, state, "failed");

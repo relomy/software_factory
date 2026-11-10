@@ -1276,6 +1276,61 @@ test("a model phase that changes the source repository's refs fails with the dif
   }
 });
 
+test("a guard failure after the model committed keeps the model's summary and the task branch head on the error", async () => {
+  const committed = "9".repeat(40);
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "tag",
+      "planted",
+    ]);
+    harness.committed = true;
+    return {
+      stdout:
+        '<factory-result>{"result":"implemented","summary":"Added the loader.","choices":["YAML"]}</factory-result>',
+      commits: [{ sha: committed }],
+      iterations: [{}],
+    };
+  });
+  const startHead = await harness.runner.readHead();
+  harness.runner.readHead = async () =>
+    harness.committed ? committed : startHead;
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges.length === 1 &&
+        error.modelWork.head === committed &&
+        error.modelWork.summary === "Added the loader." &&
+        error.modelWork.choices[0] === "YAML"
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a guard failure with an unreadable model result and an unmoved head records no model work", async () => {
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "tag",
+      "planted",
+    ]);
+    return { stdout: "no result tag", commits: [], iterations: [{}] };
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges.length === 1 && error.modelWork === undefined
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 // For tests that stub open(): checks run in a bare fake sandbox and no setup is involved.
 function stubChecksSandbox(runner) {
   runner.taskSandboxes = { withChecks: async (use) => use({ name: "checks" }) };

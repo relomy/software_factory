@@ -2,7 +2,7 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -43,26 +43,48 @@ const failedState = {
   writerIdentity: { mode: "none", login: null },
 };
 
-test("a failed sandcastle run names the phase, error, evidence, worktree and exact cleanup command", () => {
+// A repository directory, with Sandcastle's managed worktree directory present or not.
+async function summaryFixture({ worktreeOnDisk }) {
+  const root = await mkdtemp(join(tmpdir(), "factory-summary-"));
+  const branch = "factory/issue-217-dry";
+  const { path } = sandcastleWorktree(root, branch);
+  if (worktreeOnDisk) await mkdir(path, { recursive: true });
   const summary = describeEndedRun({
     state: failedState,
     stateDirectory: "/state",
-    options: {
-      runner: "sandcastle",
-      repositoryPath: "/repos/app",
-      branch: "factory/issue-217-dry",
-    },
+    options: { runner: "sandcastle", repositoryPath: root, branch },
   });
-  assert.equal(summary.phase, "implementation");
-  assert.match(summary.error, /preflight probe/);
-  assert.deepEqual(summary.evidence, [
-    "/state/evidence/dry-run/implementation-attempt-001-x.json",
-  ]);
-  assert.equal(
-    summary.worktreePath,
-    "/repos/app/.sandcastle/worktrees/factory-issue-217-dry"
-  );
-  assert.deepEqual(summary.writerIdentity, { mode: "none", login: null });
+  return { root, path, branch, summary };
+}
+
+test("a failed sandcastle run names the phase, error, evidence, retained worktree and exact cleanup command", async () => {
+  const f = await summaryFixture({ worktreeOnDisk: true });
+  try {
+    const { summary } = f;
+    assert.equal(summary.phase, "implementation");
+    assert.match(summary.error, /preflight probe/);
+    assert.deepEqual(summary.evidence, [
+      "/state/evidence/dry-run/implementation-attempt-001-x.json",
+    ]);
+    assert.equal(summary.worktreePath, f.path);
+    assert.match(summary.cleanupCommand, /worktree remove --force/);
+    assert.match(summary.cleanupCommand, /branch -D/);
+    assert.deepEqual(summary.writerIdentity, { mode: "none", login: null });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("with no worktree on disk the cleanup names no worktree and still deletes the branch", async () => {
+  const f = await summaryFixture({ worktreeOnDisk: false });
+  try {
+    assert.equal(f.summary.worktreePath, null);
+    assert.doesNotMatch(f.summary.cleanupCommand, /worktree remove/);
+    assert.match(f.summary.cleanupCommand, /branch -D/);
+    assert.ok(f.summary.cleanupCommand.includes(f.branch));
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
 });
 
 async function cleanupFixture({ removeWorktreeFirst }) {
@@ -84,15 +106,20 @@ async function cleanupFixture({ removeWorktreeFirst }) {
     );
   execFileSync("git", ["init", "-q", "-b", "main", repository]);
   git("commit", "-q", "--allow-empty", "-m", "seed");
-  const { path, cleanupCommand } = sandcastleWorktree(repository, branch);
+  const { path } = sandcastleWorktree(repository, branch);
   git("worktree", "add", "-q", "-b", branch, path);
   if (removeWorktreeFirst) {
     await rm(path, { recursive: true, force: true });
     // Git forgets the missing worktree on any prune, so cover the unregistered state too.
     if (removeWorktreeFirst === "pruned") git("worktree", "prune");
   }
+  // The operator runs the command printed for the worktree state at that moment.
   const run = () =>
-    spawnSync("sh", ["-c", cleanupCommand], { encoding: "utf8" });
+    spawnSync(
+      "sh",
+      ["-c", sandcastleWorktree(repository, branch).cleanupCommand],
+      { encoding: "utf8" }
+    );
   const branches = () => git("branch", "--list", branch).trim();
   return { root, run, branches, path, git };
 }
