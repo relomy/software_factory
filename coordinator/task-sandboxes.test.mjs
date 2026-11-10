@@ -9,10 +9,10 @@ function recorder({ exec } = {}) {
     async close() {
       events.push(`close ${name}`);
     },
-    async exec(command) {
+    async exec(command, options) {
       events.push(`exec ${name} ${command}`);
       return exec
-        ? await exec(command)
+        ? await exec(command, options)
         : { exitCode: 0, stdout: "", stderr: "" };
     },
   });
@@ -37,7 +37,7 @@ function recorder({ exec } = {}) {
   return { events, request, worktree };
 }
 
-test("one worktree backs a model sandbox opened up front and a checks sandbox opened on first use", async () => {
+test("one worktree backs a model sandbox opened up front; a checks sandbox is opened only when checks run", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes(request);
   assert.deepEqual(events, [
@@ -53,10 +53,12 @@ test("one worktree backs a model sandbox opened up front and a checks sandbox op
   ]);
   assert.equal(sandboxes.model.name, "model");
 
-  const checks = await sandboxes.checks();
-  assert.equal(checks.name, "checks");
-  assert.equal(await sandboxes.checks(), checks);
-  assert.equal(events.filter((event) => event === "sandbox checks").length, 1);
+  const seen = await sandboxes.withChecks(async (checks) => {
+    events.push("use");
+    return checks.name;
+  });
+  assert.equal(seen, "checks");
+  assert.deepEqual(events.slice(2), ["sandbox checks", "use", "close checks"]);
 });
 
 // Sandcastle 0.14.0's `createSandbox` hooks ignore a non-zero exit and `timeoutMs` and run entries in
@@ -86,18 +88,144 @@ test("no setup commands means nothing is executed in the model sandbox", async (
   assert.ok(!events.some((event) => event.startsWith("exec")));
 });
 
-test("the checks and baseline sandboxes never run the setup commands (their setup is a separate ticket)", async () => {
+test("each checks attempt opens a new checks sandbox and runs the setup in it again, so setup sees the current head", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
     ...request,
-    discardWorktree: async () => {},
     setupCommands: ["npm ci"],
     setupTimeoutMs: 300_000,
   });
   events.length = 0;
-  await sandboxes.checks();
+  await sandboxes.withChecks(async () => events.push("attempt 1"));
+  await sandboxes.withChecks(async () => events.push("attempt 2"));
+  assert.deepEqual(events, [
+    "sandbox checks",
+    "exec checks npm ci",
+    "attempt 1",
+    "close checks",
+    "sandbox checks",
+    "exec checks npm ci",
+    "attempt 2",
+    "close checks",
+  ]);
+});
+
+test("the baseline checks sandbox runs the setup commands before it is used", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async () => {},
+    setupCommands: ["npm ci", "npm run build"],
+    setupTimeoutMs: 300_000,
+  });
+  events.length = 0;
+  await sandboxes.withBaselineChecks("def", async () => events.push("use"));
+  assert.deepEqual(events.slice(1), [
+    "sandbox checks",
+    "exec checks npm ci",
+    "exec checks npm run build",
+    "use",
+    "close checks",
+    "close worktree",
+  ]);
+});
+
+test("empty setup passes no setup commands to any sandbox", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async () => {},
+    setupCommands: [],
+  });
+  await sandboxes.withChecks(async () => {});
   await sandboxes.withBaselineChecks("def", async () => {});
   assert.ok(!events.some((event) => event.startsWith("exec")));
+});
+
+test("a checks setup failure closes that sandbox, names the command, skips use, and leaves nothing cached for the next attempt", async () => {
+  let failing = false;
+  const { events, request } = recorder({
+    exec: async () =>
+      failing
+        ? { exitCode: 3, stdout: "", stderr: "lockfile out of date" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+  });
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+  });
+  await sandboxes.withChecks(async () => {});
+  failing = true;
+  events.length = 0;
+  await assert.rejects(
+    sandboxes.withChecks(async () => events.push("use")),
+    (error) => {
+      assert.match(error.message, /checks sandbox/);
+      assert.deepEqual(error.setupFailure, {
+        command: "npm ci",
+        exitCode: 3,
+        timedOut: false,
+        output: "lockfile out of date",
+      });
+      return true;
+    }
+  );
+  assert.deepEqual(events, [
+    "sandbox checks",
+    "exec checks npm ci",
+    "close checks",
+  ]);
+  failing = false;
+  events.length = 0;
+  await sandboxes.withChecks(async () => events.push("use"));
+  assert.deepEqual(events, [
+    "sandbox checks",
+    "exec checks npm ci",
+    "use",
+    "close checks",
+  ]);
+});
+
+test("a baseline setup failure closes the sandbox, worktree and branch, skips use, and names the command", async () => {
+  let failing = false;
+  const { events, request } = recorder({
+    exec: async () =>
+      failing
+        ? { exitCode: 4, stdout: "", stderr: "no network" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+  });
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async () => events.push("discard"),
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+  });
+  failing = true;
+  events.length = 0;
+  await assert.rejects(
+    sandboxes.withBaselineChecks("def", async () => events.push("use")),
+    (error) => {
+      assert.equal(error.setupFailure.command, "npm ci");
+      assert.equal(error.setupFailure.exitCode, 4);
+      return true;
+    }
+  );
+  assert.deepEqual(events.slice(-3), [
+    "close checks",
+    "close worktree",
+    "discard",
+  ]);
+  assert.ok(!events.includes("use"));
+});
+
+test("setup commands without a time limit are refused before anything is opened", async () => {
+  const { events, request } = recorder();
+  await assert.rejects(
+    openTaskSandboxes({ ...request, setupCommands: ["npm ci"] }),
+    /setupTimeoutMs/
+  );
+  assert.deepEqual(events, []);
 });
 
 test("a failing setup command stops the rest, closes the sandbox and worktree, and names the command and exit code", async () => {
@@ -133,9 +261,13 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
   ]);
 });
 
-test("a setup command over the time limit fails the open, closing the sandbox and worktree", async () => {
+test("a setup command over the time limit fails the open with the partial output it printed, closing the sandbox and worktree", async () => {
   const { events, request } = recorder({
-    exec: () => new Promise(() => {}),
+    exec: (_command, options) => {
+      options.onLine("installing dependencies");
+      options.onLine("still installing");
+      return new Promise(() => {});
+    },
   });
   await assert.rejects(
     openTaskSandboxes({
@@ -150,7 +282,7 @@ test("a setup command over the time limit fails the open, closing the sandbox an
         command: "npm ci",
         exitCode: null,
         timedOut: true,
-        output: "",
+        output: "installing dependencies\nstill installing",
       });
       return true;
     }
@@ -174,13 +306,19 @@ test("an aborted run interrupts a running setup command", async () => {
   assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
 });
 
-test("close ends the checks sandbox, the model sandbox and then the worktree", async () => {
+test("close ends a checks sandbox still in use, the model sandbox and then the worktree, and use's own cleanup does not close it twice", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes(request);
-  await sandboxes.checks();
   events.length = 0;
-  await sandboxes.close();
-  assert.deepEqual(events, ["close checks", "close model", "close worktree"]);
+  await sandboxes.withChecks(async () => {
+    await sandboxes.close();
+  });
+  assert.deepEqual(events, [
+    "sandbox checks",
+    "close checks",
+    "close model",
+    "close worktree",
+  ]);
 });
 
 test("close without any checks never opens a checks sandbox, and still closes the worktree when a sandbox fails to close", async () => {

@@ -1,41 +1,53 @@
 const OUTPUT_TAIL_LIMIT = 4000;
 
-// A setup command that did not succeed. `setupFailure` is what the engine reads to end the run (the setup runs
-// on the starting commit, so a failure is the starting commit's, not the model's).
-function setupFailed({ command, exitCode, timedOut = false, result }) {
-  const output = [result?.stdout, result?.stderr]
-    .map((text) => (text ?? "").trim())
-    .filter(Boolean)
-    .join("\n")
-    .slice(-OUTPUT_TAIL_LIMIT);
+// A setup command that did not succeed. `setupFailure` is what callers read to attribute the failure: the engine
+// ends a run whose setup fails in the model sandbox, and the runner turns one in a checks or baseline sandbox into
+// a `setup` finding. `output` is the stdout/stderr tail, or for a timeout the stdout lines printed before it
+// (Sandcastle's `exec` reports only stdout lines through `onLine`; stderr is lost, and so is everything when the
+// command printed nothing).
+function setupFailed({
+  scope,
+  command,
+  exitCode,
+  timedOut = false,
+  timeoutMs,
+  output,
+}) {
   const error = new Error(
-    `Setup command failed in the model sandbox (exit code ${exitCode}): ${command}`
+    timedOut
+      ? `Setup command timed out in the ${scope} sandbox after ${timeoutMs}ms: ${command}`
+      : `Setup command failed in the ${scope} sandbox (exit code ${exitCode}): ${command}`
   );
-  error.setupFailure = { command, exitCode, timedOut, output };
+  error.setupFailure = {
+    command,
+    exitCode,
+    timedOut,
+    output: output.slice(-OUTPUT_TAIL_LIMIT),
+  };
   return error;
 }
 
 // Runs one setup command to success, failing on a non-zero exit, on the time limit, or when the run aborts.
-async function runSetupCommand(sandbox, command, { setupTimeoutMs, signal }) {
+async function runSetupCommand(
+  sandbox,
+  command,
+  { scope, setupTimeoutMs, signal }
+) {
   let timer;
   let onAbort;
+  let partial = "";
   const stop = new Promise((_, reject) => {
     timer = setTimeout(
       () =>
         reject(
-          Object.assign(
-            new Error(
-              `Setup command timed out in the model sandbox after ${setupTimeoutMs}ms: ${command}`
-            ),
-            {
-              setupFailure: {
-                command,
-                exitCode: null,
-                timedOut: true,
-                output: "",
-              },
-            }
-          )
+          setupFailed({
+            scope,
+            command,
+            exitCode: null,
+            timedOut: true,
+            timeoutMs: setupTimeoutMs,
+            output: partial,
+          })
         ),
       setupTimeoutMs
     );
@@ -44,26 +56,44 @@ async function runSetupCommand(sandbox, command, { setupTimeoutMs, signal }) {
     if (signal?.aborted) onAbort();
   });
   try {
-    const running = sandbox.exec(command);
+    const running = sandbox.exec(command, {
+      onLine: (line) => {
+        partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
+          -OUTPUT_TAIL_LIMIT
+        );
+      },
+    });
     // Closing the sandbox after a timeout may reject the abandoned exec; that is not a second failure.
     running.catch(() => {});
     const result = await Promise.race([running, stop]);
     if (result.exitCode !== 0)
-      throw setupFailed({ command, exitCode: result.exitCode, result });
+      throw setupFailed({
+        scope,
+        command,
+        exitCode: result.exitCode,
+        output: [result.stdout, result.stderr]
+          .map((text) => (text ?? "").trim())
+          .filter(Boolean)
+          .join("\n"),
+      });
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
   }
 }
 
-// One task worktree, two Sandcastle sandboxes on it: `model` for every model phase and git/status read, and
-// `checks()` for deterministic check commands. They differ only in the options `optionsFor(scope)` returns, which
-// is how the host /tmp mount reaches checks and never the model. Callers see sandboxes, not worktree plumbing.
+// One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, and a
+// checks sandbox per checks attempt (`withChecks`) for deterministic check commands. They differ only in the
+// options `optionsFor(scope)` returns, which is how the host /tmp mount reaches checks and never the model.
+// Callers see sandboxes, not worktree plumbing.
 //
-// `setupCommands` (the repo's `.factory.json` setup) run once in the model sandbox, in order, before it is handed
-// out; a non-zero exit, `setupTimeoutMs`, or an aborted `signal` fails the open with nothing left open. They run
-// through `exec`, not Sandcastle's `createSandbox` hooks: probed on Seatbelt, 0.14.0 hooks ignore a non-zero exit
-// and `timeoutMs` and run entries in parallel. The checks and baseline sandboxes run no setup (#52).
+// `setupCommands` (the repo's `.factory.json` setup) run in order in every sandbox, right after it opens and
+// before it is handed out: once in the model sandbox, and again in each checks sandbox (opened fresh per attempt,
+// so setup sees the current head) and each baseline sandbox. A non-zero exit, `setupTimeoutMs` (required when
+// there are commands), or an aborted `signal` fails the open with that sandbox closed and nothing cached. They
+// run through `exec`, not Sandcastle's `createSandbox` hooks: probed on Seatbelt, 0.14.0 hooks ignore a non-zero
+// exit and `timeoutMs` and run entries in parallel. The model and checks sandboxes share the task worktree, so
+// setup's files are visible across them; the baseline sandbox has its own worktree and gets its own setup.
 export async function openTaskSandboxes({
   createWorktree,
   worktree: { cwd, branch, baseBranch },
@@ -74,32 +104,63 @@ export async function openTaskSandboxes({
   setupTimeoutMs,
   signal,
 }) {
+  if (
+    setupCommands.length > 0 &&
+    !(Number.isFinite(setupTimeoutMs) && setupTimeoutMs > 0)
+  )
+    throw new Error(
+      "Setup commands require a positive setupTimeoutMs time limit"
+    );
   const worktree = await createWorktree({
     cwd,
     branchStrategy: { type: "branch", branch, baseBranch },
   });
-  const open = (scope) =>
-    worktree.createSandbox({ sandbox: sandboxProvider(optionsFor(scope)) });
+  // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
+  const open = async (scope, on = worktree) => {
+    const sandbox = await on.createSandbox({
+      sandbox: sandboxProvider(optionsFor(scope)),
+    });
+    try {
+      for (const command of setupCommands)
+        await runSetupCommand(sandbox, command, {
+          scope,
+          setupTimeoutMs,
+          signal,
+        });
+    } catch (error) {
+      await sandbox.close().catch(() => {});
+      throw error;
+    }
+    return sandbox;
+  };
 
   let model;
   try {
     model = await open("model");
-    for (const command of setupCommands)
-      await runSetupCommand(model, command, { setupTimeoutMs, signal });
   } catch (error) {
-    // Nothing is left open: the sandbox first (when it started), then the worktree.
-    await model?.close().catch(() => {});
+    // Nothing is left open: the sandbox is already closed, so only the worktree remains.
     await worktree.close();
     throw error;
   }
 
-  let checks;
+  let activeChecks;
   return {
     model,
-    // Opened on first use, so a run that never checks (read-only readiness) never gets a /tmp-capable sandbox.
-    checks() {
-      checks ??= open("checks");
-      return checks;
+    // A fresh checks sandbox (setup run in it) for one checks attempt, closed when `use` settles. Nothing is
+    // cached: a failed open leaves nothing behind, and the next attempt sets up again against the current head.
+    // Opened only here, so a run that never checks (read-only readiness) never gets a /tmp-capable sandbox.
+    async withChecks(use) {
+      const sandbox = await open("checks");
+      activeChecks = sandbox;
+      try {
+        return await use(sandbox);
+      } finally {
+        // `close()` may already have closed it (a timed-out check closes the run's sandboxes).
+        if (activeChecks === sandbox) {
+          activeChecks = undefined;
+          await sandbox.close();
+        }
+      }
     },
     // A throwaway checks sandbox on its own worktree at `commit` (a branch `<branch>-baseline` created at that
     // commit), for re-running checks against a baseline. The task worktree is never moved, so the model's
@@ -116,9 +177,7 @@ export async function openTaskSandboxes({
         },
       });
       try {
-        const sandbox = await baseline.createSandbox({
-          sandbox: sandboxProvider(optionsFor("checks")),
-        });
+        const sandbox = await open("checks", baseline);
         try {
           return await use(sandbox);
         } finally {
@@ -135,7 +194,9 @@ export async function openTaskSandboxes({
         }
       }
     },
-    async close() {
+    // `discard` also removes the task worktree and branch that Sandcastle keeps when the worktree is dirty, for a
+    // run that will not use them again.
+    async close({ discard = false } = {}) {
       const failures = [];
       const attempt = async (close) => {
         try {
@@ -144,9 +205,15 @@ export async function openTaskSandboxes({
           failures.push(error);
         }
       };
-      if (checks) await attempt(async () => (await checks).close());
+      const checks = activeChecks;
+      activeChecks = undefined;
+      if (checks) await attempt(() => checks.close());
       await attempt(() => model.close());
       await attempt(() => worktree.close());
+      if (discard)
+        await attempt(async () =>
+          discardWorktree?.({ worktreePath: worktree.worktreePath, branch })
+        );
       if (failures.length > 0) throw failures[0];
     },
   };

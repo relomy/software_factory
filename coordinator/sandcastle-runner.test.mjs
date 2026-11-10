@@ -1,6 +1,6 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -206,6 +206,7 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
   const written = [];
   withoutGuard(runner);
   runner.open = async () => {};
+  stubChecksSandbox(runner);
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.execWithDeadline = async () => ({
     exitCode: 0,
@@ -232,6 +233,7 @@ test("each check runs under a 5-minute limit", async () => {
   const runner = makeRunner();
   const limits = [];
   runner.open = async () => {};
+  stubChecksSandbox(runner);
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.writeDiagnostic = async () => {};
   runner.execWithDeadline = async (_command, milliseconds) => {
@@ -351,6 +353,7 @@ test("successful check diagnostics retain complete stdout and stderr", async () 
   const runner = makeRunner();
   const written = new Map();
   runner.open = async () => {};
+  stubChecksSandbox(runner);
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.execWithDeadline = async () => ({
     exitCode: 0,
@@ -393,7 +396,6 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
     return { exitCode: 1, stdout: "out", stderr: "err" };
   };
   runner.taskSandboxes = {
-    checks: async () => ({ name: "task" }),
     withBaselineChecks: async (commit, use) => {
       sandboxes.push(["baseline", commit]);
       return use({ name: "baseline" });
@@ -713,7 +715,7 @@ test("fixture: model-phase sandbox options contain no host /tmp mount; only the 
         options.mounts.filter((mount) => mount.hostPath === "/tmp");
       assert.deepEqual(tmpMounts(modelOptions), []);
 
-      await runner.taskSandboxes.checks();
+      await runner.taskSandboxes.withChecks(async () => {});
       const checksOptions = created[1];
       assert.deepEqual(
         tmpMounts(checksOptions),
@@ -1145,7 +1147,7 @@ test("fixture: both sandboxes mount the source HEAD, packed-refs and description
       return sandbox;
     });
     await runner.open();
-    await runner.taskSandboxes.checks();
+    await runner.taskSandboxes.withChecks(async () => {});
     const gitDir = join(await realpath(fixture.source), ".git");
     assert.equal(created.length, 2);
     for (const options of created) {
@@ -1172,6 +1174,7 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
       encoding: "utf8",
     }).trim();
     harness.runner.prepareCheckEnvironment = async () => tmpdir();
+    stubChecksSandbox(harness.runner);
     harness.runner.execWithDeadline = async () => {
       execFileSync("git", ["-C", source, "tag", "planted"]);
       execFileSync("git", [
@@ -1235,12 +1238,17 @@ test("a model phase that changes the source repository's refs fails with the dif
   }
 });
 
+// For tests that stub open(): checks run in a bare fake sandbox and no setup is involved.
+function stubChecksSandbox(runner) {
+  runner.taskSandboxes = { withChecks: async (use) => use({ name: "checks" }) };
+}
+
 // Stands in for open(): one fake sandbox serves as both the model and the checks sandbox.
 function useSandbox(runner, sandbox) {
   runner.sandbox = sandbox;
   runner.taskSandboxes = {
     model: sandbox,
-    checks: async () => sandbox,
+    withChecks: async (use) => use(sandbox),
     close: async () => {
       runner.sandbox = undefined;
       await sandbox.close();
@@ -1269,3 +1277,254 @@ function makeRunner() {
     })
   );
 }
+
+function runnerWith(extra) {
+  return () =>
+    new SandcastlePhaseRunner({
+      task,
+      repositoryPath: "/repo",
+      branch: "factory/check-test",
+      model: "gpt-6-luna",
+      codexHome: "/task/codex-home",
+      checks: ["npm test"],
+      diagnosticsDirectory: "/task/diagnostics",
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      ...extra,
+    });
+}
+
+test("setup commands must be non-blank strings", () => {
+  for (const setup of [[""], ["npm ci", "   "], [42], "npm ci"])
+    assert.throws(
+      runnerWith({ setup }),
+      /setup commands must be non-blank strings/,
+      JSON.stringify(setup)
+    );
+  assert.doesNotThrow(runnerWith({ setup: ["npm ci"] }));
+});
+
+// A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
+function checksSetupSandbox(fixture) {
+  const sandbox = {
+    commands: [],
+    setupExit: 0,
+    setupStdout: "",
+    async exec(command) {
+      if (command === "git rev-parse HEAD")
+        return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+      if (command.startsWith("git status"))
+        return { exitCode: 0, stdout: "", stderr: "" };
+      if (command.startsWith("node -e"))
+        return { exitCode: 0, stdout: "[]", stderr: "" };
+      sandbox.commands.push(command);
+      return command === "npm ci"
+        ? {
+            exitCode: sandbox.setupExit,
+            stdout: sandbox.setupStdout,
+            stderr: "",
+          }
+        : { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async close() {},
+  };
+  return sandbox;
+}
+
+async function setupRunner(fixture, sandbox, { commandTimeoutMs } = {}) {
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    setup: ["npm ci"],
+  });
+  if (commandTimeoutMs) runner.commandTimeoutMs = commandTimeoutMs;
+  // Check temp dirs are a Seatbelt concern with their own tests; the checks phase only needs a writable root.
+  runner.prepareCheckEnvironment = async () => tmpdir();
+  await runner.open();
+  sandbox.commands.length = 0;
+  return runner;
+}
+
+test("fixture: a checks attempt re-runs setup in its own sandbox first, so a correction's new head is set up again", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox);
+    const context = { currentHead: fixture.head };
+    assert.equal(
+      (await runner.run("checks", { ...context, checkAttempt: 1 })).result,
+      "passed"
+    );
+    assert.equal(
+      (await runner.run("checks", { ...context, checkAttempt: 2 })).result,
+      "passed"
+    );
+    assert.deepEqual(
+      sandbox.commands.map((command) => command.replace(/^TMPDIR=\S+ /, "")),
+      ["npm ci", "true", "npm ci", "true"]
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a failing setup at head is a failed checks result with a `setup` finding and no check command run", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox);
+    sandbox.setupExit = 5;
+    sandbox.setupStdout = "lockfile out of date";
+    const result = await runner.run("checks", {
+      currentHead: fixture.head,
+      checkAttempt: 1,
+    });
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, [
+      "setup exited with code 5: npm ci\nlockfile out of date",
+    ]);
+    assert.deepEqual(sandbox.commands, ["npm ci"]);
+    // The next attempt (after a correction) sets up again, and passes.
+    sandbox.setupExit = 0;
+    const retry = await runner.run("checks", {
+      currentHead: fixture.head,
+      checkAttempt: 2,
+    });
+    assert.equal(retry.result, "passed");
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a setup that times out in the checks sandbox is a `setup` finding that says whether any output was captured", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox, {
+      commandTimeoutMs: 5,
+    });
+    const exec = sandbox.exec;
+    sandbox.exec = (command, options) => {
+      if (command !== "npm ci") return exec(command, options);
+      options?.onLine("fetching packages");
+      return new Promise(() => {});
+    };
+    const result = await runner.run("checks", {
+      currentHead: fixture.head,
+      checkAttempt: 1,
+    });
+    assert.equal(result.result, "failed");
+    assert.match(
+      result.findings[0],
+      /^setup timed out after 5ms: npm ci\nfetching packages$/
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a failing setup in the baseline sandbox is a `setup` finding too", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox);
+    sandbox.setupExit = 1;
+    const result = await runner.run("checks", {
+      baseline: true,
+      head: fixture.head,
+      currentHead: fixture.head,
+      checkAttempt: 1,
+    });
+    assert.equal(result.result, "failed");
+    assert.match(result.findings[0], /^setup exited with code 1: npm ci/);
+    assert.ok(sandbox.commands.every((command) => command === "npm ci"));
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+// A real git worktree and a sandbox that really runs commands in it, so what setup leaves behind is real.
+// Like Sandcastle, closing leaves the worktree (and its branch) in place.
+async function realGitRunner({ setup }) {
+  const fixture = await nativeFixture();
+  const worktreePath = join(fixture.root, "worktree");
+  const sandbox = {
+    async exec(command) {
+      const result = spawnSync("sh", ["-c", command], {
+        cwd: worktreePath,
+        encoding: "utf8",
+      });
+      return {
+        exitCode: result.status,
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    },
+    async close() {},
+  };
+  const runner = nativeRunner(fixture, async () => sandbox, [], { setup });
+  runner.createWorktree = async () => {
+    execFileSync(
+      "git",
+      [
+        "-C",
+        fixture.source,
+        "worktree",
+        "add",
+        worktreePath,
+        "factory/native-test",
+      ],
+      { stdio: "ignore" }
+    );
+    return {
+      worktreePath,
+      createSandbox: async () => sandbox,
+      close: async () => {},
+    };
+  };
+  const sourceGit = (...args) =>
+    execFileSync("git", ["-C", fixture.source, ...args], { encoding: "utf8" });
+  return { fixture, runner, worktreePath, sourceGit };
+}
+
+test("a setup that leaves unignored changes is refused as a non-retryable failure and its worktree and branch are discarded", async () => {
+  const { fixture, runner, worktreePath, sourceGit } = await realGitRunner({
+    setup: ["touch setup.marker"],
+  });
+  try {
+    await assert.rejects(runner.run("readiness", {}), (error) => {
+      assert.match(error.message, /Setup left uncommitted changes/);
+      // Not a runner setup failure that --retry-setup would recover: main's setup is at fault.
+      assert.equal(error.preModelSetupFailure, undefined);
+      return true;
+    });
+    assert.equal(runner.taskSandboxes, undefined);
+    await assert.rejects(stat(worktreePath), { code: "ENOENT" });
+    assert.equal(sourceGit("branch", "--list", "factory/native-test"), "");
+    assert.doesNotMatch(sourceGit("worktree", "list"), /worktree/);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a setup whose output is gitignored leaves the worktree and branch in place", async () => {
+  const { fixture, runner, worktreePath, sourceGit } = await realGitRunner({
+    setup: [
+      'touch ignored.marker && echo ignored.marker >> "$(git rev-parse --git-path info/exclude)"',
+    ],
+  });
+  try {
+    // The exclude file of a linked worktree lives in the common git dir.
+    await runner.open();
+    assert.ok((await stat(worktreePath)).isDirectory());
+    assert.match(
+      sourceGit("branch", "--list", "factory/native-test"),
+      /native-test/
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
