@@ -481,11 +481,12 @@ export async function runTask(
                 reportTarget?.issue !== undefined
                   ? `https://github.com/${reportTarget.repo}/issues/${reportTarget.issue}#issuecomment-${state.report.commentId}`
                   : null;
-              const reportLocation = reportUrl
-                ? `See the issue report: ${reportUrl}.`
-                : reportTarget?.issue !== undefined
-                  ? `See the issue report on issue #${reportTarget.issue}.`
-                  : "See the issue report for this run.";
+              let reportLocation = "See the issue report for this run.";
+              if (reportUrl) {
+                reportLocation = `See the issue report: ${reportUrl}.`;
+              } else if (reportTarget?.issue !== undefined) {
+                reportLocation = `See the issue report on issue #${reportTarget.issue}.`;
+              }
               await publication.tracker.postReviewComment({
                 pullRequest: state.publication.pullRequest,
                 marker,

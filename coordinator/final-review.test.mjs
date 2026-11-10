@@ -68,11 +68,12 @@ function fakeTracker(events) {
   };
 }
 
-function options(work, tracker) {
+function options(work, tracker, report) {
   return {
     coordinatorIdentity,
     startFromMain: { repositoryPath: work },
     publication: { git: createGitPublisher({ repositoryPath: work }), tracker },
+    ...(report ? { report } : {}),
   };
 }
 
@@ -241,7 +242,15 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
       task,
       runner,
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events), {
+        repo: "owner/repo",
+        issue: 9,
+        reporter: {
+          async publish() {
+            return { status: "published", commentId: 42 };
+          },
+        },
+      })
     );
     assert.equal(state.status, "checks-failed");
     assert.deepEqual(state.findings, ["still broken"]);
@@ -262,7 +271,10 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
       failureComment.body,
       /final checks did not pass after review/i
     );
-    assert.match(failureComment.body, /issue report/i);
+    assert.match(
+      failureComment.body,
+      /https:\/\/github\.com\/owner\/repo\/issues\/9#issuecomment-42/
+    );
     assert.equal(state.correctionCycles, 2);
   }));
 
