@@ -17,3 +17,7 @@ The five triage roles map to the same named labels: `needs-triage`, `needs-info`
 ### Domain docs
 
 Single-context: root `GLOSSARY.md` and `docs/adr/`, created when needed. See `docs/agents/domain.md`.
+
+## CI
+
+CI runs Ubuntu only; run `npm test` locally on macOS before merging sandbox changes (Seatbelt tests need macOS).
