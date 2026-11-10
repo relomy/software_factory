@@ -8,7 +8,7 @@
 // use a fake and never reach GitHub.
 import { spawn } from "node:child_process";
 import { createIssueReporter } from "./report.mjs";
-import { createProductionPublication } from "./publication.mjs";
+import { closingReference, createProductionPublication } from "./publication.mjs";
 import { repositorySlug } from "./readiness.mjs";
 import { credentialToken } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
@@ -140,13 +140,16 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
 }
 
 // Resolves identity once and builds every production writer for a `--implement-from-main` run.
-export async function createGhWriters({ repo, issue, credential, repositoryPath, remote, base = "main", gh = createGhRunner() }) {
+// `closesIssue` is the source issue a draft pull request should close on merge (implementation runs only);
+// `closesRepo` names its repository when it differs from `repo`.
+export async function createGhWriters({ repo, issue, closesIssue, closesRepo, credential, repositoryPath, remote, base = "main", gh = createGhRunner() }) {
   const token = credentialToken(credential);
   const identity = await resolveWriterIdentity({ credential: token, gh });
   const tracker = createGhTracker({ repo, gh, credential: token });
   const allowGhFallback = !token;
   const reporter = createIssueReporter({ credential: token, client: tracker, allowGhFallback });
-  const publication = createProductionPublication({ credential: token, repositoryPath, remote, tracker, base, allowGhFallback });
+  const closes = closesIssue === undefined || closesIssue === null ? undefined : closingReference({ issue: closesIssue, issueRepo: closesRepo, repo });
+  const publication = createProductionPublication({ credential: token, repositoryPath, remote, tracker, base, allowGhFallback, closes });
   const discussionReader = ({ pullRequest } = {}) => tracker.readDiscussion({ issue, pullRequest });
   return { identity, tracker, reporter, publication, discussionReader, report: { repo, issue, reporter } };
 }
@@ -155,7 +158,7 @@ export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 
 // Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
 // FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.
-export async function createImplementationWriters({ repositoryPath, issue, env = process.env, gh, repo, base = "main" }) {
+export async function createImplementationWriters({ repositoryPath, issue, closesIssue, closesRepo, env = process.env, gh, repo, base = "main" }) {
   const slug = repo ?? repositorySlug(repositoryPath);
-  return createGhWriters({ repo: slug, issue, credential: env[WRITER_TOKEN_ENV], repositoryPath, base, ...(gh ? { gh } : {}) });
+  return createGhWriters({ repo: slug, issue, closesIssue, closesRepo, credential: env[WRITER_TOKEN_ENV], repositoryPath, base, ...(gh ? { gh } : {}) });
 }

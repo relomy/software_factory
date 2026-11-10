@@ -17,12 +17,14 @@ export function runMarker(taskId) {
 //   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
 //   tracker.findPullRequest({ branch, marker }) -> { number, url, draft, state? } | null  (any state)
 //   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
+// `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
+// created body carries a `Closes <ref>` line so the issue closes on merge.
 // Initial publication replaces the remote branch (it is regenerated from the recorded starting commit);
 // every later update uses an expected-SHA lease. The remote ref is read before and verified after, so a
 // retry never trusts recorded state alone. `update` marks a call that must lease against an existing
 // remote branch even when the run has no recorded publication.
 export async function publishDraftPullRequest({ publication, task, state, update = false }) {
-  const { git, tracker, base = "main" } = publication;
+  const { git, tracker, base = "main", closes } = publication;
   const prior = state.publication;
   const branch = prior?.branch ?? publicationBranch(task.id);
   const commit = state.currentHead;
@@ -57,11 +59,13 @@ export async function publishDraftPullRequest({ publication, task, state, update
     throw new Error(`Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`);
   }
   if (!pullRequest) {
+    // GitHub closes the source issue when this pull request merges into the default branch.
+    const closesLine = closes ? `\nCloses ${closes}\n` : "";
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
       title: task.title ?? task.id,
-      body: `${marker}\n\nDraft pull request for run \`${task.id}\`.\n\nStarting commit: ${state.startingCommit}\nHead: ${commit}\n`,
+      body: `${marker}\n\nDraft pull request for run \`${task.id}\`.\n${closesLine}\nStarting commit: ${state.startingCommit}\nHead: ${commit}\n`,
     });
   }
   return { branch, commit, startingCommit: state.startingCommit, pullRequest };
@@ -138,7 +142,13 @@ export function createGitPublisher({ repositoryPath, remote = "origin", env = {}
 // Production writers use an explicit scoped credential when given; otherwise they fail closed unless the
 // caller opts in with `allowGhFallback` (operator decision 2026-11-09), in which case git uses the ambient
 // credentials and the run records the fallback identity (see gh.mjs resolveWriterIdentity).
-export function createProductionPublication({ credential, repositoryPath, remote = "origin", tracker, base, allowGhFallback = false }) {
+// The closing keyword target for a source issue: bare `#N` within the pull request's repository, `owner/repo#N`
+// when the issue lives in another repository.
+export function closingReference({ issue, issueRepo, repo }) {
+  return issueRepo && issueRepo !== repo ? `${issueRepo}#${issue}` : `#${issue}`;
+}
+
+export function createProductionPublication({ credential, repositoryPath, remote = "origin", tracker, base, allowGhFallback = false, closes }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker) throw new Error("Production publication requires a tracker implementation");
   const basic = token ? Buffer.from(`x-access-token:${token}`).toString("base64") : null;
@@ -153,5 +163,5 @@ export function createProductionPublication({ credential, repositoryPath, remote
       GIT_CONFIG_VALUE_1: `Authorization: Basic ${basic}`,
     },
   });
-  return { git, tracker, ...(base ? { base } : {}) };
+  return { git, tracker, ...(base ? { base } : {}), ...(closes ? { closes } : {}) };
 }

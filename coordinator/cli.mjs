@@ -49,7 +49,12 @@ async function main(args) {
   // A PR-head run reports to the pull request itself.
   const reportIssue = options.reviewPullRequest ?? options.issue;
   const writers = (options.implementFromMain || options.reviewPullRequest !== undefined) && !options.noWriters
-    ? await createImplementationWriters({ repositoryPath: resolve(options.repositoryPath), issue: reportIssue })
+    ? await createImplementationWriters({
+      repositoryPath: resolve(options.repositoryPath),
+      issue: reportIssue,
+      // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
+      closesIssue: options.implementFromMain ? options.issue : undefined,
+    })
     : undefined;
   let reviewPullRequest;
   if (options.reviewPullRequest !== undefined) {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
-import { completeReview, createGitPublisher, createProductionPublication, publishDraftPullRequest } from "./publication.mjs";
+import { closingReference, completeReview, createGitPublisher, createProductionPublication, publishDraftPullRequest } from "./publication.mjs";
 
 const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -87,6 +87,17 @@ test("passing checks publish the branch from main and open one draft PR before r
   assert.equal(create.base, "main");
   assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);
   assert.equal((await JSON.parse(await readFile(join(stateDirectory, "issue-8.json"), "utf8"))).publication.commit, head);
+}));
+
+test("the created draft PR body closes the source issue when the publication names one", () => environment(async ({ work }) => {
+  const main = git(work, "rev-parse", "main");
+  const head = await commitChange(work, "two\n");
+  const calls = [];
+  const publication = { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker(calls), closes: "#8" };
+  await publishDraftPullRequest({ publication, ...reviewable(head, { startingCommit: main }) });
+  const create = calls.find(([kind]) => kind === "create")[1];
+  assert.match(create.body, /^Closes #8$/mu);
+  assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);
 }));
 
 test("failed checks publish nothing", () => environment(async ({ remote, work, stateDirectory }) => {
@@ -251,4 +262,10 @@ test("production publication fails closed without an explicit credential", () =>
     assert.throws(() => createProductionPublication({ credential, repositoryPath: ".", tracker }), /explicit scoped credential/);
   }
   assert.ok(createProductionPublication({ credential: { token: "t" }, repositoryPath: ".", tracker }).git);
+});
+
+test("a source issue in another repository is referenced as owner/repo#N", () => {
+  assert.equal(closingReference({ issue: 8, repo: "acme/tool" }), "#8");
+  assert.equal(closingReference({ issue: 8, issueRepo: "acme/tool", repo: "acme/tool" }), "#8");
+  assert.equal(closingReference({ issue: 8, issueRepo: "acme/other", repo: "acme/tool" }), "acme/other#8");
 });
