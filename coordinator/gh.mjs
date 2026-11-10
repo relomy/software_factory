@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 import { createIssueReporter } from "./report.mjs";
 import { createProductionPublication } from "./publication.mjs";
+import { repositorySlug } from "./readiness.mjs";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) => new Promise((resolve, reject) => {
@@ -137,4 +138,13 @@ export async function createGhWriters({ repo, issue, credential, repositoryPath,
   const publication = createProductionPublication({ credential: token, repositoryPath, remote, tracker, base, allowGhFallback });
   const discussionReader = ({ pullRequest } = {}) => tracker.readDiscussion({ issue, pullRequest });
   return { identity, tracker, reporter, publication, discussionReader, report: { repo, issue, reporter } };
+}
+
+export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
+
+// Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
+// FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.
+export async function createImplementationWriters({ repositoryPath, issue, env = process.env, gh, repo, base = "main" }) {
+  const slug = repo ?? repositorySlug(repositoryPath);
+  return createGhWriters({ repo: slug, issue, credential: env[WRITER_TOKEN_ENV], repositoryPath, base, ...(gh ? { gh } : {}) });
 }

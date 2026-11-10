@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createGhRunner, createGhTracker, createGhWriters, resolveWriterIdentity } from "./gh.mjs";
+import { createGhRunner, createGhTracker, createGhWriters, createImplementationWriters, resolveWriterIdentity } from "./gh.mjs";
 import { reportMarker } from "./report.mjs";
 import { reviewMarker, runMarker } from "./publication.mjs";
 
@@ -135,6 +136,23 @@ test("real runner executes the configured gh executable with env and stdin", asy
     await writeFile(failing, "#!/bin/sh\necho oops >&2\nexit 3\n");
     await chmod(failing, 0o755);
     await assert.rejects(createGhRunner({ command: failing })(["x"]), /oops/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "wiring-"));
+  try {
+    execFileSync("git", ["init", "-q", dir]);
+    execFileSync("git", ["remote", "add", "origin", "git@github.com:owner/name.git"], { cwd: dir });
+    for (const [env, mode] of [[{ FACTORY_WRITER_TOKEN: "t" }, "explicit-credential"], [{}, "gh-fallback"]]) {
+      const gh = fakeGh({ "api user": "u\n" });
+      const writers = await createImplementationWriters({ repositoryPath: dir, issue: 5, env, gh });
+      assert.equal(writers.identity.mode, mode);
+      assert.deepEqual({ repo: writers.report.repo, issue: writers.report.issue }, { repo: "owner/name", issue: 5 });
+      assert.equal(writers.publication.base, "main");
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
