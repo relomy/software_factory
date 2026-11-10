@@ -1,0 +1,40 @@
+import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.mjs";
+
+// What a PR-head review compares. The run starts at the pull request's head (pinned for the publication
+// guards), but the reviewer must see the pull request's changes: the merge-base of that head and the tip of
+// the PR's own target branch, fetched from origin now. A three-dot diff from that merge-base shows only the
+// PR's changes, even when the target branch moved on after the branch point.
+//   -> { targetBranch, targetTip, mergeBase, head, diffEmpty }
+export function resolveReviewComparison({ repositoryPath, head, baseBranch }) {
+  if (!baseBranch)
+    throw new Error(
+      "The pull request record has no base branch to review against"
+    );
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: repositoryPath,
+      env: gitChildEnv(),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  git(["fetch", "origin", `refs/heads/${baseBranch}`]);
+  const targetTip = git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]);
+  let mergeBase;
+  try {
+    mergeBase = git(["merge-base", head, targetTip]);
+  } catch {
+    throw new Error(
+      `Pull request head ${head} and ${baseBranch} at ${targetTip} have no common ancestor, so there is no pull request diff to review`
+    );
+  }
+  return {
+    targetBranch: baseBranch,
+    targetTip,
+    mergeBase,
+    head,
+    diffEmpty:
+      git(["rev-parse", `${mergeBase}^{tree}`]) ===
+      git(["rev-parse", `${head}^{tree}`]),
+  };
+}

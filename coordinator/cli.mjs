@@ -19,6 +19,7 @@ import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { createImplementationWriters } from "./gh.mjs";
 import { resolveFactoryPullRequest } from "./publication.mjs";
+import { resolveReviewComparison } from "./review-comparison.mjs";
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -176,13 +177,15 @@ export async function main(
       "Pull request head"
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
-    // Commands come from the target branch's tip, never the PR head (the checks still run on the head).
-    commands = await loadConfig(
-      fetchBranchTip(
-        resolve(options.repositoryPath),
-        reviewPullRequest.baseBranch
-      )
-    );
+    // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still
+    // run on the head) and its merge-base with the head is what the reviewer compares against.
+    const comparison = resolveReviewComparison({
+      repositoryPath: resolve(options.repositoryPath),
+      head: reviewPullRequest.head,
+      baseBranch: reviewPullRequest.baseBranch,
+    });
+    reviewPullRequest = { ...reviewPullRequest, comparison };
+    commands = await loadConfig(comparison.targetTip);
   }
   const phaseRunner = await createPhaseRunner(
     options,
@@ -377,21 +380,6 @@ async function savedCommands(stateDirectory, taskId) {
     checks: checkCommands,
     commit: factoryConfigCommit ?? null,
   };
-}
-
-// The tip of a branch on origin, fetched into the source checkout (read-only on the repository's refs).
-function fetchBranchTip(repositoryPath, branch) {
-  if (!branch)
-    throw new Error("The pull request record has no base branch to read from");
-  const git = (args) =>
-    execFileSync("git", args, {
-      cwd: repositoryPath,
-      env: gitChildEnv(),
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  git(["fetch", "origin", `refs/heads/${branch}`]);
-  return git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).trim();
 }
 
 // The commit is in the source checkout, fetched from origin when it is not; otherwise a clear error, not a raw

@@ -21,7 +21,12 @@ export async function buildPhasePrompt(phase, task, context, checks) {
   const available = {
     taskId: task.id,
     title: task.title ?? "Untitled",
-    baseCommit: context.startingCommit ?? task.input.head,
+    // A PR-head review compares against the merge-base with the PR's target branch (`reviewBase`); the
+    // starting commit there is the PR head itself, which would make every range empty.
+    baseCommit:
+      (phase === "review" ? context.reviewBase : undefined) ??
+      context.startingCommit ??
+      task.input.head,
     currentCommit: context.currentHead,
     request: task.request,
     discussion:

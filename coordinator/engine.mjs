@@ -95,6 +95,10 @@ export async function runTask(
   }
   if (reviewPullRequest && !publication)
     throw new Error("A PR-head run requires publication writers");
+  if (reviewPullRequest && !reviewPullRequest.comparison)
+    throw new Error(
+      "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
+    );
   if (retrySetup && !readinessOnly)
     throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity =
@@ -164,11 +168,14 @@ export async function runTask(
     }
 
     if (reviewPullRequest) {
-      // The run starts from the pull request's current head, which is recorded as its starting commit.
+      // The run starts from the pull request's current head, which is recorded as its starting commit (and
+      // stays the identity every publication guard checks). What the reviewer compares against is separate:
+      // the merge-base with the target branch, recorded here with the target tip it was derived from.
       state.startingCommit = reviewPullRequest.head;
       state.pullRequestReview = {
         number: reviewPullRequest.number,
         branch: reviewPullRequest.branch,
+        ...reviewPullRequest.comparison,
       };
       state.publication = {
         branch: reviewPullRequest.branch,
@@ -184,6 +191,7 @@ export async function runTask(
         type: "pull-request-review-started",
         number: reviewPullRequest.number,
         startingCommit: reviewPullRequest.head,
+        ...reviewPullRequest.comparison,
         at: new Date().toISOString(),
       });
       await persist(statePath, state);
@@ -233,6 +241,7 @@ export async function runTask(
           inputIdentity: state.inputIdentity,
           currentHead: state.currentHead,
           startingCommit: state.startingCommit,
+          reviewBase: state.pullRequestReview?.mergeBase,
           coordinatorIdentity: state.coordinatorIdentity,
           correctionCycles: state.correctionCycles,
           phaseAttempt: historyEntry.attempt,
