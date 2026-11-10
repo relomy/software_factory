@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gitChildEnv } from "./git-env.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
+import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import {
   defaultStateDirectory,
   loadTask,
@@ -17,7 +20,15 @@ import { runReadinessCommand } from "./readiness.mjs";
 import { createImplementationWriters } from "./gh.mjs";
 import { resolveFactoryPullRequest } from "./publication.mjs";
 
-async function main(args) {
+// Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
+// (GitHub writers and the phase runner); the defaults are the production adapters.
+export async function main(
+  args,
+  {
+    createWriters = createImplementationWriters,
+    createPhaseRunner = makePhaseRunner,
+  } = {}
+) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
@@ -107,13 +118,38 @@ async function main(args) {
     ? resolve(options.stateDir)
     : defaultStateDirectory();
 
+  // The check and setup commands come from .factory.json at the run's starting commit, validated before any
+  // writer, worktree or sandbox exists. A resume uses the commands saved with the run; read-only readiness and
+  // the fixture runner without --repo use none.
+  const loadConfig = async (commit) => ({
+    ...(await loadFactoryConfig(
+      { commit },
+      {
+        readFileAtCommit: gitFileReader({
+          repositoryPath: resolve(options.repositoryPath),
+        }),
+      }
+    )),
+    commit,
+  });
+  let commands = { setup: [], checks: [], commit: null };
+  if (options.resumeChecks)
+    commands = await savedCommands(stateDirectory, task.id);
+  else if (
+    options.repositoryPath &&
+    !options.readinessOnly &&
+    options.reviewPullRequest === undefined
+  )
+    // --implement-from-main: the main tip; an explicit task: the task's head.
+    commands = await loadConfig(task.input.head);
+
   // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
   // A PR-head run reports to the pull request itself.
   const reportIssue = options.reviewPullRequest ?? options.issue;
   const writers =
     (options.implementFromMain || options.reviewPullRequest !== undefined) &&
     !options.noWriters
-      ? await createImplementationWriters({
+      ? await createWriters({
           repositoryPath: resolve(options.repositoryPath),
           issue: reportIssue,
           // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
@@ -132,8 +168,20 @@ async function main(args) {
       reviewPullRequest.head
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
+    // Commands come from the target branch's tip, never the PR head (the checks still run on the head).
+    commands = await loadConfig(
+      fetchBranchTip(
+        resolve(options.repositoryPath),
+        reviewPullRequest.baseBranch
+      )
+    );
   }
-  const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
+  const phaseRunner = await createPhaseRunner(
+    options,
+    task,
+    stateDirectory,
+    commands.checks
+  );
   const controller = new AbortController();
   const abort = (signalName) =>
     controller.abort(new Error(`Received ${signalName}`));
@@ -189,7 +237,9 @@ async function main(args) {
             : null,
         repositoryPath: options.repositoryPath ?? null,
         branch: options.branch ?? null,
-        checkCommands: options.checks,
+        checkCommands: commands.checks,
+        setupCommands: commands.setup,
+        factoryConfigCommit: commands.commit,
         readinessOnly: options.readinessOnly,
         deadlineMinutes: options.deadlineMinutes,
       },
@@ -218,7 +268,7 @@ async function main(args) {
       runError instanceof Error ? runError.message : String(runError)
     );
   }
-  process.exitCode = runError
+  return runError
     ? exitCodeForStatus(state.status) || 1
     : exitCodeForStatus(state.status);
 }
@@ -238,7 +288,6 @@ function parseOptions(args) {
   const options = {
     runner: "fixture",
     deadlineMinutes: 15,
-    checks: [],
     readinessOnly: false,
   };
   for (let index = 0; index < args.length; index += 1) {
@@ -290,13 +339,45 @@ function parseOptions(args) {
     else if (option === "--branch") options.branch = value;
     else if (option === "--model") options.model = value;
     else if (option === "--codex-home") options.codexHome = value;
-    else if (option === "--check") options.checks.push(value);
     else if (option === "--deadline-minutes")
       options.deadlineMinutes = Number(value);
     else throw new Error(`Unknown option: ${option}`);
     index += 1;
   }
   return options;
+}
+
+// The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused.
+async function savedCommands(stateDirectory, taskId) {
+  const saved = await readSavedState(stateDirectory, taskId);
+  if (!saved)
+    throw new Error(`No saved checks-failed state exists for task ${taskId}`);
+  const { checkCommands, setupCommands, factoryConfigCommit } =
+    saved.executionConfig ?? {};
+  if (!Array.isArray(setupCommands))
+    throw new Error(
+      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`
+    );
+  return {
+    setup: setupCommands,
+    checks: checkCommands,
+    commit: factoryConfigCommit ?? null,
+  };
+}
+
+// The tip of a branch on origin, fetched into the source checkout (read-only on the repository's refs).
+function fetchBranchTip(repositoryPath, branch) {
+  if (!branch)
+    throw new Error("The pull request record has no base branch to read from");
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: repositoryPath,
+      env: gitChildEnv(),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  git(["fetch", "origin", `refs/heads/${branch}`]);
+  return git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).trim();
 }
 
 function ensureCommitAvailable(repositoryPath, commit) {
@@ -315,7 +396,7 @@ function ensureCommitAvailable(repositoryPath, commit) {
   }
 }
 
-async function makePhaseRunner(options, task, stateDirectory) {
+async function makePhaseRunner(options, task, stateDirectory, checks) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
     throw new Error(`Unknown runner: ${options.runner}`);
@@ -326,7 +407,7 @@ async function makePhaseRunner(options, task, stateDirectory) {
     branch: options.branch,
     model: options.model,
     codexHome: options.codexHome,
-    checks: options.checks,
+    checks,
     readOnly: options.readinessOnly,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
@@ -335,7 +416,18 @@ async function makePhaseRunner(options, task, stateDirectory) {
   });
 }
 
-main(process.argv.slice(2)).catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main(process.argv.slice(2)).then(
+    (exitCode) => {
+      // The readiness subcommands set process.exitCode themselves and resolve to nothing.
+      if (exitCode !== undefined) process.exitCode = exitCode;
+    },
+    (error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+  );
+}

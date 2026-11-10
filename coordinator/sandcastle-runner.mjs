@@ -75,7 +75,7 @@ export class SandcastlePhaseRunner {
       (!readOnly && checks.length === 0)
     ) {
       throw new Error(
-        "Sandcastle execution requires explicit --check commands unless running read-only readiness"
+        "Sandcastle execution requires check commands (from .factory.json) unless running read-only readiness"
       );
     }
     if (

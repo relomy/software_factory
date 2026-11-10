@@ -1,0 +1,510 @@
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { main } from "./cli.mjs";
+import { runMarker } from "./publication.mjs";
+
+const cli = new URL("./cli.mjs", import.meta.url).pathname;
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const factoryJson = (config) => JSON.stringify(config);
+const specRevision = "2".repeat(40);
+
+async function commitFile(repository, name, contents, message) {
+  await writeFile(join(repository, name), contents);
+  git(repository, "add", ".");
+  git(repository, "commit", "-q", "-m", message);
+  return git(repository, "rev-parse", "HEAD");
+}
+
+async function withRoot(body) {
+  const root = await mkdtemp(join(tmpdir(), "factory-cli-config-"));
+  try {
+    const repository = join(root, "repo");
+    git(root, "init", "-q", "-b", "main", repository);
+    git(repository, "config", "user.email", "factory@example.invalid");
+    git(repository, "config", "user.name", "Factory Test");
+    await body({ root, repository, stateDir: join(root, "state") });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function writeTask(root, task) {
+  const path = join(root, "task.json");
+  await writeFile(path, JSON.stringify(task));
+  return path;
+}
+
+const exists = (path) =>
+  stat(path).then(
+    () => true,
+    () => false
+  );
+
+// Runs the CLI in-process with its console output captured.
+async function runCli(args, deps) {
+  const log = console.log;
+  const error = console.error;
+  console.log = () => {};
+  console.error = () => {};
+  try {
+    return await main(args, deps);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}
+
+// A phase runner factory that records the checks it was built with and what each phase saw.
+function recordingRunners(handlers = {}) {
+  const created = [];
+  const phases = [];
+  return {
+    created,
+    phases,
+    createPhaseRunner: (options, task, stateDirectory, checks) => {
+      created.push({ checks });
+      return {
+        async run(phase, context) {
+          phases.push({ phase, context });
+          if (handlers[phase]) return handlers[phase](context);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "checks") return { result: "passed" };
+          throw new Error(`unexpected phase ${phase}`);
+        },
+      };
+    },
+  };
+}
+
+const unusedWriters = () => {
+  throw new Error("writers must not be created");
+};
+
+test("a direct run with no .factory.json at main exits non-zero before any state or runner", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    await commitFile(repository, "f.txt", "x", "seed");
+    const mainTip = git(repository, "rev-parse", "main");
+    const taskPath = await writeTask(root, {
+      id: "no-config",
+      input: { specRevision },
+      outcomes: {},
+    });
+    const result = spawnSync(
+      process.execPath,
+      [
+        cli,
+        "run",
+        "--task",
+        taskPath,
+        "--implement-from-main",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      { encoding: "utf8" }
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(
+      result.stderr,
+      new RegExp(`\\.factory\\.json at ${mainTip.slice(0, 7)}: file is missing`)
+    );
+    assert.equal(await exists(stateDir), false);
+  }));
+
+test("an invalid .factory.json creates no writers, runner or state", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    await commitFile(repository, ".factory.json", '{"checks":[]}', "seed");
+    const taskPath = await writeTask(root, {
+      id: "bad-config",
+      input: { specRevision },
+    });
+    const runners = recordingRunners();
+    await assert.rejects(
+      runCli(
+        [
+          "run",
+          "--task",
+          taskPath,
+          "--implement-from-main",
+          "--issue",
+          "5",
+          "--repo",
+          repository,
+          "--state-dir",
+          stateDir,
+        ],
+        {
+          createWriters: unusedWriters,
+          createPhaseRunner: runners.createPhaseRunner,
+        }
+      ),
+      /\.factory\.json at .{7}: "checks" must be a non-empty array/
+    );
+    assert.deepEqual(runners.created, []);
+    assert.equal(await exists(stateDir), false);
+  }));
+
+test("--check is an unknown option", () => {
+  const result = spawnSync(
+    process.execPath,
+    [cli, "run", "--task", "/nonexistent.json", "--check", "npm test"],
+    { encoding: "utf8" }
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unknown option: --check/);
+});
+
+test("a direct run takes its commands from main's .factory.json and records them", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const config = { setup: ["npm ci"], checks: ["npm test", "npm run lint"] };
+    await commitFile(repository, ".factory.json", factoryJson(config), "seed");
+    const mainTip = git(repository, "rev-parse", "main");
+    const taskPath = await writeTask(root, {
+      id: "direct",
+      input: { specRevision },
+    });
+    const runners = recordingRunners({
+      implementation: async () => {
+        // A model-style commit on the task branch rewrites the config; the run must not notice.
+        git(repository, "checkout", "-q", "-b", "factory/direct");
+        const head = await commitFile(
+          repository,
+          ".factory.json",
+          factoryJson({ checks: ["true"] }),
+          "weaken checks"
+        );
+        return { result: "implemented", head };
+      },
+      review: (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+        specRevision,
+      }),
+    });
+    const code = await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--implement-from-main",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      {
+        createWriters: unusedWriters,
+        createPhaseRunner: runners.createPhaseRunner,
+      }
+    );
+    assert.equal(code, 0);
+    assert.deepEqual(runners.created, [{ checks: config.checks }]);
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "direct.json"), "utf8")
+    );
+    assert.deepEqual(saved.executionConfig.checkCommands, config.checks);
+    assert.deepEqual(saved.executionConfig.setupCommands, config.setup);
+    assert.equal(saved.executionConfig.factoryConfigCommit, mainTip);
+  }));
+
+test("an explicit task with --repo reads .factory.json at the task's head, not at main", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ checks: ["at-task-head"] }),
+      "one"
+    );
+    await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ checks: ["at-main"] }),
+      "two"
+    );
+    const taskPath = await writeTask(root, {
+      id: "explicit",
+      input: { head, specRevision },
+    });
+    const runners = recordingRunners({
+      implementation: () => ({ result: "implemented", head }),
+      review: (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+        specRevision,
+      }),
+    });
+    await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      { createPhaseRunner: runners.createPhaseRunner }
+    );
+    assert.deepEqual(runners.created, [{ checks: ["at-task-head"] }]);
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "explicit.json"), "utf8")
+    );
+    assert.equal(saved.executionConfig.factoryConfigCommit, head);
+  }));
+
+test("read-only readiness neither requires nor reads .factory.json", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(repository, "f.txt", "x", "seed");
+    const taskPath = await writeTask(root, {
+      id: "readiness",
+      input: { head, specRevision },
+    });
+    const runners = recordingRunners();
+    await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--readiness-only",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      { createPhaseRunner: runners.createPhaseRunner }
+    );
+    assert.deepEqual(runners.created, [{ checks: [] }]);
+  }));
+
+test("the fixture runner without --repo loads nothing", () =>
+  withRoot(async ({ root, stateDir }) => {
+    const taskPath = await writeTask(root, {
+      id: "fixture",
+      input: { head: "1".repeat(40), specRevision },
+      outcomes: {
+        readiness: [{ result: "ready" }],
+        implementation: [{ result: "implemented", head: "3".repeat(40) }],
+        checks: [{ head: "3".repeat(40), result: "passed" }],
+        review: [{ result: "approved" }],
+      },
+    });
+    const result = spawnSync(
+      process.execPath,
+      [cli, "run", "--task", taskPath, "--state-dir", stateDir],
+      { encoding: "utf8" }
+    );
+    assert.doesNotMatch(result.stderr, /factory\.json/);
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "fixture.json"), "utf8")
+    );
+    assert.deepEqual(saved.executionConfig.checkCommands, []);
+    assert.equal(saved.executionConfig.factoryConfigCommit, null);
+  }));
+
+async function checksFailedRun({ root, repository, stateDir }) {
+  const head = await commitFile(
+    repository,
+    ".factory.json",
+    factoryJson({ setup: ["make deps"], checks: ["from-file"] }),
+    "seed"
+  );
+  const taskPath = await writeTask(root, {
+    id: "resumable",
+    input: { head, specRevision },
+  });
+  // Checks fail on the head and on the baseline: pre-existing, so the run ends checks-failed unretried.
+  const failing = recordingRunners({
+    implementation: () => ({ result: "implemented", head }),
+    checks: () => ({ result: "failed", findings: ["red"] }),
+  });
+  const args = [
+    "run",
+    "--task",
+    taskPath,
+    "--repo",
+    repository,
+    "--state-dir",
+    stateDir,
+  ];
+  const code = await runCli(args, {
+    createPhaseRunner: failing.createPhaseRunner,
+  });
+  assert.equal(code, 2);
+  return { args, head, statePath: join(stateDir, "resumable.json") };
+}
+
+test("--resume-checks uses the saved commands and does not re-read .factory.json", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    assert.deepEqual(saved.executionConfig.checkCommands, ["from-file"]);
+    assert.deepEqual(saved.executionConfig.setupCommands, ["make deps"]);
+    // Prove the saved list is the one used: it is not what the file says.
+    saved.executionConfig.checkCommands = ["from-saved-state"];
+    await writeFile(statePath, JSON.stringify(saved));
+
+    const resumed = recordingRunners({
+      review: (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+        specRevision,
+      }),
+    });
+    const code = await runCli([...args, "--resume-checks"], {
+      createPhaseRunner: resumed.createPhaseRunner,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(resumed.created, [{ checks: ["from-saved-state"] }]);
+  }));
+
+test("--resume-checks refuses a saved state from before setupCommands existed", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    delete saved.executionConfig.setupCommands;
+    delete saved.executionConfig.factoryConfigCommit;
+    await writeFile(statePath, JSON.stringify(saved));
+
+    const resumed = recordingRunners();
+    await assert.rejects(
+      runCli([...args, "--resume-checks"], {
+        createPhaseRunner: resumed.createPhaseRunner,
+      }),
+      /predates \.factory\.json/
+    );
+    assert.deepEqual(resumed.created, []);
+  }));
+
+async function reviewPrEnvironment(body, { baseConfig }) {
+  return withRoot(async ({ root, repository, stateDir }) => {
+    const remote = join(root, "remote.git");
+    git(root, "init", "-q", "--bare", "-b", "main", remote);
+    git(repository, "remote", "add", "origin", remote);
+    const shared = await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ checks: ["stale"] }),
+      "one"
+    );
+    const baseTip = await commitFile(
+      repository,
+      ".factory.json",
+      baseConfig,
+      "base tip"
+    );
+    git(repository, "push", "-q", "origin", "main");
+    // The source checkout's own main is stale; only origin has the base tip.
+    git(repository, "reset", "-q", "--hard", shared);
+    git(repository, "checkout", "-q", "-b", "factory/original");
+    const prHead = await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ checks: ["pr-head"] }),
+      "pr head"
+    );
+    git(repository, "push", "-q", "origin", "factory/original");
+    git(repository, "checkout", "-q", "main");
+    const writes = [];
+    const write = (name) => async () => {
+      writes.push(name);
+      throw new Error(`unexpected write: ${name}`);
+    };
+    const pullRequest = {
+      number: 7,
+      url: "https://example.invalid/pull/7",
+      draft: true,
+      state: "open",
+      branch: "factory/original",
+      head: prHead,
+      baseBranch: "main",
+      body: `${runMarker("x")}\nbody`,
+    };
+    const tracker = {
+      getPullRequest: async () => pullRequest,
+      findPullRequest: write("findPullRequest"),
+      createDraftPullRequest: write("createDraftPullRequest"),
+      postReviewComment: write("postReviewComment"),
+      markReady: write("markReady"),
+    };
+    const createWriters = async () => ({
+      identity: { mode: "gh-fallback", login: null },
+      tracker,
+      publication: { git: {}, tracker },
+      discussionReader: async () => [],
+      report: { local: true },
+    });
+    const taskPath = await writeTask(root, {
+      id: "review-7",
+      input: { specRevision },
+    });
+    await body({
+      args: [
+        "run",
+        "--task",
+        taskPath,
+        "--review-pr",
+        "7",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      createWriters,
+      writes,
+      stateDir,
+      baseTip,
+      prHead,
+    });
+  });
+}
+
+test("--review-pr takes its commands from the base branch tip on origin, and checks the PR head", () =>
+  reviewPrEnvironment(
+    async ({ args, createWriters, writes, stateDir, baseTip, prHead }) => {
+      const runners = recordingRunners({
+        checks: () => ({ result: "failed", findings: ["red"] }),
+      });
+      await runCli(args, {
+        createWriters,
+        createPhaseRunner: runners.createPhaseRunner,
+      });
+      assert.deepEqual(runners.created, [{ checks: ["base-check"] }]);
+      const checks = runners.phases.find(({ phase }) => phase === "checks");
+      assert.equal(checks.context.currentHead, prHead);
+      const saved = JSON.parse(
+        await readFile(join(stateDir, "review-7.json"), "utf8")
+      );
+      assert.deepEqual(saved.executionConfig.checkCommands, ["base-check"]);
+      assert.equal(saved.executionConfig.factoryConfigCommit, baseTip);
+      assert.equal(saved.startingCommit, prHead);
+      assert.deepEqual(writes, []);
+    },
+    { baseConfig: factoryJson({ checks: ["base-check"] }) }
+  ));
+
+test("--review-pr with an invalid config at the base tip makes no GitHub write and no state", () =>
+  reviewPrEnvironment(
+    async ({ args, createWriters, writes, stateDir }) => {
+      const runners = recordingRunners();
+      await assert.rejects(
+        runCli(args, {
+          createWriters,
+          createPhaseRunner: runners.createPhaseRunner,
+        }),
+        /\.factory\.json at .{7}: not valid JSON/
+      );
+      assert.deepEqual(runners.created, []);
+      assert.deepEqual(writes, []);
+      assert.equal(await exists(stateDir), false);
+    },
+    { baseConfig: "{ nope" }
+  ));
