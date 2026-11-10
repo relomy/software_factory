@@ -1,4 +1,5 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 // Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
@@ -17,7 +18,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
   const evidence = (last?.evidence ?? []).map((item) =>
     resolve(stateDirectory, item.path)
   );
-  const worktree =
+  const cleanup =
     options.runner === "sandcastle" && options.repositoryPath && options.branch
       ? sandcastleWorktree(resolve(options.repositoryPath), options.branch)
       : undefined;
@@ -29,8 +30,8 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     questions: state.questions ?? [],
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
-    worktreePath: worktree?.path ?? null,
-    cleanupCommand: worktree?.cleanupCommand ?? null,
+    worktreePath: cleanup?.retained ? cleanup.path : null,
+    cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
     correctionCycles: state.correctionCycles,
     currentHead: state.currentHead,
@@ -40,6 +41,8 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
 }
 
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.
+// Sandcastle removes it on close unless it has uncommitted changes, so the removal step is only for a worktree that
+// is on disk now (`retained`); the branch outlives the worktree and is always deleted.
 export function sandcastleWorktree(repositoryPath, branch) {
   const path = join(
     repositoryPath,
@@ -47,15 +50,19 @@ export function sandcastleWorktree(repositoryPath, branch) {
     "worktrees",
     branch.replaceAll("/", "-")
   );
-  // Three independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
-  // Steps 1 and 3 fail when the worktree or branch is already gone, so they tolerate that with "|| true".
+  const retained = existsSync(path);
+  // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
+  // Removal and branch deletion fail when the worktree or branch is already gone, so they tolerate it with "|| true".
+  // The prune stays: it drops the registration of a worktree whose directory is gone, which blocks branch deletion.
   const repo = quote(repositoryPath);
   const cleanupCommand = [
-    `git -C ${repo} worktree remove --force ${quote(path)} || true`,
+    ...(retained
+      ? [`git -C ${repo} worktree remove --force ${quote(path)} || true`]
+      : []),
     `git -C ${repo} worktree prune`,
     `git -C ${repo} branch -D ${quote(branch)} || true`,
   ].join("; ");
-  return { path, cleanupCommand };
+  return { path, retained, cleanupCommand };
 }
 
 function quote(value) {

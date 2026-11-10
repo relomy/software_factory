@@ -1481,3 +1481,52 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
+
+test("a source git change set longer than the preview is stored in full as run evidence, and the state and report keep a preview and a pointer", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-source-git-full-test-")
+  );
+  const changes = Array.from(
+    { length: 25 },
+    (_, i) => `packed-refs: + ${String(i).padStart(40, "0")} refs/tags/t${i}`
+  );
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "readiness") return { result: "ready" };
+            throw Object.assign(new Error("source git data changed"), {
+              sourceGitChanges: changes,
+            });
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /source git data changed/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(saved.sourceGitChanges, changes.slice(0, 10));
+    assert.equal(saved.sourceGitDiff.lines, 25);
+    const stored = JSON.parse(
+      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8")
+    );
+    assert.deepEqual(stored.changes, changes);
+    // The failed phase lists it with its other evidence, which the CLI prints.
+    assert.ok(
+      saved.history
+        .at(-1)
+        .evidence.some((item) => item.path === saved.sourceGitDiff.path)
+    );
+    const report = buildRunReport(saved);
+    assert.match(report, /15 more lines/);
+    assert.match(report, new RegExp(saved.sourceGitDiff.path));
+    assert.doesNotMatch(report, /refs\/tags\/t24/);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});

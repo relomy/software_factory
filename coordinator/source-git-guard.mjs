@@ -1,8 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-const PREVIEW_LINES = 10;
-
 // Protects the source checkout's git data from a sandboxed phase (model or checks), in two layers that need no
 // cooperation from the model. Prevention: `readOnlyMounts` are for the sandbox provider's native `mounts`, so the
 // sandbox cannot write the source `HEAD`, `packed-refs` or `description`; `sandboxEnv` turns automatic gc off in the
@@ -191,15 +189,9 @@ function diffPackedRefs(before, after, taskRef) {
     if (old[name] !== now[name]) diff.push(`- ${old[name]}`);
   for (const name of Object.keys(now))
     if (old[name] !== now[name]) diff.push(`+ ${now[name]}`);
-  const lines = diff
+  return diff
     .flatMap((entry) =>
       entry.split("\n").map((line, i) => (i ? `  ${line}` : line))
     )
     .map((line) => `packed-refs: ${line}`);
-  return lines.length > PREVIEW_LINES
-    ? [
-        ...lines.slice(0, PREVIEW_LINES),
-        `packed-refs: ... ${lines.length - PREVIEW_LINES} more lines`,
-      ]
-    : lines;
 }

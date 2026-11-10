@@ -608,3 +608,100 @@ test("report names no reviewer commit when the reviewer left the head unchanged"
   });
   assert.doesNotMatch(body, /Reviewer commit/);
 });
+
+const sandcastleConfig = {
+  runner: "sandcastle",
+  branch: "factory/issue-44",
+  checkCommands: [],
+};
+
+test("a run that failed at the guard after the model committed reports its summary, branch and head", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    await assert.rejects(
+      runTask(
+        task,
+        runner({
+          implementation: () => {
+            throw Object.assign(new Error("source git data changed"), {
+              sourceGitChanges: ["refs/tags/planted: created at abc"],
+              modelWork: {
+                head: NEXT,
+                summary: "Added the loader.",
+                choices: ["Chose YAML over JSON."],
+              },
+            });
+          },
+        }),
+        dir,
+        { ...reportOptions(client), executionConfig: sandcastleConfig }
+      ),
+      /source git data changed/
+    );
+    const body = client.comments[0].body;
+    assert.match(body, /technical failure/i);
+    assert.match(body, /Added the loader\./);
+    assert.match(body, /Chose YAML over JSON\./);
+    assert.doesNotMatch(body, /no summary was provided/i);
+    assert.match(body, new RegExp(`- Implementation commit: ${NEXT}`));
+    assert.match(
+      body,
+      new RegExp(`- Task branch: factory/issue-44 at ${NEXT}`)
+    );
+    assert.match(body, /implementation: failed/);
+  }));
+
+test("a checks-failed run reports the task branch at the head the model left", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    const state = await runTask(
+      task,
+      runner({
+        checks: (c) =>
+          c.baseline
+            ? { result: "passed" }
+            : { result: "failed", findings: ["check-01 boom"] },
+        correction: (c) => ({
+          result: "implemented",
+          head: c.head === NEXT ? FIXED : "5".repeat(40),
+        }),
+      }),
+      dir,
+      { ...reportOptions(client), executionConfig: sandcastleConfig }
+    );
+    assert.equal(state.status, "checks-failed");
+    const body = client.comments[0].body;
+    assert.match(body, /Added the loader\./);
+    assert.match(
+      body,
+      new RegExp(`- Task branch: factory/issue-44 at ${"5".repeat(40)}`)
+    );
+  }));
+
+test("a failed run without model work names the task branch but no head", () => {
+  const body = buildRunReport({
+    taskId: "no-work-task",
+    status: "failed",
+    error: "sandbox died",
+    startingCommit: HEAD,
+    currentHead: HEAD,
+    executionConfig: sandcastleConfig,
+    history: [
+      { phase: "implementation", status: "failed", error: "sandbox died" },
+    ],
+  });
+  assert.match(body, /- Task branch: factory\/issue-44$/m);
+  assert.doesNotMatch(body, /Task branch: factory\/issue-44 at/);
+});
+
+test("a fixture run has no task branch to report", () => {
+  const body = buildRunReport({
+    taskId: "fixture-task",
+    status: "failed",
+    error: "x",
+    startingCommit: HEAD,
+    executionConfig: { runner: "fixture", branch: null },
+    history: [],
+  });
+  assert.doesNotMatch(body, /Task branch/);
+});

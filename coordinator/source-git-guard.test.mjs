@@ -258,3 +258,18 @@ test("the read-only mounts cover the source git dir's HEAD, packed-refs and desc
     ]);
   });
 });
+
+test("a change set longer than any preview is reported in full, never summarized as 'more lines'", async () => {
+  await withGuard(async ({ repo, guard }) => {
+    const main = run(repo, "rev-parse", "main");
+    const { changes } = await guarded(guard, async () => {
+      for (let i = 0; i < 12; i += 1) run(repo, "tag", `t${i}`, main);
+      run(repo, "pack-refs", "--all");
+    });
+    const packed = changes.filter((line) => line.startsWith("packed-refs: "));
+    // The twelve tags, plus main, which pack-refs moves into packed-refs.
+    assert.equal(packed.length, 13);
+    assert.ok(packed.includes(`packed-refs: + ${main} refs/tags/t11`));
+    assert.ok(!changes.some((line) => /more lines/.test(line)));
+  });
+});
