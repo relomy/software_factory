@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -943,6 +950,83 @@ test("a failing probe stops the run before the model with an error naming the pr
       /preflight probe "shell heredoc" failed/
     );
     assert.equal(modelCalls, 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("fixture: both sandboxes mount the source HEAD, packed-refs and description read-only", async () => {
+  const fixture = await nativeFixture();
+  try {
+    execFileSync("git", ["-C", fixture.source, "pack-refs", "--all"]);
+    const created = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        return {
+          exitCode: 0,
+          stdout: command.startsWith("git") ? "" : "[]",
+          stderr: "",
+        };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => {
+      created.push(options.sandbox.options);
+      return sandbox;
+    });
+    await runner.open();
+    await runner.taskSandboxes.checks();
+    const gitDir = join(await realpath(fixture.source), ".git");
+    assert.equal(created.length, 2);
+    for (const options of created) {
+      assert.deepEqual(
+        options.mounts.filter((mount) => mount.hostPath.startsWith(gitDir)),
+        ["HEAD", "packed-refs", "description"].map((name) => ({
+          hostPath: join(gitDir, name),
+          sandboxPath: join(gitDir, name),
+          readonly: true,
+        }))
+      );
+    }
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("a model phase that changes the source repository's refs fails with the diff and no restore", async () => {
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "tag",
+      "planted",
+    ]);
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges.length === 1 &&
+        /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(
+          error.sourceGitChanges[0]
+        )
+    );
+    // Reported, not restored.
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "rev-parse",
+      "refs/tags/planted",
+    ]);
   } finally {
     await harness.cleanup();
   }

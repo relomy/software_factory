@@ -120,6 +120,13 @@ export function buildRunReport(state) {
       model.diffSummary,
       "```"
     );
+  if (state.sourceGitChanges?.length)
+    lines.push(
+      "",
+      "Source repository git changes made during a model phase (not restored):",
+      "",
+      ...state.sourceGitChanges.map((change) => `- ${change}`)
+    );
   if (state.findings?.length)
     lines.push(
       "",

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
+import { buildRunReport } from "./report.mjs";
 
 const task = {
   id: "pilot-task",
@@ -47,6 +48,42 @@ test("a phase failure records the failing phase and error in the run state", asy
     assert.equal(saved.status, "failed");
     assert.equal(saved.failedPhase, "implementation");
     assert.match(saved.error, /preflight probe "git status" failed/);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a source git change ends the run failed with the diff in state and report", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-source-git-test-")
+  );
+  const changes = ["refs/heads/main: aaa -> bbb", 'HEAD: "x" -> "y"'];
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "readiness") return { result: "ready" };
+            throw Object.assign(new Error("source git data changed"), {
+              sourceGitChanges: changes,
+            });
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /source git data changed/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.equal(saved.status, "failed");
+    assert.deepEqual(saved.sourceGitChanges, changes);
+    assert.match(
+      buildRunReport(saved),
+      /Source repository git changes[\s\S]*- refs\/heads\/main: aaa -> bbb[\s\S]*- HEAD: "x" -> "y"/
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
