@@ -52,21 +52,23 @@ test("tracker comments: list flattens pages, create posts the body on stdin", as
     "--method POST repos/o/r/issues/7/comments": { id: 9 },
   });
   const tracker = createGhTracker({ repo: "o/r", gh });
-  assert.deepEqual((await tracker.listComments(null, "o/r", 7)).map((c) => c.id), [1, 2]);
-  assert.deepEqual(await tracker.createComment(null, "o/r", 7, "hello"), { id: 9 });
+  assert.deepEqual((await tracker.listComments(7)).map((c) => c.id), [1, 2]);
+  assert.deepEqual(await tracker.createComment(7, "hello"), { id: 9 });
   assert.deepEqual(JSON.parse(gh.calls.at(-1).input), { body: "hello" });
 });
 
 test("tracker PRs: create draft, find by marker, comment deduped by marker, mark ready", async () => {
   const marker = runMarker("t1");
   const gh = fakeGh({
-    "pr list": [{ number: 3, url: "u3", isDraft: true, body: "other" }, { number: 4, url: "u4", isDraft: true, body: `${marker}\nx` }],
+    "pr list": [{ number: 3, url: "u3", isDraft: true, body: "other", state: "OPEN" }, { number: 4, url: "u4", isDraft: false, body: `${marker}\nx`, state: "MERGED" }],
     "pr create": "https://github.com/o/r/pull/12\n",
     "issues/12/comments --paginate": [[{ id: 5, body: `${reviewMarker("t1")} done` }]],
     "pr ready": "",
   });
   const tracker = createGhTracker({ repo: "o/r", gh });
-  assert.deepEqual(await tracker.findPullRequest({ branch: "factory/t1", marker }), { number: 4, url: "u4", draft: true });
+  assert.deepEqual(await tracker.findPullRequest({ branch: "factory/t1", marker }), { number: 4, url: "u4", draft: false, state: "merged" });
+  // Closed and merged pull requests are searched too, so a retry can never create a duplicate.
+  assert.equal(gh.calls.find((c) => c.args[0] === "pr" && c.args[1] === "list").args[gh.calls[0].args.indexOf("--state") + 1], "all");
   assert.equal(await tracker.findPullRequest({ branch: "factory/t1", marker: "<!-- nope -->" }), null);
 
   const created = await tracker.createDraftPullRequest({ branch: "factory/t1", base: "main", title: "T", body: "B" });

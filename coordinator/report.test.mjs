@@ -21,9 +21,9 @@ function fakeClient(existing = []) {
   return {
     comments,
     calls,
-    async listComments(credential, repo, issue) { calls.push(["list", credential, repo, issue]); return comments; },
-    async createComment(credential, repo, issue, body) {
-      calls.push(["create", credential, repo, issue]);
+    async listComments(issue) { calls.push(["list", issue]); return comments; },
+    async createComment(issue, body) {
+      calls.push(["create", issue]);
       const comment = { id: comments.length + 1, body };
       comments.push(comment);
       return comment;
@@ -149,11 +149,10 @@ test("the writer fails closed without an explicit credential and never uses ambi
   assert.equal(client.calls.length, 0);
 });
 
-test("the credential is handed to the injected client for every write", () => withState(async (dir) => {
+test("the reporter writes only to the report target issue", () => withState(async (dir) => {
   const client = fakeClient();
   await runTask(task, runner(), dir, reportOptions(client));
-  assert.ok(client.calls.length > 0);
-  assert.ok(client.calls.every(([, credential]) => credential === "scoped-test-credential"));
+  assert.deepEqual(client.calls, [["list", 7], ["create", 7]]);
 }));
 
 test("runs without a report target do not report", () => withState(async (dir) => {
@@ -162,8 +161,12 @@ test("runs without a report target do not report", () => withState(async (dir) =
 }));
 
 function publicationFor(events = []) {
+  const remote = new Map();
   return {
-    git: { async publishBranch(args) { events.push(["push", args.commit]); return { branch: args.branch, commit: args.commit }; } },
+    git: {
+      async remoteBranchSha({ branch }) { return remote.get(branch) ?? null; },
+      async publishBranch(args) { events.push(["push", args.commit]); remote.set(args.branch, args.commit); return { branch: args.branch, commit: args.commit }; },
+    },
     tracker: {
       async findPullRequest() { return null; },
       async createDraftPullRequest() { return { number: 12, url: "https://example.invalid/pull/12", draft: true }; },

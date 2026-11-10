@@ -10,6 +10,8 @@ import { spawn } from "node:child_process";
 import { createIssueReporter } from "./report.mjs";
 import { createProductionPublication } from "./publication.mjs";
 import { repositorySlug } from "./readiness.mjs";
+import { credentialToken } from "./credential.mjs";
+import { findByMarker } from "./markers.mjs";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) => new Promise((resolve, reject) => {
@@ -29,11 +31,6 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
     child.stdin.on("error", () => {});
     child.stdin.end(options.input ?? "");
   });
-}
-
-export function credentialToken(credential) {
-  const token = typeof credential === "string" ? credential : credential?.token;
-  return typeof token === "string" && token.trim() !== "" ? token : undefined;
 }
 
 // Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
@@ -62,7 +59,7 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
     return (data ?? []).flat();
   };
 
-  const listComments = async (_credential, _repo, issue) => pages(`repos/${repo}/issues/${issue}/comments`);
+  const listComments = async (issue) => pages(`repos/${repo}/issues/${issue}/comments`);
 
   async function postComment(issue, body) {
     const created = JSON.parse(await call(["api", "--method", "POST", `repos/${repo}/issues/${issue}/comments`, "--input", "-"], JSON.stringify({ body })) || "null");
@@ -74,12 +71,13 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
 
   return {
     listComments,
-    createComment: async (_credential, _repo, issue, body) => postComment(issue, body),
+    createComment: async (issue, body) => postComment(issue, body),
 
     async findPullRequest({ branch, marker }) {
-      const list = await json(["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number,url,isDraft,body"]);
-      const found = (list ?? []).find((pr) => pr.body?.includes(marker));
-      return found ? { number: found.number, url: found.url, draft: Boolean(found.isDraft) } : null;
+      // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
+      const list = await json(["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "number,url,isDraft,body,state"]);
+      const found = findByMarker(list, marker);
+      return found ? { number: found.number, url: found.url, draft: Boolean(found.isDraft), state: String(found.state ?? "open").toLowerCase() } : null;
     },
 
     async createDraftPullRequest({ branch, base, title, body }) {
@@ -91,7 +89,7 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
     },
 
     async postReviewComment({ pullRequest, marker, body }) {
-      const existing = (await pages(`repos/${repo}/issues/${pullRequest.number}/comments`)).find((comment) => comment.body?.includes(marker));
+      const existing = findByMarker(await pages(`repos/${repo}/issues/${pullRequest.number}/comments`), marker);
       if (existing) return { id: existing.id };
       return postComment(pullRequest.number, body);
     },

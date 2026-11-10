@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
-import { createGitPublisher, createProductionPublication } from "./publication.mjs";
+import { completeReview, createGitPublisher, createProductionPublication, publishDraftPullRequest } from "./publication.mjs";
 
 const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -152,10 +152,103 @@ test("publication refuses a commit that does not descend from the recorded main 
   assert.equal(git(remote, "branch", "--list", "factory/*"), "");
 }));
 
+const reviewable = (commit, extra = {}) => ({ task, state: { currentHead: commit, startingCommit: extra.startingCommit, ...extra.state } });
+
+test("publication without a recorded starting commit is refused", () => environment(async ({ remote, work }) => {
+  const head = await commitChange(work, "two\n");
+  await assert.rejects(
+    publishDraftPullRequest({
+      publication: { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker([]) },
+      ...reviewable(head),
+    }),
+    /starting commit/,
+  );
+  assert.equal(git(remote, "branch", "--list", "factory/*"), "");
+}));
+
+test("a retry after a failed PR create still leaves the remote branch at the commit", () => environment(async ({ remote, work }) => {
+  const main = git(work, "rev-parse", "main");
+  const head = await commitChange(work, "two\n");
+  const publication = { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker([]) };
+  publication.tracker.createDraftPullRequest = async () => { throw new Error("gh down"); };
+  await assert.rejects(publishDraftPullRequest({ publication, ...reviewable(head, { startingCommit: main }) }), /gh down/);
+  // Someone moves the remote branch before the retry.
+  git(work, "push", "-q", "--force", "origin", `${main}:refs/heads/factory/issue-8`);
+  publication.tracker = fakeTracker([]);
+  const published = await publishDraftPullRequest({ publication, ...reviewable(head, { startingCommit: main }) });
+  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
+  assert.equal(published.pullRequest.number, 7);
+}));
+
+test("a recorded publication is not trusted when the remote branch no longer holds its commit", () => environment(async ({ remote, work }) => {
+  const main = git(work, "rev-parse", "main");
+  const head = await commitChange(work, "two\n");
+  const publication = { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker([]) };
+  const first = await publishDraftPullRequest({ publication, ...reviewable(head, { startingCommit: main }) });
+  git(work, "checkout", "-q", "-b", "elsewhere", main);
+  const moved = await commitChange(work, "someone else\n");
+  git(work, "push", "-q", "--force", "origin", `${moved}:refs/heads/factory/issue-8`);
+  await assert.rejects(
+    publishDraftPullRequest({ publication, ...reviewable(head, { startingCommit: main, state: { publication: first } }) }),
+    /moved/,
+  );
+  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), moved);
+}));
+
+test("review completion without in-memory publication derives its lease from the remote and never force-pushes", () => environment(async ({ remote, work }) => {
+  const main = git(work, "rev-parse", "main");
+  const published = await commitChange(work, "two\n");
+  git(work, "push", "-q", "origin", `${published}:refs/heads/factory/issue-8`);
+  const reviewed = await commitChange(work, "three\n");
+  const events = [];
+  const tracker = { ...fakeTracker([]), async postReviewComment() { events.push("comment"); return { id: 1 }; }, async findPullRequest() { return { number: 3, url: "u", draft: true }; } };
+  const publication = { git: createGitPublisher({ repositoryPath: work }), tracker };
+  const result = await completeReview({ publication, ...reviewable(reviewed, { startingCommit: main }) });
+  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), reviewed);
+  assert.equal(result.commit, reviewed);
+
+  // A remote that moved underneath the retry is refused rather than overwritten.
+  git(work, "checkout", "-q", "-b", "other", main);
+  const rival = await commitChange(work, "rival\n");
+  git(work, "push", "-q", "--force", "origin", `${rival}:refs/heads/factory/issue-8`);
+  git(work, "checkout", "-q", "-");
+  const racing = { ...publication, git: { ...publication.git, async remoteBranchSha(args) {
+    const sha = await publication.git.remoteBranchSha(args);
+    git(work, "push", "-q", "--force", "origin", `${reviewed}:refs/heads/factory/issue-8`);
+    return sha;
+  } } };
+  await assert.rejects(completeReview({ publication: racing, ...reviewable(await commitChange(work, "four\n"), { startingCommit: main }) }));
+  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), reviewed);
+  assert.deepEqual(events, ["comment"]);
+}));
+
+test("review completion with no remote branch to lease against fails instead of force-pushing", () => environment(async ({ remote, work }) => {
+  const main = git(work, "rev-parse", "main");
+  const head = await commitChange(work, "two\n");
+  const publication = { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker([]) };
+  await assert.rejects(completeReview({ publication, ...reviewable(head, { startingCommit: main }) }), /no remote branch/i);
+  assert.equal(git(remote, "branch", "--list", "factory/*"), "");
+}));
+
+test("a closed or merged pull request ends in a visible failure and never gets a duplicate", () => environment(async ({ remote, work }) => {
+  const main = git(work, "rev-parse", "main");
+  const head = await commitChange(work, "two\n");
+  for (const state of ["closed", "merged"]) {
+    const calls = [];
+    const tracker = fakeTracker(calls, { number: 3, url: "https://example.invalid/pull/3", draft: false, state });
+    await assert.rejects(
+      publishDraftPullRequest({ publication: { git: createGitPublisher({ repositoryPath: work }), tracker }, ...reviewable(head, { startingCommit: main }) }),
+      new RegExp(`${state}.*#3|#3.*${state}`),
+    );
+    assert.equal(calls.some(([kind]) => kind === "create"), false);
+  }
+  assert.ok(remote);
+}));
+
 test("production publication fails closed without an explicit credential", () => {
   const tracker = fakeTracker([]);
   for (const credential of [undefined, null, "", "  ", {}, { token: "" }]) {
-    assert.throws(() => createProductionPublication({ credential, repositoryPath: ".", tracker }), /explicit scoped writer credential/);
+    assert.throws(() => createProductionPublication({ credential, repositoryPath: ".", tracker }), /explicit scoped credential/);
   }
   assert.ok(createProductionPublication({ credential: { token: "t" }, repositoryPath: ".", tracker }).git);
 });

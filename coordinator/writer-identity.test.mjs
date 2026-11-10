@@ -19,7 +19,7 @@ const client = () => {
   return {
     comments,
     async listComments() { return comments; },
-    async createComment(_c, _r, _i, body) { comments.push({ id: comments.length + 1, body }); return { id: comments.length }; },
+    async createComment(_issue, body) { comments.push({ id: comments.length + 1, body }); return { id: comments.length }; },
   };
 };
 

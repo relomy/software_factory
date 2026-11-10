@@ -428,6 +428,7 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     coordinatorIdentity,
     executionConfig,
     currentHead: task.input.head,
+    startingCommit: task.input.head,
     correctionCycles: 0,
     reviewedHeads: [],
     checkAttempts: [],

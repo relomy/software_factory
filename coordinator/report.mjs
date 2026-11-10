@@ -1,31 +1,27 @@
 // Terminal run reporting: deterministic report text plus an injected, fail-closed issue writer.
 //
-// The tracker transport is an injected `client` seam:
-//   client.listComments(credential, repo, issue) -> [{ id, body }]
-//   client.createComment(credential, repo, issue, body) -> { id }
-// No production client exists yet (credential boundary, issue #1, is deferred). This module never
-// shells out to `gh` and never reads ambient credentials.
+// The tracker transport is an injected `client` seam, already bound to its repository and credential:
+//   client.listComments(issue) -> [{ id, body }]
+//   client.createComment(issue, body) -> { id }
+// The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
+// `gh` and never reads ambient credentials.
+import { requireWriterCredential } from "./credential.mjs";
+import { findByMarker } from "./markers.mjs";
 
 export function reportMarker(taskId) {
   return `<!-- software-factory-run-report:${taskId} -->`;
 }
 
-// A missing credential fails closed unless the caller opts in with `allowGhFallback` (operator decision
-// 2026-11-09: issue #1 deferred, so production wiring falls back to the current `gh` identity and records it).
 export function createIssueReporter({ credential, client, allowGhFallback = false } = {}) {
-  const valid = typeof credential === "string" && credential.trim().length > 0;
-  if (!valid && !allowGhFallback) {
-    throw new Error("Issue reporting requires an explicit scoped credential unless the gh fallback is explicitly allowed");
-  }
+  requireWriterCredential(credential, { allowGhFallback });
   if (!client || typeof client.listComments !== "function" || typeof client.createComment !== "function") {
     throw new Error("Issue reporting requires an injected tracker client with listComments and createComment");
   }
   return {
-    async publish({ repo, issue, taskId, body }) {
-      const marker = reportMarker(taskId);
-      const existing = (await client.listComments(credential, repo, issue)).find((comment) => comment.body?.includes(marker));
+    async publish({ issue, taskId, body }) {
+      const existing = findByMarker(await client.listComments(issue), reportMarker(taskId));
       if (existing) return { status: "already-published", commentId: existing.id };
-      const created = await client.createComment(credential, repo, issue, body);
+      const created = await client.createComment(issue, body);
       return { status: "published", commentId: created?.id ?? null };
     },
   };
@@ -35,7 +31,7 @@ export function createIssueReporter({ credential, client, allowGhFallback = fals
 export async function reportRun({ report, state }) {
   try {
     const body = buildRunReport(state);
-    const outcome = await report.reporter.publish({ repo: report.repo, issue: report.issue, taskId: state.taskId, body });
+    const outcome = await report.reporter.publish({ issue: report.issue, taskId: state.taskId, body });
     return { ...outcome, at: new Date().toISOString() };
   } catch (error) {
     return { status: "failed", error: error instanceof Error ? error.message : String(error), at: new Date().toISOString() };
