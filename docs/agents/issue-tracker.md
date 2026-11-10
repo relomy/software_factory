@@ -15,7 +15,7 @@ Infer the tracker repo from `origin`; verify the target before creating issues. 
 
 ## Writer identity
 
-Human operator setup actions may deliberately use the existing `gh` login. Autonomous factory writes require an explicitly supplied, scoped credential and must fail closed when it is absent; they must never silently use a personal `gh` login. Credential provisioning is deferred. A GitHub App is the preferred eventual identity; a dedicated fine-grained PAT may be used as a future interim option. Do not create credentials, accounts, or Apps as part of repo setup. Record the credential mechanism here when it is provisioned.
+Decision (operator, 2026-11-09): issue #1 (scoped credential provisioning) is deferred. Production factory writers (issue report, draft PR, review comment, ready transition, branch push) use an explicitly supplied scoped credential when one is given (`FACTORY_WRITER_TOKEN`), and otherwise fall back to the operator's current `gh` identity (and ambient git credentials for push). The fallback is never silent: the writer identity (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable) is recorded in the run state and in the ended-run report. Low-level writer factories still fail closed without a credential unless the caller explicitly opts into the fallback. A GitHub App is the preferred eventual identity; a dedicated fine-grained PAT may be used as an interim option. Do not create credentials, accounts, or Apps as part of repo setup. Record the credential mechanism here when it is provisioned, and then remove the fallback.
 
 ## Pull requests as a triage surface
 

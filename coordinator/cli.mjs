@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory, implementationTaskFromReadiness, loadTask, resolveMainTip, runTask } from "./engine.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
+import { createImplementationWriters } from "./gh.mjs";
 
 async function main(args) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
@@ -27,6 +28,12 @@ async function main(args) {
   if (options.implementFromMain && (!options.repositoryPath || options.readinessOnly || options.resumeChecks || options.retrySetup || options.implementationAfterReadiness)) {
     throw new Error("--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options");
   }
+  if (options.implementFromMain && !options.noWriters && !Number.isInteger(options.issue)) {
+    throw new Error("--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes");
+  }
+  if (!options.implementFromMain && (options.issue !== undefined || options.noWriters)) {
+    throw new Error("--issue and --no-writers apply only to --implement-from-main");
+  }
   const suppliedTask = await loadTask(resolve(options.task), { headOptional: options.implementFromMain });
   let task = options.implementationAfterReadiness
     ? implementationTaskFromReadiness(suppliedTask, { retryOf: options.retryImplementationSetup })
@@ -44,6 +51,11 @@ async function main(args) {
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(() => controller.abort(new Error("Run exceeded its deadline")), options.deadlineMinutes * 60_000);
 
+  // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
+  const writers = options.implementFromMain && !options.noWriters
+    ? await createImplementationWriters({ repositoryPath: resolve(options.repositoryPath), issue: options.issue })
+    : undefined;
+
   let state;
   try {
     state = await runTask(task, phaseRunner, stateDirectory, {
@@ -55,6 +67,12 @@ async function main(args) {
       implementationParentTask: options.implementationAfterReadiness ? suppliedTask : undefined,
       implementationRetryFromTaskId: options.retryImplementationSetup,
       intervention: options.intervention,
+      ...(writers ? {
+        report: writers.report,
+        publication: writers.publication,
+        discussionReader: writers.discussionReader,
+        writerIdentity: writers.identity,
+      } : {}),
       executionConfig: {
         runner: options.runner,
         model: options.runner === "sandcastle" ? options.model : null,
@@ -77,6 +95,7 @@ async function main(args) {
     correctionCycles: state.correctionCycles,
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,
+    writerIdentity: state.writerIdentity ?? null,
     questions: state.questions ?? [],
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
   }, null, 2));
@@ -96,6 +115,10 @@ function parseOptions(args) {
     }
     if (option === "--readiness-only") {
       options.readinessOnly = true;
+      continue;
+    }
+    if (option === "--no-writers") {
+      options.noWriters = true;
       continue;
     }
     if (option === "--implement-from-main") {
@@ -126,6 +149,7 @@ function parseOptions(args) {
     else if (option === "--state-dir") options.stateDir = value;
     else if (option === "--runner") options.runner = value;
     else if (option === "--repo") options.repositoryPath = value;
+    else if (option === "--issue") options.issue = Number(value);
     else if (option === "--branch") options.branch = value;
     else if (option === "--model") options.model = value;
     else if (option === "--codex-home") options.codexHome = value;
