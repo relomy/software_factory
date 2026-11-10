@@ -221,6 +221,12 @@ export function buildRunReport(state) {
   return `${lines.join("\n")}\n`;
 }
 
+const COMMIT_LABELS = {
+  implementation: "Implementation",
+  correction: "Correction",
+  review: "Reviewer",
+};
+
 // Every commit the run's phases made, in order, from the recorded phase results, and the last of them. A reviewer
 // commit is a review result head that differs from the head the review looked at (an unchanged head is recorded
 // for writers-on runs too). A phase that failed after the model committed (the source git guard fires after the
@@ -230,21 +236,16 @@ function taskCommits(state) {
   let head = state.startingCommit;
   let last;
   for (const { phase, status, result, modelWork } of state.history ?? []) {
-    const done = status === "completed" ? result : modelWork;
-    if (!done?.head) continue;
-    if (!["implementation", "correction", "review"].includes(phase)) continue;
-    const label = {
-      implementation: "Implementation",
-      correction: "Correction",
-      review: "Reviewer",
-    }[phase];
-    if (phase === "review" && done.head === (done.reviewedHead ?? head))
+    const label = COMMIT_LABELS[phase];
+    const recorded = status === "completed" ? result : modelWork;
+    if (!label || !recorded?.head) continue;
+    if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
-      `- ${label} commit: ${done.head}${status === "completed" ? "" : " (the phase then failed)"}`
+      `- ${label} commit: ${recorded.head}${status === "completed" ? "" : " (the phase then failed)"}`
     );
-    head = done.head;
-    last = done.head;
+    head = recorded.head;
+    last = recorded.head;
   }
   return { lines, head: last };
 }
