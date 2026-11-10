@@ -13,7 +13,11 @@ import {
   resolveWriterIdentity,
 } from "./gh.mjs";
 import { reportMarker } from "./report.mjs";
-import { reviewMarker, runMarker } from "./publication.mjs";
+import {
+  notifyFinalChecksFailed,
+  reviewMarker,
+  runMarker,
+} from "./publication.mjs";
 
 // Fake gh: a command runner `(args, { env, input }) -> stdout`. No real gh, no network.
 function fakeGh(handlers = {}) {
@@ -164,6 +168,33 @@ test("tracker review comment is posted when its marker is absent", async () => {
     }),
     { id: 6 }
   );
+});
+
+test("a repeated final-checks notice leaves one comment through the real tracker", async () => {
+  const comments = [{ id: 1, body: "unrelated" }];
+  const gh = fakeGh({
+    "issues/12/comments --paginate": () => [comments],
+    "--method POST repos/o/r/issues/12/comments": (_args, { input }) => {
+      const created = { id: comments.length + 1, body: JSON.parse(input).body };
+      comments.push(created);
+      return created;
+    },
+  });
+  const publication = { tracker: createGhTracker({ repo: "o/r", gh }) };
+  const state = {
+    status: "checks-failed",
+    failedStage: "final-checks",
+    publication: { pullRequest: { number: 12, draft: true } },
+  };
+  const notify = () =>
+    notifyFinalChecksFailed({ publication, task: { id: "t1" }, state });
+  assert.deepEqual(await notify(), { status: "posted", commentId: 2 });
+  assert.deepEqual(await notify(), { status: "posted", commentId: 2 });
+  assert.equal(
+    comments.filter((c) => c.body.includes("checks-failed:t1")).length,
+    1
+  );
+  assert.equal(gh.calls.filter((c) => c.args.includes("POST")).length, 1);
 });
 
 test("tracker discussion: issue body+comments and PR comments/reviews, factory markers excluded", async () => {

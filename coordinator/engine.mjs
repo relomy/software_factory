@@ -21,7 +21,7 @@ import { setupFinding } from "./task-sandboxes.mjs";
 import {
   publishDraftPullRequest,
   completeReview,
-  checksFailedMarker,
+  notifyFinalChecksFailed,
 } from "./publication.mjs";
 import {
   correctionRequest,
@@ -466,13 +466,21 @@ export async function runTask(
         });
         if (!step) return undefined;
         if (step.ended) {
-          await postFinalChecksFailureNotice({
-            ended: step.ended,
+          // Best effort: a failed notice is recorded and never changes the outcome.
+          const notice = await notifyFinalChecksFailed({
             publication,
             task,
             state,
             reportTarget: reportTargets.get(state),
           });
+          if (notice.status === "failed") {
+            state.events.push({
+              type: "final-checks-notice-failed",
+              error: notice.error,
+              at: new Date().toISOString(),
+            });
+            await persist(statePath, state);
+          }
           return step.ended;
         }
         covered = false;
@@ -961,51 +969,6 @@ async function finish(statePath, state, status, details = {}) {
 }
 
 const reportTargets = new WeakMap();
-
-async function postFinalChecksFailureNotice({
-  ended,
-  publication,
-  task,
-  state,
-  reportTarget,
-}) {
-  if (
-    ended.status !== "checks-failed" ||
-    ended.failedStage !== "final-checks" ||
-    !publication ||
-    state.writerIdentity?.mode === "none" ||
-    !state.publication?.pullRequest
-  ) {
-    return;
-  }
-
-  const marker = checksFailedMarker(task.id);
-  const reportLocation = finalChecksReportLocation(state, reportTarget);
-  try {
-    await publication.tracker.postReviewComment({
-      pullRequest: state.publication.pullRequest,
-      marker,
-      body: `${marker}\n\nFinal checks did not pass after review, so this pull request stayed draft. ${reportLocation}`,
-    });
-  } catch {
-    // The PR notice is best effort and cannot change the run outcome.
-  }
-}
-
-function finalChecksReportLocation(state, reportTarget) {
-  if (
-    state.report?.commentId &&
-    reportTarget?.repo &&
-    reportTarget?.issue !== undefined
-  ) {
-    const url = `https://github.com/${reportTarget.repo}/issues/${reportTarget.issue}#issuecomment-${state.report.commentId}`;
-    return `See the issue report: ${url}.`;
-  }
-  if (reportTarget?.issue !== undefined) {
-    return `See the issue report on issue #${reportTarget.issue}.`;
-  }
-  return "See the issue report for this run.";
-}
 
 export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");

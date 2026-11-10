@@ -64,6 +64,12 @@ async function environment(body) {
   }
 }
 
+async function commitText(work, text) {
+  await writeFile(join(work, "f.txt"), text);
+  git(work, "commit", "-q", "-am", text.trim());
+  return git(work, "rev-parse", "HEAD");
+}
+
 const pullRequest = (head) => ({
   number: 7,
   url: "https://example.invalid/pull/7",
@@ -127,6 +133,57 @@ test("a PR-head run starts from the pull request's current head and goes through
     );
     assert.deepEqual(events, ["comment", "ready"]);
     assert.equal(state.publication.pullRequest.number, 7);
+  }));
+
+test("a final-check failure on an already-ready pull request is announced without claiming draft and leaves it ready", () =>
+  environment(async ({ work, prHead, stateDirectory }) => {
+    const events = [];
+    const tracker = {
+      ...fakeTracker(events),
+      async postReviewComment(args) {
+        events.push(["comment", args]);
+        return { id: 1 };
+      },
+    };
+    let fixes = 0;
+    const runner = {
+      async run(phase, context) {
+        if (phase === "checks")
+          return context.head === prHead
+            ? { result: "passed" }
+            : { result: "failed", findings: ["broken"] };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commitText(work, `fix${++fixes}\n`),
+          };
+        await writeFile(join(work, "f.txt"), "three\n");
+        git(work, "commit", "-q", "-am", "three");
+        return {
+          result: "reviewed",
+          head: git(work, "rev-parse", "HEAD"),
+          reviewedHead: context.currentHead,
+          specRevision: task.input.specRevision,
+        };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      coordinatorIdentity,
+      reviewPullRequest: { ...pullRequest(prHead), draft: false },
+      publication: {
+        git: createGitPublisher({ repositoryPath: work }),
+        tracker,
+      },
+    });
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.publication.pullRequest.draft, false);
+    assert.deepEqual(
+      events.map((event) => event[0] ?? event),
+      ["comment"]
+    );
+    const { body } = events[0][1];
+    assert.match(body, /did not pass after review/);
+    assert.doesNotMatch(body, /draft/i);
   }));
 
 test("a PR-head run requires writers and cannot combine with other start modes", () =>
