@@ -1,0 +1,41 @@
+# Coding standards
+
+Reviewers flag each violation below. Implementers satisfy them before opening a PR.
+
+## Design
+
+Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, leverage, locality). Source: https://github.com/relomy/software_factory/issues/16 (operator, 2026-11-10).
+
+- Flag a shallow module: an interface about as large as the behaviour it hides. Prefer a small interface hiding substantial behaviour.
+- Flag a module that fails the deletion test: deleting it would not concentrate complexity elsewhere.
+- Flag a seam with one adapter (hypothetical). Two adapters make a real seam.
+- Flag a module that creates its own dependency (`gh`, `git`, Sandcastle). Dependencies are accepted, not created inside.
+- Flag a test that reaches past the module's interface.
+- Replace, don't layer. Flag unused compatibility code, and removed behaviour whose code or tests remain.
+
+## Process
+
+Source: https://github.com/relomy/software_factory/pull/17.
+
+- Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first.
+- Flag unformatted files. CI enforces `npm run format:check`.
+
+## Sandcastle
+
+- Flag custom factory machinery where a native Sandcastle mechanism exists (templates, native prompt files, env and sandbox options).
+- Flag a deviation from the upstream templates not recorded in `coordinator/prompts/README.md`.
+
+## Untrusted text and credentials
+
+Source: https://github.com/relomy/software_factory/issues/3 (story 16).
+
+- Flag issue, PR or comment text reaching shell expansion. Pass it only as prompt arguments.
+- Flag a Sandcastle `!` block that interpolates untrusted text.
+- Flag a GitHub credential inside the model sandbox. GitHub reads and writes happen host-side in the coordinator.
+- Flag a factory write that skips the writer rule: `FACTORY_WRITER_TOKEN` when given, otherwise the operator's `gh` login. Flag a run that omits the writer identity from its record. Source: `AGENTS.md` writer-identity decision (https://github.com/relomy/software_factory/pull/13).
+
+## Tests
+
+- Flag a behaviour change without a test written first.
+- Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
+- Flag a unit test that touches the network or a real model.
