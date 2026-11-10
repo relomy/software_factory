@@ -118,6 +118,10 @@ export function reviewMarker(taskId) {
   return `<!-- software-factory-review:${taskId} -->`;
 }
 
+export function checksFailedMarker(taskId) {
+  return `<!-- software-factory-checks-failed:${taskId} -->`;
+}
+
 // Final review handoff, run only after final checks passed on `state.currentHead`.
 //   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
 //   tracker.markReady({ pullRequest }) -> { number, url, draft }

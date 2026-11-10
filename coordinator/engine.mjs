@@ -18,7 +18,11 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { reportRun } from "./report.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
-import { publishDraftPullRequest, completeReview } from "./publication.mjs";
+import {
+  publishDraftPullRequest,
+  completeReview,
+  checksFailedMarker,
+} from "./publication.mjs";
 import {
   correctionRequest,
   runChecksAndAttribute,
@@ -461,7 +465,38 @@ export async function runTask(
           failedStage: "final-checks",
         });
         if (!step) return undefined;
-        if (step.ended) return step.ended;
+        if (step.ended) {
+          if (
+            step.ended.status === "checks-failed" &&
+            step.ended.failedStage === "final-checks" &&
+            publication &&
+            state.publication?.pullRequest
+          ) {
+            try {
+              const marker = checksFailedMarker(task.id);
+              const reportTarget = reportTargets.get(state);
+              const reportUrl =
+                state.report?.commentId &&
+                reportTarget?.repo &&
+                reportTarget?.issue !== undefined
+                  ? `https://github.com/${reportTarget.repo}/issues/${reportTarget.issue}#issuecomment-${state.report.commentId}`
+                  : null;
+              const reportLocation = reportUrl
+                ? `See the issue report: ${reportUrl}.`
+                : reportTarget?.issue !== undefined
+                  ? `See the issue report on issue #${reportTarget.issue}.`
+                  : "See the issue report for this run.";
+              await publication.tracker.postReviewComment({
+                pullRequest: state.publication.pullRequest,
+                marker,
+                body: `${marker}\n\nFinal checks did not pass after review, so this pull request stayed draft. ${reportLocation}`,
+              });
+            } catch {
+              // The PR notice is best effort and cannot change the run outcome.
+            }
+          }
+          return step.ended;
+        }
         covered = false;
       }
     };

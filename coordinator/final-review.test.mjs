@@ -249,7 +249,20 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
       implemented
     );
-    assert.deepEqual(events, ["create-draft"]);
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft", "comment"]
+    );
+    const failureComment = events[1][1];
+    assert.match(
+      failureComment.marker,
+      /software-factory-checks-failed:issue-9/
+    );
+    assert.match(
+      failureComment.body,
+      /final checks did not pass after review/i
+    );
+    assert.match(failureComment.body, /issue report/i);
     assert.equal(state.correctionCycles, 2);
   }));
 
