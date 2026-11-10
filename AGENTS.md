@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-GitHub Issues on this repo's `origin`, via `gh`. Factory tickets live here; autonomous factory writes require an explicitly supplied scoped credential and must not fall back to a personal `gh` login. Human operator setup actions may deliberately use the operator's existing `gh` login. See `docs/agents/issue-tracker.md`.
+GitHub Issues on this repo's `origin`, via `gh`. Factory tickets live here. Autonomous factory writes use an explicitly supplied scoped credential (`FACTORY_WRITER_TOKEN`) when given, and otherwise fall back to the operator's current `gh` login; the writer identity is always recorded in the run state and ended-run report (operator decision 2026-11-09, while credential provisioning in #1 is deferred). Human operator setup actions may deliberately use the operator's existing `gh` login. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
