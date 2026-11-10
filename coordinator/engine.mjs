@@ -973,6 +973,7 @@ async function postFinalChecksFailureNotice({
     ended.status !== "checks-failed" ||
     ended.failedStage !== "final-checks" ||
     !publication ||
+    state.writerIdentity?.mode === "none" ||
     !state.publication?.pullRequest
   ) {
     return;
