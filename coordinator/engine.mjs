@@ -592,10 +592,13 @@ export async function runTask(
             "Review identity does not match the current head and input specification"
           );
         }
-        state.reviewedHeads.push({
+        const reviewedEntry = {
           head: review.reviewedHead,
           specRevision: review.specRevision,
-        });
+        };
+        if (review.head && review.head !== review.reviewedHead)
+          reviewedEntry.resultHead = review.head;
+        state.reviewedHeads.push(reviewedEntry);
         await persist(statePath, state);
 
         if (review.result === "question") {
@@ -604,10 +607,29 @@ export async function runTask(
             findings: review.findings ?? [],
           });
         }
-        if (review.result === "reviewed" && review.head !== state.currentHead) {
-          throw new Error(
-            "Reviewer changed the head; reviewer commits require publication wiring for final checks"
-          );
+        if (
+          review.result === "reviewed" &&
+          review.head &&
+          review.head !== state.currentHead
+        ) {
+          // A reviewer commit in --no-writers mode: run final checks on the new head, same as
+          // finalReview() with publication, but skip the GitHub writes.
+          state.currentHead = review.head;
+          state.reviewSummary = review.summary ?? null;
+          await persist(statePath, state);
+          while (true) {
+            const checks = await attributedChecks(state.currentHead);
+            if (checks.result === "question") {
+              return await finish(statePath, state, "needs-human", {
+                questions: checks.questions,
+              });
+            }
+            const step = await correctIfNeeded(checks, {
+              failedStage: "final-checks",
+            });
+            if (!step) break;
+            if (step.ended) return step.ended;
+          }
         }
         if (review.result === "approved" || review.result === "reviewed") {
           return await finish(statePath, state, "human-review", {

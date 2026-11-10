@@ -156,6 +156,12 @@ export function buildRunReport(state) {
     lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
   if (state.startingCommit)
     lines.push(`- Starting commit: ${state.startingCommit}`);
+  for (const entry of state.reviewedHeads ?? []) {
+    if (entry.resultHead) {
+      lines.push(`- Model commit: ${entry.head}`);
+      lines.push(`- Reviewer commit: ${entry.resultHead}`);
+    }
+  }
   if (state.currentHead && state.currentHead !== state.startingCommit)
     lines.push(`- Result commit: ${state.currentHead}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])

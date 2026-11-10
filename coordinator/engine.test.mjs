@@ -1343,3 +1343,123 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
+
+test("--no-writers: a reviewer commit leads to final checks on the new head, passing ends human-review with not-published report", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-no-writers-reviewer-test-")
+  );
+  const implementedHead = "3".repeat(40);
+  const reviewerHead = "4".repeat(40);
+  const checkedHeads = [];
+  const phases = [];
+  try {
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (context.baseline) return { result: "passed" };
+          phases.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: implementedHead };
+          if (phase === "checks") {
+            checkedHeads.push(context.head ?? context.currentHead);
+            return { result: "passed" };
+          }
+          return {
+            result: "reviewed",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+            head: reviewerHead,
+          };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        report: { local: true },
+        writerIdentity: { mode: "none" },
+      }
+    );
+
+    assert.deepEqual(phases, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+      "checks",
+    ]);
+    assert.deepEqual(checkedHeads, [implementedHead, reviewerHead]);
+    assert.equal(state.status, "human-review");
+    assert.equal(state.currentHead, reviewerHead);
+    assert.equal(state.report.status, "not-published");
+    assert.equal(state.reviewedHeads.length, 1);
+    assert.equal(state.reviewedHeads[0].head, implementedHead);
+    assert.equal(state.reviewedHeads[0].resultHead, reviewerHead);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("--no-writers: failing final checks after a reviewer commit follow attribution and correction rules", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-no-writers-reviewer-fail-test-")
+  );
+  const implementedHead = "3".repeat(40);
+  const reviewerHead = "4".repeat(40);
+  const correctedHead = "5".repeat(40);
+  const phases = [];
+  try {
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (context.baseline) return { result: "passed" };
+          phases.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: implementedHead };
+          if (phase === "checks") {
+            return context.head === reviewerHead
+              ? { result: "failed", findings: ["lint broke after review"] }
+              : { result: "passed" };
+          }
+          if (phase === "correction") {
+            assert.deepEqual(context.findings, [
+              "[introduced] lint broke after review",
+            ]);
+            return { result: "implemented", head: correctedHead };
+          }
+          return {
+            result: "reviewed",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+            head: reviewerHead,
+          };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        report: { local: true },
+        writerIdentity: { mode: "none" },
+      }
+    );
+
+    assert.deepEqual(phases, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+      "checks",
+      "correction",
+      "checks",
+    ]);
+    assert.equal(state.status, "human-review");
+    assert.equal(state.currentHead, correctedHead);
+    assert.equal(state.correctionCycles, 1);
+    assert.equal(state.report.status, "not-published");
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});

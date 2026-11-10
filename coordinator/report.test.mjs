@@ -552,3 +552,28 @@ test("a recorded unknown attribution without a reason still reports as unknown",
   const body = buildRunReport(state);
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
 });
+
+test("report lists the model's and the reviewer's commits and the final head when reviewer changed the head", () => {
+  const MODEL = "3".repeat(40);
+  const REVIEWER = "4".repeat(40);
+  const FINAL = "5".repeat(40);
+  const state = {
+    taskId: "reviewer-commit-task",
+    status: "human-review",
+    startingCommit: HEAD,
+    currentHead: FINAL,
+    reviewedHeads: [
+      {
+        head: MODEL,
+        resultHead: REVIEWER,
+        specRevision: SPEC,
+      },
+    ],
+    checkAttempts: [{ head: FINAL, result: "passed" }],
+    history: [],
+  };
+  const body = buildRunReport(state);
+  assert.match(body, new RegExp(`- Model commit: ${MODEL}`));
+  assert.match(body, new RegExp(`- Reviewer commit: ${REVIEWER}`));
+  assert.match(body, new RegExp(`- Result commit: ${FINAL}`));
+});
