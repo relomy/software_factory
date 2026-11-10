@@ -70,6 +70,7 @@ export async function runTask(
     discussionReader,
     writerIdentity,
     reviewPullRequest,
+    hookGate,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error(
@@ -432,6 +433,16 @@ export async function runTask(
           "implementation head"
         );
         await persist(statePath, state);
+        if (hookGate) {
+          // A repo safety check skipped by the model is a contract violation: a human judges it, the run does not continue.
+          state.hookBypass = await hookGate({
+            base: state.startingCommit,
+            head: state.currentHead,
+          });
+          await persist(statePath, state);
+          if (state.hookBypass.detected)
+            return await finish(statePath, state, "needs-human");
+        }
       }
 
       while (true) {

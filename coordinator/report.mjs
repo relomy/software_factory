@@ -73,7 +73,14 @@ export function buildRunReport(state) {
     "",
   ];
 
-  if (technical) {
+  if (state.hookBypass?.detected) {
+    lines.push(
+      "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
+      "",
+      "Hook bypass evidence:",
+      ...state.hookBypass.evidence.map((item) => `- ${item}`)
+    );
+  } else if (technical) {
     lines.push(
       `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
     );
