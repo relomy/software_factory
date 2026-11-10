@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
+    "format:check": "prettier --ignore-unknown --check .",
     "test": "node --test coordinator/*.test.mjs"
   },
   "devDependencies": {

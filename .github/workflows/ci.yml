@@ -14,6 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  format:
+    name: Prettier check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install formatting tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check formatting of the whole tree
+        run: npm run format:check
+
   test:
     name: Coordinator tests (${{ matrix.os }})
     strategy:
