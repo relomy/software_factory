@@ -219,6 +219,86 @@ test("a direct run takes its commands from main's .factory.json and records them
     assert.equal(saved.executionConfig.factoryConfigCommit, mainTip);
   }));
 
+test("--no-writers with a reviewer commit re-checks the new head and creates no writers", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ checks: ["npm test"] }),
+      "seed"
+    );
+    const taskPath = await writeTask(root, {
+      id: "reviewer-commit",
+      input: { specRevision },
+    });
+    let implementedHead;
+    let reviewerHead;
+    const runners = recordingRunners({
+      implementation: async () => {
+        git(repository, "checkout", "-q", "-b", "factory/reviewer-commit");
+        implementedHead = await commitFile(repository, "a.txt", "a", "model");
+        return { result: "implemented", head: implementedHead };
+      },
+      review: async (context) => {
+        reviewerHead = await commitFile(repository, "b.txt", "b", "reviewer");
+        return {
+          result: "reviewed",
+          reviewedHead: context.currentHead,
+          specRevision,
+          head: reviewerHead,
+        };
+      },
+    });
+    const writerRequests = [];
+    const code = await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--implement-from-main",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      {
+        createWriters: async (request) => {
+          writerRequests.push(request);
+          throw new Error("writers must not be created");
+        },
+        createPhaseRunner: runners.createPhaseRunner,
+      }
+    );
+
+    assert.equal(code, 0);
+    assert.deepEqual(writerRequests, []);
+    assert.deepEqual(
+      runners.phases
+        .filter(({ context }) => !context.baseline)
+        .map(({ phase, context }) =>
+          phase === "checks" ? `checks@${context.head}` : phase
+        ),
+      [
+        "implementation",
+        `checks@${implementedHead}`,
+        "review",
+        `checks@${reviewerHead}`,
+      ]
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "reviewer-commit.json"), "utf8")
+    );
+    assert.equal(saved.status, "human-review");
+    assert.equal(saved.currentHead, reviewerHead);
+    assert.deepEqual(saved.writerIdentity, { mode: "none", login: null });
+    assert.equal(saved.report.status, "not-published");
+    assert.match(
+      saved.report.body,
+      new RegExp(`Reviewer commit: ${reviewerHead}`)
+    );
+  }));
+
 test("an explicit task with --repo reads .factory.json at the task's head, not at main", () =>
   withRoot(async ({ root, repository, stateDir }) => {
     const head = await commitFile(

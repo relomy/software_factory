@@ -156,6 +156,7 @@ export function buildRunReport(state) {
     lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
   if (state.startingCommit)
     lines.push(`- Starting commit: ${state.startingCommit}`);
+  lines.push(...taskCommitLines(state));
   if (state.currentHead && state.currentHead !== state.startingCommit)
     lines.push(`- Result commit: ${state.currentHead}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
@@ -199,6 +200,26 @@ export function buildRunReport(state) {
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
+}
+
+// Every commit the run's phases made, in order, from the recorded phase results. A reviewer commit is a review
+// result head that differs from the head the review looked at (an unchanged head is recorded for writers-on runs too).
+function taskCommitLines(state) {
+  const lines = [];
+  let head = state.startingCommit;
+  for (const { phase, status, result } of state.history ?? []) {
+    if (status !== "completed" || !result?.head) continue;
+    if (phase === "review") {
+      if (result.head !== (result.reviewedHead ?? head))
+        lines.push(`- Reviewer commit: ${result.head}`);
+    } else if (phase === "implementation") {
+      lines.push(`- Implementation commit: ${result.head}`);
+    } else if (phase === "correction") {
+      lines.push(`- Correction commit: ${result.head}`);
+    } else continue;
+    head = result.head;
+  }
+  return lines;
 }
 
 // Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.mjs).

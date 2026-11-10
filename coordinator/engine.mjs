@@ -443,6 +443,29 @@ export async function runTask(
       return state.hookBypass.detected;
     };
 
+    // Checks on the head a reviewer left, with corrections within the shared budget, until the head passes.
+    // Returns the finished state when the run ends here, otherwise undefined. `covered` skips the first check
+    // run when a passing run already covers this exact head.
+    const finalChecks = async ({ covered }) => {
+      while (true) {
+        let checks;
+        if (!covered) {
+          checks = await attributedChecks(state.currentHead);
+          if (checks.result === "question") {
+            return await finish(statePath, state, "needs-human", {
+              questions: checks.questions,
+            });
+          }
+        }
+        const step = await correctIfNeeded(checks, {
+          failedStage: "final-checks",
+        });
+        if (!step) return undefined;
+        if (step.ended) return step.ended;
+        covered = false;
+      }
+    };
+
     // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
     // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
     // the guarded update, review comment, and ready transition.
@@ -483,24 +506,10 @@ export async function runTask(
       await persist(statePath, state);
 
       // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
-      let checksCovered = state.currentHead === publishedHead;
-      while (true) {
-        let checks;
-        if (!checksCovered) {
-          checks = await attributedChecks(state.currentHead);
-          if (checks.result === "question") {
-            return await finish(statePath, state, "needs-human", {
-              questions: checks.questions,
-            });
-          }
-        }
-        const step = await correctIfNeeded(checks, {
-          failedStage: "final-checks",
-        });
-        if (!step) break;
-        if (step.ended) return step.ended;
-        checksCovered = false;
-      }
+      const ended = await finalChecks({
+        covered: state.currentHead === publishedHead,
+      });
+      if (ended) return ended;
 
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
@@ -604,10 +613,17 @@ export async function runTask(
             findings: review.findings ?? [],
           });
         }
-        if (review.result === "reviewed" && review.head !== state.currentHead) {
-          throw new Error(
-            "Reviewer changed the head; reviewer commits require publication wiring for final checks"
-          );
+        if (
+          review.result === "reviewed" &&
+          review.head &&
+          review.head !== state.currentHead
+        ) {
+          // A reviewer commit in --no-writers mode: run final checks on the new head, same as
+          // finalReview() with publication, but skip the GitHub writes.
+          state.currentHead = review.head;
+          await persist(statePath, state);
+          const ended = await finalChecks({ covered: false });
+          if (ended) return ended;
         }
         if (review.result === "approved" || review.result === "reviewed") {
           return await finish(statePath, state, "human-review", {
