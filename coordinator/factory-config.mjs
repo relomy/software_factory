@@ -1,0 +1,79 @@
+// The target repository's `.factory.json`, read from a commit (never the working tree) and strictly validated.
+//
+//   loadFactoryConfig({ commit }, { readFileAtCommit }) -> { setup: string[], checks: string[] }
+//
+// `readFileAtCommit({ commit, path })` resolves to the file's text, or undefined when the commit has no such
+// file. Adapters: `gitFileReader` (git, host-side) and `memoryFileReader` (factory-config-fake.mjs).
+// Every problem throws one error type whose message names the file, the short commit and the field.
+import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.mjs";
+
+export const FACTORY_CONFIG_PATH = ".factory.json";
+const KNOWN_FIELDS = new Set(["setup", "checks"]);
+
+export class FactoryConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FactoryConfigError";
+  }
+}
+
+export async function loadFactoryConfig({ commit }, { readFileAtCommit }) {
+  const fail = (problem) => {
+    throw new FactoryConfigError(
+      `${FACTORY_CONFIG_PATH} at ${commit.slice(0, 7)}: ${problem}`
+    );
+  };
+  const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
+  if (text === undefined) fail("file is missing");
+  let config;
+  try {
+    config = JSON.parse(text);
+  } catch (error) {
+    fail(`not valid JSON (${error.message})`);
+  }
+  if (config === null || typeof config !== "object" || Array.isArray(config))
+    fail("must be a JSON object");
+  for (const key of Object.keys(config))
+    if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`);
+
+  const commands = (field, value, { required }) => {
+    if (value === undefined && !required) return [];
+    const kind = required ? "non-empty array" : "array";
+    if (!Array.isArray(value) || (required && value.length === 0))
+      fail(`"${field}" must be a ${kind} of non-blank strings`);
+    value.forEach((command, index) => {
+      if (typeof command !== "string" || command.trim() === "")
+        fail(`"${field}[${index}]" must be a non-blank string`);
+    });
+    return value;
+  };
+  return {
+    setup: commands("setup", config.setup, { required: false }),
+    checks: commands("checks", config.checks, { required: true }),
+  };
+}
+
+// `readFileAtCommit` over the source checkout's git data, on the host. A commit git cannot resolve throws
+// (it is not a missing file); only a commit whose tree lacks the path resolves to undefined.
+export function gitFileReader({ repositoryPath }) {
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: repositoryPath,
+      encoding: "utf8",
+      env: gitChildEnv(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  return async ({ commit, path }) => {
+    // `ls-tree` names the blob (empty output = no such path); `cat-file` reads it by id, not by name.
+    const entry = git([
+      "ls-tree",
+      "--format=%(objectname)",
+      commit,
+      "--",
+      path,
+    ]);
+    const blob = entry.trim();
+    return blob ? git(["cat-file", "blob", blob]) : undefined;
+  };
+}

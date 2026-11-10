@@ -140,6 +140,11 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
   try {
     const repository = join(root, "repo");
     execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    await writeFile(
+      join(repository, ".factory.json"),
+      JSON.stringify({ checks: ["true"] })
+    );
+    execFileSync("git", ["-C", repository, "add", ".factory.json"]);
     execFileSync("git", [
       "-C",
       repository,
@@ -149,7 +154,6 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       "user.email=t@example.invalid",
       "commit",
       "-q",
-      "--allow-empty",
       "-m",
       "seed",
     ]);
@@ -205,6 +209,11 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
   try {
     const repository = join(root, "repo");
     execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    await writeFile(
+      join(repository, ".factory.json"),
+      JSON.stringify({ checks: ["true"] })
+    );
+    execFileSync("git", ["-C", repository, "add", ".factory.json"]);
     execFileSync("git", [
       "-C",
       repository,
@@ -214,7 +223,6 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
       "user.email=t@example.invalid",
       "commit",
       "-q",
-      "--allow-empty",
       "-m",
       "seed",
     ]);

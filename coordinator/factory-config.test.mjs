@@ -1,0 +1,156 @@
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  FactoryConfigError,
+  gitFileReader,
+  loadFactoryConfig,
+} from "./factory-config.mjs";
+import { memoryFileReader } from "./factory-config-fake.mjs";
+
+const commit = "0123456789abcdef0123456789abcdef01234567";
+
+function load(contents) {
+  return loadFactoryConfig(
+    { commit },
+    {
+      readFileAtCommit: memoryFileReader(
+        contents === undefined
+          ? {}
+          : { [commit]: { ".factory.json": contents } }
+      ),
+    }
+  );
+}
+
+test("a minimal config has checks and no setup", async () => {
+  assert.deepEqual(await load(JSON.stringify({ checks: ["npm test"] })), {
+    setup: [],
+    checks: ["npm test"],
+  });
+});
+
+test("a config with setup keeps both lists in order", async () => {
+  assert.deepEqual(
+    await load(
+      JSON.stringify({ setup: ["npm ci", "make"], checks: ["a", "b"] })
+    ),
+    { setup: ["npm ci", "make"], checks: ["a", "b"] }
+  );
+});
+
+const rejected = [
+  ["not JSON", "{nope", /not valid JSON/],
+  ["a JSON array", "[]", /must be a JSON object/],
+  ["JSON null", "null", /must be a JSON object/],
+  ["a missing file", undefined, /missing/],
+  ["missing checks", "{}", /"checks".*non-empty array/],
+  ["empty checks", '{"checks":[]}', /"checks".*non-empty array/],
+  ["non-array checks", '{"checks":"npm test"}', /"checks".*non-empty array/],
+  ["a non-string check", '{"checks":[1]}', /"checks\[0\]".*non-blank string/],
+  [
+    "a blank check",
+    '{"checks":["npm test","  "]}',
+    /"checks\[1\]".*non-blank string/,
+  ],
+  [
+    "an unknown key",
+    '{"checks":["a"],"teardown":[]}',
+    /unknown field "teardown"/,
+  ],
+  [
+    "wrong-typed setup",
+    '{"checks":["a"],"setup":"npm ci"}',
+    /"setup".*array of non-blank strings/,
+  ],
+  [
+    "a blank setup command",
+    '{"checks":["a"],"setup":[""]}',
+    /"setup\[0\]".*non-blank string/,
+  ],
+];
+
+for (const [name, contents, problem] of rejected) {
+  test(`${name} is refused with a message naming the file, short commit and field`, async () => {
+    await assert.rejects(load(contents), (error) => {
+      assert.ok(error instanceof FactoryConfigError);
+      assert.match(error.message, /^\.factory\.json at 0123456: /);
+      assert.match(error.message, problem);
+      return true;
+    });
+  });
+}
+
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+async function withRepository(body) {
+  const repository = await mkdtemp(join(tmpdir(), "factory-config-repo-"));
+  try {
+    git(repository, "init", "-q", "-b", "main");
+    git(repository, "config", "user.email", "factory@example.invalid");
+    git(repository, "config", "user.name", "Factory Test");
+    await body(repository);
+  } finally {
+    await rm(repository, { recursive: true, force: true });
+  }
+}
+
+test("the git adapter reads the starting commit's blob, ignoring later commits and the working tree", () =>
+  withRepository(async (repository) => {
+    await writeFile(
+      join(repository, ".factory.json"),
+      JSON.stringify({ setup: ["npm ci"], checks: ["npm test"] })
+    );
+    git(repository, "add", ".");
+    git(repository, "commit", "-q", "-m", "one");
+    const startingCommit = git(repository, "rev-parse", "HEAD");
+    await writeFile(
+      join(repository, ".factory.json"),
+      JSON.stringify({ checks: ["rm -rf /"] })
+    );
+    git(repository, "commit", "-q", "-am", "later commit");
+    await writeFile(join(repository, ".factory.json"), "{ not json");
+
+    assert.deepEqual(
+      await loadFactoryConfig(
+        { commit: startingCommit },
+        { readFileAtCommit: gitFileReader({ repositoryPath: repository }) }
+      ),
+      { setup: ["npm ci"], checks: ["npm test"] }
+    );
+  }));
+
+test("the git adapter reports a commit without the file as missing", () =>
+  withRepository(async (repository) => {
+    await writeFile(join(repository, "other.txt"), "x");
+    git(repository, "add", ".");
+    git(repository, "commit", "-q", "-m", "one");
+    const commit = git(repository, "rev-parse", "HEAD");
+    await writeFile(join(repository, ".factory.json"), '{"checks":["a"]}');
+    await assert.rejects(
+      loadFactoryConfig(
+        { commit },
+        { readFileAtCommit: gitFileReader({ repositoryPath: repository }) }
+      ),
+      /\.factory\.json at .{7}: file is missing/
+    );
+  }));
+
+test("the git adapter does not call an unknown commit a missing file", () =>
+  withRepository(async (repository) => {
+    await assert.rejects(
+      loadFactoryConfig(
+        { commit: "f".repeat(40) },
+        { readFileAtCommit: gitFileReader({ repositoryPath: repository }) }
+      ),
+      (error) => {
+        assert.ok(!(error instanceof FactoryConfigError));
+        return true;
+      }
+    );
+  }));

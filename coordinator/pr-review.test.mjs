@@ -165,6 +165,7 @@ test("only an open factory pull request can be reviewed, resolved at its current
     state: "OPEN",
     headRefName: "factory/x",
     headRefOid: head,
+    baseRefName: "release/1",
     body: `${runMarker("x")}\nbody`,
   };
   const resolve = (pr) =>
@@ -178,6 +179,7 @@ test("only an open factory pull request can be reviewed, resolved at its current
     draft: true,
     branch: "factory/x",
     head,
+    baseBranch: "release/1",
   });
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);

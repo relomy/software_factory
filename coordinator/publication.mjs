@@ -91,7 +91,7 @@ export async function publishDraftPullRequest({
 
 // Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
 // marker, and live on a factory branch. Returns the facts the run records, with the head read now.
-//   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, body }
+//   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, baseBranch, body }
 export async function resolveFactoryPullRequest({ tracker, number }) {
   const pr = await tracker.getPullRequest({ number });
   if (
@@ -110,6 +110,7 @@ export async function resolveFactoryPullRequest({ tracker, number }) {
     draft: pr.draft,
     branch: pr.branch,
     head: pr.head,
+    baseBranch: pr.baseBranch,
   };
 }
 

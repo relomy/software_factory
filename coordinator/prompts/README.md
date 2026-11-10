@@ -20,7 +20,7 @@ conditional prose.
 - Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
   makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
   `request`, `discussion`).
-- `npm run typecheck` / `npm run test` replaced by the configured `{{checks}}`.
+- `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
 - Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
@@ -39,7 +39,7 @@ conditional prose.
 - Dropped the TypeScript-specific "`any` types" wording.
 - "Preserve functionality" (adaptation): scoped by "Preserve functionality not required to change by the
   request or by a concrete finding." An HTML comment in the template marks it.
-- "Run tests and type checking" replaced by the configured `{{checks}}`.
+- "Run tests and type checking" replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
 
