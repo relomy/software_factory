@@ -1149,7 +1149,7 @@ function hookGateRun({ gate }) {
   };
 }
 
-test("a commit that passes the repo's hooks continues the run and records no bypass", async () => {
+test("the hook gate runs once over the whole range, after review, and records no bypass when clean", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-ok-"));
   const gateCalls = [];
   try {
@@ -1176,7 +1176,28 @@ test("a commit that passes the repo's hooks continues the run and records no byp
   }
 });
 
-test("a detected hook bypass ends the run needs-human before checks and is recorded and reported", async () => {
+test("a model commit that edits hook files is flagged in run state and the report without ending the run", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-edit-"));
+  const hookChanges = [
+    { commit: "3".repeat(40), paths: [".githooks/commit-msg"] },
+  ];
+  try {
+    const { state } = await hookGateRun({
+      async gate() {
+        return { detected: false, evidence: [], hookChanges };
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(state.hookBypass.hookChanges, hookChanges);
+    assert.match(state.report.body, /Hook files changed/);
+    assert.match(state.report.body, /\.githooks\/commit-msg/);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a detected hook bypass ends the run needs-human at the end of the run and is recorded and reported", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-bypass-"));
   const evidence = ["3333: commit-msg rejects this commit: bad subject"];
   try {
@@ -1187,7 +1208,12 @@ test("a detected hook bypass ends the run needs-human before checks and is recor
     })(stateDirectory);
 
     assert.equal(state.status, "needs-human");
-    assert.deepEqual(calls, ["readiness", "implementation"]);
+    assert.deepEqual(calls, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+    ]);
     assert.deepEqual(state.hookBypass, { detected: true, evidence });
     assert.equal(state.currentHead, "3".repeat(40));
     assert.match(state.report.body, /hook bypass/i);

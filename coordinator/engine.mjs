@@ -304,6 +304,19 @@ export async function runTask(
       }
     };
 
+    // The host-side hook gate runs once, over startingCommit..currentHead (implementation, correction and review
+    // commits), immediately before publication or the end of the run. A hook the model's commits skipped is a
+    // contract violation: the run ends needs-human (a later issue routes this into correction).
+    const hookGateFailed = async () => {
+      if (!hookGate) return false;
+      state.hookBypass = await hookGate({
+        base: state.startingCommit,
+        head: state.currentHead,
+      });
+      await persist(statePath, state);
+      return state.hookBypass.detected;
+    };
+
     // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
     // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
     // the guarded update, review comment, and ready transition.
@@ -381,6 +394,8 @@ export async function runTask(
         }
       }
 
+      if (await hookGateFailed())
+        return await finish(statePath, state, "needs-human");
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
       state.events.push({
@@ -433,16 +448,6 @@ export async function runTask(
           "implementation head"
         );
         await persist(statePath, state);
-        if (hookGate) {
-          // A repo safety check skipped by the model is a contract violation: a human judges it, the run does not continue.
-          state.hookBypass = await hookGate({
-            base: state.startingCommit,
-            head: state.currentHead,
-          });
-          await persist(statePath, state);
-          if (state.hookBypass.detected)
-            return await finish(statePath, state, "needs-human");
-        }
       }
 
       while (true) {
@@ -523,6 +528,8 @@ export async function runTask(
           );
         }
         if (review.result === "approved" || review.result === "reviewed") {
+          if (await hookGateFailed())
+            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: [],
           });
@@ -531,6 +538,8 @@ export async function runTask(
           throw new Error(`Unsupported review result: ${review.result}`);
         }
         if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
+          if (await hookGateFailed())
+            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: review.findings ?? [],
           });

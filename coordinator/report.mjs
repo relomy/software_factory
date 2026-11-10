@@ -141,6 +141,8 @@ export function buildRunReport(state) {
     lines.push(`- Starting commit: ${state.startingCommit}`);
   if (state.currentHead && state.currentHead !== state.startingCommit)
     lines.push(`- Result commit: ${state.currentHead}`);
+  for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
+    lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};
   if (branch) lines.push(`- Branch: ${branch}`);
   if (pullRequest)

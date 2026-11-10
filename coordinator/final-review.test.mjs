@@ -305,3 +305,62 @@ test("a reviewer question ends at needs-human with the PR still draft", () =>
     assert.equal(state.status, "needs-human");
     assert.deepEqual(events, ["create-draft"]);
   }));
+
+test("the hook gate runs once over the starting commit to the reviewer's head, before the PR is marked ready", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const start = git(work, "rev-parse", "main");
+    const implemented = await commit(work, "two\n");
+    let reviewed;
+    const events = [];
+    const gateCalls = [];
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return { result: "reviewed", head: reviewed };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      ...options(work, fakeTracker(events)),
+      async hookGate(range) {
+        events.push("gate");
+        gateCalls.push(range);
+        return { detected: false, evidence: [], hookChanges: [] };
+      },
+    });
+    assert.deepEqual(gateCalls, [{ base: start, head: reviewed }]);
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft", "gate", "comment", "ready"]
+    );
+  }));
+
+test("a hook bypass in the reviewer's commit ends needs-human without marking the PR ready", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const evidence = ["abc: commit-msg rejects this commit"];
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") return { result: "passed" };
+        return { result: "reviewed", head: await commit(work, "three\n") };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      ...options(work, fakeTracker(events)),
+      async hookGate() {
+        return { detected: true, evidence, hookChanges: [] };
+      },
+    });
+    assert.equal(state.status, "needs-human");
+    assert.equal(state.hookBypass.detected, true);
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft"]
+    );
+  }));
