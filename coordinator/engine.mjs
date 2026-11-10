@@ -34,13 +34,18 @@ export function resolveMainTip({ repositoryPath }) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention, publication, discussionReader, writerIdentity } = options;
+  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention, publication, discussionReader, writerIdentity, reviewPullRequest } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
   }
+  if (reviewPullRequest && (startFromMain || resumeChecks || retrySetup || readinessOnly)) {
+    throw new Error("A PR-head run cannot be combined with direct implementation, readiness, or resume modes");
+  }
+  if (reviewPullRequest && !publication) throw new Error("A PR-head run requires publication writers");
   if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
   const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
+  if (reviewPullRequest) task = { ...task, input: { ...task.input, head: requireHead(reviewPullRequest.head, "pull request head") } };
   validateTask(task, { headOptional: Boolean(startFromMain) });
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
@@ -67,6 +72,20 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       state.startingCommit = startingCommit;
       state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
       state.events.push({ type: "implementation-started", startingCommit, ref: "main", at: new Date().toISOString() });
+      await persist(statePath, state);
+    }
+
+    if (reviewPullRequest) {
+      // The run starts from the pull request's current head, which is recorded as its starting commit.
+      state.startingCommit = reviewPullRequest.head;
+      state.pullRequestReview = { number: reviewPullRequest.number, branch: reviewPullRequest.branch };
+      state.publication = {
+        branch: reviewPullRequest.branch,
+        commit: reviewPullRequest.head,
+        startingCommit: reviewPullRequest.head,
+        pullRequest: { number: reviewPullRequest.number, url: reviewPullRequest.url, draft: reviewPullRequest.draft },
+      };
+      state.events.push({ type: "pull-request-review-started", number: reviewPullRequest.number, startingCommit: reviewPullRequest.head, at: new Date().toISOString() });
       await persist(statePath, state);
     }
 
@@ -224,7 +243,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     };
 
     try {
-      if (!resumeChecks && !startFromMain) {
+      if (!resumeChecks && !startFromMain && !reviewPullRequest) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
           return await finish(statePath, state, "needs-human", { questions: readiness.questions });
@@ -237,7 +256,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         }
       }
 
-      if (!resumeChecks) {
+      if (!resumeChecks && !reviewPullRequest) {
         const implementation = await phase("implementation");
         const { summary, choices, blocker } = implementation;
         state.implementationReport = { summary, choices, blocker, edited: implementation.head !== undefined };

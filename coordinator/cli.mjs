@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory, loadTask, resolveMainTip, runTask } from "./engine.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { createImplementationWriters } from "./gh.mjs";
+import { resolveFactoryPullRequest } from "./publication.mjs";
 
 async function main(args) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
@@ -19,21 +21,43 @@ async function main(args) {
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   }
 
+  if (options.reviewPullRequest !== undefined) {
+    if (!Number.isInteger(options.reviewPullRequest) || options.reviewPullRequest < 1) throw new Error("--review-pr requires a pull request number");
+    if (!options.repositoryPath) throw new Error("--review-pr requires --repo");
+    if (options.noWriters) throw new Error("--review-pr cannot be combined with --no-writers (the review publishes to the pull request)");
+    if (options.implementFromMain || options.readinessOnly || options.resumeChecks || options.retrySetup || options.issue !== undefined) {
+      throw new Error("--review-pr cannot be combined with --implement-from-main, --issue, readiness, or resume options");
+    }
+  }
   if (options.implementFromMain && (!options.repositoryPath || options.readinessOnly || options.resumeChecks || options.retrySetup)) {
     throw new Error("--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options");
   }
   if (options.implementFromMain && !options.noWriters && !Number.isInteger(options.issue)) {
     throw new Error("--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes");
   }
-  if (!options.implementFromMain && (options.issue !== undefined || options.noWriters)) {
+  if (!options.implementFromMain && options.reviewPullRequest === undefined && (options.issue !== undefined || options.noWriters)) {
     throw new Error("--issue and --no-writers apply only to --implement-from-main");
   }
-  const suppliedTask = await loadTask(resolve(options.task), { headOptional: options.implementFromMain });
+  const suppliedTask = await loadTask(resolve(options.task), { headOptional: options.implementFromMain || options.reviewPullRequest !== undefined });
   let task = suppliedTask;
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
   const startingCommit = options.implementFromMain ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }) : undefined;
   if (startingCommit) task = { ...task, input: { ...task.input, head: startingCommit } };
   const stateDirectory = options.stateDir ? resolve(options.stateDir) : defaultStateDirectory();
+
+  // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
+  // A PR-head run reports to the pull request itself.
+  const reportIssue = options.reviewPullRequest ?? options.issue;
+  const writers = (options.implementFromMain || options.reviewPullRequest !== undefined) && !options.noWriters
+    ? await createImplementationWriters({ repositoryPath: resolve(options.repositoryPath), issue: reportIssue })
+    : undefined;
+  let reviewPullRequest;
+  if (options.reviewPullRequest !== undefined) {
+    // The run starts from the pull request's current head, whatever it is now.
+    reviewPullRequest = await resolveFactoryPullRequest({ tracker: writers.tracker, number: options.reviewPullRequest });
+    ensureCommitAvailable(resolve(options.repositoryPath), reviewPullRequest.head);
+    task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
+  }
   const phaseRunner = await makePhaseRunner(options, task, stateDirectory);
   const controller = new AbortController();
   const abort = (signalName) => controller.abort(new Error(`Received ${signalName}`));
@@ -43,11 +67,6 @@ async function main(args) {
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(() => controller.abort(new Error("Run exceeded its deadline")), options.deadlineMinutes * 60_000);
 
-  // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
-  const writers = options.implementFromMain && !options.noWriters
-    ? await createImplementationWriters({ repositoryPath: resolve(options.repositoryPath), issue: options.issue })
-    : undefined;
-
   let state;
   try {
     state = await runTask(task, phaseRunner, stateDirectory, {
@@ -56,6 +75,7 @@ async function main(args) {
       retrySetup: options.retrySetup,
       startFromMain: startingCommit ? { repositoryPath: resolve(options.repositoryPath) } : undefined,
       readinessOnly: options.readinessOnly,
+      reviewPullRequest,
       intervention: options.intervention,
       ...(writers ? {
         report: writers.report,
@@ -107,6 +127,13 @@ function parseOptions(args) {
       options.readinessOnly = true;
       continue;
     }
+    if (option === "--review-pr") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--review-pr requires a pull request number");
+      options.reviewPullRequest = Number(value);
+      index += 1;
+      continue;
+    }
     if (option === "--no-writers") {
       options.noWriters = true;
       continue;
@@ -138,6 +165,14 @@ function parseOptions(args) {
     index += 1;
   }
   return options;
+}
+
+function ensureCommitAvailable(repositoryPath, commit) {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: repositoryPath, stdio: "ignore" });
+  } catch {
+    execFileSync("git", ["fetch", "origin", commit], { cwd: repositoryPath, stdio: "ignore" });
+  }
 }
 
 async function makePhaseRunner(options, task, stateDirectory) {

@@ -67,6 +67,18 @@ export async function publishDraftPullRequest({ publication, task, state, update
   return { branch, commit, startingCommit: state.startingCommit, pullRequest };
 }
 
+// Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
+// marker, and live on a factory branch. Returns the facts the run records, with the head read now.
+//   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, body }
+export async function resolveFactoryPullRequest({ tracker, number }) {
+  const pr = await tracker.getPullRequest({ number });
+  if (!pr.body?.includes("<!-- software-factory-run:") || !pr.branch?.startsWith("factory/")) {
+    throw new Error(`Pull request #${number} is not a factory pull request`);
+  }
+  if (pr.state !== "open") throw new Error(`Pull request #${number} is ${pr.state}; only an open factory pull request can be reviewed`);
+  return { number: pr.number, url: pr.url, draft: pr.draft, branch: pr.branch, head: pr.head };
+}
+
 export function reviewMarker(taskId) {
   return `<!-- software-factory-review:${taskId} -->`;
 }

@@ -80,6 +80,19 @@ export function createGhTracker({ repo, gh = createGhRunner(), credential } = {}
       return found ? { number: found.number, url: found.url, draft: Boolean(found.isDraft), state: String(found.state ?? "open").toLowerCase() } : null;
     },
 
+    async getPullRequest({ number }) {
+      const pr = await json(["pr", "view", String(number), "--repo", repo, "--json", "number,url,isDraft,state,headRefName,headRefOid,body"]);
+      return {
+        number: pr.number,
+        url: pr.url,
+        draft: Boolean(pr.isDraft),
+        state: String(pr.state).toLowerCase(),
+        branch: pr.headRefName,
+        head: pr.headRefOid,
+        body: pr.body ?? "",
+      };
+    },
+
     async createDraftPullRequest({ branch, base, title, body }) {
       const out = await call(["pr", "create", "--repo", repo, "--draft", "--head", branch, "--base", base, "--title", title, "--body-file", "-"], body);
       const url = out.trim().split("\n").at(-1);
