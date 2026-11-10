@@ -621,6 +621,21 @@ export async function runTask(
         if (ended) return ended;
       }
     } catch (error) {
+      // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so
+      // this is main being red, not a technical failure and not the model's doing: end like a failing check.
+      if (error?.setupFailure) {
+        const { command, exitCode, timedOut } = error.setupFailure;
+        return await finish(statePath, state, "checks-failed", {
+          failedStage: "setup",
+          setupFailure: {
+            ...error.setupFailure,
+            commit: state.startingCommit ?? task.input.head,
+          },
+          findings: [
+            `setup ${timedOut ? "timed out" : `exited with code ${exitCode}`}: ${command}`,
+          ],
+        });
+      }
       state.error = error instanceof Error ? error.message : String(error);
       // A model phase that changed the source repository's git data: keep the exact diff (nothing is restored).
       if (Array.isArray(error?.sourceGitChanges))

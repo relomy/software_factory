@@ -63,12 +63,15 @@ async function runCli(args, deps) {
 // A phase runner factory that records the checks it was built with and what each phase saw.
 function recordingRunners(handlers = {}) {
   const created = [];
+  const setups = [];
   const phases = [];
   return {
     created,
+    setups,
     phases,
-    createPhaseRunner: (options, task, stateDirectory, checks) => {
+    createPhaseRunner: (options, task, stateDirectory, checks, setup) => {
       created.push({ checks });
+      setups.push(setup);
       return {
         async run(phase, context) {
           phases.push({ phase, context });
@@ -261,6 +264,41 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
     assert.equal(saved.executionConfig.factoryConfigCommit, head);
   }));
 
+test("an explicit task whose head is not in the repository fails with a clear message before any state or runner", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    await commitFile(repository, ".factory.json", '{"checks":["x"]}', "seed");
+    const unknownHead = "9".repeat(40);
+    const taskPath = await writeTask(root, {
+      id: "unknown-head",
+      input: { head: unknownHead, specRevision },
+    });
+    const runners = recordingRunners();
+    await assert.rejects(
+      runCli(
+        [
+          "run",
+          "--task",
+          taskPath,
+          "--repo",
+          repository,
+          "--state-dir",
+          stateDir,
+        ],
+        { createPhaseRunner: runners.createPhaseRunner }
+      ),
+      (error) => {
+        assert.match(
+          error.message,
+          new RegExp(`Task head ${unknownHead} is not available`)
+        );
+        assert.doesNotMatch(error.message, /ls-tree/);
+        return true;
+      }
+    );
+    assert.deepEqual(runners.created, []);
+    assert.equal(await exists(stateDir), false);
+  }));
+
 test("read-only readiness neither requires nor reads .factory.json", () =>
   withRoot(async ({ root, repository, stateDir }) => {
     const head = await commitFile(repository, "f.txt", "x", "seed");
@@ -283,6 +321,90 @@ test("read-only readiness neither requires nor reads .factory.json", () =>
       { createPhaseRunner: runners.createPhaseRunner }
     );
     assert.deepEqual(runners.created, [{ checks: [] }]);
+    assert.deepEqual(runners.setups, [[]]);
+  }));
+
+test("the setup commands from .factory.json reach the phase runner", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ setup: ["npm ci", "npm run build"], checks: ["npm test"] }),
+      "seed"
+    );
+    const taskPath = await writeTask(root, {
+      id: "with-setup",
+      input: { head, specRevision },
+    });
+    const runners = recordingRunners({
+      implementation: () => ({ result: "implemented", head }),
+      review: (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+        specRevision,
+      }),
+    });
+    await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      { createPhaseRunner: runners.createPhaseRunner }
+    );
+    assert.deepEqual(runners.setups, [["npm ci", "npm run build"]]);
+  }));
+
+test("a setup failure in the model sandbox exits 2 as checks-failed, with no model phase run", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      factoryJson({ setup: ["npm ci"], checks: ["npm test"] }),
+      "seed"
+    );
+    const taskPath = await writeTask(root, {
+      id: "setup-red",
+      input: { head, specRevision },
+    });
+    const runners = recordingRunners({
+      readiness: () => {
+        throw Object.assign(new Error("Setup command failed"), {
+          setupFailure: {
+            command: "npm ci",
+            exitCode: 1,
+            timedOut: false,
+            output: "",
+          },
+        });
+      },
+    });
+    const code = await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      { createPhaseRunner: runners.createPhaseRunner }
+    );
+    assert.equal(code, 2);
+    assert.deepEqual(
+      runners.phases.map(({ phase }) => phase),
+      ["readiness"]
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "setup-red.json"), "utf8")
+    );
+    assert.equal(saved.status, "checks-failed");
+    assert.equal(saved.setupFailure.commit, head);
   }));
 
 test("the fixture runner without --repo loads nothing", () =>
@@ -364,6 +486,7 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
     });
     assert.equal(code, 0);
     assert.deepEqual(resumed.created, [{ checks: ["from-saved-state"] }]);
+    assert.deepEqual(resumed.setups, [["make deps"]]);
   }));
 
 test("--resume-checks refuses a saved state from before setupCommands existed", () =>
@@ -380,6 +503,23 @@ test("--resume-checks refuses a saved state from before setupCommands existed", 
         createPhaseRunner: resumed.createPhaseRunner,
       }),
       /predates \.factory\.json/
+    );
+    assert.deepEqual(resumed.created, []);
+  }));
+
+test("--resume-checks refuses a saved state that records no check commands", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    delete saved.executionConfig.checkCommands;
+    await writeFile(statePath, JSON.stringify(saved));
+
+    const resumed = recordingRunners();
+    await assert.rejects(
+      runCli([...args, "--resume-checks"], {
+        createPhaseRunner: resumed.createPhaseRunner,
+      }),
+      /records no check commands/
     );
     assert.deepEqual(resumed.created, []);
   }));

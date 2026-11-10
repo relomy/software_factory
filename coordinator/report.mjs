@@ -96,6 +96,8 @@ export function buildRunReport(state) {
         "Questions:",
         ...state.questions.map((question) => `- ${question}`)
       );
+  } else if (state.status === "checks-failed" && state.setupFailure) {
+    lines.push(...setupFailureLines(state.setupFailure));
   } else if (state.status === "checks-failed") {
     lines.push(
       state.failedStage === "final-checks"
@@ -215,6 +217,20 @@ function mainAlreadyRedLines(state) {
     state.publication?.branch
       ? "Fix main, then re-run."
       : "No changes were published. Fix main, then re-run.",
+  ];
+}
+
+// The repo's setup ran before the model, on the starting commit, so its failure is main being red by construction.
+function setupFailureLines({ command, exitCode, timedOut, output, commit }) {
+  return [
+    "The repository's setup did not complete in the model sandbox. The model was not invoked.",
+    "",
+    `Main is already red: setup fails on the starting commit ${commit}, so this failure is not caused by this run.`,
+    "",
+    `Failing setup command: \`${command}\` (${timedOut ? "timed out" : `exit code ${exitCode}`})`,
+    ...(output ? ["", "Output (tail):", "", "```", output, "```"] : []),
+    "",
+    "No changes were published. Fix main, then re-run.",
   ];
 }
 

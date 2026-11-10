@@ -113,6 +113,56 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
   });
 });
 
+test("a setup failure in the model sandbox ends checks-failed on the starting commit before any model phase", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const calls = [];
+    const state = await runTask(
+      task,
+      {
+        async run(phase) {
+          calls.push(phase);
+          throw Object.assign(
+            new Error(
+              "Setup command failed in the model sandbox (exit code 7): npm ci"
+            ),
+            {
+              setupFailure: {
+                command: "npm ci",
+                exitCode: 7,
+                timedOut: false,
+                output: "npm ERR! missing lockfile",
+              },
+            }
+          );
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, report: { local: true } }
+    );
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.failedStage, "setup");
+    assert.deepEqual(calls, ["readiness"]);
+    assert.deepEqual(state.setupFailure, {
+      command: "npm ci",
+      exitCode: 7,
+      timedOut: false,
+      output: "npm ERR! missing lockfile",
+      commit: startingCommit,
+    });
+    assert.match(state.report.body, /Main is already red: setup fails/);
+    assert.match(state.report.body, new RegExp(startingCommit));
+    assert.match(state.report.body, /`npm ci`/);
+    assert.match(state.report.body, /exit code 7/);
+    assert.match(state.report.body, /npm ERR! missing lockfile/);
+    assert.match(state.report.body, /The model was not invoked/);
+    assert.match(
+      state.report.body,
+      /No changes were published\. Fix main, then re-run\./
+    );
+  });
+});
+
 test("a pre-existing check failure ends checks-failed, says main is red, and publishes nothing", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const { state, calls } = await correctionRun({

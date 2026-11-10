@@ -149,7 +149,8 @@ try {
     worktreeHasDotVenv: worktreeDotVenv,
     interpreter,
   };
-  evidence.hooks = "not used; no hook exit/timeout behavior is relied upon";
+  evidence.hooks =
+    "not used for setup: Sandcastle 0.14.0 hooks ignore exit codes and timeoutMs and run in parallel, so setup commands run through exec in the model sandbox (task-sandboxes.mjs); this check runs none";
   evidence.ok =
     access.exitCode === 0 &&
     versions.exitCode === 0 &&

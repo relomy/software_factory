@@ -37,7 +37,8 @@ const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_BASE",
 ];
 const PHASE_TIMEOUT_SECONDS = 600;
-const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
+// One limit for every setup and check command, so a repo cannot tune it per command.
+const CHECK_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
@@ -48,6 +49,7 @@ export class SandcastlePhaseRunner {
     model,
     codexHome,
     checks,
+    setup = [],
     diagnosticsDirectory,
     cacheDirectory,
     runtimeDirectory,
@@ -79,6 +81,17 @@ export class SandcastlePhaseRunner {
       );
     }
     if (
+      !Array.isArray(setup) ||
+      setup.some((command) => typeof command !== "string" || !command.trim())
+    ) {
+      throw new Error("Sandcastle setup commands must be non-blank strings");
+    }
+    if (readOnly && setup.length > 0) {
+      throw new Error(
+        "Sandcastle read-only readiness does not run setup commands"
+      );
+    }
+    if (
       !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) ||
       branch.includes("..") ||
       branch.endsWith("/")
@@ -96,6 +109,7 @@ export class SandcastlePhaseRunner {
     this.model = model;
     this.codexHome = resolve(codexHome);
     this.checks = checks;
+    this.setup = setup;
     this.readOnly = readOnly;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
@@ -112,7 +126,9 @@ export class SandcastlePhaseRunner {
     try {
       await this.open(context.signal, context.currentHead);
     } catch (error) {
-      if (phase === "readiness") {
+      // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), not the
+      // retryable runner setup failure that --retry-setup recovers.
+      if (phase === "readiness" && !error.setupFailure) {
         error.preModelSetupFailure = true;
         await mkdir(this.diagnosticsDirectory, {
           recursive: true,
@@ -280,6 +296,10 @@ export class SandcastlePhaseRunner {
           baseBranch: this.task.input.head,
         },
         sandboxProvider: this.sandboxProvider,
+        // The repo's setup runs in the model sandbox only (see task-sandboxes.mjs for why it is not a hook).
+        setupCommands: this.setup,
+        setupTimeoutMs: CHECK_TIMEOUT_MS,
+        signal,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
           this.discardWorktree({ worktreePath, branch }),
@@ -310,6 +330,10 @@ export class SandcastlePhaseRunner {
         );
       }
       const dirty = await this.readWorkingTreeStatus();
+      if (dirty && this.setup.length > 0)
+        throw new Error(
+          `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
+        );
       if (dirty) throw new Error("New Sandcastle worktree is not clean");
       const envResult = await this.exec(
         `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
@@ -818,7 +842,7 @@ export class SandcastlePhaseRunner {
     const interrupted = new Promise((_, reject) => {
       timer = setTimeout(
         () =>
-          reject(new Error("Deterministic check exceeded its 10-minute limit")),
+          reject(new Error("Deterministic check exceeded its 5-minute limit")),
         milliseconds
       );
       abortHandler = () => reject(signal.reason ?? new Error("Run aborted"));
