@@ -20,7 +20,7 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox, resolveGitTool = resolveCommandLineToolsGit }) {
+  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox, resolveGitTool = resolveCommandLineToolsGit, sandboxProvider = seatbelt }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
@@ -40,6 +40,7 @@ export class SandcastlePhaseRunner {
     this.runtimeDirectory = resolve(runtimeDirectory);
     this.createSandbox = createSandboxImpl;
     this.resolveGitTool = resolveGitTool;
+    this.sandboxProvider = sandboxProvider;
     this.branch = branch;
     this.model = model;
     this.codexHome = resolve(codexHome);
@@ -151,7 +152,7 @@ export class SandcastlePhaseRunner {
         branch: this.branch,
         baseBranch: this.task.input.head,
         cwd: this.sourceRepositoryPath,
-        sandbox: seatbelt(nativeSandboxOptions({
+        sandbox: this.sandboxProvider(nativeSandboxOptions({
           codexHome: this.codexHome,
           cacheDirectory: this.cacheDirectory,
           runtimeDirectory: this.runtimeDirectory,

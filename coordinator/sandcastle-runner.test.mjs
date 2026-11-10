@@ -222,6 +222,8 @@ function nativeRunner(fixture, createSandboxImpl) {
     runtimeDirectory: join(fixture.root, "runtime"),
     createSandboxImpl,
     resolveGitTool: () => execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
+    // seatbelt() refuses to construct off macOS; fixtures record the options instead.
+    sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
   });
 }
 
@@ -268,6 +270,8 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
     assert.equal(received.cwd, fixture.source);
     assert.equal(received.branch, "factory/native-test");
     assert.equal(received.baseBranch, fixture.head);
+    assert.equal(received.sandbox.provider, "fixture-seatbelt");
+    assert.equal(received.sandbox.options.env.UV_PROJECT_ENVIRONMENT, join(fixture.root, "runtime", "venv"));
     await assert.rejects(stat(join(fixture.root, "runtime", "repository")), { code: "ENOENT" });
     await runner.close();
   } finally {
