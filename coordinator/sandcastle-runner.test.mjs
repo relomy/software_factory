@@ -1462,6 +1462,30 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
   }
 });
 
+test("fixture: a setup that times out before printing anything says no output was captured", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox, {
+      commandTimeoutMs: 5,
+    });
+    const exec = sandbox.exec;
+    sandbox.exec = (command, options) =>
+      command === "npm ci" ? new Promise(() => {}) : exec(command, options);
+    const result = await runner.run("checks", {
+      currentHead: fixture.head,
+      checkAttempt: 1,
+    });
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, [
+      "setup timed out after 5ms: npm ci\n(no output was captured)",
+    ]);
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test("fixture: a failing setup in the baseline sandbox is a `setup` finding too", async () => {
   const fixture = await nativeFixture();
   try {
