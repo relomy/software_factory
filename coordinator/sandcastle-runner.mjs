@@ -502,7 +502,14 @@ export class SandcastlePhaseRunner {
       `${JSON.stringify(boundary, null, 2)}\n`
     );
     let result;
+    let agentTempDirectory;
     try {
+      // Read-only readiness keeps Seatbelt's native private TMPDIR; the runtime mount is read-only there.
+      if (!this.readOnly) {
+        agentTempDirectory = await this.createAgentTempDirectory();
+        boundary.agentTempDirectory = agentTempDirectory;
+        await this.probeAgentSandbox(agentTempDirectory);
+      }
       boundary.modelInvoked = true;
       await this.writeDiagnostic(
         preflightPath.split("/").at(-1),
@@ -510,7 +517,13 @@ export class SandcastlePhaseRunner {
       );
       result = await this.sandbox.run({
         name: `factory-${phase}`,
-        agent: codex(this.model, { captureSessions: false }),
+        // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+        agent: codex(this.model, {
+          captureSessions: false,
+          ...(agentTempDirectory
+            ? { env: { TMPDIR: agentTempDirectory } }
+            : {}),
+        }),
         promptFile: built.promptFile,
         promptArgs: built.arguments,
         maxIterations: 1,
@@ -542,6 +555,8 @@ export class SandcastlePhaseRunner {
       }
       throw error;
     } finally {
+      if (agentTempDirectory)
+        await rm(agentTempDirectory, { recursive: true, force: true });
       boundary.sourceAfter = await captureRepositorySnapshot(
         this.sourceRepositoryPath,
         this.gitToolPath
@@ -640,6 +655,41 @@ export class SandcastlePhaseRunner {
         `${phase} left uncommitted changes in the Sandcastle worktree`
       );
     return { result: "implemented", head: afterHead, ...narrative };
+  }
+
+  // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
+  async createAgentTempDirectory() {
+    const root = join(this.runtimeDirectory, "tmp");
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    await chmod(root, 0o700);
+    const directory = await mkdtemp(join(root, "agent-"));
+    await chmod(directory, 0o700);
+    return directory;
+  }
+
+  // Fail before the model if git or a shell heredoc cannot work with the agent's TMPDIR.
+  async probeAgentSandbox(tempDirectory) {
+    const prefix = `TMPDIR=${shellQuote(tempDirectory)}`;
+    const probes = [
+      {
+        name: "git status",
+        command: `${prefix} git status --porcelain`,
+        ok: () => true,
+      },
+      {
+        name: "shell heredoc",
+        command: `${prefix} sh -c ${shellQuote("cat <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE")}`,
+        ok: (result) => result.stdout.trim() === "factory-heredoc-probe",
+      },
+    ];
+    for (const probe of probes) {
+      const result = await this.sandbox.exec(probe.command);
+      if (result.exitCode !== 0 || !probe.ok(result)) {
+        throw new Error(
+          `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${tempDirectory}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
+        );
+      }
+    }
   }
 
   async exec(command) {
