@@ -1,3 +1,5 @@
+Fresh checkout or worktree: run `npm run setup` before `npm test`.
+
 ## Coding standards
 
 Reviewers and implementers follow `CODING_STANDARDS.md`.
