@@ -107,12 +107,17 @@ test(
         assert.equal(order.stdout, "first\nsecond\n");
         const marker = await runner.sandbox.exec("cat setup.marker");
         assert.equal(marker.stdout.trim(), "ran");
-        // The checks sandbox shares the worktree, so it sees the same files (but does not run setup itself).
-        const checks = await runner.taskSandboxes.checks();
-        assert.equal(
-          (await checks.exec("cat setup.marker")).stdout.trim(),
-          "ran"
-        );
+        // The checks sandbox shares the worktree, so it sees the same files, and runs the setup again itself.
+        await runner.taskSandboxes.withChecks(async (checks) => {
+          assert.equal(
+            (await checks.exec("cat setup.marker")).stdout.trim(),
+            "ran"
+          );
+          assert.equal(
+            (await checks.exec("cat order.log")).stdout,
+            "first\nsecond\nfirst\nsecond\n"
+          );
+        });
       }
     );
   }

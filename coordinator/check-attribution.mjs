@@ -15,8 +15,9 @@
 // ({ result: "passed" | "failed" | "question", findings, ... }). The engine adapts its phase runner (the
 // Sandcastle runner and the fixture runner both implement it) to this.
 //
-// Limit: a failure is identified by its check name (`check-NN`, the prefix the runner puts on each finding;
-// other findings are identified by their full text). A check that fails differently on both commits is
+// Setup is one pseudo-check named `setup`: when it fails, no check runs, so the result has a single `setup`
+// finding. Limit: a failure is identified by its check name (`check-NN` or `setup`, the prefix the runner puts on
+// each finding; other findings are identified by their full text). A check that fails differently on both commits is
 // labelled pre-existing.
 export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const checks = await runner.head(head);
@@ -37,12 +38,7 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
       return {
         check,
         finding,
-        attribution:
-          baselineFailures === undefined
-            ? "unknown"
-            : baselineFailures.has(check)
-              ? "pre-existing"
-              : "introduced",
+        attribution: attribute(check, baselineFailures),
       };
     }),
   };
@@ -61,8 +57,17 @@ async function baselineFailureNames({ head, baseCommit, runner }) {
   }
 }
 
+// A failure that is not `setup` was not run on a baseline whose setup failed, so that baseline says nothing
+// about it.
+function attribute(check, baselineFailures) {
+  if (baselineFailures === undefined) return "unknown";
+  if (baselineFailures.has(check)) return "pre-existing";
+  if (check !== "setup" && baselineFailures.has("setup")) return "unknown";
+  return "introduced";
+}
+
 function checkName(finding) {
-  return /^check-\d+/u.exec(finding)?.[0] ?? finding;
+  return /^(?:check-\d+|setup)(?![\w-])/u.exec(finding)?.[0] ?? finding;
 }
 
 // The single correction decision: it depends only on the attributed checks result and the hook-gate result.

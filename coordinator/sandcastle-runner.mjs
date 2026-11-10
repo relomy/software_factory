@@ -38,7 +38,7 @@ const DISALLOWED_PROVIDER_ENV = [
 ];
 const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
-const CHECK_TIMEOUT_MS = 5 * 60 * 1000;
+const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
@@ -111,6 +111,7 @@ export class SandcastlePhaseRunner {
     this.checks = checks;
     this.setup = setup;
     this.readOnly = readOnly;
+    this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
     this.cacheDirectory = resolve(cacheDirectory);
@@ -126,9 +127,10 @@ export class SandcastlePhaseRunner {
     try {
       await this.open(context.signal, context.currentHead);
     } catch (error) {
-      // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), not the
-      // retryable runner setup failure that --retry-setup recovers.
-      if (phase === "readiness" && !error.setupFailure) {
+      // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), and one
+      // that leaves unignored changes is the repo's too; neither is the retryable runner setup failure that
+      // --retry-setup recovers.
+      if (phase === "readiness" && !error.setupFailure && !error.nonRetryable) {
         error.preModelSetupFailure = true;
         await mkdir(this.diagnosticsDirectory, {
           recursive: true,
@@ -214,12 +216,13 @@ export class SandcastlePhaseRunner {
     return await this.runAgentPhase(phase, context);
   }
 
-  async close() {
+  // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
+  async close({ discard = false } = {}) {
     if (!this.sandbox) return;
     const sandboxes = this.taskSandboxes;
     this.sandbox = undefined;
     this.taskSandboxes = undefined;
-    await sandboxes.close();
+    await sandboxes.close({ discard });
   }
 
   async open(signal, expectedHead = this.task.input.head) {
@@ -298,7 +301,7 @@ export class SandcastlePhaseRunner {
         sandboxProvider: this.sandboxProvider,
         // The repo's setup runs in the model sandbox only (see task-sandboxes.mjs for why it is not a hook).
         setupCommands: this.setup,
-        setupTimeoutMs: CHECK_TIMEOUT_MS,
+        setupTimeoutMs: this.commandTimeoutMs,
         signal,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -321,6 +324,8 @@ export class SandcastlePhaseRunner {
       process.env.PATH = originalPath;
     }
 
+    // Sandcastle keeps a dirty worktree and its branch on close; set when they are of no further use.
+    let discardOnClose = false;
     try {
       signal?.throwIfAborted();
       const actualHead = await this.readHead();
@@ -330,10 +335,16 @@ export class SandcastlePhaseRunner {
         );
       }
       const dirty = await this.readWorkingTreeStatus();
-      if (dirty && this.setup.length > 0)
-        throw new Error(
-          `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
+      if (dirty && this.setup.length > 0) {
+        // The repo's setup is at fault, so a retry would fail the same way: not the retryable runner setup failure.
+        discardOnClose = true;
+        throw Object.assign(
+          new Error(
+            `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
+          ),
+          { nonRetryable: true }
         );
+      }
       if (dirty) throw new Error("New Sandcastle worktree is not clean");
       const envResult = await this.exec(
         `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
@@ -349,7 +360,7 @@ export class SandcastlePhaseRunner {
       }
       if (this.readOnly) await this.assertWorktreeReadOnly();
     } catch (error) {
-      await this.close();
+      await this.close({ discard: discardOnClose });
       throw error;
     }
   }
@@ -435,16 +446,22 @@ export class SandcastlePhaseRunner {
     }
   }
 
-  // A baseline run (`context.baseline`, `context.head` = the baseline commit) executes the same checks in a
-  // throwaway worktree at that commit, in a checks sandbox with the same options and guards; the task worktree
-  // is never touched.
+  // Every checks attempt runs in a checks sandbox of its own with the repo's setup run in it first; a baseline
+  // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
+  // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
   async runChecks(context) {
-    if (context.baseline)
-      return await this.taskSandboxes.withBaselineChecks(
-        context.head,
-        (sandbox) => this.runChecksIn(context, sandbox)
-      );
-    return await this.runChecksIn(context);
+    const run = (sandbox) => this.runChecksIn(context, sandbox);
+    try {
+      return context.baseline
+        ? await this.taskSandboxes.withBaselineChecks(context.head, run)
+        : await this.taskSandboxes.withChecks(run);
+    } catch (error) {
+      if (!error?.setupFailure) throw error;
+      return {
+        result: "failed",
+        findings: [setupFinding(error.setupFailure, this.commandTimeoutMs)],
+      };
+    }
   }
 
   async runChecksIn(context, sandbox) {
@@ -465,7 +482,7 @@ export class SandcastlePhaseRunner {
         try {
           result = await this.execWithDeadline(
             `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
-            CHECK_TIMEOUT_MS,
+            this.commandTimeoutMs,
             context.signal,
             sandbox
           );
@@ -522,9 +539,7 @@ export class SandcastlePhaseRunner {
       : { result: "failed", findings: failures, diagnostics };
   }
 
-  // `sandbox` defaults to the task worktree's checks sandbox; a baseline run supplies its own.
   async prepareCheckEnvironment(sandbox) {
-    sandbox ??= await this.taskSandboxes.checks();
     const venv = venvDirectory(this.runtimeDirectory);
     let hasVirtualenv = true;
     try {
@@ -823,7 +838,6 @@ export class SandcastlePhaseRunner {
   }
 
   async execWithDeadline(command, milliseconds, signal, checkSandbox) {
-    checkSandbox ??= await this.taskSandboxes.checks();
     let partialStdout = "";
     let partialStdoutTruncated = false;
     const execPromise = checkSandbox.exec(command, {
@@ -886,6 +900,17 @@ export class SandcastlePhaseRunner {
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
   }
+}
+
+// The finding for a setup command that did not succeed in a checks or baseline sandbox. Named `setup` (checks are
+// `check-NN`), with the failing command and what it printed. A timeout keeps only the stdout lines seen before
+// it, so an empty capture is said so rather than shown as an empty output.
+function setupFinding({ command, exitCode, timedOut, output }, limitMs) {
+  const head = timedOut
+    ? `setup timed out after ${limitMs}ms: ${command}`
+    : `setup exited with code ${exitCode}: ${command}`;
+  if (output) return `${head}\n${output}`;
+  return timedOut ? `${head}\n(no output was captured)` : head;
 }
 
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {

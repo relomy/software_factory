@@ -648,3 +648,36 @@ test("--review-pr with an invalid config at the base tip makes no GitHub write a
     },
     { baseConfig: "{ nope" }
   ));
+
+test("--review-pr whose pull request head is neither local nor fetchable from origin fails with a clear message before any state or runner", () =>
+  reviewPrEnvironment(
+    async ({ args, createWriters, writes, stateDir }) => {
+      const missingHead = "9".repeat(40);
+      const runners = recordingRunners();
+      await assert.rejects(
+        runCli(args, {
+          createWriters: async (options) => {
+            const writers = await createWriters(options);
+            return {
+              ...writers,
+              tracker: {
+                ...writers.tracker,
+                getPullRequest: async (number) => ({
+                  ...(await writers.tracker.getPullRequest(number)),
+                  head: missingHead,
+                }),
+              },
+            };
+          },
+          createPhaseRunner: runners.createPhaseRunner,
+        }),
+        new RegExp(
+          `Pull request head ${missingHead} is not available in .* and could not be fetched from origin`
+        )
+      );
+      assert.deepEqual(runners.created, []);
+      assert.deepEqual(writes, []);
+      assert.equal(await exists(stateDir), false);
+    },
+    { baseConfig: factoryJson({ checks: ["base-check"] }) }
+  ));

@@ -210,3 +210,69 @@ test("a detected hook bypass requests correction even when checks passed", () =>
   });
   assert.deepEqual(request.findings, ["[hook gate] 3333: commit-msg rejects"]);
 });
+
+const setupFinding = (code, command = "npm ci") =>
+  `setup exited with code ${code}: ${command}\nboom`;
+
+test("a setup failure at head only is an introduced `setup` failure", async () => {
+  const { runner } = fakeRunner({
+    [head]: failed(setupFinding(1)),
+    [base]: { result: "passed" },
+  });
+  const checks = await runChecksAndAttribute(
+    { head, baseCommit: base },
+    { runner }
+  );
+  assert.deepEqual(checks.failures, [
+    {
+      check: "setup",
+      finding: setupFinding(1),
+      attribution: "introduced",
+    },
+  ]);
+});
+
+test("a setup failure on the starting commit too is pre-existing, whatever its exit code", async () => {
+  const { runner } = fakeRunner({
+    [head]: failed(setupFinding(1)),
+    [base]: failed(setupFinding(127)),
+  });
+  const checks = await runChecksAndAttribute(
+    { head, baseCommit: base },
+    { runner }
+  );
+  assert.deepEqual(
+    checks.failures.map(({ check, attribution }) => [check, attribution]),
+    [["setup", "pre-existing"]]
+  );
+});
+
+test("a baseline that errors leaves a setup failure unknown", async () => {
+  const { runner } = fakeRunner({
+    [head]: failed(setupFinding(1)),
+    [base]: new Error("baseline worktree failed"),
+  });
+  const checks = await runChecksAndAttribute(
+    { head, baseCommit: base },
+    { runner }
+  );
+  assert.deepEqual(
+    checks.failures.map(({ attribution }) => attribution),
+    ["unknown"]
+  );
+});
+
+test("a check failing at head is unknown when setup failed on the starting commit, because no check ran there", async () => {
+  const { runner } = fakeRunner({
+    [head]: failed("check-01 exited with code 1"),
+    [base]: failed(setupFinding(1)),
+  });
+  const checks = await runChecksAndAttribute(
+    { head, baseCommit: base },
+    { runner }
+  );
+  assert.deepEqual(
+    checks.failures.map(({ check, attribution }) => [check, attribution]),
+    [["check-01", "unknown"]]
+  );
+});

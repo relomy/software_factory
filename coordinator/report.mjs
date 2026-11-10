@@ -228,7 +228,11 @@ function setupFailureLines({ command, exitCode, timedOut, output, commit }) {
     `Main is already red: setup fails on the starting commit ${commit}, so this failure is not caused by this run.`,
     "",
     `Failing setup command: \`${command}\` (${timedOut ? "timed out" : `exit code ${exitCode}`})`,
-    ...(output ? ["", "Output (tail):", "", "```", output, "```"] : []),
+    ...(output
+      ? ["", "Output (tail):", "", "```", output, "```"]
+      : timedOut
+        ? ["", "No output was captured before the time limit."]
+        : []),
     "",
     "No changes were published. Fix main, then re-run.",
   ];
