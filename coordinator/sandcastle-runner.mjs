@@ -264,6 +264,10 @@ export class SandcastlePhaseRunner {
               this.sourceRepositoryPath,
               ["pyproject.toml"]
             ),
+            // resolveGitTool above ran xcrun on the host, so its cache file exists when xcrun works at all.
+            xcrunCachePath: (
+              await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
+            )[0],
           })
         ),
       });
@@ -797,6 +801,17 @@ async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   };
 }
 
+// The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
+function hostDarwinTempDirectory() {
+  try {
+    return execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "/nonexistent";
+  }
+}
+
 async function existingFiles(directory, names) {
   const found = [];
   for (const name of names) {
@@ -822,6 +837,7 @@ export function nativeSandboxOptions({
   runtimeDirectory,
   readOnly,
   workspaceMetadataPaths = [],
+  xcrunCachePath,
 }) {
   return {
     env: {
@@ -837,8 +853,17 @@ export function nativeSandboxOptions({
         sandboxPath: runtimeDirectory,
         readonly: readOnly,
       },
+      // A child that scrubs its environment (and runs with cwd "/") falls back to Python's default
+      // temp search, which probes /tmp itself; a task-scoped subpath does not satisfy it (observed).
+      // Not for read-only readiness, which runs no checks. See coordinator/README.md.
+      ...(readOnly ? [] : [{ hostPath: "/tmp", sandboxPath: "/tmp" }]),
+      // A child with a scrubbed PATH runs the /usr/bin/git xcrun shim, which prints cache-write errors
+      // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
       // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
-      ...workspaceMetadataPaths.map((path) => ({
+      ...[
+        ...workspaceMetadataPaths,
+        ...(xcrunCachePath ? [xcrunCachePath] : []),
+      ].map((path) => ({
         hostPath: path,
         sandboxPath: path,
         readonly: true,

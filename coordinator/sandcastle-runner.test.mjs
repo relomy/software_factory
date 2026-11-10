@@ -498,6 +498,55 @@ test("fixture: the Python environment is a separate venv child, never the runtim
   );
 });
 
+test("fixture: a writable-sandbox run mounts the host /tmp so children that clear TMPDIR can still create temp files; read-only readiness does not", () => {
+  const writable = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+  });
+  assert.deepEqual(
+    writable.mounts.filter((mount) => mount.hostPath === "/tmp"),
+    [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
+  );
+  const readOnly = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: true,
+  });
+  assert.ok(!readOnly.mounts.some((mount) => mount.hostPath === "/tmp"));
+});
+
+test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/git shim stays silent for children with a scrubbed PATH", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+    xcrunCachePath: "/var/folders/ab/T/xcrun_db",
+  });
+  assert.deepEqual(
+    options.mounts.filter((mount) => mount.hostPath.endsWith("xcrun_db")),
+    [
+      {
+        hostPath: "/var/folders/ab/T/xcrun_db",
+        sandboxPath: "/var/folders/ab/T/xcrun_db",
+        readonly: true,
+      },
+    ]
+  );
+  const without = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+  });
+  assert.ok(
+    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
+  );
+});
+
 test("fixture: uv workspace metadata above the managed worktree is mounted read-only, not the whole checkout", () => {
   const options = nativeSandboxOptions({
     codexHome: "/task/codex-home",
