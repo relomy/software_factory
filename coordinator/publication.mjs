@@ -94,23 +94,26 @@ export function createGitPublisher({ repositoryPath, remote = "origin", env = {}
   };
 }
 
-// Production writers need an explicit scoped credential; never fall back to the ambient `gh` login.
-export function requireWriterCredential(credential) {
+// Production writers use an explicit scoped credential when given. Without one they fail closed unless the
+// caller opts in with `allowGhFallback` (operator decision 2026-11-09, issue #1 deferred), in which case git
+// uses the ambient git/gh credentials and the caller must record the fallback identity.
+export function requireWriterCredential(credential, { allowGhFallback = false } = {}) {
   const token = typeof credential === "string" ? credential : credential?.token;
   if (typeof token !== "string" || token.trim() === "") {
-    throw new Error("Draft PR publication requires an explicit scoped writer credential; refusing to use the ambient gh login");
+    if (allowGhFallback) return null;
+    throw new Error("Draft PR publication requires an explicit scoped writer credential unless the gh fallback is explicitly allowed");
   }
   return token;
 }
 
-export function createProductionPublication({ credential, repositoryPath, remote = "origin", tracker, base }) {
-  const token = requireWriterCredential(credential);
-  if (!tracker) throw new Error("Production publication requires a tracker implementation bound to the scoped credential");
-  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+export function createProductionPublication({ credential, repositoryPath, remote = "origin", tracker, base, allowGhFallback = false }) {
+  const token = requireWriterCredential(credential, { allowGhFallback });
+  if (!tracker) throw new Error("Production publication requires a tracker implementation");
+  const basic = token ? Buffer.from(`x-access-token:${token}`).toString("base64") : null;
   const git = createGitPublisher({
     repositoryPath,
     remote,
-    env: {
+    env: !token ? {} : {
       GIT_CONFIG_COUNT: "2",
       GIT_CONFIG_KEY_0: "credential.helper",
       GIT_CONFIG_VALUE_0: "",

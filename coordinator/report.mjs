@@ -10,10 +10,12 @@ export function reportMarker(taskId) {
   return `<!-- software-factory-run-report:${taskId} -->`;
 }
 
-export function createIssueReporter({ credential, client } = {}) {
+// A missing credential fails closed unless the caller opts in with `allowGhFallback` (operator decision
+// 2026-11-09: issue #1 deferred, so production wiring falls back to the current `gh` identity and records it).
+export function createIssueReporter({ credential, client, allowGhFallback = false } = {}) {
   const valid = typeof credential === "string" && credential.trim().length > 0;
-  if (!valid) {
-    throw new Error("Issue reporting requires an explicit scoped credential; refusing to fall back to any ambient login");
+  if (!valid && !allowGhFallback) {
+    throw new Error("Issue reporting requires an explicit scoped credential unless the gh fallback is explicitly allowed");
   }
   if (!client || typeof client.listComments !== "function" || typeof client.createComment !== "function") {
     throw new Error("Issue reporting requires an injected tracker client with listComments and createComment");
