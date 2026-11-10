@@ -1393,9 +1393,18 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
     assert.equal(state.status, "human-review");
     assert.equal(state.currentHead, reviewerHead);
     assert.equal(state.report.status, "not-published");
-    assert.equal(state.reviewedHeads.length, 1);
-    assert.equal(state.reviewedHeads[0].head, implementedHead);
-    assert.equal(state.reviewedHeads[0].resultHead, reviewerHead);
+    assert.match(
+      state.report.body,
+      new RegExp(`- Implementation commit: ${implementedHead}`)
+    );
+    assert.match(
+      state.report.body,
+      new RegExp(`- Reviewer commit: ${reviewerHead}`)
+    );
+    assert.match(
+      state.report.body,
+      new RegExp(`- Result commit: ${reviewerHead}`)
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -1459,6 +1468,15 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
     assert.equal(state.currentHead, correctedHead);
     assert.equal(state.correctionCycles, 1);
     assert.equal(state.report.status, "not-published");
+    const commits = state.report.body
+      .split("\n")
+      .filter((line) => /^- \w+ commit: /.test(line));
+    assert.deepEqual(commits.slice(1), [
+      `- Implementation commit: ${implementedHead}`,
+      `- Reviewer commit: ${reviewerHead}`,
+      `- Correction commit: ${correctedHead}`,
+      `- Result commit: ${correctedHead}`,
+    ]);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }

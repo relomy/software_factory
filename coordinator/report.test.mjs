@@ -441,6 +441,9 @@ test("an end-to-end publishing run reports the branch, pull request and the publ
     assert.match(body, /- Pull request: https:\/\/example\.invalid\/pull\/12/);
     // Final checks were skipped because the reviewer left the head alone: the claim still names the published commit.
     assert.match(body, new RegExp(`- Checks passed for commit ${NEXT}`));
+    // finalReview() records the unchanged head as the review result: that is not a reviewer commit.
+    assert.match(body, new RegExp(`- Implementation commit: ${NEXT}`));
+    assert.doesNotMatch(body, /Reviewer commit/);
   }));
 
 test("after a reviewer commit the report names the re-checked commit", () =>
@@ -452,10 +455,9 @@ test("after a reviewer commit the report names the re-checked commit", () =>
       dir,
       { ...reportOptions(client), publication: publicationFor() }
     );
-    assert.match(
-      client.comments[0].body,
-      new RegExp(`- Checks passed for commit ${FIXED}`)
-    );
+    const body = client.comments[0].body;
+    assert.match(body, new RegExp(`- Checks passed for commit ${FIXED}`));
+    assert.match(body, new RegExp(`- Reviewer commit: ${FIXED}`));
   }));
 
 test("final checks that keep failing say so and that the pull request stayed draft", () =>
@@ -553,27 +555,56 @@ test("a recorded unknown attribution without a reason still reports as unknown",
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
 });
 
-test("report lists the model's and the reviewer's commits and the final head when reviewer changed the head", () => {
-  const MODEL = "3".repeat(40);
+const completed = (phase, result) => ({ phase, status: "completed", result });
+
+test("report names every task commit by the phase that made it, and the final head", () => {
+  const IMPLEMENTED = "3".repeat(40);
   const REVIEWER = "4".repeat(40);
-  const FINAL = "5".repeat(40);
-  const state = {
+  const CORRECTED = "5".repeat(40);
+  const body = buildRunReport({
     taskId: "reviewer-commit-task",
     status: "human-review",
     startingCommit: HEAD,
-    currentHead: FINAL,
-    reviewedHeads: [
-      {
-        head: MODEL,
-        resultHead: REVIEWER,
-        specRevision: SPEC,
-      },
+    currentHead: CORRECTED,
+    checkAttempts: [{ head: CORRECTED, result: "passed" }],
+    history: [
+      completed("implementation", { result: "implemented", head: IMPLEMENTED }),
+      completed("review", {
+        result: "reviewed",
+        reviewedHead: IMPLEMENTED,
+        head: REVIEWER,
+      }),
+      completed("correction", { result: "implemented", head: CORRECTED }),
     ],
-    checkAttempts: [{ head: FINAL, result: "passed" }],
-    history: [],
-  };
-  const body = buildRunReport(state);
-  assert.match(body, new RegExp(`- Model commit: ${MODEL}`));
-  assert.match(body, new RegExp(`- Reviewer commit: ${REVIEWER}`));
-  assert.match(body, new RegExp(`- Result commit: ${FINAL}`));
+  });
+  const commits = body
+    .split("\n")
+    .filter((line) => /^- \w+ commit: /.test(line));
+  assert.deepEqual(commits, [
+    `- Starting commit: ${HEAD}`,
+    `- Implementation commit: ${IMPLEMENTED}`,
+    `- Reviewer commit: ${REVIEWER}`,
+    `- Correction commit: ${CORRECTED}`,
+    `- Result commit: ${CORRECTED}`,
+  ]);
+});
+
+test("report names no reviewer commit when the reviewer left the head unchanged", () => {
+  const body = buildRunReport({
+    taskId: "review-no-commit-task",
+    status: "human-review",
+    startingCommit: HEAD,
+    currentHead: NEXT,
+    checkAttempts: [{ head: NEXT, result: "passed" }],
+    history: [
+      completed("implementation", { result: "implemented", head: NEXT }),
+      // finalReview() and the runner record the unchanged head as the review result head.
+      completed("review", {
+        result: "reviewed",
+        reviewedHead: NEXT,
+        head: NEXT,
+      }),
+    ],
+  });
+  assert.doesNotMatch(body, /Reviewer commit/);
 });
