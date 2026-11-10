@@ -1,0 +1,167 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { requireWriterCredential } from "./credential.mjs";
+
+const execFileAsync = promisify(execFile);
+
+export function publicationBranch(taskId) {
+  return `factory/${taskId}`;
+}
+
+export function runMarker(taskId) {
+  return `<!-- software-factory-run:${taskId} -->`;
+}
+
+// Publication seam. `publication = { git, tracker, base? }` are injected effects:
+//   git.remoteBranchSha({ branch }) -> sha | null
+//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
+//   tracker.findPullRequest({ branch, marker }) -> { number, url, draft, state? } | null  (any state)
+//   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
+// `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
+// created body carries a `Closes <ref>` line so the issue closes on merge.
+// Initial publication replaces the remote branch (it is regenerated from the recorded starting commit);
+// every later update uses an expected-SHA lease. The remote ref is read before and verified after, so a
+// retry never trusts recorded state alone. `update` marks a call that must lease against an existing
+// remote branch even when the run has no recorded publication.
+export async function publishDraftPullRequest({ publication, task, state, update = false }) {
+  const { git, tracker, base = "main", closes } = publication;
+  const prior = state.publication;
+  const branch = prior?.branch ?? publicationBranch(task.id);
+  const commit = state.currentHead;
+  if (!state.startingCommit) throw new Error("Publication requires the run's recorded starting commit");
+
+  const remoteSha = await git.remoteBranchSha({ branch });
+  let expectedRemoteSha;
+  if (prior) {
+    if (remoteSha !== commit && remoteSha !== prior.commit) {
+      throw new Error(`Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`);
+    }
+    expectedRemoteSha = prior.commit;
+  } else if (update) {
+    if (!remoteSha) throw new Error(`There is no remote branch ${branch} to update; refusing an unguarded force push`);
+    expectedRemoteSha = remoteSha;
+  }
+  if (remoteSha !== commit) {
+    await git.publishBranch({
+      branch,
+      commit,
+      startingCommit: state.startingCommit,
+      ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
+    });
+  }
+  const verified = await git.remoteBranchSha({ branch });
+  if (verified !== commit) throw new Error(`Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`);
+  if (prior && prior.commit === commit && prior.pullRequest) return prior;
+
+  const marker = runMarker(task.id);
+  let pullRequest = prior?.pullRequest ?? await tracker.findPullRequest({ branch, marker });
+  if (pullRequest && ["closed", "merged"].includes(pullRequest.state)) {
+    throw new Error(`Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`);
+  }
+  if (!pullRequest) {
+    // GitHub closes the source issue when this pull request merges into the default branch.
+    const closesLine = closes ? `\nCloses ${closes}\n` : "";
+    pullRequest = await tracker.createDraftPullRequest({
+      branch,
+      base,
+      title: task.title ?? task.id,
+      body: `${marker}\n\nDraft pull request for run \`${task.id}\`.\n${closesLine}\nStarting commit: ${state.startingCommit}\nHead: ${commit}\n`,
+    });
+  }
+  return { branch, commit, startingCommit: state.startingCommit, pullRequest };
+}
+
+// Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
+// marker, and live on a factory branch. Returns the facts the run records, with the head read now.
+//   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, body }
+export async function resolveFactoryPullRequest({ tracker, number }) {
+  const pr = await tracker.getPullRequest({ number });
+  if (!pr.body?.includes("<!-- software-factory-run:") || !pr.branch?.startsWith("factory/")) {
+    throw new Error(`Pull request #${number} is not a factory pull request`);
+  }
+  if (pr.state !== "open") throw new Error(`Pull request #${number} is ${pr.state}; only an open factory pull request can be reviewed`);
+  return { number: pr.number, url: pr.url, draft: pr.draft, branch: pr.branch, head: pr.head };
+}
+
+export function reviewMarker(taskId) {
+  return `<!-- software-factory-review:${taskId} -->`;
+}
+
+// Final review handoff, run only after final checks passed on `state.currentHead`.
+//   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
+//   tracker.markReady({ pullRequest }) -> { number, url, draft }
+// The branch is updated with an expected-SHA lease against the last published commit (or, without a
+// recorded publication, the remote branch as read now), so a remote head that moved since refuses the push
+// and nothing further is written.
+export async function completeReview({ publication, task, state }) {
+  const { tracker } = publication;
+  const published = await publishDraftPullRequest({ publication, task, state, update: true });
+  const marker = reviewMarker(task.id);
+  const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
+  const comment = await tracker.postReviewComment({
+    pullRequest: published.pullRequest,
+    marker,
+    body: `${marker}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${summary}`,
+  });
+  const pullRequest = await tracker.markReady({ pullRequest: published.pullRequest });
+  return {
+    ...published,
+    pullRequest,
+    review: { commit: published.commit, commentId: comment?.id ?? null, readyAt: new Date().toISOString() },
+  };
+}
+
+// Git effect over a local checkout (a bare repo or any URL is a valid remote).
+// `env` carries git credential configuration when an explicit credential was given; in the gh fallback it is
+// empty and git uses its ambient credentials.
+export function createGitPublisher({ repositoryPath, remote = "origin", env = {} }) {
+  const run = (args) => execFileAsync("git", args, {
+    cwd: repositoryPath,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env },
+  });
+  return {
+    async remoteBranchSha({ branch }) {
+      const { stdout } = await run(["ls-remote", remote, `refs/heads/${branch}`]);
+      return stdout.trim().split(/\s+/u)[0] || null;
+    },
+    async publishBranch({ branch, commit, startingCommit, expectedRemoteSha }) {
+      if (!startingCommit) throw new Error("Publication requires the run's recorded starting commit");
+      try {
+        await run(["merge-base", "--is-ancestor", startingCommit, commit]);
+      } catch {
+        throw new Error(`Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`);
+      }
+      const ref = `refs/heads/${branch}`;
+      const mode = expectedRemoteSha ? `--force-with-lease=${ref}:${expectedRemoteSha}` : "--force";
+      await run(["push", mode, remote, `${commit}:${ref}`]);
+      return { branch, commit };
+    },
+  };
+}
+
+// Production writers use an explicit scoped credential when given; otherwise they fail closed unless the
+// caller opts in with `allowGhFallback` (operator decision 2026-11-09), in which case git uses the ambient
+// credentials and the run records the fallback identity (see gh.mjs resolveWriterIdentity).
+// The closing keyword target for a source issue: bare `#N` within the pull request's repository, `owner/repo#N`
+// when the issue lives in another repository.
+export function closingReference({ issue, issueRepo, repo }) {
+  return issueRepo && issueRepo !== repo ? `${issueRepo}#${issue}` : `#${issue}`;
+}
+
+export function createProductionPublication({ credential, repositoryPath, remote = "origin", tracker, base, allowGhFallback = false, closes }) {
+  const token = requireWriterCredential(credential, { allowGhFallback });
+  if (!tracker) throw new Error("Production publication requires a tracker implementation");
+  const basic = token ? Buffer.from(`x-access-token:${token}`).toString("base64") : null;
+  const git = createGitPublisher({
+    repositoryPath,
+    remote,
+    env: !token ? {} : {
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_KEY_0: "credential.helper",
+      GIT_CONFIG_VALUE_0: "",
+      GIT_CONFIG_KEY_1: "http.extraHeader",
+      GIT_CONFIG_VALUE_1: `Authorization: Basic ${basic}`,
+    },
+  });
+  return { git, tracker, ...(base ? { base } : {}), ...(closes ? { closes } : {}) };
+}

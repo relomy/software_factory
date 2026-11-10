@@ -422,7 +422,7 @@ export function readinessTaskId(repository, issueNumber) {
   return `github-${repository.replaceAll("/", "-")}-issue-${issueNumber}-readiness`;
 }
 
-function repositorySlug(repoPath) {
+export function repositorySlug(repoPath) {
   const remote = run("git", ["remote", "get-url", "origin"], { cwd: repoPath });
   const match = remote.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);
   if (!match) throw new Error(`Could not infer GitHub owner/repository from origin: ${remote}`);

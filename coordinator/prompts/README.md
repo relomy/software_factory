@@ -1,0 +1,43 @@
+# Phase prompts
+
+Templates are Sandcastle 0.14.0 native prompt files (`promptFile` plus `promptArgs`). Arguments are
+substituted once and never expanded or executed (validated in `native-templating.test.mjs`). Templates
+contain no `!` shell blocks. Sandcastle does not expand `@file` itself, so standards files are named in
+conditional prose.
+
+`implementation.md` derives from `sequential-reviewer/implement-prompt.md` and `review.md` from
+`sequential-reviewer/review-prompt.md`. `readiness.md` and `correction.md` have no Sandcastle counterpart.
+
+## Deviations from the Sandcastle text (implementation.md)
+
+- Kept the RALPH persona line and the `RALPH:` commit prefix (operator decision); the second sentence names the single task.
+- Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
+  makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
+  `request`, `discussion`).
+- `npm run typecheck` / `npm run test` replaced by the configured `{{checks}}`.
+- Commit message: PRD reference dropped.
+- Dropped "Pull in the parent PRD".
+- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
+- Blocked rule: report the blocker in the result instead of commenting on the issue.
+- "Done" `<promise>COMPLETE</promise>` replaced by one `<factory-result>` JSON block
+  (`implemented` with summary/choices, or `question` with questions/blocker).
+- Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
+
+## Deviations from the Sandcastle text (review.md)
+
+- `!` branch diff and commit log replaced by instructions to run `git diff` / `git log` from the starting
+  commit; `{{BRANCH}}` / `{{TARGET_BRANCH}}` replaced by task args.
+- Added the task request and issue discussion as data blocks.
+- `@.sandcastle/CODING_STANDARDS.md` replaced by conditional prose naming CODING_STANDARDS.md, AGENTS.md,
+  CLAUDE.md, GLOSSARY and ADRs when present.
+- Dropped the TypeScript-specific "`any` types" wording.
+- "Preserve functionality" (adaptation): scoped by "Preserve functionality not required to change by the
+  request or by a concrete finding." An HTML comment in the template marks it.
+- "Run tests and type checking" replaced by the configured `{{checks}}`.
+- No push or pull-request changes; no uncommitted changes; may ask a question.
+- `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
+
+## readiness.md / correction.md
+
+Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
+implementation result shape.

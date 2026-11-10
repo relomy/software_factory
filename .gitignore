@@ -4,3 +4,4 @@
 !.env.example
 node_modules/
 .venv/
+coordinator/node_modules/
