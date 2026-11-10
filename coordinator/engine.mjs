@@ -466,36 +466,13 @@ export async function runTask(
         });
         if (!step) return undefined;
         if (step.ended) {
-          if (
-            step.ended.status === "checks-failed" &&
-            step.ended.failedStage === "final-checks" &&
-            publication &&
-            state.publication?.pullRequest
-          ) {
-            try {
-              const marker = checksFailedMarker(task.id);
-              const reportTarget = reportTargets.get(state);
-              const reportUrl =
-                state.report?.commentId &&
-                reportTarget?.repo &&
-                reportTarget?.issue !== undefined
-                  ? `https://github.com/${reportTarget.repo}/issues/${reportTarget.issue}#issuecomment-${state.report.commentId}`
-                  : null;
-              let reportLocation = "See the issue report for this run.";
-              if (reportUrl) {
-                reportLocation = `See the issue report: ${reportUrl}.`;
-              } else if (reportTarget?.issue !== undefined) {
-                reportLocation = `See the issue report on issue #${reportTarget.issue}.`;
-              }
-              await publication.tracker.postReviewComment({
-                pullRequest: state.publication.pullRequest,
-                marker,
-                body: `${marker}\n\nFinal checks did not pass after review, so this pull request stayed draft. ${reportLocation}`,
-              });
-            } catch {
-              // The PR notice is best effort and cannot change the run outcome.
-            }
-          }
+          await postFinalChecksFailureNotice({
+            ended: step.ended,
+            publication,
+            task,
+            state,
+            reportTarget: reportTargets.get(state),
+          });
           return step.ended;
         }
         covered = false;
@@ -984,6 +961,50 @@ async function finish(statePath, state, status, details = {}) {
 }
 
 const reportTargets = new WeakMap();
+
+async function postFinalChecksFailureNotice({
+  ended,
+  publication,
+  task,
+  state,
+  reportTarget,
+}) {
+  if (
+    ended.status !== "checks-failed" ||
+    ended.failedStage !== "final-checks" ||
+    !publication ||
+    !state.publication?.pullRequest
+  ) {
+    return;
+  }
+
+  const marker = checksFailedMarker(task.id);
+  const reportLocation = finalChecksReportLocation(state, reportTarget);
+  try {
+    await publication.tracker.postReviewComment({
+      pullRequest: state.publication.pullRequest,
+      marker,
+      body: `${marker}\n\nFinal checks did not pass after review, so this pull request stayed draft. ${reportLocation}`,
+    });
+  } catch {
+    // The PR notice is best effort and cannot change the run outcome.
+  }
+}
+
+function finalChecksReportLocation(state, reportTarget) {
+  if (
+    state.report?.commentId &&
+    reportTarget?.repo &&
+    reportTarget?.issue !== undefined
+  ) {
+    const url = `https://github.com/${reportTarget.repo}/issues/${reportTarget.issue}#issuecomment-${state.report.commentId}`;
+    return `See the issue report: ${url}.`;
+  }
+  if (reportTarget?.issue !== undefined) {
+    return `See the issue report on issue #${reportTarget.issue}.`;
+  }
+  return "See the issue report for this run.";
+}
 
 export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");
