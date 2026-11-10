@@ -393,21 +393,26 @@ export class SandcastlePhaseRunner {
     }
 
     const output = parseTaggedJson(result.stdout);
-    if (output.result === "question") {
-      const afterHead = await this.readHead();
-      const afterStatus = await this.readWorkingTreeStatus();
-      if (afterHead !== beforeHead || afterStatus) {
-        throw new Error(`${phase} asked a question after changing the worktree; inspect the preserved Sandcastle worktree`);
-      }
-      return output;
-    }
+    const narrative = {
+      ...(typeof output.summary === "string" ? { summary: output.summary } : {}),
+      ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
+      ...(typeof output.blocker === "string" ? { blocker: output.blocker } : {}),
+    };
     const afterHead = await this.readHead();
+    const afterStatus = await this.readWorkingTreeStatus();
+    if (output.result === "question") {
+      // A question or blocker may follow edits, but only committed ones; the edited head is reported.
+      if (afterStatus) throw new Error(`${phase} asked a question with uncommitted changes in the Sandcastle worktree`);
+      if (afterHead !== beforeHead && !result.commits.some((commit) => commit.sha === afterHead)) {
+        throw new Error(`${phase} asked a question after moving the head without a recorded commit`);
+      }
+      return { result: "question", questions: output.questions, ...(afterHead !== beforeHead ? { head: afterHead } : {}), ...narrative };
+    }
     if (afterHead === beforeHead || !result.commits.some((commit) => commit.sha === afterHead)) {
       throw new Error(`${phase} must create and commit its changes before reporting completion`);
     }
-    const afterStatus = await this.readWorkingTreeStatus();
     if (afterStatus) throw new Error(`${phase} left uncommitted changes in the Sandcastle worktree`);
-    return { result: "implemented", head: afterHead };
+    return { result: "implemented", head: afterHead, ...narrative };
   }
 
   async exec(command) {

@@ -365,6 +365,52 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
   }
 });
 
+test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
+  const edited = "9".repeat(40);
+  const narrative = { summary: "Did it", choices: ["chose A"], blocker: "needs B" };
+  const reply = (result) => async () => ({
+    stdout: `<factory-result>${JSON.stringify(result)}</factory-result>`,
+    commits: [{ sha: edited }],
+    iterations: [{}],
+  });
+
+  let harness = await agentPhaseHarness(reply({ result: "implemented", ...narrative }));
+  try {
+    const original = harness.runner.readHead; let reads = 0; harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
+    assert.deepEqual(await harness.runner.run("implementation", harness.context), { result: "implemented", head: edited, ...narrative });
+  } finally {
+    await harness.cleanup();
+  }
+
+  harness = await agentPhaseHarness(reply({ result: "question", questions: ["which?"], ...narrative }));
+  try {
+    const original = harness.runner.readHead; let reads = 0; harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
+    assert.deepEqual(await harness.runner.run("implementation", harness.context), {
+      result: "question",
+      questions: ["which?"],
+      head: edited,
+      ...narrative,
+    });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a question after edits still rejects uncommitted changes", async () => {
+  const harness = await agentPhaseHarness(async () => ({
+    stdout: '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+    commits: [],
+    iterations: [{}],
+  }));
+  try {
+    let calls = 0;
+    harness.runner.readWorkingTreeStatus = async () => (calls++ === 0 ? "" : " M file");
+    await assert.rejects(harness.runner.run("implementation", harness.context), /uncommitted changes/);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 function makeRunner() {
   return new SandcastlePhaseRunner({
     task,
