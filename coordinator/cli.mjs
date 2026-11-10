@@ -12,6 +12,7 @@ import {
   resolveMainTip,
   runTask,
 } from "./engine.mjs";
+import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { createImplementationWriters } from "./gh.mjs";
 import { resolveFactoryPullRequest } from "./publication.mjs";
@@ -157,6 +158,15 @@ async function main(args) {
         : undefined,
       readinessOnly: options.readinessOnly,
       reviewPullRequest,
+      // The model's commits live in the source repository (Sandcastle worktrees share its object store).
+      hookGate:
+        options.runner === "sandcastle"
+          ? (range) =>
+              checkCommitHooks({
+                repositoryPath: resolve(options.repositoryPath),
+                ...range,
+              })
+          : undefined,
       intervention: options.intervention,
       ...(writers
         ? {

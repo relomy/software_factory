@@ -72,6 +72,7 @@ export async function runTask(
     discussionReader,
     writerIdentity,
     reviewPullRequest,
+    hookGate,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error(
@@ -305,6 +306,23 @@ export async function runTask(
       }
     };
 
+    // Verify startingCommit..currentHead against the target repo's hooks. Called before every push the
+    // coordinator makes (the draft branch push and any later push) and before a publication-less run ends
+    // human-review. A hook the model's commits skipped is a contract violation: the caller ends the run
+    // needs-human with the result in state (a later issue routes this into correction). A head already
+    // verified clean is not re-run.
+    let verifiedHead;
+    const rangeRejected = async () => {
+      if (!hookGate || verifiedHead === state.currentHead) return false;
+      state.hookBypass = await hookGate({
+        base: state.startingCommit,
+        head: state.currentHead,
+      });
+      await persist(statePath, state);
+      if (!state.hookBypass.detected) verifiedHead = state.currentHead;
+      return state.hookBypass.detected;
+    };
+
     // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
     // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
     // the guarded update, review comment, and ready transition.
@@ -382,6 +400,8 @@ export async function runTask(
         }
       }
 
+      if (await rangeRejected())
+        return await finish(statePath, state, "needs-human");
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
       state.events.push({
@@ -472,6 +492,8 @@ export async function runTask(
         }
 
         if (publication && state.publication?.commit !== state.currentHead) {
+          if (await rangeRejected())
+            return await finish(statePath, state, "needs-human");
           state.publication = await publishDraftPullRequest({
             publication,
             task,
@@ -514,6 +536,8 @@ export async function runTask(
           );
         }
         if (review.result === "approved" || review.result === "reviewed") {
+          if (await rangeRejected())
+            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: [],
           });
@@ -522,6 +546,8 @@ export async function runTask(
           throw new Error(`Unsupported review result: ${review.result}`);
         }
         if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
+          if (await rangeRejected())
+            return await finish(statePath, state, "needs-human");
           return await finish(statePath, state, "human-review", {
             findings: review.findings ?? [],
           });

@@ -1118,3 +1118,111 @@ test("checks-only resume stops after two check correction cycles", async () => {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
+
+function hookGateRun({ gate }) {
+  return async (stateDirectory) => {
+    const calls = [];
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return {
+              result: "implemented",
+              head: "3".repeat(40),
+              summary: "Done.",
+            };
+          if (phase === "checks") return { result: "passed" };
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, hookGate: gate, report: { local: true } }
+    );
+    return { state, calls };
+  };
+}
+
+test("the hook gate runs once over the whole range, after review, and records no bypass when clean", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-ok-"));
+  const gateCalls = [];
+  try {
+    const { state, calls } = await hookGateRun({
+      async gate(range) {
+        gateCalls.push(range);
+        return { detected: false, evidence: [] };
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(calls, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+    ]);
+    assert.deepEqual(gateCalls, [
+      { base: task.input.head, head: "3".repeat(40) },
+    ]);
+    assert.deepEqual(state.hookBypass, { detected: false, evidence: [] });
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a model commit that edits hook files is flagged in run state and the report without ending the run", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-edit-"));
+  const hookChanges = [
+    { commit: "3".repeat(40), paths: [".githooks/commit-msg"] },
+  ];
+  try {
+    const { state } = await hookGateRun({
+      async gate() {
+        return { detected: false, evidence: [], hookChanges };
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(state.hookBypass.hookChanges, hookChanges);
+    assert.match(state.report.body, /Hook files changed/);
+    assert.match(state.report.body, /\.githooks\/commit-msg/);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a detected hook bypass ends the run needs-human at the end of the run and is recorded and reported", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-bypass-"));
+  const evidence = ["3333: commit-msg rejects this commit: bad subject"];
+  try {
+    const { state, calls } = await hookGateRun({
+      async gate() {
+        return { detected: true, evidence };
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(calls, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+    ]);
+    assert.deepEqual(state.hookBypass, { detected: true, evidence });
+    assert.equal(state.currentHead, "3".repeat(40));
+    assert.match(state.report.body, /hook bypass/i);
+    assert.match(state.report.body, /commit-msg rejects this commit/);
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(saved.hookBypass, { detected: true, evidence });
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});

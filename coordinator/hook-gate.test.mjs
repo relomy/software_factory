@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { checkCommitHooks } from "./hook-gate.mjs";
+
+const gitEnv = {
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))
+  ),
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_SYSTEM: "/dev/null",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.invalid",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.invalid",
+};
+
+function git(cwd, ...args) {
+  return execFileSync("git", args, {
+    cwd,
+    env: gitEnv,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+async function withRepo(body) {
+  const root = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
+  try {
+    git(root, "init", "-q", "-b", "main");
+    await writeFile(join(root, "README.md"), "base\n");
+    git(root, "add", ".");
+    git(root, "commit", "-q", "-m", "base");
+    await body(root, git(root, "rev-parse", "HEAD"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function installHook(root, name, script) {
+  const dir = join(root, ".git", "hooks");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, name), `#!/bin/sh\n${script}\n`);
+  await chmod(join(dir, name), 0o755);
+}
+
+const subjectHook =
+  'grep -q "^feat: " "$1" || { echo "subject must start with feat:"; exit 1; }';
+
+async function commitFile(root, file, message, extra = []) {
+  await writeFile(join(root, file), `${file}\n`);
+  git(root, "add", file);
+  git(root, "commit", "-q", ...extra, "-m", message);
+  return git(root, "rev-parse", "HEAD");
+}
+
+test("a repository without hooks has no bypass", async () => {
+  await withRepo(async (root, base) => {
+    const head = await commitFile(root, "a.txt", "anything");
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.deepEqual(result, {
+      detected: false,
+      evidence: [],
+      hookChanges: [],
+    });
+  });
+});
+
+test("a commit the repo's hooks accept is not a bypass", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const head = await commitFile(root, "a.txt", "feat: add a");
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.equal(result.detected, false);
+  });
+});
+
+test("a commit the commit-msg hook rejects is a bypass with evidence", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const head = await commitFile(root, "a.txt", "RALPH: add a", [
+      "--no-verify",
+    ]);
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.equal(result.detected, true);
+    assert.equal(result.evidence.length, 1);
+    assert.match(result.evidence[0], new RegExp(head));
+    assert.match(result.evidence[0], /commit-msg/);
+    assert.match(result.evidence[0], /subject must start with feat:/);
+  });
+});
+
+test("a commit the pre-commit hook rejects on its diff is a bypass", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(
+      root,
+      "pre-commit",
+      'test ! -e bad.txt || { echo "bad.txt is forbidden"; exit 1; }'
+    );
+    const head = await commitFile(root, "bad.txt", "add bad", ["--no-verify"]);
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.equal(result.detected, true);
+    assert.match(result.evidence[0], /pre-commit/);
+    assert.match(result.evidence[0], /bad\.txt is forbidden/);
+  });
+});
+
+test("every commit in the range is checked and only the offending one is reported", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const good = await commitFile(root, "a.txt", "feat: add a");
+    const bad = await commitFile(root, "b.txt", "oops", ["--no-verify"]);
+    const result = await checkCommitHooks({
+      repositoryPath: root,
+      base,
+      head: bad,
+    });
+    assert.equal(result.evidence.length, 1);
+    assert.match(result.evidence[0], new RegExp(bad));
+    assert.doesNotMatch(result.evidence[0], new RegExp(good));
+  });
+});
+
+// Hooks tracked in the tree and pointed at by the source repo's `core.hooksPath`: the model can edit them in its commits.
+async function withTrackedHooks(body) {
+  await withRepo(async (root) => {
+    await mkdir(join(root, ".githooks"), { recursive: true });
+    await writeFile(
+      join(root, ".githooks", "commit-msg"),
+      `#!/bin/sh\n${subjectHook}\n`
+    );
+    await chmod(join(root, ".githooks", "commit-msg"), 0o755);
+    git(root, "config", "core.hooksPath", ".githooks");
+    git(root, "add", ".");
+    git(root, "commit", "-q", "-m", "feat: tracked hooks");
+    await body(root, git(root, "rev-parse", "HEAD"));
+  });
+}
+
+test("a model commit that edits a tracked hook is flagged, and the gate still runs the starting-commit hook", async () => {
+  await withTrackedHooks(async (root, base) => {
+    await writeFile(
+      join(root, ".githooks", "commit-msg"),
+      "#!/bin/sh\nexit 0\n"
+    );
+    git(root, "add", ".githooks");
+    git(root, "commit", "-q", "-m", "oops weakened hook");
+    const head = git(root, "rev-parse", "HEAD");
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.equal(result.detected, true);
+    assert.match(result.evidence[0], /subject must start with feat:/);
+    assert.deepEqual(result.hookChanges, [
+      { commit: head, paths: [".githooks/commit-msg"] },
+    ]);
+  });
+});
+
+test("a bypass in a review commit after clean implementation commits is caught", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    await commitFile(root, "a.txt", "feat: implementation");
+    const review = await commitFile(root, "b.txt", "review tweak", [
+      "--no-verify",
+    ]);
+    const result = await checkCommitHooks({
+      repositoryPath: root,
+      base,
+      head: review,
+    });
+    assert.equal(result.detected, true);
+    assert.equal(result.evidence.length, 1);
+    assert.match(result.evidence[0], new RegExp(review));
+  });
+});
+
+test("a clean range with tracked hooks passes with no hook changes", async () => {
+  await withTrackedHooks(async (root, base) => {
+    await commitFile(root, "a.txt", "feat: add a");
+    const head = await commitFile(root, "b.txt", "feat: add b");
+    const result = await checkCommitHooks({ repositoryPath: root, base, head });
+    assert.deepEqual(result, {
+      detected: false,
+      evidence: [],
+      hookChanges: [],
+    });
+  });
+});

@@ -50,6 +50,28 @@ test("prompt arguments carry no digest or coordinator identity", async () => {
   assert.equal(correction.arguments.checks, "- npm test");
 });
 
+test("implementation prompt follows the target repo's commit conventions without a forced prefix", async () => {
+  const { template } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    []
+  );
+  assert.doesNotMatch(template, /RALPH:/u);
+  assert.match(template, /commit conventions/iu);
+  assert.match(template, /hooks/iu);
+  assert.match(template, /recent (?:commit )?history/iu);
+});
+
+test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
+  for (const phase of ["implementation", "correction"]) {
+    const { template } = await buildPhasePrompt(phase, task, context, []);
+    assert.match(template, /--no-verify/u, phase);
+    assert.match(template, /core\.hooksPath/u, phase);
+    assert.match(template, /report (?:a )?blocker/iu, phase);
+  }
+});
+
 test("unknown phases are rejected", async () => {
   await assert.rejects(
     buildPhasePrompt("nope", task, context, []),

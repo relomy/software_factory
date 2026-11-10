@@ -73,7 +73,14 @@ export function buildRunReport(state) {
     "",
   ];
 
-  if (technical) {
+  if (state.hookBypass?.detected) {
+    lines.push(
+      "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
+      "",
+      "Hook bypass evidence:",
+      ...state.hookBypass.evidence.map((item) => `- ${item}`)
+    );
+  } else if (technical) {
     lines.push(
       `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
     );
@@ -134,6 +141,8 @@ export function buildRunReport(state) {
     lines.push(`- Starting commit: ${state.startingCommit}`);
   if (state.currentHead && state.currentHead !== state.startingCommit)
     lines.push(`- Result commit: ${state.currentHead}`);
+  for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
+    lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};
   if (branch) lines.push(`- Branch: ${branch}`);
   if (pullRequest)

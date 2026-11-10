@@ -1,0 +1,227 @@
+// Hook gate, host side, run once over the model's whole range (`startingCommit..head`).
+//
+// The coordinator re-runs the target repository's `commit-msg` and `pre-commit` hooks on every commit the
+// model produced. A commit a hook rejects now was committed with the hooks skipped or disabled
+// (`--no-verify`, `core.hooksPath`, `HUSKY=0`, ...), whatever the model said about it.
+//
+// The hooks come from the run's starting commit, never from the model's commits: `core.hooksPath` is
+// resolved from the source repository's config (which the sandbox cannot write), and hook scripts and tracked
+// hook config inside the tree (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, ...) are checked out at
+// `base`. A model commit that edits any of those paths is reported in `hookChanges`; the edit does not
+// loosen the gate.
+import { execFileSync, spawnSync } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
+
+// Tracked hook config a hook can read from the working tree. The in-tree `core.hooksPath` directory is added per run.
+const HOOK_CONFIG_PATHS = [
+  ".githooks",
+  ".husky",
+  ".pre-commit-config.yaml",
+  "lefthook.yml",
+  "lefthook.yaml",
+  ".lefthook.yml",
+  ".lefthook.yaml",
+];
+
+// -> { detected: boolean, evidence: string[], hookChanges: { commit, paths[] }[] }
+// `evidence` has one line per rejected commit and hook; `hookChanges` lists commits that touch hook files or config.
+export async function checkCommitHooks({ repositoryPath, base, head }) {
+  const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
+  const startTree = join(scratch, "start");
+  let startTreeAdded = false;
+  try {
+    const { directory, trackedPath } = resolveHooksDirectory(repositoryPath);
+    const configPaths = trackedPath
+      ? [...HOOK_CONFIG_PATHS, trackedPath]
+      : HOOK_CONFIG_PATHS;
+    const commits = git(
+      repositoryPath,
+      "rev-list",
+      "--reverse",
+      "--no-merges",
+      `${base}..${head}`
+    )
+      .split("\n")
+      .filter(Boolean);
+    const hookChanges = [];
+    for (const commit of commits) {
+      const paths = git(
+        repositoryPath,
+        "diff-tree",
+        "--root",
+        "--no-commit-id",
+        "--name-only",
+        "-r",
+        commit
+      )
+        .split("\n")
+        .filter((path) =>
+          configPaths.some((p) => path === p || path.startsWith(`${p}/`))
+        );
+      if (paths.length > 0) hookChanges.push({ commit, paths });
+    }
+    let hooksDirectory = directory;
+    if (trackedPath) {
+      git(repositoryPath, "worktree", "add", "--detach", startTree, base);
+      startTreeAdded = true;
+      hooksDirectory = join(startTree, trackedPath);
+    }
+    const hooks = ["commit-msg", "pre-commit"].filter((name) =>
+      isExecutable(join(hooksDirectory, name))
+    );
+    const evidence = [];
+    for (const commit of commits) {
+      for (const name of hooks) {
+        const rejection = await runHook({
+          repositoryPath,
+          base,
+          commit,
+          hook: join(hooksDirectory, name),
+          name,
+          configPaths,
+        });
+        if (rejection !== undefined)
+          evidence.push(
+            `${commit}: ${name} rejects this commit${rejection ? `: ${rejection}` : ""}`
+          );
+      }
+    }
+    return { detected: evidence.length > 0, evidence, hookChanges };
+  } finally {
+    try {
+      if (startTreeAdded)
+        git(repositoryPath, "worktree", "remove", "--force", startTree);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+}
+
+// `core.hooksPath` from the source repository's config, else git's default hooks directory. `trackedPath` is the
+// repo-relative path when the directory lives inside the working tree (so it must be read from the starting commit).
+function resolveHooksDirectory(repositoryPath) {
+  const topLevel = git(repositoryPath, "rev-parse", "--show-toplevel");
+  let configured;
+  try {
+    configured = git(
+      repositoryPath,
+      "config",
+      "--path",
+      "--get",
+      "core.hooksPath"
+    );
+  } catch {
+    configured = undefined;
+  }
+  if (!configured)
+    return {
+      directory: git(
+        repositoryPath,
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "hooks"
+      ),
+    };
+  const directory = isAbsolute(configured)
+    ? configured
+    : resolve(topLevel, configured);
+  const inTree = relative(topLevel, directory);
+  if (inTree === "" || inTree.startsWith("..") || isAbsolute(inTree))
+    return { directory };
+  return { directory, trackedPath: inTree };
+}
+
+// Returns undefined when the hook accepts the commit, otherwise its trimmed output.
+async function runHook({
+  repositoryPath,
+  base,
+  commit,
+  hook,
+  name,
+  configPaths,
+}) {
+  const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
+  // A detached checkout of the parent with the commit's tree in the index is what `pre-commit` sees mid-commit.
+  const checkout = join(scratch, "checkout");
+  try {
+    git(repositoryPath, "worktree", "add", "--detach", checkout, `${commit}^`);
+    git(checkout, "read-tree", "-u", "--reset", commit);
+    // Hook config the hook reads from the tree is the starting commit's, not the model's.
+    for (const path of configPaths) {
+      await rm(join(checkout, path), { recursive: true, force: true });
+      if (existsAt(checkout, base, path))
+        git(checkout, "checkout", base, "--", path);
+      else
+        git(
+          checkout,
+          "rm",
+          "-r",
+          "-q",
+          "--cached",
+          "--ignore-unmatch",
+          "--",
+          path
+        );
+    }
+    const args = [];
+    if (name === "commit-msg") {
+      const messageFile = join(scratch, "COMMIT_EDITMSG");
+      await writeFile(
+        messageFile,
+        git(repositoryPath, "log", "-1", "--format=%B", commit) + "\n"
+      );
+      args.push(messageFile);
+    }
+    const run = spawnSync(hook, args, {
+      cwd: checkout,
+      env: hookEnvironment(),
+      encoding: "utf8",
+    });
+    if (run.status === 0) return undefined;
+    return `${run.stdout ?? ""}${run.stderr ?? ""}${run.error ? run.error.message : ""}`.trim();
+  } finally {
+    try {
+      git(repositoryPath, "worktree", "remove", "--force", checkout);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  }
+}
+
+function existsAt(cwd, commit, path) {
+  try {
+    git(cwd, "cat-file", "-e", `${commit}:${path}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Ambient GIT_DIR / GIT_INDEX_FILE (for example when run inside another hook) would point the hook at the wrong repo.
+function hookEnvironment() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))
+  );
+}
+
+function git(cwd, ...args) {
+  return execFileSync("git", args, {
+    cwd,
+    env: hookEnvironment(),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function isExecutable(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
