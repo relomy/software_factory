@@ -19,7 +19,7 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false }) {
+  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
@@ -37,7 +37,7 @@ export class SandcastlePhaseRunner {
     this.task = task;
     this.sourceRepositoryPath = resolve(repositoryPath);
     this.runtimeDirectory = resolve(runtimeDirectory);
-    this.repositoryPath = join(this.runtimeDirectory, "repository");
+    this.createSandbox = createSandboxImpl;
     this.branch = branch;
     this.model = model;
     this.codexHome = resolve(codexHome);
@@ -72,18 +72,6 @@ export class SandcastlePhaseRunner {
         } catch (snapshotError) {
           sourceAfter = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
         }
-        let taskSnapshot;
-        try {
-          taskSnapshot = this.gitToolPath ? await captureRepositorySnapshot(this.repositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
-        } catch (snapshotError) {
-          taskSnapshot = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
-        }
-        let taskSnapshotAfter;
-        try {
-          taskSnapshotAfter = this.gitToolPath ? await captureRepositorySnapshot(this.repositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
-        } catch (snapshotError) {
-          taskSnapshotAfter = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
-        }
         await this.writeDiagnostic(
           `${this.task.id}-readiness-attempt-${String(attempt).padStart(3, "0")}-setup.json`,
           `${JSON.stringify({
@@ -103,9 +91,6 @@ export class SandcastlePhaseRunner {
             },
             sourceBefore: sourceSnapshot,
             sourceAfter,
-            taskRuntimeRepository: this.repositoryPath,
-            taskWorktreeBefore: taskSnapshot,
-            taskWorktreeAfter: taskSnapshotAfter,
           }, null, 2)}\n`,
         );
       }
@@ -158,25 +143,21 @@ export class SandcastlePhaseRunner {
       throw new Error("xcrun did not resolve Git inside Command Line Tools");
     }
     this.gitToolPath = gitToolPath;
-    await this.ensureTaskRepository();
+    ensureLocalBranch(this.gitToolPath, this.sourceRepositoryPath, this.branch, this.task.input.head);
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
-      this.sandbox = await createSandbox({
+      // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
+      this.sandbox = await this.createSandbox({
         branch: this.branch,
         baseBranch: this.task.input.head,
-        cwd: this.repositoryPath,
-        sandbox: seatbelt({
-          env: {
-            CODEX_HOME: this.codexHome,
-            UV_CACHE_DIR: this.cacheDirectory,
-            UV_PROJECT_ENVIRONMENT: this.runtimeDirectory,
-          },
-          mounts: [
-            { hostPath: this.codexHome, sandboxPath: this.codexHome },
-            { hostPath: this.cacheDirectory, sandboxPath: this.cacheDirectory },
-            { hostPath: this.runtimeDirectory, sandboxPath: this.runtimeDirectory, readonly: this.readOnly },
-          ],
-        }),
+        cwd: this.sourceRepositoryPath,
+        sandbox: seatbelt(nativeSandboxOptions({
+          codexHome: this.codexHome,
+          cacheDirectory: this.cacheDirectory,
+          runtimeDirectory: this.runtimeDirectory,
+          readOnly: this.readOnly,
+          workspaceMetadataPaths: await existingFiles(this.sourceRepositoryPath, ["pyproject.toml"]),
+        })),
       });
     } finally {
       process.env.PATH = originalPath;
@@ -218,25 +199,6 @@ export class SandcastlePhaseRunner {
       stderr: result.stderr,
       probeAbsent: true,
     };
-  }
-
-  async ensureTaskRepository() {
-    let cloned = true;
-    try {
-      await stat(join(this.repositoryPath, ".git"));
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-      cloned = false;
-    }
-    if (!cloned) {
-      execFileSync(this.gitToolPath, ["clone", "--no-hardlinks", "--no-checkout", "--quiet", this.sourceRepositoryPath, this.repositoryPath]);
-    }
-    ensureLocalBranch(this.gitToolPath, this.sourceRepositoryPath, this.branch, this.task.input.head);
-    ensureLocalBranch(this.gitToolPath, this.repositoryPath, this.branch, this.task.input.head);
-    const branchHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.repositoryPath, encoding: "utf8" }).trim();
-    const sourceHead = execFileSync(this.gitToolPath, ["rev-parse", this.branch], { cwd: this.sourceRepositoryPath, encoding: "utf8" }).trim();
-    if (branchHead !== sourceHead) throw new Error(`Task clone branch is at ${branchHead}, but the app branch is at ${sourceHead}`);
-    detachRootForSandcastle(this.gitToolPath, this.repositoryPath, branchHead);
   }
 
   async assertNoApiKeysInSandcastleEnv(repositoryPath) {
@@ -319,10 +281,10 @@ export class SandcastlePhaseRunner {
   }
 
   async prepareCheckEnvironment() {
-    const venvDirectory = this.runtimeDirectory;
+    const venv = venvDirectory(this.runtimeDirectory);
     let hasVirtualenv = true;
     try {
-      await stat(join(venvDirectory, "pyvenv.cfg"));
+      await stat(join(venv, "pyvenv.cfg"));
     } catch (error) {
       if (error?.code !== "ENOENT") throw error;
       hasVirtualenv = false;
@@ -333,7 +295,7 @@ export class SandcastlePhaseRunner {
       if (!/^\d+\.\d+$/.test(requestedPython)) {
         throw new Error("The task worktree must declare a numeric .python-version for isolated check setup");
       }
-      await this.exec(`python${requestedPython} -m venv --without-pip ${shellQuote(venvDirectory)}`);
+      await this.exec(`python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`);
     }
     const tempRoot = join(this.runtimeDirectory, "tmp");
     await this.exec(`mkdir -p ${shellQuote(tempRoot)}`);
@@ -431,16 +393,7 @@ export class SandcastlePhaseRunner {
     }
     const afterStatus = await this.readWorkingTreeStatus();
     if (afterStatus) throw new Error(`${phase} left uncommitted changes in the Sandcastle worktree`);
-    if (phase === "implementation" || phase === "correction") await this.syncTaskBranchToSource();
     return { result: "implemented", head: afterHead };
-  }
-
-  async syncTaskBranchToSource() {
-    execFileSync(
-      this.gitToolPath,
-      ["fetch", "--no-tags", this.repositoryPath, `refs/heads/${this.branch}:refs/heads/${this.branch}`],
-      { cwd: this.sourceRepositoryPath },
-    );
   }
 
   async exec(command) {
@@ -526,6 +479,36 @@ async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   };
 }
 
+async function existingFiles(directory, names) {
+  const found = [];
+  for (const name of names) {
+    const path = join(directory, name);
+    if (await stat(path).then((entry) => entry.isFile(), () => false)) found.push(path);
+  }
+  return found;
+}
+
+export function venvDirectory(runtimeDirectory) {
+  return join(runtimeDirectory, "venv");
+}
+
+export function nativeSandboxOptions({ codexHome, cacheDirectory, runtimeDirectory, readOnly, workspaceMetadataPaths = [] }) {
+  return {
+    env: {
+      CODEX_HOME: codexHome,
+      UV_CACHE_DIR: cacheDirectory,
+      UV_PROJECT_ENVIRONMENT: venvDirectory(runtimeDirectory),
+    },
+    mounts: [
+      { hostPath: codexHome, sandboxPath: codexHome },
+      { hostPath: cacheDirectory, sandboxPath: cacheDirectory },
+      { hostPath: runtimeDirectory, sandboxPath: runtimeDirectory, readonly: readOnly },
+      // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
+      ...workspaceMetadataPaths.map((path) => ({ hostPath: path, sandboxPath: path, readonly: true })),
+    ],
+  };
+}
+
 export function ensureLocalBranch(gitToolPath, repositoryPath, branch, startPoint = `refs/remotes/origin/${branch}`) {
   const localRefs = execFileSync(gitToolPath, ["branch", "--list", "--format=%(refname)", branch], {
     cwd: repositoryPath,
@@ -538,10 +521,6 @@ export function ensureLocalBranch(gitToolPath, repositoryPath, branch, startPoin
     return;
   }
   execFileSync(gitToolPath, ["branch", branch, expectedHead], { cwd: repositoryPath });
-}
-
-export function detachRootForSandcastle(gitToolPath, repositoryPath, commit) {
-  execFileSync(gitToolPath, ["update-ref", "--no-deref", "HEAD", commit], { cwd: repositoryPath });
 }
 
 function phasePrompt(phase, task, context, checks) {

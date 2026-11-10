@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { detachRootForSandcastle, ensureLocalBranch, SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { ensureLocalBranch, nativeSandboxOptions, SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
 
 const task = {
   id: "check-retention-test",
@@ -44,24 +44,6 @@ test("task branch creation starts at the pinned base and rejects a reused branch
       /expected pinned base/,
     );
   } finally {
-    await rm(repositoryPath, { recursive: true, force: true });
-  }
-});
-
-test("detached task clone root releases its branch for Sandcastle's named worktree", async () => {
-  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-detached-root-test-"));
-  const worktreePath = `${repositoryPath}-worktree`;
-  try {
-    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
-    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
-    const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
-
-    detachRootForSandcastle("git", repositoryPath, head);
-    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).trim(), "HEAD");
-    execFileSync("git", ["-C", repositoryPath, "worktree", "add", "--quiet", worktreePath, "main"]);
-    assert.equal(execFileSync("git", ["-C", worktreePath, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), head);
-  } finally {
-    await rm(worktreePath, { recursive: true, force: true });
     await rm(repositoryPath, { recursive: true, force: true });
   }
 });
@@ -213,6 +195,94 @@ test("successful check diagnostics retain complete stdout and stderr", async () 
   ]);
   assert.equal(written.get(result.diagnostics[0]), "complete stdout");
   assert.equal(written.get(result.diagnostics[1]), "complete stderr");
+});
+
+async function nativeFixture() {
+  const root = await mkdtemp(join(tmpdir(), "factory-native-"));
+  const source = join(root, "source");
+  const codexHome = join(root, "codex-home");
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source]);
+  execFileSync("git", ["-C", source, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
+  const head = execFileSync("git", ["-C", source, "rev-parse", "main"], { encoding: "utf8" }).trim();
+  await mkdir(codexHome, { mode: 0o700 });
+  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  return { root, source, codexHome, head };
+}
+
+function nativeRunner(fixture, createSandboxImpl) {
+  return new SandcastlePhaseRunner({
+    task: { ...task, input: { ...task.input, head: fixture.head } },
+    repositoryPath: fixture.source,
+    branch: "factory/native-test",
+    model: "gpt-6-luna",
+    codexHome: fixture.codexHome,
+    checks: ["true"],
+    diagnosticsDirectory: join(fixture.root, "diagnostics"),
+    cacheDirectory: join(fixture.root, "cache"),
+    runtimeDirectory: join(fixture.root, "runtime"),
+    createSandboxImpl,
+  });
+}
+
+test("fixture: implementation opens Sandcastle's native named-branch worktree in the source checkout without an external clone", async () => {
+  const fixture = await nativeFixture();
+  try {
+    let received;
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD") return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (command.startsWith("git status")) return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "[]", stderr: "" };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => { received = options; return sandbox; });
+    await runner.open();
+    assert.equal(received.cwd, fixture.source);
+    assert.equal(received.branch, "factory/native-test");
+    assert.equal(received.baseBranch, fixture.head);
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), { code: "ENOENT" });
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: native worktree setup failure is reported as observed, with no clone fallback", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => { throw new Error("Seatbelt denied worktree"); });
+    await assert.rejects(runner.open(), /Seatbelt denied worktree/);
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), { code: "ENOENT" });
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: the Python environment is a separate venv child, never the runtime directory holding other state", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+  });
+  assert.equal(options.env.UV_PROJECT_ENVIRONMENT, "/task/runtime/venv");
+  assert.equal(venvDirectory("/task/runtime"), "/task/runtime/venv");
+  assert.ok(options.mounts.some((mount) => mount.hostPath === "/task/runtime" && !mount.readonly));
+});
+
+test("fixture: uv workspace metadata above the managed worktree is mounted read-only, not the whole checkout", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+    workspaceMetadataPaths: ["/app/pyproject.toml"],
+  });
+  assert.deepEqual(options.mounts.filter((mount) => mount.hostPath === "/app/pyproject.toml"), [
+    { hostPath: "/app/pyproject.toml", sandboxPath: "/app/pyproject.toml", readonly: true },
+  ]);
+  assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
 
 function makeRunner() {
