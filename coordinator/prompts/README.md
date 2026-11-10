@@ -39,11 +39,28 @@ conditional prose.
 - `@.sandcastle/CODING_STANDARDS.md` replaced by conditional prose naming CODING_STANDARDS.md, AGENTS.md,
   CLAUDE.md, GLOSSARY and ADRs when present.
 - Dropped the TypeScript-specific "`any` types" wording.
-- "Preserve functionality" (adaptation): scoped by "Preserve functionality not required to change by the
-  request or by a concrete finding." An HTML comment in the template marks it.
+- "Preserve functionality" (adaptation): scoped to behavior the request or a concrete finding from the SPEC and
+  STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
+  template marks it.
 - "Run tests and type checking" replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
+- Single-pass restructure (experiment context #44, operator request 2026-11-10): the Sandcastle process (understand,
+  improve, check correctness, balance, standards, preserve) is reordered into four stages in one model call and one
+  context: SPEC (each acceptance criterion against code and tests, with evidence labelled `tested`, `inferred`,
+  `partial`, `missing` or `wrong`, plus negative cases and scope creep), STANDARDS (repo rules, correctness,
+  security, and tests where appropriate), SIMPLIFICATION (the original clarity bullets and balance warnings, kept
+  verbatim), and FIX AND VERIFY. Stages 1 to 3 record findings and make no edits; stage 4 fixes or declines each,
+  runs the checks once and commits. The review is not repeated after fixes. Reason: the simplification-only framing
+  let a reviewer refactor the diff's own code without testing the acceptance criteria against it. This is not a
+  multi-agent review: no subagents, no second model call, no new semantic gate.
+- Report: the result schema is unchanged (`reviewed` with `summary`, or `question`). The `summary` string carries
+  `Spec`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
+  evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
+  existing `question` result.
+- Known limitation, unchanged here: the PR body is not part of the task request or the discussion
+  (`readDiscussion` reads issue and PR comments and reviews only), so a `--review-pr` reviewer sees the linked
+  issue's request but not the PR description.
 
 ## readiness.md / correction.md
 
