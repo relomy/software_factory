@@ -20,7 +20,7 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox }) {
+  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox, resolveGitTool = resolveCommandLineToolsGit }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
@@ -39,6 +39,7 @@ export class SandcastlePhaseRunner {
     this.sourceRepositoryPath = resolve(repositoryPath);
     this.runtimeDirectory = resolve(runtimeDirectory);
     this.createSandbox = createSandboxImpl;
+    this.resolveGitTool = resolveGitTool;
     this.branch = branch;
     this.model = model;
     this.codexHome = resolve(codexHome);
@@ -140,10 +141,7 @@ export class SandcastlePhaseRunner {
     await chmod(this.runtimeDirectory, 0o700);
 
     const originalPath = process.env.PATH ?? "";
-    const gitToolPath = execFileSync("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8" }).trim();
-    if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
-      throw new Error("xcrun did not resolve Git inside Command Line Tools");
-    }
+    const gitToolPath = this.resolveGitTool();
     this.gitToolPath = gitToolPath;
     ensureLocalBranch(this.gitToolPath, this.sourceRepositoryPath, this.branch, this.task.input.head);
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
@@ -526,6 +524,15 @@ export function nativeSandboxOptions({ codexHome, cacheDirectory, runtimeDirecto
       ...workspaceMetadataPaths.map((path) => ({ hostPath: path, sandboxPath: path, readonly: true })),
     ],
   };
+}
+
+// Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.
+export function resolveCommandLineToolsGit(execFile = execFileSync) {
+  const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8" }).trim();
+  if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
+    throw new Error("xcrun did not resolve Git inside Command Line Tools");
+  }
+  return gitToolPath;
 }
 
 export function ensureLocalBranch(gitToolPath, repositoryPath, branch, startPoint = `refs/remotes/origin/${branch}`) {

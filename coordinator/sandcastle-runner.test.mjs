@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ensureLocalBranch, nativeSandboxOptions, SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
+import { ensureLocalBranch, nativeSandboxOptions, resolveCommandLineToolsGit, SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
 
 const task = {
   id: "check-retention-test",
@@ -221,8 +221,35 @@ function nativeRunner(fixture, createSandboxImpl) {
     cacheDirectory: join(fixture.root, "cache"),
     runtimeDirectory: join(fixture.root, "runtime"),
     createSandboxImpl,
+    resolveGitTool: () => execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
   });
 }
+
+test("fixture: production git resolution still requires Command Line Tools via xcrun", () => {
+  let call;
+  const stub = (path) => (...args) => { call = args; return `${path}\n`; };
+  assert.equal(
+    resolveCommandLineToolsGit(stub("/Library/Developer/CommandLineTools/usr/bin/git")),
+    "/Library/Developer/CommandLineTools/usr/bin/git",
+  );
+  assert.deepEqual(call.slice(0, 2), ["/usr/bin/xcrun", ["--find", "git"]]);
+  assert.throws(
+    () => resolveCommandLineToolsGit(stub("/Applications/Xcode.app/usr/bin/git")),
+    /xcrun did not resolve Git inside Command Line Tools/,
+  );
+});
+
+test("fixture: injected resolver means open() never invokes xcrun", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => { throw new Error("stop"); });
+    await assert.rejects(runner.open(), /stop/);
+    assert.ok(!runner.gitToolPath.includes("xcrun"));
+    assert.notEqual(runner.resolveGitTool, resolveCommandLineToolsGit);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
 test("fixture: implementation opens Sandcastle's native named-branch worktree in the source checkout without an external clone", async () => {
   const fixture = await nativeFixture();
