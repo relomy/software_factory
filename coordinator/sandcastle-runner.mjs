@@ -16,7 +16,7 @@ import {
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
   capturePromptEvidence,
@@ -459,7 +459,8 @@ export class SandcastlePhaseRunner {
       if (!error?.setupFailure) throw error;
       return {
         result: "failed",
-        findings: [setupFinding(error.setupFailure, this.commandTimeoutMs)],
+        findings: [setupFinding(error.setupFailure)],
+        setupFailure: error.setupFailure,
       };
     }
   }
@@ -540,28 +541,6 @@ export class SandcastlePhaseRunner {
   }
 
   async prepareCheckEnvironment(sandbox) {
-    const venv = venvDirectory(this.runtimeDirectory);
-    let hasVirtualenv = true;
-    try {
-      await stat(join(venv, "pyvenv.cfg"));
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-      hasVirtualenv = false;
-    }
-    if (!hasVirtualenv) {
-      const versionResult = await sandbox.exec("cat .python-version");
-      const requestedPython =
-        versionResult.exitCode === 0 ? versionResult.stdout.trim() : "";
-      if (!/^\d+\.\d+$/.test(requestedPython)) {
-        throw new Error(
-          "The task worktree must declare a numeric .python-version for isolated check setup"
-        );
-      }
-      await this.exec(
-        `python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`,
-        sandbox
-      );
-    }
     const tempRoot = join(this.runtimeDirectory, "tmp");
     await this.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
     await this.exec(`chmod 700 ${shellQuote(tempRoot)}`, sandbox);
@@ -902,17 +881,6 @@ export class SandcastlePhaseRunner {
   }
 }
 
-// The finding for a setup command that did not succeed in a checks or baseline sandbox. Named `setup` (checks are
-// `check-NN`), with the failing command and what it printed. A timeout keeps only the stdout lines seen before
-// it, so an empty capture is said so rather than shown as an empty output.
-function setupFinding({ command, exitCode, timedOut, output }, limitMs) {
-  const head = timedOut
-    ? `setup timed out after ${limitMs}ms: ${command}`
-    : `setup exited with code ${exitCode}: ${command}`;
-  if (output) return `${head}\n${output}`;
-  return timedOut ? `${head}\n(no output was captured)` : head;
-}
-
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   const git = (args) =>
     execFileSync(gitToolPath, args, {
@@ -961,10 +929,6 @@ async function existingFiles(directory, names) {
   return found;
 }
 
-export function venvDirectory(runtimeDirectory) {
-  return join(runtimeDirectory, "venv");
-}
-
 export function nativeSandboxOptions({
   codexHome,
   cacheDirectory,
@@ -981,7 +945,6 @@ export function nativeSandboxOptions({
       ...sourceGitEnv,
       CODEX_HOME: codexHome,
       UV_CACHE_DIR: cacheDirectory,
-      UV_PROJECT_ENVIRONMENT: venvDirectory(runtimeDirectory),
     },
     mounts: [
       { hostPath: codexHome, sandboxPath: codexHome },

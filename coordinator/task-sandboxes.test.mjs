@@ -282,6 +282,7 @@ test("a setup command over the time limit fails the open with the partial output
         command: "npm ci",
         exitCode: null,
         timedOut: true,
+        timeoutMs: 5,
         output: "installing dependencies\nstill installing",
       });
       return true;
@@ -392,6 +393,50 @@ test("a baseline checks sandbox is still discarded when its use throws", async (
     "close checks",
     "close worktree",
     "discard",
+  ]);
+});
+
+test("a checks sandbox is still closed when its use throws, and the next attempt opens a fresh one", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes(request);
+  events.length = 0;
+  await assert.rejects(
+    sandboxes.withChecks(async () => {
+      throw new Error("checks blew up");
+    }),
+    /checks blew up/
+  );
+  assert.deepEqual(events, ["sandbox checks", "close checks"]);
+  events.length = 0;
+  await sandboxes.withChecks(async () => events.push("use"));
+  assert.deepEqual(events, ["sandbox checks", "use", "close checks"]);
+});
+
+test("a run aborted during the checks sandbox's setup closes that sandbox and never runs use", async () => {
+  let hang = false;
+  const { events, request } = recorder({
+    exec: () =>
+      hang
+        ? new Promise(() => {})
+        : Promise.resolve({ exitCode: 0, stdout: "", stderr: "" }),
+  });
+  const controller = new AbortController();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+    signal: controller.signal,
+  });
+  hang = true;
+  events.length = 0;
+  const checking = sandboxes.withChecks(async () => events.push("use"));
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort(new Error("Received SIGINT"));
+  await assert.rejects(checking, /Received SIGINT/);
+  assert.deepEqual(events, [
+    "sandbox checks",
+    "exec checks npm ci",
+    "close checks",
   ]);
 });
 

@@ -17,7 +17,6 @@ import {
   nativeSandboxOptions,
   resolveCommandLineToolsGit,
   SandcastlePhaseRunner,
-  venvDirectory,
 } from "./sandcastle-runner.mjs";
 
 const task = {
@@ -547,8 +546,8 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
     ]);
     assert.equal(received.sandbox.provider, "fixture-seatbelt");
     assert.equal(
-      received.sandbox.options.env.UV_PROJECT_ENVIRONMENT,
-      join(fixture.root, "runtime", "venv")
+      received.sandbox.options.env.UV_CACHE_DIR,
+      join(fixture.root, "cache")
     );
     await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
       code: "ENOENT",
@@ -665,20 +664,59 @@ test("fixture: read-only readiness refuses setup commands, since it never runs t
   }
 });
 
-test("fixture: the Python environment is a separate venv child, never the runtime directory holding other state", () => {
+test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
   const options = nativeSandboxOptions({
     codexHome: "/task/codex-home",
     cacheDirectory: "/task/cache",
     runtimeDirectory: "/task/runtime",
     readOnly: false,
   });
-  assert.equal(options.env.UV_PROJECT_ENVIRONMENT, "/task/runtime/venv");
-  assert.equal(venvDirectory("/task/runtime"), "/task/runtime/venv");
+  assert.equal(options.env.UV_CACHE_DIR, "/task/cache");
+  assert.deepEqual(Object.keys(options.env).sort(), [
+    "CODEX_HOME",
+    "UV_CACHE_DIR",
+  ]);
   assert.ok(
     options.mounts.some(
       (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
     )
   );
+  assert.ok(
+    !options.mounts.some((mount) => mount.hostPath === "/tmp"),
+    "the model sandbox has no host /tmp"
+  );
+});
+
+test("fixture: preparing the check environment on a Node-only worktree runs no python and returns the private temp root", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => ({}));
+    await mkdir(join(fixture.root, "runtime"));
+    const commands = [];
+    const sandbox = {
+      async exec(command) {
+        commands.push(command);
+        const result = spawnSync("sh", ["-c", command], {
+          cwd: fixture.source,
+          encoding: "utf8",
+        });
+        return {
+          exitCode: result.status,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        };
+      },
+    };
+    const tempRoot = await runner.prepareCheckEnvironment(sandbox);
+    assert.equal(tempRoot, join(fixture.root, "runtime", "tmp"));
+    assert.equal((await stat(tempRoot)).mode & 0o777, 0o700);
+    assert.ok(
+      commands.every((command) => !/python|venv/.test(command)),
+      commands.join("\n")
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 });
 
 test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it, and never in read-only readiness", async () => {
@@ -1418,6 +1456,32 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
       result.findings[0],
       /^setup timed out after 5ms: npm ci\nfetching packages$/
     );
+    assert.equal(result.setupFailure.timedOut, true);
+    assert.equal(result.setupFailure.timeoutMs, 5);
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a setup that times out before printing anything says no output was captured", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = checksSetupSandbox(fixture);
+    const runner = await setupRunner(fixture, sandbox, {
+      commandTimeoutMs: 5,
+    });
+    const exec = sandbox.exec;
+    sandbox.exec = (command, options) =>
+      command === "npm ci" ? new Promise(() => {}) : exec(command, options);
+    const result = await runner.run("checks", {
+      currentHead: fixture.head,
+      checkAttempt: 1,
+    });
+    assert.equal(result.result, "failed");
+    assert.deepEqual(result.findings, [
+      "setup timed out after 5ms: npm ci\n(no output was captured)",
+    ]);
     await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -1438,6 +1502,9 @@ test("fixture: a failing setup in the baseline sandbox is a `setup` finding too"
     });
     assert.equal(result.result, "failed");
     assert.match(result.findings[0], /^setup exited with code 1: npm ci/);
+    assert.equal(result.setupFailure.command, "npm ci");
+    assert.equal(result.setupFailure.exitCode, 1);
+    assert.equal(result.setupFailure.timedOut, false);
     assert.ok(sandbox.commands.every((command) => command === "npm ci"));
     await runner.close();
   } finally {

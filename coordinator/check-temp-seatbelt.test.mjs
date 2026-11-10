@@ -1,5 +1,5 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
-// Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3.13 or Command Line Tools Git.
+// Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
 import assert from "node:assert/strict";
 import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
@@ -45,7 +45,7 @@ function seatbeltAvailable() {
       ["-p", "(version 1)(allow default)", "/usr/bin/true"],
       { stdio: "ignore" }
     );
-    execFileSync("python3.13", ["--version"], { stdio: "ignore" });
+    execFileSync("python3", ["--version"], { stdio: "ignore" });
     return true;
   } catch {
     return false;
@@ -76,7 +76,6 @@ test(
       const codexHome = join(root, "codex-home");
       await mkdir(source);
       git(source, "init", "--quiet", "--initial-branch=main");
-      await writeFile(join(source, ".python-version"), "3.13\n");
       await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
       git(source, "add", ".");
       git(source, "commit", "--quiet", "-m", "fixture");
