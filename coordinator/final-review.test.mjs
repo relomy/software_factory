@@ -306,8 +306,8 @@ test("a reviewer question ends at needs-human with the PR still draft", () =>
     assert.deepEqual(events, ["create-draft"]);
   }));
 
-test("the hook gate runs once over the starting commit to the reviewer's head, before the PR is marked ready", () =>
-  environment(async ({ work, stateDirectory }) => {
+test("the hook gate runs before the draft push and again before the post-review push", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
     const start = git(work, "rev-parse", "main");
     const implemented = await commit(work, "two\n");
     let reviewed;
@@ -330,16 +330,49 @@ test("the hook gate runs once over the starting commit to the reviewer's head, b
         return { detected: false, evidence: [], hookChanges: [] };
       },
     });
-    assert.deepEqual(gateCalls, [{ base: start, head: reviewed }]);
+    assert.deepEqual(gateCalls, [
+      { base: start, head: implemented },
+      { base: start, head: reviewed },
+    ]);
     assert.equal(state.status, "human-review");
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft", "gate", "comment", "ready"]
+      ["gate", "create-draft", "gate", "comment", "ready"]
     );
+    assert.equal(git(remote, "rev-parse", `factory/${task.id}`), reviewed);
   }));
 
-test("a hook bypass in the reviewer's commit ends needs-human without marking the PR ready", () =>
-  environment(async ({ work, stateDirectory }) => {
+test("a failing gate before the draft push publishes nothing and ends needs-human", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const evidence = ["abc: commit-msg rejects this commit"];
+    const phases = [];
+    const runner = {
+      async run(phase) {
+        phases.push(phase);
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        return { result: "passed" };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      ...options(work, fakeTracker(events)),
+      report: { local: true },
+      async hookGate() {
+        return { detected: true, evidence, hookChanges: [] };
+      },
+    });
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(state.hookBypass.evidence, evidence);
+    assert.match(state.report.body, /commit-msg rejects this commit/);
+    assert.deepEqual(events, []);
+    assert.equal(phases.includes("review"), false);
+    assert.equal(git(remote, "branch", "--list"), "");
+  }));
+
+test("a hook bypass in the reviewer's commit ends needs-human without the post-review push or ready", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events = [];
     const evidence = ["abc: commit-msg rejects this commit"];
@@ -353,8 +386,10 @@ test("a hook bypass in the reviewer's commit ends needs-human without marking th
     };
     const state = await runTask(task, runner, stateDirectory, {
       ...options(work, fakeTracker(events)),
-      async hookGate() {
-        return { detected: true, evidence, hookChanges: [] };
+      async hookGate({ head }) {
+        return head === implemented
+          ? { detected: false, evidence: [], hookChanges: [] }
+          : { detected: true, evidence, hookChanges: [] };
       },
     });
     assert.equal(state.status, "needs-human");
@@ -363,4 +398,5 @@ test("a hook bypass in the reviewer's commit ends needs-human without marking th
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
       ["create-draft"]
     );
+    assert.equal(git(remote, "rev-parse", `factory/${task.id}`), implemented);
   }));
