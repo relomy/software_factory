@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { reportRun } from "./report.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
@@ -71,6 +72,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
     const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory);
+    if (options.report) reportTargets.set(state, options.report);
     if (startingCommit) {
       state.startingCommit = startingCommit;
       state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
@@ -176,7 +178,10 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
 
       if (!resumeChecks) {
         const implementation = await phase("implementation");
+        const { summary, choices, blocker } = implementation;
+        state.implementationReport = { summary, choices, blocker, edited: implementation.head !== undefined };
         if (implementation.result === "question") {
+          if (implementation.head) state.currentHead = implementation.head;
           return await finish(statePath, state, "needs-human", { questions: implementation.questions });
         }
         state.currentHead = requireHead(implementation.head, "implementation head");
@@ -553,8 +558,16 @@ async function finish(statePath, state, status, details = {}) {
   state.finishedAt = new Date().toISOString();
   Object.assign(state, details);
   await persist(statePath, state);
+  const report = reportTargets.get(state);
+  if (report && !state.report) {
+    // One report per ended run; failures are recorded without changing the run outcome.
+    state.report = await reportRun({ report, state });
+    await persist(statePath, state);
+  }
   return state;
 }
+
+const reportTargets = new WeakMap();
 
 export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");
@@ -699,13 +712,25 @@ function normalizeResult(phase, value) {
     };
   }
   if (phase === "implementation" || phase === "correction") {
+    const narrative = {
+      ...(typeof value.summary === "string" && value.summary ? { summary: value.summary } : {}),
+      ...(Array.isArray(value.choices) && value.choices.length ? { choices: requireStrings(value.choices, `${phase} choices`) } : {}),
+      ...(typeof value.blocker === "string" && value.blocker ? { blocker: value.blocker } : {}),
+    };
     if (value.result === "question") {
-      return { result: "question", questions: requireStrings(value.questions, `${phase} questions`) };
+      return {
+        result: "question",
+        questions: requireStrings(value.questions, `${phase} questions`),
+        // A question may follow edits; the head then records the edited commit.
+        ...(value.head !== undefined ? { head: requireHead(value.head, `${phase} head`) } : {}),
+        ...narrative,
+      };
     }
     if (value.result !== "implemented") throw new Error(`Unsupported ${phase} result: ${value.result}`);
     return {
       result: "implemented",
       head: requireHead(value.head, `${phase} head`),
+      ...narrative,
     };
   }
   if (phase === "checks") {

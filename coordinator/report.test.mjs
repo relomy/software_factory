@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { runTask } from "./engine.mjs";
+import { createIssueReporter } from "./report.mjs";
+
+const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
+const HEAD = "1".repeat(40);
+const NEXT = "3".repeat(40);
+const FIXED = "4".repeat(40);
+const SPEC = "2".repeat(40);
+const task = { id: "report-task", title: "T", request: "Do it", input: { head: HEAD, specRevision: SPEC } };
+const target = { repo: "owner/repo", issue: 7 };
+
+// Fake tracker client: simulated publication only, never touches GitHub or `gh`.
+function fakeClient(existing = []) {
+  const comments = [...existing];
+  const calls = [];
+  return {
+    comments,
+    calls,
+    async listComments(credential, repo, issue) { calls.push(["list", credential, repo, issue]); return comments; },
+    async createComment(credential, repo, issue, body) {
+      calls.push(["create", credential, repo, issue]);
+      const comment = { id: comments.length + 1, body };
+      comments.push(comment);
+      return comment;
+    },
+  };
+}
+
+function reportOptions(client) {
+  return { coordinatorIdentity, report: { ...target, reporter: createIssueReporter({ credential: "scoped-test-credential", client }) } };
+}
+
+function runner(overrides = {}) {
+  return {
+    async run(phase, context) {
+      if (overrides[phase]) return overrides[phase](context);
+      if (phase === "readiness") return { result: "ready" };
+      if (phase === "implementation") return { result: "implemented", head: NEXT, summary: "Added the loader.", choices: ["Chose YAML over JSON."] };
+      if (phase === "checks") return { result: "passed" };
+      return { result: "approved", reviewedHead: context.currentHead, specRevision: SPEC };
+    },
+  };
+}
+
+async function withState(body) {
+  const dir = await mkdtemp(join(tmpdir(), "factory-report-"));
+  try { await body(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+test("an ended run reports once with model summary and driver-verified facts", () => withState(async (dir) => {
+  const client = fakeClient();
+  const state = await runTask(task, runner(), dir, reportOptions(client));
+  assert.equal(state.status, "human-review");
+  assert.equal(client.comments.length, 1);
+  const body = client.comments[0].body;
+  assert.match(body, /<!-- software-factory-run-report:report-task -->/);
+  assert.match(body, /Added the loader\./);
+  assert.match(body, /Chose YAML over JSON\./);
+  assert.match(body, new RegExp(`checks passed.*${NEXT}`, "i"));
+  assert.match(body, new RegExp(`review approved.*${NEXT}`, "i"));
+  assert.equal(state.report.status, "published");
+  const saved = JSON.parse(await readFile(join(dir, "report-task.json"), "utf8"));
+  assert.equal(saved.report.status, "published");
+}));
+
+test("internal correction retries do not produce extra reports", () => withState(async (dir) => {
+  const client = fakeClient();
+  let reviews = 0;
+  const state = await runTask(task, runner({
+    review: (c) => (++reviews === 1
+      ? { result: "blocking", findings: ["fix it"], reviewedHead: c.currentHead, specRevision: SPEC }
+      : { result: "approved", reviewedHead: c.currentHead, specRevision: SPEC }),
+    correction: () => ({ result: "implemented", head: FIXED }),
+  }), dir, reportOptions(client));
+  assert.equal(state.correctionCycles, 1);
+  assert.equal(client.comments.length, 1);
+  assert.match(client.comments[0].body, new RegExp(`review approved.*${FIXED}`, "i"));
+}));
+
+test("blocked after edits reports the blocker and choices as a product question", () => withState(async (dir) => {
+  const client = fakeClient();
+  const state = await runTask(task, runner({
+    implementation: () => ({
+      result: "question", questions: ["Which format?"], head: NEXT,
+      summary: "Edited loader.", choices: ["YAML or JSON"], blocker: "Format undecided.",
+    }),
+  }), dir, reportOptions(client));
+  assert.equal(state.status, "needs-human");
+  const body = client.comments[0].body;
+  assert.match(body, /Format undecided\./);
+  assert.match(body, /Which format\?/);
+  assert.match(body, /product question/i);
+  assert.doesNotMatch(body, /technical failure/i);
+  assert.match(body, /edits were made/i);
+}));
+
+test("a crash gets a deterministic technical-failure report from recorded phase facts", () => withState(async (dir) => {
+  const client = fakeClient();
+  await assert.rejects(runTask(task, runner({
+    review: () => { throw new Error("runner exploded"); },
+  }), dir, reportOptions(client)), /runner exploded/);
+  assert.equal(client.comments.length, 1);
+  const body = client.comments[0].body;
+  assert.match(body, /technical failure/i);
+  assert.match(body, /runner exploded/);
+  assert.match(body, /implementation: completed/i);
+  assert.match(body, /checks: completed/i);
+  assert.match(body, /review: failed/i);
+  assert.doesNotMatch(body, /checks (were|was) not run/i);
+}));
+
+test("a run that returns no summary falls back without inventing one", () => withState(async (dir) => {
+  const client = fakeClient();
+  await runTask(task, runner({ implementation: () => ({ result: "implemented", head: NEXT }) }), dir, reportOptions(client));
+  const body = client.comments[0].body;
+  assert.match(body, /no summary was provided/i);
+  assert.match(body, /checks passed/i);
+}));
+
+test("publication detects an existing report and does not duplicate it", () => withState(async (dir) => {
+  const client = fakeClient([{ id: 99, body: "x\n<!-- software-factory-run-report:report-task -->" }]);
+  const state = await runTask(task, runner(), dir, reportOptions(client));
+  assert.equal(client.comments.length, 1);
+  assert.equal(state.report.status, "already-published");
+  assert.equal(state.report.commentId, 99);
+}));
+
+test("a report failure is recorded and does not change the run outcome", () => withState(async (dir) => {
+  const client = fakeClient();
+  client.createComment = async () => { throw new Error("tracker down"); };
+  const state = await runTask(task, runner(), dir, reportOptions(client));
+  assert.equal(state.status, "human-review");
+  assert.equal(state.report.status, "failed");
+  assert.match(state.report.error, /tracker down/);
+}));
+
+test("the writer fails closed without an explicit credential and never uses ambient gh", () => {
+  const client = fakeClient();
+  for (const credential of [undefined, null, "", "   ", {}]) {
+    assert.throws(() => createIssueReporter({ credential, client }), /explicit scoped credential/i);
+  }
+  assert.throws(() => createIssueReporter({ client }), /explicit scoped credential/i);
+  assert.throws(() => createIssueReporter({ credential: "tok" }), /client/i);
+  assert.equal(client.calls.length, 0);
+});
+
+test("the credential is handed to the injected client for every write", () => withState(async (dir) => {
+  const client = fakeClient();
+  await runTask(task, runner(), dir, reportOptions(client));
+  assert.ok(client.calls.length > 0);
+  assert.ok(client.calls.every(([, credential]) => credential === "scoped-test-credential"));
+}));
+
+test("runs without a report target do not report", () => withState(async (dir) => {
+  const state = await runTask(task, runner(), dir, { coordinatorIdentity });
+  assert.equal(state.report, undefined);
+}));
