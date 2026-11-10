@@ -167,6 +167,12 @@ export function buildRunReport(state) {
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}`
     );
   else lines.push("- Checks were not run.");
+  // Attribution comes from re-running the checks on the starting commit, never from the model's text.
+  for (const attempt of state.checkAttempts ?? [])
+    for (const { check, attribution } of attempt.attribution ?? [])
+      lines.push(
+        `- Failing check ${check}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+      );
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");

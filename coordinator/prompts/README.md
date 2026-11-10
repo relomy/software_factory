@@ -47,3 +47,10 @@ conditional prose.
 
 Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
+
+Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
+label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
+the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking
+findings section gained a short legend telling the model to fix introduced, unknown and hook-gate findings and to leave
+pre-existing ones alone. The labels are part of the `findings` argument, so no new template argument was added. The
+model's own claims never decide a label.

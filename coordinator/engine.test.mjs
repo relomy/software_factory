@@ -21,6 +21,19 @@ const coordinatorIdentity = {
   dirtyDigest: null,
 };
 
+// A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
+// unspent (what --resume-checks continues) comes from an operator abort at the failing check.
+function abortedAtFailingChecks() {
+  const controller = new AbortController();
+  return {
+    signal: controller.signal,
+    failingChecks: (result) => {
+      controller.abort();
+      return result;
+    },
+  };
+}
+
 test("a phase failure records the failing phase and error in the run state", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-failed-phase-test-")
@@ -430,11 +443,14 @@ test("checks-only resume continues the saved head into independent review", asyn
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   const implementedHead = "3".repeat(40);
   const firstCalls = [];
+  const aborted = abortedAtFailingChecks();
   try {
     const failed = await runTask(
       task,
       {
         async run(phase, context) {
+          // The starting commit passes, so the failure below is attributed as introduced.
+          if (context.baseline) return { result: "passed" };
           firstCalls.push(phase);
           if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation")
@@ -446,15 +462,15 @@ test("checks-only resume continues the saved head into independent review", asyn
               iterations: [{ usage: { inputTokens: 8, outputTokens: 3 } }],
             },
           });
-          return {
+          return aborted.failingChecks({
             result: "failed",
             findings: ["check failed"],
             diagnostics: ["attempt-1.stdout"],
-          };
+          });
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity, signal: aborted.signal }
     );
 
     assert.equal(failed.status, "checks-failed");
@@ -548,19 +564,24 @@ test("checks-only resume continues the saved head into independent review", asyn
 
 test("checks-only resume rejects changed task content even when the Git object id matches", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
+  const aborted = abortedAtFailingChecks();
   try {
     await runTask(
       task,
       {
-        async run(phase) {
+        async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation")
             return { result: "implemented", head: "3".repeat(40) };
-          return { result: "failed", findings: ["check failed"] };
+          if (context.baseline) return { result: "passed" };
+          return aborted.failingChecks({
+            result: "failed",
+            findings: ["check failed"],
+          });
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity, signal: aborted.signal }
     );
 
     let calls = 0;
@@ -1073,19 +1094,24 @@ test("checks-only resume applies bounded check corrections before review", async
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   const initialHead = "5".repeat(40);
   const correctedHead = "6".repeat(40);
+  const aborted = abortedAtFailingChecks();
   try {
     await runTask(
       task,
       {
-        async run(phase) {
+        async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation")
             return { result: "implemented", head: initialHead };
-          return { result: "failed", findings: ["check failed"] };
+          if (context.baseline) return { result: "passed" };
+          return aborted.failingChecks({
+            result: "failed",
+            findings: ["check failed"],
+          });
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity, signal: aborted.signal }
     );
 
     const resumedCalls = [];
@@ -1093,14 +1119,17 @@ test("checks-only resume applies bounded check corrections before review", async
       task,
       {
         async run(phase, context) {
+          if (context.baseline) return { result: "passed" };
           resumedCalls.push(phase);
           if (phase === "checks") {
             return resumedCalls.filter((name) => name === "checks").length === 1
-              ? { result: "failed", findings: ["ruff failed"] }
+              ? { result: "failed", findings: ["check-01 ruff failed"] }
               : { result: "passed" };
           }
           if (phase === "correction") {
-            assert.deepEqual(context.findings, ["ruff failed"]);
+            assert.deepEqual(context.findings, [
+              "[introduced] check-01 ruff failed",
+            ]);
             return { result: "implemented", head: correctedHead };
           }
           assert.equal(phase, "review");
@@ -1143,19 +1172,24 @@ test("checks-only resume applies bounded check corrections before review", async
 
 test("checks-only resume stops after two check correction cycles", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
+  const aborted = abortedAtFailingChecks();
   try {
     await runTask(
       task,
       {
-        async run(phase) {
+        async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation")
             return { result: "implemented", head: "7".repeat(40) };
-          return { result: "failed", findings: ["check failed"] };
+          if (context.baseline) return { result: "passed" };
+          return aborted.failingChecks({
+            result: "failed",
+            findings: ["check failed"],
+          });
         },
       },
       stateDirectory,
-      { coordinatorIdentity }
+      { coordinatorIdentity, signal: aborted.signal }
     );
 
     let nextHead = 8;
@@ -1163,7 +1197,8 @@ test("checks-only resume stops after two check correction cycles", async () => {
     const state = await runTask(
       task,
       {
-        async run(phase) {
+        async run(phase, context) {
+          if (context.baseline) return { result: "passed" };
           calls.push(phase);
           if (phase === "checks")
             return { result: "failed", findings: ["still failing"] };
@@ -1207,6 +1242,13 @@ function hookGateRun({ gate }) {
               summary: "Done.",
             };
           if (phase === "checks") return { result: "passed" };
+          if (phase === "correction")
+            return {
+              result: "implemented",
+              head: String(
+                3 + calls.filter((n) => n === "correction").length
+              ).repeat(40),
+            };
           return {
             result: "approved",
             reviewedHead: context.currentHead,
@@ -1221,7 +1263,7 @@ function hookGateRun({ gate }) {
   };
 }
 
-test("the hook gate runs once over the whole range, after review, and records no bypass when clean", async () => {
+test("the hook gate runs once over the whole range, before review, and records no bypass when clean", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-ok-"));
   const gateCalls = [];
   try {
@@ -1269,7 +1311,7 @@ test("a model commit that edits hook files is flagged in run state and the repor
   }
 });
 
-test("a detected hook bypass ends the run needs-human at the end of the run and is recorded and reported", async () => {
+test("a hook bypass that correction cannot fix ends the run needs-human and is recorded and reported", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-hook-bypass-"));
   const evidence = ["3333: commit-msg rejects this commit: bad subject"];
   try {
@@ -1284,10 +1326,13 @@ test("a detected hook bypass ends the run needs-human at the end of the run and 
       "readiness",
       "implementation",
       "checks",
-      "review",
+      "correction",
+      "checks",
+      "correction",
+      "checks",
     ]);
     assert.deepEqual(state.hookBypass, { detected: true, evidence });
-    assert.equal(state.currentHead, "3".repeat(40));
+    assert.equal(state.correctionCycles, 2);
     assert.match(state.report.body, /hook bypass/i);
     assert.match(state.report.body, /commit-msg rejects this commit/);
     const saved = JSON.parse(

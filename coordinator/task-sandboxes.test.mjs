@@ -78,6 +78,64 @@ test("close without any checks never opens a checks sandbox, and still closes th
   assert.ok(!events.includes("sandbox checks"));
 });
 
+test("a baseline checks sandbox is a throwaway worktree at the commit, closed and discarded after use, leaving the task worktree alone", async () => {
+  const { events, request } = recorder();
+  const discarded = [];
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async (discard) => {
+      events.push("discard");
+      discarded.push(discard);
+    },
+  });
+  events.length = 0;
+
+  const seen = await sandboxes.withBaselineChecks("def", async (sandbox) => {
+    events.push("use");
+    return sandbox.name;
+  });
+
+  assert.equal(seen, "checks");
+  assert.deepEqual(events, [
+    `worktree ${JSON.stringify({
+      cwd: "/repo",
+      branchStrategy: {
+        type: "branch",
+        branch: "factory/t-baseline",
+        baseBranch: "def",
+      },
+    })}`,
+    "sandbox checks",
+    "use",
+    "close checks",
+    "close worktree",
+    "discard",
+  ]);
+  assert.deepEqual(discarded, [
+    { worktreePath: undefined, branch: "factory/t-baseline" },
+  ]);
+});
+
+test("a baseline checks sandbox is still discarded when its use throws", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async () => events.push("discard"),
+  });
+  events.length = 0;
+  await assert.rejects(
+    sandboxes.withBaselineChecks("def", async () => {
+      throw new Error("checks blew up");
+    }),
+    /checks blew up/
+  );
+  assert.deepEqual(events.slice(-3), [
+    "close checks",
+    "close worktree",
+    "discard",
+  ]);
+});
+
 test("a model sandbox that fails to start does not leave the worktree behind", async () => {
   const { events, request, worktree } = recorder();
   worktree.createSandbox = async () => {

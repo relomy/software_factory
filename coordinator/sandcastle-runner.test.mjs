@@ -235,12 +235,13 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.writeDiagnostic = async (name, contents) =>
     written.set(name, contents);
-  runner.execWithDeadline = (command, _milliseconds, signal) =>
+  runner.execWithDeadline = (command, _milliseconds, signal, sandbox) =>
     SandcastlePhaseRunner.prototype.execWithDeadline.call(
       runner,
       command,
       5,
-      signal
+      signal,
+      sandbox
     );
   useSandbox(runner, {
     exec: async (_command, { onLine }) => {
@@ -354,6 +355,54 @@ test("successful check diagnostics retain complete stdout and stderr", async () 
   ]);
   assert.equal(written.get(result.diagnostics[0]), "complete stdout");
   assert.equal(written.get(result.diagnostics[1]), "complete stderr");
+});
+
+test("baseline checks run in a throwaway checks sandbox at the baseline commit, with their own diagnostics", async () => {
+  const runner = makeRunner();
+  const written = new Map();
+  const sandboxes = [];
+  const baselineCommit = "9".repeat(40);
+  runner.open = async () => {};
+  runner.writeDiagnostic = async (name, contents) =>
+    written.set(name, contents);
+  runner.prepareCheckEnvironment = async (sandbox) => {
+    sandboxes.push(["prepare", sandbox.name]);
+    return tmpdir();
+  };
+  runner.execWithDeadline = async (
+    _command,
+    _milliseconds,
+    _signal,
+    sandbox
+  ) => {
+    sandboxes.push(["exec", sandbox.name]);
+    return { exitCode: 1, stdout: "out", stderr: "err" };
+  };
+  runner.taskSandboxes = {
+    checks: async () => ({ name: "task" }),
+    withBaselineChecks: async (commit, use) => {
+      sandboxes.push(["baseline", commit]);
+      return use({ name: "baseline" });
+    },
+  };
+
+  const result = await runner.run("checks", {
+    baseline: true,
+    head: baselineCommit,
+    checkAttempt: 2,
+  });
+
+  assert.equal(result.result, "failed");
+  assert.match(result.findings[0], /^check-01 exited with code 1/);
+  assert.deepEqual(sandboxes, [
+    ["baseline", baselineCommit],
+    ["prepare", "baseline"],
+    ["exec", "baseline"],
+  ]);
+  assert.deepEqual(result.diagnostics, [
+    "check-baseline-attempt-002-check-01.stdout",
+    "check-baseline-attempt-002-check-01.stderr",
+  ]);
 });
 
 async function nativeFixture() {
