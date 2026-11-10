@@ -233,15 +233,13 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
       5,
       signal
     );
-  runner.sandbox = {
+  useSandbox(runner, {
     exec: async (_command, { onLine }) => {
       onLine("partial output before timeout");
       return new Promise(() => {});
     },
-    close: async () => {
-      runner.sandbox = undefined;
-    },
-  };
+    close: async () => {},
+  });
   await assert.rejects(
     runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }),
     (error) => {
@@ -281,16 +279,14 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.writeDiagnostic = async (name, contents) =>
     written.set(name, contents);
-  runner.sandbox = {
+  useSandbox(runner, {
     exec: async (_command, { onLine }) => {
       onLine("before cancellation");
       controller.abort(expectedReason);
       return new Promise(() => {});
     },
-    close: async () => {
-      runner.sandbox = undefined;
-    },
-  };
+    close: async () => {},
+  });
   const controller = new AbortController();
   const expectedReason = new Error("operator cancelled");
   const pending = runner.run("checks", {
@@ -376,7 +372,8 @@ async function nativeFixture() {
   return { root, source, codexHome, head };
 }
 
-function nativeRunner(fixture, createSandboxImpl) {
+// The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved.
+function nativeRunner(fixture, createSandbox, worktreeOptions = []) {
   return new SandcastlePhaseRunner({
     task: { ...task, input: { ...task.input, head: fixture.head } },
     repositoryPath: fixture.source,
@@ -387,7 +384,10 @@ function nativeRunner(fixture, createSandboxImpl) {
     diagnosticsDirectory: join(fixture.root, "diagnostics"),
     cacheDirectory: join(fixture.root, "cache"),
     runtimeDirectory: join(fixture.root, "runtime"),
-    createSandboxImpl,
+    createWorktreeImpl: async (options) => {
+      worktreeOptions.push(options);
+      return { createSandbox, close: async () => {} };
+    },
     resolveGitTool: () =>
       execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
     // seatbelt() refuses to construct off macOS; fixtures record the options instead.
@@ -435,6 +435,7 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
   const fixture = await nativeFixture();
   try {
     let received;
+    const worktrees = [];
     const sandbox = {
       async exec(command) {
         if (command === "git rev-parse HEAD")
@@ -445,14 +446,25 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
       },
       async close() {},
     };
-    const runner = nativeRunner(fixture, async (options) => {
-      received = options;
-      return sandbox;
-    });
+    const runner = nativeRunner(
+      fixture,
+      async (options) => {
+        received = options;
+        return sandbox;
+      },
+      worktrees
+    );
     await runner.open();
-    assert.equal(received.cwd, fixture.source);
-    assert.equal(received.branch, "factory/native-test");
-    assert.equal(received.baseBranch, fixture.head);
+    assert.deepEqual(worktrees, [
+      {
+        cwd: fixture.source,
+        branchStrategy: {
+          type: "branch",
+          branch: "factory/native-test",
+          baseBranch: fixture.head,
+        },
+      },
+    ]);
     assert.equal(received.sandbox.provider, "fixture-seatbelt");
     assert.equal(
       received.sandbox.options.env.UV_PROJECT_ENVIRONMENT,
@@ -495,6 +507,88 @@ test("fixture: the Python environment is a separate venv child, never the runtim
     options.mounts.some(
       (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
     )
+  );
+});
+
+test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it, and never in read-only readiness", async () => {
+  for (const readOnly of [false, true]) {
+    const fixture = await nativeFixture();
+    try {
+      const created = [];
+      const sandbox = {
+        async exec(command) {
+          if (command === "git rev-parse HEAD")
+            return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+          if (command.startsWith("touch "))
+            return {
+              exitCode: 1,
+              stdout: "",
+              stderr: "Operation not permitted",
+            };
+          return {
+            exitCode: 0,
+            stdout: command.startsWith("git") ? "" : "[]",
+            stderr: "",
+          };
+        },
+        async close() {},
+      };
+      const runner = nativeRunner(fixture, async (options) => {
+        created.push(options.sandbox.options);
+        return sandbox;
+      });
+      runner.readOnly = readOnly;
+      await runner.open();
+      const [modelOptions] = created;
+      const tmpMounts = (options) =>
+        options.mounts.filter((mount) => mount.hostPath === "/tmp");
+      assert.deepEqual(tmpMounts(modelOptions), []);
+
+      await runner.taskSandboxes.checks();
+      const checksOptions = created[1];
+      assert.deepEqual(
+        tmpMounts(checksOptions),
+        readOnly ? [] : [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
+      );
+      // The two sandboxes differ only by that mount.
+      assert.deepEqual(
+        checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
+        modelOptions.mounts
+      );
+      assert.deepEqual(checksOptions.env, modelOptions.env);
+      await runner.close();
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/git shim stays silent for children with a scrubbed PATH", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+    xcrunCachePath: "/var/folders/ab/T/xcrun_db",
+  });
+  assert.deepEqual(
+    options.mounts.filter((mount) => mount.hostPath.endsWith("xcrun_db")),
+    [
+      {
+        hostPath: "/var/folders/ab/T/xcrun_db",
+        sandboxPath: "/var/folders/ab/T/xcrun_db",
+        readonly: true,
+      },
+    ]
+  );
+  const without = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    readOnly: false,
+  });
+  assert.ok(
+    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
   );
 });
 
@@ -853,6 +947,19 @@ test("a failing probe stops the run before the model with an error naming the pr
     await harness.cleanup();
   }
 });
+
+// Stands in for open(): one fake sandbox serves as both the model and the checks sandbox.
+function useSandbox(runner, sandbox) {
+  runner.sandbox = sandbox;
+  runner.taskSandboxes = {
+    model: sandbox,
+    checks: async () => sandbox,
+    close: async () => {
+      runner.sandbox = undefined;
+      await sandbox.close();
+    },
+  };
+}
 
 function makeRunner() {
   return new SandcastlePhaseRunner({

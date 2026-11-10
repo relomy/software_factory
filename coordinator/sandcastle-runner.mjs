@@ -12,9 +12,10 @@ import {
 import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   codex,
-  createSandbox,
+  createWorktree,
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
+import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
   capturePromptEvidence,
@@ -50,7 +51,7 @@ export class SandcastlePhaseRunner {
     runtimeDirectory,
     deadlineMinutes = 15,
     readOnly = false,
-    createSandboxImpl = createSandbox,
+    createWorktreeImpl = createWorktree,
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
   }) {
@@ -86,7 +87,7 @@ export class SandcastlePhaseRunner {
     this.task = task;
     this.sourceRepositoryPath = resolve(repositoryPath);
     this.runtimeDirectory = resolve(runtimeDirectory);
-    this.createSandbox = createSandboxImpl;
+    this.createWorktree = createWorktreeImpl;
     this.resolveGitTool = resolveGitTool;
     this.sandboxProvider = sandboxProvider;
     this.branch = branch;
@@ -99,6 +100,7 @@ export class SandcastlePhaseRunner {
     this.cacheDirectory = resolve(cacheDirectory);
     this.gitToolPath = undefined;
     this.sandbox = undefined;
+    this.taskSandboxes = undefined;
     this.phaseCounts = new Map();
     this.findCodexSession = (id) =>
       findCodexSessionOnHost(id, join(this.codexHome, "sessions"));
@@ -190,9 +192,10 @@ export class SandcastlePhaseRunner {
 
   async close() {
     if (!this.sandbox) return;
-    const sandbox = this.sandbox;
+    const sandboxes = this.taskSandboxes;
     this.sandbox = undefined;
-    await sandbox.close();
+    this.taskSandboxes = undefined;
+    await sandboxes.close();
   }
 
   async open(signal, expectedHead = this.task.input.head) {
@@ -249,24 +252,36 @@ export class SandcastlePhaseRunner {
     );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
+      const workspaceMetadataPaths = await existingFiles(
+        this.sourceRepositoryPath,
+        ["pyproject.toml"]
+      );
+      // resolveGitTool above ran xcrun on the host, so its cache file exists when xcrun works at all.
+      const xcrunCachePath = (
+        await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
+      )[0];
       // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
-      this.sandbox = await this.createSandbox({
-        branch: this.branch,
-        baseBranch: this.task.input.head,
-        cwd: this.sourceRepositoryPath,
-        sandbox: this.sandboxProvider(
+      // Model phases and checks get separate sandboxes on it: only checks see the host /tmp (see the README).
+      this.taskSandboxes = await openTaskSandboxes({
+        createWorktree: this.createWorktree,
+        worktree: {
+          cwd: this.sourceRepositoryPath,
+          branch: this.branch,
+          baseBranch: this.task.input.head,
+        },
+        sandboxProvider: this.sandboxProvider,
+        optionsFor: (scope) =>
           nativeSandboxOptions({
             codexHome: this.codexHome,
             cacheDirectory: this.cacheDirectory,
             runtimeDirectory: this.runtimeDirectory,
             readOnly: this.readOnly,
-            workspaceMetadataPaths: await existingFiles(
-              this.sourceRepositoryPath,
-              ["pyproject.toml"]
-            ),
-          })
-        ),
+            hostTemp: scope === "checks",
+            workspaceMetadataPaths,
+            xcrunCachePath,
+          }),
       });
+      this.sandbox = this.taskSandboxes.model;
     } finally {
       process.env.PATH = originalPath;
     }
@@ -431,8 +446,9 @@ export class SandcastlePhaseRunner {
       if (error?.code !== "ENOENT") throw error;
       hasVirtualenv = false;
     }
+    const sandbox = await this.taskSandboxes.checks();
     if (!hasVirtualenv) {
-      const versionResult = await this.sandbox.exec("cat .python-version");
+      const versionResult = await sandbox.exec("cat .python-version");
       const requestedPython =
         versionResult.exitCode === 0 ? versionResult.stdout.trim() : "";
       if (!/^\d+\.\d+$/.test(requestedPython)) {
@@ -441,12 +457,13 @@ export class SandcastlePhaseRunner {
         );
       }
       await this.exec(
-        `python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`
+        `python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`,
+        sandbox
       );
     }
     const tempRoot = join(this.runtimeDirectory, "tmp");
-    await this.exec(`mkdir -p ${shellQuote(tempRoot)}`);
-    await this.exec(`chmod 700 ${shellQuote(tempRoot)}`);
+    await this.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
+    await this.exec(`chmod 700 ${shellQuote(tempRoot)}`, sandbox);
     return tempRoot;
   }
 
@@ -701,8 +718,8 @@ export class SandcastlePhaseRunner {
     return [stat, ...untracked].filter(Boolean).join("\n");
   }
 
-  async exec(command) {
-    const result = await this.sandbox.exec(command);
+  async exec(command, sandbox = this.sandbox) {
+    const result = await sandbox.exec(command);
     if (result.exitCode !== 0) {
       throw new Error(
         `Sandbox command failed with code ${result.exitCode}: ${command}`
@@ -714,7 +731,8 @@ export class SandcastlePhaseRunner {
   async execWithDeadline(command, milliseconds, signal) {
     let partialStdout = "";
     let partialStdoutTruncated = false;
-    const execPromise = this.sandbox.exec(command, {
+    const checkSandbox = await this.taskSandboxes.checks();
+    const execPromise = checkSandbox.exec(command, {
       onLine: (line) => {
         const next = `${partialStdout}${partialStdout ? "\n" : ""}${line}`;
         if (next.length > PARTIAL_OUTPUT_LIMIT) {
@@ -797,6 +815,17 @@ async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   };
 }
 
+// The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
+function hostDarwinTempDirectory() {
+  try {
+    return execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "/nonexistent";
+  }
+}
+
 async function existingFiles(directory, names) {
   const found = [];
   for (const name of names) {
@@ -821,7 +850,9 @@ export function nativeSandboxOptions({
   cacheDirectory,
   runtimeDirectory,
   readOnly,
+  hostTemp = false,
   workspaceMetadataPaths = [],
+  xcrunCachePath,
 }) {
   return {
     env: {
@@ -837,8 +868,20 @@ export function nativeSandboxOptions({
         sandboxPath: runtimeDirectory,
         readonly: readOnly,
       },
+      // A child that scrubs its environment (and runs with cwd "/") falls back to Python's default
+      // temp search, which probes /tmp itself; a task-scoped subpath does not satisfy it (observed).
+      // Checks sandbox only (`hostTemp`): the model never gets host /tmp. See coordinator/README.md.
+      ...(hostTemp && !readOnly
+        ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
+        : []),
+      // A child with a scrubbed PATH runs the /usr/bin/git xcrun shim, which prints cache-write errors
+      // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
+      // Kept on both sandboxes: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.
       // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
-      ...workspaceMetadataPaths.map((path) => ({
+      ...[
+        ...workspaceMetadataPaths,
+        ...(xcrunCachePath ? [xcrunCachePath] : []),
+      ].map((path) => ({
         hostPath: path,
         sandboxPath: path,
         readonly: true,
