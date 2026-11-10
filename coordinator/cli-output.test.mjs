@@ -1,10 +1,28 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { describeEndedRun } from "./cli-output.mjs";
+import {
+  describeEndedRun,
+  exitCodeForStatus,
+  sandcastleWorktree,
+} from "./cli-output.mjs";
+
+for (const [status, code] of [
+  ["human-review", 0],
+  ["readiness-complete", 0],
+  ["triage", 0],
+  ["failed", 1],
+  ["checks-failed", 2],
+  ["needs-human", 3],
+]) {
+  test(`end status ${status} exits ${code}`, () => {
+    assert.equal(exitCodeForStatus(status), code);
+  });
+}
 
 const failedState = {
   taskId: "dry-run",
@@ -43,11 +61,67 @@ test("a failed sandcastle run names the phase, error, evidence, worktree and exa
     summary.worktreePath,
     "/repos/app/.sandcastle/worktrees/factory-issue-217-dry"
   );
-  assert.equal(
-    summary.cleanupCommand,
-    "git -C '/repos/app' worktree remove --force '/repos/app/.sandcastle/worktrees/factory-issue-217-dry' && git -C '/repos/app' branch -D 'factory/issue-217-dry'"
-  );
   assert.deepEqual(summary.writerIdentity, { mode: "none", login: null });
+});
+
+async function cleanupFixture({ removeWorktreeFirst }) {
+  const root = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
+  const repository = join(root, "repo");
+  const branch = "factory/issue-1-x";
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        repository,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@e.invalid",
+      ].concat(args),
+      { encoding: "utf8" }
+    );
+  execFileSync("git", ["init", "-q", "-b", "main", repository]);
+  git("commit", "-q", "--allow-empty", "-m", "seed");
+  const { path, cleanupCommand } = sandcastleWorktree(repository, branch);
+  git("worktree", "add", "-q", "-b", branch, path);
+  if (removeWorktreeFirst) {
+    await rm(path, { recursive: true, force: true });
+    // Git forgets the missing worktree on any prune, so cover the unregistered state too.
+    if (removeWorktreeFirst === "pruned") git("worktree", "prune");
+  }
+  const run = () =>
+    spawnSync("sh", ["-c", cleanupCommand], { encoding: "utf8" });
+  const branches = () => git("branch", "--list", branch).trim();
+  return { root, run, branches, path, git };
+}
+
+for (const state of ["directory removed", "pruned"]) {
+  test(`the cleanup command deletes the branch when the worktree is already gone (${state})`, async () => {
+    const f = await cleanupFixture({
+      removeWorktreeFirst: state === "pruned" ? "pruned" : true,
+    });
+    try {
+      assert.notEqual(f.branches(), "");
+      assert.equal(f.run().status, 0);
+      assert.equal(f.branches(), "");
+    } finally {
+      await rm(f.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test("the cleanup command removes a present worktree and tolerates being run twice", async () => {
+  const f = await cleanupFixture({ removeWorktreeFirst: false });
+  try {
+    assert.equal(f.run().status, 0);
+    assert.equal(existsSync(f.path), false);
+    assert.equal(f.branches(), "");
+    assert.equal(f.run().status, 0);
+    assert.equal(f.branches(), "");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
 });
 
 test("a fixture run has no worktree to clean up", () => {
@@ -120,6 +194,58 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     );
     assert.equal(saved.writerIdentity.mode, "none");
     assert.equal(saved.report.status, "not-published");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the CLI exits 3 when a run ends needs-human", async () => {
+  const root = await mkdtemp(join(tmpdir(), "factory-cli-exit-"));
+  try {
+    const repository = join(root, "repo");
+    execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    execFileSync("git", [
+      "-C",
+      repository,
+      "-c",
+      "user.name=T",
+      "-c",
+      "user.email=t@example.invalid",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "seed",
+    ]);
+    const taskPath = join(root, "task.json");
+    await writeFile(
+      taskPath,
+      JSON.stringify({
+        id: "cli-question",
+        input: { specRevision: "2".repeat(40) },
+        outcomes: {
+          implementation: { result: "question", questions: ["Which API?"] },
+        },
+      })
+    );
+    const result = spawnSync(
+      process.execPath,
+      [
+        new URL("./cli.mjs", import.meta.url).pathname,
+        "run",
+        "--task",
+        taskPath,
+        "--implement-from-main",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        join(root, "state"),
+      ],
+      { encoding: "utf8" }
+    );
+    assert.match(result.stdout, /"status": "needs-human"/);
+    assert.equal(result.status, 3);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

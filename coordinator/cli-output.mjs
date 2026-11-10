@@ -1,6 +1,17 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { join, resolve } from "node:path";
 
+// Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
+const NON_SUCCESS_EXIT_CODES = {
+  failed: 1,
+  "checks-failed": 2,
+  "needs-human": 3,
+};
+
+export function exitCodeForStatus(status) {
+  return NON_SUCCESS_EXIT_CODES[status] ?? 0;
+}
+
 export function describeEndedRun({ state, stateDirectory, options = {} }) {
   const last = state.history?.at(-1);
   const evidence = (last?.evidence ?? []).map((item) =>
@@ -36,7 +47,14 @@ export function sandcastleWorktree(repositoryPath, branch) {
     "worktrees",
     branch.replaceAll("/", "-")
   );
-  const cleanupCommand = `git -C ${quote(repositoryPath)} worktree remove --force ${quote(path)} && git -C ${quote(repositoryPath)} branch -D ${quote(branch)}`;
+  // Three independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
+  // Steps 1 and 3 fail when the worktree or branch is already gone, so they tolerate that with "|| true".
+  const repo = quote(repositoryPath);
+  const cleanupCommand = [
+    `git -C ${repo} worktree remove --force ${quote(path)} || true`,
+    `git -C ${repo} worktree prune`,
+    `git -C ${repo} branch -D ${quote(branch)} || true`,
+  ].join("; ");
   return { path, cleanupCommand };
 }
 
