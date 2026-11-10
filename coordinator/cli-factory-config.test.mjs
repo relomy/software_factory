@@ -682,6 +682,7 @@ async function reviewPrEnvironment(body, { baseConfig }) {
       writes,
       stateDir,
       baseTip,
+      branchPoint: shared,
       prHead,
     });
   });
@@ -689,7 +690,15 @@ async function reviewPrEnvironment(body, { baseConfig }) {
 
 test("--review-pr takes its commands from the base branch tip on origin, and checks the PR head", () =>
   reviewPrEnvironment(
-    async ({ args, createWriters, writes, stateDir, baseTip, prHead }) => {
+    async ({
+      args,
+      createWriters,
+      writes,
+      stateDir,
+      baseTip,
+      branchPoint,
+      prHead,
+    }) => {
       const runners = recordingRunners({
         checks: () => ({ result: "failed", findings: ["red"] }),
       });
@@ -706,6 +715,24 @@ test("--review-pr takes its commands from the base branch tip on origin, and che
       assert.deepEqual(saved.executionConfig.checkCommands, ["base-check"]);
       assert.equal(saved.executionConfig.factoryConfigCommit, baseTip);
       assert.equal(saved.startingCommit, prHead);
+      // The review compares against the merge-base with the fetched base tip, wired through the CLI.
+      assert.deepEqual(
+        {
+          targetBranch: saved.pullRequestReview.targetBranch,
+          targetTip: saved.pullRequestReview.targetTip,
+          mergeBase: saved.pullRequestReview.mergeBase,
+          head: saved.pullRequestReview.head,
+          diffEmpty: saved.pullRequestReview.diffEmpty,
+        },
+        {
+          targetBranch: "main",
+          targetTip: baseTip,
+          mergeBase: branchPoint,
+          head: prHead,
+          diffEmpty: false,
+        }
+      );
+      assert.equal(checks.context.reviewBase, branchPoint);
       assert.deepEqual(writes, []);
     },
     { baseConfig: factoryJson({ checks: ["base-check"] }) }
