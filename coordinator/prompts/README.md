@@ -10,13 +10,14 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
-- Dropped the RALPH persona, the "Open issues" `!` block and the "Recent RALPH commits" `!` block, and
-  the priority order; context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
+- Kept the RALPH persona line and the `RALPH:` commit prefix (operator decision); the second sentence names the single task.
+- Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
+  makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
   `request`, `discussion`).
 - `npm run typecheck` / `npm run test` replaced by the configured `{{checks}}`.
-- Commit message: dropped the `RALPH:` prefix and PRD reference.
+- Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
-- Step 6 "Close" replaced by "Report"; no push, merge, issue comments or closing (coordinator owns them).
+- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
 - Blocked rule: report the blocker in the result instead of commenting on the issue.
 - "Done" `<promise>COMPLETE</promise>` replaced by one `<factory-result>` JSON block
   (`implemented` with summary/choices, or `question` with questions/blocker).

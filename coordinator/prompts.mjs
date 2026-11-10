@@ -3,6 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROMPT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), "prompts");
+// The one place that defines what the Close step means for the factory. Change it here if the operator
+// decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
+export const CLOSE_STEP = "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
 const PHASES = new Set(["readiness", "implementation", "correction", "review"]);
 
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
@@ -18,6 +21,7 @@ export async function buildPhasePrompt(phase, task, context, checks) {
     request: task.request,
     discussion: [...(task.input.answers ?? []), ...(context.discussion ?? [])].map((answer) => `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`).join("\n") || "No further discussion recorded.",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
+    closeStep: CLOSE_STEP,
     findings: (context.findings ?? []).map((finding) => `- ${finding}`).join("\n"),
   };
   const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
