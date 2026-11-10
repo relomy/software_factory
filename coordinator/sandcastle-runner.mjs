@@ -15,6 +15,7 @@ import {
   createWorktree,
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
+import { openSourceGitGuard } from "./source-git-guard.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
@@ -182,7 +183,13 @@ export class SandcastlePhaseRunner {
       }
       throw error;
     }
-    if (phase === "checks") return await this.runChecks(context);
+    if (phase === "checks") {
+      // Checks run model-authored code, so they get the same source-git detection as a model phase.
+      const guard = await this.sourceGitGuard();
+      return await guard.around(() => this.runChecks(context), {
+        onInformational: context.recordSourceGitNotes,
+      });
+    }
     if (
       !["readiness", "implementation", "review", "correction"].includes(phase)
     ) {
@@ -253,6 +260,8 @@ export class SandcastlePhaseRunner {
     );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
+      const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
+        await this.sourceGitGuard();
       const workspaceMetadataPaths = await existingFiles(
         this.sourceRepositoryPath,
         ["pyproject.toml"]
@@ -280,6 +289,8 @@ export class SandcastlePhaseRunner {
             hostTemp: scope === "checks",
             workspaceMetadataPaths,
             xcrunCachePath,
+            sourceGitMounts,
+            sourceGitEnv,
           }),
       });
       this.sandbox = this.taskSandboxes.model;
@@ -314,6 +325,19 @@ export class SandcastlePhaseRunner {
       await this.close();
       throw error;
     }
+  }
+
+  // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
+  sourceGitGuard() {
+    this.guard ??= openSourceGitGuard({
+      git: (args) =>
+        execFileSync(this.gitToolPath, args, {
+          cwd: this.sourceRepositoryPath,
+          encoding: "utf8",
+        }).trim(),
+      taskBranch: this.branch,
+    });
+    return this.guard;
   }
 
   async assertWorktreeReadOnly() {
@@ -533,23 +557,28 @@ export class SandcastlePhaseRunner {
         preflightPath.split("/").at(-1),
         `${JSON.stringify(boundary, null, 2)}\n`
       );
-      result = await this.sandbox.run({
-        name: `factory-${phase}`,
-        // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-        agent: codex(this.model, {
-          captureSessions: false,
-          ...(agentTempDirectory
-            ? { env: { TMPDIR: agentTempDirectory } }
-            : {}),
-        }),
-        promptFile: built.promptFile,
-        promptArgs: built.arguments,
-        maxIterations: 1,
-        idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
-        completionTimeoutSeconds: 15,
-        signal: context.signal,
-        logging: { type: "file", path: logPath },
-      });
+      const guard = await this.sourceGitGuard();
+      result = await guard.around(
+        () =>
+          this.sandbox.run({
+            name: `factory-${phase}`,
+            // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+            agent: codex(this.model, {
+              captureSessions: false,
+              ...(agentTempDirectory
+                ? { env: { TMPDIR: agentTempDirectory } }
+                : {}),
+            }),
+            promptFile: built.promptFile,
+            promptArgs: built.arguments,
+            maxIterations: 1,
+            idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+            completionTimeoutSeconds: 15,
+            signal: context.signal,
+            logging: { type: "file", path: logPath },
+          }),
+        { onInformational: context.recordSourceGitNotes }
+      );
       const sessionId = result.iterations?.find(
         (iteration) => iteration.sessionId
       )?.sessionId;
@@ -564,6 +593,9 @@ export class SandcastlePhaseRunner {
         promptEvidence,
       });
     } catch (error) {
+      if (error?.sourceGitChanges) {
+        boundary.sourceGitChanges = error.sourceGitChanges;
+      }
       if (boundary.modelInvoked && !result) {
         await context.captureEvidence?.({
           promptEvidence: unavailablePromptEvidence(
@@ -855,9 +887,12 @@ export function nativeSandboxOptions({
   hostTemp = false,
   workspaceMetadataPaths = [],
   xcrunCachePath,
+  sourceGitMounts = [],
+  sourceGitEnv = {},
 }) {
   return {
     env: {
+      ...sourceGitEnv,
       CODEX_HOME: codexHome,
       UV_CACHE_DIR: cacheDirectory,
       UV_PROJECT_ENVIRONMENT: venvDirectory(runtimeDirectory),
@@ -880,6 +915,9 @@ export function nativeSandboxOptions({
       // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
       // Kept on both sandboxes: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.
       // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
+      // The source checkout's HEAD, packed-refs and description: the task never writes them, and a write there
+      // can redirect or break the operator's checkout. Both sandboxes, since checks run model-authored code.
+      ...sourceGitMounts,
       ...[
         ...workspaceMetadataPaths,
         ...(xcrunCachePath ? [xcrunCachePath] : []),

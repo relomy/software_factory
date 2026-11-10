@@ -1,7 +1,14 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -197,6 +204,7 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
     runtimeDirectory: "/task/runtime",
   });
   const written = [];
+  withoutGuard(runner);
   runner.open = async () => {};
   runner.prepareCheckEnvironment = async () => tmpdir();
   runner.execWithDeadline = async () => ({
@@ -557,6 +565,12 @@ test("fixture: model-phase sandbox options contain no host /tmp mount; only the 
         modelOptions.mounts
       );
       assert.deepEqual(checksOptions.env, modelOptions.env);
+      // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
+      for (const options of [modelOptions, checksOptions]) {
+        assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
+        assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
+        assert.ok(options.env.CODEX_HOME);
+      }
       await runner.close();
     } finally {
       await rm(fixture.root, { recursive: true, force: true });
@@ -949,6 +963,118 @@ test("a failing probe stops the run before the model with an error naming the pr
   }
 });
 
+test("fixture: both sandboxes mount the source HEAD, packed-refs and description read-only", async () => {
+  const fixture = await nativeFixture();
+  try {
+    execFileSync("git", ["-C", fixture.source, "pack-refs", "--all"]);
+    const created = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        return {
+          exitCode: 0,
+          stdout: command.startsWith("git") ? "" : "[]",
+          stderr: "",
+        };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => {
+      created.push(options.sandbox.options);
+      return sandbox;
+    });
+    await runner.open();
+    await runner.taskSandboxes.checks();
+    const gitDir = join(await realpath(fixture.source), ".git");
+    assert.equal(created.length, 2);
+    for (const options of created) {
+      assert.deepEqual(
+        options.mounts.filter((mount) => mount.hostPath.startsWith(gitDir)),
+        ["HEAD", "packed-refs", "description"].map((name) => ({
+          hostPath: join(gitDir, name),
+          sandboxPath: join(gitDir, name),
+          readonly: true,
+        }))
+      );
+    }
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("the checks phase is guarded: a check that moves a source branch fails the run with the diff", async () => {
+  const harness = await agentPhaseHarness(async () => ({}));
+  try {
+    const source = harness.runner.sourceRepositoryPath;
+    const head = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    harness.runner.prepareCheckEnvironment = async () => tmpdir();
+    harness.runner.execWithDeadline = async () => {
+      execFileSync("git", ["-C", source, "tag", "planted"]);
+      execFileSync("git", [
+        "-C",
+        source,
+        "update-ref",
+        "refs/remotes/origin/main",
+        head,
+      ]);
+      return { exitCode: 0, stdout: "ok", stderr: "" };
+    };
+    const notes = [];
+    await assert.rejects(
+      harness.runner.run("checks", {
+        checkAttempt: 1,
+        recordSourceGitNotes: async (lines) => notes.push(...lines),
+      }),
+      (error) =>
+        error.sourceGitChanges.length === 1 &&
+        /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0])
+    );
+    assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a model phase that changes the source repository's refs fails with the diff and no restore", async () => {
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "tag",
+      "planted",
+    ]);
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges.length === 1 &&
+        /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(
+          error.sourceGitChanges[0]
+        )
+    );
+    // Reported, not restored.
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "rev-parse",
+      "refs/tags/planted",
+    ]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 // Stands in for open(): one fake sandbox serves as both the model and the checks sandbox.
 function useSandbox(runner, sandbox) {
   runner.sandbox = sandbox;
@@ -962,16 +1088,24 @@ function useSandbox(runner, sandbox) {
   };
 }
 
+// These runners have no real source repository; the guard has its own tests, so it passes work straight through.
+function withoutGuard(runner) {
+  runner.guard = { around: (work) => work() };
+  return runner;
+}
+
 function makeRunner() {
-  return new SandcastlePhaseRunner({
-    task,
-    repositoryPath: "/repo",
-    branch: "factory/check-test",
-    model: "gpt-6-luna",
-    codexHome: "/task/codex-home",
-    checks: ["npm test"],
-    diagnosticsDirectory: "/task/diagnostics",
-    cacheDirectory: "/task/cache",
-    runtimeDirectory: "/task/runtime",
-  });
+  return withoutGuard(
+    new SandcastlePhaseRunner({
+      task,
+      repositoryPath: "/repo",
+      branch: "factory/check-test",
+      model: "gpt-6-luna",
+      codexHome: "/task/codex-home",
+      checks: ["npm test"],
+      diagnosticsDirectory: "/task/diagnostics",
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+    })
+  );
 }

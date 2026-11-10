@@ -237,6 +237,13 @@ export async function runTask(
             await persist(statePath, state);
             return evidenceRef;
           },
+          // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
+          recordSourceGitNotes: async (lines) => {
+            state.sourceGitInformational = [
+              ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
+            ];
+            await persist(statePath, state);
+          },
           signal,
           ...context,
         });
@@ -573,6 +580,9 @@ export async function runTask(
       }
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
+      // A model phase that changed the source repository's git data: keep the exact diff (nothing is restored).
+      if (Array.isArray(error?.sourceGitChanges))
+        state.sourceGitChanges = error.sourceGitChanges;
       // finish() moves currentPhase to "finished"; keep the phase that failed.
       state.failedPhase = state.currentPhase;
       await finish(statePath, state, "failed");
