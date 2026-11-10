@@ -285,6 +285,86 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
 
+async function agentPhaseHarness(runResult) {
+  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-evidence-test-"));
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
+  execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
+  const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const runner = new SandcastlePhaseRunner({
+    task: { ...task, input: { head, specRevision: "2".repeat(40) } },
+    repositoryPath,
+    branch: "factory/evidence-test",
+    model: "gpt-6-luna",
+    codexHome: "/task/codex-home",
+    checks: ["npm test"],
+    diagnosticsDirectory: "/task/diagnostics",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  });
+  runner.gitToolPath = "git";
+  runner.open = async () => {};
+  runner.readHead = async () => head;
+  runner.readWorkingTreeStatus = async () => "";
+  runner.writeDiagnostic = async () => {};
+  runner.sandbox = { run: runResult };
+  const evidence = [];
+  const context = { currentHead: head, phaseAttempt: 1, captureEvidence: async (item) => evidence.push(item) };
+  return { runner, context, evidence, cleanup: () => rm(repositoryPath, { recursive: true, force: true }) };
+}
+
+test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async () => ({
+    stdout: '<factory-result>{"result":"ready"}</factory-result>',
+    commits: [],
+    iterations: [{}],
+  }));
+  try {
+    await runner.run("readiness", context);
+    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
+    assert.equal(prompt.form, "template-and-arguments");
+    assert.match(prompt.template, /\{\{request\}\}/);
+    assert.equal(prompt.arguments.request, task.request);
+    assert.match(prompt.nativeUnavailableReason, /session id/);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a completed attempt references the native session record when it holds the driver prompt", async () => {
+  const sessionDirectory = await mkdtemp(join(tmpdir(), "factory-native-session-"));
+  const sessionPath = join(sessionDirectory, "rollout-1-sess-9.jsonl");
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async ({ prompt }) => {
+    await writeFile(
+      sessionPath,
+      `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: prompt }] } })}\n`,
+    );
+    return { stdout: '<factory-result>{"result":"ready"}</factory-result>', commits: [], iterations: [{ sessionId: "sess-9" }] };
+  });
+  runner.findCodexSession = async (id) => ({ path: id === "sess-9" ? sessionPath : undefined });
+  try {
+    await runner.run("readiness", context);
+    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
+    assert.deepEqual(prompt, { form: "native-session", sessionId: "sess-9", sessionPath, userInputMatchesPrompt: true });
+  } finally {
+    await cleanup();
+    await rm(sessionDirectory, { recursive: true, force: true });
+  }
+});
+
+test("an abrupt model failure reports prompt evidence as unavailable", async () => {
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async () => {
+    throw new Error("model crashed");
+  });
+  try {
+    await assert.rejects(runner.run("readiness", context), /model crashed/);
+    const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
+    assert.equal(prompt.form, "unavailable");
+    assert.equal(prompt.template, undefined);
+  } finally {
+    await cleanup();
+  }
+});
+
 function makeRunner() {
   return new SandcastlePhaseRunner({
     task,

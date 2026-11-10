@@ -6,7 +6,7 @@
       "name": "checkout access",
       "command": "pwd && cat pyproject.toml && cat .python-version && git rev-parse HEAD",
       "exitCode": 0,
-      "stdout": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/app/.sandcastle/worktrees/factory-native-check\n[project]\nname = \"probe\"\nversion = \"0\"\nrequires-python = \">=3.9\"\ndependencies = []\n\n[tool.uv]\npackage = false\n3.13\n5924640d785b8799cdf6e9d7ad43f665a7b40814",
+      "stdout": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/app/.sandcastle/worktrees/factory-native-check\n[project]\nname = \"probe\"\nversion = \"0\"\nrequires-python = \">=3.9\"\ndependencies = []\n\n[tool.uv]\npackage = false\n3.13\nbb54f7069e8ca20cc68e558954497d6c7ceedd3a",
       "stderr": ""
     },
     {
@@ -21,27 +21,27 @@
       "command": "uv sync",
       "exitCode": 0,
       "stdout": "",
-      "stderr": "Resolved 1 package in 12ms\nChecked in 0.00ms"
+      "stderr": "Resolved 1 package in 13ms\nChecked in 0.00ms"
     },
     {
       "name": "uv run interpreter (via runner checks phase)",
       "command": "uv run python -c \"import sys, json; print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix}))\"",
       "result": "passed",
-      "stdout": "{\"executable\": \"/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime/venv/bin/python\", \"prefix\": \"/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime/venv\"}"
+      "stdout": "{\"executable\": \"/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime/venv/bin/python\", \"prefix\": \"/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime/venv\"}"
     }
   ],
   "ok": true,
-  "worktreePath": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/app/.sandcastle/worktrees/factory-native-check",
+  "worktreePath": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/app/.sandcastle/worktrees/factory-native-check",
   "nestedUnderCheckout": true,
   "environment": {
-    "venvDirectory": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime/venv",
-    "runtimeDirectory": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime",
+    "venvDirectory": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime/venv",
+    "runtimeDirectory": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime",
     "runtimeDirectoryIsVenv": false,
     "venvHasPyvenvCfg": true,
     "worktreeHasDotVenv": false,
     "interpreter": {
-      "executable": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime/venv/bin/python",
-      "prefix": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-poGXMU/runtime/venv"
+      "executable": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime/venv/bin/python",
+      "prefix": "/private/var/folders/_l/7hsdj5516cl4pgp_pdnj84zh0000gn/T/factory-native-check-86qVxM/runtime/venv"
     }
   },
   "hooks": "not used; no hook exit/timeout behavior is relied upon"
