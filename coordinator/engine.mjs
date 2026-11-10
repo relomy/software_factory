@@ -1,4 +1,15 @@
-import { chmod, lstat, mkdir, open, readFile, readdir, readlink, rename, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  readlink,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,29 +34,74 @@ export async function loadTask(taskPath, { headOptional = false } = {}) {
 export function resolveMainTip({ repositoryPath }) {
   const ref = "main"; // No arbitrary baseline selector.
   try {
-    return requireHead(execFileSync("git", ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], {
-      cwd: repositoryPath,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim(), "main tip");
+    return requireHead(
+      execFileSync(
+        "git",
+        ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`],
+        {
+          cwd: repositoryPath,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }
+      ).trim(),
+      "main tip"
+    );
   } catch (error) {
-    throw new Error(`Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`);
+    throw new Error(
+      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`
+    );
   }
 }
 
-export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, intervention, publication, discussionReader, writerIdentity, reviewPullRequest } = options;
+export async function runTask(
+  task,
+  phaseRunner,
+  stateDirectory = defaultStateDirectory(),
+  options = {}
+) {
+  const {
+    signal,
+    startFromMain,
+    resumeChecks = false,
+    retrySetup = false,
+    readinessOnly = false,
+    intervention,
+    publication,
+    discussionReader,
+    writerIdentity,
+    reviewPullRequest,
+  } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
-    throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
+    throw new Error(
+      "Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes"
+    );
   }
-  if (reviewPullRequest && (startFromMain || resumeChecks || retrySetup || readinessOnly)) {
-    throw new Error("A PR-head run cannot be combined with direct implementation, readiness, or resume modes");
+  if (
+    reviewPullRequest &&
+    (startFromMain || resumeChecks || retrySetup || readinessOnly)
+  ) {
+    throw new Error(
+      "A PR-head run cannot be combined with direct implementation, readiness, or resume modes"
+    );
   }
-  if (reviewPullRequest && !publication) throw new Error("A PR-head run requires publication writers");
-  if (retrySetup && !readinessOnly) throw new Error("--retry-setup requires readiness-only mode");
-  const coordinatorIdentity = options.coordinatorIdentity ?? await captureCoordinatorIdentity();
-  const executionConfig = options.executionConfig ?? { runner: "fixture", checkCommands: [] };
-  if (reviewPullRequest) task = { ...task, input: { ...task.input, head: requireHead(reviewPullRequest.head, "pull request head") } };
+  if (reviewPullRequest && !publication)
+    throw new Error("A PR-head run requires publication writers");
+  if (retrySetup && !readinessOnly)
+    throw new Error("--retry-setup requires readiness-only mode");
+  const coordinatorIdentity =
+    options.coordinatorIdentity ?? (await captureCoordinatorIdentity());
+  const executionConfig = options.executionConfig ?? {
+    runner: "fixture",
+    checkCommands: [],
+  };
+  if (reviewPullRequest)
+    task = {
+      ...task,
+      input: {
+        ...task.input,
+        head: requireHead(reviewPullRequest.head, "pull request head"),
+      },
+    };
   validateTask(task, { headOptional: Boolean(startFromMain) });
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
@@ -57,35 +113,69 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       // A new implementation run starts from the main tip resolved now, never from prior worktrees or edits.
       startingCommit = resolveMainTip(startFromMain);
       if (task.input.head !== undefined && task.input.head !== startingCommit) {
-        throw new Error(`Task head ${task.input.head} is not the current main tip ${startingCommit}; main moved since it was resolved`);
+        throw new Error(
+          `Task head ${task.input.head} is not the current main tip ${startingCommit}; main moved since it was resolved`
+        );
       }
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
-    const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention);
+    const state = await loadOrStartState(
+      task,
+      statePath,
+      resumeChecks,
+      retrySetup,
+      coordinatorIdentity,
+      executionConfig,
+      intervention
+    );
     if (options.report) reportTargets.set(state, options.report);
     if (writerIdentity) {
       // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
-      state.writerIdentity = { mode: writerIdentity.mode, login: writerIdentity.login ?? null };
+      state.writerIdentity = {
+        mode: writerIdentity.mode,
+        login: writerIdentity.login ?? null,
+      };
       await persist(statePath, state);
     }
     if (startingCommit) {
       state.startingCommit = startingCommit;
-      state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
-      state.events.push({ type: "implementation-started", startingCommit, ref: "main", at: new Date().toISOString() });
+      state.request = {
+        title: task.title ?? null,
+        request: task.request ?? null,
+        answers: task.input.answers ?? [],
+      };
+      state.events.push({
+        type: "implementation-started",
+        startingCommit,
+        ref: "main",
+        at: new Date().toISOString(),
+      });
       await persist(statePath, state);
     }
 
     if (reviewPullRequest) {
       // The run starts from the pull request's current head, which is recorded as its starting commit.
       state.startingCommit = reviewPullRequest.head;
-      state.pullRequestReview = { number: reviewPullRequest.number, branch: reviewPullRequest.branch };
+      state.pullRequestReview = {
+        number: reviewPullRequest.number,
+        branch: reviewPullRequest.branch,
+      };
       state.publication = {
         branch: reviewPullRequest.branch,
         commit: reviewPullRequest.head,
         startingCommit: reviewPullRequest.head,
-        pullRequest: { number: reviewPullRequest.number, url: reviewPullRequest.url, draft: reviewPullRequest.draft },
+        pullRequest: {
+          number: reviewPullRequest.number,
+          url: reviewPullRequest.url,
+          draft: reviewPullRequest.draft,
+        },
       };
-      state.events.push({ type: "pull-request-review-started", number: reviewPullRequest.number, startingCommit: reviewPullRequest.head, at: new Date().toISOString() });
+      state.events.push({
+        type: "pull-request-review-started",
+        number: reviewPullRequest.number,
+        startingCommit: reviewPullRequest.head,
+        at: new Date().toISOString(),
+      });
       await persist(statePath, state);
     }
 
@@ -94,7 +184,8 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       const historyEntry = {
         phase: name,
         status: "started",
-        attempt: state.history.filter((entry) => entry.phase === name).length + 1,
+        attempt:
+          state.history.filter((entry) => entry.phase === name).length + 1,
         at: new Date().toISOString(),
       };
       state.history.push(historyEntry);
@@ -105,11 +196,17 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         if (name === "review" && discussionReader) {
           // Fresh human discussion (issue + PR) for the reviewer; a read failure is recorded, not fatal.
           try {
-            discussion = await discussionReader({ pullRequest: state.publication?.pullRequest });
+            discussion = await discussionReader({
+              pullRequest: state.publication?.pullRequest,
+            });
           } catch (error) {
             discussion = [];
             state.events ??= [];
-            state.events.push({ type: "discussion-read-failed", error: error instanceof Error ? error.message : String(error), at: new Date().toISOString() });
+            state.events.push({
+              type: "discussion-read-failed",
+              error: error instanceof Error ? error.message : String(error),
+              at: new Date().toISOString(),
+            });
           }
         }
         const rawResult = await phaseRunner.run(name, {
@@ -121,9 +218,16 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           coordinatorIdentity: state.coordinatorIdentity,
           correctionCycles: state.correctionCycles,
           phaseAttempt: historyEntry.attempt,
-          checkAttempt: name === "checks" ? state.checkAttempts.length + 1 : undefined,
+          checkAttempt:
+            name === "checks" ? state.checkAttempts.length + 1 : undefined,
           captureEvidence: async (evidence) => {
-            const evidenceRef = await writePhaseEvidence(stateDirectory, task.id, name, historyEntry.attempt, evidence);
+            const evidenceRef = await writePhaseEvidence(
+              stateDirectory,
+              task.id,
+              name,
+              historyEntry.attempt,
+              evidence
+            );
             historyEntry.evidence ??= [];
             historyEntry.evidence.push(evidenceRef);
             await persist(statePath, state);
@@ -158,13 +262,24 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         await persist(statePath, state);
         return result;
       } catch (error) {
-        const evidenceRef = await writePhaseEvidence(stateDirectory, task.id, name, historyEntry.attempt, { error });
+        const evidenceRef = await writePhaseEvidence(
+          stateDirectory,
+          task.id,
+          name,
+          historyEntry.attempt,
+          { error }
+        );
         historyEntry.evidence ??= [];
         historyEntry.evidence.push(evidenceRef);
         historyEntry.status = "failed";
-        historyEntry.error = error instanceof Error ? error.message : String(error);
+        historyEntry.error =
+          error instanceof Error ? error.message : String(error);
         if (error?.preModelSetupFailure === true) {
-          historyEntry.failureBoundary = { stage: "runner-setup", modelInvoked: false, retryable: true };
+          historyEntry.failureBoundary = {
+            stage: "runner-setup",
+            modelInvoked: false,
+            retryable: true,
+          };
         }
         historyEntry.completedAt = new Date().toISOString();
         if (name === "checks") {
@@ -173,8 +288,12 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
             head: context.head ?? state.currentHead,
             result: "error",
             error: historyEntry.error,
-            diagnostics: Array.isArray(error?.diagnostics) ? error.diagnostics : [],
-            ...(error?.checkDiagnostic ? { diagnostic: error.checkDiagnostic } : {}),
+            diagnostics: Array.isArray(error?.diagnostics)
+              ? error.diagnostics
+              : [],
+            ...(error?.checkDiagnostic
+              ? { diagnostic: error.checkDiagnostic }
+              : {}),
             at: historyEntry.completedAt,
           });
         }
@@ -189,11 +308,19 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     const finalReview = async () => {
       const publishedHead = state.currentHead;
       const review = await phase("review", { head: publishedHead });
-      if (review.reviewedHead !== undefined && review.reviewedHead !== publishedHead) {
+      if (
+        review.reviewedHead !== undefined &&
+        review.reviewedHead !== publishedHead
+      ) {
         throw new Error("Review identity does not match the published head");
       }
-      if (review.specRevision !== undefined && review.specRevision !== state.inputIdentity.specRevision) {
-        throw new Error("Review identity does not match the input specification");
+      if (
+        review.specRevision !== undefined &&
+        review.specRevision !== state.inputIdentity.specRevision
+      ) {
+        throw new Error(
+          "Review identity does not match the input specification"
+        );
       }
       state.reviewedHeads.push({
         head: publishedHead,
@@ -206,7 +333,9 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       if (review.result === "question") {
         if (review.head) state.currentHead = review.head;
         await persist(statePath, state);
-        return await finish(statePath, state, "needs-human", { questions: review.questions });
+        return await finish(statePath, state, "needs-human", {
+          questions: review.questions,
+        });
       }
       state.reviewSummary = review.summary ?? null;
       state.currentHead = review.head ?? publishedHead;
@@ -217,18 +346,33 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         while (true) {
           const checks = await phase("checks", { head: state.currentHead });
           if (checks.result === "question") {
-            return await finish(statePath, state, "needs-human", { questions: checks.questions });
+            return await finish(statePath, state, "needs-human", {
+              questions: checks.questions,
+            });
           }
           if (checks.result === "passed") break;
-          if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted) {
-            return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [], failedStage: "final-checks" });
+          if (
+            state.correctionCycles >= MAX_CORRECTION_CYCLES ||
+            signal?.aborted
+          ) {
+            return await finish(statePath, state, "checks-failed", {
+              findings: checks.findings ?? [],
+              failedStage: "final-checks",
+            });
           }
-          const correction = await phase("correction", { head: state.currentHead, findings: checks.findings ?? [] });
+          const correction = await phase("correction", {
+            head: state.currentHead,
+            findings: checks.findings ?? [],
+          });
           if (correction.result === "question") {
-            return await finish(statePath, state, "needs-human", { questions: correction.questions, findings: checks.findings ?? [] });
+            return await finish(statePath, state, "needs-human", {
+              questions: correction.questions,
+              findings: checks.findings ?? [],
+            });
           }
           const correctedHead = requireHead(correction.head, "correction head");
-          if (correctedHead === state.currentHead) throw new Error("Correction must produce a new head");
+          if (correctedHead === state.currentHead)
+            throw new Error("Correction must produce a new head");
           state.currentHead = correctedHead;
           state.correctionCycles += 1;
           await persist(statePath, state);
@@ -237,7 +381,11 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
 
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
-      state.events.push({ type: "review-completed", commit: state.currentHead, at: new Date().toISOString() });
+      state.events.push({
+        type: "review-completed",
+        commit: state.currentHead,
+        at: new Date().toISOString(),
+      });
       await persist(statePath, state);
       return await finish(statePath, state, "human-review", { findings: [] });
     };
@@ -246,32 +394,50 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       if (!resumeChecks && !startFromMain && !reviewPullRequest) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
-          return await finish(statePath, state, "needs-human", { questions: readiness.questions });
+          return await finish(statePath, state, "needs-human", {
+            questions: readiness.questions,
+          });
         }
         if (readiness.result !== "ready") {
-          return await finish(statePath, state, "triage", { reason: readiness.reason });
+          return await finish(statePath, state, "triage", {
+            reason: readiness.reason,
+          });
         }
         if (readinessOnly) {
-          return await finish(statePath, state, "readiness-complete", { readinessVerdict: "ready" });
+          return await finish(statePath, state, "readiness-complete", {
+            readinessVerdict: "ready",
+          });
         }
       }
 
       if (!resumeChecks && !reviewPullRequest) {
         const implementation = await phase("implementation");
         const { summary, choices, blocker } = implementation;
-        state.implementationReport = { summary, choices, blocker, edited: implementation.head !== undefined };
+        state.implementationReport = {
+          summary,
+          choices,
+          blocker,
+          edited: implementation.head !== undefined,
+        };
         if (implementation.result === "question") {
           if (implementation.head) state.currentHead = implementation.head;
-          return await finish(statePath, state, "needs-human", { questions: implementation.questions });
+          return await finish(statePath, state, "needs-human", {
+            questions: implementation.questions,
+          });
         }
-        state.currentHead = requireHead(implementation.head, "implementation head");
+        state.currentHead = requireHead(
+          implementation.head,
+          "implementation head"
+        );
         await persist(statePath, state);
       }
 
       while (true) {
         const checks = await phase("checks", { head: state.currentHead });
         if (checks.result === "question") {
-          return await finish(statePath, state, "needs-human", { questions: checks.questions });
+          return await finish(statePath, state, "needs-human", {
+            questions: checks.questions,
+          });
         }
         if (checks.result !== "passed") {
           if (resumeChecks && state.correctionCycles < MAX_CORRECTION_CYCLES) {
@@ -285,27 +451,46 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
                 findings: checks.findings ?? [],
               });
             }
-            const correctedHead = requireHead(correction.head, "correction head");
-            if (correctedHead === state.currentHead) throw new Error("Correction must produce a new head");
+            const correctedHead = requireHead(
+              correction.head,
+              "correction head"
+            );
+            if (correctedHead === state.currentHead)
+              throw new Error("Correction must produce a new head");
             state.currentHead = correctedHead;
             state.correctionCycles += 1;
             await persist(statePath, state);
             continue;
           }
-          return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [] });
+          return await finish(statePath, state, "checks-failed", {
+            findings: checks.findings ?? [],
+          });
         }
 
         if (publication && state.publication?.commit !== state.currentHead) {
-          state.publication = await publishDraftPullRequest({ publication, task, state });
-          state.events.push({ type: "draft-pull-request-published", ...state.publication, at: new Date().toISOString() });
+          state.publication = await publishDraftPullRequest({
+            publication,
+            task,
+            state,
+          });
+          state.events.push({
+            type: "draft-pull-request-published",
+            ...state.publication,
+            at: new Date().toISOString(),
+          });
           await persist(statePath, state);
         }
 
         if (publication) return await finalReview();
 
         const review = await phase("review", { head: state.currentHead });
-        if (review.reviewedHead !== state.currentHead || review.specRevision !== state.inputIdentity.specRevision) {
-          throw new Error("Review identity does not match the current head and input specification");
+        if (
+          review.reviewedHead !== state.currentHead ||
+          review.specRevision !== state.inputIdentity.specRevision
+        ) {
+          throw new Error(
+            "Review identity does not match the current head and input specification"
+          );
         }
         state.reviewedHeads.push({
           head: review.reviewedHead,
@@ -314,19 +499,28 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
         await persist(statePath, state);
 
         if (review.result === "question") {
-          return await finish(statePath, state, "needs-human", { questions: review.questions, findings: review.findings ?? [] });
+          return await finish(statePath, state, "needs-human", {
+            questions: review.questions,
+            findings: review.findings ?? [],
+          });
         }
         if (review.result === "reviewed" && review.head !== state.currentHead) {
-          throw new Error("Reviewer changed the head; reviewer commits require publication wiring for final checks");
+          throw new Error(
+            "Reviewer changed the head; reviewer commits require publication wiring for final checks"
+          );
         }
         if (review.result === "approved" || review.result === "reviewed") {
-          return await finish(statePath, state, "human-review", { findings: [] });
+          return await finish(statePath, state, "human-review", {
+            findings: [],
+          });
         }
         if (review.result !== "blocking") {
           throw new Error(`Unsupported review result: ${review.result}`);
         }
         if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-          return await finish(statePath, state, "human-review", { findings: review.findings ?? [] });
+          return await finish(statePath, state, "human-review", {
+            findings: review.findings ?? [],
+          });
         }
 
         const correction = await phase("correction", {
@@ -361,33 +555,58 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
   }
 }
 
-async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention) {
+async function loadOrStartState(
+  task,
+  statePath,
+  resumeChecks,
+  retrySetup,
+  coordinatorIdentity,
+  executionConfig,
+  intervention
+) {
   if (await exists(statePath)) {
-    if (!resumeChecks && !retrySetup) throw new Error(`Task ${task.id} already has a state record; use an explicit supported resume operation`);
+    if (!resumeChecks && !retrySetup)
+      throw new Error(
+        `Task ${task.id} already has a state record; use an explicit supported resume operation`
+      );
     const state = JSON.parse(await readFile(statePath, "utf8"));
-    const identityMatches = sameIdentity(state.inputIdentity, taskContentIdentity(task));
+    const identityMatches = sameIdentity(
+      state.inputIdentity,
+      taskContentIdentity(task)
+    );
     const lastHistory = state.history?.at(-1);
     if (retrySetup) {
-      const historicalSetupFailure = lastHistory?.failureBoundary?.stage === "runner-setup"
-        && lastHistory.failureBoundary.modelInvoked === false
-        && lastHistory.failureBoundary.retryable === true;
-      const legacySetupFailure = lastHistory?.phase === "readiness"
-        && lastHistory.status === "failed"
-        && lastHistory.evidence?.length > 0
-        && /fatal: a branch named .* already exists|branch .* is already checked out/u.test(lastHistory.error ?? "");
-      const priorSetupRetries = (state.events ?? []).filter((event) => event.type === "retry" && event.operation === "readiness-setup").length;
+      const historicalSetupFailure =
+        lastHistory?.failureBoundary?.stage === "runner-setup" &&
+        lastHistory.failureBoundary.modelInvoked === false &&
+        lastHistory.failureBoundary.retryable === true;
+      const legacySetupFailure =
+        lastHistory?.phase === "readiness" &&
+        lastHistory.status === "failed" &&
+        lastHistory.evidence?.length > 0 &&
+        /fatal: a branch named .* already exists|branch .* is already checked out/u.test(
+          lastHistory.error ?? ""
+        );
+      const priorSetupRetries = (state.events ?? []).filter(
+        (event) =>
+          event.type === "retry" && event.operation === "readiness-setup"
+      ).length;
       if (
-        state.taskId !== task.id
-        || !identityMatches
-        || !sameRetryExecutionConfig(state.executionConfig, executionConfig)
-        || state.status !== "failed"
-        || lastHistory?.phase !== "readiness"
-        || lastHistory.status !== "failed"
-        || (!historicalSetupFailure && !legacySetupFailure)
-        || priorSetupRetries >= MAX_SETUP_RETRIES
-        || state.history.some((entry) => entry.phase === "readiness" && entry.status === "completed")
+        state.taskId !== task.id ||
+        !identityMatches ||
+        !sameRetryExecutionConfig(state.executionConfig, executionConfig) ||
+        state.status !== "failed" ||
+        lastHistory?.phase !== "readiness" ||
+        lastHistory.status !== "failed" ||
+        (!historicalSetupFailure && !legacySetupFailure) ||
+        priorSetupRetries >= MAX_SETUP_RETRIES ||
+        state.history.some(
+          (entry) => entry.phase === "readiness" && entry.status === "completed"
+        )
       ) {
-        throw new Error("--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation");
+        throw new Error(
+          "--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation"
+        );
       }
       state.events ??= [];
       state.events.push({
@@ -396,7 +615,10 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
         priorCoordinatorIdentity: state.coordinatorIdentity,
         retryCoordinatorIdentity: coordinatorIdentity,
         retryExecutionConfig: executionConfig,
-        intervention: typeof intervention === "string" && intervention.length > 0 ? intervention : null,
+        intervention:
+          typeof intervention === "string" && intervention.length > 0
+            ? intervention
+            : null,
         at: new Date().toISOString(),
       });
       state.status = "running";
@@ -406,18 +628,21 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
       await persist(statePath, state);
       return state;
     }
-    const lastFailedChecks = lastHistory?.phase === "checks"
-      && lastHistory.status === "completed"
-      && lastHistory.result?.result === "failed";
+    const lastFailedChecks =
+      lastHistory?.phase === "checks" &&
+      lastHistory.status === "completed" &&
+      lastHistory.result?.result === "failed";
     if (
-      state.taskId !== task.id
-      || !identityMatches
-      || !sameIdentity(state.coordinatorIdentity, coordinatorIdentity)
-      || !sameIdentity(state.executionConfig, executionConfig)
-      || state.status !== "checks-failed"
-      || !lastFailedChecks
+      state.taskId !== task.id ||
+      !identityMatches ||
+      !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
+      !sameIdentity(state.executionConfig, executionConfig) ||
+      state.status !== "checks-failed" ||
+      !lastFailedChecks
     ) {
-      throw new Error("--resume-checks requires the matching task identity and a saved checks-failed state");
+      throw new Error(
+        "--resume-checks requires the matching task identity and a saved checks-failed state"
+      );
     }
     requireHead(state.currentHead, "saved current head");
     state.status = "running";
@@ -427,7 +652,10 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     state.events.push({
       type: "resume",
       operation: "checks",
-      intervention: typeof intervention === "string" && intervention.length > 0 ? intervention : null,
+      intervention:
+        typeof intervention === "string" && intervention.length > 0
+          ? intervention
+          : null,
       at: new Date().toISOString(),
     });
     delete state.finishedAt;
@@ -436,8 +664,12 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     await persist(statePath, state);
     return state;
   }
-  if (retrySetup) throw new Error(`No failed readiness setup state exists for task ${task.id}`);
-  if (resumeChecks) throw new Error(`No saved checks-failed state exists for task ${task.id}`);
+  if (retrySetup)
+    throw new Error(
+      `No failed readiness setup state exists for task ${task.id}`
+    );
+  if (resumeChecks)
+    throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
   const state = {
     taskId: task.id,
@@ -451,11 +683,19 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
     correctionCycles: 0,
     reviewedHeads: [],
     checkAttempts: [],
-    ...(task.input.answerLineage ? { answerLineage: task.input.answerLineage } : {}),
+    ...(task.input.answerLineage
+      ? { answerLineage: task.input.answerLineage }
+      : {}),
     events: [
       { type: "task-started", at: new Date().toISOString() },
       ...(typeof intervention === "string" && intervention.length > 0
-        ? [{ type: "operator-intervention", note: intervention, at: new Date().toISOString() }]
+        ? [
+            {
+              type: "operator-intervention",
+              note: intervention,
+              at: new Date().toISOString(),
+            },
+          ]
         : []),
     ],
     history: [],
@@ -468,36 +708,70 @@ async function loadOrStartState(task, statePath, resumeChecks, retrySetup, coord
 function sameRetryExecutionConfig(prior, current) {
   if (sameIdentity(prior, current)) return true;
   if (!prior || !current) return false;
-  const allowedLegacyKeys = new Set(["runner", "model", "repositoryPath", "branch", "checkCommands", "readinessOnly"]);
+  const allowedLegacyKeys = new Set([
+    "runner",
+    "model",
+    "repositoryPath",
+    "branch",
+    "checkCommands",
+    "readinessOnly",
+  ]);
   const priorKeys = Object.keys(prior);
-  if (priorKeys.length !== allowedLegacyKeys.size || priorKeys.some((key) => !allowedLegacyKeys.has(key))) return false;
+  if (
+    priorKeys.length !== allowedLegacyKeys.size ||
+    priorKeys.some((key) => !allowedLegacyKeys.has(key))
+  )
+    return false;
   return priorKeys.every((key) => sameIdentity(prior[key], current[key]));
 }
 
 export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const git = (args, options = {}) => execFileSync("git", args, { cwd: repositoryRoot, ...options });
+  const git = (args, options = {}) =>
+    execFileSync("git", args, { cwd: repositoryRoot, ...options });
   const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const status = git(["status", "--porcelain=v1", "--untracked-files=all", "-z"]).toString("utf8");
+  const status = git([
+    "status",
+    "--porcelain=v1",
+    "--untracked-files=all",
+    "-z",
+  ]).toString("utf8");
   if (status.length === 0) return { commit, dirty: false, dirtyDigest: null };
   const statusLines = status.split("\0").filter(Boolean);
-  const trackedChanges = statusLines.filter((line) => !line.startsWith("??")).map((line) => line.slice(0, 2));
-  const untrackedPaths = statusLines.filter((line) => line.startsWith("??")).map((line) => line.slice(3));
+  const trackedChanges = statusLines
+    .filter((line) => !line.startsWith("??"))
+    .map((line) => line.slice(0, 2));
+  const untrackedPaths = statusLines
+    .filter((line) => line.startsWith("??"))
+    .map((line) => line.slice(3));
 
   const digest = createHash("sha256");
   digest.update(status);
   digest.update(git(["diff", "--binary", "HEAD", "--"]));
-  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).toString("utf8");
+  const untracked = git([
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  ]).toString("utf8");
   for (const path of untracked.split("\0").filter(Boolean)) {
     await addPathToDigest(digest, repositoryRoot, path);
   }
-  return { commit, dirty: true, dirtyDigest: digest.digest("hex"), trackedChanges, untrackedPaths };
+  return {
+    commit,
+    dirty: true,
+    dirtyDigest: digest.digest("hex"),
+    trackedChanges,
+    untrackedPaths,
+  };
 }
 
 async function addPathToDigest(digest, repositoryRoot, path) {
   const entryPath = join(repositoryRoot, path);
   const info = await lstat(entryPath);
-  digest.update(`\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`);
+  digest.update(
+    `\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`
+  );
   if (info.isSymbolicLink()) {
     digest.update(await readlink(entryPath));
     return;
@@ -513,13 +787,21 @@ async function addPathToDigest(digest, repositoryRoot, path) {
 }
 
 function taskContentIdentity(task) {
-  return { head: task.input.head, specRevision: task.input.specRevision, title: task.title ?? null, request: task.request ?? null };
+  return {
+    head: task.input.head,
+    specRevision: task.input.specRevision,
+    title: task.title ?? null,
+    request: task.request ?? null,
+  };
 }
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
   }
   return JSON.stringify(value);
 }
@@ -560,11 +842,20 @@ export async function acquireLease(stateDirectory, taskId) {
       } catch {
         owner = "an unreadable lease";
       }
-      throw new Error(`Another task holds the single-active-task lease (${owner})`);
+      throw new Error(
+        `Another task holds the single-active-task lease (${owner})`
+      );
     }
     throw error;
   }
-  await handle.writeFile(JSON.stringify({ taskId, pid: process.pid, token, acquiredAt: new Date().toISOString() }));
+  await handle.writeFile(
+    JSON.stringify({
+      taskId,
+      pid: process.pid,
+      token,
+      acquiredAt: new Date().toISOString(),
+    })
+  );
   await handle.close();
   return { path, token };
 }
@@ -582,22 +873,38 @@ export async function releaseLease(lock, taskId) {
 
 async function persist(path, state) {
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, {
+    mode: 0o600,
+    flag: "wx",
+  });
   await rename(temporaryPath, path);
 }
 
-async function writePhaseEvidence(stateDirectory, taskId, phase, attempt, evidence) {
+async function writePhaseEvidence(
+  stateDirectory,
+  taskId,
+  phase,
+  attempt,
+  evidence
+) {
   const directory = join(stateDirectory, "evidence", taskId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
   const filename = `${phase}-attempt-${String(attempt).padStart(3, "0")}-${randomUUID()}.json`;
   const path = join(directory, filename);
   const artifact = serializeEvidence(evidence);
-  await writeFile(path, `${JSON.stringify({ format: "software-factory-phase-evidence/v1", ...artifact }, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  return { path: `evidence/${taskId}/${filename}`, capturedAt: new Date().toISOString() };
+  await writeFile(
+    path,
+    `${JSON.stringify({ format: "software-factory-phase-evidence/v1", ...artifact }, null, 2)}\n`,
+    {
+      mode: 0o600,
+      flag: "wx",
+    }
+  );
+  return {
+    path: `evidence/${taskId}/${filename}`,
+    capturedAt: new Date().toISOString(),
+  };
 }
 
 function serializeEvidence(value) {
@@ -606,40 +913,60 @@ function serializeEvidence(value) {
   let visited = 0;
   const encode = (item, depth = 0) => {
     if (item === undefined) return { $type: "undefined" };
-    if (item === null || typeof item === "string" || typeof item === "boolean") return item;
-    if (typeof item === "number") return Number.isFinite(item) ? item : { $type: "number", value: String(item) };
-    if (typeof item === "bigint") return { $type: "bigint", value: String(item) };
-    if (typeof item === "symbol") return { $type: "symbol", description: item.description ?? null };
-    if (typeof item === "function") return { $type: "function", name: item.name || null };
+    if (item === null || typeof item === "string" || typeof item === "boolean")
+      return item;
+    if (typeof item === "number")
+      return Number.isFinite(item)
+        ? item
+        : { $type: "number", value: String(item) };
+    if (typeof item === "bigint")
+      return { $type: "bigint", value: String(item) };
+    if (typeof item === "symbol")
+      return { $type: "symbol", description: item.description ?? null };
+    if (typeof item === "function")
+      return { $type: "function", name: item.name || null };
     if (depth >= 32) return { $type: "depth-limit" };
     if (++visited > 100000) return { $type: "node-limit" };
-    if (seen.has(item)) return { $type: "circular-reference", reference: seen.get(item) };
+    if (seen.has(item))
+      return { $type: "circular-reference", reference: seen.get(item) };
     const reference = nextReference++;
     seen.set(item, reference);
     if (item instanceof Error) {
       const fields = Object.create(null);
       for (const key of Reflect.ownKeys(item)) {
         const descriptor = Object.getOwnPropertyDescriptor(item, key);
-        const field = typeof key === "string" ? key : `[symbol:${key.description ?? ""}]`;
-        fields[field] = descriptor && "value" in descriptor
-          ? encode(descriptor.value, depth + 1)
-          : { $type: "accessor", enumerable: Boolean(descriptor?.enumerable) };
+        const field =
+          typeof key === "string" ? key : `[symbol:${key.description ?? ""}]`;
+        fields[field] =
+          descriptor && "value" in descriptor
+            ? encode(descriptor.value, depth + 1)
+            : {
+                $type: "accessor",
+                enumerable: Boolean(descriptor?.enumerable),
+              };
       }
       for (const key of ["name", "message", "stack", "cause"]) {
-        if (!(key in fields) && key in item) fields[key] = encode(item[key], depth + 1);
+        if (!(key in fields) && key in item)
+          fields[key] = encode(item[key], depth + 1);
       }
       return { $type: "Error", reference, fields };
     }
-    if (item instanceof Date) return { $type: "Date", value: Number.isNaN(item.valueOf()) ? "invalid" : item.toISOString() };
-    if (Array.isArray(item)) return item.map((child) => encode(child, depth + 1));
+    if (item instanceof Date)
+      return {
+        $type: "Date",
+        value: Number.isNaN(item.valueOf()) ? "invalid" : item.toISOString(),
+      };
+    if (Array.isArray(item))
+      return item.map((child) => encode(child, depth + 1));
     const fields = Object.create(null);
     for (const key of Reflect.ownKeys(item)) {
       if (typeof key !== "string") continue;
       const descriptor = Object.getOwnPropertyDescriptor(item, key);
       if (!descriptor?.enumerable) continue;
-      fields[key] = descriptor && "value" in descriptor
-        ? encode(descriptor.value, depth + 1)
-        : { $type: "accessor", enumerable: true };
+      fields[key] =
+        descriptor && "value" in descriptor
+          ? encode(descriptor.value, depth + 1)
+          : { $type: "accessor", enumerable: true };
     }
     return fields;
   };
@@ -657,18 +984,30 @@ async function exists(path) {
 }
 
 function validateTask(task, { headOptional = false } = {}) {
-  if (!task || typeof task !== "object") throw new Error("Task must be a JSON object");
-  if (typeof task.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(task.id)) {
-    throw new Error("Task id must contain 1–64 lowercase letters, digits, or hyphens");
+  if (!task || typeof task !== "object")
+    throw new Error("Task must be a JSON object");
+  if (
+    typeof task.id !== "string" ||
+    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(task.id)
+  ) {
+    throw new Error(
+      "Task id must contain 1–64 lowercase letters, digits, or hyphens"
+    );
   }
-  if (!task.input || typeof task.input !== "object") throw new Error("Task input identity is required");
+  if (!task.input || typeof task.input !== "object")
+    throw new Error("Task input identity is required");
   if (!headOptional) requireHead(task.input.head, "input head");
   requireHead(task.input.specRevision, "spec revision");
 }
 
 function requireHead(value, name) {
-  if (typeof value !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) {
-    throw new Error(`${name} must be a full 40- or 64-character lowercase Git object id`);
+  if (
+    typeof value !== "string" ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)
+  ) {
+    throw new Error(
+      `${name} must be a full 40- or 64-character lowercase Git object id`
+    );
   }
   return value;
 }
@@ -684,25 +1023,36 @@ function normalizeResult(phase, value) {
     return {
       result: value.result,
       ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
-      ...(value.result === "question" ? { questions: requireStrings(value.questions, "readiness questions") } : {}),
+      ...(value.result === "question"
+        ? { questions: requireStrings(value.questions, "readiness questions") }
+        : {}),
     };
   }
   if (phase === "implementation" || phase === "correction") {
     const narrative = {
-      ...(typeof value.summary === "string" && value.summary ? { summary: value.summary } : {}),
-      ...(Array.isArray(value.choices) && value.choices.length ? { choices: requireStrings(value.choices, `${phase} choices`) } : {}),
-      ...(typeof value.blocker === "string" && value.blocker ? { blocker: value.blocker } : {}),
+      ...(typeof value.summary === "string" && value.summary
+        ? { summary: value.summary }
+        : {}),
+      ...(Array.isArray(value.choices) && value.choices.length
+        ? { choices: requireStrings(value.choices, `${phase} choices`) }
+        : {}),
+      ...(typeof value.blocker === "string" && value.blocker
+        ? { blocker: value.blocker }
+        : {}),
     };
     if (value.result === "question") {
       return {
         result: "question",
         questions: requireStrings(value.questions, `${phase} questions`),
         // A question may follow edits; the head then records the edited commit.
-        ...(value.head !== undefined ? { head: requireHead(value.head, `${phase} head`) } : {}),
+        ...(value.head !== undefined
+          ? { head: requireHead(value.head, `${phase} head`) }
+          : {}),
         ...narrative,
       };
     }
-    if (value.result !== "implemented") throw new Error(`Unsupported ${phase} result: ${value.result}`);
+    if (value.result !== "implemented")
+      throw new Error(`Unsupported ${phase} result: ${value.result}`);
     return {
       result: "implemented",
       head: requireHead(value.head, `${phase} head`),
@@ -715,21 +1065,54 @@ function normalizeResult(phase, value) {
     }
     return {
       result: value.result,
-      ...(value.findings ? { findings: requireStrings(value.findings, "check findings", { allowEmpty: true }) } : {}),
-      ...(Array.isArray(value.diagnostics)
-        ? { diagnostics: requireStrings(value.diagnostics, "check diagnostics", { allowEmpty: true }) }
+      ...(value.findings
+        ? {
+            findings: requireStrings(value.findings, "check findings", {
+              allowEmpty: true,
+            }),
+          }
         : {}),
-      ...(value.result === "question" ? { questions: requireStrings(value.questions, "check questions") } : {}),
+      ...(Array.isArray(value.diagnostics)
+        ? {
+            diagnostics: requireStrings(
+              value.diagnostics,
+              "check diagnostics",
+              { allowEmpty: true }
+            ),
+          }
+        : {}),
+      ...(value.result === "question"
+        ? { questions: requireStrings(value.questions, "check questions") }
+        : {}),
     };
   }
-  if (phase === "review" && (value.result === "reviewed" || (value.result === "question" && value.reviewedHead === undefined))) {
+  if (
+    phase === "review" &&
+    (value.result === "reviewed" ||
+      (value.result === "question" && value.reviewedHead === undefined))
+  ) {
     return {
       result: value.result,
-      ...(value.head !== undefined ? { head: requireHead(value.head, "review head") } : {}),
-      ...(value.reviewedHead !== undefined ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") } : {}),
-      ...(value.specRevision !== undefined ? { specRevision: requireHead(value.specRevision, "review specification revision") } : {}),
-      ...(typeof value.summary === "string" && value.summary ? { summary: value.summary } : {}),
-      ...(value.result === "question" ? { questions: requireStrings(value.questions, "review questions") } : {}),
+      ...(value.head !== undefined
+        ? { head: requireHead(value.head, "review head") }
+        : {}),
+      ...(value.reviewedHead !== undefined
+        ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") }
+        : {}),
+      ...(value.specRevision !== undefined
+        ? {
+            specRevision: requireHead(
+              value.specRevision,
+              "review specification revision"
+            ),
+          }
+        : {}),
+      ...(typeof value.summary === "string" && value.summary
+        ? { summary: value.summary }
+        : {}),
+      ...(value.result === "question"
+        ? { questions: requireStrings(value.questions, "review questions") }
+        : {}),
     };
   }
   if (phase === "review") {
@@ -738,10 +1121,21 @@ function normalizeResult(phase, value) {
     }
     const result = {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
-      specRevision: requireHead(value.specRevision, "review specification revision"),
+      specRevision: requireHead(
+        value.specRevision,
+        "review specification revision"
+      ),
       result: value.result,
-      ...(value.findings ? { findings: requireStrings(value.findings, "review findings", { allowEmpty: true }) } : {}),
-      ...(value.result === "question" ? { questions: requireStrings(value.questions, "review questions") } : {}),
+      ...(value.findings
+        ? {
+            findings: requireStrings(value.findings, "review findings", {
+              allowEmpty: true,
+            }),
+          }
+        : {}),
+      ...(value.result === "question"
+        ? { questions: requireStrings(value.questions, "review questions") }
+        : {}),
     };
     if (value.result === "blocking" && !result.findings?.length) {
       throw new Error("Blocking review must include at least one finding");
@@ -752,8 +1146,14 @@ function normalizeResult(phase, value) {
 }
 
 function requireStrings(values, name, { allowEmpty = false } = {}) {
-  if (!Array.isArray(values) || (!allowEmpty && values.length === 0) || values.some((value) => typeof value !== "string" || value.length === 0)) {
-    throw new Error(`${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`);
+  if (
+    !Array.isArray(values) ||
+    (!allowEmpty && values.length === 0) ||
+    values.some((value) => typeof value !== "string" || value.length === 0)
+  ) {
+    throw new Error(
+      `${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`
+    );
   }
   return values;
 }

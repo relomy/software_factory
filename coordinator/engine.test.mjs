@@ -14,59 +14,121 @@ const task = {
     specRevision: "2".repeat(40),
   },
 };
-const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
+const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
 
 test("readiness-only stops after ready without entering implementation", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-readiness-only-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-readiness-only-test-")
+  );
   const calls = [];
   try {
-    const state = await runTask(task, {
-      async run(phase, context) {
-        calls.push(phase);
-        await context.captureEvidence({ returnedState: "available", returned: { stdout: "ready" } });
-        return { result: "ready" };
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          await context.captureEvidence({
+            returnedState: "available",
+            returned: { stdout: "ready" },
+          });
+          return { result: "ready" };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
+      stateDirectory,
+      { coordinatorIdentity, readinessOnly: true }
+    );
 
     assert.equal(state.status, "readiness-complete");
     assert.equal(state.readinessVerdict, "ready");
     assert.deepEqual(calls, ["readiness"]);
-    assert.deepEqual(state.history.map(({ phase }) => phase), ["readiness"]);
+    assert.deepEqual(
+      state.history.map(({ phase }) => phase),
+      ["readiness"]
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
 
 test("explicit retry repeats only a proven pre-model setup failure and preserves both attempts", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-setup-test-"));
-  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
-  const retryIdentity = { ...setupIdentity, authDirectory: "/private/task-auth", deadlineMinutes: 15 };
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-retry-setup-test-")
+  );
+  const setupIdentity = {
+    runner: "sandcastle",
+    model: "gpt-6-luna",
+    repositoryPath: "/app",
+    branch: "main",
+    checkCommands: [],
+    readinessOnly: true,
+  };
+  const retryIdentity = {
+    ...setupIdentity,
+    authDirectory: "/private/task-auth",
+    deadlineMinutes: 15,
+  };
   try {
-    const setupError = new Error("task clone setup rejected before model invocation");
+    const setupError = new Error(
+      "task clone setup rejected before model invocation"
+    );
     setupError.preModelSetupFailure = true;
-    await assert.rejects(runTask(task, { async run() { throw setupError; } }, stateDirectory, {
-      coordinatorIdentity,
-      readinessOnly: true,
-      executionConfig: setupIdentity,
-    }), /task clone setup rejected/);
-    const first = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            throw setupError;
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          readinessOnly: true,
+          executionConfig: setupIdentity,
+        }
+      ),
+      /task clone setup rejected/
+    );
+    const first = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
     const firstEvidence = first.history[0].evidence[0].path;
-    assert.deepEqual(first.history[0].failureBoundary, { stage: "runner-setup", modelInvoked: false, retryable: true });
-
-    const calls = [];
-    const completed = await runTask(task, { async run(phase, context) {
-      calls.push(phase);
-      await context.captureEvidence({ returnedState: "available", returned: { stdout: "ready" } });
-      return { result: "ready" };
-    } }, stateDirectory, {
-      retrySetup: true,
-      readinessOnly: true,
-      coordinatorIdentity: { ...coordinatorIdentity, commit: "b".repeat(40) },
-      executionConfig: retryIdentity,
-      intervention: "explicit setup retry",
+    assert.deepEqual(first.history[0].failureBoundary, {
+      stage: "runner-setup",
+      modelInvoked: false,
+      retryable: true,
     });
 
-    const saved = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    const calls = [];
+    const completed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          await context.captureEvidence({
+            returnedState: "available",
+            returned: { stdout: "ready" },
+          });
+          return { result: "ready" };
+        },
+      },
+      stateDirectory,
+      {
+        retrySetup: true,
+        readinessOnly: true,
+        coordinatorIdentity: { ...coordinatorIdentity, commit: "b".repeat(40) },
+        executionConfig: retryIdentity,
+        intervention: "explicit setup retry",
+      }
+    );
+
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
     assert.equal(completed.status, "readiness-complete");
     assert.deepEqual(calls, ["readiness"]);
     assert.equal(saved.history.length, 2);
@@ -75,27 +137,58 @@ test("explicit retry repeats only a proven pre-model setup failure and preserves
     assert.equal(saved.history[1].attempt, 2);
     assert.equal(saved.history[1].status, "completed");
     assert.equal(saved.events.at(-1).type, "retry");
-    assert.equal(saved.events.at(-1).retryExecutionConfig.authDirectory, "/private/task-auth");
+    assert.equal(
+      saved.events.at(-1).retryExecutionConfig.authDirectory,
+      "/private/task-auth"
+    );
     assert.equal(saved.coordinatorIdentity.commit, coordinatorIdentity.commit);
     assert.equal(saved.status, "readiness-complete");
-    assert.equal(saved.history.filter((entry) => entry.phase === "readiness" && entry.status === "completed").length, 1);
+    assert.equal(
+      saved.history.filter(
+        (entry) => entry.phase === "readiness" && entry.status === "completed"
+      ).length,
+      1
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
 
 test("setup retry rejects model attempts, completed readiness, changed identity, and unrelated failures", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-denied-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-retry-denied-test-")
+  );
   try {
-    const completed = await runTask(task, { async run() { return { result: "ready" }; } }, stateDirectory, { coordinatorIdentity, readinessOnly: true });
+    const completed = await runTask(
+      task,
+      {
+        async run() {
+          return { result: "ready" };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, readinessOnly: true }
+    );
     assert.equal(completed.status, "readiness-complete");
     let calls = 0;
-    await assert.rejects(runTask(task, { async run() { calls += 1; } }, stateDirectory, {
-      retrySetup: true,
-      readinessOnly: true,
-      coordinatorIdentity,
-      executionConfig: { runner: "fixture", checkCommands: [] },
-    }), /proven to have stopped before model invocation/);
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+          },
+        },
+        stateDirectory,
+        {
+          retrySetup: true,
+          readinessOnly: true,
+          coordinatorIdentity,
+          executionConfig: { runner: "fixture", checkCommands: [] },
+        }
+      ),
+      /proven to have stopped before model invocation/
+    );
     assert.equal(calls, 0);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -103,29 +196,76 @@ test("setup retry rejects model attempts, completed readiness, changed identity,
 });
 
 test("setup retry rejects a changed task or execution configuration before invoking a runner", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-identity-test-"));
-  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
-  const setupError = new Error("branch 'main' is already checked out in worktree");
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-retry-identity-test-")
+  );
+  const setupIdentity = {
+    runner: "sandcastle",
+    model: "gpt-6-luna",
+    repositoryPath: "/app",
+    branch: "main",
+    checkCommands: [],
+    readinessOnly: true,
+  };
+  const setupError = new Error(
+    "branch 'main' is already checked out in worktree"
+  );
   setupError.preModelSetupFailure = true;
   try {
-    await assert.rejects(runTask(task, { async run() { throw setupError; } }, stateDirectory, {
-      coordinatorIdentity,
-      readinessOnly: true,
-      executionConfig: setupIdentity,
-    }), /already checked out/);
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            throw setupError;
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          readinessOnly: true,
+          executionConfig: setupIdentity,
+        }
+      ),
+      /already checked out/
+    );
     let calls = 0;
-    await assert.rejects(runTask({ ...task, request: `${task.request} changed` }, { async run() { calls += 1; } }, stateDirectory, {
-      retrySetup: true,
-      readinessOnly: true,
-      coordinatorIdentity,
-      executionConfig: setupIdentity,
-    }), /same task\/config/);
-    await assert.rejects(runTask(task, { async run() { calls += 1; } }, stateDirectory, {
-      retrySetup: true,
-      readinessOnly: true,
-      coordinatorIdentity,
-      executionConfig: { ...setupIdentity, branch: "factory/other" },
-    }), /same task\/config/);
+    await assert.rejects(
+      runTask(
+        { ...task, request: `${task.request} changed` },
+        {
+          async run() {
+            calls += 1;
+          },
+        },
+        stateDirectory,
+        {
+          retrySetup: true,
+          readinessOnly: true,
+          coordinatorIdentity,
+          executionConfig: setupIdentity,
+        }
+      ),
+      /same task\/config/
+    );
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+          },
+        },
+        stateDirectory,
+        {
+          retrySetup: true,
+          readinessOnly: true,
+          coordinatorIdentity,
+          executionConfig: { ...setupIdentity, branch: "factory/other" },
+        }
+      ),
+      /same task\/config/
+    );
     assert.equal(calls, 0);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -133,8 +273,17 @@ test("setup retry rejects a changed task or execution configuration before invok
 });
 
 test("setup retry is capped at one explicit retry per task identity", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-retry-cap-test-"));
-  const setupIdentity = { runner: "sandcastle", model: "gpt-6-luna", repositoryPath: "/app", branch: "main", checkCommands: [], readinessOnly: true };
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-retry-cap-test-")
+  );
+  const setupIdentity = {
+    runner: "sandcastle",
+    model: "gpt-6-luna",
+    repositoryPath: "/app",
+    branch: "main",
+    checkCommands: [],
+    readinessOnly: true,
+  };
   let calls = 0;
   const failBeforeModel = async () => {
     calls += 1;
@@ -143,9 +292,30 @@ test("setup retry is capped at one explicit retry per task identity", async () =
     throw error;
   };
   try {
-    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, executionConfig: setupIdentity }));
-    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, retrySetup: true, executionConfig: setupIdentity }));
-    await assert.rejects(runTask(task, { run: failBeforeModel }, stateDirectory, { coordinatorIdentity, readinessOnly: true, retrySetup: true, executionConfig: setupIdentity }), /same task\/config/);
+    await assert.rejects(
+      runTask(task, { run: failBeforeModel }, stateDirectory, {
+        coordinatorIdentity,
+        readinessOnly: true,
+        executionConfig: setupIdentity,
+      })
+    );
+    await assert.rejects(
+      runTask(task, { run: failBeforeModel }, stateDirectory, {
+        coordinatorIdentity,
+        readinessOnly: true,
+        retrySetup: true,
+        executionConfig: setupIdentity,
+      })
+    );
+    await assert.rejects(
+      runTask(task, { run: failBeforeModel }, stateDirectory, {
+        coordinatorIdentity,
+        readinessOnly: true,
+        retrySetup: true,
+        executionConfig: setupIdentity,
+      }),
+      /same task\/config/
+    );
     assert.equal(calls, 2);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -157,55 +327,115 @@ test("checks-only resume continues the saved head into independent review", asyn
   const implementedHead = "3".repeat(40);
   const firstCalls = [];
   try {
-    const failed = await runTask(task, {
-      async run(phase, context) {
-        firstCalls.push(phase);
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: implementedHead };
-        await context.captureEvidence({ returnedState: "available", returned: { stdout: "attempt one", iterations: [{ usage: { inputTokens: 8, outputTokens: 3 } }] } });
-        return { result: "failed", findings: ["check failed"], diagnostics: ["attempt-1.stdout"] };
+    const failed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          firstCalls.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: implementedHead };
+          await context.captureEvidence({
+            returnedState: "available",
+            returned: {
+              stdout: "attempt one",
+              iterations: [{ usage: { inputTokens: 8, outputTokens: 3 } }],
+            },
+          });
+          return {
+            result: "failed",
+            findings: ["check failed"],
+            diagnostics: ["attempt-1.stdout"],
+          };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     assert.equal(failed.status, "checks-failed");
     assert.deepEqual(firstCalls, ["readiness", "implementation", "checks"]);
 
     const resumedCalls = [];
-    const completed = await runTask(task, {
-      async run(phase, context) {
-        resumedCalls.push(phase);
-        if (phase === "checks") {
-          await context.captureEvidence({ returnedState: "available", returned: { stdout: "attempt two", iterations: [{ usage: { inputTokens: 9, outputTokens: 4 } }] } });
-          return { result: "passed", diagnostics: ["attempt-2.stdout"] };
-        }
-        assert.equal(phase, "review");
-        return {
-          result: "approved",
-          reviewedHead: context.currentHead,
-          specRevision: context.inputIdentity.specRevision,
-        };
+    const completed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          resumedCalls.push(phase);
+          if (phase === "checks") {
+            await context.captureEvidence({
+              returnedState: "available",
+              returned: {
+                stdout: "attempt two",
+                iterations: [{ usage: { inputTokens: 9, outputTokens: 4 } }],
+              },
+            });
+            return { result: "passed", diagnostics: ["attempt-2.stdout"] };
+          }
+          assert.equal(phase, "review");
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
       },
-    }, stateDirectory, { resumeChecks: true, coordinatorIdentity, intervention: "corrected isolated check path" });
+      stateDirectory,
+      {
+        resumeChecks: true,
+        coordinatorIdentity,
+        intervention: "corrected isolated check path",
+      }
+    );
 
     assert.equal(completed.status, "human-review");
     assert.equal(completed.currentHead, implementedHead);
     assert.deepEqual(resumedCalls, ["checks", "review"]);
-    const saved = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
-    assert.equal(saved.history.filter((entry) => entry.phase === "implementation").length, 1);
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.equal(
+      saved.history.filter((entry) => entry.phase === "implementation").length,
+      1
+    );
     assert.equal(saved.reviewedHeads[0].head, implementedHead);
     assert.equal(saved.reviewedHeads[0].specRevision, task.input.specRevision);
-    assert.deepEqual(saved.inputIdentity, { head: task.input.head, specRevision: task.input.specRevision, title: task.title, request: task.request });
-    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), ["head", "specRevision"]);
-    assert.deepEqual(saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })), [
-      { attempt: 1, result: "failed" },
-      { attempt: 2, result: "passed" },
+    assert.deepEqual(saved.inputIdentity, {
+      head: task.input.head,
+      specRevision: task.input.specRevision,
+      title: task.title,
+      request: task.request,
+    });
+    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), [
+      "head",
+      "specRevision",
     ]);
-    assert.deepEqual(saved.checkAttempts.map(({ diagnostics }) => diagnostics), [["attempt-1.stdout"], ["attempt-2.stdout"]]);
-    const checkEvidence = saved.history.filter((entry) => entry.phase === "checks").map((entry) => entry.evidence[0]);
+    assert.deepEqual(
+      saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })),
+      [
+        { attempt: 1, result: "failed" },
+        { attempt: 2, result: "passed" },
+      ]
+    );
+    assert.deepEqual(
+      saved.checkAttempts.map(({ diagnostics }) => diagnostics),
+      [["attempt-1.stdout"], ["attempt-2.stdout"]]
+    );
+    const checkEvidence = saved.history
+      .filter((entry) => entry.phase === "checks")
+      .map((entry) => entry.evidence[0]);
     assert.equal(checkEvidence.length, 2);
     assert.notEqual(checkEvidence[0].path, checkEvidence[1].path);
-    assert.equal(JSON.parse(await readFile(join(stateDirectory, checkEvidence[1].path), "utf8")).returned.iterations[0].usage.inputTokens, 9);
-    assert.deepEqual(saved.events.map(({ type }) => type), ["task-started", "resume"]);
+    assert.equal(
+      JSON.parse(
+        await readFile(join(stateDirectory, checkEvidence[1].path), "utf8")
+      ).returned.iterations[0].usage.inputTokens,
+      9
+    );
+    assert.deepEqual(
+      saved.events.map(({ type }) => type),
+      ["task-started", "resume"]
+    );
     assert.equal(saved.events[1].intervention, "corrected isolated check path");
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -215,36 +445,78 @@ test("checks-only resume continues the saved head into independent review", asyn
 test("checks-only resume rejects changed task content even when the Git object id matches", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   try {
-    await runTask(task, {
-      async run(phase) {
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: "3".repeat(40) };
-        return { result: "failed", findings: ["check failed"] };
+    await runTask(
+      task,
+      {
+        async run(phase) {
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: "3".repeat(40) };
+          return { result: "failed", findings: ["check failed"] };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     let calls = 0;
     await assert.rejects(
-      runTask({ ...task, request: "A changed request with the same Git revision." }, {
-        async run() { calls += 1; return { result: "passed" }; },
-      }, stateDirectory, { resumeChecks: true, coordinatorIdentity }),
-      /matching task identity/,
+      runTask(
+        { ...task, request: "A changed request with the same Git revision." },
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        { resumeChecks: true, coordinatorIdentity }
+      ),
+      /matching task identity/
     );
     assert.equal(calls, 0);
     await assert.rejects(
-      runTask(task, { async run() { calls += 1; return { result: "passed" }; } }, stateDirectory, {
-        resumeChecks: true,
-        coordinatorIdentity: { commit: "b".repeat(40), dirty: false, dirtyDigest: null },
-      }),
-      /matching task identity/,
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          resumeChecks: true,
+          coordinatorIdentity: {
+            commit: "b".repeat(40),
+            dirty: false,
+            dirtyDigest: null,
+          },
+        }
+      ),
+      /matching task identity/
     );
     await assert.rejects(
-      runTask(task, { async run() { calls += 1; return { result: "passed" }; } }, stateDirectory, {
-        resumeChecks: true,
-        coordinatorIdentity,
-        executionConfig: { runner: "sandcastle", model: "gpt-6-luna", checkCommands: ["uv run --locked pytest"] },
-      }),
-      /matching task identity/,
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          resumeChecks: true,
+          coordinatorIdentity,
+          executionConfig: {
+            runner: "sandcastle",
+            model: "gpt-6-luna",
+            checkCommands: ["uv run --locked pytest"],
+          },
+        }
+      ),
+      /matching task identity/
     );
     assert.equal(calls, 0);
   } finally {
@@ -253,39 +525,71 @@ test("checks-only resume rejects changed task content even when the Git object i
 });
 
 test("normal task completion records pinned identities and a passing check attempt", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-complete-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-complete-test-")
+  );
   const calls = [];
   try {
-    const state = await runTask(task, {
-      async run(phase, context) {
-        calls.push(phase);
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: "3".repeat(40) };
-        if (phase === "checks") return { result: "passed", diagnostics: ["check-attempt-001-check-01.stdout"] };
-        return {
-          result: "approved",
-          reviewedHead: context.currentHead,
-          specRevision: context.inputIdentity.specRevision,
-        };
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: "3".repeat(40) };
+          if (phase === "checks")
+            return {
+              result: "passed",
+              diagnostics: ["check-attempt-001-check-01.stdout"],
+            };
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     assert.equal(state.status, "human-review");
-    assert.deepEqual(calls, ["readiness", "implementation", "checks", "review"]);
+    assert.deepEqual(calls, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+    ]);
     assert.deepEqual(state.coordinatorIdentity, coordinatorIdentity);
     assert.equal(state.checkAttempts.length, 1);
-    assert.deepEqual(state.checkAttempts[0].diagnostics, ["check-attempt-001-check-01.stdout"]);
+    assert.deepEqual(state.checkAttempts[0].diagnostics, [
+      "check-attempt-001-check-01.stdout",
+    ]);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
 
 test("phase evidence keeps the full returned object apart from normalized policy results", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-evidence-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-evidence-test-")
+  );
   const raw = {
-    iterations: [{ sessionId: "session-1", usage: { inputTokens: 101, cacheCreationInputTokens: 5, cacheReadInputTokens: 7, outputTokens: 13 }, contextWindow: { inputTokens: 126, contextWindow: 200000 } }],
+    iterations: [
+      {
+        sessionId: "session-1",
+        usage: {
+          inputTokens: 101,
+          cacheCreationInputTokens: 5,
+          cacheReadInputTokens: 7,
+          outputTokens: 13,
+        },
+        contextWindow: { inputTokens: 126, contextWindow: 200000 },
+      },
+    ],
     completionSignal: "done",
-    stdout: "<factory-result>{\"result\":\"ready\"}</factory-result>",
+    stdout: '<factory-result>{"result":"ready"}</factory-result>',
     commits: [{ sha: "c".repeat(40) }],
     branch: "factory/task",
     logFilePath: "/private/logs/run.log",
@@ -294,25 +598,52 @@ test("phase evidence keeps the full returned object apart from normalized policy
     resume: () => {},
   };
   try {
-    const state = await runTask(task, {
-      async run(phase, context) {
-        if (phase === "readiness") {
-          await context.captureEvidence({ returnedState: "available", returned: raw });
-          return { result: "ready", ignoredByPolicy: "still in raw evidence" };
-        }
-        if (phase === "implementation") return { result: "implemented", head: "3".repeat(40) };
-        if (phase === "checks") return { result: "passed" };
-        return { result: "approved", reviewedHead: context.currentHead, specRevision: context.inputIdentity.specRevision };
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (phase === "readiness") {
+            await context.captureEvidence({
+              returnedState: "available",
+              returned: raw,
+            });
+            return {
+              result: "ready",
+              ignoredByPolicy: "still in raw evidence",
+            };
+          }
+          if (phase === "implementation")
+            return { result: "implemented", head: "3".repeat(40) };
+          if (phase === "checks") return { result: "passed" };
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
     const reference = state.history[0].evidence[0];
-    assert.equal(reference.path.startsWith("evidence/pilot-task/readiness-attempt-001-"), true);
-    const artifact = JSON.parse(await readFile(join(stateDirectory, reference.path), "utf8"));
-    assert.deepEqual(artifact.returned.iterations[0].usage, raw.iterations[0].usage);
+    assert.equal(
+      reference.path.startsWith("evidence/pilot-task/readiness-attempt-001-"),
+      true
+    );
+    const artifact = JSON.parse(
+      await readFile(join(stateDirectory, reference.path), "utf8")
+    );
+    assert.deepEqual(
+      artifact.returned.iterations[0].usage,
+      raw.iterations[0].usage
+    );
     assert.equal(artifact.returned.sessionId, undefined);
     assert.equal(artifact.returned.futureField.retained, true);
     assert.deepEqual(artifact.returned.absentField, { $type: "undefined" });
-    assert.deepEqual(artifact.returned.resume, { $type: "function", name: "resume" });
+    assert.deepEqual(artifact.returned.resume, {
+      $type: "function",
+      name: "resume",
+    });
     assert.equal(state.history[0].result.ignoredByPolicy, undefined);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -320,24 +651,50 @@ test("phase evidence keeps the full returned object apart from normalized policy
 });
 
 test("invalid phase verdict preserves returned evidence and records structured failure with unknown usage", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-invalid-evidence-test-"));
-  const raw = { stdout: "invalid verdict", iterations: [{ sessionId: "s-2" }], newField: "kept" };
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-invalid-evidence-test-")
+  );
+  const raw = {
+    stdout: "invalid verdict",
+    iterations: [{ sessionId: "s-2" }],
+    newField: "kept",
+  };
   try {
-    await assert.rejects(runTask(task, {
-      async run(phase, context) {
-        if (phase === "readiness") {
-          await context.captureEvidence({ returnedState: "available", returned: raw });
-          return { result: "unexpected" };
-        }
-      },
-    }, stateDirectory, { coordinatorIdentity }), /Unsupported readiness result/);
-    const state = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            if (phase === "readiness") {
+              await context.captureEvidence({
+                returnedState: "available",
+                returned: raw,
+              });
+              return { result: "unexpected" };
+            }
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /Unsupported readiness result/
+    );
+    const state = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
     const refs = state.history[0].evidence;
     assert.equal(refs.length, 2);
-    const returnedArtifact = JSON.parse(await readFile(join(stateDirectory, refs[0].path), "utf8"));
+    const returnedArtifact = JSON.parse(
+      await readFile(join(stateDirectory, refs[0].path), "utf8")
+    );
     assert.deepEqual(returnedArtifact.returned, raw);
-    const failureArtifact = JSON.parse(await readFile(join(stateDirectory, refs[1].path), "utf8"));
-    assert.match(failureArtifact.error.fields.message, /Unsupported readiness result/);
+    const failureArtifact = JSON.parse(
+      await readFile(join(stateDirectory, refs[1].path), "utf8")
+    );
+    assert.match(
+      failureArtifact.error.fields.message,
+      /Unsupported readiness result/
+    );
     assert.equal(state.history[0].result, undefined);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -345,48 +702,99 @@ test("invalid phase verdict preserves returned evidence and records structured f
 });
 
 test("thrown errors retain non-enumerable partial data without inventing usage", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-thrown-evidence-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-thrown-evidence-test-")
+  );
   const error = new Error("transport stopped");
-  Object.defineProperty(error, "partialResult", { value: { stdout: "partial response", iterations: [{ sessionId: "partial-session" }] } });
+  Object.defineProperty(error, "partialResult", {
+    value: {
+      stdout: "partial response",
+      iterations: [{ sessionId: "partial-session" }],
+    },
+  });
   try {
-    await assert.rejects(runTask(task, {
-      async run(phase) {
-        if (phase === "readiness") throw error;
-      },
-    }, stateDirectory, { coordinatorIdentity }), /transport stopped/);
-    const state = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
-    const evidence = JSON.parse(await readFile(join(stateDirectory, state.history[0].evidence[0].path), "utf8"));
-    assert.equal(evidence.error.fields.partialResult.stdout, "partial response");
-    assert.equal(evidence.error.fields.partialResult.iterations[0].usage, undefined);
-    assert.equal(evidence.error.fields.partialResult.iterations[0].sessionId, "partial-session");
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "readiness") throw error;
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /transport stopped/
+    );
+    const state = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    const evidence = JSON.parse(
+      await readFile(
+        join(stateDirectory, state.history[0].evidence[0].path),
+        "utf8"
+      )
+    );
+    assert.equal(
+      evidence.error.fields.partialResult.stdout,
+      "partial response"
+    );
+    assert.equal(
+      evidence.error.fields.partialResult.iterations[0].usage,
+      undefined
+    );
+    assert.equal(
+      evidence.error.fields.partialResult.iterations[0].sessionId,
+      "partial-session"
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
 
 test("check errors preserve diagnostic filenames and structured failure metadata", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-check-error-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-check-error-test-")
+  );
   const diagnostic = {
     result: "error",
     head: "3".repeat(40),
     attempt: 1,
     check: "check-01",
     reason: "Run aborted",
-    partialOutput: { stdout: "captured", stderr: "unavailable", stdoutTruncated: false },
+    partialOutput: {
+      stdout: "captured",
+      stderr: "unavailable",
+      stdoutTruncated: false,
+    },
   };
   try {
-    await assert.rejects(runTask(task, {
-      async run(phase) {
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: diagnostic.head };
-        const error = new Error(diagnostic.reason);
-        error.diagnostics = ["check-attempt-001-check-01.stdout", "check-attempt-001-check-01.error.json"];
-        error.checkDiagnostic = diagnostic;
-        throw error;
-      },
-    }, stateDirectory, { coordinatorIdentity }), /Run aborted/);
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "readiness") return { result: "ready" };
+            if (phase === "implementation")
+              return { result: "implemented", head: diagnostic.head };
+            const error = new Error(diagnostic.reason);
+            error.diagnostics = [
+              "check-attempt-001-check-01.stdout",
+              "check-attempt-001-check-01.error.json",
+            ];
+            error.checkDiagnostic = diagnostic;
+            throw error;
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /Run aborted/
+    );
 
-    const saved = JSON.parse(await readFile(join(stateDirectory, "pilot-task.json"), "utf8"));
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
     assert.equal(saved.checkAttempts[0].result, "error");
     assert.deepEqual(saved.checkAttempts[0].diagnostics, [
       "check-attempt-001-check-01.stdout",
@@ -399,21 +807,34 @@ test("check errors preserve diagnostic filenames and structured failure metadata
 });
 
 test("human question is terminal and preserved as an intervention event", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-question-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-question-test-")
+  );
   try {
-    const state = await runTask(task, {
-      async run(phase) {
-        assert.equal(phase, "readiness");
-        return { result: "question", questions: ["Which config file is authoritative?"] };
+    const state = await runTask(
+      task,
+      {
+        async run(phase) {
+          assert.equal(phase, "readiness");
+          return {
+            result: "question",
+            questions: ["Which config file is authoritative?"],
+          };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     assert.equal(state.status, "needs-human");
     assert.deepEqual(state.questions, ["Which config file is authoritative?"]);
-    assert.deepEqual(state.events.map(({ type, phase }) => ({ type, phase })), [
-      { type: "task-started", phase: undefined },
-      { type: "human-question", phase: "readiness" },
-    ]);
+    assert.deepEqual(
+      state.events.map(({ type, phase }) => ({ type, phase })),
+      [
+        { type: "task-started", phase: undefined },
+        { type: "human-question", phase: "readiness" },
+      ]
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -424,29 +845,45 @@ test("review correction loop stops at two cycles", async () => {
   let nextHead = 3;
   const calls = [];
   try {
-    const state = await runTask(task, {
-      async run(phase, context) {
-        calls.push(phase);
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation" || phase === "correction") {
-          const head = String(nextHead).repeat(40);
-          nextHead += 1;
-          return { result: "implemented", head };
-        }
-        if (phase === "checks") return { result: "passed" };
-        return {
-          result: "blocking",
-          findings: ["unresolved requirement failure"],
-          reviewedHead: context.currentHead,
-          specRevision: context.inputIdentity.specRevision,
-        };
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation" || phase === "correction") {
+            const head = String(nextHead).repeat(40);
+            nextHead += 1;
+            return { result: "implemented", head };
+          }
+          if (phase === "checks") return { result: "passed" };
+          return {
+            result: "blocking",
+            findings: ["unresolved requirement failure"],
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     assert.equal(state.status, "human-review");
     assert.equal(state.correctionCycles, 2);
     assert.equal(calls.filter((phase) => phase === "correction").length, 2);
-    assert.deepEqual(calls, ["readiness", "implementation", "checks", "review", "correction", "checks", "review", "correction", "checks", "review"]);
+    assert.deepEqual(calls, [
+      "readiness",
+      "implementation",
+      "checks",
+      "review",
+      "correction",
+      "checks",
+      "review",
+      "correction",
+      "checks",
+      "review",
+    ]);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -456,20 +893,38 @@ test("single-active-task lease rejects a concurrent run", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-lease-test-"));
   let markEntered;
   let releaseFirst;
-  const entered = new Promise((resolve) => { markEntered = resolve; });
-  const blocked = new Promise((resolve) => { releaseFirst = resolve; });
+  const entered = new Promise((resolve) => {
+    markEntered = resolve;
+  });
+  const blocked = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
   try {
-    const firstRun = runTask(task, {
-      async run() {
-        markEntered();
-        await blocked;
-        return { result: "not-ready", reason: "finished" };
+    const firstRun = runTask(
+      task,
+      {
+        async run() {
+          markEntered();
+          await blocked;
+          return { result: "not-ready", reason: "finished" };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
     await entered;
     await assert.rejects(
-      runTask({ ...task, id: "second-task" }, { async run() { throw new Error("must not run"); } }, stateDirectory, { coordinatorIdentity }),
-      /single-active-task lease/,
+      runTask(
+        { ...task, id: "second-task" },
+        {
+          async run() {
+            throw new Error("must not run");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /single-active-task lease/
     );
     releaseFirst();
     assert.equal((await firstRun).status, "triage");
@@ -480,14 +935,29 @@ test("single-active-task lease rejects a concurrent run", async () => {
 });
 
 test("stale lease is preserved and fails closed for explicit inspection", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-stale-lease-test-"));
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-stale-lease-test-")
+  );
   const lockPath = join(stateDirectory, "active-task.lock");
-  const staleLock = JSON.stringify({ taskId: "old-task", pid: 999999, token: "retained" });
+  const staleLock = JSON.stringify({
+    taskId: "old-task",
+    pid: 999999,
+    token: "retained",
+  });
   try {
     await writeFile(lockPath, staleLock, { mode: 0o600 });
     await assert.rejects(
-      runTask(task, { async run() { throw new Error("must not run"); } }, stateDirectory, { coordinatorIdentity }),
-      /task old-task, pid 999999/,
+      runTask(
+        task,
+        {
+          async run() {
+            throw new Error("must not run");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /task old-task, pid 999999/
     );
     assert.equal(await readFile(lockPath, "utf8"), staleLock);
   } finally {
@@ -500,42 +970,68 @@ test("checks-only resume applies bounded check corrections before review", async
   const initialHead = "5".repeat(40);
   const correctedHead = "6".repeat(40);
   try {
-    await runTask(task, {
-      async run(phase) {
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: initialHead };
-        return { result: "failed", findings: ["check failed"] };
+    await runTask(
+      task,
+      {
+        async run(phase) {
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: initialHead };
+          return { result: "failed", findings: ["check failed"] };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     const resumedCalls = [];
-    const completed = await runTask(task, {
-      async run(phase, context) {
-        resumedCalls.push(phase);
-        if (phase === "checks") {
-          return resumedCalls.filter((name) => name === "checks").length === 1
-            ? { result: "failed", findings: ["ruff failed"] }
-            : { result: "passed" };
-        }
-        if (phase === "correction") {
-          assert.deepEqual(context.findings, ["ruff failed"]);
-          return { result: "implemented", head: correctedHead };
-        }
-        assert.equal(phase, "review");
-        return {
-          result: "approved",
-          reviewedHead: context.currentHead,
-          specRevision: context.inputIdentity.specRevision,
-        };
+    const completed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          resumedCalls.push(phase);
+          if (phase === "checks") {
+            return resumedCalls.filter((name) => name === "checks").length === 1
+              ? { result: "failed", findings: ["ruff failed"] }
+              : { result: "passed" };
+          }
+          if (phase === "correction") {
+            assert.deepEqual(context.findings, ["ruff failed"]);
+            return { result: "implemented", head: correctedHead };
+          }
+          assert.equal(phase, "review");
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+            specRevision: context.inputIdentity.specRevision,
+          };
+        },
       },
-    }, stateDirectory, { resumeChecks: true, coordinatorIdentity });
+      stateDirectory,
+      { resumeChecks: true, coordinatorIdentity }
+    );
 
     assert.equal(completed.status, "human-review");
     assert.equal(completed.currentHead, correctedHead);
     assert.equal(completed.correctionCycles, 1);
-    assert.deepEqual(resumedCalls, ["checks", "correction", "checks", "review"]);
-    assert.equal(completed.history.some((entry) => entry.phase === "implementation" && entry.status === "completed"), true);
-    assert.equal(completed.history.filter((entry) => entry.phase === "implementation").length, 1);
+    assert.deepEqual(resumedCalls, [
+      "checks",
+      "correction",
+      "checks",
+      "review",
+    ]);
+    assert.equal(
+      completed.history.some(
+        (entry) =>
+          entry.phase === "implementation" && entry.status === "completed"
+      ),
+      true
+    );
+    assert.equal(
+      completed.history.filter((entry) => entry.phase === "implementation")
+        .length,
+      1
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -544,30 +1040,48 @@ test("checks-only resume applies bounded check corrections before review", async
 test("checks-only resume stops after two check correction cycles", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   try {
-    await runTask(task, {
-      async run(phase) {
-        if (phase === "readiness") return { result: "ready" };
-        if (phase === "implementation") return { result: "implemented", head: "7".repeat(40) };
-        return { result: "failed", findings: ["check failed"] };
+    await runTask(
+      task,
+      {
+        async run(phase) {
+          if (phase === "readiness") return { result: "ready" };
+          if (phase === "implementation")
+            return { result: "implemented", head: "7".repeat(40) };
+          return { result: "failed", findings: ["check failed"] };
+        },
       },
-    }, stateDirectory, { coordinatorIdentity });
+      stateDirectory,
+      { coordinatorIdentity }
+    );
 
     let nextHead = 8;
     const calls = [];
-    const state = await runTask(task, {
-      async run(phase) {
-        calls.push(phase);
-        if (phase === "checks") return { result: "failed", findings: ["still failing"] };
-        assert.equal(phase, "correction");
-        const head = String(nextHead).repeat(40);
-        nextHead += 1;
-        return { result: "implemented", head };
+    const state = await runTask(
+      task,
+      {
+        async run(phase) {
+          calls.push(phase);
+          if (phase === "checks")
+            return { result: "failed", findings: ["still failing"] };
+          assert.equal(phase, "correction");
+          const head = String(nextHead).repeat(40);
+          nextHead += 1;
+          return { result: "implemented", head };
+        },
       },
-    }, stateDirectory, { resumeChecks: true, coordinatorIdentity });
+      stateDirectory,
+      { resumeChecks: true, coordinatorIdentity }
+    );
 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.correctionCycles, 2);
-    assert.deepEqual(calls, ["checks", "correction", "checks", "correction", "checks"]);
+    assert.deepEqual(calls, [
+      "checks",
+      "correction",
+      "checks",
+      "correction",
+      "checks",
+    ]);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }

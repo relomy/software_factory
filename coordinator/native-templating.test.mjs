@@ -16,7 +16,19 @@ async function runNative(template, promptArgs) {
   try {
     const repo = join(dir, "repo");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
-    execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+    execFileSync("git", [
+      "-C",
+      repo,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "init",
+    ]);
     const promptFile = join(dir, "prompt.md");
     await writeFile(promptFile, template);
     const received = join(dir, "received.txt");
@@ -24,10 +36,17 @@ async function runNative(template, promptArgs) {
       name: "fake",
       env: {},
       captureSessions: false,
-      buildPrintCommand: ({ prompt }) => ({ command: `cat > '${received}'`, stdin: prompt }),
+      buildPrintCommand: ({ prompt }) => ({
+        command: `cat > '${received}'`,
+        stdin: prompt,
+      }),
       parseStreamLine: () => [],
     };
-    const sandbox = await createSandbox({ branch: "native-test", cwd: repo, sandbox: noSandbox() });
+    const sandbox = await createSandbox({
+      branch: "native-test",
+      cwd: repo,
+      sandbox: noSandbox(),
+    });
     try {
       await sandbox.run({ agent, promptFile, promptArgs, maxIterations: 1 });
     } finally {
@@ -48,21 +67,31 @@ test("promptArgs fill {{name}} placeholders once and are never expanded or execu
     "$(touch " + pwned + ") `touch " + pwned + "` ${HOME} $&",
     "{{ other }} \u0001 !\u0001`touch " + pwned + "`",
   ].join("\n");
-  const { prompt, dir } = await runNative("Head: {{head}}\n<req>\n{{request}}\n</req>\nTemplate: !`printf EXPANDED`\n", {
-    head: "abc",
-    request: hostile,
-    other: "SHOULD-NOT-APPEAR",
-  });
+  const { prompt, dir } = await runNative(
+    "Head: {{head}}\n<req>\n{{request}}\n</req>\nTemplate: !`printf EXPANDED`\n",
+    {
+      head: "abc",
+      request: hostile,
+      other: "SHOULD-NOT-APPEAR",
+    }
+  );
   try {
     assert.match(prompt, /^Head: abc\n<req>\n/u);
     // Template-authored shell blocks are expanded by Sandcastle; argument text is not.
     assert.match(prompt, /Template: EXPANDED/u);
-    assert.ok(prompt.includes("{{other}}\n!`touch "), "placeholder and shell syntax in args stay literal");
+    assert.ok(
+      prompt.includes("{{other}}\n!`touch "),
+      "placeholder and shell syntax in args stay literal"
+    );
     assert.ok(prompt.includes("$(touch "));
     assert.ok(prompt.includes("${HOME} $&"));
     assert.ok(prompt.includes("{{ other }}"));
     assert.ok(!prompt.includes("SHOULD-NOT-APPEAR"));
-    assert.equal(existsSync(pwned), false, "argument shell syntax must never be executed");
+    assert.equal(
+      existsSync(pwned),
+      false,
+      "argument shell syntax must never be executed"
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
     await rm(pwned, { force: true });

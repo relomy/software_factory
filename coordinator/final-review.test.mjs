@@ -7,9 +7,19 @@ import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { createGitPublisher } from "./publication.mjs";
 
-const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-const task = { id: "issue-9", title: "Do it", request: "r", input: { specRevision: "2".repeat(40) } };
+const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const task = {
+  id: "issue-9",
+  title: "Do it",
+  request: "r",
+  input: { specRevision: "2".repeat(40) },
+};
 
 async function environment(body) {
   const root = await mkdtemp(join(tmpdir(), "factory-final-review-"));
@@ -39,13 +49,21 @@ async function commit(work, text) {
 
 function fakeTracker(events) {
   return {
-    async findPullRequest() { return null; },
+    async findPullRequest() {
+      return null;
+    },
     async createDraftPullRequest() {
       events.push("create-draft");
       return { number: 7, url: "https://example.invalid/pull/7", draft: true };
     },
-    async postReviewComment(args) { events.push(["comment", args]); return { id: 1 }; },
-    async markReady(args) { events.push(["ready", args]); return { ...args.pullRequest, draft: false }; },
+    async postReviewComment(args) {
+      events.push(["comment", args]);
+      return { id: 1 };
+    },
+    async markReady(args) {
+      events.push(["ready", args]);
+      return { ...args.pullRequest, draft: false };
+    },
   };
 }
 
@@ -57,134 +75,233 @@ function options(work, tracker) {
   };
 }
 
-test("reviewer commits are re-checked, pushed with an expected-SHA lease, commented, and marked ready", () => environment(async ({ remote, work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  let reviewed;
-  const checked = [];
-  const events = [];
-  const runner = {
-    async run(phase, context) {
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "checks") { checked.push(context.head); return { result: "passed" }; }
-      assert.equal(phase, "review");
-      assert.equal(context.currentHead, implemented);
-      assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-9"), implemented);
-      reviewed = await commit(work, "three\n");
-      return { result: "reviewed", head: reviewed, summary: "Added a missing case" };
-    },
-  };
+test("reviewer commits are re-checked, pushed with an expected-SHA lease, commented, and marked ready", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    let reviewed;
+    const checked = [];
+    const events = [];
+    const runner = {
+      async run(phase, context) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") {
+          checked.push(context.head);
+          return { result: "passed" };
+        }
+        assert.equal(phase, "review");
+        assert.equal(context.currentHead, implemented);
+        assert.equal(
+          git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+          implemented
+        );
+        reviewed = await commit(work, "three\n");
+        return {
+          result: "reviewed",
+          head: reviewed,
+          summary: "Added a missing case",
+        };
+      },
+    };
 
-  const state = await runTask(task, runner, stateDirectory, options(work, fakeTracker(events)));
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
 
-  assert.deepEqual(checked, [implemented, reviewed]);
-  assert.equal(state.status, "human-review");
-  assert.equal(state.currentHead, reviewed);
-  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-9"), reviewed);
-  assert.equal(state.publication.commit, reviewed);
-  assert.deepEqual(events.map((event) => (Array.isArray(event) ? event[0] : event)), ["create-draft", "comment", "ready"]);
-  const comment = events[1][1];
-  assert.match(comment.body, new RegExp(reviewed));
-  assert.match(comment.body, /Added a missing case/);
-  assert.equal(events[2][1].pullRequest.number, 7);
-  assert.equal(state.review.readyAt !== undefined, true);
-}));
+    assert.deepEqual(checked, [implemented, reviewed]);
+    assert.equal(state.status, "human-review");
+    assert.equal(state.currentHead, reviewed);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      reviewed
+    );
+    assert.equal(state.publication.commit, reviewed);
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft", "comment", "ready"]
+    );
+    const comment = events[1][1];
+    assert.match(comment.body, new RegExp(reviewed));
+    assert.match(comment.body, /Added a missing case/);
+    assert.equal(events[2][1].pullRequest.number, 7);
+    assert.equal(state.review.readyAt !== undefined, true);
+  }));
 
-test("a review that changes nothing skips redundant checks and still marks ready", () => environment(async ({ work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  const checked = [];
-  const events = [];
-  const runner = {
-    async run(phase, context) {
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "checks") { checked.push(context.head); return { result: "passed" }; }
-      return { result: "reviewed", head: context.currentHead };
-    },
-  };
-  const state = await runTask(task, runner, stateDirectory, options(work, fakeTracker(events)));
-  assert.deepEqual(checked, [implemented]);
-  assert.equal(state.status, "human-review");
-  assert.deepEqual(events.map((event) => (Array.isArray(event) ? event[0] : event)), ["create-draft", "comment", "ready"]);
-}));
+test("a review that changes nothing skips redundant checks and still marks ready", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const checked = [];
+    const events = [];
+    const runner = {
+      async run(phase, context) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") {
+          checked.push(context.head);
+          return { result: "passed" };
+        }
+        return { result: "reviewed", head: context.currentHead };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+    assert.deepEqual(checked, [implemented]);
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft", "comment", "ready"]
+    );
+  }));
 
-test("failed final checks get a bounded correction, then another check run, then ready", () => environment(async ({ remote, work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  let reviewed;
-  let corrected;
-  const events = [];
-  const phases = [];
-  const runner = {
-    async run(phase, context) {
-      phases.push(phase);
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "review") { reviewed = await commit(work, "three\n"); return { result: "reviewed", head: reviewed }; }
-      if (phase === "correction") {
-        assert.deepEqual(context.findings, ["lint broke"]);
-        corrected = await commit(work, "four\n");
-        return { result: "implemented", head: corrected };
-      }
-      return context.head === reviewed ? { result: "failed", findings: ["lint broke"] } : { result: "passed" };
-    },
-  };
-  const state = await runTask(task, runner, stateDirectory, options(work, fakeTracker(events)));
-  assert.deepEqual(phases, ["implementation", "checks", "review", "checks", "correction", "checks"]);
-  assert.equal(state.status, "human-review");
-  assert.equal(state.correctionCycles, 1);
-  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-9"), corrected);
-  assert.deepEqual(events.map((event) => (Array.isArray(event) ? event[0] : event)), ["create-draft", "comment", "ready"]);
-}));
+test("failed final checks get a bounded correction, then another check run, then ready", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    let reviewed;
+    let corrected;
+    const events = [];
+    const phases = [];
+    const runner = {
+      async run(phase, context) {
+        phases.push(phase);
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "review") {
+          reviewed = await commit(work, "three\n");
+          return { result: "reviewed", head: reviewed };
+        }
+        if (phase === "correction") {
+          assert.deepEqual(context.findings, ["lint broke"]);
+          corrected = await commit(work, "four\n");
+          return { result: "implemented", head: corrected };
+        }
+        return context.head === reviewed
+          ? { result: "failed", findings: ["lint broke"] }
+          : { result: "passed" };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+    assert.deepEqual(phases, [
+      "implementation",
+      "checks",
+      "review",
+      "checks",
+      "correction",
+      "checks",
+    ]);
+    assert.equal(state.status, "human-review");
+    assert.equal(state.correctionCycles, 1);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      corrected
+    );
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft", "comment", "ready"]
+    );
+  }));
 
-test("persistent final-check failure is reported, leaves the PR draft, and does not update the remote", () => environment(async ({ remote, work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  const events = [];
-  let n = 0;
-  const runner = {
-    async run(phase, context) {
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "review") return { result: "reviewed", head: await commit(work, "three\n") };
-      if (phase === "correction") return { result: "implemented", head: await commit(work, `fix${++n}\n`) };
-      return context.head === implemented ? { result: "passed" } : { result: "failed", findings: ["still broken"] };
-    },
-  };
-  const state = await runTask(task, runner, stateDirectory, options(work, fakeTracker(events)));
-  assert.equal(state.status, "checks-failed");
-  assert.deepEqual(state.findings, ["still broken"]);
-  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-9"), implemented);
-  assert.deepEqual(events, ["create-draft"]);
-  assert.equal(state.correctionCycles, 2);
-}));
+test("persistent final-check failure is reported, leaves the PR draft, and does not update the remote", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    let n = 0;
+    const runner = {
+      async run(phase, context) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "review")
+          return { result: "reviewed", head: await commit(work, "three\n") };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commit(work, `fix${++n}\n`),
+          };
+        return context.head === implemented
+          ? { result: "passed" }
+          : { result: "failed", findings: ["still broken"] };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.deepEqual(state.findings, ["still broken"]);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(events, ["create-draft"]);
+    assert.equal(state.correctionCycles, 2);
+  }));
 
-test("a remote head that moved since publication is not overwritten and the PR stays draft", () => environment(async ({ remote, work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  const events = [];
-  let foreign;
-  const runner = {
-    async run(phase) {
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "checks") return { result: "passed" };
-      const reviewed = await commit(work, "three\n");
-      git(work, "checkout", "-q", "--detach", "main");
-      foreign = await commit(work, "foreign\n");
-      git(work, "push", "-q", "--force", "origin", `${foreign}:refs/heads/factory/issue-9`);
-      git(work, "checkout", "-q", "impl");
-      return { result: "reviewed", head: reviewed };
-    },
-  };
-  await assert.rejects(runTask(task, runner, stateDirectory, options(work, fakeTracker(events))));
-  assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-9"), foreign);
-  assert.deepEqual(events, ["create-draft"]);
-}));
+test("a remote head that moved since publication is not overwritten and the PR stays draft", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    let foreign;
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") return { result: "passed" };
+        const reviewed = await commit(work, "three\n");
+        git(work, "checkout", "-q", "--detach", "main");
+        foreign = await commit(work, "foreign\n");
+        git(
+          work,
+          "push",
+          "-q",
+          "--force",
+          "origin",
+          `${foreign}:refs/heads/factory/issue-9`
+        );
+        git(work, "checkout", "-q", "impl");
+        return { result: "reviewed", head: reviewed };
+      },
+    };
+    await assert.rejects(
+      runTask(task, runner, stateDirectory, options(work, fakeTracker(events)))
+    );
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      foreign
+    );
+    assert.deepEqual(events, ["create-draft"]);
+  }));
 
-test("a reviewer question ends at needs-human with the PR still draft", () => environment(async ({ work, stateDirectory }) => {
-  const implemented = await commit(work, "two\n");
-  const events = [];
-  const runner = {
-    async run(phase) {
-      if (phase === "implementation") return { result: "implemented", head: implemented };
-      if (phase === "checks") return { result: "passed" };
-      return { result: "question", questions: ["which one?"] };
-    },
-  };
-  const state = await runTask(task, runner, stateDirectory, options(work, fakeTracker(events)));
-  assert.equal(state.status, "needs-human");
-  assert.deepEqual(events, ["create-draft"]);
-}));
+test("a reviewer question ends at needs-human with the PR still draft", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented };
+        if (phase === "checks") return { result: "passed" };
+        return { result: "question", questions: ["which one?"] };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(events, ["create-draft"]);
+  }));

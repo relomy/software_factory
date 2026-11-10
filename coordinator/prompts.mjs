@@ -2,34 +2,50 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const PROMPT_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), "prompts");
+const PROMPT_DIRECTORY = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "prompts"
+);
 // The one place that defines what the Close step means for the factory. Change it here if the operator
 // decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
-export const CLOSE_STEP = "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
+export const CLOSE_STEP =
+  "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
 const PHASES = new Set(["readiness", "implementation", "correction", "review"]);
 
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
 // (validated model-free in native-templating.test.mjs). Only arguments the template references are passed.
 export async function buildPhasePrompt(phase, task, context, checks) {
-  if (!PHASES.has(phase)) throw new Error(`No prompt template for phase ${phase}`);
+  if (!PHASES.has(phase))
+    throw new Error(`No prompt template for phase ${phase}`);
   const available = {
     taskId: task.id,
     title: task.title ?? "Untitled",
     baseCommit: context.startingCommit ?? task.input.head,
     currentCommit: context.currentHead,
     request: task.request,
-    discussion: [...(task.input.answers ?? []), ...(context.discussion ?? [])].map((answer) => `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`).join("\n") || "No further discussion recorded.",
+    discussion:
+      [...(task.input.answers ?? []), ...(context.discussion ?? [])]
+        .map(
+          (answer) =>
+            `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`
+        )
+        .join("\n") || "No further discussion recorded.",
     checks: (checks ?? []).map((check) => `- ${check}`).join("\n"),
     closeStep: CLOSE_STEP,
-    findings: (context.findings ?? []).map((finding) => `- ${finding}`).join("\n"),
+    findings: (context.findings ?? [])
+      .map((finding) => `- ${finding}`)
+      .join("\n"),
   };
   const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
   const template = await readFile(promptFile, "utf8");
-  const referenced = new Set([...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]));
+  const referenced = new Set(
+    [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1])
+  );
   const args = {};
   for (const key of referenced) {
-    if (!Object.hasOwn(available, key)) throw new Error(`Prompt template references unknown argument ${key}`);
+    if (!Object.hasOwn(available, key))
+      throw new Error(`Prompt template references unknown argument ${key}`);
     args[key] = available[key];
   }
   return { phase, promptFile, template, arguments: args };
@@ -47,7 +63,8 @@ function nativeUserInputs(jsonl) {
     }
     const payload = entry?.payload ?? entry;
     if (payload?.role !== "user" || !Array.isArray(payload.content)) continue;
-    for (const part of payload.content) if (typeof part?.text === "string") texts.push(part.text);
+    for (const part of payload.content)
+      if (typeof part?.text === "string") texts.push(part.text);
   }
   return texts;
 }
@@ -61,25 +78,41 @@ export async function capturePromptEvidence({ built, sessionId, findSession }) {
     arguments: built.arguments,
     nativeUnavailableReason: reason,
   });
-  if (!sessionId) return fallback("no provider session id was returned for this attempt");
+  if (!sessionId)
+    return fallback("no provider session id was returned for this attempt");
   let found;
   try {
     found = await findSession(sessionId);
   } catch (error) {
-    return fallback(`native session lookup failed: ${error instanceof Error ? error.message : String(error)}`);
+    return fallback(
+      `native session lookup failed: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
-  if (!found?.path) return fallback(`native session ${sessionId} was not found`);
+  if (!found?.path)
+    return fallback(`native session ${sessionId} was not found`);
   let text;
   try {
     text = await readFile(found.path, "utf8");
   } catch (error) {
-    return fallback(`native session record was unreadable: ${error instanceof Error ? error.message : String(error)}`);
+    return fallback(
+      `native session record was unreadable: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
   const request = built.arguments.request;
-  if (typeof request !== "string" || !nativeUserInputs(text).some((input) => input.includes(request))) {
-    return fallback("native session record did not contain the task request as user input");
+  if (
+    typeof request !== "string" ||
+    !nativeUserInputs(text).some((input) => input.includes(request))
+  ) {
+    return fallback(
+      "native session record did not contain the task request as user input"
+    );
   }
-  return { form: "native-session", sessionId, sessionPath: found.path, userInputIncludesRequest: true };
+  return {
+    form: "native-session",
+    sessionId,
+    sessionPath: found.path,
+    userInputIncludesRequest: true,
+  };
 }
 
 export function unavailablePromptEvidence(reason) {

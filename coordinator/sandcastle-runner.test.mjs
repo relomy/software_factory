@@ -4,7 +4,13 @@ import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ensureLocalBranch, nativeSandboxOptions, resolveCommandLineToolsGit, SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
+import {
+  ensureLocalBranch,
+  nativeSandboxOptions,
+  resolveCommandLineToolsGit,
+  SandcastlePhaseRunner,
+  venvDirectory,
+} from "./sandcastle-runner.mjs";
 
 const task = {
   id: "check-retention-test",
@@ -15,33 +21,123 @@ const task = {
 test("task repository setup accepts the local branch created by clone --no-checkout", async () => {
   const repositoryPath = await mkdtemp(join(tmpdir(), "factory-branch-test-"));
   try {
-    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
-    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
-    const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
-    execFileSync("git", ["-C", repositoryPath, "update-ref", "refs/remotes/origin/main", head]);
+    execFileSync("git", [
+      "init",
+      "--quiet",
+      "--initial-branch=main",
+      repositoryPath,
+    ]);
+    execFileSync("git", [
+      "-C",
+      repositoryPath,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "seed",
+    ]);
+    const head = execFileSync(
+      "git",
+      ["-C", repositoryPath, "rev-parse", "main"],
+      { encoding: "utf8" }
+    ).trim();
+    execFileSync("git", [
+      "-C",
+      repositoryPath,
+      "update-ref",
+      "refs/remotes/origin/main",
+      head,
+    ]);
 
     assert.doesNotThrow(() => ensureLocalBranch("git", repositoryPath, "main"));
-    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim(), head);
+    assert.equal(
+      execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], {
+        encoding: "utf8",
+      }).trim(),
+      head
+    );
   } finally {
     await rm(repositoryPath, { recursive: true, force: true });
   }
 });
 
 test("task branch creation starts at the pinned base and rejects a reused branch at another head", async () => {
-  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-pinned-branch-test-"));
+  const repositoryPath = await mkdtemp(
+    join(tmpdir(), "factory-pinned-branch-test-")
+  );
   try {
-    execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
-    execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
-    const baseHead = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main"], { encoding: "utf8" }).trim();
+    execFileSync("git", [
+      "init",
+      "--quiet",
+      "--initial-branch=main",
+      repositoryPath,
+    ]);
+    execFileSync("git", [
+      "-C",
+      repositoryPath,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "seed",
+    ]);
+    const baseHead = execFileSync(
+      "git",
+      ["-C", repositoryPath, "rev-parse", "main"],
+      { encoding: "utf8" }
+    ).trim();
 
-    assert.doesNotThrow(() => ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead));
-    assert.equal(execFileSync("git", ["-C", repositoryPath, "rev-parse", "factory/task-123"], { encoding: "utf8" }).trim(), baseHead);
-    const tree = execFileSync("git", ["-C", repositoryPath, "rev-parse", "main^{tree}"], { encoding: "utf8" }).trim();
-    const advancedHead = execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit-tree", tree, "-p", baseHead, "-m", "advance task branch"], { encoding: "utf8" }).trim();
-    execFileSync("git", ["-C", repositoryPath, "update-ref", "refs/heads/factory/task-123", advancedHead]);
+    assert.doesNotThrow(() =>
+      ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead)
+    );
+    assert.equal(
+      execFileSync(
+        "git",
+        ["-C", repositoryPath, "rev-parse", "factory/task-123"],
+        { encoding: "utf8" }
+      ).trim(),
+      baseHead
+    );
+    const tree = execFileSync(
+      "git",
+      ["-C", repositoryPath, "rev-parse", "main^{tree}"],
+      { encoding: "utf8" }
+    ).trim();
+    const advancedHead = execFileSync(
+      "git",
+      [
+        "-C",
+        repositoryPath,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit-tree",
+        tree,
+        "-p",
+        baseHead,
+        "-m",
+        "advance task branch",
+      ],
+      { encoding: "utf8" }
+    ).trim();
+    execFileSync("git", [
+      "-C",
+      repositoryPath,
+      "update-ref",
+      "refs/heads/factory/task-123",
+      advancedHead,
+    ]);
     assert.throws(
-      () => ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead),
-      /expected pinned base/,
+      () =>
+        ensureLocalBranch("git", repositoryPath, "factory/task-123", baseHead),
+      /expected pinned base/
     );
   } finally {
     await rm(repositoryPath, { recursive: true, force: true });
@@ -54,14 +150,18 @@ test("read-only preflight captures the exact denied write result and confirms no
   runner.sandbox = {
     async exec(command) {
       commands.push(command);
-      if (command.startsWith("touch ")) return { exitCode: 1, stderr: "touch: Operation not permitted" };
+      if (command.startsWith("touch "))
+        return { exitCode: 1, stderr: "touch: Operation not permitted" };
       return { exitCode: 0, stderr: "" };
     },
   };
 
   await runner.assertWorktreeReadOnly();
 
-  assert.deepEqual(commands.map((command) => command.split(" ")[0]), ["touch", "test"]);
+  assert.deepEqual(
+    commands.map((command) => command.split(" ")[0]),
+    ["touch", "test"]
+  );
   assert.deepEqual(runner.readOnlyPreflight, {
     command: commands[0].replaceAll("'", ""),
     exitCode: 1,
@@ -72,8 +172,15 @@ test("read-only preflight captures the exact denied write result and confirms no
 
 test("read-only preflight rejects a successful or unexplained write probe", async () => {
   const runner = makeRunner();
-  runner.sandbox = { async exec() { return { exitCode: 0, stderr: "" }; } };
-  await assert.rejects(runner.assertWorktreeReadOnly(), /did not demonstrate a denied worktree write/);
+  runner.sandbox = {
+    async exec() {
+      return { exitCode: 0, stderr: "" };
+    },
+  };
+  await assert.rejects(
+    runner.assertWorktreeReadOnly(),
+    /did not demonstrate a denied worktree write/
+  );
 });
 
 test("each deterministic check attempt writes distinct diagnostic files", async () => {
@@ -91,7 +198,11 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
   const written = [];
   runner.open = async () => {};
   runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.execWithDeadline = async () => ({ exitCode: 0, stdout: "passed", stderr: "" });
+  runner.execWithDeadline = async () => ({
+    exitCode: 0,
+    stdout: "passed",
+    stderr: "",
+  });
   runner.writeDiagnostic = async (name) => written.push(name);
 
   const first = await runner.run("checks", { checkAttempt: 1 });
@@ -113,33 +224,54 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
   const written = new Map();
   runner.open = async () => {};
   runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.writeDiagnostic = async (name, contents) => written.set(name, contents);
+  runner.writeDiagnostic = async (name, contents) =>
+    written.set(name, contents);
   runner.execWithDeadline = (command, _milliseconds, signal) =>
-    SandcastlePhaseRunner.prototype.execWithDeadline.call(runner, command, 5, signal);
+    SandcastlePhaseRunner.prototype.execWithDeadline.call(
+      runner,
+      command,
+      5,
+      signal
+    );
   runner.sandbox = {
     exec: async (_command, { onLine }) => {
       onLine("partial output before timeout");
       return new Promise(() => {});
     },
-    close: async () => { runner.sandbox = undefined; },
+    close: async () => {
+      runner.sandbox = undefined;
+    },
   };
-  await assert.rejects(runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }), (error) => {
-    assert.deepEqual(error.diagnostics, [
-      "check-attempt-002-check-01.stdout",
-      "check-attempt-002-check-01.error.json",
-    ]);
-    assert.match(error.message, /10-minute limit/);
-    return true;
-  });
-  assert.equal(written.get("check-attempt-002-check-01.stdout"), "partial output before timeout");
-  assert.deepEqual(JSON.parse(written.get("check-attempt-002-check-01.error.json")), {
-    result: "error",
-    head: "b".repeat(40),
-    attempt: 2,
-    check: "check-01",
-    reason: "Deterministic check exceeded its 10-minute limit",
-    partialOutput: { stdout: "captured", stderr: "unavailable", stdoutTruncated: false },
-  });
+  await assert.rejects(
+    runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }),
+    (error) => {
+      assert.deepEqual(error.diagnostics, [
+        "check-attempt-002-check-01.stdout",
+        "check-attempt-002-check-01.error.json",
+      ]);
+      assert.match(error.message, /10-minute limit/);
+      return true;
+    }
+  );
+  assert.equal(
+    written.get("check-attempt-002-check-01.stdout"),
+    "partial output before timeout"
+  );
+  assert.deepEqual(
+    JSON.parse(written.get("check-attempt-002-check-01.error.json")),
+    {
+      result: "error",
+      head: "b".repeat(40),
+      attempt: 2,
+      check: "check-01",
+      reason: "Deterministic check exceeded its 10-minute limit",
+      partialOutput: {
+        stdout: "captured",
+        stderr: "unavailable",
+        stdoutTruncated: false,
+      },
+    }
+  );
 });
 
 test("aborted checks retain reason and write durable diagnostics with the attempt head", async () => {
@@ -147,18 +279,25 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
   const written = new Map();
   runner.open = async () => {};
   runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.writeDiagnostic = async (name, contents) => written.set(name, contents);
+  runner.writeDiagnostic = async (name, contents) =>
+    written.set(name, contents);
   runner.sandbox = {
     exec: async (_command, { onLine }) => {
       onLine("before cancellation");
       controller.abort(expectedReason);
       return new Promise(() => {});
     },
-    close: async () => { runner.sandbox = undefined; },
+    close: async () => {
+      runner.sandbox = undefined;
+    },
   };
   const controller = new AbortController();
   const expectedReason = new Error("operator cancelled");
-  const pending = runner.run("checks", { checkAttempt: 3, currentHead: "a".repeat(40), signal: controller.signal });
+  const pending = runner.run("checks", {
+    checkAttempt: 3,
+    currentHead: "a".repeat(40),
+    signal: controller.signal,
+  });
 
   await assert.rejects(pending, (error) => {
     assert.deepEqual(error.diagnostics, [
@@ -167,15 +306,25 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
     ]);
     return true;
   });
-  assert.equal(written.get("check-attempt-003-check-01.stdout"), "before cancellation");
-  assert.deepEqual(JSON.parse(written.get("check-attempt-003-check-01.error.json")), {
-    result: "error",
-    head: "a".repeat(40),
-    attempt: 3,
-    check: "check-01",
-    reason: expectedReason.message,
-    partialOutput: { stdout: "captured", stderr: "unavailable", stdoutTruncated: false },
-  });
+  assert.equal(
+    written.get("check-attempt-003-check-01.stdout"),
+    "before cancellation"
+  );
+  assert.deepEqual(
+    JSON.parse(written.get("check-attempt-003-check-01.error.json")),
+    {
+      result: "error",
+      head: "a".repeat(40),
+      attempt: 3,
+      check: "check-01",
+      reason: expectedReason.message,
+      partialOutput: {
+        stdout: "captured",
+        stderr: "unavailable",
+        stdoutTruncated: false,
+      },
+    }
+  );
 });
 
 test("successful check diagnostics retain complete stdout and stderr", async () => {
@@ -183,8 +332,13 @@ test("successful check diagnostics retain complete stdout and stderr", async () 
   const written = new Map();
   runner.open = async () => {};
   runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.execWithDeadline = async () => ({ exitCode: 0, stdout: "complete stdout", stderr: "complete stderr" });
-  runner.writeDiagnostic = async (name, contents) => written.set(name, contents);
+  runner.execWithDeadline = async () => ({
+    exitCode: 0,
+    stdout: "complete stdout",
+    stderr: "complete stderr",
+  });
+  runner.writeDiagnostic = async (name, contents) =>
+    written.set(name, contents);
 
   const result = await runner.run("checks", { checkAttempt: 4 });
 
@@ -202,8 +356,21 @@ async function nativeFixture() {
   const source = join(root, "source");
   const codexHome = join(root, "codex-home");
   execFileSync("git", ["init", "--quiet", "--initial-branch=main", source]);
-  execFileSync("git", ["-C", source, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
-  const head = execFileSync("git", ["-C", source, "rev-parse", "main"], { encoding: "utf8" }).trim();
+  execFileSync("git", [
+    "-C",
+    source,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "seed",
+  ]);
+  const head = execFileSync("git", ["-C", source, "rev-parse", "main"], {
+    encoding: "utf8",
+  }).trim();
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
   return { root, source, codexHome, head };
@@ -221,7 +388,8 @@ function nativeRunner(fixture, createSandboxImpl) {
     cacheDirectory: join(fixture.root, "cache"),
     runtimeDirectory: join(fixture.root, "runtime"),
     createSandboxImpl,
-    resolveGitTool: () => execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
+    resolveGitTool: () =>
+      execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
     // seatbelt() refuses to construct off macOS; fixtures record the options instead.
     sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
   });
@@ -229,22 +397,32 @@ function nativeRunner(fixture, createSandboxImpl) {
 
 test("fixture: production git resolution still requires Command Line Tools via xcrun", () => {
   let call;
-  const stub = (path) => (...args) => { call = args; return `${path}\n`; };
+  const stub =
+    (path) =>
+    (...args) => {
+      call = args;
+      return `${path}\n`;
+    };
   assert.equal(
-    resolveCommandLineToolsGit(stub("/Library/Developer/CommandLineTools/usr/bin/git")),
-    "/Library/Developer/CommandLineTools/usr/bin/git",
+    resolveCommandLineToolsGit(
+      stub("/Library/Developer/CommandLineTools/usr/bin/git")
+    ),
+    "/Library/Developer/CommandLineTools/usr/bin/git"
   );
   assert.deepEqual(call.slice(0, 2), ["/usr/bin/xcrun", ["--find", "git"]]);
   assert.throws(
-    () => resolveCommandLineToolsGit(stub("/Applications/Xcode.app/usr/bin/git")),
-    /xcrun did not resolve Git inside Command Line Tools/,
+    () =>
+      resolveCommandLineToolsGit(stub("/Applications/Xcode.app/usr/bin/git")),
+    /xcrun did not resolve Git inside Command Line Tools/
   );
 });
 
 test("fixture: injected resolver means open() never invokes xcrun", async () => {
   const fixture = await nativeFixture();
   try {
-    const runner = nativeRunner(fixture, async () => { throw new Error("stop"); });
+    const runner = nativeRunner(fixture, async () => {
+      throw new Error("stop");
+    });
     await assert.rejects(runner.open(), /stop/);
     assert.ok(!runner.gitToolPath.includes("xcrun"));
     assert.notEqual(runner.resolveGitTool, resolveCommandLineToolsGit);
@@ -259,20 +437,30 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
     let received;
     const sandbox = {
       async exec(command) {
-        if (command === "git rev-parse HEAD") return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
-        if (command.startsWith("git status")) return { exitCode: 0, stdout: "", stderr: "" };
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (command.startsWith("git status"))
+          return { exitCode: 0, stdout: "", stderr: "" };
         return { exitCode: 0, stdout: "[]", stderr: "" };
       },
       async close() {},
     };
-    const runner = nativeRunner(fixture, async (options) => { received = options; return sandbox; });
+    const runner = nativeRunner(fixture, async (options) => {
+      received = options;
+      return sandbox;
+    });
     await runner.open();
     assert.equal(received.cwd, fixture.source);
     assert.equal(received.branch, "factory/native-test");
     assert.equal(received.baseBranch, fixture.head);
     assert.equal(received.sandbox.provider, "fixture-seatbelt");
-    assert.equal(received.sandbox.options.env.UV_PROJECT_ENVIRONMENT, join(fixture.root, "runtime", "venv"));
-    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), { code: "ENOENT" });
+    assert.equal(
+      received.sandbox.options.env.UV_PROJECT_ENVIRONMENT,
+      join(fixture.root, "runtime", "venv")
+    );
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
+      code: "ENOENT",
+    });
     await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -282,9 +470,13 @@ test("fixture: implementation opens Sandcastle's native named-branch worktree in
 test("fixture: native worktree setup failure is reported as observed, with no clone fallback", async () => {
   const fixture = await nativeFixture();
   try {
-    const runner = nativeRunner(fixture, async () => { throw new Error("Seatbelt denied worktree"); });
+    const runner = nativeRunner(fixture, async () => {
+      throw new Error("Seatbelt denied worktree");
+    });
     await assert.rejects(runner.open(), /Seatbelt denied worktree/);
-    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), { code: "ENOENT" });
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
+      code: "ENOENT",
+    });
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
   }
@@ -299,7 +491,11 @@ test("fixture: the Python environment is a separate venv child, never the runtim
   });
   assert.equal(options.env.UV_PROJECT_ENVIRONMENT, "/task/runtime/venv");
   assert.equal(venvDirectory("/task/runtime"), "/task/runtime/venv");
-  assert.ok(options.mounts.some((mount) => mount.hostPath === "/task/runtime" && !mount.readonly));
+  assert.ok(
+    options.mounts.some(
+      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
+    )
+  );
 });
 
 test("fixture: uv workspace metadata above the managed worktree is mounted read-only, not the whole checkout", () => {
@@ -310,17 +506,46 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
     readOnly: false,
     workspaceMetadataPaths: ["/app/pyproject.toml"],
   });
-  assert.deepEqual(options.mounts.filter((mount) => mount.hostPath === "/app/pyproject.toml"), [
-    { hostPath: "/app/pyproject.toml", sandboxPath: "/app/pyproject.toml", readonly: true },
-  ]);
+  assert.deepEqual(
+    options.mounts.filter((mount) => mount.hostPath === "/app/pyproject.toml"),
+    [
+      {
+        hostPath: "/app/pyproject.toml",
+        sandboxPath: "/app/pyproject.toml",
+        readonly: true,
+      },
+    ]
+  );
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
 
 async function agentPhaseHarness(runResult) {
-  const repositoryPath = await mkdtemp(join(tmpdir(), "factory-evidence-test-"));
-  execFileSync("git", ["init", "--quiet", "--initial-branch=main", repositoryPath]);
-  execFileSync("git", ["-C", repositoryPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "seed"]);
-  const head = execFileSync("git", ["-C", repositoryPath, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const repositoryPath = await mkdtemp(
+    join(tmpdir(), "factory-evidence-test-")
+  );
+  execFileSync("git", [
+    "init",
+    "--quiet",
+    "--initial-branch=main",
+    repositoryPath,
+  ]);
+  execFileSync("git", [
+    "-C",
+    repositoryPath,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "seed",
+  ]);
+  const head = execFileSync(
+    "git",
+    ["-C", repositoryPath, "rev-parse", "HEAD"],
+    { encoding: "utf8" }
+  ).trim();
   const runner = new SandcastlePhaseRunner({
     task: { ...task, input: { head, specRevision: "2".repeat(40) } },
     repositoryPath,
@@ -339,16 +564,27 @@ async function agentPhaseHarness(runResult) {
   runner.writeDiagnostic = async () => {};
   runner.sandbox = { run: runResult };
   const evidence = [];
-  const context = { currentHead: head, phaseAttempt: 1, captureEvidence: async (item) => evidence.push(item) };
-  return { runner, context, evidence, cleanup: () => rm(repositoryPath, { recursive: true, force: true }) };
+  const context = {
+    currentHead: head,
+    phaseAttempt: 1,
+    captureEvidence: async (item) => evidence.push(item),
+  };
+  return {
+    runner,
+    context,
+    evidence,
+    cleanup: () => rm(repositoryPath, { recursive: true, force: true }),
+  };
 }
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async () => ({
-    stdout: '<factory-result>{"result":"ready"}</factory-result>',
-    commits: [],
-    iterations: [{}],
-  }));
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(
+    async () => ({
+      stdout: '<factory-result>{"result":"ready"}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    })
+  );
   try {
     await runner.run("readiness", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
@@ -362,20 +598,35 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
 });
 
 test("a completed attempt references the native session record when it holds the task request", async () => {
-  const sessionDirectory = await mkdtemp(join(tmpdir(), "factory-native-session-"));
+  const sessionDirectory = await mkdtemp(
+    join(tmpdir(), "factory-native-session-")
+  );
   const sessionPath = join(sessionDirectory, "rollout-1-sess-9.jsonl");
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async ({ promptArgs }) => {
-    await writeFile(
-      sessionPath,
-      `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`,
-    );
-    return { stdout: '<factory-result>{"result":"ready"}</factory-result>', commits: [], iterations: [{ sessionId: "sess-9" }] };
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(
+    async ({ promptArgs }) => {
+      await writeFile(
+        sessionPath,
+        `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`
+      );
+      return {
+        stdout: '<factory-result>{"result":"ready"}</factory-result>',
+        commits: [],
+        iterations: [{ sessionId: "sess-9" }],
+      };
+    }
+  );
+  runner.findCodexSession = async (id) => ({
+    path: id === "sess-9" ? sessionPath : undefined,
   });
-  runner.findCodexSession = async (id) => ({ path: id === "sess-9" ? sessionPath : undefined });
   try {
     await runner.run("readiness", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
-    assert.deepEqual(prompt, { form: "native-session", sessionId: "sess-9", sessionPath, userInputIncludesRequest: true });
+    assert.deepEqual(prompt, {
+      form: "native-session",
+      sessionId: "sess-9",
+      sessionPath,
+      userInputIncludesRequest: true,
+    });
   } finally {
     await cleanup();
     await rm(sessionDirectory, { recursive: true, force: true });
@@ -383,9 +634,11 @@ test("a completed attempt references the native session record when it holds the
 });
 
 test("an abrupt model failure reports prompt evidence as unavailable", async () => {
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async () => {
-    throw new Error("model crashed");
-  });
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(
+    async () => {
+      throw new Error("model crashed");
+    }
+  );
   try {
     await assert.rejects(runner.run("readiness", context), /model crashed/);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
@@ -398,30 +651,48 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
   const edited = "9".repeat(40);
-  const narrative = { summary: "Did it", choices: ["chose A"], blocker: "needs B" };
+  const narrative = {
+    summary: "Did it",
+    choices: ["chose A"],
+    blocker: "needs B",
+  };
   const reply = (result) => async () => ({
     stdout: `<factory-result>${JSON.stringify(result)}</factory-result>`,
     commits: [{ sha: edited }],
     iterations: [{}],
   });
 
-  let harness = await agentPhaseHarness(reply({ result: "implemented", ...narrative }));
+  let harness = await agentPhaseHarness(
+    reply({ result: "implemented", ...narrative })
+  );
   try {
-    const original = harness.runner.readHead; let reads = 0; harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
-    assert.deepEqual(await harness.runner.run("implementation", harness.context), { result: "implemented", head: edited, ...narrative });
+    const original = harness.runner.readHead;
+    let reads = 0;
+    harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
+    assert.deepEqual(
+      await harness.runner.run("implementation", harness.context),
+      { result: "implemented", head: edited, ...narrative }
+    );
   } finally {
     await harness.cleanup();
   }
 
-  harness = await agentPhaseHarness(reply({ result: "question", questions: ["which?"], ...narrative }));
+  harness = await agentPhaseHarness(
+    reply({ result: "question", questions: ["which?"], ...narrative })
+  );
   try {
-    const original = harness.runner.readHead; let reads = 0; harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
-    assert.deepEqual(await harness.runner.run("implementation", harness.context), {
-      result: "question",
-      questions: ["which?"],
-      head: edited,
-      ...narrative,
-    });
+    const original = harness.runner.readHead;
+    let reads = 0;
+    harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
+    assert.deepEqual(
+      await harness.runner.run("implementation", harness.context),
+      {
+        result: "question",
+        questions: ["which?"],
+        head: edited,
+        ...narrative,
+      }
+    );
   } finally {
     await harness.cleanup();
   }
@@ -429,14 +700,19 @@ test("implementation passes summary, choices and blocker through, and a question
 
 test("a question after edits still rejects uncommitted changes", async () => {
   const harness = await agentPhaseHarness(async () => ({
-    stdout: '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+    stdout:
+      '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
     commits: [],
     iterations: [{}],
   }));
   try {
     let calls = 0;
-    harness.runner.readWorkingTreeStatus = async () => (calls++ === 0 ? "" : " M file");
-    await assert.rejects(harness.runner.run("implementation", harness.context), /uncommitted changes/);
+    harness.runner.readWorkingTreeStatus = async () =>
+      calls++ === 0 ? "" : " M file";
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      /uncommitted changes/
+    );
   } finally {
     await harness.cleanup();
   }

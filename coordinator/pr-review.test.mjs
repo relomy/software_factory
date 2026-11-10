@@ -6,11 +6,25 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { createGhTracker } from "./gh.mjs";
-import { createGitPublisher, resolveFactoryPullRequest, runMarker } from "./publication.mjs";
+import {
+  createGitPublisher,
+  resolveFactoryPullRequest,
+  runMarker,
+} from "./publication.mjs";
 
-const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-const task = { id: "review-pr-7", title: "Review it", request: "r", input: { specRevision: "2".repeat(40) } };
+const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const task = {
+  id: "review-pr-7",
+  title: "Review it",
+  request: "r",
+  input: { specRevision: "2".repeat(40) },
+};
 
 async function environment(body) {
   const root = await mkdtemp(join(tmpdir(), "factory-pr-review-"));
@@ -30,64 +44,109 @@ async function environment(body) {
     await writeFile(join(work, "f.txt"), "two\n");
     git(work, "commit", "-q", "-am", "two");
     const prHead = git(work, "rev-parse", "HEAD");
-    git(work, "push", "-q", "origin", "factory/original:refs/heads/factory/original");
-    await body({ remote, work, main, prHead, stateDirectory: join(root, "state") });
+    git(
+      work,
+      "push",
+      "-q",
+      "origin",
+      "factory/original:refs/heads/factory/original"
+    );
+    await body({
+      remote,
+      work,
+      main,
+      prHead,
+      stateDirectory: join(root, "state"),
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 }
 
-const pullRequest = (head) => ({ number: 7, url: "https://example.invalid/pull/7", draft: true, branch: "factory/original", head });
+const pullRequest = (head) => ({
+  number: 7,
+  url: "https://example.invalid/pull/7",
+  draft: true,
+  branch: "factory/original",
+  head,
+});
 
 function fakeTracker(events) {
   return {
-    async findPullRequest() { throw new Error("must not search for a pull request"); },
-    async createDraftPullRequest() { throw new Error("must not create a pull request"); },
-    async postReviewComment(args) { events.push("comment"); return { id: 1, args }; },
-    async markReady(args) { events.push("ready"); return { ...args.pullRequest, draft: false }; },
+    async findPullRequest() {
+      throw new Error("must not search for a pull request");
+    },
+    async createDraftPullRequest() {
+      throw new Error("must not create a pull request");
+    },
+    async postReviewComment(args) {
+      events.push("comment");
+      return { id: 1, args };
+    },
+    async markReady(args) {
+      events.push("ready");
+      return { ...args.pullRequest, draft: false };
+    },
   };
 }
 
-test("a PR-head run starts from the pull request's current head and goes through the review sequence", () => environment(async ({ remote, work, prHead, stateDirectory }) => {
-  const phases = [];
-  let reviewed;
-  const events = [];
-  const runner = {
-    async run(phase, context) {
-      phases.push(phase);
-      if (phase === "checks") return { result: "passed" };
-      assert.equal(phase, "review");
-      assert.equal(context.currentHead, prHead);
-      assert.equal(context.startingCommit, prHead);
-      await writeFile(join(work, "f.txt"), "three\n");
-      git(work, "commit", "-q", "-am", "three");
-      reviewed = git(work, "rev-parse", "HEAD");
-      return { result: "reviewed", head: reviewed, summary: "Tightened" };
-    },
-  };
-  const state = await runTask(task, runner, stateDirectory, {
-    coordinatorIdentity,
-    reviewPullRequest: pullRequest(prHead),
-    publication: { git: createGitPublisher({ repositoryPath: work }), tracker: fakeTracker(events) },
-  });
-  assert.deepEqual(phases, ["checks", "review", "checks"]);
-  assert.equal(state.status, "human-review");
-  assert.equal(state.startingCommit, prHead);
-  assert.equal(state.pullRequestReview.number, 7);
-  assert.equal(git(remote, "rev-parse", "refs/heads/factory/original"), reviewed);
-  assert.deepEqual(events, ["comment", "ready"]);
-  assert.equal(state.publication.pullRequest.number, 7);
-}));
+test("a PR-head run starts from the pull request's current head and goes through the review sequence", () =>
+  environment(async ({ remote, work, prHead, stateDirectory }) => {
+    const phases = [];
+    let reviewed;
+    const events = [];
+    const runner = {
+      async run(phase, context) {
+        phases.push(phase);
+        if (phase === "checks") return { result: "passed" };
+        assert.equal(phase, "review");
+        assert.equal(context.currentHead, prHead);
+        assert.equal(context.startingCommit, prHead);
+        await writeFile(join(work, "f.txt"), "three\n");
+        git(work, "commit", "-q", "-am", "three");
+        reviewed = git(work, "rev-parse", "HEAD");
+        return { result: "reviewed", head: reviewed, summary: "Tightened" };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      coordinatorIdentity,
+      reviewPullRequest: pullRequest(prHead),
+      publication: {
+        git: createGitPublisher({ repositoryPath: work }),
+        tracker: fakeTracker(events),
+      },
+    });
+    assert.deepEqual(phases, ["checks", "review", "checks"]);
+    assert.equal(state.status, "human-review");
+    assert.equal(state.startingCommit, prHead);
+    assert.equal(state.pullRequestReview.number, 7);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/original"),
+      reviewed
+    );
+    assert.deepEqual(events, ["comment", "ready"]);
+    assert.equal(state.publication.pullRequest.number, 7);
+  }));
 
-test("a PR-head run requires writers and cannot combine with other start modes", () => environment(async ({ prHead, stateDirectory }) => {
-  await assert.rejects(runTask(task, { async run() {} }, stateDirectory, { coordinatorIdentity, reviewPullRequest: pullRequest(prHead) }), /publication/);
-  await assert.rejects(runTask(task, { async run() {} }, stateDirectory, {
-    coordinatorIdentity,
-    reviewPullRequest: pullRequest(prHead),
-    startFromMain: { repositoryPath: "." },
-    publication: {},
-  }), /cannot be combined/);
-}));
+test("a PR-head run requires writers and cannot combine with other start modes", () =>
+  environment(async ({ prHead, stateDirectory }) => {
+    await assert.rejects(
+      runTask(task, { async run() {} }, stateDirectory, {
+        coordinatorIdentity,
+        reviewPullRequest: pullRequest(prHead),
+      }),
+      /publication/
+    );
+    await assert.rejects(
+      runTask(task, { async run() {} }, stateDirectory, {
+        coordinatorIdentity,
+        reviewPullRequest: pullRequest(prHead),
+        startFromMain: { repositoryPath: "." },
+        publication: {},
+      }),
+      /cannot be combined/
+    );
+  }));
 
 function fakeGh(pr) {
   return async (args) => {
@@ -98,19 +157,62 @@ function fakeGh(pr) {
 
 test("only an open factory pull request can be reviewed, resolved at its current head", async () => {
   const head = "9".repeat(40);
-  const factoryPr = { number: 7, url: "u", isDraft: true, state: "OPEN", headRefName: "factory/x", headRefOid: head, body: `${runMarker("x")}\nbody` };
-  const resolve = (pr) => resolveFactoryPullRequest({ tracker: createGhTracker({ repo: "o/r", gh: fakeGh(pr) }), number: 7 });
-  assert.deepEqual(await resolve(factoryPr), { number: 7, url: "u", draft: true, branch: "factory/x", head });
+  const factoryPr = {
+    number: 7,
+    url: "u",
+    isDraft: true,
+    state: "OPEN",
+    headRefName: "factory/x",
+    headRefOid: head,
+    body: `${runMarker("x")}\nbody`,
+  };
+  const resolve = (pr) =>
+    resolveFactoryPullRequest({
+      tracker: createGhTracker({ repo: "o/r", gh: fakeGh(pr) }),
+      number: 7,
+    });
+  assert.deepEqual(await resolve(factoryPr), {
+    number: 7,
+    url: "u",
+    draft: true,
+    branch: "factory/x",
+    head,
+  });
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);
-  await assert.rejects(resolve({ ...factoryPr, body: "human PR" }), /not a factory pull request/i);
-  await assert.rejects(resolve({ ...factoryPr, headRefName: "feature/y" }), /not a factory pull request/i);
+  await assert.rejects(
+    resolve({ ...factoryPr, body: "human PR" }),
+    /not a factory pull request/i
+  );
+  await assert.rejects(
+    resolve({ ...factoryPr, headRefName: "feature/y" }),
+    /not a factory pull request/i
+  );
 });
 
 test("--review-pr requires a repo and a report target or --no-writers", () => {
   const cli = new URL("./cli.mjs", import.meta.url).pathname;
-  const run = (...args) => spawnSync(process.execPath, [cli, "run", "--task", "/nonexistent.json", ...args], { encoding: "utf8" });
+  const run = (...args) =>
+    spawnSync(
+      process.execPath,
+      [cli, "run", "--task", "/nonexistent.json", ...args],
+      { encoding: "utf8" }
+    );
   assert.match(run("--review-pr", "7").stderr, /--review-pr requires --repo/);
-  assert.match(run("--review-pr", "7", "--repo", ".", "--no-writers").stderr, /--review-pr cannot be combined with --no-writers/);
-  assert.match(run("--review-pr", "7", "--repo", ".", "--implement-from-main", "--issue", "1").stderr, /cannot be combined/);
+  assert.match(
+    run("--review-pr", "7", "--repo", ".", "--no-writers").stderr,
+    /--review-pr cannot be combined with --no-writers/
+  );
+  assert.match(
+    run(
+      "--review-pr",
+      "7",
+      "--repo",
+      ".",
+      "--implement-from-main",
+      "--issue",
+      "1"
+    ).stderr,
+    /cannot be combined/
+  );
 });

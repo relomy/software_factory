@@ -1,7 +1,25 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { codex, createSandbox, findCodexSessionOnHost } from "@ai-hero/sandcastle";
-import { buildPhasePrompt, capturePromptEvidence, unavailablePromptEvidence } from "./prompts.mjs";
+import {
+  codex,
+  createSandbox,
+  findCodexSessionOnHost,
+} from "@ai-hero/sandcastle";
+import {
+  buildPhasePrompt,
+  capturePromptEvidence,
+  unavailablePromptEvidence,
+} from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
@@ -20,18 +38,48 @@ const CHECK_TIMEOUT_MS = 10 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
 export class SandcastlePhaseRunner {
-  constructor({ task, repositoryPath, branch, model, codexHome, checks, diagnosticsDirectory, cacheDirectory, runtimeDirectory, deadlineMinutes = 15, readOnly = false, createSandboxImpl = createSandbox, resolveGitTool = resolveCommandLineToolsGit, sandboxProvider = seatbelt }) {
+  constructor({
+    task,
+    repositoryPath,
+    branch,
+    model,
+    codexHome,
+    checks,
+    diagnosticsDirectory,
+    cacheDirectory,
+    runtimeDirectory,
+    deadlineMinutes = 15,
+    readOnly = false,
+    createSandboxImpl = createSandbox,
+    resolveGitTool = resolveCommandLineToolsGit,
+    sandboxProvider = seatbelt,
+  }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
     if (!repositoryPath || !branch || !model || !codexHome || !cacheDirectory) {
-      throw new Error("Sandcastle execution requires --repo, --branch, --model, --codex-home, and task cache directory");
+      throw new Error(
+        "Sandcastle execution requires --repo, --branch, --model, --codex-home, and task cache directory"
+      );
     }
-    if (!runtimeDirectory) throw new Error("Sandcastle execution requires a task-owned runtime directory");
-    if (!Array.isArray(checks) || checks.some((command) => !command.trim()) || (!readOnly && checks.length === 0)) {
-      throw new Error("Sandcastle execution requires explicit --check commands unless running read-only readiness");
+    if (!runtimeDirectory)
+      throw new Error(
+        "Sandcastle execution requires a task-owned runtime directory"
+      );
+    if (
+      !Array.isArray(checks) ||
+      checks.some((command) => !command.trim()) ||
+      (!readOnly && checks.length === 0)
+    ) {
+      throw new Error(
+        "Sandcastle execution requires explicit --check commands unless running read-only readiness"
+      );
     }
-    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) || branch.includes("..") || branch.endsWith("/")) {
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) ||
+      branch.includes("..") ||
+      branch.endsWith("/")
+    ) {
       throw new Error("Branch must be a safe, explicit Git branch name");
     }
 
@@ -52,7 +100,8 @@ export class SandcastlePhaseRunner {
     this.gitToolPath = undefined;
     this.sandbox = undefined;
     this.phaseCounts = new Map();
-    this.findCodexSession = (id) => findCodexSessionOnHost(id, join(this.codexHome, "sessions"));
+    this.findCodexSession = (id) =>
+      findCodexSessionOnHost(id, join(this.codexHome, "sessions"));
   }
 
   async run(phase, context) {
@@ -61,47 +110,79 @@ export class SandcastlePhaseRunner {
     } catch (error) {
       if (phase === "readiness") {
         error.preModelSetupFailure = true;
-        await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
+        await mkdir(this.diagnosticsDirectory, {
+          recursive: true,
+          mode: 0o700,
+        });
         await chmod(this.diagnosticsDirectory, 0o700);
         const attempt = context.phaseAttempt ?? 1;
         let sourceSnapshot;
         try {
-          sourceSnapshot = this.gitToolPath ? await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+          sourceSnapshot = this.gitToolPath
+            ? await captureRepositorySnapshot(
+                this.sourceRepositoryPath,
+                this.gitToolPath
+              )
+            : { unavailable: "Git setup did not complete" };
         } catch (snapshotError) {
-          sourceSnapshot = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+          sourceSnapshot = {
+            unavailable:
+              snapshotError instanceof Error
+                ? snapshotError.message
+                : String(snapshotError),
+          };
         }
         let sourceAfter;
         try {
-          sourceAfter = this.gitToolPath ? await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath) : { unavailable: "Git setup did not complete" };
+          sourceAfter = this.gitToolPath
+            ? await captureRepositorySnapshot(
+                this.sourceRepositoryPath,
+                this.gitToolPath
+              )
+            : { unavailable: "Git setup did not complete" };
         } catch (snapshotError) {
-          sourceAfter = { unavailable: snapshotError instanceof Error ? snapshotError.message : String(snapshotError) };
+          sourceAfter = {
+            unavailable:
+              snapshotError instanceof Error
+                ? snapshotError.message
+                : String(snapshotError),
+          };
         }
         await this.writeDiagnostic(
           `${this.task.id}-readiness-attempt-${String(attempt).padStart(3, "0")}-setup.json`,
-          `${JSON.stringify({
-            stage: "runner-setup",
-            modelInvoked: false,
-            retryable: true,
-            error: error instanceof Error ? { name: error.name, message: error.message } : String(error),
-            invocation: {
-              runner: "sandcastle",
-              model: this.model,
-              sourceRepositoryPath: this.sourceRepositoryPath,
-              branch: this.branch,
-              authDirectory: this.codexHome,
-              deadlineMinutes: this.deadlineMinutes,
-              readinessOnly: this.readOnly,
-              providerFallback: "none",
+          `${JSON.stringify(
+            {
+              stage: "runner-setup",
+              modelInvoked: false,
+              retryable: true,
+              error:
+                error instanceof Error
+                  ? { name: error.name, message: error.message }
+                  : String(error),
+              invocation: {
+                runner: "sandcastle",
+                model: this.model,
+                sourceRepositoryPath: this.sourceRepositoryPath,
+                branch: this.branch,
+                authDirectory: this.codexHome,
+                deadlineMinutes: this.deadlineMinutes,
+                readinessOnly: this.readOnly,
+                providerFallback: "none",
+              },
+              sourceBefore: sourceSnapshot,
+              sourceAfter,
             },
-            sourceBefore: sourceSnapshot,
-            sourceAfter,
-          }, null, 2)}\n`,
+            null,
+            2
+          )}\n`
         );
       }
       throw error;
     }
     if (phase === "checks") return await this.runChecks(context);
-    if (!["readiness", "implementation", "review", "correction"].includes(phase)) {
+    if (
+      !["readiness", "implementation", "review", "correction"].includes(phase)
+    ) {
       throw new Error(`Unsupported Sandcastle phase: ${phase}`);
     }
     return await this.runAgentPhase(phase, context);
@@ -117,18 +198,34 @@ export class SandcastlePhaseRunner {
   async open(signal, expectedHead = this.task.input.head) {
     if (this.sandbox) return;
     signal?.throwIfAborted();
-    if (!(await stat(this.sourceRepositoryPath)).isDirectory()) throw new Error("--repo must point to a directory");
+    if (!(await stat(this.sourceRepositoryPath)).isDirectory())
+      throw new Error("--repo must point to a directory");
     const codeHomeStat = await stat(this.codexHome);
-    if (!codeHomeStat.isDirectory()) throw new Error("--codex-home must point to a directory");
+    if (!codeHomeStat.isDirectory())
+      throw new Error("--codex-home must point to a directory");
     this.codexHome = await realpath(this.codexHome);
-    const personalCodexHome = await realpathOrOriginal(resolve(homedir(), ".codex"));
+    const personalCodexHome = await realpathOrOriginal(
+      resolve(homedir(), ".codex")
+    );
     const pathFromPersonalHome = relative(personalCodexHome, this.codexHome);
-    if (pathFromPersonalHome === "" || (!pathFromPersonalHome.startsWith("..") && !isAbsolute(pathFromPersonalHome))) {
-      throw new Error("Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state");
+    if (
+      pathFromPersonalHome === "" ||
+      (!pathFromPersonalHome.startsWith("..") &&
+        !isAbsolute(pathFromPersonalHome))
+    ) {
+      throw new Error(
+        "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
+      );
     }
     const authFile = await lstat(join(this.codexHome, "auth.json"));
-    if (!authFile.isFile() || authFile.isSymbolicLink() || (process.getuid && authFile.uid !== process.getuid())) {
-      throw new Error("--codex-home must contain the task-owned auth.json file");
+    if (
+      !authFile.isFile() ||
+      authFile.isSymbolicLink() ||
+      (process.getuid && authFile.uid !== process.getuid())
+    ) {
+      throw new Error(
+        "--codex-home must contain the task-owned auth.json file"
+      );
     }
     if ((codeHomeStat.mode & 0o077) !== 0 || (authFile.mode & 0o077) !== 0) {
       throw new Error("--codex-home and auth.json must be owner-only");
@@ -144,7 +241,12 @@ export class SandcastlePhaseRunner {
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = this.resolveGitTool();
     this.gitToolPath = gitToolPath;
-    ensureLocalBranch(this.gitToolPath, this.sourceRepositoryPath, this.branch, this.task.input.head);
+    ensureLocalBranch(
+      this.gitToolPath,
+      this.sourceRepositoryPath,
+      this.branch,
+      this.task.input.head
+    );
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
       // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
@@ -152,13 +254,18 @@ export class SandcastlePhaseRunner {
         branch: this.branch,
         baseBranch: this.task.input.head,
         cwd: this.sourceRepositoryPath,
-        sandbox: this.sandboxProvider(nativeSandboxOptions({
-          codexHome: this.codexHome,
-          cacheDirectory: this.cacheDirectory,
-          runtimeDirectory: this.runtimeDirectory,
-          readOnly: this.readOnly,
-          workspaceMetadataPaths: await existingFiles(this.sourceRepositoryPath, ["pyproject.toml"]),
-        })),
+        sandbox: this.sandboxProvider(
+          nativeSandboxOptions({
+            codexHome: this.codexHome,
+            cacheDirectory: this.cacheDirectory,
+            runtimeDirectory: this.runtimeDirectory,
+            readOnly: this.readOnly,
+            workspaceMetadataPaths: await existingFiles(
+              this.sourceRepositoryPath,
+              ["pyproject.toml"]
+            ),
+          })
+        ),
       });
     } finally {
       process.env.PATH = originalPath;
@@ -168,16 +275,23 @@ export class SandcastlePhaseRunner {
       signal?.throwIfAborted();
       const actualHead = await this.readHead();
       if (actualHead !== expectedHead) {
-        throw new Error(`Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`);
+        throw new Error(
+          `Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`
+        );
       }
       const dirty = await this.readWorkingTreeStatus();
       if (dirty) throw new Error("New Sandcastle worktree is not clean");
       const envResult = await this.exec(
-        `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`,
+        `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
       );
-      const presentKeys = parseJson(envResult.stdout, "sandbox API-key preflight");
+      const presentKeys = parseJson(
+        envResult.stdout,
+        "sandbox API-key preflight"
+      );
       if (!Array.isArray(presentKeys) || presentKeys.length > 0) {
-        throw new Error("Sandbox environment contains disallowed provider configuration");
+        throw new Error(
+          "Sandbox environment contains disallowed provider configuration"
+        );
       }
       if (this.readOnly) await this.assertWorktreeReadOnly();
     } catch (error) {
@@ -189,11 +303,19 @@ export class SandcastlePhaseRunner {
   async assertWorktreeReadOnly() {
     const probe = `.factory-readonly-probe-${process.pid}`;
     const result = await this.sandbox.exec(`touch ${shellQuote(probe)}`);
-    if (result.exitCode === 0 || !/Operation not permitted|Permission denied/u.test(result.stderr)) {
-      throw new Error("Read-only Seatbelt preflight did not demonstrate a denied worktree write");
+    if (
+      result.exitCode === 0 ||
+      !/Operation not permitted|Permission denied/u.test(result.stderr)
+    ) {
+      throw new Error(
+        "Read-only Seatbelt preflight did not demonstrate a denied worktree write"
+      );
     }
     const absence = await this.sandbox.exec(`test ! -e ${shellQuote(probe)}`);
-    if (absence.exitCode !== 0) throw new Error("Read-only Seatbelt preflight unexpectedly created its probe file");
+    if (absence.exitCode !== 0)
+      throw new Error(
+        "Read-only Seatbelt preflight unexpectedly created its probe file"
+      );
     this.readOnlyPreflight = {
       command: `touch ${probe}`,
       exitCode: result.exitCode,
@@ -211,10 +333,18 @@ export class SandcastlePhaseRunner {
       if (error?.code === "ENOENT") return;
       throw error;
     }
-    const keys = new Set([...contents.matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gmu)].map((match) => match[1]));
+    const keys = new Set(
+      [
+        ...contents.matchAll(
+          /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gmu
+        ),
+      ].map((match) => match[1])
+    );
     const configured = DISALLOWED_PROVIDER_ENV.filter((name) => keys.has(name));
     if (configured.length > 0) {
-      throw new Error(`Remove provider credentials/overrides from .sandcastle/.env before running: ${configured.join(", ")}`);
+      throw new Error(
+        `Remove provider credentials/overrides from .sandcastle/.env before running: ${configured.join(", ")}`
+      );
     }
   }
 
@@ -237,12 +367,16 @@ export class SandcastlePhaseRunner {
           result = await this.execWithDeadline(
             `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
             CHECK_TIMEOUT_MS,
-            context.signal,
+            context.signal
           );
         } catch (error) {
-          const failure = error instanceof Error ? error : new Error(String(error));
+          const failure =
+            error instanceof Error ? error : new Error(String(error));
           const metadataName = `${attemptPrefix}-${name}.error.json`;
-          const partialStdout = typeof failure.partialStdout === "string" ? failure.partialStdout : "";
+          const partialStdout =
+            typeof failure.partialStdout === "string"
+              ? failure.partialStdout
+              : "";
           if (failure.partialStdoutAvailable) {
             await this.writeDiagnostic(stdout, partialStdout);
             diagnostics.push(stdout);
@@ -254,12 +388,17 @@ export class SandcastlePhaseRunner {
             check: name,
             reason: failure.message,
             partialOutput: {
-              stdout: failure.partialStdoutAvailable ? "captured" : "unavailable",
+              stdout: failure.partialStdoutAvailable
+                ? "captured"
+                : "unavailable",
               stderr: "unavailable",
               stdoutTruncated: Boolean(failure.partialStdoutTruncated),
             },
           };
-          await this.writeDiagnostic(metadataName, `${JSON.stringify(diagnostic, null, 2)}\n`);
+          await this.writeDiagnostic(
+            metadataName,
+            `${JSON.stringify(diagnostic, null, 2)}\n`
+          );
           diagnostics.push(metadataName);
           failure.diagnostics = diagnostics;
           failure.checkDiagnostic = diagnostic;
@@ -270,7 +409,9 @@ export class SandcastlePhaseRunner {
         diagnostics.push(stdout, stderr);
         if (result.exitCode !== 0) {
           const output = `${result.stdout}\n${result.stderr}`.trim();
-          failures.push(`${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`);
+          failures.push(
+            `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`
+          );
         }
       } finally {
         await rm(checkTempDirectory, { recursive: true, force: true });
@@ -292,11 +433,16 @@ export class SandcastlePhaseRunner {
     }
     if (!hasVirtualenv) {
       const versionResult = await this.sandbox.exec("cat .python-version");
-      const requestedPython = versionResult.exitCode === 0 ? versionResult.stdout.trim() : "";
+      const requestedPython =
+        versionResult.exitCode === 0 ? versionResult.stdout.trim() : "";
       if (!/^\d+\.\d+$/.test(requestedPython)) {
-        throw new Error("The task worktree must declare a numeric .python-version for isolated check setup");
+        throw new Error(
+          "The task worktree must declare a numeric .python-version for isolated check setup"
+        );
       }
-      await this.exec(`python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`);
+      await this.exec(
+        `python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`
+      );
     }
     const tempRoot = join(this.runtimeDirectory, "tmp");
     await this.exec(`mkdir -p ${shellQuote(tempRoot)}`);
@@ -308,15 +454,32 @@ export class SandcastlePhaseRunner {
     const beforeHead = await this.readHead();
     const beforeStatus = await this.readWorkingTreeStatus();
     if (beforeHead !== context.currentHead || beforeStatus) {
-      throw new Error(`Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`);
+      throw new Error(
+        `Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`
+      );
     }
 
-    const built = await buildPhasePrompt(phase, this.task, context, this.checks);
-    const count = context.phaseAttempt ?? (this.phaseCounts.get(phase) ?? 0) + 1;
+    const built = await buildPhasePrompt(
+      phase,
+      this.task,
+      context,
+      this.checks
+    );
+    const count =
+      context.phaseAttempt ?? (this.phaseCounts.get(phase) ?? 0) + 1;
     this.phaseCounts.set(phase, count);
-    const logPath = join(this.diagnosticsDirectory, `${this.task.id}-${phase}-${count}.log`);
-    const preflightPath = join(this.diagnosticsDirectory, `${this.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`);
-    const sourceBefore = await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath);
+    const logPath = join(
+      this.diagnosticsDirectory,
+      `${this.task.id}-${phase}-${count}.log`
+    );
+    const preflightPath = join(
+      this.diagnosticsDirectory,
+      `${this.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`
+    );
+    const sourceBefore = await captureRepositorySnapshot(
+      this.sourceRepositoryPath,
+      this.gitToolPath
+    );
     const boundary = {
       invocation: {
         runner: "sandcastle",
@@ -334,11 +497,17 @@ export class SandcastlePhaseRunner {
       readOnlyPreflight: this.readOnlyPreflight ?? null,
       modelInvoked: false,
     };
-    await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
+    await this.writeDiagnostic(
+      preflightPath.split("/").at(-1),
+      `${JSON.stringify(boundary, null, 2)}\n`
+    );
     let result;
     try {
       boundary.modelInvoked = true;
-      await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
+      await this.writeDiagnostic(
+        preflightPath.split("/").at(-1),
+        `${JSON.stringify(boundary, null, 2)}\n`
+      );
       result = await this.sandbox.run({
         name: `factory-${phase}`,
         agent: codex(this.model, { captureSessions: false }),
@@ -350,24 +519,47 @@ export class SandcastlePhaseRunner {
         signal: context.signal,
         logging: { type: "file", path: logPath },
       });
-      const sessionId = result.iterations?.find((iteration) => iteration.sessionId)?.sessionId;
-      const promptEvidence = await capturePromptEvidence({ built, sessionId, findSession: this.findCodexSession });
-      await context.captureEvidence?.({ returnedState: "available", returned: result, promptEvidence });
+      const sessionId = result.iterations?.find(
+        (iteration) => iteration.sessionId
+      )?.sessionId;
+      const promptEvidence = await capturePromptEvidence({
+        built,
+        sessionId,
+        findSession: this.findCodexSession,
+      });
+      await context.captureEvidence?.({
+        returnedState: "available",
+        returned: result,
+        promptEvidence,
+      });
     } catch (error) {
       if (boundary.modelInvoked && !result) {
         await context.captureEvidence?.({
-          promptEvidence: unavailablePromptEvidence("the attempt ended abruptly before native prompt evidence could be retained"),
+          promptEvidence: unavailablePromptEvidence(
+            "the attempt ended abruptly before native prompt evidence could be retained"
+          ),
         });
       }
       throw error;
     } finally {
-      boundary.sourceAfter = await captureRepositorySnapshot(this.sourceRepositoryPath, this.gitToolPath);
+      boundary.sourceAfter = await captureRepositorySnapshot(
+        this.sourceRepositoryPath,
+        this.gitToolPath
+      );
       try {
-        boundary.taskWorktreeAfter = { head: await this.readHead(), status: await this.readWorkingTreeStatus() };
+        boundary.taskWorktreeAfter = {
+          head: await this.readHead(),
+          status: await this.readWorkingTreeStatus(),
+        };
       } catch (error) {
-        boundary.taskWorktreeAfter = { unavailable: error instanceof Error ? error.message : String(error) };
+        boundary.taskWorktreeAfter = {
+          unavailable: error instanceof Error ? error.message : String(error),
+        };
       }
-      await this.writeDiagnostic(preflightPath.split("/").at(-1), `${JSON.stringify(boundary, null, 2)}\n`);
+      await this.writeDiagnostic(
+        preflightPath.split("/").at(-1),
+        `${JSON.stringify(boundary, null, 2)}\n`
+      );
       await chmodIfPresent(logPath);
     }
 
@@ -377,47 +569,85 @@ export class SandcastlePhaseRunner {
         // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
         const afterHead = await this.readHead();
         const afterStatus = await this.readWorkingTreeStatus();
-        if (afterStatus) throw new Error("Review left uncommitted changes in the Sandcastle worktree");
+        if (afterStatus)
+          throw new Error(
+            "Review left uncommitted changes in the Sandcastle worktree"
+          );
         const { summary, questions } = output;
         return output.result === "question"
           ? { result: "question", questions, head: afterHead }
-          : { result: "reviewed", head: afterHead, reviewedHead: beforeHead, specRevision: this.task.input.specRevision, ...(summary ? { summary } : {}) };
+          : {
+              result: "reviewed",
+              head: afterHead,
+              reviewedHead: beforeHead,
+              specRevision: this.task.input.specRevision,
+              ...(summary ? { summary } : {}),
+            };
       }
       const afterHead = await this.readHead();
       const afterStatus = await this.readWorkingTreeStatus();
       if (afterHead !== beforeHead || afterStatus) {
-        throw new Error("Readiness phase changed the worktree; Sandcastle preserved its diagnostic path");
+        throw new Error(
+          "Readiness phase changed the worktree; Sandcastle preserved its diagnostic path"
+        );
       }
       return output;
     }
 
     const output = parseTaggedJson(result.stdout);
     const narrative = {
-      ...(typeof output.summary === "string" ? { summary: output.summary } : {}),
+      ...(typeof output.summary === "string"
+        ? { summary: output.summary }
+        : {}),
       ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
-      ...(typeof output.blocker === "string" ? { blocker: output.blocker } : {}),
+      ...(typeof output.blocker === "string"
+        ? { blocker: output.blocker }
+        : {}),
     };
     const afterHead = await this.readHead();
     const afterStatus = await this.readWorkingTreeStatus();
     if (output.result === "question") {
       // A question or blocker may follow edits, but only committed ones; the edited head is reported.
-      if (afterStatus) throw new Error(`${phase} asked a question with uncommitted changes in the Sandcastle worktree`);
-      if (afterHead !== beforeHead && !result.commits.some((commit) => commit.sha === afterHead)) {
-        throw new Error(`${phase} asked a question after moving the head without a recorded commit`);
+      if (afterStatus)
+        throw new Error(
+          `${phase} asked a question with uncommitted changes in the Sandcastle worktree`
+        );
+      if (
+        afterHead !== beforeHead &&
+        !result.commits.some((commit) => commit.sha === afterHead)
+      ) {
+        throw new Error(
+          `${phase} asked a question after moving the head without a recorded commit`
+        );
       }
-      return { result: "question", questions: output.questions, ...(afterHead !== beforeHead ? { head: afterHead } : {}), ...narrative };
+      return {
+        result: "question",
+        questions: output.questions,
+        ...(afterHead !== beforeHead ? { head: afterHead } : {}),
+        ...narrative,
+      };
     }
-    if (afterHead === beforeHead || !result.commits.some((commit) => commit.sha === afterHead)) {
-      throw new Error(`${phase} must create and commit its changes before reporting completion`);
+    if (
+      afterHead === beforeHead ||
+      !result.commits.some((commit) => commit.sha === afterHead)
+    ) {
+      throw new Error(
+        `${phase} must create and commit its changes before reporting completion`
+      );
     }
-    if (afterStatus) throw new Error(`${phase} left uncommitted changes in the Sandcastle worktree`);
+    if (afterStatus)
+      throw new Error(
+        `${phase} left uncommitted changes in the Sandcastle worktree`
+      );
     return { result: "implemented", head: afterHead, ...narrative };
   }
 
   async exec(command) {
     const result = await this.sandbox.exec(command);
     if (result.exitCode !== 0) {
-      throw new Error(`Sandbox command failed with code ${result.exitCode}: ${command}`);
+      throw new Error(
+        `Sandbox command failed with code ${result.exitCode}: ${command}`
+      );
     }
     return result;
   }
@@ -439,7 +669,11 @@ export class SandcastlePhaseRunner {
     let timer;
     let abortHandler;
     const interrupted = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("Deterministic check exceeded its 10-minute limit")), milliseconds);
+      timer = setTimeout(
+        () =>
+          reject(new Error("Deterministic check exceeded its 10-minute limit")),
+        milliseconds
+      );
       abortHandler = () => reject(signal.reason ?? new Error("Run aborted"));
       signal?.addEventListener("abort", abortHandler, { once: true });
       if (signal?.aborted) abortHandler();
@@ -454,7 +688,8 @@ export class SandcastlePhaseRunner {
       try {
         await this.close();
       } catch (closeError) {
-        failure.closeError = closeError instanceof Error ? closeError.message : String(closeError);
+        failure.closeError =
+          closeError instanceof Error ? closeError.message : String(closeError);
       }
       throw failure;
     } finally {
@@ -469,7 +704,9 @@ export class SandcastlePhaseRunner {
   }
 
   async readWorkingTreeStatus() {
-    const result = await this.exec("git status --porcelain --untracked-files=all");
+    const result = await this.exec(
+      "git status --porcelain --untracked-files=all"
+    );
     return result.stdout.trim();
   }
 
@@ -481,7 +718,11 @@ export class SandcastlePhaseRunner {
 }
 
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
-  const git = (args) => execFileSync(gitToolPath, args, { cwd: repositoryPath, encoding: "utf8" }).trim();
+  const git = (args) =>
+    execFileSync(gitToolPath, args, {
+      cwd: repositoryPath,
+      encoding: "utf8",
+    }).trim();
   const head = git(["rev-parse", "HEAD"]);
   const status = git(["status", "--porcelain=v1", "--untracked-files=all"]);
   const lines = status ? status.split("\n") : [];
@@ -501,7 +742,13 @@ async function existingFiles(directory, names) {
   const found = [];
   for (const name of names) {
     const path = join(directory, name);
-    if (await stat(path).then((entry) => entry.isFile(), () => false)) found.push(path);
+    if (
+      await stat(path).then(
+        (entry) => entry.isFile(),
+        () => false
+      )
+    )
+      found.push(path);
   }
   return found;
 }
@@ -510,7 +757,13 @@ export function venvDirectory(runtimeDirectory) {
   return join(runtimeDirectory, "venv");
 }
 
-export function nativeSandboxOptions({ codexHome, cacheDirectory, runtimeDirectory, readOnly, workspaceMetadataPaths = [] }) {
+export function nativeSandboxOptions({
+  codexHome,
+  cacheDirectory,
+  runtimeDirectory,
+  readOnly,
+  workspaceMetadataPaths = [],
+}) {
   return {
     env: {
       CODEX_HOME: codexHome,
@@ -520,39 +773,77 @@ export function nativeSandboxOptions({ codexHome, cacheDirectory, runtimeDirecto
     mounts: [
       { hostPath: codexHome, sandboxPath: codexHome },
       { hostPath: cacheDirectory, sandboxPath: cacheDirectory },
-      { hostPath: runtimeDirectory, sandboxPath: runtimeDirectory, readonly: readOnly },
+      {
+        hostPath: runtimeDirectory,
+        sandboxPath: runtimeDirectory,
+        readonly: readOnly,
+      },
       // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
-      ...workspaceMetadataPaths.map((path) => ({ hostPath: path, sandboxPath: path, readonly: true })),
+      ...workspaceMetadataPaths.map((path) => ({
+        hostPath: path,
+        sandboxPath: path,
+        readonly: true,
+      })),
     ],
   };
 }
 
 // Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.
 export function resolveCommandLineToolsGit(execFile = execFileSync) {
-  const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8" }).trim();
+  const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], {
+    encoding: "utf8",
+  }).trim();
   if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
     throw new Error("xcrun did not resolve Git inside Command Line Tools");
   }
   return gitToolPath;
 }
 
-export function ensureLocalBranch(gitToolPath, repositoryPath, branch, startPoint = `refs/remotes/origin/${branch}`) {
-  const localRefs = execFileSync(gitToolPath, ["branch", "--list", "--format=%(refname)", branch], {
+export function ensureLocalBranch(
+  gitToolPath,
+  repositoryPath,
+  branch,
+  startPoint = `refs/remotes/origin/${branch}`
+) {
+  const localRefs = execFileSync(
+    gitToolPath,
+    ["branch", "--list", "--format=%(refname)", branch],
+    {
+      cwd: repositoryPath,
+      encoding: "utf8",
+    }
+  )
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  const expectedHead = execFileSync(gitToolPath, ["rev-parse", startPoint], {
     cwd: repositoryPath,
     encoding: "utf8",
-  }).trim().split("\n").filter(Boolean);
-  const expectedHead = execFileSync(gitToolPath, ["rev-parse", startPoint], { cwd: repositoryPath, encoding: "utf8" }).trim();
+  }).trim();
   if (localRefs.includes(`refs/heads/${branch}`)) {
-    const actualHead = execFileSync(gitToolPath, ["rev-parse", branch], { cwd: repositoryPath, encoding: "utf8" }).trim();
-    if (actualHead !== expectedHead) throw new Error(`Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`);
+    const actualHead = execFileSync(gitToolPath, ["rev-parse", branch], {
+      cwd: repositoryPath,
+      encoding: "utf8",
+    }).trim();
+    if (actualHead !== expectedHead)
+      throw new Error(
+        `Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`
+      );
     return;
   }
-  execFileSync(gitToolPath, ["branch", branch, expectedHead], { cwd: repositoryPath });
+  execFileSync(gitToolPath, ["branch", branch, expectedHead], {
+    cwd: repositoryPath,
+  });
 }
 
 function parseTaggedJson(stdout) {
-  const matches = [...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu)];
-  if (matches.length !== 1) throw new Error("Agent output must contain exactly one <factory-result> block");
+  const matches = [
+    ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
+  ];
+  if (matches.length !== 1)
+    throw new Error(
+      "Agent output must contain exactly one <factory-result> block"
+    );
   return parseJson(matches[0][1].trim(), "agent result");
 }
 

@@ -8,7 +8,8 @@ import { buildPhasePrompt, capturePromptEvidence } from "./prompts.mjs";
 const task = {
   id: "prompt-test",
   title: "Title",
-  request: "Do {{checks}} $(touch /tmp/pwned) `id` !`id` ${HOME} <factory-result>",
+  request:
+    "Do {{checks}} $(touch /tmp/pwned) `id` !`id` ${HOME} <factory-result>",
   input: { head: "1".repeat(40), specRevision: "2".repeat(40) },
 };
 const context = { currentHead: "3".repeat(40), findings: ["fix {{request}}"] };
@@ -19,23 +20,41 @@ test("each phase maps to its native template file and passes verbatim args", asy
     assert.ok(isAbsolute(built.promptFile), phase);
     assert.ok(built.template.length > 0, phase);
     assert.equal(built.arguments.request, task.request);
-    assert.doesNotMatch(built.template, /!`/u, "templates must not contain shell blocks");
+    assert.doesNotMatch(
+      built.template,
+      /!`/u,
+      "templates must not contain shell blocks"
+    );
     // Every placeholder has an argument and every argument is referenced.
-    const keys = new Set([...built.template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((m) => m[1]));
+    const keys = new Set(
+      [...built.template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((m) => m[1])
+    );
     assert.deepEqual(new Set(Object.keys(built.arguments)), keys, phase);
   }
 });
 
 test("prompt arguments carry no digest or coordinator identity", async () => {
-  const built = await buildPhasePrompt("implementation", task, context, ["npm test"]);
-  assert.deepEqual(Object.keys(built.arguments).filter((key) => /digest|coordinator|specRevision/iu.test(key)), []);
-  const correction = await buildPhasePrompt("correction", task, context, ["npm test"]);
+  const built = await buildPhasePrompt("implementation", task, context, [
+    "npm test",
+  ]);
+  assert.deepEqual(
+    Object.keys(built.arguments).filter((key) =>
+      /digest|coordinator|specRevision/iu.test(key)
+    ),
+    []
+  );
+  const correction = await buildPhasePrompt("correction", task, context, [
+    "npm test",
+  ]);
   assert.equal(correction.arguments.findings, "- fix {{request}}");
   assert.equal(correction.arguments.checks, "- npm test");
 });
 
 test("unknown phases are rejected", async () => {
-  await assert.rejects(buildPhasePrompt("nope", task, context, []), /No prompt template/);
+  await assert.rejects(
+    buildPhasePrompt("nope", task, context, []),
+    /No prompt template/
+  );
 });
 
 async function withSessions(body) {
@@ -48,20 +67,47 @@ async function withSessions(body) {
 }
 
 const nativeLine = (text) =>
-  JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
-const built = { promptFile: "/p/x.md", template: "T {{a}}", arguments: { a: "the request", request: "the request" } };
+  JSON.stringify({
+    type: "response_item",
+    payload: {
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text }],
+    },
+  });
+const built = {
+  promptFile: "/p/x.md",
+  template: "T {{a}}",
+  arguments: { a: "the request", request: "the request" },
+};
 
 test("native session evidence is used when its user input holds the substituted request", async () => {
   await withSessions(async (dir) => {
     const path = join(dir, "rollout-x-abc.jsonl");
-    await writeFile(path, `${nativeLine("other")}\n${nativeLine("prefix the request suffix")}\n`);
-    const evidence = await capturePromptEvidence({ built, sessionId: "abc", findSession: async (id) => ({ path: id === "abc" ? path : undefined }) });
-    assert.deepEqual(evidence, { form: "native-session", sessionId: "abc", sessionPath: path, userInputIncludesRequest: true });
+    await writeFile(
+      path,
+      `${nativeLine("other")}\n${nativeLine("prefix the request suffix")}\n`
+    );
+    const evidence = await capturePromptEvidence({
+      built,
+      sessionId: "abc",
+      findSession: async (id) => ({ path: id === "abc" ? path : undefined }),
+    });
+    assert.deepEqual(evidence, {
+      form: "native-session",
+      sessionId: "abc",
+      sessionPath: path,
+      userInputIncludesRequest: true,
+    });
   });
 });
 
 test("without a matching native record the template and verbatim arguments are retained and labeled", async () => {
-  const missing = await capturePromptEvidence({ built, sessionId: undefined, findSession: async () => ({ path: undefined }) });
+  const missing = await capturePromptEvidence({
+    built,
+    sessionId: undefined,
+    findSession: async () => ({ path: undefined }),
+  });
   assert.equal(missing.form, "template-and-arguments");
   assert.equal(missing.template, "T {{a}}");
   assert.deepEqual(missing.arguments, built.arguments);
@@ -70,7 +116,11 @@ test("without a matching native record the template and verbatim arguments are r
   await withSessions(async (dir) => {
     const path = join(dir, "rollout-x-abc.jsonl");
     await writeFile(path, `${nativeLine("different")}\n`);
-    const mismatch = await capturePromptEvidence({ built, sessionId: "abc", findSession: async () => ({ path }) });
+    const mismatch = await capturePromptEvidence({
+      built,
+      sessionId: "abc",
+      findSession: async () => ({ path }),
+    });
     assert.equal(mismatch.form, "template-and-arguments");
     assert.match(mismatch.nativeUnavailableReason, /did not contain/);
   });

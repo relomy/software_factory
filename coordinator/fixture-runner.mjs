@@ -6,20 +6,32 @@ export class FixturePhaseRunner {
     }
 
     if (phase === "readiness") return required(outcomes.readiness, phase);
-    if (phase === "implementation") return required(outcomes.implementation, phase);
+    if (phase === "implementation")
+      return required(outcomes.implementation, phase);
     if (phase === "checks") {
-      const result = outcomes.checks?.find((item) => item.head === context.head);
-      if (!result) throw new Error(`Fixture has no checks outcome for ${context.head}`);
+      const result = outcomes.checks?.find(
+        (item) => item.head === context.head
+      );
+      if (!result)
+        throw new Error(`Fixture has no checks outcome for ${context.head}`);
       return result;
     }
     if (phase === "review") {
-      const result = outcomes.reviews?.find((item) => item.reviewedHead === context.head);
-      if (!result) throw new Error(`Fixture has no review outcome for ${context.head}`);
+      const result = outcomes.reviews?.find(
+        (item) => item.reviewedHead === context.head
+      );
+      if (!result)
+        throw new Error(`Fixture has no review outcome for ${context.head}`);
       return result;
     }
     if (phase === "correction") {
-      const result = outcomes.corrections?.find((item) => item.fromHead === context.head);
-      if (!result) throw new Error(`Fixture has no correction outcome for ${context.head}`);
+      const result = outcomes.corrections?.find(
+        (item) => item.fromHead === context.head
+      );
+      if (!result)
+        throw new Error(
+          `Fixture has no correction outcome for ${context.head}`
+        );
       return result;
     }
     throw new Error(`Unknown task phase: ${phase}`);
@@ -27,6 +39,7 @@ export class FixturePhaseRunner {
 }
 
 function required(value, phase) {
-  if (!value || typeof value !== "object") throw new Error(`Fixture has no ${phase} outcome`);
+  if (!value || typeof value !== "object")
+    throw new Error(`Fixture has no ${phase} outcome`);
   return value;
 }
