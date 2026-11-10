@@ -17,6 +17,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { reportRun } from "./report.mjs";
+import { setupFinding } from "./task-sandboxes.mjs";
 import { publishDraftPullRequest, completeReview } from "./publication.mjs";
 import {
   correctionRequest,
@@ -629,16 +630,13 @@ export async function runTask(
       // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so
       // this is main being red, not a technical failure and not the model's doing: end like a failing check.
       if (error?.setupFailure) {
-        const { command, exitCode, timedOut } = error.setupFailure;
         return await finish(statePath, state, "checks-failed", {
           failedStage: "setup",
           setupFailure: {
             ...error.setupFailure,
             commit: state.startingCommit ?? task.input.head,
           },
-          findings: [
-            `setup ${timedOut ? "timed out" : `exited with code ${exitCode}`}: ${command}`,
-          ],
+          findings: [setupFinding(error.setupFailure, { withOutput: false })],
         });
       }
       state.error = error instanceof Error ? error.message : String(error);

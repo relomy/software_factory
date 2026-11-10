@@ -214,6 +214,14 @@ test("a detected hook bypass requests correction even when checks passed", () =>
 const setupFinding = (code, command = "npm ci") =>
   `setup exited with code ${code}: ${command}\nboom`;
 
+// A failed checks result for a setup that did not succeed: the finding text is the runner's business; what
+// attribution reads is the structured `setupFailure` beside it.
+const setupFailed = (setupFailure) => ({
+  result: "failed",
+  findings: ["setup failed (text not parsed)"],
+  setupFailure: { timedOut: false, output: "", ...setupFailure },
+});
+
 test("a setup failure at head only is an introduced `setup` failure", async () => {
   const { runner } = fakeRunner({
     [head]: failed(setupFinding(1)),
@@ -265,7 +273,7 @@ test("a baseline that errors leaves a setup failure unknown", async () => {
 test("a check failing at head is unknown when setup failed on the starting commit, because no check ran there", async () => {
   const { runner } = fakeRunner({
     [head]: failed("check-01 exited with code 1"),
-    [base]: failed(setupFinding(1)),
+    [base]: setupFailed({ command: "npm ci", exitCode: 1 }),
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
@@ -331,7 +339,7 @@ test("an unknown failure says there is no baseline when the head is the starting
 test("an unknown failure names the setup command and exit code that failed on the starting commit", async () => {
   const { runner } = fakeRunner({
     [head]: failed("check-02 exited with code 1"),
-    [base]: failed(setupFinding(1, "npm run build")),
+    [base]: setupFailed({ command: "npm run build", exitCode: 1 }),
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },
@@ -346,9 +354,12 @@ test("an unknown failure names the setup command and exit code that failed on th
 test("an unknown failure after a baseline setup timeout names the command and the limit", async () => {
   const { runner } = fakeRunner({
     [head]: failed("check-02 exited with code 1"),
-    [base]: failed(
-      "setup timed out after 300000ms: npm ci\n(no output was captured)"
-    ),
+    [base]: setupFailed({
+      command: "npm ci",
+      exitCode: null,
+      timedOut: true,
+      timeoutMs: 300000,
+    }),
   });
   const checks = await runChecksAndAttribute(
     { head, baseCommit: base },

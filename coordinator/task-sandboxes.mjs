@@ -22,9 +22,25 @@ function setupFailed({
     command,
     exitCode,
     timedOut,
+    ...(timedOut ? { timeoutMs } : {}),
     output: output.slice(-OUTPUT_TAIL_LIMIT),
   };
   return error;
+}
+
+// The one place the finding text for a failed setup is built. Named `setup` (checks are `check-NN`), with the
+// failing command, then what it printed unless `withOutput` is false (a timeout keeps only the stdout lines seen
+// before it, so an empty capture is said so rather than shown as an empty output).
+export function setupFinding(
+  { command, exitCode, timedOut, timeoutMs, output },
+  { withOutput = true } = {}
+) {
+  const headline = timedOut
+    ? `setup timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs}ms`}: ${command}`
+    : `setup exited with code ${exitCode}: ${command}`;
+  if (!withOutput) return headline;
+  if (output) return `${headline}\n${output}`;
+  return timedOut ? `${headline}\n(no output was captured)` : headline;
 }
 
 // Runs one setup command to success, failing on a non-zero exit, on the time limit, or when the run aborts.

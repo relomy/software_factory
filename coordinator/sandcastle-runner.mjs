@@ -16,7 +16,7 @@ import {
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
   capturePromptEvidence,
@@ -459,7 +459,8 @@ export class SandcastlePhaseRunner {
       if (!error?.setupFailure) throw error;
       return {
         result: "failed",
-        findings: [setupFinding(error.setupFailure, this.commandTimeoutMs)],
+        findings: [setupFinding(error.setupFailure)],
+        setupFailure: error.setupFailure,
       };
     }
   }
@@ -878,17 +879,6 @@ export class SandcastlePhaseRunner {
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
   }
-}
-
-// The finding for a setup command that did not succeed in a checks or baseline sandbox. Named `setup` (checks are
-// `check-NN`), with the failing command and what it printed. A timeout keeps only the stdout lines seen before
-// it, so an empty capture is said so rather than shown as an empty output.
-function setupFinding({ command, exitCode, timedOut, output }, limitMs) {
-  const head = timedOut
-    ? `setup timed out after ${limitMs}ms: ${command}`
-    : `setup exited with code ${exitCode}: ${command}`;
-  if (output) return `${head}\n${output}`;
-  return timedOut ? `${head}\n(no output was captured)` : head;
 }
 
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {

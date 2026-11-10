@@ -282,6 +282,7 @@ test("a setup command over the time limit fails the open with the partial output
         command: "npm ci",
         exitCode: null,
         timedOut: true,
+        timeoutMs: 5,
         output: "installing dependencies\nstill installing",
       });
       return true;

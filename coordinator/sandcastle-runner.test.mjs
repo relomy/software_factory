@@ -1456,6 +1456,8 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
       result.findings[0],
       /^setup timed out after 5ms: npm ci\nfetching packages$/
     );
+    assert.equal(result.setupFailure.timedOut, true);
+    assert.equal(result.setupFailure.timeoutMs, 5);
     await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
@@ -1500,6 +1502,9 @@ test("fixture: a failing setup in the baseline sandbox is a `setup` finding too"
     });
     assert.equal(result.result, "failed");
     assert.match(result.findings[0], /^setup exited with code 1: npm ci/);
+    assert.equal(result.setupFailure.command, "npm ci");
+    assert.equal(result.setupFailure.exitCode, 1);
+    assert.equal(result.setupFailure.timedOut, false);
     assert.ok(sandbox.commands.every((command) => command === "npm ci"));
     await runner.close();
   } finally {

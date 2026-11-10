@@ -38,8 +38,8 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   };
 }
 
-// What the starting commit says about the failures: `{ names, setupFinding }` (the failing check names, and the
-// `setup` finding when setup was what failed), or `{ unknown }` with the reason there is no usable baseline.
+// What the starting commit says about the failures: `{ names, setupFailure }` (the failing check names, and the
+// structured setup failure when setup was what failed), or `{ unknown }` with the reason there is no usable baseline.
 async function baselineOutcome({ head, baseCommit, runner }) {
   if (head === baseCommit)
     return { unknown: { reason: "no-baseline", evidence: { commit: head } } };
@@ -69,7 +69,7 @@ async function baselineOutcome({ head, baseCommit, runner }) {
   return {
     names: new Set(findings.map(checkName)),
     commit: baseCommit,
-    setupFinding: findings.find((finding) => checkName(finding) === "setup"),
+    setupFailure: baseline.setupFailure,
   };
 }
 
@@ -78,28 +78,23 @@ async function baselineOutcome({ head, baseCommit, runner }) {
 function attribute(check, baseline) {
   if (baseline.unknown) return { attribution: "unknown", ...baseline.unknown };
   if (baseline.names.has(check)) return { attribution: "pre-existing" };
-  if (check !== "setup" && baseline.setupFinding !== undefined)
+  if (check !== "setup" && baseline.setupFailure !== undefined)
     return {
       attribution: "unknown",
       reason: "baseline-setup-failed",
       evidence: {
         commit: baseline.commit,
-        ...setupEvidence(baseline.setupFinding),
+        ...setupEvidence(baseline.setupFailure),
       },
     };
   return { attribution: "introduced" };
 }
 
-// The command and how it failed, from the runner's `setup exited with code N: <command>` or
-// `setup timed out after Nms: <command>` first line.
-function setupEvidence(finding) {
-  const line = finding.split("\n")[0];
-  const exited = /^setup exited with code (\d+): (.*)$/u.exec(line);
-  if (exited) return { command: exited[2], exitCode: Number(exited[1]) };
-  const timedOut = /^setup timed out after (\d+)ms: (.*)$/u.exec(line);
-  if (timedOut)
-    return { command: timedOut[2], timedOutAfterMs: Number(timedOut[1]) };
-  return { command: line };
+// The setup command and how it failed, from the structured `setupFailure` the runner returns with the result.
+function setupEvidence({ command, exitCode, timedOut, timeoutMs }) {
+  return timedOut
+    ? { command, timedOutAfterMs: timeoutMs }
+    : { command, exitCode };
 }
 
 function checkName(finding) {

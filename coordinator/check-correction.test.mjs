@@ -26,7 +26,11 @@ const correctedAgain = "5".repeat(40);
 
 // Scripted runner for implementation-check correction. Checks outcomes are keyed by commit; the starting
 // commit answers the coordinator's baseline re-run. Each correction moves to the next head.
-function correctionRun({ checks, options = {} }) {
+function correctionRun({
+  checks,
+  options = {},
+  implementedHead = implemented,
+}) {
   return async (stateDirectory) => {
     const calls = [];
     const prompts = [];
@@ -42,7 +46,7 @@ function correctionRun({ checks, options = {} }) {
           if (phase === "implementation")
             return {
               result: "implemented",
-              head: implemented,
+              head: implementedHead,
               summary: "Done.",
               blocker: "check-02 is unrelated to my change",
             };
@@ -175,6 +179,7 @@ test("a setup timeout that printed nothing says so in the report instead of show
                 command: "npm ci",
                 exitCode: null,
                 timedOut: true,
+                timeoutMs: 300000,
                 output,
               },
             });
@@ -186,6 +191,9 @@ test("a setup timeout that printed nothing says so in the report instead of show
     const silent = await timedOut("");
     assert.match(silent.report.body, /timed out/);
     assert.match(silent.report.body, /No output was captured/);
+    assert.deepEqual(silent.findings, [
+      "setup timed out after 300000ms: npm ci",
+    ]);
   });
 });
 
@@ -330,7 +338,15 @@ test("a check failure with setup failed on the starting commit is unknown, and t
   await inTemporaryState(async (stateDirectory) => {
     const { state, calls } = await correctionRun({
       checks: {
-        [startingCommit]: failing(setupFinding(1)),
+        [startingCommit]: {
+          ...failing(setupFinding(1)),
+          setupFailure: {
+            command: "npm ci",
+            exitCode: 1,
+            timedOut: false,
+            output: "boom",
+          },
+        },
         [implemented]: failing("check-02 exited with code 1"),
       },
     })(stateDirectory);
@@ -348,6 +364,33 @@ test("a check failure with setup failed on the starting commit is unknown, and t
     assert.match(
       state.report.body,
       /check-02: unknown at commit 3{40}: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit/
+    );
+    assert.doesNotMatch(state.report.body, /Main is already red/);
+  });
+});
+
+test("a check failure when the head is the starting commit is unknown with no baseline, and the report says there is nothing to compare with", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state, calls } = await correctionRun({
+      implementedHead: startingCommit,
+      checks: {
+        [startingCommit]: failing("check-01 exited with code 1"),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(calls.includes("correction"), false);
+    assert.deepEqual(state.checkAttempts[0].attribution, [
+      {
+        check: "check-01",
+        attribution: "unknown",
+        reason: "no-baseline",
+        evidence: { commit: startingCommit },
+      },
+    ]);
+    assert.match(
+      state.report.body,
+      /check-01: unknown at commit 1{40}: the head is the starting commit 1111111, so there is no baseline to compare with/
     );
     assert.doesNotMatch(state.report.body, /Main is already red/);
   });
