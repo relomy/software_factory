@@ -1,5 +1,5 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
-// Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3.13.
+// Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3.13 or Command Line Tools Git.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -14,7 +14,27 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import {
+  SandcastlePhaseRunner,
+  resolveCommandLineToolsGit,
+} from "./sandcastle-runner.mjs";
+
+// GitHub macOS runners ship Git via Xcode, not Command Line Tools, so the runner's default resolver throws there.
+function commandLineToolsGitAvailable() {
+  try {
+    resolveCommandLineToolsGit();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function skipReason() {
+  if (!seatbeltAvailable()) return "Seatbelt unavailable";
+  if (!commandLineToolsGitAvailable())
+    return "Command Line Tools Git unavailable (xcrun resolves Git elsewhere, e.g. Xcode)";
+  return false;
+}
 
 function seatbeltAvailable() {
   if (process.platform !== "darwin") return false;
@@ -44,7 +64,7 @@ const scrubbedChild = (code) =>
 
 test(
   "a check whose child clears its environment can create temp files, but cannot write outside the task area and /tmp",
-  { skip: !seatbeltAvailable() && "Seatbelt unavailable" },
+  { skip: skipReason() },
   async () => {
     const root = await realpath(
       await mkdtemp(join(tmpdir(), "factory-check-temp-test-"))
