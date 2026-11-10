@@ -86,6 +86,10 @@ test(
       });
       const result = await runner.run("checks", { currentHead: head });
       assert.equal(result.result, "passed", JSON.stringify(result.findings));
+      // The model-phase sandbox on the same worktree cannot list, let alone write, the host /tmp.
+      const listing = await runner.sandbox.exec("ls /tmp");
+      assert.notEqual(listing.exitCode, 0);
+      assert.match(listing.stderr, /Operation not permitted/);
       await assert.rejects(stat(outside), { code: "ENOENT" });
       await assert.rejects(stat("/var/tmp/factory-check-temp-denied"), {
         code: "ENOENT",
