@@ -356,6 +356,7 @@ export class SandcastlePhaseRunner {
         execFileSync(this.gitToolPath, args, {
           cwd: this.sourceRepositoryPath,
           encoding: "utf8",
+          env: gitChildEnv(),
         }).trim(),
       taskBranch: this.branch,
     });
@@ -970,6 +971,7 @@ export function nativeSandboxOptions({
 export function resolveCommandLineToolsGit(execFile = execFileSync) {
   const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], {
     encoding: "utf8",
+    env: gitChildEnv(),
   }).trim();
   if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
     throw new Error("xcrun did not resolve Git inside Command Line Tools");

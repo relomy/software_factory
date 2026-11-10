@@ -1,1 +1,4 @@
+# git exports repository-locating variables to hooks; tests that spawn git
+# would otherwise act on (and could corrupt) this repository.
+unset $(git rev-parse --local-env-vars)
 npm test
