@@ -198,7 +198,7 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
           }
           if (checks.result === "passed") break;
           if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted) {
-            return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [] });
+            return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [], failedStage: "final-checks" });
           }
           const correction = await phase("correction", { head: state.currentHead, findings: checks.findings ?? [] });
           if (correction.result === "question") {

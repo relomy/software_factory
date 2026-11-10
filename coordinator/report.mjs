@@ -55,7 +55,9 @@ export function buildRunReport(state) {
     if (model.blocker) lines.push("", `Blocker: ${model.blocker}`);
     if (state.questions?.length) lines.push("", "Questions:", ...state.questions.map((question) => `- ${question}`));
   } else if (state.status === "checks-failed") {
-    lines.push("Implementation checks did not pass.");
+    lines.push(state.failedStage === "final-checks"
+      ? "The final checks, run after the independent review, did not pass. The pull request stayed draft."
+      : "Implementation checks did not pass.");
   } else if (state.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
@@ -68,8 +70,9 @@ export function buildRunReport(state) {
   if (state.writerIdentity) lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
   if (state.startingCommit) lines.push(`- Starting commit: ${state.startingCommit}`);
   if (state.currentHead && state.currentHead !== state.startingCommit) lines.push(`- Result commit: ${state.currentHead}`);
-  if (state.branch) lines.push(`- Branch: ${state.branch}`);
-  if (state.pullRequest) lines.push(`- Pull request: ${state.pullRequest.url ?? state.pullRequest.number ?? state.pullRequest}`);
+  const { branch, pullRequest } = state.publication ?? {};
+  if (branch) lines.push(`- Branch: ${branch}`);
+  if (pullRequest) lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
   const check = state.checkAttempts?.at(-1);
   if (check) lines.push(`- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}`);
   const review = [...(state.history ?? [])].reverse().find((entry) => entry.phase === "review" && entry.status === "completed");

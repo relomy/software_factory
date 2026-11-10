@@ -160,3 +160,57 @@ test("runs without a report target do not report", () => withState(async (dir) =
   const state = await runTask(task, runner(), dir, { coordinatorIdentity });
   assert.equal(state.report, undefined);
 }));
+
+function publicationFor(events = []) {
+  return {
+    git: { async publishBranch(args) { events.push(["push", args.commit]); return { branch: args.branch, commit: args.commit }; } },
+    tracker: {
+      async findPullRequest() { return null; },
+      async createDraftPullRequest() { return { number: 12, url: "https://example.invalid/pull/12", draft: true }; },
+      async postReviewComment() { return { id: 5 }; },
+      async markReady({ pullRequest }) { return { ...pullRequest, draft: false }; },
+    },
+  };
+}
+
+const publishingRunner = (overrides = {}) => ({
+  async run(phase, context) {
+    if (overrides[phase]) return overrides[phase](context);
+    if (phase === "readiness") return { result: "ready" };
+    if (phase === "implementation") return { result: "implemented", head: NEXT };
+    if (phase === "checks") return { result: "passed" };
+    return { result: "reviewed", head: context.currentHead };
+  },
+});
+
+test("an end-to-end publishing run reports the branch, pull request and the published commit", () => withState(async (dir) => {
+  const client = fakeClient();
+  const state = await runTask(task, publishingRunner(), dir, { ...reportOptions(client), publication: publicationFor() });
+  assert.equal(state.status, "human-review");
+  const body = client.comments[0].body;
+  assert.match(body, /- Branch: factory\/report-task/);
+  assert.match(body, /- Pull request: https:\/\/example\.invalid\/pull\/12/);
+  // Final checks were skipped because the reviewer left the head alone: the claim still names the published commit.
+  assert.match(body, new RegExp(`- Checks passed for commit ${NEXT}`));
+}));
+
+test("after a reviewer commit the report names the re-checked commit", () => withState(async (dir) => {
+  const client = fakeClient();
+  await runTask(task, publishingRunner({ review: () => ({ result: "reviewed", head: FIXED }) }), dir, { ...reportOptions(client), publication: publicationFor() });
+  assert.match(client.comments[0].body, new RegExp(`- Checks passed for commit ${FIXED}`));
+}));
+
+test("final checks that keep failing say so and that the pull request stayed draft", () => withState(async (dir) => {
+  const client = fakeClient();
+  let checks = 0;
+  const state = await runTask(task, publishingRunner({
+    review: () => ({ result: "reviewed", head: FIXED }),
+    checks: () => (++checks === 1 ? { result: "passed" } : { result: "failed", findings: ["boom"] }),
+    correction: (c) => ({ result: "implemented", head: c.head === FIXED ? "5".repeat(40) : "6".repeat(40) }),
+  }), dir, { ...reportOptions(client), publication: publicationFor() });
+  assert.equal(state.status, "checks-failed");
+  const body = client.comments[0].body;
+  assert.match(body, /final checks/i);
+  assert.match(body, /pull request stayed draft/i);
+  assert.match(body, /- Pull request: https:\/\/example\.invalid\/pull\/12/);
+}));
