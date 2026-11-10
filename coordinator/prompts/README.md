@@ -10,7 +10,13 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
-- Kept the RALPH persona line and the `RALPH:` commit prefix (operator decision); the second sentence names the single task.
+- Kept the RALPH persona line; the second sentence names the single task.
+- Removed the `RALPH:` commit prefix requirement (operator concurrence 2026-11-10, superseding the earlier decision to keep it):
+  the prefix conflicted with a target repo's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
+  Step 5 now tells the model to follow the target repo's commit conventions (hooks, contributing docs, recent history); the
+  content list (task completed, key decisions, files changed, blockers) stays as guidance that yields to the repo's format.
+- Added a rule forbidding hook bypass (`--no-verify`, `core.hooksPath` override, or any other way of disabling hooks) and saying
+  to fix the commit, or report a blocker, when a hook rejects it. `correction.md` (no Sandcastle counterpart) carries the same rule.
 - Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
   makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
   `request`, `discussion`).
