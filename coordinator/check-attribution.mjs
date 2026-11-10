@@ -6,7 +6,9 @@
 // each failure is labelled:
 //   introduced   passes (or is absent from the failures) on the starting commit, fails at the head
 //   pre-existing fails on the starting commit too
-//   unknown      no baseline result: the re-run threw or asked a question, or head is the starting commit
+//   unknown      no baseline result, with a reason: `baseline-error` (the re-run threw), `baseline-question` (it
+//                asked a question), `no-baseline` (head is the starting commit) or `baseline-setup-failed` (setup
+//                failed on the starting commit, so no check ran there); the evidence names the commit and cause
 // Only `introduced` failures go to correction. A run left with only `pre-existing` or `unknown` failures ends
 // checks-failed: name-level attribution can hide a new break inside an already-failing check, so those runs
 // are never published.
@@ -26,44 +28,78 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const findings = checks.findings?.length
     ? checks.findings
     : ["checks failed with no findings"];
-  const baselineFailures = await baselineFailureNames({
-    head,
-    baseCommit,
-    runner,
-  });
+  const baseline = await baselineOutcome({ head, baseCommit, runner });
   return {
     ...checks,
     failures: findings.map((finding) => {
       const check = checkName(finding);
-      return {
-        check,
-        finding,
-        attribution: attribute(check, baselineFailures),
-      };
+      return { check, finding, ...attribute(check, baseline) };
     }),
   };
 }
 
-// The set of failing check names on the starting commit, or undefined when there is no usable baseline.
-async function baselineFailureNames({ head, baseCommit, runner }) {
-  if (head === baseCommit) return undefined;
+// What the starting commit says about the failures: `{ names, setupFinding }` (the failing check names, and the
+// `setup` finding when setup was what failed), or `{ unknown }` with the reason there is no usable baseline.
+async function baselineOutcome({ head, baseCommit, runner }) {
+  if (head === baseCommit)
+    return { unknown: { reason: "no-baseline", evidence: { commit: head } } };
+  let baseline;
   try {
-    const baseline = await runner.baseline(baseCommit);
-    if (baseline.result === "passed") return new Set();
-    if (baseline.result !== "failed") return undefined;
-    return new Set((baseline.findings ?? []).map(checkName));
-  } catch {
-    return undefined;
+    baseline = await runner.baseline(baseCommit);
+  } catch (error) {
+    return {
+      unknown: {
+        reason: "baseline-error",
+        evidence: {
+          commit: baseCommit,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      },
+    };
   }
+  if (baseline.result === "passed") return { names: new Set() };
+  if (baseline.result !== "failed")
+    return {
+      unknown: {
+        reason: "baseline-question",
+        evidence: { commit: baseCommit },
+      },
+    };
+  const findings = baseline.findings ?? [];
+  return {
+    names: new Set(findings.map(checkName)),
+    commit: baseCommit,
+    setupFinding: findings.find((finding) => checkName(finding) === "setup"),
+  };
 }
 
-// A failure that is not `setup` was not run on a baseline whose setup failed, so that baseline says nothing
-// about it.
-function attribute(check, baselineFailures) {
-  if (baselineFailures === undefined) return "unknown";
-  if (baselineFailures.has(check)) return "pre-existing";
-  if (check !== "setup" && baselineFailures.has("setup")) return "unknown";
-  return "introduced";
+// The label, plus for `unknown` the reason and evidence. A failure that is not `setup` was not run on a baseline
+// whose setup failed, so that baseline says nothing about it.
+function attribute(check, baseline) {
+  if (baseline.unknown) return { attribution: "unknown", ...baseline.unknown };
+  if (baseline.names.has(check)) return { attribution: "pre-existing" };
+  if (check !== "setup" && baseline.setupFinding !== undefined)
+    return {
+      attribution: "unknown",
+      reason: "baseline-setup-failed",
+      evidence: {
+        commit: baseline.commit,
+        ...setupEvidence(baseline.setupFinding),
+      },
+    };
+  return { attribution: "introduced" };
+}
+
+// The command and how it failed, from the runner's `setup exited with code N: <command>` or
+// `setup timed out after Nms: <command>` first line.
+function setupEvidence(finding) {
+  const line = finding.split("\n")[0];
+  const exited = /^setup exited with code (\d+): (.*)$/u.exec(line);
+  if (exited) return { command: exited[2], exitCode: Number(exited[1]) };
+  const timedOut = /^setup timed out after (\d+)ms: (.*)$/u.exec(line);
+  if (timedOut)
+    return { command: timedOut[2], timedOutAfterMs: Number(timedOut[1]) };
+  return { command: line };
 }
 
 function checkName(finding) {

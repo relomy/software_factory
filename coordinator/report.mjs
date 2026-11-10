@@ -172,9 +172,16 @@ export function buildRunReport(state) {
   else lines.push("- Checks were not run.");
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
-    for (const { check, attribution } of attempt.attribution ?? [])
+    for (const {
+      check,
+      attribution,
+      reason,
+      evidence,
+    } of attempt.attribution ?? [])
       lines.push(
-        `- Failing check ${check}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+        attribution === "unknown"
+          ? `- Failing check ${check}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
+          : `- Failing check ${check}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
       );
   const review = [...(state.history ?? [])]
     .reverse()
@@ -192,6 +199,32 @@ export function buildRunReport(state) {
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
+}
+
+// Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.mjs).
+// Empty for a state recorded before reasons existed. It never claims the starting commit is red: unknown means no
+// check result on it says anything.
+function unknownReasonText(reason, evidence) {
+  const short = String(evidence?.commit ?? "").slice(0, 7);
+  switch (reason) {
+    case "baseline-setup-failed": {
+      const how =
+        evidence.timedOutAfterMs === undefined
+          ? evidence.exitCode === undefined
+            ? "failed"
+            : `exited ${evidence.exitCode}`
+          : `timed out after ${evidence.timedOutAfterMs}ms`;
+      return `: setup failed on ${short} (\`${evidence.command}\` ${how}), so no check ran on the starting commit`;
+    }
+    case "baseline-error":
+      return `: the re-run on the starting commit ${short} failed to complete (${evidence.message})`;
+    case "baseline-question":
+      return `: the re-run on the starting commit ${short} asked a question instead of finishing`;
+    case "no-baseline":
+      return `: the head is the starting commit ${short}, so there is no baseline to compare with`;
+    default:
+      return "";
+  }
 }
 
 // Every remaining failure fails on the starting commit too, so the run is blocked by a red main, not by its

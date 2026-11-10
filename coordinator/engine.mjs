@@ -366,8 +366,13 @@ export async function runTask(
         }
       );
       if (checks.failures.length > 0) {
+        // `reason` and `evidence` are present only for `unknown`: why no baseline could vouch for the failure.
         state.checkAttempts.at(-1).attribution = checks.failures.map(
-          ({ check, attribution }) => ({ check, attribution })
+          ({ check, attribution, reason, evidence }) => ({
+            check,
+            attribution,
+            ...(reason ? { reason, evidence } : {}),
+          })
         );
         await persist(statePath, state);
       }

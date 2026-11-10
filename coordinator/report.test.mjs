@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
-import { createIssueReporter } from "./report.mjs";
+import { buildRunReport, createIssueReporter } from "./report.mjs";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -484,3 +484,71 @@ test("final checks that keep failing say so and that the pull request stayed dra
     assert.match(body, /pull request stayed draft/i);
     assert.match(body, /- Pull request: https:\/\/example\.invalid\/pull\/12/);
   }));
+
+// A checks-failed state whose only failure is unknown for the given reason, as the engine records it.
+function unknownState(reason, evidence) {
+  return {
+    taskId: "unknown-task",
+    status: "checks-failed",
+    startingCommit: "1".repeat(40),
+    currentHead: "3".repeat(40),
+    checkAttempts: [
+      {
+        head: "3".repeat(40),
+        result: "failed",
+        attribution: [
+          { check: "check-02", attribution: "unknown", reason, evidence },
+        ],
+      },
+    ],
+    baselineChecks: { commit: "1".repeat(40) },
+    history: [],
+  };
+}
+
+test("an unknown failure is reported in plain words with its reason and evidence, never as main being red", () => {
+  const commit = "1".repeat(40);
+  const expected = [
+    [
+      "baseline-setup-failed",
+      { commit, command: "npm ci", exitCode: 1 },
+      "- Failing check check-02: unknown at commit " +
+        "3".repeat(40) +
+        ": setup failed on 1111111 (`npm ci` exited 1), so no check ran on the starting commit",
+    ],
+    [
+      "baseline-setup-failed",
+      { commit, command: "npm ci", timedOutAfterMs: 300000 },
+      "setup failed on 1111111 (`npm ci` timed out after 300000ms), so no check ran on the starting commit",
+    ],
+    [
+      "baseline-error",
+      { commit, message: "worktree creation failed" },
+      "the re-run on the starting commit 1111111 failed to complete (worktree creation failed)",
+    ],
+    [
+      "baseline-question",
+      { commit },
+      "the re-run on the starting commit 1111111 asked a question instead of finishing",
+    ],
+    [
+      "no-baseline",
+      { commit },
+      "the head is the starting commit 1111111, so there is no baseline to compare with",
+    ],
+  ];
+  for (const [reason, evidence, line] of expected) {
+    const body = buildRunReport(unknownState(reason, evidence));
+    assert.ok(body.includes(line), `${reason}: ${line}\n${body}`);
+    assert.doesNotMatch(body, /Main is already red|main is red/i);
+    assert.doesNotMatch(body, /verified by re-running/);
+  }
+});
+
+test("a recorded unknown attribution without a reason still reports as unknown", () => {
+  const state = unknownState(undefined, undefined);
+  delete state.checkAttempts[0].attribution[0].reason;
+  delete state.checkAttempts[0].attribution[0].evidence;
+  const body = buildRunReport(state);
+  assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
+});

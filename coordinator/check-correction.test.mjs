@@ -254,7 +254,15 @@ test("a baseline that errors leaves a setup failure unknown and ends checks-fail
     assert.equal(state.status, "checks-failed");
     assert.equal(calls.includes("correction"), false);
     assert.deepEqual(state.checkAttempts[0].attribution, [
-      { check: "setup", attribution: "unknown" },
+      {
+        check: "setup",
+        attribution: "unknown",
+        reason: "baseline-error",
+        evidence: {
+          commit: startingCommit,
+          message: "baseline worktree failed",
+        },
+      },
     ]);
   });
 });
@@ -300,7 +308,68 @@ test("an unknown check failure ends checks-failed without correction", async () 
     assert.equal(state.status, "checks-failed");
     assert.equal(calls.includes("correction"), false);
     assert.deepEqual(state.checkAttempts[0].attribution, [
-      { check: "check-01", attribution: "unknown" },
+      {
+        check: "check-01",
+        attribution: "unknown",
+        reason: "baseline-error",
+        evidence: {
+          commit: startingCommit,
+          message: "baseline worktree failed",
+        },
+      },
+    ]);
+    assert.match(
+      state.report.body,
+      /check-01: unknown at commit 3{40}: the re-run on the starting commit 1111111 failed to complete \(baseline worktree failed\)/
+    );
+    assert.doesNotMatch(state.report.body, /Main is already red/);
+  });
+});
+
+test("a check failure with setup failed on the starting commit is unknown, and the report names the setup command and commit", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state, calls } = await correctionRun({
+      checks: {
+        [startingCommit]: failing(setupFinding(1)),
+        [implemented]: failing("check-02 exited with code 1"),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(calls.includes("correction"), false);
+    assert.deepEqual(state.checkAttempts[0].attribution, [
+      {
+        check: "check-02",
+        attribution: "unknown",
+        reason: "baseline-setup-failed",
+        evidence: { commit: startingCommit, command: "npm ci", exitCode: 1 },
+      },
+    ]);
+    assert.match(
+      state.report.body,
+      /check-02: unknown at commit 3{40}: setup failed on 1111111 \(`npm ci` exited 1\), so no check ran on the starting commit/
+    );
+    assert.doesNotMatch(state.report.body, /Main is already red/);
+  });
+});
+
+test("a baseline that asks a question leaves a check failure unknown with that reason", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state } = await correctionRun({
+      checks: {
+        [startingCommit]: { result: "question", questions: ["Which?"] },
+        [implemented]: failing("check-01 exited with code 1"),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.deepEqual(state.checkAttempts[0].attribution, [
+      {
+        check: "check-01",
+        attribution: "unknown",
+        reason: "baseline-question",
+        evidence: { commit: startingCommit },
+      },
     ]);
   });
 });
