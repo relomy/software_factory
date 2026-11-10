@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { reportRun } from "./report.mjs";
+import { publishDraftPullRequest } from "./publication.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
@@ -46,7 +47,7 @@ export function resolveMainTip({ repositoryPath, ref = "main" }) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention } = options;
+  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention, publication } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly || implementationParentTask)) {
     throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
   }
@@ -213,6 +214,12 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
             continue;
           }
           return await finish(statePath, state, "checks-failed", { findings: checks.findings ?? [] });
+        }
+
+        if (publication && state.publication?.commit !== state.currentHead) {
+          state.publication = await publishDraftPullRequest({ publication, task, state });
+          state.events.push({ type: "draft-pull-request-published", ...state.publication, at: new Date().toISOString() });
+          await persist(statePath, state);
         }
 
         const review = await phase("review", { head: state.currentHead });
