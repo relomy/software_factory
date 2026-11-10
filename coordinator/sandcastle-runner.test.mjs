@@ -546,6 +546,9 @@ async function agentPhaseHarness(runResult) {
     ["-C", repositoryPath, "rev-parse", "HEAD"],
     { encoding: "utf8" }
   ).trim();
+  const runtimeDirectory = await mkdtemp(
+    join(tmpdir(), "factory-runtime-test-")
+  );
   const runner = new SandcastlePhaseRunner({
     task: { ...task, input: { head, specRevision: "2".repeat(40) } },
     repositoryPath,
@@ -555,14 +558,28 @@ async function agentPhaseHarness(runResult) {
     checks: ["npm test"],
     diagnosticsDirectory: "/task/diagnostics",
     cacheDirectory: "/task/cache",
-    runtimeDirectory: "/task/runtime",
+    runtimeDirectory,
   });
   runner.gitToolPath = "git";
   runner.open = async () => {};
   runner.readHead = async () => head;
   runner.readWorkingTreeStatus = async () => "";
   runner.writeDiagnostic = async () => {};
-  runner.sandbox = { run: runResult };
+  const execCommands = [];
+  const state = {
+    probeResult: () => ({
+      exitCode: 0,
+      stdout: "factory-heredoc-probe\n",
+      stderr: "",
+    }),
+  };
+  runner.sandbox = {
+    run: runResult,
+    exec: async (command) => {
+      execCommands.push(command);
+      return state.probeResult(command);
+    },
+  };
   const evidence = [];
   const context = {
     currentHead: head,
@@ -573,7 +590,13 @@ async function agentPhaseHarness(runResult) {
     runner,
     context,
     evidence,
-    cleanup: () => rm(repositoryPath, { recursive: true, force: true }),
+    execCommands,
+    state,
+    runtimeDirectory,
+    cleanup: async () => {
+      await rm(repositoryPath, { recursive: true, force: true });
+      await rm(runtimeDirectory, { recursive: true, force: true });
+    },
   };
 }
 
@@ -713,6 +736,107 @@ test("a question after edits still rejects uncommitted changes", async () => {
       harness.runner.run("implementation", harness.context),
       /uncommitted changes/
     );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("the implementation agent gets a task-owned, owner-only TMPDIR that is removed after the phase", async () => {
+  let seen;
+  let agentEnv;
+  const harness = await agentPhaseHarness(async ({ agent }) => {
+    agentEnv = agent.env;
+    seen = await stat(agentEnv.TMPDIR);
+    seen = { mode: seen.mode & 0o777, isDirectory: seen.isDirectory() };
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    assert.ok(
+      agentEnv.TMPDIR.startsWith(join(harness.runtimeDirectory, "tmp")),
+      agentEnv.TMPDIR
+    );
+    assert.deepEqual(seen, { mode: 0o700, isDirectory: true });
+    await assert.rejects(stat(agentEnv.TMPDIR), { code: "ENOENT" });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a preflight probe runs git status and a heredoc with that TMPDIR before the model is invoked", async () => {
+  let tmpdirAtModel;
+  const harness = await agentPhaseHarness(async ({ agent }) => {
+    tmpdirAtModel = agent.env.TMPDIR;
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    assert.equal(harness.execCommands.length, 2);
+    assert.match(harness.execCommands[0], /^TMPDIR='[^']+' git status/);
+    assert.match(harness.execCommands[1], /^TMPDIR='[^']+' sh -c /);
+    assert.match(harness.execCommands[1], /<</);
+    assert.ok(
+      harness.execCommands.every((command) => command.includes(tmpdirAtModel))
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a failing probe stops the run before the model with an error naming the probe and TMPDIR", async () => {
+  let modelCalls = 0;
+  const harness = await agentPhaseHarness(async () => {
+    modelCalls += 1;
+    return { stdout: "", commits: [], iterations: [{}] };
+  });
+  harness.state.probeResult = (command) =>
+    command.includes("git status")
+      ? {
+          exitCode: 1,
+          stdout: "",
+          stderr:
+            "git: error: couldn't create cache file (errno=Operation not permitted)",
+        }
+      : { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" };
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /preflight probe "git status" failed/);
+        assert.match(
+          error.message,
+          new RegExp(`TMPDIR=${harness.runtimeDirectory}`)
+        );
+        assert.match(error.message, /Operation not permitted/);
+        return true;
+      }
+    );
+    assert.equal(modelCalls, 0);
+
+    harness.state.probeResult = (command) =>
+      command.includes("git status")
+        ? { exitCode: 0, stdout: "", stderr: "" }
+        : {
+            exitCode: 1,
+            stdout: "",
+            stderr:
+              "zsh:1: can't create temp file for here document: operation not permitted",
+          };
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      /preflight probe "shell heredoc" failed/
+    );
+    assert.equal(modelCalls, 0);
   } finally {
     await harness.cleanup();
   }

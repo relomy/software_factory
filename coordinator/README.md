@@ -113,6 +113,8 @@ Deterministic checks, including mock setup failure/retry and branch setup, run w
 node --test coordinator/*.test.mjs
 ```
 
+Implementation, review, and correction calls get a task-owned `TMPDIR` (`<runtime>/tmp/agent-*`, mode `0700`, removed after the phase) through Sandcastle's native agent-provider `env` option, which overrides Seatbelt's default `TMPDIR` for the agent command. Before the model is invoked, a probe runs `git status` and a shell heredoc in the sandbox with that `TMPDIR`; a failing probe fails the phase with an error naming the probe and the directory, and the model is not invoked. Read-only readiness keeps Seatbelt's native private `TMPDIR` (the runtime mount is read-only there) and has no probe.
+
 ### Sandcastle result evidence (current state, 2026-11-09)
 
 Each phase invocation records its complete returned `createSandbox().run()` object before stdout parsing or coordinator verdict validation. The per-attempt JSON artifact lives at `<state-dir>/evidence/<task-id>/<phase>-attempt-<number>-<uuid>.json`; its relative path and capture time are stored in that phase's `history[].evidence` array. A later validation or execution error gets a separate immutable artifact linked alongside the returned result. Attempts and resume runs therefore keep distinct artifacts. Files are created owner-only (`0600`) in an owner-only evidence directory (`0700`). There is no automatic retention or deletion; the task owner manages this local evidence.
