@@ -76,7 +76,6 @@ test(
       const codexHome = join(root, "codex-home");
       await mkdir(source);
       git(source, "init", "--quiet", "--initial-branch=main");
-      await writeFile(join(source, ".python-version"), "3.13\n");
       await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
       git(source, "add", ".");
       git(source, "commit", "--quiet", "-m", "fixture");

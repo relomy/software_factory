@@ -10,13 +10,12 @@ import {
   readFile,
   realpath,
   rm,
-  stat,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
-import { SandcastlePhaseRunner, venvDirectory } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 
 const argv = process.argv.slice(2);
 const outputIndex = argv.indexOf("--output");
@@ -54,10 +53,9 @@ try {
   await mkdir(source);
   git(source, "init", "--quiet", "--initial-branch=main");
   await writeFile(
-    join(source, "pyproject.toml"),
-    '[project]\nname = "probe"\nversion = "0"\nrequires-python = ">=3.9"\ndependencies = []\n\n[tool.uv]\npackage = false\n'
+    join(source, "package.json"),
+    '{ "name": "probe", "version": "0.0.0", "private": true }\n'
   );
-  await writeFile(join(source, ".python-version"), "3.13\n");
   await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
   git(source, "add", ".");
   git(source, "commit", "--quiet", "-m", "probe project");
@@ -68,7 +66,7 @@ try {
 
   const runtimeDirectory = join(root, "runtime");
   const diagnosticsDirectory = join(root, "diagnostics");
-  const checkCommand = `uv run python -c "import sys, json; print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix}))"`;
+  const checkCommand = `node -e "console.log(JSON.stringify({ node: process.version, tmpdir: process.env.TMPDIR }))"`;
   runner = new SandcastlePhaseRunner({
     task: {
       id: "native-check",
@@ -103,15 +101,9 @@ try {
   };
   const access = await record(
     "checkout access",
-    "pwd && cat pyproject.toml && cat .python-version && git rev-parse HEAD"
+    "pwd && cat package.json && git rev-parse HEAD"
   );
-  const versions = await record(
-    "tools",
-    "which uv && uv --version && which python3.13"
-  );
-  await runner.prepareCheckEnvironment();
-  const venv = venvDirectory(runtimeDirectory);
-  const sync = await record("dependency setup", "uv sync");
+  const versions = await record("tools", "which node && node --version");
   const checks = await runner.run("checks", {
     checkAttempt: 1,
     currentHead: head,
@@ -121,46 +113,25 @@ try {
     "utf8"
   );
   evidence.steps.push({
-    name: "uv run interpreter (via runner checks phase)",
+    name: "node check (via runner checks phase)",
     command: checkCommand,
     result: checks.result,
     stdout: checkStdout.trim(),
   });
-  const interpreter = JSON.parse(checkStdout.trim().split("\n").at(-1));
-  const runtimeIsVenv = await stat(join(runtimeDirectory, "pyvenv.cfg")).then(
-    () => true,
-    () => false
-  );
-  const venvExists = await stat(join(venv, "pyvenv.cfg")).then(
-    () => true,
-    () => false
-  );
-  const worktreeDotVenv = await stat(
-    join(runner.sandbox.worktreePath, ".venv")
-  ).then(
-    () => true,
-    () => false
-  );
+  const reported = JSON.parse(checkStdout.trim().split("\n").at(-1));
   evidence.environment = {
-    venvDirectory: venv,
     runtimeDirectory,
-    runtimeDirectoryIsVenv: runtimeIsVenv,
-    venvHasPyvenvCfg: venvExists,
-    worktreeHasDotVenv: worktreeDotVenv,
-    interpreter,
+    checkTmpdir: reported.tmpdir,
+    node: reported.node,
   };
   evidence.hooks =
     "not used for setup: Sandcastle 0.14.0 hooks ignore exit codes and timeoutMs and run in parallel, so setup commands run through exec in the model sandbox (task-sandboxes.mjs); this check runs none";
   evidence.ok =
     access.exitCode === 0 &&
     versions.exitCode === 0 &&
-    sync.exitCode === 0 &&
     checks.result === "passed" &&
     evidence.nestedUnderCheckout &&
-    !runtimeIsVenv &&
-    venvExists &&
-    interpreter.prefix === venv &&
-    interpreter.executable.startsWith(`${venv}/`);
+    reported.tmpdir.startsWith(join(runtimeDirectory, "tmp"));
 } catch (error) {
   evidence.error = { name: error?.name, message: error?.message };
   evidence.ok = false;

@@ -540,28 +540,6 @@ export class SandcastlePhaseRunner {
   }
 
   async prepareCheckEnvironment(sandbox) {
-    const venv = venvDirectory(this.runtimeDirectory);
-    let hasVirtualenv = true;
-    try {
-      await stat(join(venv, "pyvenv.cfg"));
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-      hasVirtualenv = false;
-    }
-    if (!hasVirtualenv) {
-      const versionResult = await sandbox.exec("cat .python-version");
-      const requestedPython =
-        versionResult.exitCode === 0 ? versionResult.stdout.trim() : "";
-      if (!/^\d+\.\d+$/.test(requestedPython)) {
-        throw new Error(
-          "The task worktree must declare a numeric .python-version for isolated check setup"
-        );
-      }
-      await this.exec(
-        `python${requestedPython} -m venv --without-pip ${shellQuote(venv)}`,
-        sandbox
-      );
-    }
     const tempRoot = join(this.runtimeDirectory, "tmp");
     await this.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
     await this.exec(`chmod 700 ${shellQuote(tempRoot)}`, sandbox);
@@ -961,10 +939,6 @@ async function existingFiles(directory, names) {
   return found;
 }
 
-export function venvDirectory(runtimeDirectory) {
-  return join(runtimeDirectory, "venv");
-}
-
 export function nativeSandboxOptions({
   codexHome,
   cacheDirectory,
@@ -981,7 +955,6 @@ export function nativeSandboxOptions({
       ...sourceGitEnv,
       CODEX_HOME: codexHome,
       UV_CACHE_DIR: cacheDirectory,
-      UV_PROJECT_ENVIRONMENT: venvDirectory(runtimeDirectory),
     },
     mounts: [
       { hostPath: codexHome, sandboxPath: codexHome },
