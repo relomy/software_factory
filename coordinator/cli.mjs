@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { describeEndedRun } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import {
   defaultStateDirectory,
@@ -143,6 +145,7 @@ async function main(args) {
   );
 
   let state;
+  let runError;
   try {
     state = await runTask(task, phaseRunner, stateDirectory, {
       signal: controller.signal,
@@ -162,6 +165,10 @@ async function main(args) {
             writerIdentity: writers.identity,
           }
         : {}),
+      // --no-writers: nothing is published; the report is kept in state and printed, identity recorded as none.
+      ...(options.implementFromMain && options.noWriters
+        ? { report: { local: true }, writerIdentity: { mode: "none" } }
+        : {}),
       executionConfig: {
         runner: options.runner,
         model: options.runner === "sandcastle" ? options.model : null,
@@ -176,6 +183,11 @@ async function main(args) {
         deadlineMinutes: options.deadlineMinutes,
       },
     });
+  } catch (error) {
+    runError = error;
+    // The engine persists a failed state before rethrowing; without one (for example a lease conflict) only the error is printed.
+    state = await readSavedState(stateDirectory, task.id);
+    if (!state) throw error;
   } finally {
     clearTimeout(deadline);
     process.off("SIGINT", onInterrupt);
@@ -183,20 +195,30 @@ async function main(args) {
   }
   console.log(
     JSON.stringify(
-      {
-        taskId: state.taskId,
-        status: state.status,
-        correctionCycles: state.correctionCycles,
-        currentHead: state.currentHead,
-        reviewedHeads: state.reviewedHeads,
-        writerIdentity: state.writerIdentity ?? null,
-        questions: state.questions ?? [],
-        stateFile: resolve(stateDirectory, `${state.taskId}.json`),
-      },
+      describeEndedRun({ state, stateDirectory, options }),
       null,
       2
     )
   );
+  if (state.report?.status === "not-published")
+    console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
+  if (runError) {
+    console.error(
+      runError instanceof Error ? runError.message : String(runError)
+    );
+    process.exitCode = 1;
+  }
+}
+
+async function readSavedState(stateDirectory, taskId) {
+  try {
+    return JSON.parse(
+      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8")
+    );
+  } catch (error) {
+    if (error?.code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 function parseOptions(args) {
