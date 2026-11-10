@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { describeEndedRun } from "./cli-output.mjs";
+import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import {
   defaultStateDirectory,
@@ -206,8 +206,10 @@ async function main(args) {
     console.error(
       runError instanceof Error ? runError.message : String(runError)
     );
-    process.exitCode = 1;
   }
+  process.exitCode = runError
+    ? exitCodeForStatus(state.status) || 1
+    : exitCodeForStatus(state.status);
 }
 
 async function readSavedState(stateDirectory, taskId) {
