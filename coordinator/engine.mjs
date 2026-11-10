@@ -47,7 +47,7 @@ export function resolveMainTip({ repositoryPath, ref = "main" }) {
 }
 
 export async function runTask(task, phaseRunner, stateDirectory = defaultStateDirectory(), options = {}) {
-  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention, publication } = options;
+  const { signal, startFromMain, resumeChecks = false, retrySetup = false, readinessOnly = false, implementationParentTask, implementationRetryFromTaskId, intervention, publication, discussionReader, writerIdentity } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly || implementationParentTask)) {
     throw new Error("Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes");
   }
@@ -74,6 +74,11 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
     }
     const state = await loadOrStartState(task, statePath, resumeChecks, retrySetup, coordinatorIdentity, executionConfig, intervention, implementationParentTask, implementationRetryFromTaskId, stateDirectory);
     if (options.report) reportTargets.set(state, options.report);
+    if (writerIdentity) {
+      // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
+      state.writerIdentity = { mode: writerIdentity.mode, login: writerIdentity.login ?? null };
+      await persist(statePath, state);
+    }
     if (startingCommit) {
       state.startingCommit = startingCommit;
       state.request = { title: task.title ?? null, request: task.request ?? null, answers: task.input.answers ?? [] };
@@ -93,7 +98,19 @@ export async function runTask(task, phaseRunner, stateDirectory = defaultStateDi
       await persist(statePath, state);
 
       try {
+        let discussion;
+        if (name === "review" && discussionReader) {
+          // Fresh human discussion (issue + PR) for the reviewer; a read failure is recorded, not fatal.
+          try {
+            discussion = await discussionReader({ pullRequest: state.publication?.pullRequest });
+          } catch (error) {
+            discussion = [];
+            state.events ??= [];
+            state.events.push({ type: "discussion-read-failed", error: error instanceof Error ? error.message : String(error), at: new Date().toISOString() });
+          }
+        }
         const rawResult = await phaseRunner.run(name, {
+          ...(discussion ? { discussion } : {}),
           task,
           inputIdentity: state.inputIdentity,
           currentHead: state.currentHead,

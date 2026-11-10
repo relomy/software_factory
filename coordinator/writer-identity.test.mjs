@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { runTask } from "./engine.mjs";
+import { renderPhasePrompt } from "./prompts.mjs";
+import { buildRunReport, createIssueReporter } from "./report.mjs";
+import { createProductionPublication } from "./publication.mjs";
+
+const coordinatorIdentity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
+const HEAD = "1".repeat(40);
+const NEXT = "3".repeat(40);
+const SPEC = "2".repeat(40);
+const task = { id: "ident-task", title: "T", request: "Do it", input: { head: HEAD, specRevision: SPEC } };
+
+const client = () => {
+  const comments = [];
+  return {
+    comments,
+    async listComments() { return comments; },
+    async createComment(_c, _r, _i, body) { comments.push({ id: comments.length + 1, body }); return { id: comments.length }; },
+  };
+};
+
+function runner(seen = {}) {
+  return {
+    async run(phase, context) {
+      if (phase === "readiness") return { result: "ready" };
+      if (phase === "implementation") return { result: "implemented", head: NEXT };
+      if (phase === "checks") return { result: "passed" };
+      seen.review = context;
+      return { result: "approved", reviewedHead: context.currentHead, specRevision: SPEC };
+    },
+  };
+}
+
+async function withState(body) {
+  const dir = await mkdtemp(join(tmpdir(), "factory-identity-"));
+  try { await body(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+test("the gh fallback writer identity is recorded in state and the ended-run report", () => withState(async (dir) => {
+  const c = client();
+  const writerIdentity = { mode: "gh-fallback", login: "alewando" };
+  const reporter = createIssueReporter({ client: c, allowGhFallback: true });
+  const state = await runTask(task, runner(), dir, { coordinatorIdentity, writerIdentity, report: { repo: "o/r", issue: 7, reporter } });
+  assert.deepEqual(state.writerIdentity, writerIdentity);
+  assert.match(c.comments[0].body, /Writer identity: gh fallback \(current gh login: alewando\)/);
+  const saved = JSON.parse(await readFile(join(dir, "ident-task.json"), "utf8"));
+  assert.deepEqual(saved.writerIdentity, writerIdentity);
+}));
+
+test("report states explicit credential and unresolved login without leaking a token", () => {
+  const base = { taskId: "x", status: "human-review", history: [] };
+  assert.match(buildRunReport({ ...base, writerIdentity: { mode: "explicit-credential", login: null } }), /Writer identity: explicit scoped credential \(gh login not resolved\)/);
+  assert.match(buildRunReport({ ...base, writerIdentity: { mode: "gh-fallback", login: null } }), /gh fallback \(gh login not resolved\)/);
+  assert.doesNotMatch(buildRunReport(base), /Writer identity/);
+});
+
+test("fail-closed stays the default; fallback must be explicitly allowed", () => {
+  assert.throws(() => createIssueReporter({ client: client() }), /explicit scoped credential/);
+  const publication = createProductionPublication({ repositoryPath: ".", tracker: {}, allowGhFallback: true });
+  assert.ok(publication.git);
+});
+
+test("the reviewer receives issue and PR discussion from the injected reader", () => withState(async (dir) => {
+  const seen = {};
+  const calls = [];
+  const discussionReader = async (args) => { calls.push(args); return ["issue #7 comment (bob): use X"]; };
+  await runTask(task, runner(seen), dir, { coordinatorIdentity, discussionReader });
+  assert.deepEqual(seen.review.discussion, ["issue #7 comment (bob): use X"]);
+  assert.equal(calls.length, 1);
+  const rendered = await renderPhasePrompt("review", { ...task, input: { ...task.input, answers: ["ans"] } }, { currentHead: NEXT, discussion: seen.review.discussion }, []);
+  assert.match(rendered.arguments.discussion, /- ans\n- issue #7 comment \(bob\): use X/);
+}));
+
+test("a discussion read failure is recorded and does not fail the run", () => withState(async (dir) => {
+  const seen = {};
+  const state = await runTask(task, runner(seen), dir, { coordinatorIdentity, discussionReader: async () => { throw new Error("gh down"); } });
+  assert.equal(state.status, "human-review");
+  assert.deepEqual(seen.review.discussion, []);
+  assert.ok(state.events.some((event) => event.type === "discussion-read-failed" && /gh down/.test(event.error)));
+}));

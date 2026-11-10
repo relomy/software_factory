@@ -65,6 +65,7 @@ export function buildRunReport(state) {
   if (state.findings?.length) lines.push("", "Findings:", ...state.findings.map((finding) => `- ${finding}`));
 
   lines.push("", "### Verified facts", "");
+  if (state.writerIdentity) lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
   if (state.startingCommit) lines.push(`- Starting commit: ${state.startingCommit}`);
   if (state.currentHead && state.currentHead !== state.startingCommit) lines.push(`- Result commit: ${state.currentHead}`);
   if (state.branch) lines.push(`- Branch: ${state.branch}`);
@@ -80,4 +81,12 @@ export function buildRunReport(state) {
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
+}
+
+function describeWriterIdentity(identity) {
+  const login = identity.login ? `current gh login: ${identity.login}` : "gh login not resolved";
+  if (identity.mode === "explicit-credential") {
+    return `Writer identity: explicit scoped credential (${identity.login ? `gh login: ${identity.login}` : login})`;
+  }
+  return `Writer identity: gh fallback (${login})`;
 }
