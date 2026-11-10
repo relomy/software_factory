@@ -330,13 +330,13 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
   }
 });
 
-test("a completed attempt references the native session record when it holds the driver prompt", async () => {
+test("a completed attempt references the native session record when it holds the task request", async () => {
   const sessionDirectory = await mkdtemp(join(tmpdir(), "factory-native-session-"));
   const sessionPath = join(sessionDirectory, "rollout-1-sess-9.jsonl");
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async ({ prompt }) => {
+  const { runner, context, evidence, cleanup } = await agentPhaseHarness(async ({ promptArgs }) => {
     await writeFile(
       sessionPath,
-      `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: prompt }] } })}\n`,
+      `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`,
     );
     return { stdout: '<factory-result>{"result":"ready"}</factory-result>', commits: [], iterations: [{ sessionId: "sess-9" }] };
   });
@@ -344,7 +344,7 @@ test("a completed attempt references the native session record when it holds the
   try {
     await runner.run("readiness", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
-    assert.deepEqual(prompt, { form: "native-session", sessionId: "sess-9", sessionPath, userInputMatchesPrompt: true });
+    assert.deepEqual(prompt, { form: "native-session", sessionId: "sess-9", sessionPath, userInputIncludesRequest: true });
   } finally {
     await cleanup();
     await rm(sessionDirectory, { recursive: true, force: true });

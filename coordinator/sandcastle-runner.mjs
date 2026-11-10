@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { codex, createSandbox, findCodexSessionOnHost } from "@ai-hero/sandcastle";
-import { capturePromptEvidence, renderPhasePrompt, unavailablePromptEvidence } from "./prompts.mjs";
+import { buildPhasePrompt, capturePromptEvidence, unavailablePromptEvidence } from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
@@ -312,8 +312,7 @@ export class SandcastlePhaseRunner {
       throw new Error(`Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`);
     }
 
-    const rendered = await renderPhasePrompt(phase, this.task, context, this.checks);
-    const prompt = rendered.prompt;
+    const built = await buildPhasePrompt(phase, this.task, context, this.checks);
     const count = context.phaseAttempt ?? (this.phaseCounts.get(phase) ?? 0) + 1;
     this.phaseCounts.set(phase, count);
     const logPath = join(this.diagnosticsDirectory, `${this.task.id}-${phase}-${count}.log`);
@@ -344,7 +343,8 @@ export class SandcastlePhaseRunner {
       result = await this.sandbox.run({
         name: `factory-${phase}`,
         agent: codex(this.model, { captureSessions: false }),
-        prompt,
+        promptFile: built.promptFile,
+        promptArgs: built.arguments,
         maxIterations: 1,
         idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
         completionTimeoutSeconds: 15,
@@ -352,7 +352,7 @@ export class SandcastlePhaseRunner {
         logging: { type: "file", path: logPath },
       });
       const sessionId = result.iterations?.find((iteration) => iteration.sessionId)?.sessionId;
-      const promptEvidence = await capturePromptEvidence({ rendered, sessionId, findSession: this.findCodexSession });
+      const promptEvidence = await capturePromptEvidence({ built, sessionId, findSession: this.findCodexSession });
       await context.captureEvidence?.({ returnedState: "available", returned: result, promptEvidence });
     } catch (error) {
       if (boundary.modelInvoked && !result) {
