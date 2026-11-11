@@ -1,0 +1,11 @@
+# Software Factory
+
+Coordinates implementation and review work against software repositories and their issue trackers.
+
+## Language
+
+**Task ID**:
+Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
+
+**Run ID**:
+Identifies one execution and correlates its diagnostics. A task ID identifies the work; a run ID identifies an execution of that work.
