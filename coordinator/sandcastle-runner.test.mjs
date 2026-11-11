@@ -1068,7 +1068,7 @@ test("a question after uncommitted edits is a blocked result carrying a diff sum
   }
 });
 
-test("the implementation agent gets a task-owned, owner-only TMPDIR that is removed after the phase", async () => {
+test("the implementation agent gets task-owned, owner-only temporary settings removed after the phase", async () => {
   let seen;
   let agentEnv;
   const harness = await agentPhaseHarness(async ({ agent }) => {
@@ -1088,6 +1088,7 @@ test("the implementation agent gets a task-owned, owner-only TMPDIR that is remo
       agentEnv.TMPDIR.startsWith(join(harness.runtimeDirectory, "tmp")),
       agentEnv.TMPDIR
     );
+    assert.equal(agentEnv.TMPPREFIX, join(agentEnv.TMPDIR, "zsh-"));
     assert.deepEqual(seen, { mode: 0o700, isDirectory: true });
     await assert.rejects(stat(agentEnv.TMPDIR), { code: "ENOENT" });
   } finally {
@@ -1095,7 +1096,7 @@ test("the implementation agent gets a task-owned, owner-only TMPDIR that is remo
   }
 });
 
-test("a preflight probe runs git status and a heredoc with that TMPDIR before the model is invoked", async () => {
+test("a preflight probe runs git status and a zsh heredoc with task temporary settings before the model", async () => {
   let tmpdirAtModel;
   const harness = await agentPhaseHarness(async ({ agent }) => {
     tmpdirAtModel = agent.env.TMPDIR;
@@ -1109,8 +1110,14 @@ test("a preflight probe runs git status and a heredoc with that TMPDIR before th
   try {
     await harness.runner.run("implementation", harness.context);
     assert.equal(harness.execCommands.length, 2);
-    assert.match(harness.execCommands[0], /^TMPDIR='[^']+' git status/);
-    assert.match(harness.execCommands[1], /^TMPDIR='[^']+' sh -c /);
+    assert.match(
+      harness.execCommands[0],
+      /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/
+    );
+    assert.match(
+      harness.execCommands[1],
+      /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /
+    );
     assert.match(harness.execCommands[1], /<</);
     assert.ok(
       harness.execCommands.every((command) => command.includes(tmpdirAtModel))
@@ -1144,6 +1151,7 @@ test("a failing probe stops the run before the model with an error naming the pr
           error.message,
           new RegExp(`TMPDIR=${harness.runtimeDirectory}`)
         );
+        assert.match(error.message, /TMPPREFIX=/);
         assert.match(error.message, /Operation not permitted/);
         return true;
       }
@@ -1161,7 +1169,17 @@ test("a failing probe stops the run before the model with an error naming the pr
           };
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      /preflight probe "shell heredoc" failed/
+      /preflight probe "zsh heredoc" failed/
+    );
+    assert.equal(modelCalls, 0);
+
+    harness.state.probeResult = (command) =>
+      command.includes("git status")
+        ? { exitCode: 0, stdout: "", stderr: "" }
+        : { exitCode: 0, stdout: "wrong content\n", stderr: "" };
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      /preflight probe "zsh heredoc" failed/
     );
     assert.equal(modelCalls, 0);
   } finally {

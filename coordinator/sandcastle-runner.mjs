@@ -672,7 +672,12 @@ export class SandcastlePhaseRunner {
             agent: codex(this.model, {
               captureSessions: false,
               ...(agentTempDirectory
-                ? { env: { TMPDIR: agentTempDirectory } }
+                ? {
+                    env: {
+                      TMPDIR: agentTempDirectory,
+                      TMPPREFIX: join(agentTempDirectory, "zsh-"),
+                    },
+                  }
                 : {}),
             }),
             promptFile: built.promptFile,
@@ -867,9 +872,12 @@ export class SandcastlePhaseRunner {
     return directory;
   }
 
-  // Fail before the model if git or a shell heredoc cannot work with the agent's TMPDIR.
+  // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
   async probeAgentSandbox(tempDirectory) {
-    const prefix = `TMPDIR=${shellQuote(tempDirectory)}`;
+    const tempPrefix = join(tempDirectory, "zsh-");
+    const prefix = `TMPDIR=${shellQuote(tempDirectory)} TMPPREFIX=${shellQuote(tempPrefix)}`;
+    const probeFile = join(tempDirectory, "heredoc-probe");
+    const heredoc = `cat > ${shellQuote(probeFile)} <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE\ncat ${shellQuote(probeFile)} && rm ${shellQuote(probeFile)}`;
     const probes = [
       {
         name: "git status",
@@ -877,8 +885,8 @@ export class SandcastlePhaseRunner {
         ok: () => true,
       },
       {
-        name: "shell heredoc",
-        command: `${prefix} sh -c ${shellQuote("cat <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE")}`,
+        name: "zsh heredoc",
+        command: `${prefix} zsh -c ${shellQuote(heredoc)}`,
         ok: (result) => result.stdout.trim() === "factory-heredoc-probe",
       },
     ];
@@ -886,7 +894,7 @@ export class SandcastlePhaseRunner {
       const result = await this.sandbox.exec(probe.command);
       if (result.exitCode !== 0 || !probe.ok(result)) {
         throw new Error(
-          `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${tempDirectory}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
+          `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${tempDirectory}, TMPPREFIX=${tempPrefix}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
         );
       }
     }

@@ -53,6 +53,22 @@ const git = (cwd, ...args) =>
     { encoding: "utf8" }
   ).trim();
 
+test(
+  "the agent zsh heredoc probe writes and reads back content under Seatbelt",
+  { skip: skipReason() },
+  async () => {
+    await withRunner([], async ({ runner }) => {
+      await runner.open();
+      const tempDirectory = await runner.createAgentTempDirectory();
+      try {
+        await runner.probeAgentSandbox(tempDirectory);
+      } finally {
+        await rm(tempDirectory, { recursive: true, force: true });
+      }
+    });
+  }
+);
+
 // Setup output must be gitignored, as a real repo's `node_modules` or `.venv` is.
 async function withRunner(setup, body) {
   const root = await realpath(
