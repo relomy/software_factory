@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,8 +12,17 @@ test("product clone sends ephemeral authorization to the repository", async () =
   execFileSync("git", ["init", "--bare", repo], { stdio: "ignore" });
   execFileSync("git", ["--git-dir", repo, "update-server-info"]);
   let authorization;
+  let config;
   const server = createServer((request, response) => {
     authorization = request.headers.authorization;
+    const workspace = readdirSync(root).find((name) =>
+      name.startsWith("product-ci-")
+    );
+    if (workspace)
+      config = readFileSync(
+        join(root, workspace, "product/.git/config"),
+        "utf8"
+      );
     if (
       authorization !==
       `basic ${Buffer.from("x-access-token:fixture-token").toString("base64")}`
@@ -38,13 +47,15 @@ test("product clone sends ephemeral authorization to the repository", async () =
   try {
     const child = spawn(
       "sh",
-      [resolve("scripts/manual-product-ci.sh"), "unused"],
+      [resolve("scripts/prepare-product-ci.sh"), "unused"],
       {
         cwd: root,
         env: {
           ...process.env,
           GITHUB_SERVER_URL: `http://127.0.0.1:${server.address().port}`,
           GITHUB_REPOSITORY: "owner/repo",
+          GITHUB_WORKSPACE: process.cwd(),
+          RUNNER_TEMP: root,
           PRODUCT_CHECKOUT_TOKEN: "fixture-token",
           GIT_TERMINAL_PROMPT: "0",
         },
@@ -56,7 +67,6 @@ test("product clone sends ephemeral authorization to the repository", async () =
       authorization,
       `basic ${Buffer.from("x-access-token:fixture-token").toString("base64")}`
     );
-    const config = readFileSync(join(root, "product/.git/config"), "utf8");
     assert.match(config, /owner\/repo\.git/);
     assert.doesNotMatch(
       config,
