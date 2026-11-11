@@ -1,0 +1,98 @@
+name: CI runner infrastructure smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Run a bounded success check or wait for cancellation testing
+        required: true
+        type: choice
+        options:
+          - success
+          - wait
+
+permissions: {}
+
+jobs:
+  smoke:
+    runs-on: [self-hosted, macOS, ARM64, software-factory-ci]
+    timeout-minutes: 5
+    steps:
+      - name: Check runner identity and disposable fixture
+        shell: bash
+        env:
+          SMOKE_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+
+          readonly expected_user=cirunner
+          readonly fixture_name=software-factory-ci-runner-smoke
+          readonly run_marker="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+
+          actual_user="$(/usr/bin/id -un)"
+          [[ "$actual_user" == "$expected_user" ]] || {
+            printf 'Expected runner account %s, got %s\n' "$expected_user" "$actual_user" >&2
+            exit 1
+          }
+
+          [[ "$SMOKE_MODE" == success || "$SMOKE_MODE" == wait ]]
+          [[ -n "${RUNNER_TEMP:-}" && -d "$RUNNER_TEMP" && ! -L "$RUNNER_TEMP" ]]
+          temp_dir="$(cd -P -- "$RUNNER_TEMP" && pwd)"
+          [[ "$temp_dir" == /Users/cirunner/* ]]
+          [[ "$(/usr/bin/stat -f '%Su' "$temp_dir")" == "$expected_user" ]]
+
+          fixture="$temp_dir/$fixture_name"
+          [[ ! -e "$fixture" && ! -L "$fixture" ]] || {
+            printf 'Refusing pre-existing fixture state at %s; inspect it as %s before any cleanup.\n' "$fixture" "$expected_user" >&2
+            exit 1
+          }
+
+          /bin/mkdir -m 700 -- "$fixture"
+          /usr/bin/printf '%s\n' "$run_marker" > "$fixture/run-marker"
+          child_pid=''
+
+          cleanup() {
+            status=$?
+            trap - EXIT INT TERM
+
+            if [[ -n "$child_pid" ]]; then
+              # The child is our unreaped direct child, so its PID cannot have
+              # been recycled for an unrelated process before wait.
+              if /bin/kill -0 "$child_pid" 2>/dev/null; then
+                /bin/kill -TERM "$child_pid" 2>/dev/null || true
+              fi
+              wait "$child_pid" 2>/dev/null || true
+            fi
+
+            if [[ -d "$fixture" && ! -L "$fixture" && "$(/usr/bin/stat -f '%Su' "$fixture")" == "$expected_user" ]]; then
+              if [[ -f "$fixture/run-marker" && ! -L "$fixture/run-marker" ]] &&
+                 [[ "$(/bin/cat "$fixture/run-marker")" == "$run_marker" ]] &&
+                 [[ "$(/bin/ls -A "$fixture")" == run-marker ]]; then
+                /bin/rm -- "$fixture/run-marker"
+                /bin/rmdir -- "$fixture"
+                printf 'Removed this run\047s verified fixture: %s\n' "$fixture"
+              else
+                printf 'Left fixture untouched because its contents or marker changed: %s\n' "$fixture" >&2
+                status=1
+              fi
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+
+          printf 'Runner account: %s\n' "$actual_user"
+          printf 'Disposable fixture: %s\n' "$fixture"
+          printf 'Mode: %s\n' "$SMOKE_MODE"
+
+          /bin/sleep 600 &
+          child_pid=$!
+          [[ -f "$fixture/run-marker" && "$(/bin/cat "$fixture/run-marker")" == "$run_marker" ]]
+
+          if [[ "$SMOKE_MODE" == wait ]]; then
+            printf 'Waiting for manual cancellation or the five-minute job timeout.\n'
+            wait "$child_pid"
+          else
+            printf 'Fixture checks passed; cleanup will stop and reap the disposable child.\n'
+          fi
