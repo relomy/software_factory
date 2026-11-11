@@ -716,6 +716,7 @@ export class SandcastlePhaseRunner {
               head: afterHead,
               reviewedHead: beforeHead,
               ...(summary ? { summary } : {}),
+              ...pullRequestTextOf(output),
             };
       }
       const afterHead = await this.readHead();
@@ -766,7 +767,12 @@ export class SandcastlePhaseRunner {
       throw new Error(
         `${phase} left uncommitted changes in the Sandcastle worktree`
       );
-    return { result: "implemented", head: afterHead, ...narrative };
+    return {
+      result: "implemented",
+      head: afterHead,
+      ...narrative,
+      ...pullRequestTextOf(output),
+    };
   }
 
   // The model's own account and the commit it left on the task branch, for a phase the source git guard failed
@@ -950,6 +956,14 @@ function narrativeOf(output) {
     ...(typeof output.summary === "string" ? { summary: output.summary } : {}),
     ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
     ...(typeof output.blocker === "string" ? { blocker: output.blocker } : {}),
+  };
+}
+
+// The model's pull request text, forwarded as written: the engine owns the rules for what a valid title and body are.
+function pullRequestTextOf(output) {
+  return {
+    ...(output.prTitle !== undefined ? { prTitle: output.prTitle } : {}),
+    ...(output.prBody !== undefined ? { prBody: output.prBody } : {}),
   };
 }
 
