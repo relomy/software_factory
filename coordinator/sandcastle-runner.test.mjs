@@ -3067,3 +3067,31 @@ test("a reviewer commit's PR text passes through the real runner into the run st
   assert.equal(edit[1].title, "fix: reviewed title");
   assert.match(edit[1].body, /## Summary\nr\n/u);
 });
+
+// Documented exception to "every invalid block is resumed once" (#100): with no session id Sandcastle returns no
+// `resume`, so there is nothing to continue, and the invalid turn goes straight to the typed error.
+test("an invalid result from a turn with no resume function is not resumed and rejects with the typed error of that one turn", async () => {
+  const harness = await agentPhaseHarness(async () => ({
+    stdout: '<factory-result>{"result":"implemented"</factory-result>',
+    commits: [],
+    iterations: [{}],
+  }));
+  const continuations = [];
+  harness.context.recordContinuation = async (continuation) =>
+    continuations.push(continuation);
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.kind, "invalid");
+        assert.equal(error.turns.length, 1);
+        assert.deepEqual(error.blocks, ['{"result":"implemented"']);
+        return true;
+      }
+    );
+    assert.deepEqual(continuations, []);
+  } finally {
+    await harness.cleanup();
+  }
+});
