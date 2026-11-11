@@ -7,9 +7,13 @@ import {
   realpath,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  appendPrivate,
+  ensurePrivateDirectory,
+  writePrivate,
+} from "./private-files.mjs";
 import {
   codex,
   createWorktree,
@@ -51,6 +55,7 @@ export class SandcastlePhaseRunner {
     checks,
     setup = [],
     diagnosticsDirectory,
+    runId,
     cacheDirectory,
     runtimeDirectory,
     deadlineMinutes = 15,
@@ -114,6 +119,7 @@ export class SandcastlePhaseRunner {
     this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
+    this.runId = runId;
     this.cacheDirectory = resolve(cacheDirectory);
     this.gitToolPath = undefined;
     this.sandbox = undefined;
@@ -302,6 +308,7 @@ export class SandcastlePhaseRunner {
         // The repo's setup runs in the model sandbox only (see task-sandboxes.mjs for why it is not a hook).
         setupCommands: this.setup,
         setupTimeoutMs: this.commandTimeoutMs,
+        recordSetup: (record) => this.writeSetupDiagnostic(record),
         signal,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -580,6 +587,8 @@ export class SandcastlePhaseRunner {
     const boundary = {
       invocation: {
         runner: "sandcastle",
+        runId: this.runId,
+        coordinatorPid: process.pid,
         model: this.model,
         sourceRepositoryPath: this.sourceRepositoryPath,
         branch: this.branch,
@@ -895,8 +904,44 @@ export class SandcastlePhaseRunner {
 
   async writeDiagnostic(name, contents) {
     const path = join(this.diagnosticsDirectory, name);
-    await writeFile(path, contents, { mode: 0o600 });
-    await chmod(path, 0o600);
+    writePrivate(path, contents);
+  }
+
+  writeSetupDiagnostic(record) {
+    ensurePrivateDirectory(this.diagnosticsDirectory);
+    const runSegment = this.runId ?? "untracked";
+    const prefix = `${this.task.id}-setup-${record.scope}-run-${runSegment}-pid-${process.pid}-attempt-${String(record.attempt).padStart(3, "0")}-command-${String(record.commandIndex).padStart(2, "0")}`;
+    const eventPath = join(this.diagnosticsDirectory, `${prefix}.events.jsonl`);
+    const event = {
+      taskId: this.task.id,
+      runId: this.runId,
+      coordinatorPid: process.pid,
+      ...record,
+    };
+    appendPrivate(eventPath, `${JSON.stringify(event)}\n`);
+    if (record.event !== "finished") return;
+
+    const stdout = `${prefix}.stdout`;
+    const stderr = `${prefix}.stderr`;
+    const metadata = `${prefix}.json`;
+    writePrivate(join(this.diagnosticsDirectory, stdout), record.stdout);
+    if (record.stderrAvailable) {
+      writePrivate(join(this.diagnosticsDirectory, stderr), record.stderr);
+    }
+    writePrivate(
+      join(this.diagnosticsDirectory, metadata),
+      `${JSON.stringify(
+        {
+          ...event,
+          stdout: undefined,
+          stderr: undefined,
+          stdoutDiagnostic: stdout,
+          stderrDiagnostic: record.stderrAvailable ? stderr : "unavailable",
+        },
+        null,
+        2
+      )}\n`
+    );
   }
 }
 
