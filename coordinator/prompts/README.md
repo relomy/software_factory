@@ -66,6 +66,14 @@ conditional prose.
   judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
   repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
   `Correctness` section. Still one model call, no subagents.
+- Red tests, listed findings and cited standards (operator decision 2026-11-11, from the #78 runs on PR #85): a test counts
+  as evidence (`tested`) only when the reviewer has seen it fail without the change (revert or mutate the code under test,
+  run the test, restore); a new test that also passes on the base is a finding, and the criterion is `inferred`. Every stage
+  ends with its findings, each with `file:line`, or "none" and what was checked; findings are listed whether or not stage 5
+  fixes them, and the report's `summary` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
+  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (operator decision 2026-11-11; in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
+  old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
+  Still one model call, no subagents, no new gate.
 - Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries
   `Spec`, `Correctness`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
   evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
