@@ -14,6 +14,87 @@ import { spawn, spawnSync } from "node:child_process";
 
 const runner = resolve("scripts/task-workspace.mjs");
 
+test("Actions shell cancellation cleans the task workspace", async () => {
+  const root = mkdtempSync(join(tmpdir(), "actions-signal-"));
+  const record = join(root, "record.json");
+  const workflow = readFileSync(
+    ".github/workflows/manual-product-ci.yml",
+    "utf8"
+  );
+  const command = workflow.match(
+    /^        run: (.*task-workspace\.mjs.*)$/m
+  )[1];
+  const shellFile = join(root, "step.sh");
+  writeFileSync(shellFile, command);
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  for (const [name, body] of [
+    ["git", '[ "$1" != clone ] || mkdir product'],
+    ["npm", ":"],
+    ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
+  ]) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  const child = spawn("/bin/bash", ["-e", shellFile], {
+    env: {
+      ...process.env,
+      RUNNER_TEMP: root,
+      TASK_RECORD: record,
+      GITHUB_WORKSPACE: process.cwd(),
+      GITHUB_RUN_ID: "123",
+      GITHUB_RUN_ATTEMPT: "1",
+      CANCELLATION_HOLD: "true",
+      PRODUCT_CHECKOUT_TOKEN: "fixture",
+      GITHUB_SERVER_URL: "https://example.test",
+      GITHUB_REPOSITORY: "owner/repo",
+      PATH: `${bin}:${process.env.PATH}`,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let diagnostics = "";
+  child.stderr.on("data", (data) => {
+    diagnostics += data;
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      child.stdout.on("data", (data) => {
+        if (data.toString().includes("phase cancellation-hold")) resolve();
+      });
+      child.once("close", () =>
+        reject(new Error("hold not reached: " + diagnostics))
+      );
+    });
+    const ended = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGINT");
+    let timeout;
+    try {
+      await Promise.race([
+        ended,
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("shell did not exit")),
+            8000
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+    const verified = spawnSync(
+      process.execPath,
+      [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
+      { encoding: "utf8" }
+    );
+    assert.equal(verified.status, 0, verified.stderr + diagnostics);
+  } finally {
+    try {
+      process.kill(-JSON.parse(readFileSync(record)).group, "SIGKILL");
+    } catch {}
+    child.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("opt-in product hold is signalled and independently verified after cleanup", async () => {
   const root = mkdtempSync(join(tmpdir(), "hold-test-"));
   const bin = join(root, "bin");
