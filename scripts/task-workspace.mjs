@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -59,6 +59,25 @@ export async function runWorkspace(
       },
     });
     console.error(`Task workspace ${temporary}; process group ${child.pid}`);
+    let recordFailed = false;
+    if (process.env.TASK_RECORD) {
+      try {
+        writeFileSync(
+          process.env.TASK_RECORD,
+          JSON.stringify({
+            workspace: temporary,
+            group: child.pid,
+            run:
+              process.env.GITHUB_RUN_ID + "." + process.env.GITHUB_RUN_ATTEMPT,
+          }),
+          { flag: "wx" }
+        );
+      } catch (error) {
+        console.error(`Cannot record task identity: ${error.message}`);
+        recordFailed = true;
+        interrupt("SIGTERM");
+      }
+    }
     deadline = setTimeout(() => interrupt("SIGTERM"), deadlineMs);
     const result = await new Promise((resolve) => {
       child.on("error", (error) => console.error(error.message));
@@ -82,11 +101,13 @@ export async function runWorkspace(
     console.error(
       `Process group ${child.pid} exited; task code ${result.code}, signal ${result.signal}`
     );
-    return interrupted
-      ? 128 + constants.signals[interrupted]
-      : result.signal
-        ? 128 + constants.signals[result.signal]
-        : (result.code ?? 1);
+    return recordFailed
+      ? 1
+      : interrupted
+        ? 128 + constants.signals[interrupted]
+        : result.signal
+          ? 128 + constants.signals[result.signal]
+          : (result.code ?? 1);
   } finally {
     clearTimeout(deadline);
     clearTimeout(escalation);

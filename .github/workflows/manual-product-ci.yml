@@ -2,6 +2,11 @@ name: Trusted manual product CI
 
 on:
   workflow_dispatch:
+    inputs:
+      cancellation_hold:
+        description: Hold after product tests for cancellation acceptance
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,4 +28,9 @@ jobs:
         # Change this reviewed product pin only through review.
         env:
           PRODUCT_CHECKOUT_TOKEN: ${{ github.token }}
+          CANCELLATION_HOLD: ${{ inputs.cancellation_hold }}
+          TASK_RECORD: ${{ runner.temp }}/product-ci-${{ github.run_id }}-${{ github.run_attempt }}.json
         run: node scripts/task-workspace.mjs sh "$GITHUB_WORKSPACE/scripts/manual-product-ci.sh" b41d6639d4beb216f43824e31f40cd9da4d8b5c0
+      - name: Independently verify task cleanup
+        if: always()
+        run: node scripts/verify-workspace.mjs "$RUNNER_TEMP/product-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" "${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
