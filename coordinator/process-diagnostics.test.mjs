@@ -99,6 +99,45 @@ test("uncaught exception monitor records the failure reason without intercepting
   ]);
 });
 
+test("a diagnostic write failure is reported without throwing into the run", () => {
+  const errors = [];
+  const diagnostics = createProcessDiagnostics({
+    diagnosticsDirectory: "/state/diagnostics/task-16",
+    taskId: "task-16",
+    runId: "run-abc",
+    append: () => {
+      throw new Error("disk full");
+    },
+    onError: (error) => errors.push(error.message),
+  });
+
+  assert.doesNotThrow(() => diagnostics.record("run-started"));
+  assert.deepEqual(errors, ["disk full"]);
+});
+
+test("process reporters can end one run's exception reporting without changing another run", () => {
+  const events = [];
+  const processLike = new EventEmitter();
+  const stopFirst = installProcessReporters(
+    (event) => events.push(["first", event]),
+    processLike
+  );
+  installProcessReporters(
+    (event) => events.push(["second", event]),
+    processLike
+  );
+
+  stopFirst();
+  processLike.emit("uncaughtExceptionMonitor", new Error("failure"), "throw");
+  processLike.emit("exit", 7);
+
+  assert.deepEqual(events, [
+    ["second", "uncaught-exception"],
+    ["first", "process-exit"],
+    ["second", "process-exit"],
+  ]);
+});
+
 test("the CLI records a handled SIGTERM against the run and its terminal error", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-signal-diagnostics-"));
   try {

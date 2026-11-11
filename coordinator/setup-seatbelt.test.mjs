@@ -141,7 +141,7 @@ test(
           .map((line) => JSON.parse(line));
         assert.deepEqual(
           setupEvents.map(({ event }) => event),
-          ["started", "stdout-line", "finished"]
+          ["started", "finished"]
         );
         assert.equal(
           (await stat(runner.diagnosticsDirectory)).mode & 0o777,

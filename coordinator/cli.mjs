@@ -30,8 +30,6 @@ import {
   installProcessReporters,
 } from "./process-diagnostics.mjs";
 
-let activeProcessDiagnostics;
-
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
 export async function main(
@@ -51,6 +49,7 @@ export async function main(
           "title,body,comments",
         ])
       ),
+    reportProcessLifecycle = false,
   } = {}
 ) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
@@ -233,20 +232,33 @@ export async function main(
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     taskId: task.id,
   });
-  activeProcessDiagnostics = lifecycle;
   lifecycle.record("run-started", {
     runner: options.runner,
     model: options.runner === "sandcastle" ? options.model : null,
     readinessOnly: options.readinessOnly,
   });
-  const phaseRunner = await createPhaseRunner(
-    options,
-    task,
-    stateDirectory,
-    commands.checks,
-    commands.setup,
-    { runId: lifecycle.runId }
-  );
+  let phaseRunner;
+  try {
+    phaseRunner = await createPhaseRunner(
+      options,
+      task,
+      stateDirectory,
+      commands.checks,
+      commands.setup,
+      { runId: lifecycle.runId }
+    );
+  } catch (error) {
+    lifecycle.record("cli-error", {
+      name: error instanceof Error ? error.name : "Error",
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+  const removeUncaughtReporter = reportProcessLifecycle
+    ? installProcessReporters((event, details) =>
+        lifecycle.record(event, details)
+      )
+    : () => {};
   const controller = new AbortController();
   const abort = (signalName) =>
     controller.abort(new Error(`Received ${signalName}`));
@@ -324,11 +336,18 @@ export async function main(
     });
     // The engine persists a failed state before rethrowing; without one (for example a lease conflict) only the error is printed.
     state = await readSavedState(stateDirectory, task.id);
-    if (!state) throw error;
+    if (!state) {
+      lifecycle.record("cli-error", {
+        name: error instanceof Error ? error.name : "Error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   } finally {
     clearTimeout(deadline);
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
+    removeUncaughtReporter();
   }
   console.log(
     JSON.stringify(
@@ -509,20 +528,13 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  installProcessReporters((event, details) =>
-    activeProcessDiagnostics?.record(event, details)
-  );
-  main(process.argv.slice(2)).then(
+  main(process.argv.slice(2), { reportProcessLifecycle: true }).then(
     (exitCode) => {
       // The readiness subcommands set process.exitCode themselves and resolve to nothing.
       if (exitCode !== undefined) process.exitCode = exitCode;
     },
     (error) => {
       console.error(error instanceof Error ? error.message : String(error));
-      activeProcessDiagnostics?.record("cli-error", {
-        name: error instanceof Error ? error.name : "Error",
-        message: error instanceof Error ? error.message : String(error),
-      });
       process.exitCode = 1;
     }
   );

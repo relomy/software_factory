@@ -62,8 +62,8 @@ async function runSetupCommand(
   let partial = "";
   let captured;
   let timedOut = false;
-  let outputCaptureError;
   let failureReason;
+  let diagnosticErrorReported = false;
   const startedAt = new Date().toISOString();
   const startedClock = performance.now();
   const common = {
@@ -74,7 +74,19 @@ async function runSetupCommand(
     workingDirectory,
     startedAt,
   };
-  await recordSetup?.({ event: "started", ...common });
+  const recordDiagnostic = async (record) => {
+    try {
+      await recordSetup?.(record);
+    } catch (error) {
+      if (!diagnosticErrorReported) {
+        diagnosticErrorReported = true;
+        console.error(
+          `Could not record setup diagnostics: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+  };
+  await recordDiagnostic({ event: "started", ...common });
   const stop = new Promise((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
@@ -99,16 +111,6 @@ async function runSetupCommand(
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
           -OUTPUT_TAIL_LIMIT
         );
-        try {
-          recordSetup?.({
-            event: "stdout-line",
-            ...common,
-            at: new Date().toISOString(),
-            line,
-          });
-        } catch (error) {
-          outputCaptureError = error;
-        }
       },
     });
     // Closing the sandbox after a timeout may reject the abandoned exec; that is not a second failure.
@@ -119,7 +121,6 @@ async function runSetupCommand(
       stdout: result.stdout ?? "",
       stderr: result.stderr ?? "",
     };
-    if (outputCaptureError) throw outputCaptureError;
     if (result.exitCode !== 0)
       throw setupFailed({
         scope,
@@ -136,7 +137,7 @@ async function runSetupCommand(
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
-    await recordSetup?.({
+    await recordDiagnostic({
       event: "finished",
       ...common,
       finishedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { appendPrivate } from "./private-files.mjs";
 
 export function createProcessDiagnostics({
   diagnosticsDirectory,
@@ -9,12 +9,11 @@ export function createProcessDiagnostics({
   pid = process.pid,
   parentPid = process.ppid,
   now = () => new Date().toISOString(),
-  append = (path, line) => {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    chmodSync(dirname(path), 0o700);
-    appendFileSync(path, line, { mode: 0o600 });
-    chmodSync(path, 0o600);
-  },
+  onError = (error) =>
+    console.error(
+      `Could not record process diagnostics: ${error instanceof Error ? error.message : String(error)}`
+    ),
+  append = appendPrivate,
 }) {
   const path = join(diagnosticsDirectory, "coordinator-lifecycle.jsonl");
   return {
@@ -30,7 +29,15 @@ export function createProcessDiagnostics({
         event,
         ...details,
       })}\n`;
-      append(path, line);
+      try {
+        append(path, line);
+      } catch (error) {
+        try {
+          onError(error);
+        } catch {
+          // Diagnostics must not interrupt the run, even if reporting their failure fails.
+        }
+      }
     },
   };
 }
@@ -39,11 +46,14 @@ export function installProcessReporters(record, processLike = process) {
   processLike.once("exit", (exitCode) => {
     record("process-exit", { exitCode });
   });
-  processLike.on("uncaughtExceptionMonitor", (error, origin) => {
+  const onUncaughtException = (error, origin) => {
     record("uncaught-exception", {
       origin,
       name: error instanceof Error ? error.name : "Error",
       message: error instanceof Error ? error.message : String(error),
     });
-  });
+  };
+  processLike.on("uncaughtExceptionMonitor", onUncaughtException);
+  return () =>
+    processLike.removeListener("uncaughtExceptionMonitor", onUncaughtException);
 }

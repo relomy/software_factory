@@ -7,10 +7,13 @@ import {
   realpath,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
-import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import {
+  appendPrivate,
+  ensurePrivateDirectory,
+  writePrivate,
+} from "./private-files.mjs";
 import {
   codex,
   createWorktree,
@@ -901,13 +904,11 @@ export class SandcastlePhaseRunner {
 
   async writeDiagnostic(name, contents) {
     const path = join(this.diagnosticsDirectory, name);
-    await writeFile(path, contents, { mode: 0o600 });
-    await chmod(path, 0o600);
+    writePrivate(path, contents);
   }
 
   writeSetupDiagnostic(record) {
-    mkdirSync(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
-    chmodSync(this.diagnosticsDirectory, 0o700);
+    ensurePrivateDirectory(this.diagnosticsDirectory);
     const runSegment = this.runId ?? "untracked";
     const prefix = `${this.task.id}-setup-${record.scope}-run-${runSegment}-pid-${process.pid}-attempt-${String(record.attempt).padStart(3, "0")}-command-${String(record.commandIndex).padStart(2, "0")}`;
     const eventPath = join(this.diagnosticsDirectory, `${prefix}.events.jsonl`);
@@ -917,24 +918,17 @@ export class SandcastlePhaseRunner {
       coordinatorPid: process.pid,
       ...record,
     };
-    appendFileSync(eventPath, `${JSON.stringify(event)}\n`, { mode: 0o600 });
-    chmodSync(eventPath, 0o600);
+    appendPrivate(eventPath, `${JSON.stringify(event)}\n`);
     if (record.event !== "finished") return;
 
     const stdout = `${prefix}.stdout`;
     const stderr = `${prefix}.stderr`;
     const metadata = `${prefix}.json`;
-    writeFileSync(join(this.diagnosticsDirectory, stdout), record.stdout, {
-      mode: 0o600,
-    });
-    chmodSync(join(this.diagnosticsDirectory, stdout), 0o600);
+    writePrivate(join(this.diagnosticsDirectory, stdout), record.stdout);
     if (record.stderrAvailable) {
-      writeFileSync(join(this.diagnosticsDirectory, stderr), record.stderr, {
-        mode: 0o600,
-      });
-      chmodSync(join(this.diagnosticsDirectory, stderr), 0o600);
+      writePrivate(join(this.diagnosticsDirectory, stderr), record.stderr);
     }
-    writeFileSync(
+    writePrivate(
       join(this.diagnosticsDirectory, metadata),
       `${JSON.stringify(
         {
@@ -946,10 +940,8 @@ export class SandcastlePhaseRunner {
         },
         null,
         2
-      )}\n`,
-      { mode: 0o600 }
+      )}\n`
     );
-    chmodSync(join(this.diagnosticsDirectory, metadata), 0o600);
   }
 }
 

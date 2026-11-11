@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
-import {
-  appendFileSync,
-  closeSync,
-  mkdirSync,
-  openSync,
-  chmodSync,
-  writeSync,
-} from "node:fs";
+import { closeSync, openSync, writeSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  appendPrivate,
+  ensurePrivateDirectory,
+  writePrivate,
+} from "../coordinator/private-files.mjs";
 
 export function runSupervised({
   command,
@@ -24,8 +23,7 @@ export function runSupervised({
     throw new Error("command, cwd and logDirectory are required");
 
   const directory = resolve(logDirectory);
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  chmodSync(directory, 0o700);
+  ensurePrivateDirectory(directory);
   const prefix = `coordinator-${runId}`;
   const stdoutPath = join(directory, `${prefix}.stdout`);
   const stderrPath = join(directory, `${prefix}.stderr`);
@@ -40,7 +38,7 @@ export function runSupervised({
   let forwardedSignal = null;
 
   const appendEvent = (event, details = {}) => {
-    appendFileSync(
+    appendPrivate(
       eventsPath,
       `${JSON.stringify({
         at: new Date().toISOString(),
@@ -49,10 +47,8 @@ export function runSupervised({
         childPid,
         event,
         ...details,
-      })}\n`,
-      { mode: 0o600 }
+      })}\n`
     );
-    chmodSync(eventsPath, 0o600);
   };
 
   const child = spawn(command, args, {
@@ -85,15 +81,27 @@ export function runSupervised({
 
   return new Promise((resolveResult, rejectResult) => {
     let spawnError;
+    let exitCode = null;
+    let signal = null;
     child.once("error", (error) => {
+      terminal = true;
       spawnError = error;
       appendEvent("child-spawn-error", {
         name: error.name,
         message: error.message,
+        code: error.code,
       });
     });
-    child.once("exit", (exitCode, signal) => {
+    child.once("exit", (code, childSignal) => {
       terminal = true;
+      exitCode = code;
+      signal = childSignal;
+    });
+    child.once("close", () => {
+      closeSync(stdoutFd);
+      closeSync(stderrFd);
+      process.removeListener("SIGINT", onSigint);
+      process.removeListener("SIGTERM", onSigterm);
       const endedAt = new Date().toISOString();
       const record = {
         runId,
@@ -105,7 +113,11 @@ export function runSupervised({
         signal,
         forwardedSignal,
         spawnError: spawnError
-          ? { name: spawnError.name, message: spawnError.message }
+          ? {
+              name: spawnError.name,
+              message: spawnError.message,
+              ...(spawnError.code ? { code: spawnError.code } : {}),
+            }
           : null,
         stdoutPath,
         stderrPath,
@@ -113,24 +125,13 @@ export function runSupervised({
         ...metadata,
       };
       try {
-        appendEvent("child-exit", { exitCode, signal, endedAt });
-        const fd = openSync(recordPath, "w", 0o600);
-        try {
-          writeSync(fd, `${JSON.stringify(record, null, 2)}\n`);
-        } finally {
-          closeSync(fd);
-        }
-        chmodSync(recordPath, 0o600);
+        if (!spawnError)
+          appendEvent("child-exit", { exitCode, signal, endedAt });
+        writePrivate(recordPath, `${JSON.stringify(record, null, 2)}\n`);
         resolveResult(record);
       } catch (error) {
         rejectResult(error);
       }
-    });
-    child.once("close", () => {
-      closeSync(stdoutFd);
-      closeSync(stderrFd);
-      process.removeListener("SIGINT", onSigint);
-      process.removeListener("SIGTERM", onSigterm);
     });
   });
 }
@@ -147,7 +148,12 @@ if (
     try {
       const { readFileSync } = await import("node:fs");
       const config = JSON.parse(readFileSync(configPath, "utf8"));
-      await runSupervised(config);
+      const result = await runSupervised(config);
+      if (result.spawnError) process.exitCode = 1;
+      else if (result.signal) {
+        const signalNumber = constants.signals[result.signal];
+        process.exitCode = signalNumber ? 128 + signalNumber : 1;
+      } else process.exitCode = result.exitCode ?? 1;
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
       process.exitCode = 1;
