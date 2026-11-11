@@ -1685,7 +1685,7 @@ function resultExamples(prompt) {
 }
 
 // Replaces each `...` placeholder with a value a careful model would write. A body needs the PR template's
-// headings, which the prompt itself supplies, so it is filled from that template.
+// headings, which the prompt itself receives as `prTemplate`, so it is filled from that.
 function fillPlaceholders(value, key, prTemplate) {
   if (value === "...") return key === "prBody" ? prTemplate : `filled ${key}`;
   if (Array.isArray(value))
@@ -1703,7 +1703,7 @@ function fillPlaceholders(value, key, prTemplate) {
 // A writers-on run whose `phaseUnderTest` goes through the real SandcastlePhaseRunner, with the model replaced
 // by `reply` (stdout plus the commit it makes). Every other phase is a fixture, so the engine's own
 // validation sees exactly what the real runner returned.
-async function runWithRealRunner(phaseUnderTest, reply, { onTracker } = {}) {
+async function runWithRealRunner(phaseUnderTest, reply) {
   let current;
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
@@ -1745,10 +1745,6 @@ async function runWithRealRunner(phaseUnderTest, reply, { onTracker } = {}) {
       markReady: async ({ pullRequest }) => ({ ...pullRequest, draft: false }),
     },
   };
-  const fixturePrText = {
-    prTitle: "fixture: implementation title",
-    prBody: "## Summary\nx\n## Evidence\nx\n## Merge Danger\nx",
-  };
   let checkRuns = 0;
   const phaseRunner = {
     async run(phase, context) {
@@ -1759,7 +1755,12 @@ async function runWithRealRunner(phaseUnderTest, reply, { onTracker } = {}) {
       if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation") {
         current = nextHead();
-        return { result: "implemented", head: current, ...fixturePrText };
+        return {
+          result: "implemented",
+          head: current,
+          prTitle: "fixture: implementation title",
+          prBody: "## Summary\nx\n## Evidence\nx\n## Merge Danger\nx",
+        };
       }
       if (phase === "checks") {
         if (context.baseline) return { result: "passed" };
@@ -1783,8 +1784,7 @@ async function runWithRealRunner(phaseUnderTest, reply, { onTracker } = {}) {
       stateDirectory,
       { coordinatorIdentity, publication }
     );
-    onTracker?.(calls);
-    return { state, calls, fixturePrText };
+    return { state, calls };
   } finally {
     await harness.cleanup();
     await rm(stateDirectory, { recursive: true, force: true });
@@ -1803,17 +1803,32 @@ test("every phase prompt's result example is accepted through the real runner an
       phases.push(file.slice(0, -".md".length));
   }
   assert.ok(phases.length >= 4, `found phase prompts: ${phases}`);
-  const prTemplate = await readFile(
-    join(promptDirectory, "pr-template.md"),
-    "utf8"
-  );
   const stops = { question: "needs-human", "not-ready": "triage" };
 
-  for (const phase of phases) {
+  const context = { currentHead: "1".repeat(40), findings: ["f"] };
+  // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.
+  const variants = phases.flatMap((phase) =>
+    phase === "review"
+      ? [
+          { phase, name: phase, context },
+          {
+            phase,
+            name: "review (--review-pr)",
+            context: {
+              ...context,
+              reviewBase: "2".repeat(40),
+              pullRequest: { title: "fix: existing", body: "Existing body." },
+            },
+          },
+        ]
+      : [{ phase, name: phase, context }]
+  );
+
+  for (const { phase, name, context: variantContext } of variants) {
     const built = await buildPhasePrompt(
       phase,
       { ...task, input: { head: "1".repeat(40) } },
-      { currentHead: "1".repeat(40), findings: ["f"] },
+      variantContext,
       ["npm test"]
     );
     const rendered = built.template.replace(
@@ -1821,10 +1836,20 @@ test("every phase prompt's result example is accepted through the real runner an
       (_, name) => built.arguments[name] ?? ""
     );
     const examples = resultExamples(rendered);
-    assert.ok(examples.length > 0, `${phase} prompt gives a result example`);
+    assert.ok(examples.length > 0, `${name} prompt gives a result example`);
     for (const example of examples) {
-      const filled = fillPlaceholders(example, undefined, prTemplate);
-      const label = `${phase} ${JSON.stringify(example)}`;
+      const filled = fillPlaceholders(
+        example,
+        undefined,
+        built.arguments.prTemplate
+      );
+      const label = `${name} ${JSON.stringify(example)}`;
+      // The engine reads PR text only from an implementation and a review commit, so correction's example has none.
+      if (phase === "correction")
+        assert.ok(
+          !("prTitle" in example) && !("prBody" in example),
+          `${label} carries no PR text`
+        );
       const { state } = await runWithRealRunner(phase, () => ({
         result: filled,
         commit: filled.result === "implemented",
@@ -1834,7 +1859,7 @@ test("every phase prompt's result example is accepted through the real runner an
         stops[filled.result] ?? "human-review",
         `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
       );
-      // Wherever an example carries PR text the engine reads, it must reach the run state.
+      // Wherever an example carries PR text, it must reach the run state.
       if (filled.prTitle !== undefined) {
         assert.equal(state.prTitle, filled.prTitle, label);
         assert.equal(state.prBody, filled.prBody, label);
