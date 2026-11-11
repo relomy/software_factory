@@ -71,7 +71,7 @@ conditional prose.
   run the test, restore); a new test that also passes on the base is a finding, and the criterion is `inferred`. Every stage
   ends with its findings, each with `file:line`, or "none" and what was checked; findings are listed whether or not stage 5
   fixes them, and the report's `summary` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
-  (file and line) or names the smell from the baseline. Reason: one review stopped after noticing a test that passed on the
+  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (operator decision 2026-11-11; in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
   old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
   Still one model call, no subagents, no new gate.
 - Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries
