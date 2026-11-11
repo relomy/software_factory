@@ -57,17 +57,28 @@ export async function runWorkspace(
     )
       return 143;
     if (interrupted) return 128 + constants.signals[interrupted];
-    child = spawn(command, args, {
-      detached: true,
-      stdio: "inherit",
-      cwd: temporary,
-      env: {
-        ...process.env,
-        TMPDIR: temporary,
-        TMP: temporary,
-        TEMP: temporary,
-      },
-    });
+    const probe = process.env.CREDENTIAL_PROBE === "true";
+    child = spawn(
+      probe ? process.execPath : command,
+      probe
+        ? [
+            join(process.env.GITHUB_WORKSPACE, "scripts/credential-probe.mjs"),
+            command,
+            ...args,
+          ]
+        : args,
+      {
+        detached: true,
+        stdio: "inherit",
+        cwd: temporary,
+        env: {
+          ...process.env,
+          TMPDIR: temporary,
+          TMP: temporary,
+          TEMP: temporary,
+        },
+      }
+    );
     console.error(`Task workspace ${temporary}; process group ${child.pid}`);
     let recordFailed = false;
     if (process.env.TASK_RECORD) {

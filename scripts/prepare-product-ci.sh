@@ -57,6 +57,10 @@ GIT_CONFIG_COUNT=1
 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git.extraheader"
 GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PRODUCT_CHECKOUT_TOKEN" | base64 | tr -d '\n')"
 export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+if [ "${CREDENTIAL_PROBE:-false}" = true ]; then
+  CREDENTIAL_PROBE_MARKER=$(node "$GITHUB_WORKSPACE/scripts/credential-probe.mjs" --capture "$workspace") || { printf 'supervisor fail\nproduct fail\n'; exit 1; }
+  export CREDENTIAL_PROBE_MARKER
+fi
 [ "$cancel" -eq 0 ] || exit "$cancel"
 PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.mjs" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "$workspace/product" &
 clone=$!

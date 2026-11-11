@@ -3,6 +3,10 @@ name: Trusted manual product CI
 on:
   workflow_dispatch:
     inputs:
+      credential_probe:
+        description: Inspect supervisor and product launch environments for transient checkout auth
+        type: boolean
+        default: false
       cancellation_hold:
         description: Hold after product tests for cancellation acceptance
         type: boolean
@@ -29,6 +33,7 @@ jobs:
         env:
           PRODUCT_CHECKOUT_TOKEN: ${{ github.token }}
           CANCELLATION_HOLD: ${{ inputs.cancellation_hold }}
+          CREDENTIAL_PROBE: ${{ inputs.credential_probe }}
           TASK_RECORD: ${{ runner.temp }}/product-ci-${{ github.run_id }}-${{ github.run_attempt }}.json
         run: exec sh scripts/prepare-product-ci.sh b41d6639d4beb216f43824e31f40cd9da4d8b5c0
       - name: Independently verify task cleanup

@@ -413,6 +413,7 @@ test("opt-in product hold is signalled and independently verified after cleanup"
       GITHUB_RUN_ID: "123",
       GITHUB_RUN_ATTEMPT: "1",
       CANCELLATION_HOLD: "true",
+      CREDENTIAL_PROBE: "true",
       PRODUCT_CHECKOUT_TOKEN: "fixture",
       GITHUB_SERVER_URL: "https://example.test",
       GITHUB_REPOSITORY: "owner/repo",
