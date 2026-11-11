@@ -133,6 +133,14 @@ provisioning; online/busy runners are rejected. Live connection and ownership
 checks after operator start remain required. Failed registration may leave
 partial state; inspect it locally, without publishing runner diagnostics.
 
+If registration completed but verification failed, keep the service stopped.
+After reviewing the corrected committed checkout, refresh sudo authorization and
+run `node scripts/cirunner-registration.mjs --verify` from it. This reads the
+existing identity and GitHub record without issuing a token or registering a
+runner. Do not replace or delete a registration to clear a verification error.
+The full wizard pins its verification checkout to the original revision and
+will stop if run from a different commit; preserve that checkout for inspection.
+
 ## Pending verification and rollback
 
 No wizard stage, registration, privileged write, service start, account suite or

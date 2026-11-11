@@ -37,7 +37,7 @@ case "$mode" in
     ;;
   --probe)
     result=$HOME/ci-provision/outer-probe-result
-    [[ ! -e "$result" ]] || { echo 'Outer probe already attempted; preserve its result, do not tune/retry.'; exit 0; }
+    [[ ! -e "$result" ]] || { echo 'Outer probe already attempted; preserve its result, do not tune/retry.'; cat "$result"; exit 0; }
     printf 'attempted; account isolation only until live acceptance\n' > "$result"
     canary=$HOME/ci-tmp/outer-probe-canary
     [[ ! -e "$canary" && ! -L "$canary" ]] || fail 'probe canary already exists'

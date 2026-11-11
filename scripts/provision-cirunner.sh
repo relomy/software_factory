@@ -264,6 +264,7 @@ run_wizard() {
   say 'One optional model-free outer Seatbelt probe; no profile will be adopted by this wizard.'
   if confirm 'Perform the single compatibility attempt now?'; then
     as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --probe
+    pause 'Review the probe result above; press Enter to continue.'
   fi
 
   stage 'Optional separate runner registration'

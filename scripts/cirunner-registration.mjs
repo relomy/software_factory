@@ -35,9 +35,11 @@ export function provisionRegistration(mode, execute) {
         "runner identity operation failed; inspect state locally without publishing logs"
       );
     try {
-      return JSON.parse(result.stdout);
+      return JSON.parse(result.stdout.replace(/^\uFEFF/, ""));
     } catch {
-      throw new Error("invalid runner identity response");
+      throw new Error(
+        `invalid ${command === "sudo" ? "local identity" : "GitHub runner identity API"} response; service must remain stopped`
+      );
     }
   }
   const identity = () => run("sudo", [...ciArgs, "--identity"]);
@@ -61,7 +63,7 @@ export function provisionRegistration(mode, execute) {
     if (
       remote.id !== local.agentId ||
       remote.name !== name ||
-      remote.os !== "osx" ||
+      remote.os !== "macOS" ||
       remote.status !== "offline" ||
       remote.busy !== false ||
       JSON.stringify(labels) !==

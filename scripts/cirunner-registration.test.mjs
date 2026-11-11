@@ -11,7 +11,7 @@ const local = {
 const remote = {
   id: 42,
   name: "software-factory-ci",
-  os: "osx",
+  os: "macOS",
   status: "offline",
   busy: false,
   labels: ["self-hosted", "macOS", "ARM64", "software-factory-ci"].map(
@@ -41,7 +41,10 @@ test("existing local registration must match the repository's live runner before
     calls.push([command, args]);
     return {
       status: 0,
-      stdout: JSON.stringify(command === "gh" ? remote : local),
+      stdout:
+        command === "gh"
+          ? JSON.stringify(remote)
+          : `\ufeff${JSON.stringify(local)}`,
     };
   });
   assert.equal(calls.length, 2);
@@ -118,7 +121,10 @@ test("new registration acquires a short-lived token in the operator session and 
   provisionRegistration("--register", (command, args, options) => {
     calls.push({ command, args, options });
     if (args.includes("--identity"))
-      return { status: 0, stdout: JSON.stringify(reads++ ? local : null) };
+      return {
+        status: 0,
+        stdout: reads++ ? `\ufeff${JSON.stringify(local)}` : "null",
+      };
     if (args.includes("POST"))
       return {
         status: 0,
