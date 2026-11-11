@@ -39,6 +39,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       .map(({ phase, attempt, continuation }) => ({
         phase,
         attempt,
+        kind: continuation.kind,
         reason: continuation.reason,
         evidence: continuation.evidence.map((path) =>
           path ? resolve(stateDirectory, path) : null

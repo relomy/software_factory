@@ -62,7 +62,9 @@ test("an ended run's summary names each continuation with its reason and both tu
           attempt: 2,
           status: "failed",
           continuation: {
-            reason: "Agent output contained no <factory-result> block",
+            kind: "invalid",
+            reason:
+              "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)",
             evidence: [
               "evidence/dry-run/review-attempt-002-a.json",
               "evidence/dry-run/review-attempt-002-b.json",
@@ -78,7 +80,9 @@ test("an ended run's summary names each continuation with its reason and both tu
     {
       phase: "review",
       attempt: 2,
-      reason: "Agent output contained no <factory-result> block",
+      kind: "invalid",
+      reason:
+        "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)",
       evidence: [
         "/state/evidence/dry-run/review-attempt-002-a.json",
         "/state/evidence/dry-run/review-attempt-002-b.json",

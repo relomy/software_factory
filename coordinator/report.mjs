@@ -246,11 +246,18 @@ export function buildRunReport(state) {
     );
     if (entry.continuation)
       lines.push(
-        `  - The model was resumed once after its turn had no readable result (${entry.continuation.reason}).`
+        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`
       );
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
+}
+
+// What the model's first turn lacked: no block at all, or a block whose content could not be used.
+function continuationCause(kind) {
+  return kind === "invalid"
+    ? "its <factory-result> block could not be used"
+    : "its turn had no <factory-result> block";
 }
 
 const COMMIT_LABELS = {

@@ -882,3 +882,35 @@ test("the report words a needs-human end by its reason kind", () => {
   assert.match(bypass, /contract violation: a hook bypass was detected/);
   assert.doesNotMatch(bypass, /product question/i);
 });
+
+test("a continuation line says what the model's turn lacked and quotes the actual error text", () => {
+  const phases = (continuation) => ({
+    taskId: "report-task",
+    status: "failed",
+    error: "boom",
+    history: [{ phase: "review", status: "failed", continuation }],
+  });
+  const missing = buildRunReport(
+    phases({
+      kind: "missing",
+      reason: "Agent output contained no <factory-result> block",
+      evidence: [],
+    })
+  );
+  assert.match(
+    missing,
+    /\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
+  );
+  const reason =
+    "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)";
+  const invalid = buildRunReport(
+    phases({ kind: "invalid", reason, evidence: [] })
+  );
+  assert.match(
+    invalid,
+    new RegExp(
+      `\\n {2}- The model was resumed once after its <factory-result> block could not be used \\(${reason.replaceAll(/[()]/g, "\\$&")}\\)\\.`
+    )
+  );
+  assert.doesNotMatch(invalid, /no <factory-result> block|no readable result/);
+});

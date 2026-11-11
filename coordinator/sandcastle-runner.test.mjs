@@ -1505,6 +1505,7 @@ test("a turn without a result block is resumed once, and the resumed turn's resu
       /check-retention-test-implementation-1-continuation\.log$/
     );
     assert.deepEqual(harness.continuations.at(-1), {
+      kind: "missing",
       reason: "Agent output contained no <factory-result> block",
       evidence: [
         "evidence/check-retention-test/implementation-attempt-001-1.json",
@@ -1541,19 +1542,37 @@ test("a commit from the first turn still counts when the resumed turn only repor
   }
 });
 
-for (const [label, stdout, message] of [
+// Reviewers' real stdout for one turn each; see coordinator/fixtures/invalid-result.
+const fixture = (name) =>
+  readFile(
+    new URL(`./fixtures/invalid-result/${name}`, import.meta.url),
+    "utf8"
+  );
+const BLOCK_PRESENT_PROMPT =
+  /A <factory-result> block was present but could not be used/;
+// A resumed turn that makes the commit an implementation phase needs, then reports `stdout`.
+const committingTurn =
+  (stdout) =>
+  ({ moveHead, committed }) => {
+    moveHead();
+    return { stdout, commits: [{ sha: committed }] };
+  };
+const resumePrompts = (harness) =>
+  harness.calls.filter((call) => call.kind === "resume");
+
+for (const [label, stdout, error] of [
   [
     "a result block with trailing text",
     '<factory-result>{"result":"implemented"}</summary></factory-result>',
-    /did not contain valid JSON/,
+    "Unexpected non-whitespace character after JSON at position 24",
   ],
   [
     "several result blocks",
     `${IMPLEMENTED}${IMPLEMENTED}`,
-    /contained 2 <factory-result> blocks/,
+    "Agent output contained 2 <factory-result> blocks, expected one",
   ],
 ]) {
-  test(`${label} is resumed once`, async () => {
+  test(`${label} is resumed once with a prompt that quotes the error, and the error is the continuation reason`, async () => {
     const harness = await continuationHarness({
       first: () => ({ stdout }),
       resumed: ({ moveHead, committed }) => {
@@ -1567,12 +1586,155 @@ for (const [label, stdout, message] of [
         harness.context
       );
       assert.equal(result.result, "implemented");
-      assert.match(harness.continuations[0].reason, message);
+      const resumes = resumePrompts(harness);
+      assert.equal(resumes.length, 1);
+      assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
+      assert.ok(resumes[0].prompt.includes(error));
+      assert.doesNotMatch(resumes[0].prompt, /You ended without/);
+      assert.equal(harness.continuations[0].kind, "invalid");
+      // Newer Node versions append " (line 1 column N)" to the parse message.
+      for (const { reason } of [
+        harness.continuations[0],
+        harness.continuations.at(-1),
+      ])
+        assert.ok(reason.startsWith(error), reason);
     } finally {
       await harness.cleanup();
     }
   });
 }
+
+test("issue 37's review turn (stray </summary>) is resumed once, and the prompt carries the parse error", async () => {
+  const stdout = await fixture("issue-37-review-turn1.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout }),
+    resumed: committingTurn(IMPLEMENTED),
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    assert.match(
+      resumes[0].prompt,
+      /Unexpected non-whitespace character after JSON at position 3308/
+    );
+    assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
+    assert.doesNotMatch(resumes[0].prompt, /You ended without/);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("the extra-brace review turn of --review-pr 90 is resumed, the recovered turn's result is returned, and both prompt and reason carry the parse error", async () => {
+  const [first, recovered] = await Promise.all([
+    fixture("pr-90-review-extra-brace.txt"),
+    fixture("pr-90-review-recovered.txt"),
+  ]);
+  const harness = await continuationHarness({
+    first: () => ({ stdout: first }),
+    resumed: () => ({ stdout: recovered }),
+  });
+  try {
+    const result = await harness.runner.run("review", harness.context);
+    assert.equal(result.result, "reviewed");
+    assert.match(result.summary, /^Spec\n- D2: Writers and no-writers/);
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    const position2674 =
+      /Unexpected non-whitespace character after JSON at position 2674/;
+    assert.match(resumes[0].prompt, position2674);
+    assert.match(harness.continuations[0].reason, position2674);
+    assert.match(harness.continuations.at(-1).reason, position2674);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("the first turn's evidence records the error text, the kind and the raw text of every block found", async () => {
+  const stdout = await fixture("pr-75-review-stray-summary.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout }),
+    resumed: committingTurn(IMPLEMENTED),
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    const [firstTurn, resumedTurn] = harness.evidence;
+    const { error, ...rest } = firstTurn.resultRead;
+    assert.match(
+      error,
+      /^Unexpected non-whitespace character after JSON at position 2400/
+    );
+    assert.deepEqual(rest, {
+      kind: "invalid",
+      blocks: [stdout.match(/<factory-result>([\s\S]*?)<\/factory-result>/)[1]],
+    });
+    assert.deepEqual(resumedTurn.resultRead, {
+      kind: "valid",
+      blocks: ['{"result":"implemented","summary":"Added the loader."}'],
+    });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("several blocks are recorded as invalid in the evidence, with the count and every block", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: `${IMPLEMENTED}${IMPLEMENTED}` }),
+    resumed: committingTurn(IMPLEMENTED),
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    const { kind, error, blocks } = harness.evidence[0].resultRead;
+    assert.equal(kind, "invalid");
+    assert.equal(
+      error,
+      "Agent output contained 2 <factory-result> blocks, expected one"
+    );
+    assert.equal(blocks.length, 2);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a turn with no block is resumed with the unchanged prompt and its evidence says it is missing", async () => {
+  const stdout = await fixture("issue-78-review-no-block.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout }),
+    resumed: committingTurn(IMPLEMENTED),
+  });
+  try {
+    await harness.runner.run("implementation", harness.context);
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    assert.equal(resumes[0].prompt, CONTINUATION_PROMPT);
+    assert.equal(harness.continuations[0].kind, "missing");
+    assert.deepEqual(harness.evidence[0].resultRead, {
+      kind: "missing",
+      error: "Agent output contained no <factory-result> block",
+      blocks: [],
+    });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a resume that throws stays a failure for a present but invalid block too", async () => {
+  const stdout = await fixture("pr-90-review-extra-brace.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout }),
+    resumed: () => {
+      throw new Error("codex exited with code 1");
+    },
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("review", harness.context),
+      /Resuming the model after a turn with no valid result failed: codex exited with code 1/
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
 
 test("a resumed turn that still has no result fails the phase as before, keeps the model's commit and names both turns' evidence", async () => {
   const harness = await continuationHarness({
@@ -1998,6 +2160,62 @@ test("a review that fails to parse after the model committed reaches the saved s
         `- Reviewer commit: ${harness.committed} \\(the phase then failed\\)`
       )
     );
+  } finally {
+    await harness.cleanup();
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("issue 78's review with no block, resumed with still no block, fails the review phase at the engine seam", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-no-block-"));
+  const interim = await fixture("issue-78-review-no-block.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout: interim }),
+    resumed: () => ({ stdout: "Still working on it." }),
+  });
+  const startHead = await harness.runner.readHead();
+  const phaseRunner = {
+    async run(phase, context) {
+      if (phase === "readiness") return { result: "ready" };
+      if (phase === "implementation")
+        return {
+          result: "implemented",
+          head: startHead,
+          summary: "Added the loader.",
+        };
+      if (phase === "checks") return { result: "passed" };
+      return harness.runner.run(phase, context);
+    },
+  };
+  try {
+    await assert.rejects(
+      runTask(task, phaseRunner, stateDirectory, {
+        coordinatorIdentity: {
+          commit: "a".repeat(40),
+          dirty: false,
+          dirtyDigest: null,
+        },
+        executionConfig: {
+          runner: "sandcastle",
+          branch: "factory/issue-78",
+          checkCommands: [],
+        },
+      }),
+      /contained no <factory-result> block/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.failedPhase, "review");
+    const review = saved.history.find((entry) => entry.phase === "review");
+    assert.equal(review.status, "failed");
+    assert.equal(review.continuation.kind, "missing");
+    assert.equal(
+      harness.calls.filter((call) => call.kind === "resume").length,
+      1
+    );
+    assert.equal(resumePrompts(harness)[0].prompt, CONTINUATION_PROMPT);
   } finally {
     await harness.cleanup();
     await rm(stateDirectory, { recursive: true, force: true });

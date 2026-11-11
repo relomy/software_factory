@@ -81,15 +81,19 @@ conditional prose.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
-## Continuation prompt (no Sandcastle counterpart, #76)
+## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
-When a model turn ends without a usable `<factory-result>` (no block, several, or an unparseable one), the coordinator resumes
-the model's own session once with a short follow-up. The text lives as `CONTINUATION_PROMPT` in `sandcastle-runner.mjs`, not in a
-template file, and is not templated:
+The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
+the model's own session once with a short follow-up. The texts live in `sandcastle-runner.mjs` (`CONTINUATION_PROMPT` and `invalidResultPrompt`), not in a
+template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
 
-It applies to every agent phase, adds no arguments, and carries no new rules; the phase prompt's result format still governs.
+An **invalid** result gets a second prompt, because the first one would be false for a block that was present. It quotes the actual error text (the `JSON.parse` message, or how many blocks were found):
+
+> A <factory-result> block was present but could not be used: <error text>. Emit exactly one corrected <factory-result> block, with no other change to the task.
+
+The error text is also stored as `continuation.reason` and in the phase evidence (`resultRead`). Both apply to every agent phase, add no other arguments, and carry no new rules; the phase prompt's result format still governs.
 The turn is recorded in run state (see "Continuation after a missing result" in `coordinator/README.md`).
 
 ## readiness.md / correction.md

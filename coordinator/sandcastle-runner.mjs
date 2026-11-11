@@ -50,10 +50,15 @@ const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
-// The one follow-up a phase gets when the model ended without a readable <factory-result>. Sandcastle resumes the
+// The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
 // model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
 const CONTINUATION_PROMPT =
   "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
+
+// The follow-up when a block was present but its content could not be used: it quotes the actual error.
+function invalidResultPrompt(error) {
+  return `A <factory-result> block was present but could not be used: ${error}. Emit exactly one corrected <factory-result> block, with no other change to the task.`;
+}
 
 export class SandcastlePhaseRunner {
   constructor({
@@ -731,27 +736,33 @@ export class SandcastlePhaseRunner {
             logging: { type: "file", path: logPath },
           }));
           const firstRead = (read = readAgentResult(first.stdout));
-          if (!firstRead.problem || typeof first.resume !== "function")
+          if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
           const firstEvidence = await this.captureTurnEvidence(
             first,
             built,
-            context
+            context,
+            firstRead
           );
           continuation = {
-            reason: firstRead.problem,
+            kind: firstRead.kind,
+            reason: firstRead.error,
             firstEvidence,
             resumed: false,
           };
           await context.recordContinuation?.({
-            reason: firstRead.problem,
+            kind: continuation.kind,
+            reason: continuation.reason,
             evidence: [firstEvidence?.path],
           });
           let resumed;
           try {
-            resumed = await first.resume(CONTINUATION_PROMPT, {
-              logging: { type: "file", path: continuationLogPath },
-            });
+            resumed = await first.resume(
+              firstRead.kind === "invalid"
+                ? invalidResultPrompt(firstRead.error)
+                : CONTINUATION_PROMPT,
+              { logging: { type: "file", path: continuationLogPath } }
+            );
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
             if (context.signal?.aborted) throw error;
@@ -768,15 +779,21 @@ export class SandcastlePhaseRunner {
         },
         { onInformational: context.recordSourceGitNotes }
       );
-      finalEvidence = await this.captureTurnEvidence(turn, built, context);
+      finalEvidence = await this.captureTurnEvidence(
+        turn,
+        built,
+        context,
+        read
+      );
       if (continuation)
         await context.recordContinuation?.({
+          kind: continuation.kind,
           reason: continuation.reason,
           evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
         });
       // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
       // names the evidence file that holds the raw output (each turn's, after a continuation).
-      if (read.problem)
+      if (read.kind !== "valid")
         throw readFailure(
           read,
           rawOutputEvidence(continuation?.firstEvidence, finalEvidence)
@@ -794,9 +811,11 @@ export class SandcastlePhaseRunner {
           finalEvidence ??= await this.captureLastTurnEvidence(
             continuation.resumed ? turn : undefined,
             built,
-            context
+            context,
+            read
           );
           await context.recordContinuation?.({
+            kind: continuation.kind,
             reason: continuation.reason,
             evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
           });
@@ -845,8 +864,8 @@ export class SandcastlePhaseRunner {
   }
 
   // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
-  captureLastTurnEvidence(turn, built, context) {
-    if (turn) return this.captureTurnEvidence(turn, built, context);
+  captureLastTurnEvidence(turn, built, context, read) {
+    if (turn) return this.captureTurnEvidence(turn, built, context, read);
     return context.captureEvidence?.({
       promptEvidence: unavailablePromptEvidence(
         "the resumed turn ended before it returned a result"
@@ -854,8 +873,9 @@ export class SandcastlePhaseRunner {
     });
   }
 
-  // One model turn's returned run, retained as evidence together with the prompt evidence for its session.
-  async captureTurnEvidence(turn, built, context) {
+  // One model turn's returned run, retained as evidence together with the prompt evidence for its session and
+  // what the coordinator read from it (`read`: the kind, the exact error text and every block's raw text).
+  async captureTurnEvidence(turn, built, context, read) {
     const sessionId = turn.iterations?.find(
       (iteration) => iteration.sessionId
     )?.sessionId;
@@ -868,6 +888,7 @@ export class SandcastlePhaseRunner {
       returnedState: "available",
       returned: turn,
       promptEvidence,
+      ...(read ? { resultRead: resultReadEvidence(read) } : {}),
     });
   }
 
@@ -1305,28 +1326,44 @@ export function ensureLocalBranch(
   });
 }
 
-// Reads the model's output once: `{ output }` for exactly one valid result block, else `{ problem, cause? }`.
+// Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, or
+// one whose content is not valid JSON; `error` is the exact text) or `valid` (`output` is the parsed result). `blocks`
+// is the raw text of every block found.
 function readAgentResult(stdout) {
-  const matches = [
+  const blocks = [
     ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
-  ];
-  if (matches.length === 0)
-    return { problem: "Agent output contained no <factory-result> block" };
-  if (matches.length > 1)
+  ].map((match) => match[1]);
+  if (blocks.length === 0)
     return {
-      problem: `Agent output contained ${matches.length} <factory-result> blocks, expected one`,
+      kind: "missing",
+      error: "Agent output contained no <factory-result> block",
+      blocks,
+    };
+  if (blocks.length > 1)
+    return {
+      kind: "invalid",
+      error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
+      blocks,
     };
   try {
-    return { output: parseJson(matches[0][1].trim(), "agent result") };
-  } catch (error) {
-    return { problem: error.message, cause: error.cause };
+    return { kind: "valid", output: JSON.parse(blocks[0].trim()), blocks };
+  } catch (cause) {
+    return { kind: "invalid", error: cause.message, blocks, cause };
   }
+}
+
+// The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.
+function resultReadEvidence({ kind, error, blocks }) {
+  return { kind, ...(error ? { error } : {}), blocks };
 }
 
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
 // the offending text can be read.
-function readFailure({ problem, cause }, evidencePath) {
+function readFailure({ error, cause }, evidencePath) {
   const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
+  const problem = cause
+    ? `agent result did not contain valid JSON: ${error}`
+    : error;
   return new Error(`${problem}${where}`, cause ? { cause } : undefined);
 }
 
