@@ -64,6 +64,8 @@ Work through the five stages below in order, in this one session. Stages 1 to 4 
      - **Repeated Switches**: the same `switch` or `if` cascade on the same value recurs across the change.
      - **Speculative Generality**: an abstraction, parameter or hook added for a need the request does not have.
      - **Middle Man**: a function or class that mostly just delegates onward.
+     - **Shotgun Surgery**: one change forces edits in many places.
+     - **Divergent Change**: one module changes for several unrelated reasons.
 
 4. **SIMPLIFICATION: can the code be clearer without changing what it must do?** Look for opportunities to:
    - Reduce unnecessary complexity and nesting

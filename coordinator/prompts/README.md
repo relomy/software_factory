@@ -61,7 +61,7 @@ conditional prose.
   CORRECTNESS takes the correctness, security and test-presence bullets that STANDARDS carried, wording unchanged. STANDARDS
   keeps the repository-standards bullet (CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, GLOSSARY, ADRs) and adds a short
   baseline of named code smells (Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated
-  Switches, Speculative Generality, Middle Man), a subset of the baseline in the operator's own code-review skill. Smells are
+  Switches, Speculative Generality, Middle Man, Shotgun Surgery, Divergent Change), a subset of the baseline in the operator's own code-review skill. Smells are
   judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
   repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
   `Correctness` section. Still one model call, no subagents.
