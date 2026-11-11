@@ -64,17 +64,20 @@ gh workflow run ci.yml --repo relomy/software_factory --ref BRANCH --field runne
 
 Dispatch selects a branch or tag in this repository. It is not revision-bound fork
 PR validation. Fork PRs run normally on Ubuntu in hosted mode, subject to GitHub's
-approval controls. In self-hosted mode they fail with an explicit request for
-hosted validation, never route to the Mac, and never pass through a skipped check.
-The deliberate revision-bound fork validation path belongs to #97.
+approval controls. In self-hosted mode their automatic jobs are excluded before
+allocating runners. They await the [explicit hosted path](fork-validation.md).
+The required `CI validation` status stays absent until validation is requested;
+the skipped automatic jobs do not create that status or satisfy it.
 
 ## Check migration and acceptance
 
 PR and main triggers retain ordinary documentation-only filtering and existing
 supersession concurrency. #96 adds close/merge cancellation. Main still receives
 its own run. The old `Prettier check` and `Coordinator tests (...)` jobs are
-replaced by `Formatting and tests`. Require that stable check when configuring
-merge requirements; selection errors explicitly fail it on Ubuntu.
+replaced by `Formatting and tests`. For revision-bound fork validation, migrate
+the required context to `CI validation` as described in the
+[status wiring and acceptance handoff](fork-validation.md). Selection errors
+still explicitly fail the ordinary test job on Ubuntu.
 
 On 2026-11-11, read-only ruleset and main branch-protection API queries both
 returned HTTP 403, stating that the private repository needs a plan upgrade for

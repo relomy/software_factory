@@ -24,6 +24,8 @@ concurrency:
 jobs:
   selection:
     name: Select CI runner
+    # Forks in Mac mode await an explicit revision-bound hosted dispatch.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || vars.CI_RUNNER_MODE != 'self-hosted' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -44,7 +46,7 @@ jobs:
     name: Formatting and tests
     needs: selection
     # A selection failure must fail this stable check, never skip it as success.
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || vars.CI_RUNNER_MODE != 'self-hosted') }}
     # Defense in depth: a fork cannot use a self-hosted selection output.
     runs-on: ${{ fromJSON(needs.selection.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.selection.outputs.runner || '["ubuntu-latest"]') }}
     timeout-minutes: 10

@@ -1,0 +1,33 @@
+name: CI validation status
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    # A skipped automatic fork run must neither spend minutes nor publish success.
+    if: ${{ github.event.workflow_run.conclusion != 'skipped' && (vars.CI_RUNNER_MODE != 'self-hosted' || github.event.workflow_run.event != 'pull_request' || github.event.workflow_run.head_repository.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const { reportRoutineValidation } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/fork-validation.mjs`);
+            await reportRoutineValidation(github.rest, {
+              ...context.repo, run: context.payload.workflow_run.id,
+            });
