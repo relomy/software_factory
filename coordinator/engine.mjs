@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
+import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
@@ -31,6 +32,9 @@ import {
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
 const SOURCE_GIT_PREVIEW_LINES = 10;
+// The phases whose result block, still invalid after the resume, ends the run `needs-human` (`invalid-result`).
+// The other model phases keep ending `failed` for it.
+const INVALID_RESULT_PHASES = new Set(["implementation", "correction"]);
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -344,9 +348,24 @@ export async function runTask(
         );
         historyEntry.evidence ??= [];
         historyEntry.evidence.push(evidenceRef);
-        historyEntry.status = "failed";
+        const invalidResult = isInvalidResultEnd(error);
+        historyEntry.status = invalidResult ? "invalid-result" : "failed";
         historyEntry.error =
           error instanceof Error ? error.message : String(error);
+        if (invalidResult) {
+          // The raw text is evidence only: the coordinator acts on nothing in it.
+          historyEntry.invalidResult = {
+            kind: error.kind,
+            error: error.resultError,
+            blocks: error.blocks,
+            turns: error.turns.map(({ kind, error, blocks, evidence }) => ({
+              kind,
+              error,
+              blocks,
+              ...(evidence ? { evidence: evidence.path } : {}),
+            })),
+          };
+        }
         // The model finished before the phase failed (the source git guard fires after it): keep what it did.
         if (error?.modelWork) {
           historyEntry.modelWork = error.modelWork;
@@ -626,6 +645,20 @@ export async function runTask(
       return await finish(statePath, state, "human-review", { findings: [] });
     };
 
+    // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
+    // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published.
+    const endOnInvalidResult = async (error) => {
+      if (error.head) {
+        state.currentHead = error.head;
+        await persist(statePath, state);
+        await attributedChecks(error.head);
+      }
+      return await finish(statePath, state, "needs-human", {
+        reasonKind: "invalid-result",
+        reason: `The ${error.phase} phase's <factory-result> block was still invalid after the resume: ${error.resultError}`,
+      });
+    };
+
     try {
       if (!resumeChecks && !startFromMain && !reviewPullRequest) {
         const readiness = await phase("readiness");
@@ -740,7 +773,16 @@ export async function runTask(
         const ended = await correct(review.findings ?? []);
         if (ended) return ended;
       }
-    } catch (error) {
+    } catch (caught) {
+      let error = caught;
+      if (isInvalidResultEnd(error)) {
+        try {
+          return await endOnInvalidResult(error);
+        } catch (checkError) {
+          // The checks on the kept head could not complete: that is a failure of the run, as for any phase.
+          error = checkError;
+        }
+      }
       // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so
       // this is main being red, not a technical failure and not the model's doing: end like a failing check.
       if (error?.setupFailure) {
@@ -787,6 +829,13 @@ export async function runTask(
       await releaseLease(lock, task.id);
     }
   }
+}
+
+function isInvalidResultEnd(error) {
+  return (
+    error instanceof InvalidResultError &&
+    INVALID_RESULT_PHASES.has(error.phase)
+  );
 }
 
 async function loadOrStartState(

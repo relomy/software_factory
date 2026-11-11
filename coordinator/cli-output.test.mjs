@@ -534,3 +534,72 @@ test("a failed run whose phases saved no commit prints no preserve command", asy
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+// The ended state of an implementation run whose result block was still invalid after the resume, with the model's
+// commit kept on the local task branch (`published`: the remote already holds it).
+function invalidResultSummary({ head, published = false }) {
+  const state = {
+    taskId: "dry-run",
+    status: "needs-human",
+    reasonKind: "invalid-result",
+    reason:
+      "The implementation phase's <factory-result> block was still invalid after the resume: Unexpected token",
+    currentPhase: "finished",
+    history: [
+      {
+        phase: "implementation",
+        status: "invalid-result",
+        modelWork: head ? { head } : undefined,
+        evidence: [
+          { path: "evidence/dry-run/implementation-attempt-001-a.json" },
+          { path: "evidence/dry-run/implementation-attempt-001-b.json" },
+        ],
+      },
+      {
+        phase: "checks",
+        status: "completed",
+        evidence: [{ path: "evidence/dry-run/checks-attempt-001-c.json" }],
+      },
+    ],
+    ...(published
+      ? { publication: { branch: "factory/x", commit: head } }
+      : {}),
+  };
+  return describeEndedRun({
+    state,
+    stateDirectory: "/state",
+    options: {
+      runner: "sandcastle",
+      repositoryPath: "/work/repo",
+      branch: "factory/issue-37",
+    },
+  });
+}
+
+test("an invalid-result end exits 3, names the phase, the error and the invalid phase's evidence, and prints the preserve command", () => {
+  const head = "3".repeat(40);
+  const summary = invalidResultSummary({ head });
+  assert.equal(exitCodeForStatus(summary.status), 3);
+  assert.equal(summary.phase, "implementation");
+  assert.match(
+    summary.error,
+    /still invalid after the resume: Unexpected token/
+  );
+  assert.deepEqual(summary.evidence, [
+    "/state/evidence/dry-run/implementation-attempt-001-a.json",
+    "/state/evidence/dry-run/implementation-attempt-001-b.json",
+  ]);
+  assert.equal(
+    summary.preserveCommand,
+    `git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+  );
+});
+
+test("an invalid-result end prints no preserve command for a head the remote holds, or when the head did not move", () => {
+  const head = "3".repeat(40);
+  assert.equal(
+    invalidResultSummary({ head, published: true }).preserveCommand,
+    null
+  );
+  assert.equal(invalidResultSummary({}).preserveCommand, null);
+});

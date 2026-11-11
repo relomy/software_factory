@@ -5,6 +5,7 @@
 //   client.createComment(issue, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
 // `gh` and never reads ambient credentials.
+import { savedCommitCommands } from "./cli-output.mjs";
 import { requireWriterCredential } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
@@ -95,6 +96,11 @@ export function buildRunReport(state) {
       `Detail: ${state.reason ?? "no detail was recorded"}`,
       "Nothing was published for that commit."
     );
+  } else if (
+    state.status === "needs-human" &&
+    state.reasonKind === "invalid-result"
+  ) {
+    lines.push(...invalidResultLines(state));
   } else if (state.status === "needs-human") {
     lines.push(
       "This run stopped on a product question that needs a human decision."
@@ -130,7 +136,10 @@ export function buildRunReport(state) {
     "",
     "### Summary",
     "",
-    model.summary ?? "No summary was provided by the run."
+    model.summary ??
+      (state.reasonKind === "invalid-result"
+        ? "No summary is available: the model's result report was unusable."
+        : "No summary was provided by the run.")
   );
   if (model.choices?.length)
     lines.push(
@@ -253,12 +262,90 @@ export function buildRunReport(state) {
   return `${lines.join("\n")}\n`;
 }
 
+// An implementation or correction phase whose `<factory-result>` block was still invalid after the resume. The raw
+// block and the error are evidence for the human only: nothing in them is used, so the summary, the choices and the
+// head come from elsewhere (git, the checks).
+function invalidResultLines(state) {
+  const entry = [...(state.history ?? [])]
+    .reverse()
+    .find((item) => item.status === "invalid-result");
+  const { error, blocks, turns } = entry.invalidResult;
+  const lines = [
+    `This run stopped because the model's result report was unusable and nothing from it was used. The coordinator did not judge the model's code from it; it kept only what git and its own checks show. The ${entry.phase} phase's <factory-result> block was still invalid after the one resume.`,
+    "",
+    `Error: ${error}`,
+  ];
+  blocks.forEach((block, index) => {
+    const fence = "`".repeat(
+      Math.max(3, ...[...block.matchAll(/`+/gu)].map(([run]) => run.length + 1))
+    );
+    lines.push(
+      "",
+      blocks.length > 1
+        ? `Raw block ${index + 1} of ${blocks.length}:`
+        : "Raw block:",
+      "",
+      fence,
+      block,
+      fence
+    );
+  });
+  lines.push(
+    "",
+    "Evidence (relative to the state directory):",
+    ...turns
+      .filter((turn) => turn.evidence)
+      .map(
+        (turn, index) =>
+          `- ${turns.length > 1 ? (index === 0 ? "first turn" : "resumed turn") : "turn"}: ${turn.evidence}`
+      ),
+    ""
+  );
+  const head = entry.modelWork?.head;
+  if (!head) {
+    lines.push(
+      "The model's head did not move, so there is nothing to check or preserve."
+    );
+    return lines;
+  }
+  lines.push(
+    `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
+  );
+  const { repositoryPath, branch, runner } = state.executionConfig ?? {};
+  if (head === state.publication?.commit) {
+    lines.push("", "That commit is already on the remote.");
+  } else if (runner === "sandcastle" && repositoryPath && branch) {
+    const commands = savedCommitCommands(state, { repositoryPath, branch });
+    lines.push(
+      "",
+      "Keep the commit on a local branch first (the cleanup deletes the task branch):",
+      "",
+      "```",
+      commands.preserve,
+      "```",
+      "",
+      "Then, to publish it, push it deliberately (the coordinator never does):",
+      "",
+      "```",
+      commands.push,
+      "```"
+    );
+  }
+  return lines;
+}
+
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.
 function continuationCause(kind) {
   return kind === "invalid"
     ? "its <factory-result> block could not be used"
     : "its turn had no <factory-result> block";
 }
+
+// What follows a commit of a phase that did not complete, by the phase's recorded status.
+const PHASE_END_NOTES = {
+  failed: " (the phase then failed)",
+  "invalid-result": " (its result report was then unusable)",
+};
 
 const COMMIT_LABELS = {
   implementation: "Implementation",
@@ -281,7 +368,7 @@ function taskCommits(state) {
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
-      `- ${label} commit: ${recorded.head}${status === "completed" ? "" : " (the phase then failed)"}`
+      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`
     );
     head = recorded.head;
     last = recorded.head;

@@ -16,7 +16,14 @@ export function exitCodeForStatus(status) {
 }
 
 export function describeEndedRun({ state, stateDirectory, options = {} }) {
-  const last = state.history?.at(-1);
+  // An `invalid-result` end ran checks after the phase, so the phase that ended the run is not the last entry.
+  const ended =
+    state.reasonKind === "invalid-result"
+      ? (state.history ?? [])
+          .filter((entry) => entry.status === "invalid-result")
+          .at(-1)
+      : undefined;
+  const last = ended ?? state.history?.at(-1);
   const evidence = (last?.evidence ?? []).map((item) =>
     resolve(stateDirectory, item.path)
   );
@@ -30,7 +37,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     taskId: state.taskId,
     status: state.status,
     phase: state.failedPhase ?? last?.phase ?? null,
-    error: state.error ?? null,
+    error: state.error ?? (ended ? state.reason : null) ?? null,
     questions: state.questions ?? [],
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
@@ -77,18 +84,35 @@ function sandcastleBranchTarget(options) {
   };
 }
 
-// A phase that failed after the model committed left that commit only on the local task branch (`modelWork`).
-// The command keeps it on a local `<branch>-saved-<sha7>` branch the cleanup does not delete. It never writes to the
-// remote, published or not: pushing the commit to a pull request is a separate, deliberate operator step.
-// Null when no failed phase saved a commit, or the remote already holds it.
+// A phase that ended after the model committed (it failed, or its result report was unusable: `invalid-result`) left
+// that commit only on the local task branch (`modelWork`). The command keeps it on a local `<branch>-saved-<sha7>`
+// branch the cleanup does not delete. It never writes to the remote, published or not: pushing the commit to a pull
+// request is a separate, deliberate operator step.
+// Null when no such phase saved a commit, or the remote already holds it.
 function preserveSavedCommit(state, target) {
   if (!target) return null;
-  const saved = (state.history ?? [])
-    .filter((entry) => entry.status === "failed" && entry.modelWork?.head)
+  return savedCommitCommands(state, target)?.preserve ?? null;
+}
+
+// The saved commit of an ended run and the commands that keep it: `preserve` (local only) and `push` (a remote write
+// the operator runs deliberately, to the task branch's name). Null when no phase saved a commit or the remote
+// already holds it.
+export function savedCommitCommands(state, { repositoryPath, branch }) {
+  const head = (state.history ?? [])
+    .filter(
+      (entry) =>
+        ["failed", "invalid-result"].includes(entry.status) &&
+        entry.modelWork?.head
+    )
     .at(-1)?.modelWork.head;
-  if (!saved || saved === state.publication?.commit) return null;
-  const name = `${target.branch}-saved-${saved.slice(0, 7)}`;
-  return `git -C ${quote(target.repositoryPath)} branch ${quote(name)} ${quote(saved)}`;
+  if (!head || head === state.publication?.commit) return null;
+  const repo = quote(repositoryPath);
+  const name = `${branch}-saved-${head.slice(0, 7)}`;
+  return {
+    head,
+    preserve: `git -C ${repo} branch ${quote(name)} ${quote(head)}`,
+    push: `git -C ${repo} push origin ${quote(`${head}:refs/heads/${branch}`)}`,
+  };
 }
 
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.

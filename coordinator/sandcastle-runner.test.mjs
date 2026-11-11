@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
+import { InvalidResultError } from "./invalid-result-error.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
@@ -1381,28 +1382,101 @@ async function committedModelHarness(runResult) {
   return Object.assign(harness, { committed, evidencePath });
 }
 
-test("a result with trailing text after the JSON keeps the model's commit, the parse error as the cause and names the raw-output evidence", async () => {
-  const harness = await committedModelHarness(async (_options, committed) => ({
-    stdout:
-      '<factory-result>{"result":"implemented","summary":"Added the loader."}</summary></factory-result>',
-    commits: [{ sha: committed }],
-    iterations: [{}],
-  }));
+test("a result still invalid after the resume rejects with the typed error carrying git's head, the raw blocks, both errors and both evidence paths", async () => {
+  const [turn1, resumed] = await Promise.all([
+    fixture("issue-37-review-turn1.txt"),
+    fixture("issue-37-review-resumed.txt"),
+  ]);
+  const harness = await continuationHarness({
+    first: () => ({ stdout: turn1 }),
+    resumed: committingTurn(resumed),
+  });
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
-        assert.match(error.message, /did not contain valid JSON/);
-        assert.ok(error.message.includes(harness.evidencePath));
-        assert.ok(error.cause instanceof SyntaxError);
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.phase, "implementation");
+        assert.equal(error.kind, "invalid");
+        assert.match(
+          error.resultError,
+          /^Unexpected non-whitespace character after JSON at position 3015/
+        );
+        assert.deepEqual(
+          error.blocks,
+          [
+            ...resumed.matchAll(
+              /<factory-result>([\s\S]*?)<\/factory-result>/gu
+            ),
+          ].map((match) => match[1])
+        );
+        assert.equal(error.turns.length, 2);
+        assert.match(error.turns[0].error, /position 3308/);
+        assert.match(error.turns[1].error, /position 3015/);
+        assert.equal(error.turns[0].blocks[0].includes("</summary>"), true);
+        assert.deepEqual(
+          error.turns.map((turn) => turn.evidence.absolutePath),
+          [
+            "/state/evidence/check-retention-test/implementation-attempt-001-1.json",
+            "/state/evidence/check-retention-test/implementation-attempt-001-2.json",
+          ]
+        );
+        // Head and commits come from git and the recorded commits, never from the damaged text.
+        assert.equal(error.head, harness.committed);
+        assert.deepEqual(error.commits, [{ sha: harness.committed }]);
         assert.deepEqual(error.modelWork, { head: harness.committed });
+        // The message still names both evidence files, so a phase the engine does not map reads as before.
+        assert.match(error.message, /did not contain valid JSON/);
+        assert.match(error.message, /implementation-attempt-001-1\.json/);
+        assert.match(error.message, /implementation-attempt-001-2\.json/);
         return true;
       }
     );
-    // The raw output is already in the returned evidence the error names.
-    assert.match(
-      harness.evidence.find((item) => item.returned).returned.stdout,
-      /<\/summary>/
+    assert.equal(resumePrompts(harness).length, 1);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a result still invalid after the resume with no commit carries no head, and keeps the raw blocks", async () => {
+  const turn1 = await fixture("issue-37-review-turn1.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout: turn1 }),
+    resumed: () => ({
+      stdout: '<factory-result>{"result":"ready"}}</factory-result>',
+    }),
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.head, undefined);
+        assert.deepEqual(error.commits, []);
+        assert.equal(error.modelWork, undefined);
+        assert.deepEqual(error.blocks, ['{"result":"ready"}}']);
+        return true;
+      }
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a missing block after the resume still rejects as a plain failure, even when the first turn was invalid", async () => {
+  const turn1 = await fixture("issue-37-review-turn1.txt");
+  const harness = await continuationHarness({
+    first: () => ({ stdout: turn1 }),
+    resumed: () => ({ stdout: "gave up" }),
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.equal(error instanceof InvalidResultError, false);
+        assert.match(error.message, /contained no <factory-result> block/);
+        return true;
+      }
     );
   } finally {
     await harness.cleanup();
@@ -2046,7 +2120,7 @@ test("a phase whose model run throws after the head moved keeps the head", async
   }
 });
 
-test("a parse failure with an unmoved head records no model work", async () => {
+test("a parse failure with an unmoved head records no model work but keeps the raw block", async () => {
   const harness = await agentPhaseHarness(async () => ({
     stdout: '<factory-result>{"result":"question"}</summary></factory-result>',
     commits: [],
@@ -2056,8 +2130,12 @@ test("a parse failure with an unmoved head records no model work", async () => {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) =>
+        error instanceof InvalidResultError &&
         /did not contain valid JSON/.test(error.message) &&
-        error.modelWork === undefined
+        error.modelWork === undefined &&
+        error.head === undefined &&
+        error.blocks.length === 1 &&
+        error.blocks[0] === '{"result":"question"}</summary>'
     );
   } finally {
     await harness.cleanup();
@@ -2075,6 +2153,8 @@ test("a result with several blocks says how many, and names the raw-output evide
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
+        assert.ok(error instanceof InvalidResultError);
+        assert.equal(error.blocks.length, 2);
         assert.match(
           error.message,
           /contained 2 <factory-result> blocks, expected one/

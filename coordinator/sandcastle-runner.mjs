@@ -20,6 +20,7 @@ import {
   createWorktree,
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
+import { InvalidResultError } from "./invalid-result-error.mjs";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
 import {
   describeSandboxHooks,
@@ -747,6 +748,7 @@ export class SandcastlePhaseRunner {
           continuation = {
             kind: firstRead.kind,
             reason: firstRead.error,
+            firstRead,
             firstEvidence,
             resumed: false,
           };
@@ -793,11 +795,24 @@ export class SandcastlePhaseRunner {
         });
       // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
       // names the evidence file that holds the raw output (each turn's, after a continuation).
-      if (read.kind !== "valid")
-        throw readFailure(
-          read,
-          rawOutputEvidence(continuation?.firstEvidence, finalEvidence)
+      if (read.kind !== "valid") {
+        const evidence = rawOutputEvidence(
+          continuation?.firstEvidence,
+          finalEvidence
         );
+        // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
+        if (read.kind === "invalid")
+          throw await this.invalidResultError({
+            phase,
+            read,
+            finalEvidence,
+            continuation,
+            commits: result.commits,
+            beforeHead,
+            message: readFailure(read, evidence).message,
+          });
+        throw readFailure(read, evidence);
+      }
       output = read.output;
     } catch (error) {
       if (error?.sourceGitChanges)
@@ -861,6 +876,44 @@ export class SandcastlePhaseRunner {
       await this.attachModelWork(error, phase, output, beforeHead);
       throw error;
     }
+  }
+
+  // The outcome for a result block that was still invalid after the resume. The head is git's, claimed only when it
+  // moved off the phase's starting head; the commits are the ones the sandbox recorded. Nothing comes from the blocks.
+  async invalidResultError({
+    phase,
+    read,
+    finalEvidence,
+    continuation,
+    commits,
+    beforeHead,
+    message,
+  }) {
+    const turn = (turnRead, evidence) => ({
+      kind: turnRead.kind,
+      error: turnRead.error,
+      blocks: turnRead.blocks,
+      ...(evidence ? { evidence } : {}),
+    });
+    let head;
+    try {
+      const afterHead = await this.readHead();
+      if (afterHead !== beforeHead) head = afterHead;
+    } catch {
+      // The worktree is unreadable; report no head.
+    }
+    return new InvalidResultError({
+      phase,
+      turns: [
+        ...(continuation?.resumed
+          ? [turn(continuation.firstRead, continuation.firstEvidence)]
+          : []),
+        turn(read, finalEvidence),
+      ],
+      head,
+      commits,
+      message,
+    });
   }
 
   // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.

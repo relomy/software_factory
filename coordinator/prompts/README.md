@@ -96,6 +96,8 @@ An **invalid** result gets a second prompt, because the first one would be false
 The error text is also stored as `continuation.reason` and in the phase evidence (`resultRead`). Both apply to every agent phase, add no other arguments, and carry no new rules; the phase prompt's result format still governs.
 The turn is recorded in run state (see "Continuation after a missing result" in `coordinator/README.md`).
 
+If an implementation or correction result is still **invalid** after the resume, the run ends `needs-human` (exit code 3, reason kind `invalid-result`), not `failed`. The model's commit, if any, stays on the local task branch and the configured checks run on it once, with no correction; nothing is pushed or published. The report and the CLI summary give the error, the raw block and the evidence paths, and print the preserve command (and, in the report, the push command) for an unpushed commit. Nothing from the damaged block is used as a summary, choice or head. A **missing** result after the resume still ends `failed`; readiness and review still end `failed` for an invalid one.
+
 ## readiness.md / correction.md
 
 Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
