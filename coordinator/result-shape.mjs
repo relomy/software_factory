@@ -1,0 +1,47 @@
+// The shape of a phase's result that the phase prompts promise (`prompts/implementation.md`, `review.md`,
+// `correction.md`, `readiness.md`), as one pure check. The runner applies it to the model's block before it accepts
+// the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
+// returned, where a rejection means a runner bug. `prTitle` and `prBody` have their own rules in the engine.
+const MODEL_RESULTS = {
+  implementation: ["implemented", "question"],
+  correction: ["implemented", "question"],
+  review: ["reviewed", "question"],
+  readiness: ["ready", "not-ready", "question"],
+};
+
+// The error text for `value` as `phase`'s result, or undefined when it fits. `allowedResults` widens the `result`
+// values for a caller that accepts more than the model is asked for, or that checks a phase the model does not run.
+export function resultShapeError(
+  phase,
+  value,
+  { allowedResults = MODEL_RESULTS[phase] } = {}
+) {
+  if (!allowedResults) return `Unknown task phase: ${phase}`;
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return `${phase} phase must return a structured object`;
+  if (!allowedResults.includes(value.result))
+    return `Unsupported ${phase} result: ${value.result}`;
+  if (value.result === "question") {
+    const error = questionsError(phase, value.questions);
+    if (error) return error;
+  }
+  if (value.summary !== undefined && typeof value.summary !== "string")
+    return `${phase} summary must be a string`;
+  if (value.blocker !== undefined && typeof value.blocker !== "string")
+    return `${phase} blocker must be a string`;
+  if (value.choices !== undefined && !Array.isArray(value.choices))
+    return `${phase} choices must be an array`;
+  return undefined;
+}
+
+function questionsError(phase, questions) {
+  if (questions === undefined)
+    return `${phase} question result has no "questions" array`;
+  if (!Array.isArray(questions))
+    return `${phase} questions must be an array, not ${typeof questions}`;
+  if (questions.length === 0)
+    return `${phase} questions is an empty array; a question needs at least one question`;
+  if (questions.some((item) => typeof item !== "string" || item.length === 0))
+    return `${phase} questions must contain only non-empty strings`;
+  return undefined;
+}

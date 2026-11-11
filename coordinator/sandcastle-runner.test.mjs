@@ -1696,6 +1696,107 @@ test("several blocks are recorded as invalid in the evidence, with the count and
   }
 });
 
+const block = (json) => `<factory-result>${json}</factory-result>`;
+// A fitting block, and the resumed turn that reports it, for each model phase.
+const RESUMED_FOR = {
+  implementation: committingTurn(IMPLEMENTED),
+  correction: committingTurn(IMPLEMENTED),
+  review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
+  readiness: () => ({ stdout: block('{"result":"ready"}') }),
+};
+
+test("synthetic: a review block with result approved is invalid, resumed once, and the validation message is in the prompt and the continuation reason", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: block('{"result":"approved"}') }),
+    resumed: RESUMED_FOR.review,
+  });
+  try {
+    const result = await harness.runner.run("review", harness.context);
+    assert.equal(result.result, "reviewed");
+    const resumes = resumePrompts(harness);
+    assert.equal(resumes.length, 1);
+    assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
+    assert.ok(
+      resumes[0].prompt.includes("Unsupported review result: approved")
+    );
+    assert.equal(harness.continuations[0].kind, "invalid");
+    assert.equal(
+      harness.continuations[0].reason,
+      "Unsupported review result: approved"
+    );
+    assert.equal(harness.evidence[0].resultRead.kind, "invalid");
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("synthetic: a question block without questions, with an empty array and with an empty string is each invalid, resumed once with its own message", async () => {
+  const prompts = [CONTINUATION_PROMPT];
+  for (const questions of [
+    "",
+    ',"questions":[]',
+    ',"questions":[""]',
+    ',"questions":"Which one?"',
+  ]) {
+    const harness = await continuationHarness({
+      first: () => ({ stdout: block(`{"result":"question"${questions}}`) }),
+      resumed: RESUMED_FOR.implementation,
+    });
+    try {
+      await harness.runner.run("implementation", harness.context);
+      const resumes = resumePrompts(harness);
+      assert.equal(resumes.length, 1);
+      assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
+      assert.ok(resumes[0].prompt.includes(harness.continuations[0].reason));
+      assert.equal(harness.continuations[0].kind, "invalid");
+      prompts.push(resumes[0].prompt);
+    } finally {
+      await harness.cleanup();
+    }
+  }
+  // Each of the three cases, and a non-array, differs from the others and from the missing-block prompt.
+  assert.equal(new Set(prompts).size, 5);
+});
+
+for (const phase of ["implementation", "review", "correction", "readiness"]) {
+  test(`synthetic: non-object JSON ([], "x", null) is invalid for the ${phase} phase and resumed once each`, async () => {
+    for (const json of ["[]", '"x"', "null"]) {
+      const harness = await continuationHarness({
+        first: () => ({ stdout: block(json) }),
+        resumed: RESUMED_FOR[phase],
+      });
+      try {
+        await harness.runner.run(phase, harness.context);
+        assert.equal(resumePrompts(harness).length, 1, json);
+        assert.equal(harness.continuations[0].kind, "invalid", json);
+        assert.equal(
+          harness.continuations[0].reason,
+          `${phase} phase must return a structured object`,
+          json
+        );
+      } finally {
+        await harness.cleanup();
+      }
+    }
+  });
+
+  test(`a ${phase} block that parses and fits the shape is not resumed`, async () => {
+    const harness = await continuationHarness({
+      first: (turn) => ({
+        ...RESUMED_FOR[phase](turn),
+      }),
+      resumed: () => assert.fail("must not be resumed"),
+    });
+    try {
+      await harness.runner.run(phase, harness.context);
+      assert.equal(resumePrompts(harness).length, 0);
+      assert.equal(harness.continuations.length, 0);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+}
+
 test("a turn with no block is resumed with the unchanged prompt and its evidence says it is missing", async () => {
   const stdout = await fixture("issue-78-review-no-block.txt");
   const harness = await continuationHarness({

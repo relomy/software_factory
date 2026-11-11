@@ -83,13 +83,13 @@ conditional prose.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
-The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
+The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON or is the wrong shape for the phase, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
 the model's own session once with a short follow-up. The texts live in `sandcastle-runner.mjs` (`CONTINUATION_PROMPT` and `invalidResultPrompt`), not in a
 template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
 
-An **invalid** result gets a second prompt, because the first one would be false for a block that was present. It quotes the actual error text (the `JSON.parse` message, or how many blocks were found):
+An **invalid** result gets a second prompt, because the first one would be false for a block that was present. It quotes the actual error text (the `JSON.parse` message, the validation message from `coordinator/result-shape.mjs`, or how many blocks were found):
 
 > A <factory-result> block was present but could not be used: <error text>. Emit exactly one corrected <factory-result> block, with no other change to the task.
 
