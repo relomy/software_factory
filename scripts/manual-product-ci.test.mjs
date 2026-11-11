@@ -14,11 +14,12 @@ test("manual product CI uses the reviewed revision on the dedicated runner", () 
     workflow,
     /runs-on: \[self-hosted, macOS, ARM64, software-factory-ci\]/
   );
-  assert.match(workflow, /ref: b41d6639d4beb216f43824e31f40cd9da4d8b5c0/);
+  assert.match(workflow, /b41d6639d4beb216f43824e31f40cd9da4d8b5c0/);
   assert.match(workflow, /persist-credentials: false/);
-  assert.match(workflow, /npm run format:check/);
+  const product = readFileSync("scripts/manual-product-ci.sh", "utf8");
+  assert.match(product, /npm run format:check/);
   assert.match(
-    workflow,
+    product,
     /node --test --test-reporter=spec coordinator\/\*\.test\.mjs scripts\/\*\.test\.mjs/
   );
 });
