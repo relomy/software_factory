@@ -19,6 +19,14 @@ const coordinatorIdentity = {
   dirty: false,
   dirtyDigest: null,
 };
+const implemented = (head, extra = {}) => ({
+  result: "implemented",
+  head,
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+  ...extra,
+});
 
 // A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
 // unspent (what --resume-checks continues) comes from an operator abort at the failing check.
@@ -452,8 +460,7 @@ test("checks-only resume continues the saved head into independent review", asyn
           if (context.baseline) return { result: "passed" };
           firstCalls.push(phase);
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: implementedHead };
+          if (phase === "implementation") return implemented(implementedHead);
           await context.captureEvidence({
             returnedState: "available",
             returned: {
@@ -564,8 +571,7 @@ test("checks-only resume rejects changed task content even when the Git object i
       {
         async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: "3".repeat(40) };
+          if (phase === "implementation") return implemented("3".repeat(40));
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
             result: "failed",
@@ -654,8 +660,7 @@ test("normal task completion records pinned identities and a passing check attem
         async run(phase, context) {
           calls.push(phase);
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: "3".repeat(40) };
+          if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks")
             return {
               result: "passed",
@@ -729,8 +734,7 @@ test("phase evidence keeps the full returned object apart from normalized policy
               ignoredByPolicy: "still in raw evidence",
             };
           }
-          if (phase === "implementation")
-            return { result: "implemented", head: "3".repeat(40) };
+          if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks") return { result: "passed" };
           return {
             result: "approved",
@@ -891,8 +895,7 @@ test("check errors preserve diagnostic filenames and structured failure metadata
         {
           async run(phase) {
             if (phase === "readiness") return { result: "ready" };
-            if (phase === "implementation")
-              return { result: "implemented", head: diagnostic.head };
+            if (phase === "implementation") return implemented(diagnostic.head);
             const error = new Error(diagnostic.reason);
             error.diagnostics = [
               "check-attempt-001-check-01.stdout",
@@ -970,7 +973,7 @@ test("review correction loop stops at two cycles", async () => {
           if (phase === "implementation" || phase === "correction") {
             const head = String(nextHead).repeat(40);
             nextHead += 1;
-            return { result: "implemented", head };
+            return implemented(head);
           }
           if (phase === "checks") return { result: "passed" };
           return {
@@ -1091,8 +1094,7 @@ test("checks-only resume applies bounded check corrections before review", async
       {
         async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: initialHead };
+          if (phase === "implementation") return implemented(initialHead);
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
             result: "failed",
@@ -1120,7 +1122,7 @@ test("checks-only resume applies bounded check corrections before review", async
             assert.deepEqual(context.findings, [
               "[introduced] check-01 ruff failed",
             ]);
-            return { result: "implemented", head: correctedHead };
+            return implemented(correctedHead);
           }
           assert.equal(phase, "review");
           return {
@@ -1168,8 +1170,7 @@ test("checks-only resume stops after two check correction cycles", async () => {
       {
         async run(phase, context) {
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: "7".repeat(40) };
+          if (phase === "implementation") return implemented("7".repeat(40));
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
             result: "failed",
@@ -1194,7 +1195,7 @@ test("checks-only resume stops after two check correction cycles", async () => {
           assert.equal(phase, "correction");
           const head = String(nextHead).repeat(40);
           nextHead += 1;
-          return { result: "implemented", head };
+          return implemented(head);
         },
       },
       stateDirectory,
@@ -1225,19 +1226,14 @@ function hookGateRun({ gate }) {
           calls.push(phase);
           if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation")
-            return {
-              result: "implemented",
-              head: "3".repeat(40),
-              summary: "Done.",
-            };
+            return implemented("3".repeat(40), { summary: "Done." });
           if (phase === "checks") return { result: "passed" };
           if (phase === "correction")
-            return {
-              result: "implemented",
-              head: String(
-                3 + calls.filter((n) => n === "correction").length
-              ).repeat(40),
-            };
+            return implemented(
+              String(3 + calls.filter((n) => n === "correction").length).repeat(
+                40
+              )
+            );
           return {
             result: "approved",
             reviewedHead: context.currentHead,
@@ -1348,8 +1344,7 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
           if (context.baseline) return { result: "passed" };
           phases.push(phase);
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: implementedHead };
+          if (phase === "implementation") return implemented(implementedHead);
           if (phase === "checks") {
             checkedHeads.push(context.head ?? context.currentHead);
             return { result: "passed" };
@@ -1413,8 +1408,7 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
           if (context.baseline) return { result: "passed" };
           phases.push(phase);
           if (phase === "readiness") return { result: "ready" };
-          if (phase === "implementation")
-            return { result: "implemented", head: implementedHead };
+          if (phase === "implementation") return implemented(implementedHead);
           if (phase === "checks") {
             return context.head === reviewerHead
               ? { result: "failed", findings: ["lint broke after review"] }
@@ -1424,7 +1418,7 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
             assert.deepEqual(context.findings, [
               "[introduced] lint broke after review",
             ]);
-            return { result: "implemented", head: correctedHead };
+            return implemented(correctedHead);
           }
           return {
             result: "reviewed",

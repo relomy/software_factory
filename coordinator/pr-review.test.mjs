@@ -104,6 +104,11 @@ const pullRequest = (head, comparison) => ({
   baseBranch: comparison.targetBranch,
   comparison,
 });
+const prText = {
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+};
 
 function fakeTracker(events, comments = []) {
   return {
@@ -117,6 +122,9 @@ function fakeTracker(events, comments = []) {
       events.push("comment");
       comments.push(args.body);
       return { id: 1, args };
+    },
+    async updatePullRequest() {
+      events.push("edit");
     },
     async markReady(args) {
       events.push("ready");
@@ -141,7 +149,12 @@ test("a PR-head run starts from the pull request's current head and goes through
           await writeFile(join(work, "f.txt"), "three\n");
           git(work, "commit", "-q", "-am", "three");
           reviewed = git(work, "rev-parse", "HEAD");
-          return { result: "reviewed", head: reviewed, summary: "Tightened" };
+          return {
+            result: "reviewed",
+            head: reviewed,
+            summary: "Tightened",
+            ...prText,
+          };
         },
       };
       const state = await runTask(task, runner, stateDirectory, {
@@ -160,7 +173,7 @@ test("a PR-head run starts from the pull request's current head and goes through
         git(remote, "rev-parse", "refs/heads/factory/original"),
         reviewed
       );
-      assert.deepEqual(events, ["comment", "ready"]);
+      assert.deepEqual(events, ["edit", "comment", "ready"]);
       assert.equal(state.publication.pullRequest.number, 7);
     }
   ));
@@ -191,6 +204,7 @@ test("a final-check failure on an already-ready pull request is announced withou
         return {
           result: "reviewed",
           head: await commitText("three\n"),
+          ...prText,
           reviewedHead: context.currentHead,
         };
       },

@@ -279,7 +279,9 @@ export async function runTask(
           signal,
           ...context,
         });
-        const result = normalizeResult(name, rawResult);
+        const result = normalizeResult(name, rawResult, {
+          requirePullRequest: Boolean(publication),
+        });
 
         historyEntry.status = "completed";
         historyEntry.result = result;
@@ -548,6 +550,19 @@ export async function runTask(
         });
       }
       state.reviewSummary = review.summary ?? null;
+      const reviewerCommit = review.head && review.head !== publishedHead;
+      if (reviewerCommit) {
+        if (!review.prTitle || !review.prBody)
+          throw new Error(
+            "Review commit changed the pull request but omitted prTitle or prBody"
+          );
+      }
+      if (review.prTitle && review.prBody) {
+        state.prEditRequired =
+          review.prTitle !== state.prTitle || review.prBody !== state.prBody;
+        state.prTitle = review.prTitle;
+        state.prBody = review.prBody;
+      }
       state.currentHead = review.head ?? publishedHead;
       await persist(statePath, state);
 
@@ -598,6 +613,10 @@ export async function runTask(
           ...(diffSummary ? { diffSummary } : {}),
           edited: implementation.head !== undefined || Boolean(diffSummary),
         };
+        if (implementation.result === "implemented") {
+          state.prTitle = implementation.prTitle;
+          state.prBody = implementation.prBody;
+        }
         if (implementation.result === "question") {
           if (implementation.head) state.currentHead = implementation.head;
           return await finish(statePath, state, "needs-human", {
@@ -1189,7 +1208,7 @@ function requireHead(value, name) {
   return value;
 }
 
-function normalizeResult(phase, value) {
+function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${phase} phase must return a structured object`);
   }
@@ -1236,6 +1255,9 @@ function normalizeResult(phase, value) {
     return {
       result: "implemented",
       head: requireHead(value.head, `${phase} head`),
+      ...(phase === "implementation" && requirePullRequest
+        ? requirePullRequestText(value)
+        : {}),
       ...narrative,
     };
   }
@@ -1282,6 +1304,9 @@ function normalizeResult(phase, value) {
       ...(typeof value.summary === "string" && value.summary
         ? { summary: value.summary }
         : {}),
+      ...(value.prTitle !== undefined || value.prBody !== undefined
+        ? requirePullRequestText(value)
+        : {}),
       ...(value.result === "question"
         ? { questions: requireStrings(value.questions, "review questions") }
         : {}),
@@ -1311,6 +1336,18 @@ function normalizeResult(phase, value) {
     return result;
   }
   throw new Error(`Unknown task phase: ${phase}`);
+}
+
+function requirePullRequestText(value) {
+  for (const field of ["prTitle", "prBody"]) {
+    if (typeof value[field] !== "string" || !value[field].trim())
+      throw new Error(`Result requires a non-empty ${field}`);
+  }
+  for (const heading of ["Summary", "Evidence", "Merge Danger"]) {
+    if (!new RegExp(`^## ${heading}\\s*$`, "mu").test(value.prBody))
+      throw new Error(`prBody must include the template heading: ${heading}`);
+  }
+  return { prTitle: value.prTitle, prBody: value.prBody };
 }
 
 function requireStrings(values, name, { allowEmpty = false } = {}) {

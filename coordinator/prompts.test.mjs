@@ -92,6 +92,22 @@ test("implementation prompt follows the target repo's commit conventions without
   assert.match(template, /recent (?:commit )?history/iu);
 });
 
+test("implementation and review prompts include the pinned PR template", async () => {
+  for (const phase of ["implementation", "review"]) {
+    const { template, arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      []
+    );
+    assert.match(
+      args.prTemplate,
+      /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u
+    );
+    assert.ok(template.includes("{{prTemplate}}"));
+  }
+});
+
 test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
   for (const phase of ["implementation", "correction"]) {
     const { template } = await buildPhasePrompt(phase, task, context, []);

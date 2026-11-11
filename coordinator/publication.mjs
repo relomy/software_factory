@@ -13,6 +13,12 @@ export function runMarker(taskId) {
   return `<!-- software-factory-run:${taskId} -->`;
 }
 
+function pullRequestBody({ prBody, task, closes, startingCommit, commit }) {
+  const marker = runMarker(task.id);
+  const closesLine = closes ? `Closes ${closes}\n` : "";
+  return `${prBody.trimEnd()}\n\n${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
+}
+
 // Publication seam. `publication = { git, tracker, base? }` are injected effects:
 //   git.remoteBranchSha({ branch }) -> sha | null
 //   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
@@ -78,12 +84,17 @@ export async function publishDraftPullRequest({
   }
   if (!pullRequest) {
     // GitHub closes the source issue when this pull request merges into the default branch.
-    const closesLine = closes ? `\nCloses ${closes}\n` : "";
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
-      title: task.title ?? task.id,
-      body: `${marker}\n\nDraft pull request for run \`${task.id}\`.\n${closesLine}\nStarting commit: ${state.startingCommit}\nHead: ${commit}\n`,
+      title: state.prTitle,
+      body: pullRequestBody({
+        prBody: state.prBody,
+        task,
+        closes,
+        startingCommit: state.startingCommit,
+        commit,
+      }),
     });
   }
   return { branch, commit, startingCommit: state.startingCommit, pullRequest };
@@ -190,6 +201,23 @@ export async function completeReview({ publication, task, state }) {
     state,
     update: true,
   });
+  if (state.prEditRequired) {
+    if (!publication.tracker.updatePullRequest)
+      throw new Error(
+        "Publication tracker cannot update the reviewed pull request"
+      );
+    await publication.tracker.updatePullRequest({
+      pullRequest: published.pullRequest,
+      title: state.prTitle,
+      body: pullRequestBody({
+        prBody: state.prBody,
+        task,
+        closes: publication.closes,
+        startingCommit: state.startingCommit,
+        commit: published.commit,
+      }),
+    });
+  }
   const marker = reviewMarker(task.id);
   const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review: say so, rather

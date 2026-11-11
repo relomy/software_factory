@@ -199,6 +199,24 @@ export function createGhTracker({
       return { number, url, draft: true };
     },
 
+    async updatePullRequest({ pullRequest, title, body }) {
+      await call(
+        [
+          "pr",
+          "edit",
+          String(pullRequest.number),
+          "--repo",
+          repo,
+          "--title",
+          title,
+          "--body-file",
+          "-",
+        ],
+        body
+      );
+      return pullRequest;
+    },
+
     async postReviewComment({ pullRequest, marker, body }) {
       const existing = findByMarker(
         await pages(`repos/${repo}/issues/${pullRequest.number}/comments`),

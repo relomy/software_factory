@@ -41,6 +41,9 @@ export async function buildPhasePrompt(phase, task, context, checks) {
     findings: (context.findings ?? [])
       .map((finding) => `- ${finding}`)
       .join("\n"),
+    prTemplate: ["implementation", "review"].includes(phase)
+      ? await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8")
+      : undefined,
   };
   const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
   const template = await readFile(promptFile, "utf8");
