@@ -91,6 +91,42 @@ const unusedWriters = () => {
   throw new Error("writers must not be created");
 };
 
+test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
+  withRoot(async ({ repository, stateDir }) => {
+    await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":["true"]}',
+      "seed"
+    );
+    git(
+      repository,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/owner/repo.git"
+    );
+    const calls = [];
+    const failure = new Error("issue fetch failed");
+    await assert.rejects(
+      runCli(
+        ["run", "--issue", "7", "--repo", repository, "--state-dir", stateDir],
+        {
+          fetchIssue: async () => {
+            calls.push("fetch");
+            throw failure;
+          },
+          createWriters: () => calls.push("writers"),
+          createPhaseRunner: () => calls.push("runner"),
+        }
+      ),
+      (error) => error === failure
+    );
+    assert.deepEqual(calls, ["fetch"]);
+    assert.equal(await exists(stateDir), false);
+    assert.equal(await exists(join(repository, ".sandcastle")), false);
+  }));
+
 test("an issue run fetches once, keeps discussion inert, and uses an in-memory task", () =>
   withRoot(async ({ repository, stateDir }) => {
     await commitFile(
