@@ -1,0 +1,49 @@
+name: Cancel obsolete PR CI
+
+on:
+  pull_request_target:
+    types: [synchronize, closed]
+  # Reconcile late-created runs too, including a run queued after PR closure.
+  workflow_run:
+    workflows: [CI]
+    types: [requested, in_progress]
+
+permissions: {}
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      # No checkout: only this trusted handler and the pinned action see the token.
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        with:
+          script: |
+            const prs = context.payload.pull_request
+              ? [context.payload.pull_request]
+              : context.payload.workflow_run.pull_requests;
+            for (const { number } of prs) {
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                ...context.repo, workflow_id: 'ci.yml', event: 'pull_request', per_page: 100,
+              });
+              // Read current state AFTER listing: delayed events must not cancel a newer revision.
+              const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+              for (const run of runs) {
+                if (run.event !== 'pull_request' || run.status === 'completed' ||
+                    !run.pull_requests.some(candidate => candidate.number === number) ||
+                    (pr.state === 'open' && run.head_sha === pr.head.sha)) continue;
+                try {
+                  await github.rest.actions.cancelWorkflowRun({ ...context.repo, run_id: run.id });
+                } catch (error) {
+                  // Another controller or normal completion may have won the race.
+                  if (error.status !== 409) throw error;
+                  const { data: current } = await github.rest.actions.getWorkflowRun({
+                    ...context.repo, run_id: run.id,
+                  });
+                  if (current.status !== 'completed') throw error;
+                }
+              }
+            }
