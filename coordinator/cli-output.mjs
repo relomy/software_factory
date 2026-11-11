@@ -1,6 +1,11 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import {
+  quote,
+  savedCommitCommands,
+  unreadableReviewNote,
+} from "./ended-run-text.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
@@ -16,7 +21,15 @@ export function exitCodeForStatus(status) {
 }
 
 export function describeEndedRun({ state, stateDirectory, options = {} }) {
-  const last = state.history?.at(-1);
+  // An `invalid-result` end may run checks after the phase, so the phase that ended the run is not the last entry.
+  // An unreadable review that left no commit ends `human-review` and has the same entry.
+  const ended =
+    state.reasonKind === "invalid-result" || state.unreadableReview
+      ? (state.history ?? [])
+          .filter((entry) => entry.status === "invalid-result")
+          .at(-1)
+      : undefined;
+  const last = ended ?? state.history?.at(-1);
   const evidence = (last?.evidence ?? []).map((item) =>
     resolve(stateDirectory, item.path)
   );
@@ -30,7 +43,11 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     taskId: state.taskId,
     status: state.status,
     phase: state.failedPhase ?? last?.phase ?? null,
-    error: state.error ?? null,
+    error:
+      state.error ??
+      (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
+      null,
+    note: unreadableReviewNote(state),
     questions: state.questions ?? [],
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
@@ -39,6 +56,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       .map(({ phase, attempt, continuation }) => ({
         phase,
         attempt,
+        kind: continuation.kind,
         reason: continuation.reason,
         evidence: continuation.evidence.map((path) =>
           path ? resolve(stateDirectory, path) : null
@@ -46,7 +64,9 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       })),
     worktreePath: cleanup?.retained ? cleanup.path : null,
     // Listed before the cleanup: the cleanup deletes the task branch, which may hold the only copy of this commit.
-    preserveCommand: preserveSavedCommit(state, target),
+    preserveCommand: target
+      ? (savedCommitCommands(state, target)?.preserve ?? null)
+      : null,
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
@@ -76,20 +96,6 @@ function sandcastleBranchTarget(options) {
   };
 }
 
-// A phase that failed after the model committed left that commit only on the local task branch (`modelWork`).
-// The command keeps it on a local `<branch>-saved-<sha7>` branch the cleanup does not delete. It never writes to the
-// remote, published or not: pushing the commit to a pull request is a separate, deliberate operator step.
-// Null when no failed phase saved a commit, or the remote already holds it.
-function preserveSavedCommit(state, target) {
-  if (!target) return null;
-  const saved = (state.history ?? [])
-    .filter((entry) => entry.status === "failed" && entry.modelWork?.head)
-    .at(-1)?.modelWork.head;
-  if (!saved || saved === state.publication?.commit) return null;
-  const name = `${target.branch}-saved-${saved.slice(0, 7)}`;
-  return `git -C ${quote(target.repositoryPath)} branch ${quote(name)} ${quote(saved)}`;
-}
-
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.
 // Sandcastle removes it on close unless it has uncommitted changes, so the removal step is only for a worktree that
 // is on disk now (`retained`); the branch outlives the worktree and is always deleted.
@@ -113,8 +119,4 @@ export function sandcastleWorktree(repositoryPath, branch) {
     `git -C ${repo} branch -D ${quote(branch)} || true`,
   ].join("; ");
   return { path, retained, cleanupCommand };
-}
-
-function quote(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }

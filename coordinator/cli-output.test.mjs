@@ -62,7 +62,9 @@ test("an ended run's summary names each continuation with its reason and both tu
           attempt: 2,
           status: "failed",
           continuation: {
-            reason: "Agent output contained no <factory-result> block",
+            kind: "invalid",
+            reason:
+              "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)",
             evidence: [
               "evidence/dry-run/review-attempt-002-a.json",
               "evidence/dry-run/review-attempt-002-b.json",
@@ -78,7 +80,9 @@ test("an ended run's summary names each continuation with its reason and both tu
     {
       phase: "review",
       attempt: 2,
-      reason: "Agent output contained no <factory-result> block",
+      kind: "invalid",
+      reason:
+        "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)",
       evidence: [
         "/state/evidence/dry-run/review-attempt-002-a.json",
         "/state/evidence/dry-run/review-attempt-002-b.json",
@@ -529,4 +533,168 @@ test("a failed run whose phases saved no commit prints no preserve command", asy
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
+});
+
+// The ended state of an implementation run whose result block was still invalid after the resume, with the model's
+// commit kept on the local task branch (`published`: the remote already holds it).
+function invalidResultSummary({ head, published = false }) {
+  const state = {
+    taskId: "dry-run",
+    status: "needs-human",
+    reasonKind: "invalid-result",
+    reason:
+      "The implementation phase's <factory-result> block was still invalid after the resume: Unexpected token",
+    currentPhase: "finished",
+    history: [
+      {
+        phase: "implementation",
+        status: "invalid-result",
+        modelWork: head ? { head } : undefined,
+        evidence: [
+          { path: "evidence/dry-run/implementation-attempt-001-a.json" },
+          { path: "evidence/dry-run/implementation-attempt-001-b.json" },
+        ],
+      },
+      {
+        phase: "checks",
+        status: "completed",
+        evidence: [{ path: "evidence/dry-run/checks-attempt-001-c.json" }],
+      },
+    ],
+    ...(published
+      ? { publication: { branch: "factory/x", commit: head } }
+      : {}),
+  };
+  return describeEndedRun({
+    state,
+    stateDirectory: "/state",
+    options: {
+      runner: "sandcastle",
+      repositoryPath: "/work/repo",
+      branch: "factory/issue-37",
+    },
+  });
+}
+
+test("an invalid-result end exits 3, names the phase, the error and the invalid phase's evidence, and prints the preserve command", () => {
+  const head = "3".repeat(40);
+  const summary = invalidResultSummary({ head });
+  assert.equal(exitCodeForStatus(summary.status), 3);
+  assert.equal(summary.phase, "implementation");
+  assert.match(
+    summary.error,
+    /still invalid after the resume: Unexpected token/
+  );
+  assert.deepEqual(summary.evidence, [
+    "/state/evidence/dry-run/implementation-attempt-001-a.json",
+    "/state/evidence/dry-run/implementation-attempt-001-b.json",
+  ]);
+  assert.equal(
+    summary.preserveCommand,
+    `git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+  );
+});
+
+test("an invalid-result end prints no preserve command for a head the remote holds, or when the head did not move", () => {
+  const head = "3".repeat(40);
+  assert.equal(
+    invalidResultSummary({ head, published: true }).preserveCommand,
+    null
+  );
+  assert.equal(invalidResultSummary({}).preserveCommand, null);
+});
+
+// The ended state of a review whose result block was still invalid after the resume.
+function unreadableReviewSummary({ head, pullRequest = true }) {
+  const reviewed = "3".repeat(40);
+  const state = {
+    taskId: "dry-run",
+    status: head ? "needs-human" : "human-review",
+    ...(head
+      ? {
+          reasonKind: "invalid-result",
+          reason:
+            "The review phase's <factory-result> block was still invalid after the resume: Unexpected token",
+        }
+      : {}),
+    currentPhase: "finished",
+    unreadableReview: {
+      error: "Unexpected token",
+      comment: pullRequest ? { status: "posted" } : { status: "skipped" },
+    },
+    ...(pullRequest
+      ? {
+          publication: {
+            branch: "factory/dry-run",
+            commit: reviewed,
+            pullRequest: { number: 7, draft: true },
+          },
+        }
+      : {}),
+    history: [
+      {
+        phase: "review",
+        status: "invalid-result",
+        ...(head ? { modelWork: { head } } : {}),
+        invalidResult: { error: "Unexpected token" },
+        evidence: [
+          { path: "evidence/dry-run/review-attempt-001-a.json" },
+          { path: "evidence/dry-run/review-attempt-001-b.json" },
+        ],
+      },
+    ],
+  };
+  return describeEndedRun({
+    state,
+    stateDirectory: "/state",
+    options: {
+      runner: "sandcastle",
+      repositoryPath: "/work/repo",
+      branch: "factory/issue-37",
+    },
+  });
+}
+
+test("an unreadable review with a reviewer commit exits 3, names the review phase, the error and its evidence, and prints the preserve command", () => {
+  const head = "5".repeat(40);
+  const summary = unreadableReviewSummary({ head });
+  assert.equal(exitCodeForStatus(summary.status), 3);
+  assert.equal(summary.phase, "review");
+  assert.match(
+    summary.error,
+    /review phase's <factory-result> block was still invalid after the resume: Unexpected token/
+  );
+  assert.deepEqual(summary.evidence, [
+    "/state/evidence/dry-run/review-attempt-001-a.json",
+    "/state/evidence/dry-run/review-attempt-001-b.json",
+  ]);
+  assert.equal(
+    summary.preserveCommand,
+    `git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
+  );
+  assert.equal(summary.note, null);
+});
+
+test("an unreadable review with no reviewer commit exits 0, carries the unreadable-review note and has nothing to preserve", () => {
+  const summary = unreadableReviewSummary({});
+  assert.equal(exitCodeForStatus(summary.status), 0);
+  assert.equal(summary.phase, "review");
+  assert.match(
+    summary.note,
+    /^review result unreadable; raw review posted on the PR; PR left draft\. Exit 0 here does not mean the PR is ready\.$/
+  );
+  assert.match(summary.error, /Unexpected token/);
+  assert.equal(summary.preserveCommand, null);
+  assert.deepEqual(summary.evidence, [
+    "/state/evidence/dry-run/review-attempt-001-a.json",
+    "/state/evidence/dry-run/review-attempt-001-b.json",
+  ]);
+});
+
+test("the unreadable-review note says there is no PR when none exists, and no ordinary end carries a note", () => {
+  assert.match(
+    unreadableReviewSummary({ pullRequest: false }).note,
+    /review result unreadable; there is no PR/
+  );
+  assert.equal(invalidResultSummary({ head: "3".repeat(40) }).note, null);
 });

@@ -6,7 +6,11 @@
 // The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
 // `gh` and never reads ambient credentials.
 import { requireWriterCredential } from "./credential.mjs";
-import { findByMarker } from "./markers.mjs";
+import {
+  savedCommitCommands,
+  unreadableReviewNote,
+} from "./ended-run-text.mjs";
+import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
@@ -86,6 +90,20 @@ export function buildRunReport(state) {
     lines.push(
       `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
     );
+  } else if (
+    state.status === "needs-human" &&
+    state.reasonKind === "invalid-pr-text"
+  ) {
+    lines.push(
+      "The reviewer's commit changed the pull request, but the pull request title or body it returned was missing or unusable.",
+      `Detail: ${state.reason ?? "no detail was recorded"}`,
+      "Nothing was published for that commit."
+    );
+  } else if (
+    state.status === "needs-human" &&
+    state.reasonKind === "invalid-result"
+  ) {
+    lines.push(...invalidResultLines(state));
   } else if (state.status === "needs-human") {
     lines.push(
       "This run stopped on a product question that needs a human decision."
@@ -113,6 +131,8 @@ export function buildRunReport(state) {
         : "Implementation checks did not pass."
     );
     lines.push(...mainAlreadyRedLines(state));
+  } else if (state.status === "human-review" && state.unreadableReview) {
+    lines.push(...unreadableReviewLines(state));
   } else if (state.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
@@ -121,7 +141,10 @@ export function buildRunReport(state) {
     "",
     "### Summary",
     "",
-    model.summary ?? "No summary was provided by the run."
+    model.summary ??
+      (state.reasonKind === "invalid-result"
+        ? "No summary is available: the model's result report was unusable."
+        : "No summary was provided by the run.")
   );
   if (model.choices?.length)
     lines.push(
@@ -237,12 +260,145 @@ export function buildRunReport(state) {
     );
     if (entry.continuation)
       lines.push(
-        `  - The model was resumed once after its turn had no readable result (${entry.continuation.reason}).`
+        `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`
       );
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
 }
+
+// The phase whose `<factory-result>` block was still invalid after the resume, as the engine recorded it.
+function invalidResultEntry(state) {
+  return [...(state.history ?? [])]
+    .reverse()
+    .find((item) => item.status === "invalid-result");
+}
+
+// The error, every raw block (fenced longer than any backtick run inside it) and the evidence paths of an unusable
+// result. The raw text is evidence for the human only: nothing in it is used. Both are untrusted text in a comment
+// body, so each is marker-neutralized (see `neutralizeMarkers`).
+function rawResultLines({ error, blocks, turns }) {
+  const lines = [`Error: ${neutralizeMarkers(error)}`];
+  blocks.forEach((rawBlock, index) => {
+    const block = neutralizeMarkers(rawBlock);
+    const fence = fenceFor(block);
+    lines.push(
+      "",
+      blocks.length > 1
+        ? `Raw block ${index + 1} of ${blocks.length}:`
+        : "Raw block:",
+      "",
+      fence,
+      block,
+      fence
+    );
+  });
+  lines.push(
+    "",
+    "Evidence (relative to the state directory):",
+    ...turns
+      .filter((turn) => turn.evidence)
+      .map(
+        (turn, index) =>
+          `- ${turns.length > 1 ? (index === 0 ? "first turn" : "resumed turn") : "turn"}: ${turn.evidence}`
+      ),
+    ""
+  );
+  return lines;
+}
+
+// A review whose result was unreadable and left no reviewer commit: the factory finished its own steps, so the run
+// is `human-review`, but only the structured verdict is missing and the pull request was not marked ready.
+function unreadableReviewLines(state) {
+  return [
+    unreadableReviewNote(state),
+    "",
+    ...rawResultLines(invalidResultEntry(state).invalidResult),
+  ];
+}
+
+// An implementation, correction or review phase whose `<factory-result>` block was still invalid after the resume.
+// The summary, the choices and the head come from elsewhere (git, the checks): never from the damaged text.
+function invalidResultLines(state) {
+  const entry = invalidResultEntry(state);
+  const lines = [
+    `This run stopped because the model's result report was unusable and nothing from it was used. The coordinator did not judge the model's code from it; it kept only what git and its own checks show. The ${entry.phase} phase's <factory-result> block was still invalid after the one resume.`,
+    "",
+    ...rawResultLines(entry.invalidResult),
+  ];
+  const head = entry.modelWork?.head;
+  if (!head) {
+    lines.push(
+      "The model's head did not move, so there is nothing to check or preserve."
+    );
+    return lines;
+  }
+  lines.push(
+    entry.phase === "review"
+      ? `The reviewer left commit ${head} on the local task branch. No final checks ran on it, and nothing was pushed or published.`
+      : entry.checksError
+        ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${neutralizeMarkers(entry.checksError)}), so nothing is known about whether it passes. Nothing was pushed or published.`
+        : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
+  );
+  if (entry.commits?.length)
+    lines.push(
+      "",
+      `The ${entry.phase} phase made ${entry.commits.length} ${entry.commits.length === 1 ? "commit" : "commits"}: ${entry.commits.map(({ sha }) => sha).join(", ")}.`
+    );
+  if (entry.phase === "review") lines.push(...reviewEndLines(state));
+  const { repositoryPath, branch, runner } = state.executionConfig ?? {};
+  if (head === state.publication?.commit) {
+    lines.push("", "That commit is already on the remote.");
+  } else if (runner === "sandcastle" && repositoryPath && branch) {
+    // The reviewer's commit sits on the published head, so it goes to the pull request's own branch.
+    const commands = savedCommitCommands(state, {
+      repositoryPath,
+      branch,
+      pushBranch: state.publication?.branch,
+    });
+    lines.push(
+      "",
+      "Keep the commit on a local branch first (the cleanup deletes the task branch):",
+      "",
+      "```",
+      commands.preserve,
+      "```",
+      "",
+      "Then, to publish it, push it deliberately (the coordinator never does):",
+      "",
+      "```",
+      commands.push,
+      "```"
+    );
+  }
+  return lines;
+}
+
+// What a review end that did not complete left on the pull request.
+function reviewEndLines(state) {
+  const { comment } = state.unreadableReview ?? {};
+  if (!state.publication?.pullRequest)
+    return ["No pull request exists, so no comment was posted."];
+  return [
+    "The pull request was left as it was: not edited, not marked ready, and with no usual review comment.",
+    comment?.status === "posted"
+      ? "The raw block was posted on the pull request as a comment."
+      : `The raw block could not be posted on the pull request as a comment (${comment?.error ?? "no comment was written"}).`,
+  ];
+}
+
+// What the model's first turn lacked: no block at all, or a block whose content could not be used.
+function continuationCause(kind) {
+  return kind === "invalid"
+    ? "its <factory-result> block could not be used"
+    : "its turn had no <factory-result> block";
+}
+
+// What follows a commit of a phase that did not complete, by the phase's recorded status.
+const PHASE_END_NOTES = {
+  failed: " (the phase then failed)",
+  "invalid-result": " (its result report was then unusable)",
+};
 
 const COMMIT_LABELS = {
   implementation: "Implementation",
@@ -265,7 +421,7 @@ function taskCommits(state) {
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
-      `- ${label} commit: ${recorded.head}${status === "completed" ? "" : " (the phase then failed)"}`
+      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`
     );
     head = recorded.head;
     last = recorded.head;
