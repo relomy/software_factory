@@ -276,7 +276,12 @@ export async function runTask(
             historyEntry.evidence ??= [];
             historyEntry.evidence.push(evidenceRef);
             await persist(statePath, state);
-            return evidenceRef;
+            // The state keeps the path relative to the state directory; a message for the operator needs one that
+            // opens from anywhere.
+            return {
+              ...evidenceRef,
+              absolutePath: resolve(stateDirectory, evidenceRef.path),
+            };
           },
           recordSourceGitNotes,
           signal,

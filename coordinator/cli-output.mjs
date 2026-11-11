@@ -18,10 +18,10 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
   const evidence = (last?.evidence ?? []).map((item) =>
     resolve(stateDirectory, item.path)
   );
-  const cleanup =
-    options.runner === "sandcastle" && options.repositoryPath && options.branch
-      ? sandcastleWorktree(resolve(options.repositoryPath), options.branch)
-      : undefined;
+  const target = sandcastleBranchTarget(options);
+  const cleanup = target
+    ? sandcastleWorktree(target.repositoryPath, target.branch)
+    : undefined;
   return {
     taskId: state.taskId,
     status: state.status,
@@ -31,6 +31,8 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
     worktreePath: cleanup?.retained ? cleanup.path : null,
+    // Listed before the cleanup: the cleanup deletes the task branch, which may hold the only copy of this commit.
+    preserveCommand: preserveSavedCommit(state, target),
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
     correctionCycles: state.correctionCycles,
@@ -38,6 +40,31 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     reviewedHeads: state.reviewedHeads,
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
   };
+}
+
+// The Sandcastle branch commands (preserve and cleanup) apply only to a Sandcastle run that names its repository and
+// task branch.
+function sandcastleBranchTarget(options) {
+  if (options.runner !== "sandcastle") return null;
+  if (!options.repositoryPath || !options.branch) return null;
+  return {
+    repositoryPath: resolve(options.repositoryPath),
+    branch: options.branch,
+  };
+}
+
+// A phase that failed after the model committed left that commit only on the local task branch (`modelWork`).
+// The command keeps it on a local `<branch>-saved-<sha7>` branch the cleanup does not delete. It never writes to the
+// remote, published or not: pushing the commit to a pull request is a separate, deliberate operator step.
+// Null when no failed phase saved a commit, or the remote already holds it.
+function preserveSavedCommit(state, target) {
+  if (!target) return null;
+  const saved = (state.history ?? [])
+    .filter((entry) => entry.status === "failed" && entry.modelWork?.head)
+    .at(-1)?.modelWork.head;
+  if (!saved || saved === state.publication?.commit) return null;
+  const name = `${target.branch}-saved-${saved.slice(0, 7)}`;
+  return `git -C ${quote(target.repositoryPath)} branch ${quote(name)} ${quote(saved)}`;
 }
 
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.

@@ -692,6 +692,47 @@ test("a run that failed at the guard after the model committed reports its summa
     assert.match(body, /implementation: failed/);
   }));
 
+test("a review that failed after the model committed (a parse error, not the guard) reports its commit as followed by the failed phase", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    let state;
+    await assert.rejects(
+      runTask(
+        task,
+        runner({
+          review: () => {
+            throw Object.assign(
+              new Error("agent result did not contain valid JSON"),
+              {
+                cause: new SyntaxError("Unexpected non-whitespace character"),
+                modelWork: { head: "8".repeat(40) },
+              }
+            );
+          },
+        }),
+        dir,
+        { ...reportOptions(client), executionConfig: sandcastleConfig }
+      ),
+      /valid JSON/
+    );
+    state = JSON.parse(await readFile(join(dir, `${task.id}.json`), "utf8"));
+    assert.equal(
+      state.history.find((entry) => entry.phase === "review").modelWork.head,
+      "8".repeat(40)
+    );
+    const body = client.comments.at(-1).body;
+    assert.match(
+      body,
+      new RegExp(
+        `- Reviewer commit: ${"8".repeat(40)} \\(the phase then failed\\)`
+      )
+    );
+    assert.match(
+      body,
+      new RegExp(`- Task branch: factory/issue-44 at ${"8".repeat(40)}`)
+    );
+  }));
+
 test("a checks-failed run reports the task branch at the head the model left", () =>
   withState(async (dir) => {
     const client = fakeClient();
