@@ -19,6 +19,7 @@ import {
   sandcastleWorktree,
 } from "./cli-output.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
 for (const [status, code] of [
   ["human-review", 0],
@@ -106,6 +107,27 @@ test("the ended-run summary carries the sandbox hooks outcome, or an explicit no
     outcome: "not-run",
     summary: describeSandboxHooks({ outcome: "not-run" }),
   });
+});
+
+test("the ended-run summary carries the Sandcastle ignore outcome, or an explicit not-run", () => {
+  const sandcastleIgnore = { outcome: "present-incomplete" };
+  const summary = describeEndedRun({
+    state: { ...failedState, sandcastleIgnore },
+    stateDirectory: "/state",
+  });
+  assert.deepEqual(summary.sandcastleIgnore, {
+    ...sandcastleIgnore,
+    summary: describeSandcastleIgnore(sandcastleIgnore),
+  });
+  assert.match(summary.sandcastleIgnore.summary, /INCOMPLETE/);
+  assert.deepEqual(
+    describeEndedRun({ state: failedState, stateDirectory: "/state" })
+      .sandcastleIgnore,
+    {
+      outcome: "not-run",
+      summary: describeSandcastleIgnore({ outcome: "not-run" }),
+    }
+  );
 });
 
 test("with no worktree on disk the cleanup names no worktree and still deletes the branch", async () => {

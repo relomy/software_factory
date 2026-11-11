@@ -827,3 +827,25 @@ test("unavailable sandbox hooks are a visible paragraph, not only a verified-fac
   assert.match(before, /Git hooks UNAVAILABLE in the sandbox: \.husky\/_/);
   assert.equal(body.match(/UNAVAILABLE/g).length, 1);
 });
+
+test("the Sandcastle ignore outcome is a verified fact, and an incomplete one is also a visible paragraph", () => {
+  const created = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    history: [],
+    sandcastleIgnore: { outcome: "created" },
+  });
+  assert.match(
+    created,
+    /### Verified facts[\s\S]*- Sandcastle ignore: created \.sandcastle\/\.gitignore/
+  );
+  const incomplete = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    history: [],
+    sandcastleIgnore: { outcome: "present-incomplete" },
+  });
+  const [before] = incomplete.split("### Verified facts");
+  assert.match(before, /Sandcastle ignore INCOMPLETE/);
+  assert.equal(incomplete.match(/INCOMPLETE/g).length, 1);
+});

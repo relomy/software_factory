@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
 // Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
 const NON_SUCCESS_EXIT_CODES = {
@@ -20,6 +21,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     resolve(stateDirectory, item.path)
   );
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
+  const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };
   const target = sandcastleBranchTarget(options);
   const cleanup = target
     ? sandcastleWorktree(target.repositoryPath, target.branch)
@@ -41,6 +43,10 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     sandboxHooks: {
       ...sandboxHooks,
       summary: describeSandboxHooks(sandboxHooks),
+    },
+    sandcastleIgnore: {
+      ...sandcastleIgnore,
+      summary: describeSandcastleIgnore(sandcastleIgnore),
     },
     correctionCycles: state.correctionCycles,
     currentHead: state.currentHead,

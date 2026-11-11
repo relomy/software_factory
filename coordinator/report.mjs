@@ -8,6 +8,7 @@
 import { requireWriterCredential } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
+import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
 export function reportMarker(taskId) {
   return `<!-- software-factory-run-report:${taskId} -->`;
@@ -161,6 +162,8 @@ export function buildRunReport(state) {
     );
   if (state.sandboxHooks?.outcome === "unavailable")
     lines.push("", describeSandboxHooks(state.sandboxHooks));
+  if (state.sandcastleIgnore?.outcome === "present-incomplete")
+    lines.push("", describeSandcastleIgnore(state.sandcastleIgnore));
   if (state.findings?.length)
     lines.push(
       "",
@@ -189,6 +192,11 @@ export function buildRunReport(state) {
     );
   if (state.sandboxHooks && state.sandboxHooks.outcome !== "unavailable")
     lines.push(`- ${describeSandboxHooks(state.sandboxHooks)}`);
+  if (
+    state.sandcastleIgnore &&
+    state.sandcastleIgnore.outcome !== "present-incomplete"
+  )
+    lines.push(`- ${describeSandcastleIgnore(state.sandcastleIgnore)}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
     lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};

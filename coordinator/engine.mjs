@@ -229,6 +229,12 @@ export async function runTask(
       await persist(statePath, state);
     };
 
+    // Whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
+    const recordSandcastleIgnore = async (outcome) => {
+      state.sandcastleIgnore = outcome;
+      await persist(statePath, state);
+    };
+
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
       const historyEntry = {
@@ -292,6 +298,7 @@ export async function runTask(
           },
           recordSourceGitNotes,
           recordSandboxHooks,
+          recordSandcastleIgnore,
           signal,
           ...context,
         });
