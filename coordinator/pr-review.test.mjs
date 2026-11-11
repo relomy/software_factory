@@ -99,11 +99,18 @@ const pullRequest = (head, comparison) => ({
   number: 7,
   url: "https://example.invalid/pull/7",
   draft: true,
+  title: "feat: original title",
+  body: `Original body\n\n${runMarker("original-run")}\nCloses #39\nStarting commit: ${head}\nHead: ${head}\n`,
   branch: "factory/original",
   head,
   baseBranch: comparison.targetBranch,
   comparison,
 });
+const prText = {
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+};
 
 function fakeTracker(events, comments = []) {
   return {
@@ -117,6 +124,9 @@ function fakeTracker(events, comments = []) {
       events.push("comment");
       comments.push(args.body);
       return { id: 1, args };
+    },
+    async updatePullRequest(args) {
+      events.push(["edit", args]);
     },
     async markReady(args) {
       events.push("ready");
@@ -138,10 +148,19 @@ test("a PR-head run starts from the pull request's current head and goes through
           assert.equal(phase, "review");
           assert.equal(context.currentHead, prHead);
           assert.equal(context.startingCommit, prHead);
+          assert.equal(
+            context.pullRequest.body,
+            pullRequest(prHead, comparisonFor()).body
+          );
           await writeFile(join(work, "f.txt"), "three\n");
           git(work, "commit", "-q", "-am", "three");
           reviewed = git(work, "rev-parse", "HEAD");
-          return { result: "reviewed", head: reviewed, summary: "Tightened" };
+          return {
+            result: "reviewed",
+            head: reviewed,
+            summary: "Tightened",
+            ...prText,
+          };
         },
       };
       const state = await runTask(task, runner, stateDirectory, {
@@ -160,7 +179,19 @@ test("a PR-head run starts from the pull request's current head and goes through
         git(remote, "rev-parse", "refs/heads/factory/original"),
         reviewed
       );
-      assert.deepEqual(events, ["comment", "ready"]);
+      assert.deepEqual(
+        events.map((event) => (Array.isArray(event) ? event[0] : event)),
+        ["edit", "comment", "ready"]
+      );
+      assert.equal(events[0][1].title, prText.prTitle);
+      assert.ok(events[0][1].body.startsWith(prText.prBody));
+      assert.match(
+        events[0][1].body,
+        new RegExp(
+          `${runMarker("original-run")}\\nCloses #39\\nStarting commit: ${prHead}\\nHead: ${reviewed}\\n$`,
+          "u"
+        )
+      );
       assert.equal(state.publication.pullRequest.number, 7);
     }
   ));
@@ -191,6 +222,7 @@ test("a final-check failure on an already-ready pull request is announced withou
         return {
           result: "reviewed",
           head: await commitText("three\n"),
+          ...prText,
           reviewedHead: context.currentHead,
         };
       },
@@ -382,6 +414,7 @@ test("only an open factory pull request can be reviewed, resolved at its current
     headRefName: "factory/x",
     headRefOid: head,
     baseRefName: "release/1",
+    title: "feat: review me",
     body: `${runMarker("x")}\nbody`,
   };
   const resolve = (pr) =>
@@ -396,6 +429,8 @@ test("only an open factory pull request can be reviewed, resolved at its current
     branch: "factory/x",
     head,
     baseBranch: "release/1",
+    title: "feat: review me",
+    body: `${runMarker("x")}\nbody`,
   });
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);

@@ -20,6 +20,11 @@ const task = {
   request: "Do it",
   input: { head: HEAD },
 };
+const prText = {
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+};
 const target = { repo: "owner/repo", issue: 7 };
 
 // Fake tracker client: simulated publication only, never touches GitHub or `gh`.
@@ -64,6 +69,7 @@ function runner(overrides = {}) {
         return {
           result: "implemented",
           head: NEXT,
+          ...prText,
           summary: "Added the loader.",
           choices: ["Chose YAML over JSON."],
         };
@@ -406,6 +412,9 @@ function publicationFor(events = []) {
       async postReviewComment() {
         return { id: 5 };
       },
+      async updatePullRequest(args) {
+        events.push(["edit-pr", args]);
+      },
       async markReady({ pullRequest }) {
         return { ...pullRequest, draft: false };
       },
@@ -418,7 +427,7 @@ const publishingRunner = (overrides = {}) => ({
     if (overrides[phase]) return overrides[phase](context);
     if (phase === "readiness") return { result: "ready" };
     if (phase === "implementation")
-      return { result: "implemented", head: NEXT };
+      return { result: "implemented", head: NEXT, ...prText };
     if (phase === "checks") return { result: "passed" };
     return { result: "reviewed", head: context.currentHead };
   },
@@ -447,7 +456,9 @@ test("after a reviewer commit the report names the re-checked commit", () =>
     const client = fakeClient();
     await runTask(
       task,
-      publishingRunner({ review: () => ({ result: "reviewed", head: FIXED }) }),
+      publishingRunner({
+        review: () => ({ result: "reviewed", head: FIXED, ...prText }),
+      }),
       dir,
       { ...reportOptions(client), publication: publicationFor() }
     );
@@ -463,7 +474,7 @@ test("final checks that keep failing say so and that the pull request stayed dra
     const state = await runTask(
       task,
       publishingRunner({
-        review: () => ({ result: "reviewed", head: FIXED }),
+        review: () => ({ result: "reviewed", head: FIXED, ...prText }),
         checks: (c) =>
           c.baseline || ++checks === 1
             ? { result: "passed" }

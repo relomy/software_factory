@@ -154,6 +154,28 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
   assert.ok(gh.calls.at(-1).args.join(" ").startsWith("pr ready 12"));
 });
 
+test("tracker edits PR title and body through gh pr edit", async () => {
+  const gh = fakeGh({ "pr edit": "" });
+  const tracker = createGhTracker({ repo: "o/r", gh });
+  await tracker.updatePullRequest({
+    pullRequest: { number: 12 },
+    title: "feat: update body",
+    body: "## Summary\ncontent",
+  });
+  assert.deepEqual(gh.calls[0].args, [
+    "pr",
+    "edit",
+    "12",
+    "--repo",
+    "o/r",
+    "--title",
+    "feat: update body",
+    "--body-file",
+    "-",
+  ]);
+  assert.equal(gh.calls[0].input, "## Summary\ncontent");
+});
+
 test("tracker review comment is posted when its marker is absent", async () => {
   const gh = fakeGh({
     "issues/12/comments --paginate": [[{ id: 5, body: "unrelated" }]],

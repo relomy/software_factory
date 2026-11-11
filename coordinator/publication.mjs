@@ -13,6 +13,33 @@ export function runMarker(taskId) {
   return `<!-- software-factory-run:${taskId} -->`;
 }
 
+function pullRequestBody({ prBody, task, closes, startingCommit, commit }) {
+  const marker = runMarker(task.id);
+  const closesLine = closes ? `Closes ${closes}\n` : "";
+  return `${prBody.trimEnd()}\n\n${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
+}
+
+function reviewedPullRequestBody({
+  prBody,
+  pullRequest,
+  task,
+  closes,
+  startingCommit,
+  commit,
+}) {
+  const existingBody = pullRequest?.body;
+  const markerIndex =
+    existingBody?.search(/<!--[ \t]*software-factory-run:/iu) ?? -1;
+  if (markerIndex < 0)
+    return pullRequestBody({ prBody, task, closes, startingCommit, commit });
+  const existingFooter = existingBody.slice(markerIndex);
+  const headLine = /^Head:[ \t]*[^\r\n]*/mu;
+  const footer = headLine.test(existingFooter)
+    ? existingFooter.replace(headLine, `Head: ${commit}`)
+    : `${existingFooter.trimEnd()}\nHead: ${commit}\n`;
+  return `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
+}
+
 // Publication seam. `publication = { git, tracker, base? }` are injected effects:
 //   git.remoteBranchSha({ branch }) -> sha | null
 //   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
@@ -78,12 +105,17 @@ export async function publishDraftPullRequest({
   }
   if (!pullRequest) {
     // GitHub closes the source issue when this pull request merges into the default branch.
-    const closesLine = closes ? `\nCloses ${closes}\n` : "";
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
-      title: task.title ?? task.id,
-      body: `${marker}\n\nDraft pull request for run \`${task.id}\`.\n${closesLine}\nStarting commit: ${state.startingCommit}\nHead: ${commit}\n`,
+      title: state.prTitle,
+      body: pullRequestBody({
+        prBody: state.prBody,
+        task,
+        closes,
+        startingCommit: state.startingCommit,
+        commit,
+      }),
     });
   }
   return { branch, commit, startingCommit: state.startingCommit, pullRequest };
@@ -108,6 +140,8 @@ export async function resolveFactoryPullRequest({ tracker, number }) {
     number: pr.number,
     url: pr.url,
     draft: pr.draft,
+    title: pr.title,
+    body: pr.body,
     branch: pr.branch,
     head: pr.head,
     baseBranch: pr.baseBranch,
@@ -184,12 +218,37 @@ function reportLocation(state, reportTarget) {
 // and nothing further is written.
 export async function completeReview({ publication, task, state }) {
   const { tracker } = publication;
+  const priorPublication = state.publication;
+  const headChanged =
+    priorPublication !== undefined &&
+    state.currentHead !== priorPublication.commit;
+  const editRequired = Boolean(state.prEditRequired || headChanged);
+  if (editRequired && !tracker.updatePullRequest)
+    throw new Error(
+      "Publication tracker cannot update the reviewed pull request"
+    );
   const published = await publishDraftPullRequest({
     publication,
     task,
     state,
     update: true,
   });
+  // Record a successful branch push before the subsequent metadata edit can fail.
+  state.publication = published;
+  if (editRequired) {
+    await tracker.updatePullRequest({
+      pullRequest: published.pullRequest,
+      title: state.prTitle,
+      body: reviewedPullRequestBody({
+        prBody: state.prBody,
+        pullRequest: published.pullRequest,
+        task,
+        closes: publication.closes,
+        startingCommit: state.startingCommit,
+        commit: published.commit,
+      }),
+    });
+  }
   const marker = reviewMarker(task.id);
   const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review: say so, rather

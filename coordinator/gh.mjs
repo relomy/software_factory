@@ -157,7 +157,7 @@ export function createGhTracker({
         "--repo",
         repo,
         "--json",
-        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,body",
+        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,title,body",
       ]);
       return {
         number: pr.number,
@@ -167,6 +167,7 @@ export function createGhTracker({
         branch: pr.headRefName,
         head: pr.headRefOid,
         baseBranch: pr.baseRefName,
+        title: pr.title,
         body: pr.body ?? "",
       };
     },
@@ -197,6 +198,24 @@ export function createGhTracker({
           `Could not read the pull request number from gh output: ${url}`
         );
       return { number, url, draft: true };
+    },
+
+    async updatePullRequest({ pullRequest, title, body }) {
+      await call(
+        [
+          "pr",
+          "edit",
+          String(pullRequest.number),
+          "--repo",
+          repo,
+          "--title",
+          title,
+          "--body-file",
+          "-",
+        ],
+        body
+      );
+      return pullRequest;
     },
 
     async postReviewComment({ pullRequest, marker, body }) {

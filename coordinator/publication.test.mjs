@@ -72,7 +72,8 @@ function runner(order, head) {
   return {
     async run(phase, context) {
       order.push(phase);
-      if (phase === "implementation") return { result: "implemented", head };
+      if (phase === "implementation")
+        return { result: "implemented", head, prTitle: "feat: do it", prBody };
       if (phase === "checks") return { result: "passed" };
       return { result: "reviewed", head: context.currentHead };
     },
@@ -85,6 +86,8 @@ const task = {
   request: "r",
   input: {},
 };
+const prBody =
+  "## Summary\nA\n## Evidence\nBefore and after\n## Merge Danger\nDoor and blast radius";
 
 test("passing checks publish the branch from main and open one draft PR before review", () =>
   environment(async ({ remote, work, stateDirectory }) => {
@@ -123,6 +126,12 @@ test("passing checks publish the branch from main and open one draft PR before r
     assert.equal(state.publication.pullRequest.number, 7);
     const create = trackerCalls.find(([kind]) => kind === "create")[1];
     assert.equal(create.base, "main");
+    assert.ok(create.body.startsWith(prBody));
+    assert.match(
+      create.body,
+      /<!-- software-factory-run:issue-8 -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u
+    );
+    assert.doesNotMatch(create.body, /Draft pull request for run/u);
     assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);
     assert.equal(
       (
@@ -132,6 +141,79 @@ test("passing checks publish the branch from main and open one draft PR before r
       ).publication.commit,
       head
     );
+  }));
+
+test("invalid implementation PR text blocks before creating a draft", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const head = await commitChange(work, "two\n");
+    for (const [invalidIndex, invalid] of [
+      { prTitle: "", prBody },
+      { prTitle: "feat: title", prBody: "## Summary\nmissing sections" },
+      { prTitle: "feat: title", prBody: undefined },
+      { prTitle: undefined, prBody },
+      { prTitle: 7, prBody },
+      { prTitle: "feat: title", prBody: 7 },
+      { prTitle: "feat: title\nCloses #123", prBody },
+      { prTitle: "feat: title", prBody: `${prBody}\nCloses #123` },
+      {
+        prTitle: "feat: title",
+        prBody: `${prBody}\n<!-- software-factory-run:spoof -->`,
+      },
+    ].entries()) {
+      const calls = [];
+      const state = await runTask(
+        { ...task, id: `${task.id}-${invalidIndex}` },
+        {
+          async run(phase) {
+            if (phase === "implementation")
+              return { result: "implemented", head, ...invalid };
+            if (phase === "checks") return { result: "passed" };
+            return { result: "reviewed", head };
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          startFromMain: { repositoryPath: work },
+          publication: {
+            git: createGitPublisher({ repositoryPath: work }),
+            tracker: fakeTracker(calls),
+          },
+        }
+      );
+      assert.equal(state.status, "needs-human");
+      assert.match(
+        state.blocker ?? state.questions?.[0] ?? "",
+        /prTitle|prBody/u
+      );
+      assert.equal(
+        calls.some(([kind]) => kind === "create"),
+        false
+      );
+    }
+  }));
+
+test("no-writers implementation does not require PR text", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const main = git(work, "rev-parse", "main");
+    git(work, "checkout", "-q", "-b", "impl");
+    const head = await commitChange(work, "two\n");
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (phase === "implementation")
+            return { result: "implemented", head };
+          if (phase === "checks") return { result: "passed" };
+          return { result: "reviewed", reviewedHead: context.currentHead };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, startFromMain: { repositoryPath: work } }
+    );
+    assert.equal(state.status, "human-review");
+    assert.equal(state.currentHead, head);
+    assert.equal(state.prTitle, undefined);
   }));
 
 test("the created draft PR body closes the source issue when the publication names one", () =>
@@ -149,7 +231,8 @@ test("the created draft PR body closes the source issue when the publication nam
       ...reviewable(head, { startingCommit: main }),
     });
     const create = calls.find(([kind]) => kind === "create")[1];
-    assert.match(create.body, /^Closes #8$/mu);
+    assert.match(create.body, /^## Summary/mu);
+    assert.match(create.body, /\nCloses #8\n/mu);
     assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);
   }));
 
@@ -161,7 +244,13 @@ test("failed checks publish nothing", () =>
     const failing = {
       async run(phase, context) {
         if (context.baseline) return { result: "passed" };
-        if (phase === "implementation") return { result: "implemented", head };
+        if (phase === "implementation")
+          return {
+            result: "implemented",
+            head,
+            prTitle: "feat: do it",
+            prBody,
+          };
         if (phase === "correction")
           return {
             result: "implemented",
@@ -267,6 +356,8 @@ const reviewable = (commit, extra = {}) => ({
   state: {
     currentHead: commit,
     startingCommit: extra.startingCommit,
+    prTitle: "feat: do it",
+    prBody,
     ...extra.state,
   },
 });

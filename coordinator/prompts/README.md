@@ -23,6 +23,7 @@ conditional prose.
   it is the merge-base with the pull request's target branch (the starting commit there is the PR head, which would make the
   reviewer's `git diff` and `git log` empty). The template text is unchanged.
 - `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the target repo's `.factory.json`.
+- Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the target repo's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text returns a `question`, so the run ends `needs-human` before creating a draft.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
 - Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
@@ -45,6 +46,7 @@ conditional prose.
 - "Run tests and type checking" replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
+- Added optional `prTitle` and `prBody` to `reviewed` results when a reviewer commit changes the branch. For `--review-pr`, the prompt receives the existing PR title and full body so the reviewer can update the model-written portion while preserving the existing marker, closing directive and starting commit. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer text with a commit ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44, operator request 2026-11-10): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into four stages in one model call and one
   context: SPEC (each acceptance criterion against code and tests, with evidence labelled `tested`, `inferred`,
@@ -54,13 +56,12 @@ conditional prose.
   runs the checks once and commits. The review is not repeated after fixes. Reason: the simplification-only framing
   let a reviewer refactor the diff's own code without testing the acceptance criteria against it. This is not a
   multi-agent review: no subagents, no second model call, no new semantic gate.
-- Report: the result schema is unchanged (`reviewed` with `summary`, or `question`). The `summary` string carries
+- Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries
   `Spec`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
   evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
   existing `question` result.
-- Known limitation, unchanged here: the PR body is not part of the task request or the discussion
-  (`readDiscussion` reads issue and PR comments and reviews only), so a `--review-pr` reviewer sees the linked
-  issue's request but not the PR description.
+- The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
+  and reviews only), preserving the distinction between PR metadata and human discussion.
 
 ## readiness.md / correction.md
 

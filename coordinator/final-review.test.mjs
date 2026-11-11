@@ -1,7 +1,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,6 +20,16 @@ const task = {
   title: "Do it",
   request: "r",
   input: {},
+};
+const prText = {
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+};
+const reviewPrText = {
+  prTitle: "feat: tighten behavior",
+  prBody:
+    "## Summary\nUpdated change\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
 };
 
 async function environment(body) {
@@ -61,6 +71,9 @@ function fakeTracker(events) {
       events.push(["comment", args]);
       return { id: 1 };
     },
+    async updatePullRequest(args) {
+      events.push(["edit", args]);
+    },
     async markReady(args) {
       events.push(["ready", args]);
       return { ...args.pullRequest, draft: false };
@@ -86,7 +99,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     const runner = {
       async run(phase, context) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") {
           checked.push(context.head);
           return { result: "passed" };
@@ -101,6 +114,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
         return {
           result: "reviewed",
           head: reviewed,
+          ...prText,
           summary: "Added a missing case",
         };
       },
@@ -123,12 +137,22 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     assert.equal(state.publication.commit, reviewed);
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft", "comment", "ready"]
+      ["create-draft", "edit", "comment", "ready"]
     );
-    const comment = events[1][1];
+    const comment = events[2][1];
     assert.match(comment.body, new RegExp(reviewed));
     assert.match(comment.body, /Added a missing case/);
     assert.equal(events[2][1].pullRequest.number, 7);
+    const edit = events[1][1];
+    assert.equal(edit.title, prText.prTitle);
+    assert.ok(edit.body.startsWith(prText.prBody));
+    assert.match(
+      edit.body,
+      new RegExp(
+        `<!-- software-factory-run:issue-9 -->\\nStarting commit: ${state.startingCommit}\\nHead: ${reviewed}\\n$`,
+        "u"
+      )
+    );
     assert.equal(state.review.readyAt !== undefined, true);
   }));
 
@@ -140,7 +164,7 @@ test("a review that changes nothing skips redundant checks and still marks ready
     const runner = {
       async run(phase, context) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") {
           checked.push(context.head);
           return { result: "passed" };
@@ -162,6 +186,164 @@ test("a review that changes nothing skips redundant checks and still marks ready
     );
   }));
 
+test("a reviewer commit without updated PR text ends blocked before publishing it", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    let reviewed;
+    const runner = {
+      async run(phase, context) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return { result: "reviewed", head: reviewed };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+
+    assert.equal(state.status, "needs-human");
+    assert.match(state.reason, /omitted prTitle or prBody/u);
+    assert.equal(state.currentHead, reviewed);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft"]
+    );
+  }));
+
+test("a reviewer commit with partial PR text ends needs-human without publishing", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    let reviewed;
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return {
+          result: "reviewed",
+          head: reviewed,
+          prTitle: reviewPrText.prTitle,
+        };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+    assert.equal(state.status, "needs-human");
+    assert.match(state.reason, /invalid PR text/u);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft"]
+    );
+  }));
+
+test("a reviewer question survives malformed optional PR text", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        return {
+          result: "question",
+          questions: ["Which behavior should win?"],
+          prTitle: reviewPrText.prTitle,
+          prBody: "malformed",
+        };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker([]))
+    );
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(state.questions, ["Which behavior should win?"]);
+  }));
+
+test("missing PR edit capability is detected before pushing a reviewer commit", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const tracker = fakeTracker(events);
+    delete tracker.updatePullRequest;
+    let reviewed;
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return { result: "reviewed", head: reviewed, ...reviewPrText };
+      },
+    };
+    await assert.rejects(
+      runTask(task, runner, stateDirectory, options(work, tracker)),
+      /cannot update the reviewed pull request/u
+    );
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(events, ["create-draft"]);
+  }));
+
+test("a failed PR edit records the pushed commit and never marks ready", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const tracker = fakeTracker(events);
+    tracker.updatePullRequest = async () => {
+      events.push("edit-failed");
+      throw new Error("GitHub rejected PR metadata");
+    };
+    let reviewed;
+    const runner = {
+      async run(phase) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return { result: "reviewed", head: reviewed, ...reviewPrText };
+      },
+    };
+    await assert.rejects(
+      runTask(task, runner, stateDirectory, options(work, tracker)),
+      /GitHub rejected PR metadata/u
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "issue-9.json"), "utf8")
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.publication.commit, reviewed);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      reviewed
+    );
+    assert.deepEqual(events, ["create-draft", "edit-failed"]);
+  }));
+
 test("failed final checks get a bounded correction, then another check run, then ready", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
@@ -175,10 +357,10 @@ test("failed final checks get a bounded correction, then another check run, then
         if (context.baseline) return { result: "passed" };
         phases.push(phase);
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "review") {
           reviewed = await commit(work, "three\n");
-          return { result: "reviewed", head: reviewed };
+          return { result: "reviewed", head: reviewed, ...reviewPrText };
         }
         if (phase === "correction") {
           assert.deepEqual(context.findings, ["[introduced] lint broke"]);
@@ -212,7 +394,7 @@ test("failed final checks get a bounded correction, then another check run, then
     );
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["create-draft", "comment", "ready"]
+      ["create-draft", "edit", "comment", "ready"]
     );
   }));
 
@@ -223,11 +405,12 @@ function persistentFinalFailure(work, implemented) {
     async run(phase, context) {
       if (context.baseline) return { result: "passed" };
       if (phase === "implementation")
-        return { result: "implemented", head: implemented };
+        return { result: "implemented", head: implemented, ...prText };
       if (phase === "review")
         return {
           result: "reviewed",
           head: await commit(work, "three\n"),
+          ...reviewPrText,
           reviewedHead: context.currentHead,
         };
       if (phase === "correction")
@@ -396,7 +579,7 @@ test("a remote head that moved since publication is not overwritten and the PR s
     const runner = {
       async run(phase) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         const reviewed = await commit(work, "three\n");
         git(work, "checkout", "-q", "--detach", "main");
@@ -410,7 +593,7 @@ test("a remote head that moved since publication is not overwritten and the PR s
           `${foreign}:refs/heads/factory/issue-9`
         );
         git(work, "checkout", "-q", "impl");
-        return { result: "reviewed", head: reviewed };
+        return { result: "reviewed", head: reviewed, ...reviewPrText };
       },
     };
     await assert.rejects(
@@ -430,7 +613,7 @@ test("a reviewer question ends at needs-human with the PR still draft", () =>
     const runner = {
       async run(phase) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         return { result: "question", questions: ["which one?"] };
       },
@@ -455,10 +638,10 @@ test("the hook gate runs before the draft push and again before the post-review 
     const runner = {
       async run(phase) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         reviewed = await commit(work, "three\n");
-        return { result: "reviewed", head: reviewed };
+        return { result: "reviewed", head: reviewed, ...reviewPrText };
       },
     };
     const state = await runTask(task, runner, stateDirectory, {
@@ -476,7 +659,7 @@ test("the hook gate runs before the draft push and again before the post-review 
     assert.equal(state.status, "human-review");
     assert.deepEqual(
       events.map((event) => (Array.isArray(event) ? event[0] : event)),
-      ["gate", "create-draft", "gate", "comment", "ready"]
+      ["gate", "create-draft", "gate", "edit", "comment", "ready"]
     );
     assert.equal(git(remote, "rev-parse", `factory/${task.id}`), reviewed);
   }));
@@ -492,7 +675,7 @@ test("a gate that correction cannot fix before the draft push publishes nothing 
       async run(phase) {
         phases.push(phase);
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "correction")
           return {
             result: "implemented",
@@ -525,14 +708,18 @@ test("a hook bypass in the reviewer's commit that correction cannot fix ends nee
     const runner = {
       async run(phase) {
         if (phase === "implementation")
-          return { result: "implemented", head: implemented };
+          return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };
         if (phase === "correction")
           return {
             result: "implemented",
             head: await commit(work, `fix${++n}\n`),
           };
-        return { result: "reviewed", head: await commit(work, "three\n") };
+        return {
+          result: "reviewed",
+          head: await commit(work, "three\n"),
+          ...reviewPrText,
+        };
       },
     };
     const state = await runTask(task, runner, stateDirectory, {
