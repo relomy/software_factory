@@ -342,13 +342,13 @@ async function savedCommitFixture({ published }) {
   git("commit", "-q", "--allow-empty", "-m", "seed");
   git("checkout", "-q", "-b", branch);
   git("commit", "-q", "--allow-empty", "-m", "implementation");
-  const published_ = git("rev-parse", "HEAD");
+  const publishedHead = git("rev-parse", "HEAD");
   git("commit", "-q", "--allow-empty", "-m", "reviewer");
   const saved = git("rev-parse", "HEAD");
   // The task branch lives in its own worktree in a real run; the source checkout is on main.
   git("checkout", "-q", "main");
   if (published)
-    git("push", "-q", "origin", `${published_}:refs/heads/${branch}`);
+    git("push", "-q", "origin", `${publishedHead}:refs/heads/${branch}`);
   const state = {
     ...failedState,
     failedPhase: "review",
@@ -356,18 +356,27 @@ async function savedCommitFixture({ published }) {
       {
         phase: "implementation",
         status: "completed",
-        result: { head: published_ },
+        result: { head: publishedHead },
       },
       { phase: "review", status: "failed", modelWork: { head: saved } },
     ],
-    ...(published ? { publication: { branch, commit: published_ } } : {}),
+    ...(published ? { publication: { branch, commit: publishedHead } } : {}),
   };
   const summary = describeEndedRun({
     state,
     stateDirectory: "/state",
     options: { runner: "sandcastle", repositoryPath: repository, branch },
   });
-  return { root, git, remote, branch, saved, published_, summary };
+  return {
+    root,
+    git,
+    remote,
+    branch,
+    saved,
+    savedBranch: `${branch}-saved-${saved.slice(0, 7)}`,
+    publishedHead,
+    summary,
+  };
 }
 
 test("a failed run whose phase committed prints a local-only command, listed before the cleanup, even when the branch was published", async () => {
@@ -390,19 +399,19 @@ test("a failed run whose phase committed prints a local-only command, listed bef
         .status,
       0
     );
-    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
     // No remote write: the pull request branch is where the run published it.
-    assert.equal(remoteBefore, f.published_);
+    assert.equal(remoteBefore, f.publishedHead);
     assert.equal(
       execFileSync("git", ["-C", f.remote, "rev-parse", f.branch], {
         encoding: "utf8",
       }).trim(),
-      f.published_
+      f.publishedHead
     );
     // The saved commit survives the cleanup on the local saved branch.
     assert.equal(spawnSync("sh", ["-c", summary.cleanupCommand]).status, 0);
     assert.equal(f.git("branch", "--list", f.branch), "");
-    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -418,7 +427,7 @@ test("with no published branch the preserve command keeps the saved commit on a 
     );
     assert.equal(spawnSync("sh", ["-c", f.summary.cleanupCommand]).status, 0);
     assert.equal(f.git("branch", "--list", f.branch), "");
-    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
     assert.equal(/push/.test(f.summary.preserveCommand), false);
   } finally {
     await rm(f.root, { recursive: true, force: true });

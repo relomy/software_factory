@@ -12,10 +12,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
+import { createIssueReporter } from "./report.mjs";
 import {
   ensureLocalBranch,
   nativeSandboxOptions,
@@ -1289,7 +1290,7 @@ test("a guard failure after the model committed keeps the model's summary and th
       "tag",
       "planted",
     ]);
-    harness.modelRan = true;
+    harness.modelHasRun = true;
     return {
       stdout:
         '<factory-result>{"result":"implemented","summary":"Added the loader.","choices":["YAML"]}</factory-result>',
@@ -1299,7 +1300,7 @@ test("a guard failure after the model committed keeps the model's summary and th
   });
   const startHead = await harness.runner.readHead();
   harness.runner.readHead = async () =>
-    harness.modelRan ? committed : startHead;
+    harness.modelHasRun ? committed : startHead;
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
@@ -1340,17 +1341,21 @@ test("a guard failure with an unreadable model result and an unmoved head record
 async function committedModelHarness(runResult) {
   const committed = "9".repeat(40);
   const harness = await agentPhaseHarness(async (options) => {
-    harness.modelRan = true;
+    harness.modelHasRun = true;
     return runResult(options, committed);
   });
   const startHead = await harness.runner.readHead();
   harness.runner.readHead = async () =>
-    harness.modelRan ? committed : startHead;
+    harness.modelHasRun ? committed : startHead;
+  // The engine's reference names the file by an absolute path; the relative path belongs to the state.
   const evidencePath =
-    "evidence/check-retention-test/implementation-attempt-001-x.json";
+    "/state/evidence/check-retention-test/implementation-attempt-001-x.json";
   harness.context.captureEvidence = async (item) => {
     harness.evidence.push(item);
-    return { path: evidencePath };
+    return {
+      path: "evidence/check-retention-test/implementation-attempt-001-x.json",
+      absolutePath: evidencePath,
+    };
   };
   return Object.assign(harness, { committed, evidencePath });
 }
@@ -1393,7 +1398,7 @@ test("a result block that is absent names the raw-output evidence too, and keeps
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
       (error) => {
-        assert.match(error.message, /exactly one <factory-result> block/);
+        assert.match(error.message, /contained no <factory-result> block/);
         assert.ok(error.message.includes(harness.evidencePath));
         assert.equal(error.modelWork.head, harness.committed);
         return true;
@@ -1412,7 +1417,7 @@ test("a failure after the model committed, other than the source git guard, keep
     iterations: [{}],
   }));
   harness.runner.readWorkingTreeStatus = async () =>
-    harness.modelRan ? " M loader.mjs" : "";
+    harness.modelHasRun ? " M loader.mjs" : "";
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
@@ -1460,6 +1465,108 @@ test("a parse failure with an unmoved head records no model work", async () => {
     );
   } finally {
     await harness.cleanup();
+  }
+});
+
+test("a result with several blocks says how many, and names the raw-output evidence", async () => {
+  const harness = await committedModelHarness(async (_options, committed) => ({
+    stdout:
+      '<factory-result>{"result":"ready"}</factory-result><factory-result>{"result":"ready"}</factory-result>',
+    commits: [{ sha: committed }],
+    iterations: [{}],
+  }));
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(
+          error.message,
+          /contained 2 <factory-result> blocks, expected one/
+        );
+        assert.ok(error.message.includes(harness.evidencePath));
+        return true;
+      }
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+// The whole chain an operator depends on: the real runner throws after the model ran with a moved head, the engine
+// saves that in its state, and the ended-run report says the reviewer's commit is followed by the failed phase.
+test("a review that fails to parse after the model committed reaches the saved state and the report", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-e2e-state-"));
+  const harness = await committedModelHarness(async (_options, committed) => ({
+    stdout: '<factory-result>{"result":"approved"}</summary></factory-result>',
+    commits: [{ sha: committed }],
+    iterations: [{}],
+  }));
+  const startHead = await harness.runner.readHead();
+  const comments = [];
+  const client = {
+    listComments: async () => comments,
+    createComment: async (_issue, body) => {
+      comments.push({ id: comments.length + 1, body });
+      return comments.at(-1);
+    },
+  };
+  const phaseRunner = {
+    async run(phase, context) {
+      if (phase === "readiness") return { result: "ready" };
+      if (phase === "implementation")
+        return {
+          result: "implemented",
+          head: startHead,
+          summary: "Added the loader.",
+        };
+      if (phase === "checks") return { result: "passed" };
+      return harness.runner.run(phase, context);
+    },
+  };
+  try {
+    await assert.rejects(
+      runTask(task, phaseRunner, stateDirectory, {
+        coordinatorIdentity: {
+          commit: "a".repeat(40),
+          dirty: false,
+          dirtyDigest: null,
+        },
+        executionConfig: {
+          runner: "sandcastle",
+          branch: "factory/issue-44",
+          checkCommands: [],
+        },
+        report: {
+          repo: "owner/repo",
+          issue: 7,
+          reporter: createIssueReporter({
+            credential: "scoped-test-credential",
+            client,
+          }),
+        },
+      }),
+      (error) => {
+        assert.match(error.message, /did not contain valid JSON/);
+        assert.ok(isAbsolute(error.message.match(/raw output: (\S+)\)/)[1]));
+        return true;
+      }
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+    );
+    assert.equal(
+      saved.history.find((entry) => entry.phase === "review").modelWork.head,
+      harness.committed
+    );
+    assert.match(
+      comments.at(-1).body,
+      new RegExp(
+        `- Reviewer commit: ${harness.committed} \\(the phase then failed\\)`
+      )
+    );
+  } finally {
+    await harness.cleanup();
+    await rm(stateDirectory, { recursive: true, force: true });
   }
 });
 
