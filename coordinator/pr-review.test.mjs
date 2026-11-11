@@ -26,7 +26,7 @@ const task = {
   id: "review-pr-7",
   title: "Review it",
   request: "r",
-  input: { specRevision: "2".repeat(40) },
+  input: {},
 };
 
 async function commit(work, file, content, message) {
@@ -192,7 +192,6 @@ test("a final-check failure on an already-ready pull request is announced withou
           result: "reviewed",
           head: await commitText("three\n"),
           reviewedHead: context.currentHead,
-          specRevision: task.input.specRevision,
         };
       },
     };

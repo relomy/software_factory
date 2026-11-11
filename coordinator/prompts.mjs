@@ -30,7 +30,7 @@ export async function buildPhasePrompt(phase, task, context, checks) {
     currentCommit: context.currentHead,
     request: task.request,
     discussion:
-      [...(task.input.answers ?? []), ...(context.discussion ?? [])]
+      [...(task.input.comments ?? []), ...(context.discussion ?? [])]
         .map(
           (answer) =>
             `- ${typeof answer === "string" ? answer : JSON.stringify(answer)}`

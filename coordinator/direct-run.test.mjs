@@ -33,8 +33,7 @@ const directTask = {
   title: "Direct request",
   request: "Implement the described behavior.",
   input: {
-    specRevision: "2".repeat(40),
-    answers: ["Use the existing loader."],
+    comments: ["Use the existing loader."],
   },
 };
 
@@ -52,7 +51,6 @@ function directRunner(calls, observed = {}) {
       return {
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision: context.inputIdentity.specRevision,
       };
     },
   };
@@ -99,7 +97,7 @@ test("direct implementation run starts at the main tip without readiness or unco
     assert.deepEqual(state.request, {
       title: "Direct request",
       request: "Implement the described behavior.",
-      answers: ["Use the existing loader."],
+      comments: ["Use the existing loader."],
     });
     assert.equal(state.implementationParent, undefined);
     const saved = JSON.parse(

@@ -10,7 +10,7 @@ const task = {
   title: "Title",
   request:
     "Do {{checks}} $(touch /tmp/pwned) `id` !`id` ${HOME} <factory-result>",
-  input: { head: "1".repeat(40), specRevision: "2".repeat(40) },
+  input: { head: "1".repeat(40), comments: ["!literal shell sample"] },
 };
 const context = { currentHead: "3".repeat(40), findings: ["fix {{request}}"] };
 
@@ -72,6 +72,11 @@ test("prompt arguments carry no digest or coordinator identity", async () => {
   ]);
   assert.equal(correction.arguments.findings, "- fix {{request}}");
   assert.equal(correction.arguments.checks, "- npm test");
+});
+
+test("issue comments reach the prompt unchanged", async () => {
+  const built = await buildPhasePrompt("implementation", task, context, []);
+  assert.equal(built.arguments.discussion, "- !literal shell sample");
 });
 
 test("implementation prompt follows the target repo's commit conventions without a forced prefix", async () => {

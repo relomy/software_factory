@@ -14,12 +14,11 @@ const coordinatorIdentity = {
 const HEAD = "1".repeat(40);
 const NEXT = "3".repeat(40);
 const FIXED = "4".repeat(40);
-const SPEC = "2".repeat(40);
 const task = {
   id: "report-task",
   title: "T",
   request: "Do it",
-  input: { head: HEAD, specRevision: SPEC },
+  input: { head: HEAD },
 };
 const target = { repo: "owner/repo", issue: 7 };
 
@@ -72,7 +71,6 @@ function runner(overrides = {}) {
       return {
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision: SPEC,
       };
     },
   };
@@ -119,12 +117,10 @@ test("internal correction retries do not produce extra reports", () =>
                 result: "blocking",
                 findings: ["fix it"],
                 reviewedHead: c.currentHead,
-                specRevision: SPEC,
               }
             : {
                 result: "approved",
                 reviewedHead: c.currentHead,
-                specRevision: SPEC,
               },
         correction: () => ({ result: "implemented", head: FIXED }),
       }),

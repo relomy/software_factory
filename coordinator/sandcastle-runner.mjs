@@ -706,7 +706,6 @@ export class SandcastlePhaseRunner {
               result: "reviewed",
               head: afterHead,
               reviewedHead: beforeHead,
-              specRevision: this.task.input.specRevision,
               ...(summary ? { summary } : {}),
             };
       }

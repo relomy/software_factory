@@ -17,9 +17,14 @@ import {
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
-import { createImplementationWriters } from "./gh.mjs";
-import { resolveFactoryPullRequest } from "./publication.mjs";
+import { createGhRunner, createImplementationWriters } from "./gh.mjs";
+import {
+  resolveFactoryPullRequest,
+  publicationBranch,
+} from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
+import { taskFromIssue } from "./issue-task.mjs";
+import { repositorySlug } from "./readiness.mjs";
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -28,6 +33,18 @@ export async function main(
   {
     createWriters = createImplementationWriters,
     createPhaseRunner = makePhaseRunner,
+    fetchIssue = async (repo, issue) =>
+      JSON.parse(
+        await createGhRunner()([
+          "issue",
+          "view",
+          String(issue),
+          "--repo",
+          repo,
+          "--json",
+          "title,body,comments",
+        ])
+      ),
   } = {}
 ) {
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
@@ -37,7 +54,11 @@ export async function main(
     );
   }
   const options = parseOptions(args.slice(1));
-  if (!options.task) throw new Error("--task is required");
+  if (options.task && options.issue !== undefined)
+    throw new Error("--task and --issue cannot be combined");
+  if (!options.task && options.issue === undefined)
+    throw new Error("--task or --issue is required");
+  if (options.issue !== undefined) options.implementFromMain = true;
   if (options.readinessOnly && options.resumeChecks)
     throw new Error("--readiness-only cannot be combined with --resume-checks");
   if (options.retrySetup && (!options.readinessOnly || options.resumeChecks))
@@ -104,10 +125,25 @@ export async function main(
       "--issue and --no-writers apply only to --implement-from-main"
     );
   }
-  const suppliedTask = await loadTask(resolve(options.task), {
-    headOptional:
-      options.implementFromMain || options.reviewPullRequest !== undefined,
-  });
+  if (options.branch && options.implementFromMain)
+    throw new Error("--branch is not supported for implementation runs");
+  const suppliedTask =
+    options.issue !== undefined
+      ? await taskFromIssue(
+          {
+            repo: repositorySlug(resolve(options.repositoryPath)),
+            issue: options.issue,
+            noWriters: options.noWriters,
+          },
+          { fetchIssue }
+        )
+      : await loadTask(resolve(options.task), {
+          headOptional:
+            options.implementFromMain ||
+            options.reviewPullRequest !== undefined,
+        });
+  if (options.implementFromMain)
+    options.branch = publicationBranch(suppliedTask.id);
   let task = suppliedTask;
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
   const startingCommit = options.implementFromMain

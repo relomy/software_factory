@@ -15,12 +15,11 @@ const coordinatorIdentity = {
 };
 const HEAD = "1".repeat(40);
 const NEXT = "3".repeat(40);
-const SPEC = "2".repeat(40);
 const task = {
   id: "ident-task",
   title: "T",
   request: "Do it",
-  input: { head: HEAD, specRevision: SPEC },
+  input: { head: HEAD },
 };
 
 const client = () => {
@@ -48,7 +47,6 @@ function runner(seen = {}) {
       return {
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision: SPEC,
       };
     },
   };
@@ -132,7 +130,7 @@ test("the reviewer receives issue and PR discussion from the injected reader", (
     assert.equal(calls.length, 1);
     const rendered = await buildPhasePrompt(
       "review",
-      { ...task, input: { ...task.input, answers: ["ans"] } },
+      { ...task, input: { ...task.input, comments: ["ans"] } },
       { currentHead: NEXT, discussion: seen.review.discussion },
       []
     );

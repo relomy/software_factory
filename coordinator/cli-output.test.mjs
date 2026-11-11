@@ -190,7 +190,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       taskPath,
       JSON.stringify({
         id: "cli-fail",
-        input: { specRevision: "2".repeat(40) },
+        input: {},
         outcomes: {},
       })
     );
@@ -258,7 +258,7 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
       taskPath,
       JSON.stringify({
         id: "cli-question",
-        input: { specRevision: "2".repeat(40) },
+        input: {},
         outcomes: {
           implementation: { result: "question", questions: ["Which API?"] },
         },

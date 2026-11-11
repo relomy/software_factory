@@ -15,7 +15,7 @@ import { acquireLease, releaseLease, runTask } from "./engine.mjs";
 test("readiness task identity is reusable for issues other than 247", () => {
   assert.equal(
     readinessTaskId("relomy/dk_results", 312),
-    "github-relomy-dk_results-issue-312-readiness"
+    "github-relomy-dk-results-issue-312-readiness"
   );
   assert.equal(
     readinessTaskId("owner/project", 4),

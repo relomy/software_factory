@@ -22,7 +22,7 @@ import {
 const task = {
   id: "check-retention-test",
   request: "Run the configured check.",
-  input: { head: "1".repeat(40), specRevision: "2".repeat(40) },
+  input: { head: "1".repeat(40) },
 };
 
 test("task repository setup accepts the local branch created by clone --no-checkout", async () => {
@@ -859,7 +859,7 @@ async function agentPhaseHarness(runResult) {
     join(tmpdir(), "factory-runtime-test-")
   );
   const runner = new SandcastlePhaseRunner({
-    task: { ...task, input: { head, specRevision: "2".repeat(40) } },
+    task: { ...task, input: { head } },
     repositoryPath,
     branch: "factory/evidence-test",
     model: "gpt-6-luna",
