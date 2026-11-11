@@ -51,6 +51,7 @@ A run takes its commands from `.factory.json` at the repository root, read from 
 - Commit it is read from: `--implement-from-main` reads the main tip; an explicit task with `--repo` reads the task's `input.head`; `--review-pr` reads the tip of the pull request's target (base) branch, fetched from `origin` in the source checkout, never the PR head (the checks still run on the PR head). Read-only readiness (`--readiness-only`, the `readiness` command) neither requires nor reads the file, and the fixture runner without `--repo` loads nothing.
 - `--resume-checks` does not re-read the file: it uses the commands saved in the run state. A saved state from before `.factory.json` (no `setupCommands`) is refused, and so is one that records no check commands.
 - The model's own commits never change a run's commands: they are fixed at the starting commit.
+- Advice for target repository owners (not enforced by code): make `checks` match the CI jobs required to merge, so a factory PR that passes the factory's checks does not fail CI. This repository follows it: its CI runs `format:check` and `npm test` (see `.github/workflows/ci.yml`), and its `.factory.json` lists both.
 
 Setup semantics (`setup` runs in all three sandboxes, #51 and #52):
 
