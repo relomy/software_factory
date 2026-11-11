@@ -1260,3 +1260,26 @@ test("a raw block or error holding any factory marker reaches the report with no
     assert.doesNotMatch(text, /<!--/);
   }
 });
+
+test("an invalid-result report whose checks could not complete says so and keeps the preserve and push commands", () => {
+  const head = "3".repeat(40);
+  const { raw, error, ...state } = invalidResultState({ head });
+  state.checkAttempts = [
+    { attempt: 1, head, result: "error", error: "checks sandbox crashed" },
+  ];
+  state.history[0].checksError = "checks sandbox crashed";
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    /The configured checks could not complete on it \(checks sandbox crashed\)/
+  );
+  assert.doesNotMatch(body, /The configured checks ran on it, once/);
+  assert.match(
+    body,
+    new RegExp(`branch 'factory/issue-37-saved-3333333' '${head}'`)
+  );
+  assert.match(
+    body,
+    new RegExp(`push origin '${head}:refs/heads/factory/issue-37'`)
+  );
+});

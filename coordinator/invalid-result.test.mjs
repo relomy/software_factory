@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { buildRunReport } from "./report.mjs";
 
 // The engine seam of #107: a fake runner throws the runner's typed error, and the run's ended state is read back.
 
@@ -217,4 +218,28 @@ test("a missing result after the resume ends failed, as an ordinary error", asyn
   assert.match(error.message, /contained no <factory-result> block/);
   assert.equal(saved.status, "failed");
   assert.equal(saved.failedPhase, "implementation");
+});
+
+test("the checks on the kept head throwing still ends needs-human invalid-result, with the checks error on the entry and the report saying they could not complete", async () => {
+  const { state, error, saved, phases } = await run((phase) => {
+    if (phase === "implementation")
+      throw invalidResult("implementation", modelHead);
+    if (phase === "checks") throw new Error("checks sandbox crashed");
+  });
+  assert.equal(error, undefined);
+  assert.equal(state.status, "needs-human");
+  assert.equal(saved.status, "needs-human");
+  assert.equal(saved.reasonKind, "invalid-result");
+  assert.equal(saved.failedPhase, undefined);
+  assert.equal(saved.error, undefined);
+  assert.equal(saved.currentHead, modelHead);
+  assert.deepEqual(phases, ["readiness", "implementation", "checks"]);
+  const entry = saved.history.find((item) => item.phase === "implementation");
+  assert.equal(entry.status, "invalid-result");
+  assert.deepEqual(entry.modelWork, { head: modelHead });
+  assert.equal(entry.checksError, "checks sandbox crashed");
+  const body = buildRunReport(saved);
+  assert.match(body, /checks could not complete on it/i);
+  assert.match(body, /checks sandbox crashed/);
+  assert.doesNotMatch(body, /The configured checks ran on it, once/);
 });

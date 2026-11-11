@@ -652,13 +652,28 @@ export async function runTask(
     };
 
     // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
-    // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published.
+    // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published. The end is
+    // `invalid-result` whether or not the checks complete: a checks error is recorded on the phase's entry (and shown in
+    // the report), because the model's unusable report, not the checks, is why a human decides.
     const endOnInvalidResult = async (error) => {
       if (error.phase === "review") return await endOnUnreadableReview(error);
       if (error.head) {
         state.currentHead = error.head;
+        const entry = state.history.findLast(
+          (item) => item.status === "invalid-result"
+        );
         await persist(statePath, state);
-        await attributedChecks(error.head);
+        try {
+          await attributedChecks(error.head);
+        } catch (checksError) {
+          // An abort ends the run as it does anywhere else; any other checks error is only recorded.
+          if (signal?.aborted) throw checksError;
+          entry.checksError =
+            checksError instanceof Error
+              ? checksError.message
+              : String(checksError);
+          await persist(statePath, state);
+        }
       }
       return await finish(statePath, state, "needs-human", {
         reasonKind: "invalid-result",
@@ -818,9 +833,9 @@ export async function runTask(
       if (isInvalidResultEnd(error)) {
         try {
           return await endOnInvalidResult(error);
-        } catch (checkError) {
-          // The checks on the kept head could not complete: that is a failure of the run, as for any phase.
-          error = checkError;
+        } catch (endError) {
+          // The end itself could not be recorded (state write, abort): that is a failure of the run, as for any phase.
+          error = endError;
         }
       }
       // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so

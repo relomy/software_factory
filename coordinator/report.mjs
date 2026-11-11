@@ -335,7 +335,9 @@ function invalidResultLines(state) {
   lines.push(
     entry.phase === "review"
       ? `The reviewer left commit ${head} on the local task branch. No final checks ran on it, and nothing was pushed or published.`
-      : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
+      : entry.checksError
+        ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${neutralizeMarkers(entry.checksError)}), so nothing is known about whether it passes. Nothing was pushed or published.`
+        : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
   );
   if (entry.phase === "review") lines.push(...reviewEndLines(state));
   const { repositoryPath, branch, runner } = state.executionConfig ?? {};
