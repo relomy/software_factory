@@ -173,7 +173,7 @@ function reportLocation(state, reportTarget) {
   if (state.report?.commentId && repo) {
     return `See the run report: https://github.com/${repo}/issues/${issue}#issuecomment-${state.report.commentId}.`;
   }
-  return `See the run report on ${target}.`;
+  return `The run report target is ${target}.`;
 }
 
 // Final review handoff, run only after final checks passed on `state.currentHead`.

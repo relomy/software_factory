@@ -157,11 +157,9 @@ test("a final-check failure on an already-ready pull request is announced withou
             result: "implemented",
             head: await commitText(work, `fix${++fixes}\n`),
           };
-        await writeFile(join(work, "f.txt"), "three\n");
-        git(work, "commit", "-q", "-am", "three");
         return {
           result: "reviewed",
-          head: git(work, "rev-parse", "HEAD"),
+          head: await commitText(work, "three\n"),
           reviewedHead: context.currentHead,
           specRevision: task.input.specRevision,
         };
