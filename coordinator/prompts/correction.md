@@ -44,4 +44,4 @@ Address only the blocking findings above on the current task branch.
 
 # Done
 
-Output exactly one JSON object inside <factory-result> tags: {"result":"implemented","summary":"...","choices":["..."],"prTitle":"...","prBody":"..."} after committing, with a non-empty single-line `prTitle` and a non-empty `prBody` for the pull request as it stands after your correction, or {"result":"question","questions":["..."],"blocker":"..."}.
+Output exactly one JSON object inside <factory-result> tags: {"result":"implemented","summary":"...","choices":["..."]} after committing, or {"result":"question","questions":["..."],"blocker":"..."}.

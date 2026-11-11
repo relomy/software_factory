@@ -1834,8 +1834,8 @@ test("every phase prompt's result example is accepted through the real runner an
         stops[filled.result] ?? "human-review",
         `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
       );
-      // The engine reads PR text from an implementation (and a review that commits); a correction's is accepted.
-      if (filled.prTitle !== undefined && phase !== "correction") {
+      // Wherever an example carries PR text the engine reads, it must reach the run state.
+      if (filled.prTitle !== undefined) {
         assert.equal(state.prTitle, filled.prTitle, label);
         assert.equal(state.prBody, filled.prBody, label);
       }

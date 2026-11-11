@@ -74,5 +74,3 @@ the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the m
 findings section gained a short legend telling the model to fix introduced, unknown and hook-gate findings and to leave
 pre-existing ones alone. The labels are part of the `findings` argument, so no new template argument was added. The
 model's own claims never decide a label.
-
-Deviation: `correction.md` also asks for `prTitle` and `prBody` in its `implemented` example, as `implementation.md` does. The runner forwards them, and the engine accepts and then ignores them: it reads pull request text only from an implementation and from a review commit, so a correction's text does not update the pull request.
