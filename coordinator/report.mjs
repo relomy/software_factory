@@ -235,6 +235,10 @@ export function buildRunReport(state) {
     lines.push(
       `- ${entry.phase}: ${entry.status}${entry.error ? ` (${entry.error})` : ""}`
     );
+    if (entry.continuation)
+      lines.push(
+        `  - The model was resumed once after its turn had no readable result (${entry.continuation.reason}).`
+      );
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;

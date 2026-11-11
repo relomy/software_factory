@@ -49,6 +49,10 @@ const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
+// The one follow-up a phase gets when the model ended without a readable <factory-result>. Sandcastle resumes the
+// model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
+const CONTINUATION_PROMPT =
+  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
 
 export class SandcastlePhaseRunner {
   constructor({
@@ -130,8 +134,14 @@ export class SandcastlePhaseRunner {
     this.sandbox = undefined;
     this.taskSandboxes = undefined;
     this.phaseCounts = new Map();
+    // The agent's CODEX_HOME is mounted at the same path in the sandbox, so its sessions are already on the host.
+    // Sandcastle copies and resumes from here instead of the default ~/.codex/sessions.
+    this.codexSessionStorage = {
+      hostSessionsDir: join(this.codexHome, "sessions"),
+      sandboxSessionsDir: join(this.codexHome, "sessions"),
+    };
     this.findCodexSession = (id) =>
-      findCodexSessionOnHost(id, join(this.codexHome, "sessions"));
+      findCodexSessionOnHost(id, this.codexSessionStorage.hostSessionsDir);
   }
 
   async run(phase, context) {
@@ -636,6 +646,10 @@ export class SandcastlePhaseRunner {
       this.diagnosticsDirectory,
       `${this.task.id}-${phase}-${count}.log`
     );
+    const continuationLogPath = join(
+      this.diagnosticsDirectory,
+      `${this.task.id}-${phase}-${count}-continuation.log`
+    );
     const preflightPath = join(
       this.diagnosticsDirectory,
       `${this.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`
@@ -673,6 +687,8 @@ export class SandcastlePhaseRunner {
     let outputRead = false;
     // What the model produced, kept even when the guard then rejects the phase and `result` is never assigned.
     let produced;
+    // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
+    let continuation;
     let agentTempDirectory;
     try {
       // Read-only readiness keeps Seatbelt's native private TMPDIR; the runtime mount is read-only there.
@@ -687,13 +703,16 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       const guard = await this.sourceGitGuard();
+      // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
+      // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
       result = await guard.around(
-        async () =>
-          (produced = await this.sandbox.run({
+        async () => {
+          const first = (produced = await this.sandbox.run({
             name: `factory-${phase}`,
             // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
             agent: codex(this.model, {
-              captureSessions: false,
+              captureSessions: true,
+              sessionStorage: this.codexSessionStorage,
               ...(agentTempDirectory
                 ? { env: agentTempEnvironment(agentTempDirectory) }
                 : {}),
@@ -705,26 +724,52 @@ export class SandcastlePhaseRunner {
             completionTimeoutSeconds: 15,
             signal: context.signal,
             logging: { type: "file", path: logPath },
-          })),
+          }));
+          const reason = unreadableResultReason(first.stdout);
+          if (!reason || typeof first.resume !== "function") return first;
+          continuation = {
+            reason,
+            firstTurn: first,
+            firstEvidence: await this.captureTurnEvidence(
+              first,
+              built,
+              context
+            ),
+          };
+          await context.recordContinuation?.({
+            reason,
+            evidence: [continuation.firstEvidence?.path],
+          });
+          const resumed = (produced = await first.resume(CONTINUATION_PROMPT, {
+            logging: { type: "file", path: continuationLogPath },
+          }));
+          continuation.resumedTurn = resumed;
+          // Commits made in either turn are the phase's commits.
+          return {
+            ...resumed,
+            commits: [...first.commits, ...resumed.commits],
+          };
+        },
         { onInformational: context.recordSourceGitNotes }
       );
-      const sessionId = result.iterations?.find(
-        (iteration) => iteration.sessionId
-      )?.sessionId;
-      const promptEvidence = await capturePromptEvidence({
+      const finalTurn = continuation?.resumedTurn ?? result;
+      const returnedEvidence = await this.captureTurnEvidence(
+        finalTurn,
         built,
-        sessionId,
-        findSession: this.findCodexSession,
-      });
-      const returnedEvidence = await context.captureEvidence?.({
-        returnedState: "available",
-        returned: result,
-        promptEvidence,
-      });
+        context
+      );
+      if (continuation)
+        await context.recordContinuation?.({
+          reason: continuation.reason,
+          evidence: [continuation.firstEvidence?.path, returnedEvidence?.path],
+        });
       // Parsed here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
-      // names the evidence file that holds the raw output.
+      // names the evidence file that holds the raw output (each turn's, after a continuation).
       outputRead = true;
-      output = parseTaggedJson(result.stdout, returnedEvidence?.absolutePath);
+      output = parseTaggedJson(
+        finalTurn.stdout,
+        rawOutputEvidence(continuation?.firstEvidence, returnedEvidence)
+      );
     } catch (error) {
       if (error?.sourceGitChanges)
         boundary.sourceGitChanges = error.sourceGitChanges;
@@ -734,7 +779,7 @@ export class SandcastlePhaseRunner {
           output = tryParseTaggedJson(produced.stdout);
         await this.attachModelWork(error, phase, output, beforeHead);
       }
-      if (boundary.modelInvoked && !result) {
+      if (boundary.modelInvoked && !result && !continuation) {
         await context.captureEvidence?.({
           promptEvidence: unavailablePromptEvidence(
             "the attempt ended abruptly before native prompt evidence could be retained"
@@ -764,6 +809,7 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       await chmodIfPresent(logPath);
+      await chmodIfPresent(continuationLogPath);
     }
 
     try {
@@ -772,6 +818,23 @@ export class SandcastlePhaseRunner {
       await this.attachModelWork(error, phase, output, beforeHead);
       throw error;
     }
+  }
+
+  // One model turn's returned run, retained as evidence together with the prompt evidence for its session.
+  async captureTurnEvidence(turn, built, context) {
+    const sessionId = turn.iterations?.find(
+      (iteration) => iteration.sessionId
+    )?.sessionId;
+    const promptEvidence = await capturePromptEvidence({
+      built,
+      sessionId,
+      findSession: this.findCodexSession,
+    });
+    return context.captureEvidence?.({
+      returnedState: "available",
+      returned: turn,
+      promptEvidence,
+    });
   }
 
   // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
@@ -1221,6 +1284,22 @@ function parseTaggedJson(stdout, evidencePath) {
       `Agent output contained ${matches.length} <factory-result> blocks, expected one${where}`
     );
   return parseJson(matches[0][1].trim(), "agent result", where);
+}
+
+// Why the output holds no readable result, or undefined when it does.
+function unreadableResultReason(stdout) {
+  try {
+    parseTaggedJson(stdout);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+// Where the raw output was retained: the one turn's evidence file, or both turns' after a continuation.
+function rawOutputEvidence(firstEvidence, finalEvidence) {
+  if (!firstEvidence) return finalEvidence?.absolutePath;
+  return `${firstEvidence.absolutePath} (first turn), ${finalEvidence?.absolutePath} (resumed turn)`;
 }
 
 // The parsed result, or undefined when the output is not readable.

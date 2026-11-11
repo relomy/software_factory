@@ -52,6 +52,46 @@ const failedState = {
   writerIdentity: { mode: "none", login: null },
 };
 
+test("an ended run's summary names each continuation with its reason and both turns' evidence files", () => {
+  const summary = describeEndedRun({
+    state: {
+      ...failedState,
+      history: [
+        {
+          phase: "review",
+          attempt: 2,
+          status: "failed",
+          continuation: {
+            reason: "Agent output contained no <factory-result> block",
+            evidence: [
+              "evidence/dry-run/review-attempt-002-a.json",
+              "evidence/dry-run/review-attempt-002-b.json",
+            ],
+          },
+        },
+        { phase: "implementation", status: "completed" },
+      ],
+    },
+    stateDirectory: "/state",
+  });
+  assert.deepEqual(summary.continuations, [
+    {
+      phase: "review",
+      attempt: 2,
+      reason: "Agent output contained no <factory-result> block",
+      evidence: [
+        "/state/evidence/dry-run/review-attempt-002-a.json",
+        "/state/evidence/dry-run/review-attempt-002-b.json",
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    describeEndedRun({ state: failedState, stateDirectory: "/state" })
+      .continuations,
+    []
+  );
+});
+
 // A repository directory, with Sandcastle's managed worktree directory present or not.
 async function summaryFixture({ worktreeOnDisk }) {
   const root = await mkdtemp(join(tmpdir(), "factory-summary-"));
