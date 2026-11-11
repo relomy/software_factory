@@ -23,6 +23,9 @@ jobs:
   request:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-status-${{ inputs.sha }}
+      cancel-in-progress: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -58,10 +61,19 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    defaults:
+      run:
+        working-directory: source
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
           ref: refs/pull/${{ needs.request.outputs.pr }}/head
+          path: source
           persist-credentials: false
           clean: true
       - name: Verify requested revision before executing fork code
@@ -74,18 +86,21 @@ jobs:
         with:
           node-version: 24
       - name: Install formatting tooling
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: npm ci --prefix ../control --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
-        run: npm run format:check
+        run: node ../control/node_modules/prettier/bin/prettier.cjs --ignore-unknown --check .
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
-        run: npm test
+        run: node --test --test-reporter=dot coordinator/*.test.mjs scripts/*.test.mjs
 
   result:
     needs: [request, tests]
     if: ${{ always() && needs.request.result == 'success' }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-status-${{ needs.request.outputs.sha }}
+      cancel-in-progress: false
     timeout-minutes: 10
     permissions:
       contents: read

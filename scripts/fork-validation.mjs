@@ -10,6 +10,22 @@ async function status(api, request, state, description) {
   });
 }
 
+async function requireCurrentRequest(api, request) {
+  const { data: statuses } = await api.repos.listCommitStatusesForRef({
+    owner: request.owner,
+    repo: request.repo,
+    ref: request.sha,
+    per_page: 100,
+  });
+  const latest = statuses.find((s) => s.context === "CI validation");
+  if (
+    !latest ||
+    latest.state !== "pending" ||
+    latest.target_url !== request.url
+  )
+    throw new Error("Validation request was superseded");
+}
+
 async function currentFork(api, request) {
   if (
     !/^[1-9][0-9]*$/.test(String(request.pr)) ||
@@ -51,6 +67,7 @@ export async function prepareForkValidation(api, request) {
 
 export async function finishForkValidation(api, request) {
   await currentFork(api, request);
+  await requireCurrentRequest(api, request);
   await status(
     api,
     request,
@@ -61,9 +78,9 @@ export async function finishForkValidation(api, request) {
   );
 }
 
-// Only GitHub API metadata crosses from the untrusted run into this writer.
-// No artifacts, outputs, caches or scripts from that run are consumed.
-export async function reportRoutineValidation(api, request) {
+// The source run is a request, never evidence of validation. These functions
+// are called only by the default-branch workflow, around its own tests job.
+async function routineRevision(api, request) {
   const scope = { owner: request.owner, repo: request.repo };
   const { data: workflow } = await api.actions.getWorkflow({
     ...scope,
@@ -73,35 +90,13 @@ export async function reportRoutineValidation(api, request) {
     ...scope,
     run_id: request.run,
   });
-  if (
-    run.workflow_id !== workflow.id ||
-    !["pull_request", "push"].includes(run.event)
-  )
-    return;
-  const {
-    data: { jobs },
-  } = await api.actions.listJobsForWorkflowRun({
-    ...scope,
-    run_id: request.run,
-    per_page: 100,
-  });
-  const checks = jobs.find((job) => job.name === "Formatting and tests");
-  if (!checks || checks.conclusion === "skipped" || !checks.conclusion) return;
-  const state =
-    checks.conclusion === "success" && run.conclusion === "success"
-      ? "success"
-      : "failure";
-  if (run.event === "push") {
-    if (run.head_branch !== "main") return;
-    await status(
-      api,
-      { ...scope, sha: run.head_sha, url: run.html_url },
-      state,
-      "Main formatting and tests: " + state
-    );
-    return;
-  }
-  const associations = run.pull_requests.length
+  if (run.workflow_id !== workflow.id || !/^[a-f0-9]{40}$/.test(run.head_sha))
+    throw new Error("Unrelated CI request");
+  if (run.event === "push" && run.head_branch === "main")
+    return { sha: run.head_sha, pr: "" };
+  if (run.event !== "pull_request")
+    throw new Error("Not an automatic CI request");
+  const refs = run.pull_requests.length
     ? run.pull_requests
     : (
         await api.repos.listPullRequestsAssociatedWithCommit({
@@ -110,23 +105,45 @@ export async function reportRoutineValidation(api, request) {
           per_page: 100,
         })
       ).data;
-  for (const ref of associations) {
-    if (ref.head.sha !== run.head_sha) continue;
+  for (const ref of refs) {
     const { data: pr } = await api.pulls.get({
       ...scope,
       pull_number: ref.number,
     });
     if (
-      pr.state !== "open" ||
-      pr.head.sha !== ref.head.sha ||
-      pr.base.repo.full_name !== `${scope.owner}/${scope.repo}`
+      pr.state === "open" &&
+      ref.head.sha === run.head_sha &&
+      pr.head.sha === run.head_sha &&
+      pr.head.repo?.full_name === run.head_repository?.full_name &&
+      pr.base.repo.full_name === `${scope.owner}/${scope.repo}`
     )
-      continue;
-    await status(
-      api,
-      { ...scope, sha: ref.head.sha, url: run.html_url },
-      state,
-      "PR formatting and tests: " + state
-    );
+      return { sha: run.head_sha, pr: ref.number };
   }
+  throw new Error("CI request has no current open PR revision");
+}
+
+export async function prepareRoutineValidation(api, request) {
+  const revision = await routineRevision(api, request);
+  await status(
+    api,
+    { ...request, sha: revision.sha },
+    "pending",
+    "Trusted formatting and tests requested"
+  );
+  return revision;
+}
+
+export async function finishRoutineValidation(api, request) {
+  const revision = await routineRevision(api, request);
+  if (revision.sha !== request.sha)
+    throw new Error("Validation revision changed");
+  await requireCurrentRequest(api, request);
+  await status(
+    api,
+    request,
+    request.result === "success" ? "success" : "failure",
+    request.result === "success"
+      ? "Trusted formatting and tests passed"
+      : "Trusted validation failed or was interrupted"
+  );
 }

@@ -6,73 +6,18 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**"]
-  workflow_dispatch:
-    inputs:
-      runner:
-        description: Runner override for this run only
-        type: choice
-        default: default
-        options: [default, hosted, self-hosted]
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Approval-aware request only. PR-controlled jobs have no validation authority.
 jobs:
-  selection:
-    name: Select CI runner
-    # Forks in Mac mode await an explicit revision-bound hosted dispatch.
+  request:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || vars.CI_RUNNER_MODE != 'self-hosted' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      runner: ${{ steps.select.outputs.runner }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
-        with:
-          persist-credentials: false
-      - name: Validate and select runner before queueing tests
-        id: select
-        env:
-          CI_RUNNER_MODE: ${{ vars.CI_RUNNER_MODE }}
-          CI_RUNNER_OVERRIDE: ${{ inputs.runner }}
-          CI_SELF_HOSTED_ENABLED: ${{ vars.CI_SELF_HOSTED_ENABLED }}
-        run: node scripts/select-ci-runner.mjs
-
-  checks:
-    name: Formatting and tests
-    needs: selection
-    # A selection failure must fail this stable check, never skip it as success.
-    if: ${{ always() && !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository || vars.CI_RUNNER_MODE != 'self-hosted') }}
-    # Defense in depth: a fork cannot use a self-hosted selection output.
-    runs-on: ${{ fromJSON(needs.selection.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.selection.outputs.runner || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    steps:
-      - name: Fail when runner selection did not succeed
-        if: ${{ needs.selection.result != 'success' }}
-        run: |
-          echo 'CI runner selection failed; see Select CI runner for the configuration or fork-validation error.'
-          exit 1
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
-        with:
-          persist-credentials: false
-          clean: true
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            coordinator/package-lock.json
-      - name: Install formatting tooling
-        run: node scripts/run-ci.mjs npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check formatting of the whole tree
-        run: node scripts/run-ci.mjs npm run format:check
-
-      - name: Install coordinator dependencies
-        run: node scripts/run-ci.mjs npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
-      - name: Run deterministic tests
-        run: node scripts/run-ci.mjs npm test
+      - run: echo 'Validation runs in the trusted CI validation workflow'

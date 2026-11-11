@@ -19,8 +19,10 @@ async function cancel(action, runs, options = {}) {
       },
       actions: {
         listWorkflowRuns: "list",
-        getWorkflowRun: async () => ({
-          data: { status: options.racedStatus ?? "completed" },
+        getWorkflowRun: async ({ run_id }) => ({
+          data: options.sources?.[run_id] ?? {
+            status: options.racedStatus ?? "completed",
+          },
         }),
         cancelWorkflowRun: async ({ run_id }) => {
           cancelled.push(run_id);
@@ -30,9 +32,10 @@ async function cancel(action, runs, options = {}) {
     },
     paginate: async (method, params) => {
       assert.equal(method, "list");
-      assert.equal(params.workflow_id, "ci.yml");
-      assert.equal(params.event, "pull_request");
-      return runs;
+      assert.ok(["ci.yml", "ci-status.yml"].includes(params.workflow_id));
+      return params.workflow_id === "ci.yml"
+        ? runs
+        : (options.trustedRuns ?? []);
     },
   };
   const context = {
@@ -56,6 +59,24 @@ const run = (id, overrides = {}) => ({
   head_sha: "old",
   pull_requests: [{ number: 96 }],
   ...overrides,
+});
+
+test("closure cancels trusted validation using its source request association", async () => {
+  assert.deepEqual(
+    await cancel("closed", [], {
+      pr: { state: "closed" },
+      trustedRuns: [
+        {
+          id: 20,
+          event: "workflow_run",
+          status: "queued",
+          display_title: "CI request 10",
+        },
+      ],
+      sources: { 10: run(10) },
+    }),
+    [20]
+  );
 });
 
 test("supersession cancels only obsolete PR work, preserving current revision and main", async () => {

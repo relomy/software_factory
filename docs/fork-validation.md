@@ -1,116 +1,109 @@
-# Explicit hosted fork validation
+# Revision-bound CI validation
 
-Issue #97 implements the fork path in spec #89. Automatic self-hosted enablement
-remains gated pending #98. No account, runner, repository variable, protection or
-ruleset was changed by this implementation.
+The required status is **CI validation**. Requiring a job name such as
+**Formatting and tests** is insufficient: PR workflows can replace that job with
+a successful no-op. No settings are changed by this implementation.
 
-## Operator path
+## Routine validation
 
-After these workflows reach `main`, obtain the PR's current head SHA and request
-the dedicated workflow from `main` (replace the example PR and SHA):
+`ci.yml` retains the PR/main triggers, documentation filters, and GitHub's normal
+fork approval path. Its Ubuntu job is only an approval-aware request signal.
+Neither its conclusion nor any named job is accepted as validation evidence.
+
+The default-branch `ci-status.yml` workflow receives the completed request via
+`workflow_run`. Its selection job checks out `github.workflow_sha`, checks the
+source workflow ID/event through the API, finds the current open PR, and binds
+execution to its full head SHA. Empty run associations use the commit-to-PR API;
+missing or conflicting associations fail closed. Main pushes validate their
+own exact head SHA. Source-run outputs, artifacts, caches and scripts are unused.
+
+A separate read-only job checks out that exact SHA and executes formatting and
+tests using commands defined in the trusted workflow. The temporary/process
+wrapper and formatting installation come from a separate trusted checkout.
+The command invokes the Node test runner directly, so replacing the PR's
+`npm test` script with a no-op cannot forge validation. No secrets, persisted
+checkout credential, or shared Actions cache are supplied to execution.
+
+The isolated result job checks out only trusted code. It rechecks the source
+identity, open PR/current head and the exact validated SHA. Only its own
+`needs.checks.result == success` can publish success. Failed, skipped, cancelled
+or missing execution cannot. Manual routine dispatches publish no required status.
+
+Pending and result writers share a SHA-specific job concurrency group across
+both validation workflows. Before finishing, a writer verifies that the latest
+`CI validation` status is still its own pending request (identified by run URL).
+An older request cannot overwrite a newer result on the same SHA. A changed PR
+head requires fresh validation. Whole-workflow cancellation may leave pending;
+inspect the linked run and request validation again.
+
+## Explicit hosted fork validation
+
+In self-hosted mode, automatic fork requests and trusted selection are excluded
+before job allocation. No required success is published. After the workflows
+reach main, an operator can authorize hosted execution for a current fork head:
 
 ```sh
 gh api repos/relomy/software_factory/pulls/123 --jq .head.sha
 gh workflow run fork-validation.yml --repo relomy/software_factory --ref main --field pr=123 --field sha=FULL_HEAD_SHA
 ```
 
-The Actions web equivalent is **Fork hosted validation > Run workflow**, branch
-`main`, with the PR number and full current head SHA. This is a deliberate use of
-hosted minutes regardless of `CI_RUNNER_MODE`; there is no runner override.
-Repository write access is needed to dispatch. Normal hosted-mode PR runs retain
-GitHub's approval controls; approve those in the PR's Actions UI when required.
-Dispatch is a separate maintainer authorization, not a way for a fork author to
-grant approval or change the default mode.
+The web equivalent is **Fork hosted validation > Run workflow**, branch main.
+Write access is required. This dispatch is deliberate maintainer authorization;
+hosted-mode automatic fork requests still use GitHub's normal approval controls.
 
-The request job reads the PR through GitHub's API and rejects malformed inputs,
-closed PRs, deleted forks, same-repository PRs, and a head that differs from the
-requested SHA. It sets `CI validation` pending on that exact SHA, then exposes
-only the validated PR number and SHA for checkout. Checkout uses the base
-repository's `refs/pull/NUMBER/head` so it needs no private-fork credential; it
-verifies HEAD against the requested SHA before executing any fork code. A ref
-update during checkout therefore fails safely. The Ubuntu test job
-runs whole-tree formatting and the full deterministic test command with the
-existing platform skips. It does not validate a synthetic merge: main CI still
-checks the actual merged result independently.
+The trusted request job rejects invalid inputs, closed/deleted/non-fork PRs and
+changed heads. Execution is always Ubuntu, checks out `refs/pull/NUMBER/head`
+without persisted credentials, and verifies HEAD against the requested SHA
+before running code. Its trusted definition invokes formatting and Node tests
+directly. The separate result writer rechecks the current head and pending
+request ownership. This validates the PR head, not a synthetic merge; main gets
+independent validation after merge.
 
-The result job rechecks the current PR head before publishing success or failure
-on the requested SHA. Failure, timeout, cancellation or skipped tests cannot
-produce success. A newer revision needs a fresh request; old success remains on
-the old commit only. If GitHub cancels the whole workflow before the result job
-can execute, pending remains pending. Inspect the linked run and dispatch again
-for the current SHA. Runs supersede other explicit fork runs for the same PR.
+## Activation boundary and live acceptance
 
-Both control jobs check out the workflow's trusted repository revision. Only they
-have `statuses: write`; neither installs dependencies nor executes fork scripts.
-Fork execution has `contents: read`, no persisted checkout credential, no cache
-shared with writers, and no supplied secrets. No fork-controlled text is
-interpolated into shell commands. All fork execution uses `ubuntu-latest`.
+The workflow-run definition must be on the default branch. Hosted billing can
+prevent even request/control jobs from starting; there is no code workaround
+or automatic fallback. The request, selection, execution and result jobs each
+have hosted billing overhead when routed to Ubuntu.
 
-## Required status and costs
+On 2026-11-11 the rulesets and main protection API reads returned HTTP 403
+requiring a private-repository plan upgrade. No protection is assumed.
+#98 must inspect actual settings and require **CI validation** from GitHub
+Actions; absent, pending, failed, stale or skipped evidence must block merging.
+Documentation-only filtering still produces no status; resolve the required
+check exemption policy before activation.
 
-Require the commit status **CI validation**, rather than the automatic job
-**Formatting and tests**. The latter is skipped for forks in self-hosted mode;
-GitHub treats skipped jobs as successful, so requiring it alone is insufficient.
-An absent or pending `CI validation` must block merging. Unrelated CI manual
-dispatches never publish this status. The dedicated fork workflow binds it to
-the explicitly requested current PR head.
+Dedicated runner labels are routing criteria, not access control. A repository
+writer can author an entirely different workflow requesting any accessible
+runner, or request write permissions in a same-repository PR workflow. This
+implementation does not claim YAML can revoke those GitHub privileges.
+Before treating PR authors as adversarial and enabling the Mac, restrict its
+runner group to jobs directly defined in
+`relomy/software_factory/.github/workflows/ci-status.yml@refs/heads/main`.
+If the account/plan cannot enforce workflow restrictions, keep the runner
+unavailable to PR workflows and automatic activation off. Required status
+source selection alone also cannot authenticate arbitrary same-repository
+workflows sharing the GitHub Actions identity; repository writers remain a
+GitHub trust boundary. No host or settings mutations are performed here.
 
-For normal hosted PRs, same-repository PRs and main, the trusted
-`ci-status.yml` completion workflow reads GitHub API run/job metadata and
-publishes the same status. It verifies the workflow identity, trigger, executed
-test job and current PR head; it never downloads artifacts or executes code from
-the completed run. When run metadata has no PR association, it queries GitHub's
-commit-to-PR associations and rechecks the current head. Missing associations
-fail closed (no success). An explicit fork dispatch remains available.
+#98 must capture live evidence for:
 
-In self-hosted mode automatic fork CI jobs and their status publisher are
-excluded before runner allocation; waiting forks consume no hosted test/control
-jobs. They show no `CI validation` until requested. Ordinary completed CI runs
-add a short hosted status job. Explicit fork validation has hosted request,
-test and result jobs, with separate billing rounding. This does not promise
-zero hosted costs for routine same-repository self-hosted CI.
+1. Hosted-mode fork approval, exact-head checkout, real failing tests and required
+   status; a PR workflow with a forged successful job must still undergo fresh
+   trusted validation.
+2. Fork exclusion in Mac mode, dedicated labels, activation rejection and
+   runner-group enforcement against a PR-authored alternate workflow.
+3. Explicit hosted dispatch, stale requests, mid-run head changes, same-SHA
+   supersession, failures and cancellation. None may publish false success.
+4. Close/update cancellation, offline queue behavior, main validation and actual
+   protection settings after #94 provisioning. Billing remains an external
+   blocker until hosted jobs can start.
 
-On 2026-11-11, read-only queries to both
-`repos/relomy/software_factory/rulesets` and
-`repos/relomy/software_factory/branches/main/protection` returned HTTP 403,
-requiring a plan upgrade for this private repository. Actual required contexts
-could not be inspected. No existing protection is assumed. #98 must inspect
-the settings with an eligible account/plan and require `CI validation` from
-GitHub Actions, removing obsolete contexts that would otherwise block forks.
-Without enforceable required checks this workflow provides revision-bound
-evidence, not an enforced merge gate. Keep automatic self-hosted activation off.
+Local regressions execute the selector CLI, GitHub API boundary, deployed
+cancellation handler and deployed test commands against fixture repositories.
+They establish local behavior, not live Actions routing, approvals or ACLs.
 
-## Verification and successor handoff
-
-Local tests use the script's public GitHub API boundary with fixture adapters,
-without network or models. Red/green slices cover current-head request binding,
-invalid and stale requests, fork eligibility, failed/interrupted completion,
-routine workflow identity, dispatch exclusion and stale/unassociated results.
-`actionlint` validates the three affected workflow files. These checks cannot
-establish actual Actions event payloads, permission downgrades or merge rules.
-
-#98 must record controlled live evidence after this change is available on main:
-
-1. In self-hosted mode, open/update a fork PR and confirm no automatic job is
-   allocated and required `CI validation` is missing/pending, never successful.
-2. Request its exact head; verify Ubuntu routing, read-only fork execution,
-   formatting/test logs, and the status's SHA and run link. Exercise a failing
-   test and cancellation; neither may report success.
-3. Update the PR while validation runs. Confirm the old run cannot validate the
-   new head, stale requests fail, and a fresh request is necessary. Try a normal
-   CI dispatch and a non-main fork-workflow dispatch; neither validates the PR.
-4. In hosted mode, exercise GitHub's fork approval flow and verify the routine
-   status publisher's PR association and head SHA. If GitHub omits associations,
-   confirm the explicit path supplies validation without accepting unrelated runs.
-5. Inspect/configure required checks and verify missing, failed, old and skipped
-   results block merges. Check documentation-only path filtering as well: normal
-   CI retains its existing filters and emits no status when the whole workflow
-   is filtered out. Resolve the repository's required-check exemption policy
-   before enabling it; this change does not fabricate a passing test result.
-6. Combine with #96's closure/supersession evidence, independent main CI and
-   #94's runner isolation evidence before any #98 activation. Explicit fork runs
-   always use hosted Ubuntu, including before activation.
-
-References: [workflow triggers and privilege boundaries](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
-[commit statuses](https://docs.github.com/en/rest/commits/statuses), and
+References:
+[GitHub workflow events and workflow_run trust](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
+[runner group workflow restrictions](https://docs.github.com/en/enterprise-cloud@latest/actions/how-tos/manage-runners/self-hosted-runners/manage-access),
 [required checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).

@@ -5,7 +5,7 @@ on:
     types: [synchronize, closed]
   # Reconcile late-created runs too, including a run queued after PR closure.
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, CI validation]
     types: [requested, in_progress]
 
 permissions: {}
@@ -22,13 +22,31 @@ jobs:
       - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
         with:
           script: |
+            let source = context.payload.workflow_run;
+            if (source?.event === 'workflow_run') {
+              const match = /^CI request ([0-9]+)$/.exec(source.display_title);
+              if (!match) return;
+              source = (await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: Number(match[1]) })).data;
+            }
             const prs = context.payload.pull_request
               ? [context.payload.pull_request]
-              : context.payload.workflow_run.pull_requests;
+              : source.pull_requests;
             for (const { number } of prs) {
               const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
                 ...context.repo, workflow_id: 'ci.yml', event: 'pull_request', per_page: 100,
               });
+              const validations = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                ...context.repo, workflow_id: 'ci-status.yml', event: 'workflow_run', per_page: 100,
+              });
+              for (const validation of validations) {
+                if (validation.status === 'completed') continue;
+                const match = /^CI request ([0-9]+)$/.exec(validation.display_title);
+                if (!match) continue;
+                const { data: request } = await github.rest.actions.getWorkflowRun({
+                  ...context.repo, run_id: Number(match[1]),
+                });
+                runs.push({ ...request, id: validation.id, status: validation.status });
+              }
               // Read current state AFTER listing: delayed events must not cancel a newer revision.
               const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
               for (const run of runs) {
