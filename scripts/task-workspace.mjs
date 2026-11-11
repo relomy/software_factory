@@ -35,8 +35,8 @@ if (
     killGroup("SIGTERM");
     escalation = setTimeout(() => killGroup("SIGKILL"), 1000);
   };
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", interrupt);
+  process.on("SIGINT", () => interrupt("SIGINT"));
+  process.on("SIGTERM", () => interrupt("SIGTERM"));
   const deadline = setTimeout(() => interrupt("SIGTERM"), 10 * 60 * 1000);
   child.on("error", (error) => console.error(error.message));
   child.on("close", (code, signal) => {
