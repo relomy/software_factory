@@ -1247,12 +1247,16 @@ test("a raw block or error holding any factory marker reaches the report with no
     entry.invalidResult.blocks = [planted];
     entry.invalidResult.error = planted;
     const body = buildRunReport(state);
+    // The report's own marker leads its body; only the text after it is the model's.
+    const [ownMarker, ...rest] = body.split("\n");
+    assert.equal(ownMarker, reportMarker(state.taskId));
+    const text = rest.join("\n");
     for (const marker of markers)
       assert.equal(
-        findByMarker([{ body }], marker),
+        findByMarker([{ body: text }], marker),
         undefined,
         `${name} report: ${marker}`
       );
-    assert.doesNotMatch(body, /<!--/);
+    assert.doesNotMatch(text, /<!--/);
   }
 });
