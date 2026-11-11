@@ -151,3 +151,44 @@ test("forks require deliberate hosted validation and can never select the Mac", 
   assert.equal(deletedFork.status, 1);
   assert.equal(deletedFork.output, "");
 });
+
+test("trusted workflow-run routing excludes forks even with activation enabled", () => {
+  const result = select(
+    {
+      GITHUB_EVENT_NAME: "workflow_run",
+      CI_RUNNER_MODE: "self-hosted",
+      CI_SELF_HOSTED_ENABLED: "true",
+    },
+    {
+      workflow_run: {
+        event: "pull_request",
+        head_repository: { full_name: "contributor/fork" },
+      },
+    }
+  );
+  assert.equal(result.status, 1);
+  assert.equal(result.output, "");
+});
+
+test("trusted automatic requests cannot use manual overrides to bypass activation or labels", () => {
+  const event = {
+    workflow_run: {
+      event: "pull_request",
+      head_repository: { full_name: "relomy/software_factory" },
+    },
+  };
+  const env = {
+    GITHUB_EVENT_NAME: "workflow_run",
+    CI_RUNNER_MODE: "self-hosted",
+    CI_RUNNER_OVERRIDE: "hosted",
+  };
+  const blocked = select(env, event);
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.output, "");
+  const enabled = select({ ...env, CI_SELF_HOSTED_ENABLED: "true" }, event);
+  assert.equal(enabled.status, 0, enabled.stderr);
+  assert.equal(
+    enabled.output,
+    'runner=["self-hosted","macOS","software-factory-ci"]\n'
+  );
+});

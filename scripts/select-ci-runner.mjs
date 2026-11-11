@@ -14,11 +14,16 @@ try {
   }
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
   const isPullRequest =
-    process.env.GITHUB_EVENT_NAME === "pull_request" || !!event.pull_request;
+    process.env.GITHUB_EVENT_NAME === "pull_request" ||
+    !!event.pull_request ||
+    event.workflow_run?.event === "pull_request";
+  const headRepository =
+    event.workflow_run?.head_repository?.full_name ??
+    event.pull_request?.head?.repo?.full_name;
   if (
     mode === "self-hosted" &&
     isPullRequest &&
-    event.pull_request?.head?.repo?.full_name !== process.env.GITHUB_REPOSITORY
+    headRepository !== process.env.GITHUB_REPOSITORY
   ) {
     throw new Error(
       "Fork PRs require explicit hosted validation (#97); they cannot use the CI Mac."

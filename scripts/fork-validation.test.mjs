@@ -3,10 +3,100 @@ import { test } from "node:test";
 import {
   prepareForkValidation,
   finishForkValidation,
-  reportRoutineValidation,
+  prepareRoutineValidation,
+  finishRoutineValidation,
 } from "./fork-validation.mjs";
 
 const sha = "a".repeat(40);
+function routine(head = sha, changes = {}) {
+  const f = fixture(head);
+  f.api.actions = {
+    getWorkflow: async () => ({ data: { id: 10 } }),
+    getWorkflowRun: async () => ({
+      data: {
+        workflow_id: 10,
+        event: "pull_request",
+        head_sha: sha,
+        head_repository: { full_name: "contributor/fork" },
+        pull_requests: [{ number: 123, head: { sha } }],
+        conclusion: "success",
+        ...changes,
+      },
+    }),
+  };
+  return f;
+}
+const request = {
+  owner: "relomy",
+  repo: "software_factory",
+  run: 1,
+  url: "https://github.com/run/2",
+};
+
+test("a forged successful PR job only requests fresh validation, never publishes success", async () => {
+  const { api, statuses } = routine();
+  const result = await prepareRoutineValidation(api, request);
+  assert.deepEqual(result, { sha, pr: 123 });
+  assert.deepEqual(
+    statuses.map((s) => s.state),
+    ["pending"]
+  );
+  await finishRoutineValidation(api, { ...request, sha, result: "failure" });
+  assert.deepEqual(
+    statuses.map((s) => s.state),
+    ["pending", "failure"]
+  );
+});
+
+test("trusted completion rejects changed heads and unrelated source runs", async () => {
+  for (const [head, changes] of [
+    ["b".repeat(40), {}],
+    [sha, { workflow_id: 99 }],
+    [sha, { event: "workflow_dispatch" }],
+    [sha, { head_repository: { full_name: "foreign/repo" } }],
+    [sha, { pull_requests: [] }],
+  ]) {
+    const { api, statuses } = routine(head, changes);
+    await assert.rejects(
+      finishRoutineValidation(api, { ...request, sha, result: "success" })
+    );
+    assert.deepEqual(statuses, []);
+  }
+});
+
+test("only successful trusted execution validates the exact requested revision", async () => {
+  for (const result of ["success", "failure", "cancelled", "skipped", ""]) {
+    const { api, statuses } = routine();
+    await prepareRoutineValidation(api, request);
+    await finishRoutineValidation(api, { ...request, sha, result });
+    assert.equal(
+      statuses.at(-1).state,
+      result === "success" ? "success" : "failure"
+    );
+    assert.equal(statuses.at(-1).sha, sha);
+  }
+  const { api, statuses } = routine();
+  await assert.rejects(
+    finishRoutineValidation(api, {
+      ...request,
+      sha: "b".repeat(40),
+      result: "success",
+    })
+  );
+  assert.deepEqual(statuses, []);
+});
+test("a superseded validation of the same SHA cannot overwrite the newer result", async () => {
+  const { api, statuses } = routine();
+  await prepareRoutineValidation(api, request);
+  const newer = { ...request, url: "https://github.com/run/3" };
+  await prepareRoutineValidation(api, newer);
+  await finishRoutineValidation(api, { ...newer, sha, result: "failure" });
+  await assert.rejects(
+    finishRoutineValidation(api, { ...request, sha, result: "success" })
+  );
+  assert.equal(statuses.at(-1).state, "failure");
+});
+
 function fixture(head = sha, changes = {}) {
   const statuses = [];
   const api = {
@@ -22,6 +112,7 @@ function fixture(head = sha, changes = {}) {
     },
     repos: {
       createCommitStatus: async (status) => statuses.push(status),
+      listCommitStatusesForRef: async () => ({ data: [...statuses].reverse() }),
       listPullRequestsAssociatedWithCommit: async () => ({ data: [] }),
     },
   };
@@ -71,6 +162,12 @@ test("completion reports actual test result only on the requested revision", asy
     ["skipped", "failure"],
   ]) {
     const { api, statuses } = fixture();
+    await prepareForkValidation(api, {
+      owner: "relomy",
+      repo: "software_factory",
+      pr: "123",
+      sha,
+    });
     await finishForkValidation(api, {
       owner: "relomy",
       repo: "software_factory",
@@ -110,103 +207,4 @@ test("stale or malformed requests cannot queue tests or write statuses", async (
     );
     assert.deepEqual(statuses, []);
   }
-});
-
-test("routine results require the real CI workflow and executed formatting/tests, never a dispatch", async () => {
-  for (const [event, conclusion, expected] of [
-    ["pull_request", "success", "success"],
-    ["pull_request", "failure", "failure"],
-    ["workflow_dispatch", "success", null],
-    ["pull_request", "skipped", null],
-  ]) {
-    const { api, statuses } = fixture();
-    api.actions = {
-      getWorkflow: async () => ({ data: { id: 10 } }),
-      getWorkflowRun: async () => ({
-        data: {
-          workflow_id: 10,
-          event,
-          head_sha: sha,
-          html_url: "https://github.com/run",
-          conclusion,
-          pull_requests: [{ number: 123, head: { sha } }],
-        },
-      }),
-      listJobsForWorkflowRun: async () => ({
-        data: { jobs: [{ name: "Formatting and tests", conclusion }] },
-      }),
-    };
-    await reportRoutineValidation(api, {
-      owner: "relomy",
-      repo: "software_factory",
-      run: 1,
-    });
-    assert.equal(statuses[0]?.state ?? null, expected);
-    if (expected) assert.equal(statuses[0].sha, sha);
-  }
-});
-
-test("unrelated, stale and unassociated routine runs cannot satisfy a PR", async () => {
-  for (const change of [
-    { workflow_id: 99 },
-    { head_sha: "b".repeat(40) },
-    { pull_requests: [] },
-    { pull_requests: [{ number: 123, head: { sha: "b".repeat(40) } }] },
-  ]) {
-    const { api, statuses } = fixture();
-    api.actions = {
-      getWorkflow: async () => ({ data: { id: 10 } }),
-      getWorkflowRun: async () => ({
-        data: {
-          workflow_id: 10,
-          event: "pull_request",
-          head_sha: sha,
-          conclusion: "success",
-          pull_requests: [{ number: 123, head: { sha } }],
-          ...change,
-        },
-      }),
-      listJobsForWorkflowRun: async () => ({
-        data: {
-          jobs: [{ name: "Formatting and tests", conclusion: "success" }],
-        },
-      }),
-    };
-    await reportRoutineValidation(api, {
-      owner: "relomy",
-      repo: "software_factory",
-      run: 1,
-    });
-    assert.deepEqual(statuses, []);
-  }
-});
-
-test("hosted fork results resolve API commit associations when run PR metadata is empty", async () => {
-  const { api, statuses } = fixture();
-  api.actions = {
-    getWorkflow: async () => ({ data: { id: 10 } }),
-    getWorkflowRun: async () => ({
-      data: {
-        workflow_id: 10,
-        event: "pull_request",
-        head_sha: sha,
-        conclusion: "success",
-        pull_requests: [],
-      },
-    }),
-    listJobsForWorkflowRun: async () => ({
-      data: { jobs: [{ name: "Formatting and tests", conclusion: "success" }] },
-    }),
-  };
-  api.repos.listPullRequestsAssociatedWithCommit = async ({ commit_sha }) => {
-    assert.equal(commit_sha, sha);
-    return { data: [{ number: 123, head: { sha } }] };
-  };
-  await reportRoutineValidation(api, {
-    owner: "relomy",
-    repo: "software_factory",
-    run: 1,
-  });
-  assert.equal(statuses[0]?.state, "success");
-  assert.equal(statuses[0]?.sha, sha);
 });

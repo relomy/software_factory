@@ -1,18 +1,122 @@
-name: CI validation status
+name: CI validation
+run-name: CI request ${{ github.event.workflow_run.id || 'manual' }}
 
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner override for this run only
+        type: choice
+        default: default
+        options: [default, hosted, self-hosted]
+      branch:
+        description: Repository branch to validate (dispatch workflow from main)
+        type: string
+        default: main
 
 permissions:
   contents: read
 
+concurrency:
+  group: trusted-ci-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch || inputs.branch }}
+  cancel-in-progress: true
+
 jobs:
-  report:
-    # A skipped automatic fork run must neither spend minutes nor publish success.
-    if: ${{ github.event.workflow_run.conclusion != 'skipped' && (vars.CI_RUNNER_MODE != 'self-hosted' || github.event.workflow_run.event != 'pull_request' || github.event.workflow_run.head_repository.full_name == github.repository) }}
+  selection:
+    name: Select CI runner
+    concurrency:
+      group: ci-status-${{ github.event.workflow_run.head_sha || inputs.branch }}
+      cancel-in-progress: false
+    if: ${{ (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') && (github.event_name != 'workflow_run' || vars.CI_RUNNER_MODE != 'self-hosted' || github.event.workflow_run.event != 'pull_request' || github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      sha: ${{ steps.request.outputs.sha }}
+      pr: ${{ steps.request.outputs.pr }}
+      runner: ${{ steps.select.outputs.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        id: request
+        env:
+          REQUEST_BRANCH: ${{ inputs.branch }}
+        with:
+          script: |
+            if (context.eventName === 'workflow_dispatch') {
+              const { data } = await github.rest.repos.getBranch({ ...context.repo, branch: process.env.REQUEST_BRANCH });
+              core.setOutput('sha', data.commit.sha);
+            } else {
+              const { prepareRoutineValidation } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/fork-validation.mjs`);
+              const result = await prepareRoutineValidation(github.rest, {
+                ...context.repo, run: context.payload.workflow_run.id,
+                url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              });
+              core.setOutput('sha', result.sha);
+              core.setOutput('pr', result.pr);
+            }
+      - name: Validate and select runner before queueing tests
+        id: select
+        env:
+          CI_RUNNER_MODE: ${{ vars.CI_RUNNER_MODE }}
+          CI_RUNNER_OVERRIDE: ${{ inputs.runner }}
+          CI_SELF_HOSTED_ENABLED: ${{ vars.CI_SELF_HOSTED_ENABLED }}
+        run: node scripts/select-ci-runner.mjs
+
+  checks:
+    name: Formatting and tests
+    needs: selection
+    runs-on: ${{ fromJSON(needs.selection.outputs.runner) }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: control
+          persist-credentials: false
+          clean: true
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: ${{ needs.selection.outputs.sha }}
+          path: source
+          persist-credentials: false
+          clean: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      # No shared Actions cache, supplied secrets or write token.
+      # Tooling, commands and process cleanup come from the trusted definition.
+      - name: Install trusted formatting tooling
+        run: node ../control/scripts/run-ci.mjs npm ci --prefix ../control --ignore-scripts --no-audit --no-fund
+      - name: Check formatting of the whole tree
+        run: node ../control/scripts/run-ci.mjs node ../control/node_modules/prettier/bin/prettier.cjs --ignore-unknown --check .
+      - name: Install coordinator dependencies
+        run: node ../control/scripts/run-ci.mjs npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
+      - name: Run deterministic tests
+        run: node ../control/scripts/run-ci.mjs node --test --test-reporter=dot coordinator/*.test.mjs scripts/*.test.mjs
+
+  result:
+    needs: [selection, checks]
+    if: ${{ always() && github.event_name == 'workflow_run' && needs.selection.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ci-status-${{ needs.selection.outputs.sha }}
+      cancel-in-progress: false
     timeout-minutes: 10
     permissions:
       contents: read
@@ -25,9 +129,14 @@ jobs:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        env:
+          TEST_RESULT: ${{ needs.checks.result }}
+          EXPECTED_SHA: ${{ needs.selection.outputs.sha }}
         with:
           script: |
-            const { reportRoutineValidation } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/fork-validation.mjs`);
-            await reportRoutineValidation(github.rest, {
+            const { finishRoutineValidation } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/fork-validation.mjs`);
+            await finishRoutineValidation(github.rest, {
               ...context.repo, run: context.payload.workflow_run.id,
+              sha: process.env.EXPECTED_SHA, result: process.env.TEST_RESULT,
+              url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             });
