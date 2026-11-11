@@ -31,12 +31,15 @@ Exercise cancellation separately:
 ```sh
 gh workflow run cirunner-smoke.yml --repo relomy/software_factory --ref main -f mode=wait
 gh run list --repo relomy/software_factory --workflow cirunner-smoke.yml --limit 1
+# Wait until the job log reports the disposable child PID before cancelling.
 gh run cancel RUN_ID --repo relomy/software_factory
 gh run view RUN_ID --repo relomy/software_factory --log
 ```
 
-Confirm GitHub reports the run cancelled and the log shows fixture cleanup.
-As `cirunner`, independently verify the printed fixture path is absent. If a
+Confirm GitHub reports the run cancelled and inspect the log for cleanup.
+Independently verify the printed child process is gone and, as `cirunner`, the
+printed fixture path is absent. A cancelled conclusion alone does not prove
+cleanup. Run success mode again to check for leftover fixture state. If a
 fixture remains, inspect it and its marker without deleting it automatically;
 remove only state positively identified as disposable smoke state. Never
 clean a parent directory or a path outside the printed runner temp fixture.
