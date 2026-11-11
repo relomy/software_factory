@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { describeEndedRun } from "./cli-output.mjs";
 import { buildRunReport } from "./report.mjs";
 
 // The engine seam of #107: a fake runner throws the runner's typed error, and the run's ended state is read back.
@@ -254,4 +255,31 @@ test("the commits the phase made are recorded on its entry beside the head", asy
     none.saved.history.find((item) => item.phase === "implementation").commits,
     []
   );
+});
+
+test("a real run keeps both turns' evidence paths on the entry, and the ended-run summary lists them", async () => {
+  const stateDirectory = "/state";
+  const { saved } = await run(async (phase, context) => {
+    if (phase !== "implementation") return undefined;
+    // The runner captures each turn's evidence through the context as it goes, then throws the typed error.
+    const turns = [];
+    for (const turn of [1, 2])
+      turns.push(await context.captureEvidence({ turn }));
+    const error = invalidResult("implementation", modelHead);
+    error.turns.forEach((item, index) => {
+      item.evidence = turns[index];
+    });
+    throw error;
+  });
+  const entry = saved.history.find((item) => item.phase === "implementation");
+  const turnPaths = entry.invalidResult.turns.map((turn) => turn.evidence);
+  assert.equal(turnPaths.length, 2);
+  assert.notEqual(turnPaths[0], turnPaths[1]);
+  assert.deepEqual(
+    entry.evidence.map((item) => item.path).slice(0, 2),
+    turnPaths
+  );
+  const summary = describeEndedRun({ state: saved, stateDirectory });
+  for (const path of turnPaths)
+    assert.ok(summary.evidence.includes(resolve(stateDirectory, path)), path);
 });
