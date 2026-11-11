@@ -7,7 +7,7 @@
 // `gh` and never reads ambient credentials.
 import { savedCommitCommands, unreadableReviewNote } from "./cli-output.mjs";
 import { requireWriterCredential } from "./credential.mjs";
-import { findByMarker, neutralizeMarkers } from "./markers.mjs";
+import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
@@ -278,9 +278,7 @@ function rawResultLines({ error, blocks, turns }) {
   const lines = [`Error: ${neutralizeMarkers(error)}`];
   blocks.forEach((rawBlock, index) => {
     const block = neutralizeMarkers(rawBlock);
-    const fence = "`".repeat(
-      Math.max(3, ...[...block.matchAll(/`+/gu)].map(([run]) => run.length + 1))
-    );
+    const fence = fenceFor(block);
     lines.push(
       "",
       blocks.length > 1

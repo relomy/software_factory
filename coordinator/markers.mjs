@@ -10,3 +10,13 @@ export function findByMarker(items, marker) {
 export function neutralizeMarkers(text) {
   return text.replaceAll("<!--", "<\\!--");
 }
+
+// A fence one backtick longer than the longest backtick run in the text (and at least three), so the text
+// cannot close it early.
+export function fenceFor(text) {
+  const longest = Math.max(
+    0,
+    ...(text.match(/`+/gu) ?? []).map((run) => run.length)
+  );
+  return "`".repeat(Math.max(3, longest + 1));
+}

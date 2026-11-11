@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.mjs";
 import { gitChildEnv } from "./git-env.mjs";
-import { neutralizeMarkers } from "./markers.mjs";
+import { fenceFor, neutralizeMarkers } from "./markers.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -201,16 +201,6 @@ export async function notifyFinalChecksFailed({
 
 export function unparsedReviewMarker(taskId) {
   return `<!-- software-factory-unparsed-review:${taskId} -->`;
-}
-
-// A fence one backtick longer than the longest backtick run in the text (and at least three), so the text
-// cannot close it early.
-function fenceFor(text) {
-  const longest = Math.max(
-    0,
-    ...(text.match(/`+/gu) ?? []).map((r) => r.length)
-  );
-  return "`".repeat(Math.max(3, longest + 1));
 }
 
 // Posts the model's raw, unparsed review on an existing pull request when its result block could not be
