@@ -20,7 +20,10 @@ import {
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import {
+  describeSandboxHooks,
+  provisionSandboxHooks,
+} from "./sandbox-hooks.mjs";
 import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
@@ -400,6 +403,9 @@ export class SandcastlePhaseRunner {
       `${this.task.id}-sandbox-hooks-run-${this.runId ?? "untracked"}.json`,
       `${JSON.stringify({ taskId: this.task.id, ...outcome }, null, 2)}\n`
     );
+    // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
+    if (outcome.outcome === "unavailable")
+      console.error(describeSandboxHooks(outcome));
     await recordSandboxHooks?.(outcome);
   }
 

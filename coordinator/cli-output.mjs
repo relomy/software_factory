@@ -19,6 +19,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
   const evidence = (last?.evidence ?? []).map((item) =>
     resolve(stateDirectory, item.path)
   );
+  const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const target = sandcastleBranchTarget(options);
   const cleanup = target
     ? sandcastleWorktree(target.repositoryPath, target.branch)
@@ -36,12 +37,11 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     preserveCommand: preserveSavedCommit(state, target),
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
-    sandboxHooks: state.sandboxHooks
-      ? {
-          ...state.sandboxHooks,
-          summary: describeSandboxHooks(state.sandboxHooks),
-        }
-      : null,
+    // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
+    sandboxHooks: {
+      ...sandboxHooks,
+      summary: describeSandboxHooks(sandboxHooks),
+    },
     correctionCycles: state.correctionCycles,
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,

@@ -9,21 +9,26 @@
 // Before setup runs, the coordinator copies the source checkout's generated hooks directory into the task worktree
 // from the host. It never writes git config, never overwrites a directory the worktree already has, and copies only
 // what git ignores (a tracked or unignored copy would dirty the worktree, which setup's check refuses).
+// It refuses (outcome "unavailable") to follow a symlink on either side: one in the destination path inside the
+// worktree, which could send the copy outside it, or one in the source hooks directory, which would be copied as a
+// link to a host path the sandbox cannot read. A copy that fails midway leaves no partial directory behind.
 // The outcome is always returned so the run can record it; "unavailable" means the sandbox's commits ran without
 // the repository's hooks.
-import { cp, readFile, readdir, realpath } from "node:fs/promises";
+import { cp, lstat, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }
 //  | { outcome: "none" }
 //  | { outcome: "unavailable", directory?, reason }
+// (`describeSandboxHooks` also takes { outcome: "not-run" }, which the run summary reports when the sandbox never
+// opened and so nothing was provisioned.)
 // `git` is `(cwd, ...args) => trimmed stdout`, throwing on a non-zero exit.
 export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
   try {
-    return await provision({ sourcePath, worktreePath, git });
+    return await copyHooksIfNeeded({ sourcePath, worktreePath, git });
   } catch (error) {
     return {
       outcome: "unavailable",
@@ -32,7 +37,7 @@ export async function provisionSandboxHooks({ sourcePath, worktreePath, git }) {
   }
 }
 
-async function provision({ sourcePath, worktreePath, git }) {
+async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
   const topLevel = await realpath(
     git(sourcePath, "rev-parse", "--show-toplevel")
   );
@@ -61,23 +66,40 @@ async function provision({ sourcePath, worktreePath, git }) {
       "it does not exist in the source checkout (the hooks manager never generated it there, for example husky never ran on the host)"
     );
   if (files.length === 0) return unavailable(trackedPath, "it is empty");
+  const link = await firstSymlink(directory);
+  if (link)
+    return unavailable(
+      trackedPath,
+      `${link === "." ? "it is" : `${link} is`} a symlink, which is not copied (a copied link would point at the source checkout)`
+    );
   const paths = files.map((file) => relative(topLevel, file));
   if (!allIgnored(git, topLevel, paths))
     return unavailable(
       trackedPath,
       "it is not git-ignored, so copying it would dirty the worktree"
     );
+  // Only baked absolute paths of the source checkout are refused. `~` and `$HOME` are legitimate (husky's
+  // generated `.husky/_/h` has them): they expand when the hook runs inside the sandbox, not on the host.
   for (const file of files)
     if (await namesPath(file, [topLevel, sourcePath]))
       return unavailable(
         trackedPath,
         `${relative(directory, file)} names the absolute path of the source checkout, which the sandbox cannot read`
       );
-  await cp(directory, join(worktreePath, trackedPath), {
-    recursive: true,
-    errorOnExist: true,
-    force: false,
-  });
+  const destination = join(worktreePath, trackedPath);
+  const blocked = await destinationProblem(worktreePath, destination);
+  if (blocked) return unavailable(trackedPath, blocked);
+  try {
+    await cp(directory, destination, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+    });
+  } catch (error) {
+    // The destination was absent when this started, so whatever is there now is this copy's remains.
+    await rm(destination, { recursive: true, force: true });
+    throw error;
+  }
   return { outcome: "copied", directory: trackedPath, files: files.length };
 }
 
@@ -86,6 +108,44 @@ const unavailable = (directory, reason) => ({
   directory,
   reason,
 });
+
+// Why `destination` must not be written, or null. Every existing component below the worktree must be a real
+// directory (a link could lead out of the worktree, and `cp` would write through it), and the deepest existing
+// ancestor must resolve inside the worktree.
+async function destinationProblem(worktreePath, destination) {
+  const parts = relative(worktreePath, destination).split(sep);
+  let current = worktreePath;
+  let deepestExisting = worktreePath;
+  for (const part of parts) {
+    current = join(current, part);
+    let entry;
+    try {
+      entry = await lstat(current);
+    } catch (error) {
+      if (error?.code === "ENOENT") break;
+      throw error;
+    }
+    if (entry.isSymbolicLink())
+      return `${relative(worktreePath, current)} in the sandbox worktree is a symlink, so the copy could land outside it`;
+    deepestExisting = current;
+  }
+  const root = await realpath(worktreePath);
+  const real = await realpath(deepestExisting);
+  if (real !== root && !real.startsWith(`${root}${sep}`))
+    return `${relative(worktreePath, dirname(destination))} in the sandbox worktree resolves outside it`;
+  return null;
+}
+
+// The first symlink in or at `directory` (paths relative to it, "." for the directory itself), not following any.
+async function firstSymlink(directory) {
+  if ((await lstat(directory)).isSymbolicLink()) return ".";
+  const entries = await readdir(directory, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const link = entries.find((entry) => entry.isSymbolicLink());
+  return link ? relative(directory, join(link.parentPath, link.name)) : null;
+}
 
 // Native hooks live in the repository's git directory, which the task worktree shares and the sandbox reads.
 async function nativeHooks(topLevel, directory) {
@@ -142,6 +202,8 @@ const LINES = {
       ? `Git hooks: native hooks in ${directory} are in the shared git directory, so commits in the sandbox run them`
       : `Git hooks: ${directory} was already in the sandbox worktree, so commits there run the repository's hooks`,
   none: () => "Git hooks: no hooks configured in the source checkout",
+  "not-run": () =>
+    "Git hooks: not checked, the model sandbox never opened in this run",
   unavailable: ({ directory, reason }) =>
     `Git hooks UNAVAILABLE in the sandbox: ${directory ? `${directory} is configured but ${reason}` : reason}, so model commits there ran without the repository's hooks (the hook gate still re-runs them on the host)`,
 };

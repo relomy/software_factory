@@ -17,6 +17,7 @@ import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import {
   ensureLocalBranch,
   nativeSandboxOptions,
@@ -1906,7 +1907,8 @@ async function sourceWithGeneratedHooks(fixture) {
   sourceGit("config", "core.hooksPath", ".husky/_");
 }
 
-test("the generated hooks reach the task worktree before setup runs, and the outcome is recorded and handed to the run", async () => {
+test("the generated hooks reach the task worktree before setup runs, and the outcome is recorded and handed to the run, with no warning", async (t) => {
+  const warn = t.mock.method(console, "error", () => {});
   const { fixture, runner, worktreePath } = await realGitRunner({
     // Fails unless the host copied the hooks before setup.
     setup: ["test -x .husky/_/pre-commit"],
@@ -1923,6 +1925,12 @@ test("the generated hooks reach the task worktree before setup runs, and the out
       files: 1,
     };
     assert.deepEqual(outcomes, [expected]);
+    assert.deepEqual(
+      warn.mock.calls.filter((call) =>
+        call.arguments.join(" ").includes("Git hooks")
+      ),
+      []
+    );
     assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile());
     const [diagnostic] = (
       await readdir(join(fixture.root, "diagnostics"))
@@ -1939,7 +1947,8 @@ test("the generated hooks reach the task worktree before setup runs, and the out
   }
 });
 
-test("hooks that are configured but absent from the source are recorded as unavailable, and the run still opens", async () => {
+test("hooks that are configured but absent from the source are recorded as unavailable and warned about on stderr, and the run still opens", async (t) => {
+  const warn = t.mock.method(console, "error", () => {});
   const { fixture, runner } = await realGitRunner({ setup: [] });
   try {
     execFileSync(
@@ -1953,6 +1962,10 @@ test("hooks that are configured but absent from the source are recorded as unava
     });
     assert.equal(outcomes[0].outcome, "unavailable");
     assert.match(outcomes[0].reason, /does not exist in the source checkout/);
+    const warnings = warn.mock.calls
+      .map((call) => call.arguments.join(" "))
+      .filter((line) => line.includes("UNAVAILABLE"));
+    assert.deepEqual(warnings, [describeSandboxHooks(outcomes[0])]);
     await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });

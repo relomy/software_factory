@@ -82,6 +82,7 @@ async function sourceWithHuskyOnHost(root) {
   }
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
   git(source, "add", ".");
+  // Fixture setup (no hooks exist yet): this is not a hook bypass.
   git(source, "commit", "--quiet", "--no-verify", "-m", "fixture");
   execFileSync(
     process.execPath,

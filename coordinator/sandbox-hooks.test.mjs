@@ -2,11 +2,14 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -301,6 +304,10 @@ test("each outcome is described in one line, and only unavailable asks for atten
     describeSandboxHooks({ outcome: "none" }),
     /no hooks configured/
   );
+  assert.match(
+    describeSandboxHooks({ outcome: "not-run" }),
+    /not checked.*sandbox never opened/
+  );
   assert.equal(
     describeSandboxHooks({
       outcome: "unavailable",
@@ -309,4 +316,124 @@ test("each outcome is described in one line, and only unavailable asks for atten
     }),
     "Git hooks UNAVAILABLE in the sandbox: .husky/_ is configured but it does not exist in the source checkout, so model commits there ran without the repository's hooks (the hook gate still re-runs them on the host)"
   );
+});
+
+test("unavailable: a destination component that is a symlink out of the worktree is refused, and nothing is written through it", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.source, ".husky/_", shims);
+    const elsewhere = join(f.root, "elsewhere");
+    await mkdir(elsewhere);
+    await symlink(elsewhere, join(f.worktree, ".husky"));
+    const outcome = await f.provision();
+    assert.equal(outcome.outcome, "unavailable");
+    assert.equal(outcome.directory, ".husky/_");
+    assert.match(outcome.reason, /symlink/);
+    assert.deepEqual(await readdir(elsewhere), []);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("unavailable: a dangling symlink at the destination is refused rather than written through", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.source, ".husky/_", shims);
+    await mkdir(join(f.worktree, ".husky"));
+    const target = join(f.root, "not-yet");
+    await symlink(target, join(f.worktree, ".husky/_"));
+    const outcome = await f.provision();
+    assert.equal(outcome.outcome, "unavailable");
+    assert.match(outcome.reason, /symlink/);
+    await assert.rejects(stat(target), { code: "ENOENT" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("unavailable: a symlink inside the source hooks directory is refused, not copied as an absolute link", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.source, ".husky/_", shims);
+    await symlink("h", join(f.source, ".husky/_/alias"));
+    const outcome = await f.provision();
+    assert.equal(outcome.outcome, "unavailable");
+    assert.equal(outcome.directory, ".husky/_");
+    assert.match(outcome.reason, /symlink.*alias|alias.*symlink/);
+    await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("unavailable: a symlinked directory inside the source hooks directory is refused too", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.source, ".husky/_", shims);
+    await mkdir(join(f.root, "real"));
+    await writeFile(join(f.root, "real/x"), "x\n");
+    await symlink(join(f.root, "real"), join(f.source, ".husky/_/sub"));
+    const outcome = await f.provision();
+    assert.equal(outcome.outcome, "unavailable");
+    assert.match(outcome.reason, /symlink/);
+    await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("unavailable: a source hooks directory that is itself a symlink is refused", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.root, "real-hooks", shims);
+    await mkdir(join(f.source, ".husky"));
+    await symlink(join(f.root, "real-hooks"), join(f.source, ".husky/_"));
+    const outcome = await f.provision();
+    assert.equal(outcome.outcome, "unavailable");
+    assert.match(outcome.reason, /symlink/);
+    await assert.rejects(stat(join(f.worktree, ".husky")), { code: "ENOENT" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test(
+  "unavailable: a copy that fails midway leaves no partial directory in the worktree",
+  { skip: process.getuid?.() === 0 && "root can read any file" },
+  async () => {
+    const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+    try {
+      await generatedHooks(f.source, ".husky/_", shims);
+      // Listed and ignored like the rest, but cp cannot read it, so the copy stops after creating the directory.
+      const unreadable = join(f.source, ".husky/_/zz-unreadable");
+      await writeFile(unreadable, "x\n");
+      await chmod(unreadable, 0o000);
+      try {
+        const outcome = await f.provision();
+        assert.equal(outcome.outcome, "unavailable");
+        assert.match(outcome.reason, /EACCES|permission/i);
+        await assert.rejects(stat(join(f.worktree, ".husky/_")), {
+          code: "ENOENT",
+        });
+        assert.equal(git(f.worktree, "status", "--porcelain"), "");
+      } finally {
+        await chmod(unreadable, 0o644);
+      }
+    } finally {
+      await rm(f.root, { recursive: true, force: true });
+    }
+  }
+);
+
+test("a hook that uses ~ or $HOME is not a baked host path and is still copied", async () => {
+  const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
+  try {
+    await generatedHooks(f.source, ".husky/_", {
+      ...shims,
+      h: '#!/usr/bin/env sh\n[ -f ~/.huskyrc ] && . ~/.huskyrc\n[ -f "$HOME/.config/husky/init.sh" ] && . "$HOME/.config/husky/init.sh"\n',
+    });
+    assert.equal((await f.provision()).outcome, "copied");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
 });

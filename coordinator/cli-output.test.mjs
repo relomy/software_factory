@@ -83,7 +83,7 @@ test("a failed sandcastle run names the phase, error, evidence, retained worktre
   }
 });
 
-test("the ended-run summary carries the sandbox hooks outcome, or null when none was recorded", () => {
+test("the ended-run summary carries the sandbox hooks outcome, or an explicit not-run when the sandbox never opened", () => {
   const sandboxHooks = {
     outcome: "unavailable",
     directory: ".husky/_",
@@ -98,11 +98,14 @@ test("the ended-run summary carries the sandbox hooks outcome, or null when none
     summary: describeSandboxHooks(sandboxHooks),
   });
   assert.match(summary.sandboxHooks.summary, /UNAVAILABLE/);
-  assert.equal(
-    describeEndedRun({ state: failedState, stateDirectory: "/state" })
-      .sandboxHooks,
-    null
-  );
+  const never = describeEndedRun({
+    state: failedState,
+    stateDirectory: "/state",
+  }).sandboxHooks;
+  assert.deepEqual(never, {
+    outcome: "not-run",
+    summary: describeSandboxHooks({ outcome: "not-run" }),
+  });
 });
 
 test("with no worktree on disk the cleanup names no worktree and still deletes the branch", async () => {
