@@ -141,6 +141,48 @@ runner. Do not replace or delete a registration to clear a verification error.
 The full wizard pins its verification checkout to the original revision and
 will stop if run from a different commit; preserve that checkout for inspection.
 
+### Resume after registration without preparing again
+
+From a clean, reviewed checkout containing the resume implementation, run:
+
+```sh
+./scripts/provision-cirunner.sh --resume-service 098ba3f74bd7e6ee4b093edd963dca4fbf8429ab
+```
+
+That argument is the expected **existing prepared checkout** revision, not the
+revision of the wizard. Check it against the original preparation record before
+running. The command never resets, updates or replaces `/Users/cirunner/ci-checkout`,
+copies another runner package, requests a registration token or registers again.
+It requires the existing account/home and registration; mismatches stop the flow.
+
+The operator sees three stages: authorize account checks, recollect fresh checks,
+and install/start. Recollection runs `npm run setup`, `npm run format:check`, and
+the entire suite as cirunner with the same files as `npm test`, using TAP so skips
+are machine checked:
+
+```sh
+node --test --test-reporter=tap coordinator/*.test.mjs scripts/*.test.mjs
+node --test --test-reporter=tap coordinator/check-temp-seatbelt.test.mjs coordinator/sandbox-hooks-seatbelt.test.mjs
+```
+
+Both targeted tests must run and pass. Any failed command, missing summary, skip,
+todo, cancellation, dirty checkout or revision mismatch prevents installation.
+The revision and clean status are checked before and after checks and immediately
+before installation/start. Old or absent evidence never grants permission: every
+resume invocation recollects it. Output is displayed and retained, alongside
+revision-bound `evidence.json`, in a new owner-only
+`/Users/cirunner/ci-logs/service-resume-*` directory. Failed attempts retain their
+logs and `passed: false`; inspect locally rather than publishing raw logs.
+
+The corrected registration verifier reads the existing identity (including the
+runner's UTF-8 BOM) and requires the live offline/idle record before proceeding.
+The reviewed helper is streamed as cirunner without replacing the prepared
+checkout/helper. Separate confirmations authorize plist installation and service
+start. Declining installation writes no plist; declining start after installation
+still leaves a boot-eligible daemon. Existing plist symlink, owner, mode and content
+checks are retained and repeated before start. Automatic routing stays gated by
+#98. Live service, reboot and Actions acceptance remain operator work.
+
 ## Pending verification and rollback
 
 No wizard stage, registration, privileged write, service start, account suite or

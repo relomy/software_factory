@@ -201,25 +201,44 @@ finish() {
 run_wizard() {
   # Values here are public artifact paths/digests. No password or token is captured.
   set +x
-  [[ $# == 2 ]] || { echo 'usage: provision-cirunner.sh RUNNER_TAR_GZ OFFICIAL_SHA256' >&2; exit 1; }
-  local archive="$1" digest="$2" source_dir revision grants query_status
+  local resume=false archive='' digest='' source_dir revision grants query_status
+  if [[ ${1:-} == --resume-service ]]; then
+    [[ $# == 2 && "$2" =~ ^[a-f0-9]{40}$ ]] || { echo 'usage: provision-cirunner.sh --resume-service PREPARED_FULL_REVISION' >&2; exit 1; }
+    resume=true
+    revision="$2"
+  else
+    [[ $# == 2 ]] || { echo 'usage: provision-cirunner.sh RUNNER_TAR_GZ OFFICIAL_SHA256 | --resume-service PREPARED_FULL_REVISION' >&2; exit 1; }
+    archive="$1"
+    digest="$2"
+  fi
   factory_canary=''
   source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-  bash "$source_dir/prepare-cirunner.sh" --check "$archive" "$digest"
-  archive=$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")
+  if [[ "$resume" == false ]]; then
+    bash "$source_dir/prepare-cirunner.sh" --check "$archive" "$digest"
+    archive=$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")
+  fi
   [[ "$(uname -s)" == Darwin && "$(id -u)" != 0 && -t 0 ]] || { echo 'Run in an administrator Terminal on macOS, without sudo.' >&2; exit 1; }
   cd "$source_dir/.."
   [[ -z "$(git status --porcelain)" ]] || { echo 'Commit/review changes first; provisioning requires a clean checkout.' >&2; exit 1; }
-  revision=$(git rev-parse HEAD)
+  if [[ "$resume" == false ]]; then revision=$(git rev-parse HEAD); fi
   TOTAL_STAGES=5
+  if [[ "$resume" == true ]]; then TOTAL_STAGES=3; fi
   banner 'Provision cirunner in Terminal (no GUI login)'
 
-  stage 'Authorize account checks and clean preparation'
+  stage 'Authorize account checks'
   say "Pinned source: $revision. Account/home must already exist."
-  say 'Stages: prepare, account tests, local suite, registration, service installation/start.'
-  say 'Optional registration uses the operator gh session; no token copying or typing.'
+  if [[ "$resume" == true ]]; then
+    say 'Resume only: preserve the checkout and registration. Recollect checks, verify identity, then install/start.'
+  else
+    say 'Stages: prepare, account tests, local suite, registration, service installation/start.'
+  fi
+  if [[ "$resume" == true ]]; then
+    say 'Existing registration is verified with the operator gh session; no registration token is requested.'
+  else
+    say 'Optional registration uses the operator gh session; no token copying or typing.'
+  fi
   say 'No repository settings change; automatic self-hosted CI remains gated by #98.'
-  confirm 'Proceed with preparation using local administrator authorization?' || exit 0
+  confirm 'Proceed using local administrator authorization?' || exit 0
   say 'Enter the operator account sudo password if prompted.'
   sudo -v
   [[ "$(dscl . -read /Users/cirunner NFSHomeDirectory)" == 'NFSHomeDirectory: /Users/cirunner' ]] || exit 1
@@ -234,62 +253,86 @@ run_wizard() {
     sudo -u cirunner /usr/bin/env -i HOME=/Users/cirunner USER=cirunner LOGNAME=cirunner \
       PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=/Users/cirunner/ci-tmp/ "$@"
   }
-  scratch=$(mktemp -d)
-  trap 'rm -rf "$scratch"; if [[ -n "$factory_canary" ]]; then sudo -u factory /bin/rm -f "$factory_canary"; fi' EXIT
-  git bundle create "$scratch/source.bundle" HEAD
-  as_ci /bin/mkdir -p /Users/cirunner/ci-provision /Users/cirunner/ci-tmp
-  as_ci /bin/chmod 700 /Users/cirunner/ci-provision /Users/cirunner/ci-tmp
-  # Pipe artifacts so cirunner never needs read access to the operator home.
-  cat "$source_dir/prepare-cirunner.sh" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/prepare.sh >/dev/null
-  cat "$archive" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/runner.tar.gz >/dev/null
-  cat "$scratch/source.bundle" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/source.bundle >/dev/null
-  as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --prepare \
-    /Users/cirunner/ci-provision/runner.tar.gz "$digest" /Users/cirunner/ci-provision/source.bundle "$revision"
+  if [[ "$resume" == false ]]; then
+    scratch=$(mktemp -d)
+    trap 'rm -rf "$scratch"; if [[ -n "$factory_canary" ]]; then sudo -u factory /bin/rm -f "$factory_canary"; fi' EXIT
+    git bundle create "$scratch/source.bundle" HEAD
+    as_ci /bin/mkdir -p /Users/cirunner/ci-provision /Users/cirunner/ci-tmp
+    as_ci /bin/chmod 700 /Users/cirunner/ci-provision /Users/cirunner/ci-tmp
+    # Pipe artifacts so cirunner never needs read access to the operator home.
+    cat "$source_dir/prepare-cirunner.sh" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/prepare.sh >/dev/null
+    cat "$archive" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/runner.tar.gz >/dev/null
+    cat "$scratch/source.bundle" | as_ci /usr/bin/tee /Users/cirunner/ci-provision/source.bundle >/dev/null
+    as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --prepare \
+      /Users/cirunner/ci-provision/runner.tar.gz "$digest" /Users/cirunner/ci-provision/source.bundle "$revision"
 
-  stage 'Harmless account-boundary canaries'
-  printf 'disposable CI canary\n' > "$scratch/canary"
-  chmod 700 "$scratch"
-  if as_ci /bin/test -r "$scratch/canary"; then warn 'Operator canary readable'; exit 1; fi
-  factory_canary=$(sudo -u factory /usr/bin/mktemp /Users/factory/ci-canary.XXXXXX)
-  if as_ci /bin/test -r "$factory_canary"; then warn 'Model-account canary readable'; exit 1; fi
-  sudo -u factory /bin/rm -f "$factory_canary"
-  factory_canary=''
-  say 'Both disposable canaries denied. No real credentials opened.'
+    stage 'Harmless account-boundary canaries'
+    printf 'disposable CI canary\n' > "$scratch/canary"
+    chmod 700 "$scratch"
+    if as_ci /bin/test -r "$scratch/canary"; then warn 'Operator canary readable'; exit 1; fi
+    factory_canary=$(sudo -u factory /usr/bin/mktemp /Users/factory/ci-canary.XXXXXX)
+    if as_ci /bin/test -r "$factory_canary"; then warn 'Model-account canary readable'; exit 1; fi
+    sudo -u factory /bin/rm -f "$factory_canary"
+    factory_canary=''
+    say 'Both disposable canaries denied. No real credentials opened.'
 
-  stage 'Run local checks as cirunner'
-  say 'Required tools: git, node, npm in the clean service PATH; install missing tools separately.'
-  confirm 'Run setup, formatting and the full suite as cirunner now?' || exit 0
-  as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --verify
-  confirm 'Did real Seatbelt tests execute and pass (inspect output for skips)?' || exit 0
-  say 'One optional model-free outer Seatbelt probe; no profile will be adopted by this wizard.'
-  if confirm 'Perform the single compatibility attempt now?'; then
-    as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --probe
-    pause 'Review the probe result above; press Enter to continue.'
+    stage 'Run local checks as cirunner'
+    say 'Required tools: git, node, npm in the clean service PATH; install missing tools separately.'
+    confirm 'Run setup, formatting and the full suite as cirunner now?' || exit 0
+    as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --verify
+    confirm 'Did real Seatbelt tests execute and pass (inspect output for skips)?' || exit 0
+    say 'One optional model-free outer Seatbelt probe; no profile will be adopted by this wizard.'
+    if confirm 'Perform the single compatibility attempt now?'; then
+      as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --probe
+      pause 'Review the probe result above; press Enter to continue.'
+    fi
+
+    stage 'Optional separate runner registration'
+    say 'Preparation is complete. Registration changes GitHub runner state.'
+    say 'The operator gh session must have repository administration access on github.com.'
+    say 'A short-lived token passes through a private stdin pipe, never terminal output or arguments.'
+    say 'Do not replace an existing runner or use an existing smoke-runner name.'
+    confirm 'Authorize and perform separate CI runner registration now?' || exit 0
+    node "$source_dir/cirunner-registration.mjs" --register
+  else
+    stage 'Recollect checks on the existing pinned checkout'
+    say "Expected prepared revision: $revision. Historical output is not installation evidence."
+    say 'Full TAP suite and two visible real Seatbelt tests must pass with zero skips.'
+    confirm 'Run fresh setup, formatting and tests as cirunner now?' || exit 0
+    # Stream the reviewed collector without replacing the old prepared helper or checkout.
+    cat "$source_dir/cirunner-evidence.mjs" | as_ci node --input-type=module - "$revision"
+    node "$source_dir/cirunner-registration.mjs" --verify
   fi
-
-  stage 'Optional separate runner registration'
-  say 'Preparation is complete. Registration changes GitHub runner state.'
-  say 'The operator gh session must have repository administration access on github.com.'
-  say 'A short-lived token passes through a private stdin pipe, never terminal output or arguments.'
-  say 'Do not replace an existing runner or use an existing smoke-runner name.'
-  confirm 'Authorize and perform separate CI runner registration now?' || exit 0
-  node "$source_dir/cirunner-registration.mjs" --register
 
   stage 'Install boot-time service and separately start it'
   say 'Custom LaunchDaemon: root-owned plist, runtime UserName=cirunner, runsvc.sh entry point.'
   say 'No GUI login or automatic login. FileVault may still require disk unlock after a cold boot.'
   local plist=/Library/LaunchDaemons/com.relomy.software-factory-ci.plist
+  check_prepared_revision() {
+    local observed status
+    observed=$(as_ci git -C /Users/cirunner/ci-checkout rev-parse HEAD) || exit 1
+    [[ "$observed" == "$revision" ]] || { warn 'Prepared revision changed; refusing service action'; exit 1; }
+    status=$(as_ci git -C /Users/cirunner/ci-checkout status --porcelain) || exit 1
+    [[ -z "$status" ]] || { warn 'Prepared checkout is dirty; refusing service action'; exit 1; }
+  }
+  check_service_plist() {
+    [[ ! -L "$plist" ]] || { warn 'Refusing a symlink at the service path'; exit 1; }
+    [[ "$(/usr/bin/stat -f '%u:%Lp' "$plist")" == '0:644' ]] || { warn 'Existing service has unexpected ownership/mode'; exit 1; }
+    /usr/bin/cmp "$source_dir/com.relomy.software-factory-ci.plist" "$plist" || { warn 'Existing service differs; refusing service action'; exit 1; }
+  }
   /usr/bin/plutil -lint "$source_dir/com.relomy.software-factory-ci.plist"
   confirm 'Install this reviewed service plist (without starting)?' || exit 0
+  check_prepared_revision
   node "$source_dir/cirunner-registration.mjs" --verify
   [[ ! -L "$plist" ]] || { warn 'Refusing a symlink at the service path'; exit 1; }
   if [[ -e "$plist" || -L "$plist" ]]; then
-    [[ "$(/usr/bin/stat -f '%u:%Lp' "$plist")" == '0:644' ]] || { warn 'Existing service has unexpected ownership/mode'; exit 1; }
-    /usr/bin/cmp "$source_dir/com.relomy.software-factory-ci.plist" "$plist" || { warn 'Existing service differs; refusing overwrite'; exit 1; }
+    check_service_plist
   else
     sudo /usr/bin/install -o root -g wheel -m 644 "$source_dir/com.relomy.software-factory-ci.plist" "$plist"
   fi
   confirm 'Start the service now, allowing it to accept controlled manual CI jobs?' || exit 0
+  check_prepared_revision
+  check_service_plist
   node "$source_dir/cirunner-registration.mjs" --verify
   sudo /bin/launchctl bootstrap system "$plist"
   say 'Service bootstrap requested. Verify process identity and online/Idle status; do not enable automatic routing.'
