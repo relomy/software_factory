@@ -360,6 +360,8 @@ export async function runTask(
           error instanceof Error ? error.message : String(error);
         if (invalidResult) {
           // The raw text is evidence only: the coordinator acts on nothing in it.
+          // The commits the sandbox recorded for the phase, from git: kept beside `modelWork.head`.
+          historyEntry.commits = error.commits;
           historyEntry.invalidResult = {
             kind: error.kind,
             error: error.resultError,

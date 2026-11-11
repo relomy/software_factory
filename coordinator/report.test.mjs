@@ -1283,3 +1283,25 @@ test("an invalid-result report whose checks could not complete says so and keeps
     new RegExp(`push origin '${head}:refs/heads/factory/issue-37'`)
   );
 });
+
+test("an invalid-result report lists every commit the phase made, in order", () => {
+  const head = "3".repeat(40);
+  const first = "2".repeat(40);
+  const { raw, error, ...state } = invalidResultState({ head });
+  state.history[0].commits = [{ sha: first }, { sha: head }];
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    new RegExp(`The implementation phase made 2 commits: ${first}, ${head}\\.`)
+  );
+  const single = invalidResultState({ head });
+  single.history[0].commits = [{ sha: head }];
+  const { raw: _raw, error: _error, ...singleState } = single;
+  assert.match(
+    buildRunReport(singleState),
+    new RegExp(`The implementation phase made 1 commit: ${head}\\.`)
+  );
+  const unrecorded = invalidResultState({ head });
+  const { raw: _r, error: _e, ...unrecordedState } = unrecorded;
+  assert.doesNotMatch(buildRunReport(unrecordedState), /phase made \d+ commit/);
+});

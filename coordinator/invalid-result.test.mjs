@@ -243,3 +243,15 @@ test("the checks on the kept head throwing still ends needs-human invalid-result
   assert.match(body, /checks sandbox crashed/);
   assert.doesNotMatch(body, /The configured checks ran on it, once/);
 });
+
+test("the commits the phase made are recorded on its entry beside the head", async () => {
+  const { saved } = await run(implementationInvalid(modelHead));
+  const entry = saved.history.find((item) => item.phase === "implementation");
+  assert.deepEqual(entry.commits, [{ sha: modelHead }]);
+  assert.deepEqual(entry.modelWork, { head: modelHead });
+  const none = await run(implementationInvalid(undefined));
+  assert.deepEqual(
+    none.saved.history.find((item) => item.phase === "implementation").commits,
+    []
+  );
+});
