@@ -21,4 +21,6 @@ jobs:
           node-version: 24
       - name: Run reviewed product in a temporary workspace
         # Change this reviewed product pin only through review.
+        env:
+          PRODUCT_CHECKOUT_TOKEN: ${{ github.token }}
         run: node scripts/task-workspace.mjs sh "$GITHUB_WORKSPACE/scripts/manual-product-ci.sh" b41d6639d4beb216f43824e31f40cd9da4d8b5c0

@@ -33,6 +33,9 @@ export async function runWorkspace(
   const interrupt = (signal) => {
     if (interrupted) return;
     interrupted = signal;
+    console.error(
+      `Task interruption ${signal}; terminating process group ${child?.pid}`
+    );
     signalGroup("SIGTERM");
     escalation = setTimeout(() => signalGroup("SIGKILL"), 1000);
   };
@@ -55,6 +58,7 @@ export async function runWorkspace(
         TEMP: temporary,
       },
     });
+    console.error(`Task workspace ${temporary}; process group ${child.pid}`);
     deadline = setTimeout(() => interrupt("SIGTERM"), deadlineMs);
     const result = await new Promise((resolve) => {
       child.on("error", (error) => console.error(error.message));
@@ -75,6 +79,9 @@ export async function runWorkspace(
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
+    console.error(
+      `Process group ${child.pid} exited; task code ${result.code}, signal ${result.signal}`
+    );
     return interrupted
       ? 128 + constants.signals[interrupted]
       : result.signal
@@ -83,7 +90,10 @@ export async function runWorkspace(
   } finally {
     clearTimeout(deadline);
     clearTimeout(escalation);
-    if (temporary) rmSync(temporary, { recursive: true, force: true });
+    if (temporary) {
+      rmSync(temporary, { recursive: true, force: true });
+      console.error(`Removed task workspace ${temporary}`);
+    }
     process.off("SIGINT", onInt);
     process.off("SIGTERM", onTerm);
   }
