@@ -282,6 +282,23 @@ for (const [name, mode] of withPullRequest) {
     assert.match(comment.body, /second block/);
   });
 
+  test(`${name}: a comment that cannot be written with a reviewer commit is recorded and still ends needs-human invalid-result`, async () => {
+    const { state, saved } = await run(mode, invalidReview(reviewerHead), {
+      fake: fakePublication({ commentFails: true }),
+    });
+    assert.equal(state.status, "needs-human");
+    assert.equal(saved.status, "needs-human");
+    assert.equal(saved.reasonKind, "invalid-result");
+    assert.equal(saved.failedPhase, undefined);
+    assert.equal(saved.error, undefined);
+    assert.equal(saved.currentHead, reviewerHead);
+    assert.equal(saved.unreadableReview.comment.status, "failed");
+    assert.match(saved.unreadableReview.comment.error, /comment write refused/);
+    const entry = saved.history.find((item) => item.phase === "review");
+    assert.equal(entry.status, "invalid-result");
+    assert.deepEqual(entry.modelWork, { head: reviewerHead });
+  });
+
   test(`${name}: a comment that cannot be written is recorded and does not change the end`, async () => {
     const { state, saved } = await run(mode, invalidReview(undefined), {
       fake: fakePublication({ commentFails: true }),
