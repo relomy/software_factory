@@ -11,9 +11,16 @@ import {
   completeReview,
   createGitPublisher,
   createProductionPublication,
+  checksFailedMarker,
   notifyFinalChecksFailed,
+  postUnparsedReview,
   publishDraftPullRequest,
+  reviewMarker,
+  runMarker,
+  unparsedReviewMarker,
 } from "./publication.mjs";
+import { findByMarker } from "./markers.mjs";
+import { reportMarker } from "./report.mjs";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -662,4 +669,147 @@ test("the final-checks notice states draft only for a draft pull request and car
     assert.match(body, /did not pass after review/);
     assert.doesNotMatch(body, /model/);
   }
+});
+
+// A tracker that behaves like the real one: a comment whose body already contains the marker is reused.
+function dedupingTracker(comments) {
+  return {
+    async postReviewComment({ marker, body }) {
+      const existing = findByMarker(comments, marker);
+      if (existing) return { id: existing.id };
+      const created = { id: comments.length + 1, body };
+      comments.push(created);
+      return { id: created.id };
+    },
+  };
+}
+
+const unparsedState = {
+  status: "needs-human",
+  publication: { pullRequest: { number: 7, draft: true } },
+};
+const rawReview = [
+  "Review done.",
+  "```diff",
+  "-old",
+  "+new",
+  "```",
+  "````text",
+  "four",
+  "````",
+  "<!-- software-factory-run-report:pilot-task -->",
+  "</summary>",
+].join("\n");
+const unparsedArgs = (comments, overrides = {}) => ({
+  publication: { tracker: dedupingTracker(comments) },
+  task: { id: "issue-8" },
+  state: unparsedState,
+  reportTarget: { repo: "o/r", issue: 3 },
+  raw: rawReview,
+  error: "Unexpected non-whitespace character after JSON at position 12",
+  ...overrides,
+});
+
+test("an unparsed review is posted once and a second call with the same run adds nothing", async () => {
+  const comments = [];
+  assert.deepEqual(await postUnparsedReview(unparsedArgs(comments)), {
+    status: "posted",
+    commentId: 1,
+  });
+  assert.deepEqual(await postUnparsedReview(unparsedArgs(comments)), {
+    status: "posted",
+    commentId: 1,
+  });
+  assert.equal(comments.length, 1);
+});
+
+test("the unparsed review comment carries the label, the fenced raw text, the error and the report location", async () => {
+  const comments = [];
+  await postUnparsedReview(unparsedArgs(comments));
+  const { body } = comments[0];
+  assert.ok(body.startsWith(unparsedReviewMarker("issue-8")));
+  assert.match(body, /unparsed model output/i);
+  assert.ok(
+    body.includes(
+      "Unexpected non-whitespace character after JSON at position 12"
+    )
+  );
+  assert.match(body, /o\/r#3/);
+  assert.ok(body.includes("+new"));
+});
+
+test("raw text holding any factory marker is not found as that marker's comment", async () => {
+  const markers = [
+    runMarker("pilot-task"),
+    reviewMarker("pilot-task"),
+    checksFailedMarker("pilot-task"),
+    reportMarker("pilot-task"),
+    "<!-- software-factory-readiness:pilot-task -->",
+    unparsedReviewMarker("pilot-task"),
+  ];
+  const comments = [];
+  await postUnparsedReview(
+    unparsedArgs(comments, {
+      task: { id: "other" },
+      raw: `${markers.join("\n")}\n<!<!----\n<!--software-factory-run:x-->`,
+    })
+  );
+  for (const marker of markers)
+    assert.equal(findByMarker(comments, marker), undefined, marker);
+  assert.doesNotMatch(comments[0].body.split("\n").slice(1).join("\n"), /<!--/);
+  assert.ok(
+    comments[0].body.includes("software-factory-run-report:pilot-task")
+  );
+});
+
+test("the fence is longer than any backtick run in the raw text", async () => {
+  for (const raw of [
+    "```diff\n-a\n+b\n```",
+    "````text\nx\n````",
+    "`````\n```\n``````",
+    "no backticks",
+  ]) {
+    const comments = [];
+    await postUnparsedReview(unparsedArgs(comments, { raw }));
+    const lines = comments[0].body.split("\n");
+    const open = lines.findIndex((line) => /^`{3,}[^`]*$/u.test(line));
+    const fence = lines[open].match(/^`+/u)[0];
+    const close = lines.findIndex(
+      (line, index) => index > open && line === fence
+    );
+    assert.ok(close > open, raw);
+    assert.equal(lines.slice(open + 1, close).join("\n"), raw);
+    const longest = Math.max(
+      0,
+      ...(raw.match(/`+/gu) ?? []).map((r) => r.length)
+    );
+    assert.ok(fence.length > longest, raw);
+  }
+});
+
+test("an unparsed review is skipped without a publication or a pull request", async () => {
+  for (const overrides of [
+    { publication: undefined },
+    { state: { status: "needs-human", publication: {} } },
+  ]) {
+    const comments = [];
+    const outcome = await postUnparsedReview(unparsedArgs(comments, overrides));
+    assert.equal(outcome.status, "skipped");
+    assert.deepEqual(comments, []);
+  }
+});
+
+test("a failed write of the unparsed review comes back as a failed outcome", async () => {
+  const outcome = await postUnparsedReview(
+    unparsedArgs([], {
+      publication: {
+        tracker: {
+          async postReviewComment() {
+            throw new Error("boom");
+          },
+        },
+      },
+    })
+  );
+  assert.deepEqual(outcome, { status: "failed", error: "boom" });
 });

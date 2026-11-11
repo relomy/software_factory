@@ -1488,6 +1488,10 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
     assert.deepEqual(checkedHeads, [implementedHead, reviewerHead]);
     assert.equal(state.status, "human-review");
     assert.equal(state.currentHead, reviewerHead);
+    assert.deepEqual(state.reviewedHeads.at(-1), {
+      head: implementedHead,
+      resultHead: reviewerHead,
+    });
     assert.equal(state.report.status, "not-published");
     assert.match(
       state.report.body,

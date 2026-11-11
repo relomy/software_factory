@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { neutralizeMarkers } from "./markers.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -194,6 +195,67 @@ export async function notifyFinalChecksFailed({
     return {
       status: "failed",
       error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export function unparsedReviewMarker(taskId) {
+  return `<!-- software-factory-unparsed-review:${taskId} -->`;
+}
+
+// A fence one backtick longer than the longest backtick run in the text (and at least three), so the text
+// cannot close it early.
+function fenceFor(text) {
+  const longest = Math.max(
+    0,
+    ...(text.match(/`+/gu) ?? []).map((r) => r.length)
+  );
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
+// Posts the model's raw, unparsed review on an existing pull request when its result block could not be
+// used. `raw` and `error` are untrusted: they appear only in this comment body, fenced and with factory
+// markers neutralised, never in a title, body, commit subject or any field the coordinator acts on. The
+// comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Like
+// `notifyFinalChecksFailed` it never throws: a failed write comes back as `{ status: "failed", error }`.
+//   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
+export async function postUnparsedReview({
+  publication,
+  task,
+  state,
+  reportTarget,
+  raw,
+  error,
+}) {
+  const pullRequest = state.publication?.pullRequest;
+  if (!publication || !pullRequest) return { status: "skipped" };
+  try {
+    const marker = unparsedReviewMarker(task.id);
+    const text = neutralizeMarkers(raw);
+    const fence = fenceFor(text);
+    const comment = await publication.tracker.postReviewComment({
+      pullRequest,
+      marker,
+      body: [
+        marker,
+        "",
+        "The review result could not be read, so this is the model's unparsed output, posted as it was written. Nothing in it was used.",
+        "",
+        `Error: ${neutralizeMarkers(String(error))}`,
+        "",
+        reportLocation(state, reportTarget),
+        "",
+        `${fence}text unparsed model output`,
+        text,
+        fence,
+        "",
+      ].join("\n"),
+    });
+    return { status: "posted", commentId: comment?.id ?? null };
+  } catch (caught) {
+    return {
+      status: "failed",
+      error: caught instanceof Error ? caught.message : String(caught),
     };
   }
 }
