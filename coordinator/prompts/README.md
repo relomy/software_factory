@@ -81,6 +81,17 @@ conditional prose.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
+## Continuation prompt (no Sandcastle counterpart, #76)
+
+When a model turn ends without a usable `<factory-result>` (no block, several, or an unparseable one), the coordinator resumes
+the model's own session once with a short follow-up. The text lives as `CONTINUATION_PROMPT` in `sandcastle-runner.mjs`, not in a
+template file, and is not templated:
+
+> You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
+
+It applies to every agent phase, adds no arguments, and carries no new rules; the phase prompt's result format still governs.
+The turn is recorded in run state (see "Continuation after a missing result" in `coordinator/README.md`).
+
 ## readiness.md / correction.md
 
 Short, in the same style. Correction wraps findings in `<findings>` as data and shares the

@@ -34,6 +34,16 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     questions: state.questions ?? [],
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
+    continuations: (state.history ?? [])
+      .filter((entry) => entry.continuation)
+      .map(({ phase, attempt, continuation }) => ({
+        phase,
+        attempt,
+        reason: continuation.reason,
+        evidence: continuation.evidence.map((path) =>
+          path ? resolve(stateDirectory, path) : null
+        ),
+      })),
     worktreePath: cleanup?.retained ? cleanup.path : null,
     // Listed before the cleanup: the cleanup deletes the task branch, which may hold the only copy of this commit.
     preserveCommand: preserveSavedCommit(state, target),

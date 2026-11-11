@@ -296,6 +296,11 @@ export async function runTask(
               absolutePath: resolve(stateDirectory, evidenceRef.path),
             };
           },
+          // The model was resumed once for a result it had not emitted: why, and each turn's evidence file.
+          recordContinuation: async (continuation) => {
+            historyEntry.continuation = continuation;
+            await persist(statePath, state);
+          },
           recordSourceGitNotes,
           recordSandboxHooks,
           recordSandcastleIgnore,

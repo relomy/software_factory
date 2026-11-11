@@ -12,6 +12,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   appendPrivate,
   ensurePrivateDirectory,
+  makeTreePrivate,
   writePrivate,
 } from "./private-files.mjs";
 import {
@@ -49,6 +50,10 @@ const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
+// The one follow-up a phase gets when the model ended without a readable <factory-result>. Sandcastle resumes the
+// model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
+const CONTINUATION_PROMPT =
+  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
 
 export class SandcastlePhaseRunner {
   constructor({
@@ -130,8 +135,14 @@ export class SandcastlePhaseRunner {
     this.sandbox = undefined;
     this.taskSandboxes = undefined;
     this.phaseCounts = new Map();
+    // The agent's CODEX_HOME is mounted at the same path in the sandbox, so its sessions are already on the host.
+    // Sandcastle copies and resumes from here instead of the default ~/.codex/sessions.
+    this.codexSessionStorage = {
+      hostSessionsDir: join(this.codexHome, "sessions"),
+      sandboxSessionsDir: join(this.codexHome, "sessions"),
+    };
     this.findCodexSession = (id) =>
-      findCodexSessionOnHost(id, join(this.codexHome, "sessions"));
+      findCodexSessionOnHost(id, this.codexSessionStorage.hostSessionsDir);
   }
 
   async run(phase, context) {
@@ -636,6 +647,10 @@ export class SandcastlePhaseRunner {
       this.diagnosticsDirectory,
       `${this.task.id}-${phase}-${count}.log`
     );
+    const continuationLogPath = join(
+      this.diagnosticsDirectory,
+      `${this.task.id}-${phase}-${count}-continuation.log`
+    );
     const preflightPath = join(
       this.diagnosticsDirectory,
       `${this.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`
@@ -668,11 +683,16 @@ export class SandcastlePhaseRunner {
       `${JSON.stringify(boundary, null, 2)}\n`
     );
     let result;
-    // The model's parsed result: read once, whichever way the phase then fails.
+    // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
+    // phase and `result` is never assigned.
+    let turn;
+    let read;
+    // The model's parsed result, once the phase has accepted the final turn's output.
     let output;
-    let outputRead = false;
-    // What the model produced, kept even when the guard then rejects the phase and `result` is never assigned.
-    let produced;
+    // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
+    let continuation;
+    // The final turn's evidence record, once captured.
+    let finalEvidence;
     let agentTempDirectory;
     try {
       // Read-only readiness keeps Seatbelt's native private TMPDIR; the runtime mount is read-only there.
@@ -687,13 +707,16 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       const guard = await this.sourceGitGuard();
+      // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
+      // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
       result = await guard.around(
-        async () =>
-          (produced = await this.sandbox.run({
+        async () => {
+          const first = (turn = await this.sandbox.run({
             name: `factory-${phase}`,
             // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
             agent: codex(this.model, {
-              captureSessions: false,
+              captureSessions: true,
+              sessionStorage: this.codexSessionStorage,
               ...(agentTempDirectory
                 ? { env: agentTempEnvironment(agentTempDirectory) }
                 : {}),
@@ -701,45 +724,89 @@ export class SandcastlePhaseRunner {
             promptFile: built.promptFile,
             promptArgs: built.arguments,
             maxIterations: 1,
+            // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
             idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
             completionTimeoutSeconds: 15,
             signal: context.signal,
             logging: { type: "file", path: logPath },
-          })),
+          }));
+          const firstRead = (read = readAgentResult(first.stdout));
+          if (!firstRead.problem || typeof first.resume !== "function")
+            return first;
+          const firstEvidence = await this.captureTurnEvidence(
+            first,
+            built,
+            context
+          );
+          continuation = {
+            reason: firstRead.problem,
+            firstEvidence,
+            resumed: false,
+          };
+          await context.recordContinuation?.({
+            reason: firstRead.problem,
+            evidence: [firstEvidence?.path],
+          });
+          let resumed;
+          try {
+            resumed = await first.resume(CONTINUATION_PROMPT, {
+              logging: { type: "file", path: continuationLogPath },
+            });
+          } catch (error) {
+            // An abort ends the phase as it does in the first turn.
+            if (context.signal?.aborted) throw error;
+            throw resumeFailure(error, firstRead, firstEvidence);
+          }
+          turn = resumed;
+          read = readAgentResult(resumed.stdout);
+          continuation.resumed = true;
+          // Commits made in either turn are the phase's commits.
+          return {
+            ...resumed,
+            commits: [...first.commits, ...resumed.commits],
+          };
+        },
         { onInformational: context.recordSourceGitNotes }
       );
-      const sessionId = result.iterations?.find(
-        (iteration) => iteration.sessionId
-      )?.sessionId;
-      const promptEvidence = await capturePromptEvidence({
-        built,
-        sessionId,
-        findSession: this.findCodexSession,
-      });
-      const returnedEvidence = await context.captureEvidence?.({
-        returnedState: "available",
-        returned: result,
-        promptEvidence,
-      });
-      // Parsed here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
-      // names the evidence file that holds the raw output.
-      outputRead = true;
-      output = parseTaggedJson(result.stdout, returnedEvidence?.absolutePath);
+      finalEvidence = await this.captureTurnEvidence(turn, built, context);
+      if (continuation)
+        await context.recordContinuation?.({
+          reason: continuation.reason,
+          evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
+        });
+      // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
+      // names the evidence file that holds the raw output (each turn's, after a continuation).
+      if (read.problem)
+        throw readFailure(
+          read,
+          rawOutputEvidence(continuation?.firstEvidence, finalEvidence)
+        );
+      output = read.output;
     } catch (error) {
       if (error?.sourceGitChanges)
         boundary.sourceGitChanges = error.sourceGitChanges;
       if (boundary.modelInvoked) {
-        // The guard can reject the phase before its result was parsed; the account is still worth keeping.
-        if (!outputRead && produced)
-          output = tryParseTaggedJson(produced.stdout);
+        // The guard can reject the phase before its result was accepted; the account is still worth keeping.
+        output ??= read?.output;
         await this.attachModelWork(error, phase, output, beforeHead);
-      }
-      if (boundary.modelInvoked && !result) {
-        await context.captureEvidence?.({
-          promptEvidence: unavailablePromptEvidence(
-            "the attempt ended abruptly before native prompt evidence could be retained"
-          ),
-        });
+        if (continuation) {
+          // The phase ended inside or after the resumed turn: its evidence is the turn if it returned, else a marker.
+          finalEvidence ??= await this.captureLastTurnEvidence(
+            continuation.resumed ? turn : undefined,
+            built,
+            context
+          );
+          await context.recordContinuation?.({
+            reason: continuation.reason,
+            evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
+          });
+        } else if (!result) {
+          await context.captureEvidence?.({
+            promptEvidence: unavailablePromptEvidence(
+              "the attempt ended abruptly before native prompt evidence could be retained"
+            ),
+          });
+        }
       }
       throw error;
     } finally {
@@ -764,6 +831,9 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       await chmodIfPresent(logPath);
+      await chmodIfPresent(continuationLogPath);
+      // Sandcastle copied the session onto the host; it holds the prompt and the model's output.
+      await makeTreePrivate(this.codexSessionStorage.hostSessionsDir);
     }
 
     try {
@@ -772,6 +842,33 @@ export class SandcastlePhaseRunner {
       await this.attachModelWork(error, phase, output, beforeHead);
       throw error;
     }
+  }
+
+  // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
+  captureLastTurnEvidence(turn, built, context) {
+    if (turn) return this.captureTurnEvidence(turn, built, context);
+    return context.captureEvidence?.({
+      promptEvidence: unavailablePromptEvidence(
+        "the resumed turn ended before it returned a result"
+      ),
+    });
+  }
+
+  // One model turn's returned run, retained as evidence together with the prompt evidence for its session.
+  async captureTurnEvidence(turn, built, context) {
+    const sessionId = turn.iterations?.find(
+      (iteration) => iteration.sessionId
+    )?.sessionId;
+    const promptEvidence = await capturePromptEvidence({
+      built,
+      sessionId,
+      findSession: this.findCodexSession,
+    });
+    return context.captureEvidence?.({
+      returnedState: "available",
+      returned: turn,
+      promptEvidence,
+    });
   }
 
   // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
@@ -1208,28 +1305,44 @@ export function ensureLocalBranch(
   });
 }
 
-// `evidencePath` is where the raw output was retained; the error names it so the offending text can be read.
-function parseTaggedJson(stdout, evidencePath) {
-  const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
+// Reads the model's output once: `{ output }` for exactly one valid result block, else `{ problem, cause? }`.
+function readAgentResult(stdout) {
   const matches = [
     ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
   ];
   if (matches.length === 0)
-    throw new Error(`Agent output contained no <factory-result> block${where}`);
+    return { problem: "Agent output contained no <factory-result> block" };
   if (matches.length > 1)
-    throw new Error(
-      `Agent output contained ${matches.length} <factory-result> blocks, expected one${where}`
-    );
-  return parseJson(matches[0][1].trim(), "agent result", where);
+    return {
+      problem: `Agent output contained ${matches.length} <factory-result> blocks, expected one`,
+    };
+  try {
+    return { output: parseJson(matches[0][1].trim(), "agent result") };
+  } catch (error) {
+    return { problem: error.message, cause: error.cause };
+  }
 }
 
-// The parsed result, or undefined when the output is not readable.
-function tryParseTaggedJson(stdout) {
-  try {
-    return parseTaggedJson(stdout);
-  } catch {
-    return undefined;
-  }
+// The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
+// the offending text can be read.
+function readFailure({ problem, cause }, evidencePath) {
+  const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
+  return new Error(`${problem}${where}`, cause ? { cause } : undefined);
+}
+
+// A resume that threw: the first turn's missing result stays as the cause, and the message names its raw output.
+function resumeFailure(error, firstRead, firstEvidence) {
+  const reason = error instanceof Error ? error.message : String(error);
+  return new Error(
+    `Resuming the model after a turn with no valid result failed: ${reason} (first turn raw output: ${firstEvidence?.absolutePath})`,
+    { cause: readFailure(firstRead, firstEvidence?.absolutePath) }
+  );
+}
+
+// Where the raw output was retained: the one turn's evidence file, or both turns' after a continuation.
+function rawOutputEvidence(firstEvidence, finalEvidence) {
+  if (!firstEvidence) return finalEvidence?.absolutePath;
+  return `${firstEvidence.absolutePath} (first turn), ${finalEvidence?.absolutePath} (resumed turn)`;
 }
 
 // The parse error stays as `cause`; the message does not repeat it.

@@ -174,6 +174,54 @@ test("the sandbox hooks outcome is recorded in state, shown in the report, and a
   }
 });
 
+test("a continuation the runner recorded is kept on the phase's history entry and shown in the report, whether or not the phase then succeeds", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-continuation-state-")
+  );
+  const continuation = {
+    reason: "Agent output contained no <factory-result> block",
+    evidence: [
+      "evidence/pilot-task/readiness-attempt-001-a.json",
+      "evidence/pilot-task/readiness-attempt-001-b.json",
+    ],
+  };
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            await context.recordContinuation(continuation);
+            if (phase === "readiness") return { result: "ready" };
+            throw new Error("later failure");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /later failure/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(
+      saved.history.map((entry) => [entry.phase, entry.status]),
+      [
+        ["readiness", "completed"],
+        ["implementation", "failed"],
+      ]
+    );
+    for (const entry of saved.history)
+      assert.deepEqual(entry.continuation, continuation);
+    assert.match(
+      buildRunReport(saved),
+      /- readiness: completed\n {2}- The model was resumed once after its turn had no readable result \(Agent output contained no <factory-result> block\)\./
+    );
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("informational source git notes are recorded in state and the report without failing the run", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-source-git-notes-test-")
