@@ -1,11 +1,75 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const runner = resolve("scripts/task-workspace.mjs");
+
+test("opt-in product hold is signalled and independently verified after cleanup", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hold-test-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  for (const [name, body] of [
+    ["git", '[ "$1" != clone ] || mkdir product'],
+    ["npm", ":"],
+    ["node", ":"],
+  ]) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  const record = join(root, "record.json");
+  const child = spawn(
+    process.execPath,
+    [runner, "sh", resolve("scripts/manual-product-ci.sh"), "pin"],
+    {
+      env: {
+        ...process.env,
+        RUNNER_TEMP: root,
+        TASK_RECORD: record,
+        GITHUB_RUN_ID: "123",
+        GITHUB_RUN_ATTEMPT: "1",
+        CANCELLATION_HOLD: "true",
+        PRODUCT_CHECKOUT_TOKEN: "fixture",
+        GITHUB_SERVER_URL: "https://example.test",
+        GITHUB_REPOSITORY: "owner/repo",
+        PATH: `${bin}:${process.env.PATH}`,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    }
+  );
+  let diagnostics = "";
+  child.stderr.on("data", (data) => {
+    diagnostics += data;
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      child.stdout.on("data", (data) => {
+        if (data.toString().includes("phase cancellation-hold")) resolve();
+      });
+      child.once("close", () => reject(new Error("hold not reached")));
+    });
+    const ended = new Promise((resolve) => child.once("close", resolve));
+    child.kill("SIGTERM");
+    assert.equal(await ended, 143, diagnostics);
+    const verified = spawnSync(
+      process.execPath,
+      [resolve("scripts/verify-workspace.mjs"), record],
+      { encoding: "utf8" }
+    );
+    assert.equal(verified.status, 0, verified.stderr);
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 // Integration fixtures exercise real processes and a task-owned filesystem.
 
