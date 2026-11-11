@@ -165,6 +165,59 @@ test("a PR-head run starts from the pull request's current head and goes through
     }
   ));
 
+test("a final-check failure on an already-ready pull request is announced without claiming draft and leaves it ready", () =>
+  environment(async ({ work, prHead, comparisonFor, stateDirectory }) => {
+    const events = [];
+    const commitText = (text) => commit(work, "f.txt", text, text.trim());
+    const tracker = {
+      ...fakeTracker(events),
+      async postReviewComment(args) {
+        events.push(["comment", args]);
+        return { id: 1 };
+      },
+    };
+    let fixes = 0;
+    const runner = {
+      async run(phase, context) {
+        if (phase === "checks")
+          return context.head === prHead
+            ? { result: "passed" }
+            : { result: "failed", findings: ["broken"] };
+        if (phase === "correction")
+          return {
+            result: "implemented",
+            head: await commitText(`fix${++fixes}\n`),
+          };
+        return {
+          result: "reviewed",
+          head: await commitText("three\n"),
+          reviewedHead: context.currentHead,
+          specRevision: task.input.specRevision,
+        };
+      },
+    };
+    const state = await runTask(task, runner, stateDirectory, {
+      coordinatorIdentity,
+      reviewPullRequest: {
+        ...pullRequest(prHead, comparisonFor()),
+        draft: false,
+      },
+      publication: {
+        git: createGitPublisher({ repositoryPath: work }),
+        tracker,
+      },
+    });
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.publication.pullRequest.draft, false);
+    assert.deepEqual(
+      events.map((event) => event[0] ?? event),
+      ["comment"]
+    );
+    const { body } = events[0][1];
+    assert.match(body, /did not pass after review/);
+    assert.doesNotMatch(body, /draft/i);
+  }));
+
 test("a PR-head run requires writers and cannot combine with other start modes", () =>
   environment(async ({ prHead, comparisonFor, stateDirectory }) => {
     await assert.rejects(

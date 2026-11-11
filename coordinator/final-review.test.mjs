@@ -68,11 +68,12 @@ function fakeTracker(events) {
   };
 }
 
-function options(work, tracker) {
+function options(work, tracker, report) {
   return {
     coordinatorIdentity,
     startFromMain: { repositoryPath: work },
     publication: { git: createGitPublisher({ repositoryPath: work }), tracker },
+    ...(report ? { report } : {}),
   };
 }
 
@@ -215,33 +216,55 @@ test("failed final checks get a bounded correction, then another check run, then
     );
   }));
 
+// A runner whose implementation passes, whose reviewer commits, and whose final checks never pass.
+function persistentFinalFailure(work, implemented) {
+  let n = 0;
+  return {
+    async run(phase, context) {
+      if (context.baseline) return { result: "passed" };
+      if (phase === "implementation")
+        return { result: "implemented", head: implemented };
+      if (phase === "review")
+        return {
+          result: "reviewed",
+          head: await commit(work, "three\n"),
+          reviewedHead: context.currentHead,
+          specRevision: task.input.specRevision,
+        };
+      if (phase === "correction")
+        return {
+          result: "implemented",
+          head: await commit(work, `fix${++n}\n`),
+        };
+      return context.head === implemented
+        ? { result: "passed" }
+        : { result: "failed", findings: ["still broken"] };
+    },
+  };
+}
+
+const publishedReport = {
+  repo: "owner/repo",
+  issue: 9,
+  reporter: {
+    async publish() {
+      return { status: "published", commentId: 42 };
+    },
+  },
+};
+
+const eventNames = (events) =>
+  events.map((event) => (Array.isArray(event) ? event[0] : event));
+
 test("persistent final-check failure is reported, leaves the PR draft, and does not update the remote", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events = [];
-    let n = 0;
-    const runner = {
-      async run(phase, context) {
-        if (context.baseline) return { result: "passed" };
-        if (phase === "implementation")
-          return { result: "implemented", head: implemented };
-        if (phase === "review")
-          return { result: "reviewed", head: await commit(work, "three\n") };
-        if (phase === "correction")
-          return {
-            result: "implemented",
-            head: await commit(work, `fix${++n}\n`),
-          };
-        return context.head === implemented
-          ? { result: "passed" }
-          : { result: "failed", findings: ["still broken"] };
-      },
-    };
     const state = await runTask(
       task,
-      runner,
+      persistentFinalFailure(work, implemented),
       stateDirectory,
-      options(work, fakeTracker(events))
+      options(work, fakeTracker(events), publishedReport)
     );
     assert.equal(state.status, "checks-failed");
     assert.deepEqual(state.findings, ["still broken"]);
@@ -249,8 +272,121 @@ test("persistent final-check failure is reported, leaves the PR draft, and does 
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
       implemented
     );
-    assert.deepEqual(events, ["create-draft"]);
+    assert.deepEqual(eventNames(events), ["create-draft", "comment"]);
+    const failureComment = events[1][1];
+    assert.match(
+      failureComment.marker,
+      /software-factory-checks-failed:issue-9/
+    );
+    assert.match(
+      failureComment.body,
+      /final checks did not pass after review/i
+    );
+    assert.match(failureComment.body, /stays draft/);
+    assert.match(
+      failureComment.body,
+      /https:\/\/github\.com\/owner\/repo\/issues\/9#issuecomment-42/
+    );
     assert.equal(state.correctionCycles, 2);
+  }));
+
+test("a failed notice write leaves the outcome, the report and the remote unchanged and is recorded", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const tracker = {
+      ...fakeTracker([]),
+      async postReviewComment() {
+        throw new Error("gh: HTTP 502");
+      },
+    };
+    const state = await runTask(
+      task,
+      persistentFinalFailure(work, implemented),
+      stateDirectory,
+      options(work, tracker, publishedReport)
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.failedStage, "final-checks");
+    assert.equal(state.report.status, "published");
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(
+      state.events
+        .filter((event) => event.type === "final-checks-notice-failed")
+        .map((event) => event.error),
+      ["gh: HTTP 502"]
+    );
+  }));
+
+test("without a published report URL the notice points at the report target", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const state = await runTask(
+      task,
+      persistentFinalFailure(work, implemented),
+      stateDirectory,
+      options(work, fakeTracker(events), {
+        repo: "owner/repo",
+        issue: 9,
+        reporter: {
+          async publish() {
+            throw new Error("report write failed");
+          },
+        },
+      })
+    );
+    assert.equal(state.report.status, "failed");
+    const { body } = events[1][1];
+    assert.match(body, /owner\/repo#9/);
+    assert.doesNotMatch(body, /issuecomment/);
+  }));
+
+test("a reviewer commit under --no-writers that fails final checks ends checks-failed with no writer involved", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const state = await runTask(
+      task,
+      persistentFinalFailure(work, implemented),
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        startFromMain: { repositoryPath: work },
+        report: { local: true },
+        writerIdentity: { mode: "none" },
+      }
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.failedStage, "final-checks");
+    assert.equal(state.report.status, "not-published");
+    assert.equal(
+      state.events.some((event) => event.type === "final-checks-notice-failed"),
+      false
+    );
+  }));
+
+test("a correction question during final checks ends needs-human with no failure notice", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const failing = persistentFinalFailure(work, implemented);
+    const runner = {
+      async run(phase, context) {
+        if (phase === "correction")
+          return { result: "question", questions: ["which one?"] };
+        return failing.run(phase, context);
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events), publishedReport)
+    );
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(eventNames(events), ["create-draft"]);
   }));
 
 test("a remote head that moved since publication is not overwritten and the PR stays draft", () =>

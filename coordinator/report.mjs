@@ -99,9 +99,15 @@ export function buildRunReport(state) {
   } else if (state.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
   } else if (state.status === "checks-failed") {
+    // Only a pull request recorded as draft is said to have stayed draft; a ready one (--review-pr) was
+    // left as it was, so the report says only that the review was not completed.
+    const consequence =
+      state.publication?.pullRequest?.draft === true
+        ? "The pull request stayed draft."
+        : "The review was not completed.";
     lines.push(
       state.failedStage === "final-checks"
-        ? "The final checks, run after the independent review, did not pass. The pull request stayed draft."
+        ? `The final checks, run after the independent review, did not pass. ${consequence}`
         : "Implementation checks did not pass."
     );
     lines.push(...mainAlreadyRedLines(state));

@@ -487,6 +487,40 @@ test("final checks that keep failing say so and that the pull request stayed dra
     assert.match(body, /- Pull request: https:\/\/example\.invalid\/pull\/12/);
   }));
 
+// A final-checks failure whose pull request has the recorded draft flag, as a --review-pr run keeps it.
+const finalChecksFailed = (draft) => ({
+  taskId: "final-task",
+  status: "checks-failed",
+  failedStage: "final-checks",
+  startingCommit: "1".repeat(40),
+  currentHead: "3".repeat(40),
+  publication: {
+    branch: "factory/report-task",
+    pullRequest: { number: 12, url: "https://example.invalid/pull/12", draft },
+  },
+  history: [],
+});
+
+test("a final-checks failure on an already-ready pull request does not say it stayed draft", () => {
+  const body = buildRunReport(finalChecksFailed(false));
+  assert.match(body, /final checks.*did not pass/i);
+  assert.match(body, /The review was not completed\./);
+  assert.doesNotMatch(body, /draft/i);
+});
+
+test("a final-checks failure without a recorded pull request state does not claim draft", () => {
+  const state = finalChecksFailed(undefined);
+  delete state.publication.pullRequest.draft;
+  assert.doesNotMatch(buildRunReport(state), /draft/i);
+});
+
+test("a final-checks failure on a draft pull request says it stayed draft", () => {
+  assert.match(
+    buildRunReport(finalChecksFailed(true)),
+    /The pull request stayed draft\./
+  );
+});
+
 // A checks-failed state whose only failure is unknown for the given reason, as the engine records it.
 function unknownState(reason, evidence) {
   return {

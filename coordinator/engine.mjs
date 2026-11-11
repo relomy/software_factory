@@ -18,7 +18,11 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { reportRun } from "./report.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
-import { publishDraftPullRequest, completeReview } from "./publication.mjs";
+import {
+  publishDraftPullRequest,
+  completeReview,
+  notifyFinalChecksFailed,
+} from "./publication.mjs";
 import {
   correctionRequest,
   runChecksAndAttribute,
@@ -484,7 +488,24 @@ export async function runTask(
           failedStage: "final-checks",
         });
         if (!step) return undefined;
-        if (step.ended) return step.ended;
+        if (step.ended) {
+          // Best effort: a failed notice is recorded and never changes the outcome.
+          const notice = await notifyFinalChecksFailed({
+            publication,
+            task,
+            state,
+            reportTarget: reportTargets.get(state),
+          });
+          if (notice.status === "failed") {
+            state.events.push({
+              type: "final-checks-notice-failed",
+              error: notice.error,
+              at: new Date().toISOString(),
+            });
+            await persist(statePath, state);
+          }
+          return step.ended;
+        }
         covered = false;
       }
     };

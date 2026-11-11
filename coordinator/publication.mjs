@@ -118,6 +118,64 @@ export function reviewMarker(taskId) {
   return `<!-- software-factory-review:${taskId} -->`;
 }
 
+export function checksFailedMarker(taskId) {
+  return `<!-- software-factory-checks-failed:${taskId} -->`;
+}
+
+// Best-effort notice on the pull request that the final checks did not pass after review. It posts only
+// for a final-checks `checks-failed` end whose run published through a tracker and has a pull request, and
+// the comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Its text is fixed:
+// no model output. It never throws and never changes the run: a failed lookup or write comes back as
+// `{ status: "failed", error }` for the caller to record.
+//   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
+export async function notifyFinalChecksFailed({
+  publication,
+  task,
+  state,
+  reportTarget,
+}) {
+  const pullRequest = state.publication?.pullRequest;
+  if (
+    !publication ||
+    state.status !== "checks-failed" ||
+    state.failedStage !== "final-checks" ||
+    !pullRequest
+  ) {
+    return { status: "skipped" };
+  }
+  try {
+    const marker = checksFailedMarker(task.id);
+    // Only a pull request recorded as draft is said to stay draft; a ready one is left as it was.
+    const consequence =
+      pullRequest.draft === true
+        ? "so this pull request stays draft"
+        : "so the review was not completed";
+    const comment = await publication.tracker.postReviewComment({
+      pullRequest,
+      marker,
+      body: `${marker}\n\nFinal checks did not pass after review, ${consequence}. ${reportLocation(state, reportTarget)}`,
+    });
+    return { status: "posted", commentId: comment?.id ?? null };
+  } catch (error) {
+    return {
+      status: "failed",
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+// The run report comment when its URL is known, else the report target (qualified, so a report in another
+// repository is not mistaken for one here).
+function reportLocation(state, reportTarget) {
+  const { repo, issue } = reportTarget ?? {};
+  if (issue === undefined) return "See the run report for details.";
+  const target = repo ? `${repo}#${issue}` : `#${issue}`;
+  if (state.report?.commentId && repo) {
+    return `See the run report: https://github.com/${repo}/issues/${issue}#issuecomment-${state.report.commentId}.`;
+  }
+  return `The run report target is ${target}.`;
+}
+
 // Final review handoff, run only after final checks passed on `state.currentHead`.
 //   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
 //   tracker.markReady({ pullRequest }) -> { number, url, draft }
