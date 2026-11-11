@@ -7,6 +7,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { createGhTracker } from "./gh.mjs";
+import { buildPhasePrompt } from "./prompts.mjs";
+import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
   createGitPublisher,
   resolveFactoryPullRequest,
@@ -27,7 +29,16 @@ const task = {
   input: { specRevision: "2".repeat(40) },
 };
 
-async function environment(body) {
+async function commit(work, file, content, message) {
+  await writeFile(join(work, file), content);
+  git(work, "add", ".");
+  git(work, "commit", "-q", "-m", message);
+  return git(work, "rev-parse", "HEAD");
+}
+
+// A checkout whose work tree sits on the PR branch, like the task worktree. The PR branches from `target`, which
+// then moves on (unless `empty`), so the PR's changes are not the same as "everything since the target tip".
+async function environment(body, { target = "main", empty = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), "factory-pr-review-"));
   try {
     const remote = join(root, "remote.git");
@@ -36,14 +47,20 @@ async function environment(body) {
     git(root, "init", "-q", "-b", "main", work);
     git(work, "config", "user.email", "factory@example.invalid");
     git(work, "config", "user.name", "Factory Test");
-    await writeFile(join(work, "f.txt"), "one\n");
-    git(work, "add", ".");
-    git(work, "commit", "-q", "-m", "one");
     git(work, "remote", "add", "origin", remote);
-    const main = git(work, "rev-parse", "main");
+    const main = await commit(work, "f.txt", "one\n", "one");
+    git(work, "push", "-q", "origin", "main:refs/heads/main");
+    if (target !== "main") {
+      git(work, "checkout", "-q", "-b", target);
+      await commit(work, "target.txt", "target\n", "target only");
+      git(work, "push", "-q", "origin", `${target}:refs/heads/${target}`);
+    }
+    const branchPoint = git(work, "rev-parse", "HEAD");
     git(work, "checkout", "-q", "-b", "factory/original");
-    await writeFile(join(work, "f.txt"), "two\n");
-    git(work, "commit", "-q", "-am", "two");
+    if (!empty) {
+      await commit(work, "f.txt", "two\n", "two");
+      await commit(work, "g.txt", "pr\n", "pr second commit");
+    }
     const prHead = git(work, "rev-parse", "HEAD");
     git(
       work,
@@ -52,11 +69,25 @@ async function environment(body) {
       "origin",
       "factory/original:refs/heads/factory/original"
     );
+    if (!empty) {
+      git(work, "checkout", "-q", target);
+      await commit(work, "later.txt", "later\n", "base moved");
+      git(work, "push", "-q", "origin", `${target}:refs/heads/${target}`);
+      git(work, "checkout", "-q", "factory/original");
+    }
     await body({
       remote,
       work,
       main,
+      branchPoint,
       prHead,
+      target,
+      comparisonFor: (head = prHead) =>
+        resolveReviewComparison({
+          repositoryPath: work,
+          head,
+          baseBranch: target,
+        }),
       stateDirectory: join(root, "state"),
     });
   } finally {
@@ -64,21 +95,17 @@ async function environment(body) {
   }
 }
 
-async function commitText(work, text) {
-  await writeFile(join(work, "f.txt"), text);
-  git(work, "commit", "-q", "-am", text.trim());
-  return git(work, "rev-parse", "HEAD");
-}
-
-const pullRequest = (head) => ({
+const pullRequest = (head, comparison) => ({
   number: 7,
   url: "https://example.invalid/pull/7",
   draft: true,
   branch: "factory/original",
   head,
+  baseBranch: comparison.targetBranch,
+  comparison,
 });
 
-function fakeTracker(events) {
+function fakeTracker(events, comments = []) {
   return {
     async findPullRequest() {
       throw new Error("must not search for a pull request");
@@ -88,6 +115,7 @@ function fakeTracker(events) {
     },
     async postReviewComment(args) {
       events.push("comment");
+      comments.push(args.body);
       return { id: 1, args };
     },
     async markReady(args) {
@@ -98,46 +126,49 @@ function fakeTracker(events) {
 }
 
 test("a PR-head run starts from the pull request's current head and goes through the review sequence", () =>
-  environment(async ({ remote, work, prHead, stateDirectory }) => {
-    const phases = [];
-    let reviewed;
-    const events = [];
-    const runner = {
-      async run(phase, context) {
-        phases.push(phase);
-        if (phase === "checks") return { result: "passed" };
-        assert.equal(phase, "review");
-        assert.equal(context.currentHead, prHead);
-        assert.equal(context.startingCommit, prHead);
-        await writeFile(join(work, "f.txt"), "three\n");
-        git(work, "commit", "-q", "-am", "three");
-        reviewed = git(work, "rev-parse", "HEAD");
-        return { result: "reviewed", head: reviewed, summary: "Tightened" };
-      },
-    };
-    const state = await runTask(task, runner, stateDirectory, {
-      coordinatorIdentity,
-      reviewPullRequest: pullRequest(prHead),
-      publication: {
-        git: createGitPublisher({ repositoryPath: work }),
-        tracker: fakeTracker(events),
-      },
-    });
-    assert.deepEqual(phases, ["checks", "review", "checks"]);
-    assert.equal(state.status, "human-review");
-    assert.equal(state.startingCommit, prHead);
-    assert.equal(state.pullRequestReview.number, 7);
-    assert.equal(
-      git(remote, "rev-parse", "refs/heads/factory/original"),
-      reviewed
-    );
-    assert.deepEqual(events, ["comment", "ready"]);
-    assert.equal(state.publication.pullRequest.number, 7);
-  }));
+  environment(
+    async ({ remote, work, prHead, comparisonFor, stateDirectory }) => {
+      const phases = [];
+      let reviewed;
+      const events = [];
+      const runner = {
+        async run(phase, context) {
+          phases.push(phase);
+          if (phase === "checks") return { result: "passed" };
+          assert.equal(phase, "review");
+          assert.equal(context.currentHead, prHead);
+          assert.equal(context.startingCommit, prHead);
+          await writeFile(join(work, "f.txt"), "three\n");
+          git(work, "commit", "-q", "-am", "three");
+          reviewed = git(work, "rev-parse", "HEAD");
+          return { result: "reviewed", head: reviewed, summary: "Tightened" };
+        },
+      };
+      const state = await runTask(task, runner, stateDirectory, {
+        coordinatorIdentity,
+        reviewPullRequest: pullRequest(prHead, comparisonFor()),
+        publication: {
+          git: createGitPublisher({ repositoryPath: work }),
+          tracker: fakeTracker(events),
+        },
+      });
+      assert.deepEqual(phases, ["checks", "review", "checks"]);
+      assert.equal(state.status, "human-review");
+      assert.equal(state.startingCommit, prHead);
+      assert.equal(state.pullRequestReview.number, 7);
+      assert.equal(
+        git(remote, "rev-parse", "refs/heads/factory/original"),
+        reviewed
+      );
+      assert.deepEqual(events, ["comment", "ready"]);
+      assert.equal(state.publication.pullRequest.number, 7);
+    }
+  ));
 
 test("a final-check failure on an already-ready pull request is announced without claiming draft and leaves it ready", () =>
-  environment(async ({ work, prHead, stateDirectory }) => {
+  environment(async ({ work, prHead, comparisonFor, stateDirectory }) => {
     const events = [];
+    const commitText = (text) => commit(work, "f.txt", text, text.trim());
     const tracker = {
       ...fakeTracker(events),
       async postReviewComment(args) {
@@ -155,11 +186,11 @@ test("a final-check failure on an already-ready pull request is announced withou
         if (phase === "correction")
           return {
             result: "implemented",
-            head: await commitText(work, `fix${++fixes}\n`),
+            head: await commitText(`fix${++fixes}\n`),
           };
         return {
           result: "reviewed",
-          head: await commitText(work, "three\n"),
+          head: await commitText("three\n"),
           reviewedHead: context.currentHead,
           specRevision: task.input.specRevision,
         };
@@ -167,7 +198,10 @@ test("a final-check failure on an already-ready pull request is announced withou
     };
     const state = await runTask(task, runner, stateDirectory, {
       coordinatorIdentity,
-      reviewPullRequest: { ...pullRequest(prHead), draft: false },
+      reviewPullRequest: {
+        ...pullRequest(prHead, comparisonFor()),
+        draft: false,
+      },
       publication: {
         git: createGitPublisher({ repositoryPath: work }),
         tracker,
@@ -185,24 +219,152 @@ test("a final-check failure on an already-ready pull request is announced withou
   }));
 
 test("a PR-head run requires writers and cannot combine with other start modes", () =>
-  environment(async ({ prHead, stateDirectory }) => {
+  environment(async ({ prHead, comparisonFor, stateDirectory }) => {
     await assert.rejects(
       runTask(task, { async run() {} }, stateDirectory, {
         coordinatorIdentity,
-        reviewPullRequest: pullRequest(prHead),
+        reviewPullRequest: pullRequest(prHead, comparisonFor()),
       }),
       /publication/
     );
     await assert.rejects(
       runTask(task, { async run() {} }, stateDirectory, {
         coordinatorIdentity,
-        reviewPullRequest: pullRequest(prHead),
+        reviewPullRequest: pullRequest(prHead, comparisonFor()),
         startFromMain: { repositoryPath: "." },
         publication: {},
       }),
       /cannot be combined/
     );
+    await assert.rejects(
+      runTask(task, { async run() {} }, stateDirectory, {
+        coordinatorIdentity,
+        reviewPullRequest: {
+          ...pullRequest(prHead, comparisonFor()),
+          comparison: undefined,
+        },
+        publication: {},
+      }),
+      /review comparison/
+    );
   }));
+
+// The real prompt the reviewer is given, built from the context the engine hands the runner, and the commands
+// that prompt tells the reviewer to run, executed in the task worktree.
+function runPromptCommands(built, work) {
+  const { baseCommit } = built.arguments;
+  assert.ok(
+    built.template.includes("git diff {{baseCommit}}...HEAD") &&
+      built.template.includes("git log {{baseCommit}}..HEAD --oneline"),
+    "the review prompt no longer tells the reviewer how to read the range"
+  );
+  return {
+    baseCommit,
+    diff: git(work, "diff", `${baseCommit}...HEAD`),
+    log: git(work, "log", `${baseCommit}..HEAD`, "--oneline"),
+  };
+}
+
+async function reviewThroughPrompt(
+  { work, prHead, comparisonFor, stateDirectory },
+  { comments = [] } = {}
+) {
+  const seen = {};
+  const runner = {
+    async run(phase, context) {
+      if (phase === "checks") return { result: "passed" };
+      seen.context = context;
+      seen.built = await buildPhasePrompt("review", task, context, []);
+      Object.assign(seen, runPromptCommands(seen.built, work));
+      return { result: "reviewed", summary: "Looked at it" };
+    },
+  };
+  const state = await runTask(task, runner, stateDirectory, {
+    coordinatorIdentity,
+    reviewPullRequest: pullRequest(prHead, comparisonFor()),
+    publication: {
+      git: createGitPublisher({ repositoryPath: work }),
+      tracker: fakeTracker([], comments),
+    },
+  });
+  return { ...seen, state };
+}
+
+test("the reviewer's prompt gets the PR's own diff and log while the run still starts at the PR head", () =>
+  environment(async (env) => {
+    const comments = [];
+    const result = await reviewThroughPrompt(env, { comments });
+    // Execution identity: the PR head, unchanged, for the starting commit and the publication guards.
+    assert.equal(result.context.startingCommit, env.prHead);
+    assert.equal(result.context.currentHead, env.prHead);
+    assert.equal(result.state.startingCommit, env.prHead);
+    assert.equal(result.state.publication.startingCommit, env.prHead);
+    assert.equal(result.state.publication.commit, env.prHead);
+    // Review comparison base: the branch point, not the head.
+    assert.notEqual(result.baseCommit, env.prHead);
+    assert.equal(result.baseCommit, env.branchPoint);
+    assert.equal(result.built.arguments.currentCommit, env.prHead);
+    // Real commits in the range: both PR commits, the changed lines, nothing from the base's later commit.
+    assert.deepEqual(
+      result.log.split("\n").map((line) => line.slice(8)),
+      ["pr second commit", "two"]
+    );
+    assert.match(result.diff, /^\+two$/m);
+    assert.match(result.diff, /^\+pr$/m);
+    assert.doesNotMatch(result.diff, /later/);
+    // The run records the evidence.
+    const recorded = result.state.pullRequestReview;
+    assert.equal(recorded.targetBranch, "main");
+    assert.equal(recorded.targetTip, git(env.work, "rev-parse", "origin/main"));
+    assert.equal(recorded.mergeBase, env.branchPoint);
+    assert.equal(recorded.head, env.prHead);
+    assert.equal(recorded.diffEmpty, false);
+    const started = result.state.events.find(
+      ({ type }) => type === "pull-request-review-started"
+    );
+    assert.equal(started.mergeBase, env.branchPoint);
+    assert.equal(started.targetBranch, "main");
+    assert.equal(started.head, env.prHead);
+    // A real review keeps the normal comment.
+    assert.match(comments[0], /Final review of run `review-pr-7` completed/);
+    assert.doesNotMatch(comments[0], /Nothing to review/);
+  }));
+
+test("a custom target branch drives the reviewer's diff, not main", () =>
+  environment(
+    async (env) => {
+      const result = await reviewThroughPrompt(env);
+      assert.equal(result.baseCommit, env.branchPoint);
+      assert.notEqual(result.baseCommit, env.main);
+      assert.equal(result.state.pullRequestReview.targetBranch, "release/1");
+      assert.match(result.diff, /^\+two$/m);
+      // A diff against main would also show the release-only file.
+      assert.doesNotMatch(result.diff, /target/);
+      assert.deepEqual(
+        result.log.split("\n").map((line) => line.slice(8)),
+        ["pr second commit", "two"]
+      );
+    },
+    { target: "release/1" }
+  ));
+
+test("a legitimately empty PR diff is reported as nothing to review, not as a substantive review", () =>
+  environment(
+    async (env) => {
+      const comments = [];
+      const result = await reviewThroughPrompt(env, { comments });
+      assert.equal(result.baseCommit, env.prHead);
+      assert.equal(result.diff, "");
+      assert.equal(result.log, "");
+      assert.equal(result.state.pullRequestReview.diffEmpty, true);
+      assert.equal(result.state.status, "human-review");
+      assert.match(comments[0], /Nothing to review in this PR/);
+      assert.match(comments[0], new RegExp(env.prHead));
+      assert.doesNotMatch(comments[0], /Final review of run/);
+      assert.doesNotMatch(comments[0], /completed/);
+    },
+    { empty: true }
+  ));
 
 function fakeGh(pr) {
   return async (args) => {

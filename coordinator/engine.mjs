@@ -30,6 +30,7 @@ import {
 
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
+const SOURCE_GIT_PREVIEW_LINES = 10;
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -98,6 +99,10 @@ export async function runTask(
   }
   if (reviewPullRequest && !publication)
     throw new Error("A PR-head run requires publication writers");
+  if (reviewPullRequest && !reviewPullRequest.comparison)
+    throw new Error(
+      "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
+    );
   if (retrySetup && !readinessOnly)
     throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity =
@@ -167,11 +172,14 @@ export async function runTask(
     }
 
     if (reviewPullRequest) {
-      // The run starts from the pull request's current head, which is recorded as its starting commit.
+      // The run starts from the pull request's current head, which is recorded as its starting commit (and
+      // stays the identity every publication guard checks). What the reviewer compares against is separate:
+      // the merge-base with the target branch, recorded here with the target tip it was derived from.
       state.startingCommit = reviewPullRequest.head;
       state.pullRequestReview = {
         number: reviewPullRequest.number,
         branch: reviewPullRequest.branch,
+        ...reviewPullRequest.comparison,
       };
       state.publication = {
         branch: reviewPullRequest.branch,
@@ -187,6 +195,7 @@ export async function runTask(
         type: "pull-request-review-started",
         number: reviewPullRequest.number,
         startingCommit: reviewPullRequest.head,
+        ...reviewPullRequest.comparison,
         at: new Date().toISOString(),
       });
       await persist(statePath, state);
@@ -236,6 +245,7 @@ export async function runTask(
           inputIdentity: state.inputIdentity,
           currentHead: state.currentHead,
           startingCommit: state.startingCommit,
+          reviewBase: state.pullRequestReview?.mergeBase,
           coordinatorIdentity: state.coordinatorIdentity,
           correctionCycles: state.correctionCycles,
           phaseAttempt: historyEntry.attempt,
@@ -296,6 +306,19 @@ export async function runTask(
         historyEntry.status = "failed";
         historyEntry.error =
           error instanceof Error ? error.message : String(error);
+        // The model finished before the phase failed (the source git guard fires after it): keep what it did.
+        if (error?.modelWork) {
+          historyEntry.modelWork = error.modelWork;
+          if (name === "implementation") {
+            const { head, summary, choices, blocker } = error.modelWork;
+            state.implementationReport = {
+              summary,
+              choices,
+              blocker,
+              edited: head !== undefined,
+            };
+          }
+        }
         if (error?.preModelSetupFailure === true) {
           historyEntry.failureBoundary = {
             stage: "runner-setup",
@@ -677,9 +700,27 @@ export async function runTask(
         });
       }
       state.error = error instanceof Error ? error.message : String(error);
-      // A model phase that changed the source repository's git data: keep the exact diff (nothing is restored).
-      if (Array.isArray(error?.sourceGitChanges))
-        state.sourceGitChanges = error.sourceGitChanges;
+      // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
+      // run evidence, and the state and report keep a short preview with a pointer to it.
+      if (Array.isArray(error?.sourceGitChanges)) {
+        const failed = state.history.at(-1);
+        const evidence = await writePhaseEvidence(
+          stateDirectory,
+          task.id,
+          "source-git-diff",
+          failed?.attempt ?? 1,
+          { changes: error.sourceGitChanges }
+        );
+        failed?.evidence?.push(evidence);
+        state.sourceGitChanges = error.sourceGitChanges.slice(
+          0,
+          SOURCE_GIT_PREVIEW_LINES
+        );
+        state.sourceGitDiff = {
+          path: evidence.path,
+          lines: error.sourceGitChanges.length,
+        };
+      }
       // finish() moves currentPhase to "finished"; keep the phase that failed.
       state.failedPhase = state.currentPhase;
       await finish(statePath, state, "failed");

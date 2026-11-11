@@ -599,6 +599,8 @@ export class SandcastlePhaseRunner {
       `${JSON.stringify(boundary, null, 2)}\n`
     );
     let result;
+    // What the model produced, kept even when the guard then rejects the phase and `result` is never assigned.
+    let produced;
     let agentTempDirectory;
     try {
       // Read-only readiness keeps Seatbelt's native private TMPDIR; the runtime mount is read-only there.
@@ -614,8 +616,8 @@ export class SandcastlePhaseRunner {
       );
       const guard = await this.sourceGitGuard();
       result = await guard.around(
-        () =>
-          this.sandbox.run({
+        async () =>
+          (produced = await this.sandbox.run({
             name: `factory-${phase}`,
             // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
             agent: codex(this.model, {
@@ -631,7 +633,7 @@ export class SandcastlePhaseRunner {
             completionTimeoutSeconds: 15,
             signal: context.signal,
             logging: { type: "file", path: logPath },
-          }),
+          })),
         { onInformational: context.recordSourceGitNotes }
       );
       const sessionId = result.iterations?.find(
@@ -650,6 +652,10 @@ export class SandcastlePhaseRunner {
     } catch (error) {
       if (error?.sourceGitChanges) {
         boundary.sourceGitChanges = error.sourceGitChanges;
+        const modelWork = produced
+          ? await this.salvageModelWork(phase, produced, beforeHead)
+          : undefined;
+        if (modelWork) error.modelWork = modelWork;
       }
       if (boundary.modelInvoked && !result) {
         await context.captureEvidence?.({
@@ -715,15 +721,7 @@ export class SandcastlePhaseRunner {
     }
 
     const output = parseTaggedJson(result.stdout);
-    const narrative = {
-      ...(typeof output.summary === "string"
-        ? { summary: output.summary }
-        : {}),
-      ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
-      ...(typeof output.blocker === "string"
-        ? { blocker: output.blocker }
-        : {}),
-    };
+    const narrative = narrativeOf(output);
     const afterHead = await this.readHead();
     const afterStatus = await this.readWorkingTreeStatus();
     if (output.result === "question") {
@@ -761,6 +759,28 @@ export class SandcastlePhaseRunner {
         `${phase} left uncommitted changes in the Sandcastle worktree`
       );
     return { result: "implemented", head: afterHead, ...narrative };
+  }
+
+  // The model's own account and the commit it left on the task branch, for a phase the source git guard failed
+  // after the model finished. Nothing is claimed that cannot be read: an unparseable result or an unmoved head
+  // contributes nothing, and no work at all returns undefined.
+  async salvageModelWork(phase, produced, beforeHead) {
+    if (phase === "readiness") return undefined;
+    let narrative = {};
+    try {
+      narrative = narrativeOf(parseTaggedJson(produced.stdout));
+    } catch {
+      // The model's result was not readable; the head may still tell what it committed.
+    }
+    let head;
+    try {
+      const afterHead = await this.readHead();
+      if (afterHead !== beforeHead) head = afterHead;
+    } catch {
+      // The worktree is unreadable; report no head.
+    }
+    const work = { ...(head ? { head } : {}), ...narrative };
+    return Object.keys(work).length > 0 ? work : undefined;
   }
 
   // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
@@ -879,6 +899,14 @@ export class SandcastlePhaseRunner {
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
   }
+}
+
+function narrativeOf(output) {
+  return {
+    ...(typeof output.summary === "string" ? { summary: output.summary } : {}),
+    ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
+    ...(typeof output.blocker === "string" ? { blocker: output.blocker } : {}),
+  };
 }
 
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {

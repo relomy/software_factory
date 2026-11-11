@@ -1,6 +1,6 @@
 # TASK
 
-Review the code changes on this task branch since {{baseCommit}} (current commit {{currentCommit}}) and improve code clarity, consistency, and maintainability while preserving exact functionality. Project task {{taskId}}: {{title}}
+Review the code changes on this task branch since {{baseCommit}} (current commit {{currentCommit}}) in one pass: check them against the task request, check them against the repository's standards, improve clarity while preserving required behavior, then fix what you found and verify. Project task {{taskId}}: {{title}}
 
 # CONTEXT
 
@@ -24,9 +24,23 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 # REVIEW PROCESS
 
-1. **Understand the change**: Read the diff and commits to understand the intent, then compare it with the task request and the discussion above.
+Work through the four stages below in order, in this one session. Stages 1 to 3 only read and record findings: make no edits until stage 4. Review once; do not repeat the review after fixing.
 
-2. **Analyze for improvements**: Look for opportunities to:
+1. **SPEC: does the change do what was asked?**
+   - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
+   - For each, inspect the code and the tests and record its evidence as one of: `tested` (a test exercises it; name the test), `inferred` (the code appears to implement it but no test exercises it), `partial`, `missing`, or `wrong`. Do not call a criterion satisfied from the diff's intent or the author's description alone.
+   - Look for negative cases: inputs or states where the request says the feature must do nothing, refuse, or behave differently, and repeated or duplicate invocations. Check that the code handles each and say whether a test covers it.
+   - Look for scope creep: changes the request did not ask for.
+   - Check that every user-visible message, report, or output text stays accurate in each state it can be shown, not only the main one.
+   - Record each gap as a finding, with the criterion it comes from, before moving on.
+
+2. **STANDARDS: does the change follow the repository's rules and stay correct and safe?**
+   - Follow the coding standards in CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, and respect the GLOSSARY and ADRs, for whichever of these exist in the repository. Record each violation.
+   - Check correctness: edge cases, error handling that hides a failure a maintainer would need to see, and unsafe casts or unchecked assumptions.
+   - Check security: injection vulnerabilities, credential leaks, or other security issues.
+   - Check that new or changed behavior has tests where the repository's standards or the nature of the change call for them. Do not ask for tests where they are inappropriate (for example documentation, prompt text, or configuration with no executable behavior).
+
+3. **SIMPLIFICATION: can the code be clearer without changing what it must do?** Look for opportunities to:
    - Reduce unnecessary complexity and nesting
    - Eliminate redundant code and abstractions
    - Improve readability through clear variable and function names
@@ -35,32 +49,29 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
    - Avoid nested ternary operators - prefer switch statements or if/else chains
    - Choose clarity over brevity - explicit code is often better than overly compact code
 
-3. **Check correctness**:
-   - Does the implementation match the intent? Are edge cases handled?
-   - Are new/changed behaviours covered by tests?
-   - Are there unsafe casts or unchecked assumptions?
-   - Does the change introduce injection vulnerabilities, credential leaks, or other security issues?
+   Record only concrete improvements. Avoid over-simplification that could reduce clarity or maintainability, create overly clever solutions, combine too many concerns into single functions or components, remove helpful abstractions, or make the code harder to debug or extend. <!-- ADAPTATION: scoped, see prompts/README.md --> Never change what the code does beyond what the request or a concrete finding from stages 1 and 2 requires: all other features, outputs, and behaviors must remain intact.
 
-4. **Maintain balance**: Avoid over-simplification that could:
-   - Reduce code clarity or maintainability
-   - Create overly clever solutions that are hard to understand
-   - Combine too many concerns into single functions or components
-   - Remove helpful abstractions that improve code organization
-   - Make the code harder to debug or extend
+4. **FIX AND VERIFY: act on the findings, then check once.**
+   - Fix each finding from stages 1 to 3 directly on this branch, or decline it with a reason. Add or extend tests for a missing or inferred behavior when a test is appropriate. Clarity changes must not alter behavior.
+   - Run the configured checks listed below once, after your edits, and fix any failure you caused.
+   - Commit describing the changes. If there is nothing to change, make no commit.
 
-5. **Apply project standards**: Follow the coding standards in CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, and respect the GLOSSARY and ADRs, for whichever of these exist in the repository.
+Configured checks:
 
-6. **Preserve functionality**: Never change what the code does - only how it does it. All original features, outputs, and behaviors must remain intact. <!-- ADAPTATION: scoped, see prompts/README.md --> Preserve functionality not required to change by the request or by a concrete finding.
+{{checks}}
 
 # EXECUTION
 
-If you find improvements to make:
+Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-1. Make the changes directly on this branch
-2. Run these configured checks to ensure nothing is broken:
-{{checks}}
-3. Commit describing the refinements
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. Ask a focused question instead, using the `question` result below, and list the unresolved findings in it.
 
-If the code is already clean and well-structured, do nothing. Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes. If a material requirement is ambiguous, ask a focused question instead.
+# REPORT
 
-Once complete, output exactly one JSON object inside <factory-result> tags: {"result":"reviewed","summary":"..."} or {"result":"question","questions":["..."]}.
+Once complete, output exactly one JSON object inside <factory-result> tags: {"result":"reviewed","summary":"..."} or {"result":"question","questions":["..."]}. Do not add other fields. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with three sections headed `Spec`, `Standards` and `Simplification`:
+
+- Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
+- Standards: violations and correctness or security findings, or "none found".
+- Simplification: the changes made, or "none needed".
+
+Under each section, list every finding as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. Name the check commands you ran and their result.

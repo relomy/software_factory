@@ -137,6 +137,14 @@ export function buildRunReport(state) {
       "",
       ...state.sourceGitChanges.map((change) => `- ${change}`)
     );
+  if (state.sourceGitDiff) {
+    const { path, lines: total } = state.sourceGitDiff;
+    const hidden = total - (state.sourceGitChanges?.length ?? 0);
+    lines.push(
+      "",
+      `${hidden > 0 ? `... ${hidden} more lines. ` : ""}Full diff (${total} lines) is in the run evidence: ${path}`
+    );
+  }
   if (state.sourceGitInformational?.length)
     lines.push(
       "",
@@ -156,9 +164,20 @@ export function buildRunReport(state) {
     lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
   if (state.startingCommit)
     lines.push(`- Starting commit: ${state.startingCommit}`);
-  lines.push(...taskCommitLines(state));
+  const commits = taskCommits(state);
+  lines.push(...commits.lines);
   if (state.currentHead && state.currentHead !== state.startingCommit)
     lines.push(`- Result commit: ${state.currentHead}`);
+  // The branch the model worked on (Sandcastle runs only), at the last commit a phase made; the publication
+  // branch below is a different ref.
+  const taskBranch =
+    state.executionConfig?.runner === "sandcastle"
+      ? state.executionConfig.branch
+      : null;
+  if (taskBranch)
+    lines.push(
+      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`
+    );
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
     lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};
@@ -202,24 +221,33 @@ export function buildRunReport(state) {
   return `${lines.join("\n")}\n`;
 }
 
-// Every commit the run's phases made, in order, from the recorded phase results. A reviewer commit is a review
-// result head that differs from the head the review looked at (an unchanged head is recorded for writers-on runs too).
-function taskCommitLines(state) {
+const COMMIT_LABELS = {
+  implementation: "Implementation",
+  correction: "Correction",
+  review: "Reviewer",
+};
+
+// Every commit the run's phases made, in order, from the recorded phase results, and the last of them. A reviewer
+// commit is a review result head that differs from the head the review looked at (an unchanged head is recorded
+// for writers-on runs too). A phase that failed after the model committed (the source git guard fires after the
+// model finished) keeps that work as `modelWork`; it is reported as a commit of that phase.
+function taskCommits(state) {
   const lines = [];
   let head = state.startingCommit;
-  for (const { phase, status, result } of state.history ?? []) {
-    if (status !== "completed" || !result?.head) continue;
-    if (phase === "review") {
-      if (result.head !== (result.reviewedHead ?? head))
-        lines.push(`- Reviewer commit: ${result.head}`);
-    } else if (phase === "implementation") {
-      lines.push(`- Implementation commit: ${result.head}`);
-    } else if (phase === "correction") {
-      lines.push(`- Correction commit: ${result.head}`);
-    } else continue;
-    head = result.head;
+  let last;
+  for (const { phase, status, result, modelWork } of state.history ?? []) {
+    const label = COMMIT_LABELS[phase];
+    const recorded = status === "completed" ? result : modelWork;
+    if (!label || !recorded?.head) continue;
+    if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
+      continue;
+    lines.push(
+      `- ${label} commit: ${recorded.head}${status === "completed" ? "" : " (the phase then failed)"}`
+    );
+    head = recorded.head;
+    last = recorded.head;
   }
-  return lines;
+  return { lines, head: last };
 }
 
 // Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.mjs).
