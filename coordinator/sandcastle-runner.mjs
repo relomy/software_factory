@@ -24,6 +24,7 @@ import {
   describeSandboxHooks,
   provisionSandboxHooks,
 } from "./sandbox-hooks.mjs";
+import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
@@ -137,6 +138,7 @@ export class SandcastlePhaseRunner {
     try {
       await this.open(context.signal, context.currentHead, {
         recordSandboxHooks: context.recordSandboxHooks,
+        recordSandcastleIgnore: context.recordSandcastleIgnore,
       });
     } catch (error) {
       // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), and one
@@ -240,7 +242,7 @@ export class SandcastlePhaseRunner {
   async open(
     signal,
     expectedHead = this.task.input.head,
-    { recordSandboxHooks } = {}
+    { recordSandboxHooks, recordSandcastleIgnore } = {}
   ) {
     if (this.sandbox) return;
     signal?.throwIfAborted();
@@ -293,6 +295,8 @@ export class SandcastlePhaseRunner {
       this.branch,
       this.task.input.head
     );
+    // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
+    await this.prepareSandcastleIgnore(recordSandcastleIgnore);
     process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
@@ -383,6 +387,25 @@ export class SandcastlePhaseRunner {
       await this.close({ discard: discardOnClose });
       throw error;
     }
+  }
+
+  // Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
+  async prepareSandcastleIgnore(recordSandcastleIgnore) {
+    const outcome = await ensureSandcastleIgnore({
+      repositoryPath: this.sourceRepositoryPath,
+      git: (cwd, ...args) =>
+        execFileSync(this.gitToolPath, args, {
+          cwd,
+          encoding: "utf8",
+          env: gitChildEnv(),
+          stdio: ["ignore", "pipe", "pipe"],
+        }).trim(),
+    });
+    await this.writeDiagnostic(
+      `${this.task.id}-sandcastle-ignore-run-${this.runId ?? "untracked"}.json`,
+      `${JSON.stringify({ taskId: this.task.id, ...outcome }, null, 2)}\n`
+    );
+    await recordSandcastleIgnore?.(outcome);
   }
 
   // The outcome goes to the run's diagnostics and to the engine, so a model commit that ran without the

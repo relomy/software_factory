@@ -1966,6 +1966,44 @@ test("the generated hooks reach the task worktree before setup runs, and the out
   }
 });
 
+test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the first worktree, and the outcome is recorded and diagnosed", async () => {
+  const { fixture, runner } = await realGitRunner({ setup: [] });
+  try {
+    const ignoreFile = join(fixture.source, ".sandcastle", ".gitignore");
+    const createWorktree = runner.createWorktree;
+    let existedAtWorktree;
+    runner.createWorktree = async (...args) => {
+      existedAtWorktree = await stat(ignoreFile).then(
+        () => true,
+        () => false
+      );
+      return createWorktree(...args);
+    };
+    const outcomes = [];
+    await runner.open(undefined, fixture.head, {
+      recordSandcastleIgnore: async (outcome) => outcomes.push(outcome),
+    });
+    assert.equal(existedAtWorktree, true);
+    assert.deepEqual(outcomes, [{ outcome: "created" }]);
+    assert.equal(
+      await readFile(ignoreFile, "utf8"),
+      ".gitignore\n.env\nlogs/\nworktrees/\n"
+    );
+    const [diagnostic] = (
+      await readdir(join(fixture.root, "diagnostics"))
+    ).filter((name) => name.includes("sandcastle-ignore"));
+    assert.deepEqual(
+      JSON.parse(
+        await readFile(join(fixture.root, "diagnostics", diagnostic), "utf8")
+      ),
+      { taskId: task.id, outcome: "created" }
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test("hooks that are configured but absent from the source are recorded as unavailable and warned about on stderr, and the run still opens", async (t) => {
   const warn = t.mock.method(console, "error", () => {});
   const { fixture, runner } = await realGitRunner({ setup: [] });

@@ -109,6 +109,34 @@ test("a source git change ends the run failed with the diff in state and report"
   }
 });
 
+test("the Sandcastle ignore outcome is recorded in state", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-sandcastle-ignore-state-")
+  );
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            await context.recordSandcastleIgnore({ outcome: "created" });
+            throw new Error("later failure");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /later failure/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(saved.sandcastleIgnore, { outcome: "created" });
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("the sandbox hooks outcome is recorded in state, shown in the report, and an unavailable one is called out", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-sandbox-hooks-state-")
