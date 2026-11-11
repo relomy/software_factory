@@ -1,6 +1,7 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 
 // Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
 const NON_SUCCESS_EXIT_CODES = {
@@ -35,6 +36,12 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     preserveCommand: preserveSavedCommit(state, target),
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
+    sandboxHooks: state.sandboxHooks
+      ? {
+          ...state.sandboxHooks,
+          summary: describeSandboxHooks(state.sandboxHooks),
+        }
+      : null,
     correctionCycles: state.correctionCycles,
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,

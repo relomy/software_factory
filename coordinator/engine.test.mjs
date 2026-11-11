@@ -109,6 +109,43 @@ test("a source git change ends the run failed with the diff in state and report"
   }
 });
 
+test("the sandbox hooks outcome is recorded in state, shown in the report, and an unavailable one is called out", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-sandbox-hooks-state-")
+  );
+  const outcome = {
+    outcome: "unavailable",
+    directory: ".husky/_",
+    reason: "it does not exist in the source checkout",
+  };
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            await context.recordSandboxHooks(outcome);
+            throw new Error("later failure");
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      /later failure/
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.deepEqual(saved.sandboxHooks, outcome);
+    assert.match(
+      buildRunReport(saved),
+      /Git hooks UNAVAILABLE in the sandbox: \.husky\/_ is configured but it does not exist/
+    );
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("informational source git notes are recorded in state and the report without failing the run", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-source-git-notes-test-")

@@ -1890,6 +1890,75 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
   }
 });
 
+// The source's hooks directory is generated and ignored, as husky's is: only the host run of husky created it.
+async function sourceWithGeneratedHooks(fixture) {
+  const sourceGit = (...args) =>
+    execFileSync("git", ["-C", fixture.source, ...args], { encoding: "utf8" });
+  await mkdir(join(fixture.source, ".husky/_"), { recursive: true });
+  await writeFile(join(fixture.source, ".husky/_/pre-commit"), "#!/bin/sh\n", {
+    mode: 0o755,
+  });
+  await writeFile(
+    join(fixture.source, ".git/info/exclude"),
+    ".husky/_\n",
+    "utf8"
+  );
+  sourceGit("config", "core.hooksPath", ".husky/_");
+}
+
+test("the generated hooks reach the task worktree before setup runs, and the outcome is recorded and handed to the run", async () => {
+  const { fixture, runner, worktreePath } = await realGitRunner({
+    // Fails unless the host copied the hooks before setup.
+    setup: ["test -x .husky/_/pre-commit"],
+  });
+  try {
+    await sourceWithGeneratedHooks(fixture);
+    const outcomes = [];
+    await runner.open(undefined, fixture.head, {
+      recordSandboxHooks: async (outcome) => outcomes.push(outcome),
+    });
+    const expected = {
+      outcome: "copied",
+      directory: ".husky/_",
+      files: 1,
+    };
+    assert.deepEqual(outcomes, [expected]);
+    assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile());
+    const [diagnostic] = (
+      await readdir(join(fixture.root, "diagnostics"))
+    ).filter((name) => name.includes("sandbox-hooks"));
+    assert.deepEqual(
+      JSON.parse(
+        await readFile(join(fixture.root, "diagnostics", diagnostic), "utf8")
+      ),
+      { taskId: task.id, ...expected }
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("hooks that are configured but absent from the source are recorded as unavailable, and the run still opens", async () => {
+  const { fixture, runner } = await realGitRunner({ setup: [] });
+  try {
+    execFileSync(
+      "git",
+      ["-C", fixture.source, "config", "core.hooksPath", ".husky/_"],
+      { stdio: "ignore" }
+    );
+    const outcomes = [];
+    await runner.open(undefined, fixture.head, {
+      recordSandboxHooks: async (outcome) => outcomes.push(outcome),
+    });
+    assert.equal(outcomes[0].outcome, "unavailable");
+    assert.match(outcomes[0].reason, /does not exist in the source checkout/);
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 const promptDirectory = join(import.meta.dirname, "prompts");
 const coordinatorIdentity = {
   commit: "a".repeat(40),

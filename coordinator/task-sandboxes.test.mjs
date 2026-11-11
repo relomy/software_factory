@@ -61,6 +61,39 @@ test("one worktree backs a model sandbox opened up front; a checks sandbox is op
   assert.deepEqual(events.slice(2), ["sandbox checks", "use", "close checks"]);
 });
 
+test("the worktree is prepared on the host after it exists and before any sandbox opens or setup runs", async () => {
+  const { events, request, worktree } = recorder();
+  worktree.worktreePath = "/repo/.sandcastle/worktrees/factory-t";
+  await openTaskSandboxes({
+    ...request,
+    prepareWorktree: async (worktreePath) => {
+      events.push(`prepare ${worktreePath}`);
+    },
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+  });
+  assert.deepEqual(events.slice(1), [
+    "prepare /repo/.sandcastle/worktrees/factory-t",
+    "sandbox model",
+    "exec model npm ci",
+  ]);
+  assert.ok(events[0].startsWith("worktree "), "the worktree exists first");
+});
+
+test("a failing worktree preparation closes the worktree and opens no sandbox", async () => {
+  const { events, request } = recorder();
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      prepareWorktree: async () => {
+        throw new Error("cannot prepare");
+      },
+    }),
+    /cannot prepare/
+  );
+  assert.deepEqual(events.slice(1), ["close worktree"]);
+});
+
 // Sandcastle 0.14.0's `createSandbox` hooks ignore a non-zero exit and `timeoutMs` and run entries in
 // parallel (probed on Seatbelt), so the setup commands run through `exec` here instead, one at a time.
 test("setup commands run in file order in the model sandbox before it is handed out", async () => {

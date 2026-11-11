@@ -787,3 +787,43 @@ test("a fixture run has no task branch to report", () => {
   });
   assert.doesNotMatch(body, /Task branch/);
 });
+
+test("a run that recorded working sandbox hooks reports them as a verified fact, without a warning", () => {
+  const body = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    history: [],
+    sandboxHooks: { outcome: "copied", directory: ".husky/_", files: 3 },
+  });
+  assert.match(
+    body,
+    /### Verified facts[\s\S]*- Git hooks: copied the generated \.husky\/_ \(3 files\)/
+  );
+  assert.doesNotMatch(body, /UNAVAILABLE/);
+});
+
+test("a run with no hooks configured says so in the verified facts", () => {
+  const body = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    history: [],
+    sandboxHooks: { outcome: "none" },
+  });
+  assert.match(body, /- Git hooks: no hooks configured in the source checkout/);
+});
+
+test("unavailable sandbox hooks are a visible paragraph, not only a verified-facts line", () => {
+  const body = buildRunReport({
+    taskId: "t",
+    status: "human-review",
+    history: [],
+    sandboxHooks: {
+      outcome: "unavailable",
+      directory: ".husky/_",
+      reason: "it does not exist in the source checkout",
+    },
+  });
+  const [before] = body.split("### Verified facts");
+  assert.match(before, /Git hooks UNAVAILABLE in the sandbox: \.husky\/_/);
+  assert.equal(body.match(/UNAVAILABLE/g).length, 1);
+});
