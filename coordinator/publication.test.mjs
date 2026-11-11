@@ -19,7 +19,7 @@ import {
   runMarker,
   unparsedReviewMarker,
 } from "./publication.mjs";
-import { findByMarker } from "./markers.mjs";
+import { findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { reportMarker } from "./report.mjs";
 
 const coordinatorIdentity = {
@@ -738,25 +738,54 @@ test("the unparsed review comment carries the label, the fenced raw text, the er
   assert.ok(body.includes("+new"));
 });
 
-test("raw text holding any factory marker is not found as that marker's comment", async () => {
-  const markers = [
-    runMarker("pilot-task"),
-    reviewMarker("pilot-task"),
-    checksFailedMarker("pilot-task"),
-    reportMarker("pilot-task"),
-    "<!-- software-factory-readiness:pilot-task -->",
-    unparsedReviewMarker("pilot-task"),
+// Every factory marker opens with `<!--`, so output with no `<!--` cannot be found as any marker (present or future).
+// Exhaustive over every sequence of up to four fragments: the pieces of an opener, an escaped opener, whitespace, and
+// each marker form the factory writes.
+test("neutralizeMarkers output never contains a comment opener, for any input built from marker-like fragments", () => {
+  const fragments = [
+    "<",
+    "!",
+    "-",
+    "<!--",
+    "<\\!--",
+    "\n",
+    runMarker("t"),
+    reviewMarker("t"),
+    checksFailedMarker("t"),
+    reportMarker("t"),
+    unparsedReviewMarker("t"),
+    "<!-- software-factory-readiness:t -->",
   ];
+  const inputs = [""];
+  let layer = [""];
+  for (let length = 1; length <= 4; length += 1) {
+    layer = layer.flatMap((prefix) =>
+      fragments.map((fragment) => prefix + fragment)
+    );
+    inputs.push(...layer);
+  }
+  for (const input of inputs)
+    assert.doesNotMatch(
+      neutralizeMarkers(input),
+      /<!--/u,
+      JSON.stringify(input)
+    );
+});
+
+test("raw text holding factory markers reaches the unparsed review comment with no comment opener but its own marker's", async () => {
   const comments = [];
   await postUnparsedReview(
     unparsedArgs(comments, {
       task: { id: "other" },
-      raw: `${markers.join("\n")}\n<!<!----\n<!--software-factory-run:x-->`,
+      raw: `${runMarker("pilot-task")}\n${reportMarker("pilot-task")}\n<!<!----\n<!--software-factory-run:x-->`,
     })
   );
-  for (const marker of markers)
-    assert.equal(findByMarker(comments, marker), undefined, marker);
+  assert.ok(comments[0].body.startsWith(unparsedReviewMarker("other")));
   assert.doesNotMatch(comments[0].body.split("\n").slice(1).join("\n"), /<!--/);
+  assert.equal(
+    findByMarker(comments, unparsedReviewMarker("pilot-task")),
+    undefined
+  );
   assert.ok(
     comments[0].body.includes("software-factory-run-report:pilot-task")
   );
