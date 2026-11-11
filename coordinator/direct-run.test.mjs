@@ -33,7 +33,6 @@ const directTask = {
   title: "Direct request",
   request: "Implement the described behavior.",
   input: {
-    specRevision: "2".repeat(40),
     comments: ["Use the existing loader."],
   },
 };
@@ -51,7 +50,6 @@ function directRunner(calls, observed = {}) {
       if (phase === "checks") return { result: "passed" };
       return {
         result: "approved",
-        reviewedHead: context.currentHead,
         reviewedHead: context.currentHead,
       };
     },

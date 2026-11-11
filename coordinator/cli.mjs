@@ -17,7 +17,7 @@ import {
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
-import { createImplementationWriters } from "./gh.mjs";
+import { createGhRunner, createImplementationWriters } from "./gh.mjs";
 import {
   resolveFactoryPullRequest,
   publicationBranch,
@@ -25,7 +25,6 @@ import {
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
 import { repositorySlug } from "./readiness.mjs";
-import { createGhRunner } from "./gh.mjs";
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.

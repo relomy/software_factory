@@ -11,7 +11,6 @@ const task = {
   request: "Unify the loader behavior.",
   input: {
     head: "1".repeat(40),
-    specRevision: "2".repeat(40),
   },
 };
 const coordinatorIdentity = {
@@ -64,7 +63,6 @@ function correctionRun({
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },

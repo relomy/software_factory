@@ -19,7 +19,7 @@ const task = {
   id: "issue-9",
   title: "Do it",
   request: "r",
-  input: { specRevision: "2".repeat(40) },
+  input: {},
 };
 
 async function environment(body) {
@@ -229,7 +229,6 @@ function persistentFinalFailure(work, implemented) {
           result: "reviewed",
           head: await commit(work, "three\n"),
           reviewedHead: context.currentHead,
-          specRevision: task.input.specRevision,
         };
       if (phase === "correction")
         return {

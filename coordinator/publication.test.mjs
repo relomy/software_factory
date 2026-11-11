@@ -83,7 +83,7 @@ const task = {
   id: "issue-8",
   title: "Do it",
   request: "r",
-  input: { specRevision: "2".repeat(40) },
+  input: {},
 };
 
 test("passing checks publish the branch from main and open one draft PR before review", () =>

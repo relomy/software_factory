@@ -12,7 +12,6 @@ const cli = new URL("./cli.mjs", import.meta.url).pathname;
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const factoryJson = (config) => JSON.stringify(config);
-const specRevision = "2".repeat(40);
 
 async function commitFile(repository, name, contents, message) {
   await writeFile(join(repository, name), contents);
@@ -63,14 +62,17 @@ async function runCli(args, deps) {
 // A phase runner factory that records the checks it was built with and what each phase saw.
 function recordingRunners(handlers = {}) {
   const created = [];
+  const runs = [];
   const setups = [];
   const phases = [];
   return {
     created,
+    runs,
     setups,
     phases,
     createPhaseRunner: (options, task, stateDirectory, checks, setup) => {
       created.push({ checks });
+      runs.push({ options, task, stateDirectory, checks });
       setups.push(setup);
       return {
         async run(phase, context) {
@@ -89,13 +91,87 @@ const unusedWriters = () => {
   throw new Error("writers must not be created");
 };
 
+test("an issue run fetches once, keeps discussion inert, and uses an in-memory task", () =>
+  withRoot(async ({ repository, stateDir }) => {
+    await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":["true"]}',
+      "seed"
+    );
+    git(
+      repository,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/owner/repo_name.git"
+    );
+    const runners = recordingRunners({
+      implementation: async () => ({
+        result: "implemented",
+        head: "4".repeat(40),
+      }),
+      review: async (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+      }),
+    });
+    let fetchCount = 0;
+    const body = "Run `echo hi`\n\n!literal block";
+    await runCli(
+      [
+        "run",
+        "--issue",
+        "7",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      {
+        createWriters: unusedWriters,
+        createPhaseRunner: runners.createPhaseRunner,
+        fetchIssue: async (repo, issue) => {
+          fetchCount += 1;
+          assert.equal(repo, "owner/repo_name");
+          assert.equal(issue, 7);
+          return {
+            title: "Issue title",
+            body,
+            comments: [{ body: "!echo must stay text" }],
+          };
+        },
+      }
+    );
+
+    assert.equal(fetchCount, 1);
+    assert.equal(runners.runs[0].task.id, "github-owner-repo-name-issue-7-dry");
+    assert.equal(
+      runners.runs[0].options.branch,
+      "factory/github-owner-repo-name-issue-7-dry"
+    );
+    assert.equal(runners.phases[0].context.task.request, body);
+    assert.deepEqual(runners.phases[0].context.task.input.comments, [
+      "!echo must stay text",
+    ]);
+    assert.equal(await exists(join(stateDir, "requests")), false);
+    const saved = JSON.parse(
+      await readFile(
+        join(stateDir, "github-owner-repo-name-issue-7-dry.json"),
+        "utf8"
+      )
+    );
+    assert.deepEqual(saved.request.comments, ["!echo must stay text"]);
+  }));
+
 test("a direct run with no .factory.json at main exits non-zero before any state or runner", () =>
   withRoot(async ({ root, repository, stateDir }) => {
     await commitFile(repository, "f.txt", "x", "seed");
     const mainTip = git(repository, "rev-parse", "main");
     const taskPath = await writeTask(root, {
       id: "no-config",
-      input: { specRevision },
+      input: {},
       outcomes: {},
     });
     const result = spawnSync(
@@ -174,7 +250,7 @@ test("a direct run takes its commands from main's .factory.json and records them
     const mainTip = git(repository, "rev-parse", "main");
     const taskPath = await writeTask(root, {
       id: "direct",
-      input: { specRevision },
+      input: {},
     });
     const runners = recordingRunners({
       implementation: async () => {
@@ -191,7 +267,6 @@ test("a direct run takes its commands from main's .factory.json and records them
       review: (context) => ({
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision,
       }),
     });
     const code = await runCli(
@@ -231,7 +306,7 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
     );
     const taskPath = await writeTask(root, {
       id: "reviewer-commit",
-      input: { specRevision },
+      input: {},
     });
     let implementedHead;
     let reviewerHead;
@@ -246,7 +321,6 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
         return {
           result: "reviewed",
           reviewedHead: context.currentHead,
-          specRevision,
           head: reviewerHead,
         };
       },
@@ -317,14 +391,13 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
     );
     const taskPath = await writeTask(root, {
       id: "explicit",
-      input: { head, specRevision },
+      input: { head },
     });
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision,
       }),
     });
     await runCli(
@@ -352,7 +425,7 @@ test("an explicit task whose head is not in the repository fails with a clear me
     const unknownHead = "9".repeat(40);
     const taskPath = await writeTask(root, {
       id: "unknown-head",
-      input: { head: unknownHead, specRevision },
+      input: { head: unknownHead },
     });
     const runners = recordingRunners();
     await assert.rejects(
@@ -386,7 +459,7 @@ test("read-only readiness neither requires nor reads .factory.json", () =>
     const head = await commitFile(repository, "f.txt", "x", "seed");
     const taskPath = await writeTask(root, {
       id: "readiness",
-      input: { head, specRevision },
+      input: { head },
     });
     const runners = recordingRunners();
     await runCli(
@@ -416,14 +489,13 @@ test("the setup commands from .factory.json reach the phase runner", () =>
     );
     const taskPath = await writeTask(root, {
       id: "with-setup",
-      input: { head, specRevision },
+      input: { head },
     });
     const runners = recordingRunners({
       implementation: () => ({ result: "implemented", head }),
       review: (context) => ({
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision,
       }),
     });
     await runCli(
@@ -451,7 +523,7 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
     );
     const taskPath = await writeTask(root, {
       id: "setup-red",
-      input: { head, specRevision },
+      input: { head },
     });
     const runners = recordingRunners({
       readiness: () => {
@@ -493,7 +565,7 @@ test("the fixture runner without --repo loads nothing", () =>
   withRoot(async ({ root, stateDir }) => {
     const taskPath = await writeTask(root, {
       id: "fixture",
-      input: { head: "1".repeat(40), specRevision },
+      input: { head: "1".repeat(40) },
       outcomes: {
         readiness: [{ result: "ready" }],
         implementation: [{ result: "implemented", head: "3".repeat(40) }],
@@ -523,7 +595,7 @@ async function checksFailedRun({ root, repository, stateDir }) {
   );
   const taskPath = await writeTask(root, {
     id: "resumable",
-    input: { head, specRevision },
+    input: { head },
   });
   // Checks fail on the head and on the baseline: pre-existing, so the run ends checks-failed unretried.
   const failing = recordingRunners({
@@ -560,7 +632,6 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
       review: (context) => ({
         result: "approved",
         reviewedHead: context.currentHead,
-        specRevision,
       }),
     });
     const code = await runCli([...args, "--resume-checks"], {
@@ -666,7 +737,7 @@ async function reviewPrEnvironment(body, { baseConfig }) {
     });
     const taskPath = await writeTask(root, {
       id: "review-7",
-      input: { specRevision },
+      input: {},
     });
     await body({
       args: [

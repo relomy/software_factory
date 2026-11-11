@@ -12,7 +12,6 @@ const task = {
   request: "Unify the loader behavior.",
   input: {
     head: "1".repeat(40),
-    specRevision: "2".repeat(40),
   },
 };
 const coordinatorIdentity = {
@@ -496,7 +495,6 @@ test("checks-only resume continues the saved head into independent review", asyn
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -666,7 +664,6 @@ test("normal task completion records pinned identities and a passing check attem
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -738,7 +735,6 @@ test("phase evidence keeps the full returned object apart from normalized policy
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -981,7 +977,6 @@ test("review correction loop stops at two cycles", async () => {
             result: "blocking",
             findings: ["unresolved requirement failure"],
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -1131,7 +1126,6 @@ test("checks-only resume applies bounded check corrections before review", async
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -1247,7 +1241,6 @@ function hookGateRun({ gate }) {
           return {
             result: "approved",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
           };
         },
       },
@@ -1364,7 +1357,6 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
           return {
             result: "reviewed",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
             head: reviewerHead,
           };
         },
@@ -1437,7 +1429,6 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
           return {
             result: "reviewed",
             reviewedHead: context.currentHead,
-            specRevision: context.inputIdentity.specRevision,
             head: reviewerHead,
           };
         },
