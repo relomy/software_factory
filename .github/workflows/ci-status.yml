@@ -99,16 +99,23 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
+      - name: Install Linux isolation tooling
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
       # No shared Actions cache, supplied secrets or write token.
       # Tooling, commands and process cleanup come from the trusted definition.
       - name: Install trusted formatting tooling
-        run: node ../control/scripts/run-ci.mjs npm ci --prefix ../control --ignore-scripts --no-audit --no-fund
+        working-directory: control
+        run: node scripts/run-ci.mjs npm ci --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
-        run: node ../control/scripts/run-ci.mjs node ../control/node_modules/prettier/bin/prettier.cjs --ignore-unknown --check .
-      - name: Install coordinator dependencies
-        run: node ../control/scripts/run-ci.mjs npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
+        run: node ../control/scripts/run-ci.mjs node ../control/scripts/validate-ci.mjs format .
+      - name: Install trusted coordinator dependencies
+        working-directory: control/coordinator
+        run: node ../scripts/run-ci.mjs npm ci --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
-        run: node ../control/scripts/run-ci.mjs node --test --test-reporter=dot coordinator/*.test.mjs scripts/*.test.mjs
+        env:
+          EXPECTED_SHA: ${{ needs.selection.outputs.sha }}
+        run: node ../control/scripts/run-ci.mjs node ../control/scripts/validate-ci.mjs test . "$EXPECTED_SHA"
 
   result:
     needs: [selection, checks]

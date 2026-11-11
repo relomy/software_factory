@@ -24,6 +24,47 @@ The command invokes the Node test runner directly, so replacing the PR's
 `npm test` script with a no-op cannot forge validation. No secrets, persisted
 checkout credential, or shared Actions cache are supplied to execution.
 
+### Execution attestation
+
+Success means all `coordinator/*.test.mjs` and `scripts/*.test.mjs` at the requested
+head ran through the trusted Node test command, against that pristine source
+revision and **default-branch dependencies**. It does not certify the honesty or
+completeness of PR assertions: PR authors can intentionally change tests, skip
+cases or return success. Those committed changes require review. Dependency
+changes must also reach the trusted tooling revision before CI validates against
+them; a green status does not attest to a PR's proposed dependency graph.
+
+Before any PR code executes, formatting uses an explicit trusted data-only
+configuration and ignore file, disables EditorConfig discovery, and installs
+only trusted locks with lifecycle scripts disabled. PR JavaScript configs,
+plugins, ignore files, package scripts and dependency locks have no execution
+authority. Formatting remains a whole-tree check with trusted exclusions.
+
+Immediately before tests, the harness checks HEAD and a pristine index/worktree,
+rejects preexisting dependency mountpoints and symlinked test directories, and
+enumerates both required test globs. Linux Bubblewrap makes the filesystem,
+including source, harness, dependencies and runner command files, read-only.
+Only private scratch and the sandbox's device/proc filesystems are writable.
+Tests can create temporary fixture repos but cannot rewrite a sibling test,
+replace an imported source file, chmod the protection away, or replace the trusted
+wrapper. PID/user/mount/network namespaces contain detached descendants; namespace
+or mount failures fail validation. This requires working unprivileged Bubblewrap
+on the hosted runner and remains subject to live acceptance.
+
+The Mac path now **fails closed** before testing. Nesting Seatbelt denies the
+inner sandbox application and would cause the real Seatbelt tests to skip.
+Removing protection or accepting those skips would weaken the attestation.
+Self-hosted activation therefore additionally requires a supported isolation
+mechanism that preserves the full macOS test semantics (for example a fresh
+isolated VM with immutable validation inputs). This implementation does not
+provide that mechanism. Local `npm test` still runs macOS integration tests
+normally; this restriction applies to adversarial CI execution.
+
+The sandbox is an integrity boundary for validation inputs, not a proof that
+arbitrary tests cannot execute code. Host administrators, trusted tooling and
+kernel/namespace enforcement remain trusted. No untrusted phase runs before
+protection is established. Separate hosted result jobs still own status writes.
+
 The isolated result job checks out only trusted code. It rechecks the source
 identity, open PR/current head and the exact validated SHA. Only its own
 `needs.checks.result == success` can publish success. Failed, skipped, cancelled
@@ -85,6 +126,11 @@ unavailable to PR workflows and automatic activation off. Required status
 source selection alone also cannot authenticate arbitrary same-repository
 workflows sharing the GitHub Actions identity; repository writers remain a
 GitHub trust boundary. No host or settings mutations are performed here.
+
+Selected-workflow runner restrictions are documented for organization/enterprise
+runner groups. Repository-level personal-account registration must not be treated
+as equivalent. Availability for this account has not been established; labels
+and the activation variable supply no evidence of such enforcement.
 
 #98 must capture live evidence for:
 

@@ -1,0 +1,3 @@
+# Trusted formatting exclusions. PR ignore/config files are not consulted.
+node_modules/
+.git/
