@@ -58,6 +58,10 @@ export async function runWorkspace(
       return 143;
     if (interrupted) return 128 + constants.signals[interrupted];
     const probe = process.env.CREDENTIAL_PROBE === "true";
+    const productEnv = { ...process.env };
+    delete productEnv.PREPARE_HANDOFF;
+    delete productEnv.TASK_RECORD;
+    delete productEnv.CREDENTIAL_PROBE;
     child = spawn(
       probe ? process.execPath : command,
       probe
@@ -72,7 +76,7 @@ export async function runWorkspace(
         stdio: "inherit",
         cwd: temporary,
         env: {
-          ...process.env,
+          ...productEnv,
           TMPDIR: temporary,
           TMP: temporary,
           TEMP: temporary,

@@ -456,6 +456,36 @@ test("opt-in product hold is signalled and independently verified after cleanup"
 
 // Integration fixtures exercise real processes and a task-owned filesystem.
 
+test("prepared task does not pass its handoff to a nested supervisor", () => {
+  const root = mkdtempSync(join(tmpdir(), "nested-handoff-"));
+  const workspace = join(root, "outer");
+  mkdirSync(workspace);
+  writeFileSync(join(workspace, ".handoff-release"), "");
+  try {
+    const nested = `const {spawnSync}=require('node:child_process'); const r=spawnSync(process.execPath, ${JSON.stringify([runner, process.execPath, "-e", "process.exit(0)"])}, {timeout: 1500, encoding:'utf8'}); if (r.error) console.error(r.error.message); process.exit(r.status === 0 ? 0 : 1);`;
+    const result = spawnSync(
+      process.execPath,
+      [runner, "--workspace", workspace, process.execPath, "-e", nested],
+      {
+        env: {
+          ...process.env,
+          RUNNER_TEMP: root,
+          PREPARE_HANDOFF: "1",
+          TASK_RECORD: join(root, "record"),
+          GITHUB_RUN_ID: "123",
+          GITHUB_RUN_ATTEMPT: "1",
+        },
+        encoding: "utf8",
+        timeout: 8000,
+      }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(readdirSync(root), ["record"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 for (const code of [0, 7]) {
   test(`task workspace is removed after exit ${code}`, () => {
     const root = mkdtempSync(join(tmpdir(), "task-test-"));
@@ -463,7 +493,7 @@ for (const code of [0, 7]) {
       const result = spawnSync(
         process.execPath,
         [runner, process.execPath, "-e", `process.exit(${code})`],
-        { env: { ...process.env, RUNNER_TEMP: root } }
+        { env: { ...process.env, RUNNER_TEMP: root }, timeout: 10000 }
       );
       assert.equal(result.status, code);
       assert.deepEqual(readdirSync(root), []);
