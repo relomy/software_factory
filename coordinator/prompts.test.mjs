@@ -282,11 +282,27 @@ test("review prompt keeps correctness apart from standards, in both review modes
     assert.match(body.STANDARDS, /judg(?:e)?ment calls?/iu, mode);
     assert.match(body.STANDARDS, /repository's own rules/iu, mode);
     for (const smell of [
+      "Mysterious Name",
       "Duplicated Code",
       "Feature Envy",
+      "Data Clumps",
+      "Primitive Obsession",
+      "Repeated Switches",
       "Speculative Generality",
+      "Middle Man",
+      "Shotgun Surgery",
+      "Divergent Change",
     ]) {
       assert.ok(body.STANDARDS.includes(smell), `${mode}: ${smell}`);
+    }
+    for (const heading of [
+      "Spec",
+      "Correctness",
+      "Standards",
+      "Simplification",
+    ]) {
+      assert.ok(template.includes(`\`${heading}\``), `${mode}: ${heading}`);
+      assert.match(template, new RegExp(`^- ${heading}: `, "mu"), mode);
     }
     assert.match(template, /stages 1 to 4 only read/iu, mode);
     assert.match(template, /Fix each finding from stages 1 to 4/u, mode);

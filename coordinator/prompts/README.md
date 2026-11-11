@@ -60,8 +60,9 @@ conditional prose.
   five stages, SPEC, CORRECTNESS, STANDARDS, SIMPLIFICATION, and FIX AND VERIFY; stages 1 to 4 only read and record findings.
   CORRECTNESS takes the correctness, security and test-presence bullets that STANDARDS carried, wording unchanged. STANDARDS
   keeps the repository-standards bullet (CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, GLOSSARY, ADRs) and adds a short
-  baseline of named code smells (Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated
-  Switches, Speculative Generality, Middle Man, Shotgun Surgery, Divergent Change), a subset of the baseline in the operator's own code-review skill. Smells are
+  baseline of named code smells drawn from Fowler's code-smell catalogue; the list lives only in `review.md`'s STANDARDS
+  stage. Message Chains and Refused Bequest are left out: typical targets have little inheritance or call-chaining, and a
+  short list keeps reviewers focused. Smells are
   judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
   repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
   `Correctness` section. Still one model call, no subagents.
