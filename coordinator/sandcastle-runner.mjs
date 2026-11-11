@@ -672,7 +672,7 @@ export class SandcastlePhaseRunner {
             agent: codex(this.model, {
               captureSessions: false,
               ...(agentTempDirectory
-                ? { env: { TMPDIR: agentTempDirectory } }
+                ? { env: agentTempEnvironment(agentTempDirectory) }
                 : {}),
             }),
             promptFile: built.promptFile,
@@ -867,9 +867,12 @@ export class SandcastlePhaseRunner {
     return directory;
   }
 
-  // Fail before the model if git or a shell heredoc cannot work with the agent's TMPDIR.
+  // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
   async probeAgentSandbox(tempDirectory) {
-    const prefix = `TMPDIR=${shellQuote(tempDirectory)}`;
+    const environment = agentTempEnvironment(tempDirectory);
+    const prefix = `TMPDIR=${shellQuote(environment.TMPDIR)} TMPPREFIX=${shellQuote(environment.TMPPREFIX)}`;
+    const probeFile = join(tempDirectory, "heredoc-probe");
+    const heredoc = `cat > ${shellQuote(probeFile)} <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE\ncat ${shellQuote(probeFile)} && rm ${shellQuote(probeFile)}`;
     const probes = [
       {
         name: "git status",
@@ -877,8 +880,8 @@ export class SandcastlePhaseRunner {
         ok: () => true,
       },
       {
-        name: "shell heredoc",
-        command: `${prefix} sh -c ${shellQuote("cat <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE")}`,
+        name: "zsh heredoc",
+        command: `${prefix} zsh -c ${shellQuote(heredoc)}`,
         ok: (result) => result.stdout.trim() === "factory-heredoc-probe",
       },
     ];
@@ -886,7 +889,7 @@ export class SandcastlePhaseRunner {
       const result = await this.sandbox.exec(probe.command);
       if (result.exitCode !== 0 || !probe.ok(result)) {
         throw new Error(
-          `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${tempDirectory}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
+          `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${environment.TMPDIR}, TMPPREFIX=${environment.TMPPREFIX}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
         );
       }
     }
@@ -1215,6 +1218,12 @@ function parseJson(text, description, where = "") {
       cause,
     });
   }
+}
+
+// The temporary settings of an agent phase: shared by the model env and the preflight probe so they cannot drift.
+// zsh puts heredoc files under TMPPREFIX (default /tmp/zsh), which Seatbelt denies, so TMPDIR alone is not enough.
+function agentTempEnvironment(tempDirectory) {
+  return { TMPDIR: tempDirectory, TMPPREFIX: join(tempDirectory, "zsh-") };
 }
 
 function shellQuote(value) {

@@ -53,6 +53,61 @@ const git = (cwd, ...args) =>
     { encoding: "utf8" }
   ).trim();
 
+test(
+  "the agent zsh heredoc probe writes and reads back content under Seatbelt",
+  { skip: skipReason() },
+  async () => {
+    await withRunner([], async ({ runner }) => {
+      await runner.open();
+      // Calls the probe directly: only a real Seatbelt sandbox (macOS) can show it passing end to end.
+      const tempDirectory = await runner.createAgentTempDirectory();
+      try {
+        await runner.probeAgentSandbox(tempDirectory);
+      } finally {
+        await rm(tempDirectory, { recursive: true, force: true });
+      }
+    });
+  }
+);
+
+test(
+  "a zsh heredoc works under Seatbelt with the env the agent phase passes to the model",
+  { skip: skipReason() },
+  async () => {
+    await withRunner([], async ({ runner, head }) => {
+      await runner.open();
+      // macOS-only real-sandbox seam: only Seatbelt denies the default zsh temp prefix, so the production
+      // run path supplies the agent env and a real zsh in the same sandbox exercises it.
+      const sandbox = runner.sandbox;
+      let agentEnv;
+      let heredoc;
+      sandbox.run = async ({ agent }) => {
+        agentEnv = agent.env;
+        const env = Object.entries(agentEnv ?? {})
+          .map(([name, value]) => `${name}='${value}'`)
+          .join(" ");
+        heredoc = await sandbox.exec(
+          `${env} zsh -c 'cat <<EOF\nfactory-heredoc\nEOF'`
+        );
+        return {
+          stdout:
+            '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+          commits: [],
+          iterations: [{}],
+        };
+      };
+      await runner.run("implementation", {
+        currentHead: head,
+        phaseAttempt: 1,
+      });
+      assert.ok(agentEnv?.TMPDIR, "the agent phase passes a TMPDIR");
+      assert.equal(heredoc.stderr, "");
+      assert.equal(heredoc.exitCode, 0);
+      assert.equal(heredoc.stdout.trim(), "factory-heredoc");
+    });
+  }
+);
+
 // Setup output must be gitignored, as a real repo's `node_modules` or `.venv` is.
 async function withRunner(setup, body) {
   const root = await realpath(
