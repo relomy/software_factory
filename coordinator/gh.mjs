@@ -157,7 +157,7 @@ export function createGhTracker({
         "--repo",
         repo,
         "--json",
-        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,body",
+        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,title,body",
       ]);
       return {
         number: pr.number,
@@ -167,6 +167,7 @@ export function createGhTracker({
         branch: pr.headRefName,
         head: pr.headRefOid,
         baseBranch: pr.baseRefName,
+        title: pr.title,
         body: pr.body ?? "",
       };
     },

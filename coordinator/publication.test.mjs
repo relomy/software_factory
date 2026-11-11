@@ -146,32 +146,44 @@ test("passing checks publish the branch from main and open one draft PR before r
 test("invalid implementation PR text blocks before creating a draft", () =>
   environment(async ({ work, stateDirectory }) => {
     const head = await commitChange(work, "two\n");
-    for (const invalid of [
+    for (const [invalidIndex, invalid] of [
       { prTitle: "", prBody },
       { prTitle: "feat: title", prBody: "## Summary\nmissing sections" },
-    ]) {
+      { prTitle: "feat: title", prBody: undefined },
+      { prTitle: undefined, prBody },
+      { prTitle: 7, prBody },
+      { prTitle: "feat: title", prBody: 7 },
+      { prTitle: "feat: title\nCloses #123", prBody },
+      { prTitle: "feat: title", prBody: `${prBody}\nCloses #123` },
+      {
+        prTitle: "feat: title",
+        prBody: `${prBody}\n<!-- software-factory-run:spoof -->`,
+      },
+    ].entries()) {
       const calls = [];
-      await assert.rejects(
-        runTask(
-          { ...task, id: `${task.id}-${invalid.prTitle ? "body" : "title"}` },
-          {
-            async run(phase) {
-              if (phase === "implementation")
-                return { result: "implemented", head, ...invalid };
-              if (phase === "checks") return { result: "passed" };
-              return { result: "reviewed", head };
-            },
+      const state = await runTask(
+        { ...task, id: `${task.id}-${invalidIndex}` },
+        {
+          async run(phase) {
+            if (phase === "implementation")
+              return { result: "implemented", head, ...invalid };
+            if (phase === "checks") return { result: "passed" };
+            return { result: "reviewed", head };
           },
-          stateDirectory,
-          {
-            coordinatorIdentity,
-            startFromMain: { repositoryPath: work },
-            publication: {
-              git: createGitPublisher({ repositoryPath: work }),
-              tracker: fakeTracker(calls),
-            },
-          }
-        ),
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          startFromMain: { repositoryPath: work },
+          publication: {
+            git: createGitPublisher({ repositoryPath: work }),
+            tracker: fakeTracker(calls),
+          },
+        }
+      );
+      assert.equal(state.status, "needs-human");
+      assert.match(
+        state.blocker ?? state.questions?.[0] ?? "",
         /prTitle|prBody/u
       );
       assert.equal(
@@ -179,6 +191,29 @@ test("invalid implementation PR text blocks before creating a draft", () =>
         false
       );
     }
+  }));
+
+test("no-writers implementation does not require PR text", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const main = git(work, "rev-parse", "main");
+    git(work, "checkout", "-q", "-b", "impl");
+    const head = await commitChange(work, "two\n");
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (phase === "implementation")
+            return { result: "implemented", head };
+          if (phase === "checks") return { result: "passed" };
+          return { result: "reviewed", reviewedHead: context.currentHead };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, startFromMain: { repositoryPath: work } }
+    );
+    assert.equal(state.status, "human-review");
+    assert.equal(state.currentHead, head);
+    assert.equal(state.prTitle, undefined);
   }));
 
 test("the created draft PR body closes the source issue when the publication names one", () =>

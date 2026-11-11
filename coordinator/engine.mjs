@@ -200,6 +200,8 @@ export async function runTask(
           number: reviewPullRequest.number,
           url: reviewPullRequest.url,
           draft: reviewPullRequest.draft,
+          title: reviewPullRequest.title,
+          body: reviewPullRequest.body,
         },
       };
       state.events.push({
@@ -257,6 +259,7 @@ export async function runTask(
           currentHead: state.currentHead,
           startingCommit: state.startingCommit,
           reviewBase: state.pullRequestReview?.mergeBase,
+          pullRequest: state.publication?.pullRequest,
           coordinatorIdentity: state.coordinatorIdentity,
           correctionCycles: state.correctionCycles,
           phaseAttempt: historyEntry.attempt,
@@ -552,12 +555,13 @@ export async function runTask(
       state.reviewSummary = review.summary ?? null;
       const reviewerCommit = review.head && review.head !== publishedHead;
       if (reviewerCommit) {
-        if (!review.prTitle || !review.prBody) {
+        if (review.prTextError || !review.prTitle || !review.prBody) {
           state.currentHead = review.head;
           await persist(statePath, state);
           return await finish(statePath, state, "needs-human", {
-            reason:
-              "Review commit changed the pull request but omitted prTitle or prBody; provide updated pull request text before publication",
+            reason: review.prTextError
+              ? `Review commit changed the pull request but returned invalid PR text: ${review.prTextError}`
+              : "Review commit changed the pull request but omitted prTitle or prBody; provide updated pull request text before publication",
           });
         }
       }
@@ -1256,12 +1260,26 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
     }
     if (value.result !== "implemented")
       throw new Error(`Unsupported ${phase} result: ${value.result}`);
+    const head = requireHead(value.head, `${phase} head`);
+    let pullRequestText = {};
+    if (phase === "implementation" && requirePullRequest) {
+      try {
+        pullRequestText = requirePullRequestText(value);
+      } catch (error) {
+        const blocker = error instanceof Error ? error.message : String(error);
+        return {
+          result: "question",
+          head,
+          questions: [blocker],
+          blocker,
+          ...narrative,
+        };
+      }
+    }
     return {
       result: "implemented",
-      head: requireHead(value.head, `${phase} head`),
-      ...(phase === "implementation" && requirePullRequest
-        ? requirePullRequestText(value)
-        : {}),
+      head,
+      ...pullRequestText,
       ...narrative,
     };
   }
@@ -1308,8 +1326,9 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
       ...(typeof value.summary === "string" && value.summary
         ? { summary: value.summary }
         : {}),
-      ...(value.prTitle !== undefined || value.prBody !== undefined
-        ? requirePullRequestText(value)
+      ...(value.result === "reviewed" &&
+      (value.prTitle !== undefined || value.prBody !== undefined)
+        ? optionalPullRequestText(value)
         : {}),
       ...(value.result === "question"
         ? { questions: requireStrings(value.questions, "review questions") }
@@ -1347,11 +1366,31 @@ function requirePullRequestText(value) {
     if (typeof value[field] !== "string" || !value[field].trim())
       throw new Error(`Result requires a non-empty ${field}`);
   }
+  if (/[\r\n]/u.test(value.prTitle))
+    throw new Error("prTitle must be a single line");
+  if (/<!--[ \t]*software-factory-/iu.test(value.prBody))
+    throw new Error("prBody cannot contain coordinator-owned factory markers");
+  if (
+    /^[ \t]*(?:close|fix|resolve)(?:s|d)?[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/imu.test(
+      value.prBody
+    )
+  )
+    throw new Error("prBody cannot contain GitHub issue-closing directives");
   for (const heading of ["Summary", "Evidence", "Merge Danger"]) {
     if (!new RegExp(`^## ${heading}\\s*$`, "mu").test(value.prBody))
       throw new Error(`prBody must include the template heading: ${heading}`);
   }
   return { prTitle: value.prTitle, prBody: value.prBody };
+}
+
+function optionalPullRequestText(value) {
+  try {
+    return requirePullRequestText(value);
+  } catch (error) {
+    return {
+      prTextError: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function requireStrings(values, name, { allowEmpty = false } = {}) {

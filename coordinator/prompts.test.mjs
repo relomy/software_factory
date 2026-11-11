@@ -57,6 +57,22 @@ test("only the review phase compares against the review base; other phases keep 
   assert.equal(withoutBase.arguments.baseCommit, "3".repeat(40));
 });
 
+test("review prompt receives the existing pull request text", async () => {
+  const existing = {
+    title: "feat: existing",
+    body: "Existing body and footer",
+  };
+  const built = await buildPhasePrompt(
+    "review",
+    task,
+    { ...context, pullRequest: existing },
+    []
+  );
+  assert.equal(built.arguments.currentPrTitle, existing.title);
+  assert.equal(built.arguments.currentPrBody, existing.body);
+  assert.match(built.template, /preserves the existing footer identity/u);
+});
+
 test("prompt arguments carry no digest or coordinator identity", async () => {
   const built = await buildPhasePrompt("implementation", task, context, [
     "npm test",
@@ -106,6 +122,16 @@ test("implementation and review prompts include the pinned PR template", async (
     );
     assert.ok(template.includes("{{prTemplate}}"));
   }
+  const implementation = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    []
+  );
+  assert.match(
+    implementation.template,
+    /target repository's PR-title or commit-subject convention/iu
+  );
 });
 
 test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
