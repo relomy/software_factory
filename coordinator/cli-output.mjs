@@ -43,22 +43,17 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
 }
 
 // A phase that failed after the model committed left that commit only on the local task branch (`modelWork`).
-// With a published branch the command pushes it there, guarded by the commit the run published so a branch that
-// has moved since is refused; without one it keeps the commit on a local branch the cleanup does not delete.
+// The command keeps it on a local `<branch>-saved` branch the cleanup does not delete. It never writes to the remote,
+// published or not: pushing the commit to a pull request is a separate, deliberate operator step.
 // Null when no failed phase saved a commit, or the remote already holds it.
 function preserveSavedCommit(state, options) {
   if (options.runner !== "sandcastle" || !options.repositoryPath) return null;
   const saved = (state.history ?? [])
     .filter((entry) => entry.status === "failed" && entry.modelWork?.head)
     .at(-1)?.modelWork.head;
-  const published = state.publication;
-  if (!saved || saved === published?.commit) return null;
-  const repo = quote(resolve(options.repositoryPath));
-  if (published?.branch) {
-    const ref = `refs/heads/${published.branch}`;
-    return `git -C ${repo} push --force-with-lease=${quote(`${ref}:${published.commit}`)} origin ${quote(`${saved}:${ref}`)}`;
-  }
+  if (!saved || saved === state.publication?.commit) return null;
   if (!options.branch) return null;
+  const repo = quote(resolve(options.repositoryPath));
   return `git -C ${repo} branch ${quote(`${options.branch}-saved`)} ${quote(saved)}`;
 }
 

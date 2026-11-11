@@ -370,7 +370,7 @@ async function savedCommitFixture({ published }) {
   return { root, git, remote, branch, saved, published_, summary };
 }
 
-test("a failed run whose phase committed prints a command that pushes the saved commit to the pull request branch, listed before the cleanup", async () => {
+test("a failed run whose phase committed prints a local-only command, listed before the cleanup, even when the branch was published", async () => {
   const f = await savedCommitFixture({ published: true });
   try {
     const { summary } = f;
@@ -379,45 +379,30 @@ test("a failed run whose phase committed prints a command that pushes the saved 
         Object.keys(summary).indexOf("cleanupCommand")
     );
     assert.equal(summary.preserveCommand.includes(f.saved), true);
+    assert.equal(/push/.test(summary.preserveCommand), false);
+    const remoteBefore = execFileSync(
+      "git",
+      ["-C", f.remote, "rev-parse", f.branch],
+      { encoding: "utf8" }
+    ).trim();
     assert.equal(
       spawnSync("sh", ["-c", summary.preserveCommand], { encoding: "utf8" })
         .status,
       0
     );
+    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+    // No remote write: the pull request branch is where the run published it.
+    assert.equal(remoteBefore, f.published_);
     assert.equal(
       execFileSync("git", ["-C", f.remote, "rev-parse", f.branch], {
         encoding: "utf8",
       }).trim(),
-      f.saved
+      f.published_
     );
-    // The preserve command leaves the cleanup untouched and the saved commit survives it on the remote.
+    // The saved commit survives the cleanup on the local saved branch.
     assert.equal(spawnSync("sh", ["-c", summary.cleanupCommand]).status, 0);
     assert.equal(f.git("branch", "--list", f.branch), "");
-    assert.equal(
-      execFileSync("git", ["-C", f.remote, "cat-file", "-t", f.saved], {
-        encoding: "utf8",
-      }).trim(),
-      "commit"
-    );
-  } finally {
-    await rm(f.root, { recursive: true, force: true });
-  }
-});
-
-test("the push refuses a remote branch that moved since the run published it", async () => {
-  const f = await savedCommitFixture({ published: true });
-  try {
-    f.git(
-      "push",
-      "-q",
-      "--force",
-      "origin",
-      `${f.published_}~1:refs/heads/${f.branch}`
-    );
-    const result = spawnSync("sh", ["-c", f.summary.preserveCommand], {
-      encoding: "utf8",
-    });
-    assert.notEqual(result.status, 0);
+    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -434,6 +419,7 @@ test("with no published branch the preserve command keeps the saved commit on a 
     assert.equal(spawnSync("sh", ["-c", f.summary.cleanupCommand]).status, 0);
     assert.equal(f.git("branch", "--list", f.branch), "");
     assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+    assert.equal(/push/.test(f.summary.preserveCommand), false);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
