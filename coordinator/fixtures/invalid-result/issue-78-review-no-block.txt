@@ -1,0 +1,6 @@
+I’ve completed the read-only review stages. I found one material test gap before moving to fixes:
+
+- **Spec:** The new macOS Seatbelt test calls `probeAgentSandbox`, but it doesn’t reproduce the reported zsh failure or prove the test would fail against the old `sh` probe. It likely passes before this change. The acceptance criterion requiring a red-before, green-after Seatbelt test is therefore **partial**.
+- **Spec:** The requirement that the next factory run’s native log contain zero occurrences of the error cannot be verified on this branch; it depends on a future run.
+- **Correctness / standards:** The environment wiring, zsh probe, read-back, mismatch handling, and pre-model failure path have code and unit-test coverage. I found no other concrete correctness, security, standards, or scope issues.
+- **Simplification:** I’ll check whether the probe construction can be made clearer while fixing the test gap, without changing required behavior.

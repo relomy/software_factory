@@ -179,6 +179,7 @@ test("a continuation the runner recorded is kept on the phase's history entry an
     join(tmpdir(), "factory-continuation-state-")
   );
   const continuation = {
+    kind: "missing",
     reason: "Agent output contained no <factory-result> block",
     evidence: [
       "evidence/pilot-task/readiness-attempt-001-a.json",
@@ -215,7 +216,7 @@ test("a continuation the runner recorded is kept on the phase's history entry an
       assert.deepEqual(entry.continuation, continuation);
     assert.match(
       buildRunReport(saved),
-      /- readiness: completed\n {2}- The model was resumed once after its turn had no readable result \(Agent output contained no <factory-result> block\)\./
+      /- readiness: completed\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
