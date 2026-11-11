@@ -47,9 +47,8 @@ jobs:
             exit 1
           }
 
-          /bin/mkdir -m 700 -- "$fixture"
-          /usr/bin/printf '%s\n' "$run_marker" > "$fixture/run-marker"
           child_pid=''
+          fixture_created=false
 
           cleanup() {
             status=$?
@@ -59,13 +58,22 @@ jobs:
               # The child is our unreaped direct child, so its PID cannot have
               # been recycled for an unrelated process before wait.
               if /bin/kill -0 "$child_pid" 2>/dev/null; then
-                /bin/kill -TERM "$child_pid" 2>/dev/null || true
+                /bin/kill -TERM "$child_pid" 2>/dev/null || status=1
               fi
-              wait "$child_pid" 2>/dev/null || true
+              child_status=0
+              wait "$child_pid" || child_status=$?
+              if [[ "$child_status" == 0 || "$child_status" == 143 ]]; then
+                printf 'Reaped disposable child %s, exit status %s.\n' "$child_pid" "$child_status"
+              else
+                printf 'Unexpected child exit status: %s\n' "$child_status" >&2
+                status=1
+              fi
             fi
 
-            if [[ -d "$fixture" && ! -L "$fixture" && "$(/usr/bin/stat -f '%Su' "$fixture")" == "$expected_user" ]]; then
-              if [[ -f "$fixture/run-marker" && ! -L "$fixture/run-marker" ]] &&
+            if [[ "$fixture_created" == true && -d "$fixture" && ! -L "$fixture" && "$(/usr/bin/stat -f '%Su' "$fixture")" == "$expected_user" ]]; then
+              if [[ -z "$(/bin/ls -A "$fixture")" ]]; then
+                /bin/rmdir -- "$fixture"
+              elif [[ -f "$fixture/run-marker" && ! -L "$fixture/run-marker" ]] &&
                  [[ "$(/bin/cat "$fixture/run-marker")" == "$run_marker" ]] &&
                  [[ "$(/bin/ls -A "$fixture")" == run-marker ]]; then
                 /bin/rm -- "$fixture/run-marker"
@@ -81,6 +89,10 @@ jobs:
           trap cleanup EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
+
+          /bin/mkdir -m 700 -- "$fixture"
+          fixture_created=true
+          /usr/bin/printf '%s\n' "$run_marker" > "$fixture/run-marker"
 
           printf 'Runner account: %s\n' "$actual_user"
           printf 'Disposable fixture: %s\n' "$fixture"
