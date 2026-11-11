@@ -217,7 +217,7 @@ run_wizard() {
   stage 'Authorize account checks and clean preparation'
   say "Pinned source: $revision. Account/home must already exist."
   say 'Stages: prepare, account tests, local suite, registration, service installation/start.'
-  say 'Only the optional registration stage asks for a token, directly in GitHub config.sh.'
+  say 'Optional registration uses the operator gh session; no token copying or typing.'
   say 'No repository settings change; automatic self-hosted CI remains gated by #98.'
   confirm 'Proceed with preparation using local administrator authorization?' || exit 0
   sudo -v
@@ -268,11 +268,11 @@ run_wizard() {
 
   stage 'Optional separate runner registration'
   say 'Preparation is complete. Registration changes GitHub runner state.'
-  say 'Get a one-hour registration token from repository Settings > Actions > Runners > New self-hosted runner.'
-  say 'Enter it only at config.sh’s terminal prompt; never paste it into chat or this command line.'
+  say 'The operator gh session must have repository administration access on github.com.'
+  say 'A short-lived token passes through a private stdin pipe, never terminal output or arguments.'
   say 'Do not replace an existing runner or use an existing smoke-runner name.'
   confirm 'Authorize and perform separate CI runner registration now?' || exit 0
-  as_ci /bin/bash /Users/cirunner/ci-provision/prepare.sh --register
+  node "$source_dir/cirunner-registration.mjs" --register
 
   stage 'Install boot-time service and separately start it'
   say 'Custom LaunchDaemon: root-owned plist, runtime UserName=cirunner, runsvc.sh entry point.'
@@ -280,6 +280,7 @@ run_wizard() {
   local plist=/Library/LaunchDaemons/com.relomy.software-factory-ci.plist
   /usr/bin/plutil -lint "$source_dir/com.relomy.software-factory-ci.plist"
   confirm 'Install this reviewed service plist (without starting)?' || exit 0
+  node "$source_dir/cirunner-registration.mjs" --verify
   [[ ! -L "$plist" ]] || { warn 'Refusing a symlink at the service path'; exit 1; }
   if [[ -e "$plist" || -L "$plist" ]]; then
     [[ "$(/usr/bin/stat -f '%u:%Lp' "$plist")" == '0:644' ]] || { warn 'Existing service has unexpected ownership/mode'; exit 1; }
@@ -288,6 +289,7 @@ run_wizard() {
     sudo /usr/bin/install -o root -g wheel -m 644 "$source_dir/com.relomy.software-factory-ci.plist" "$plist"
   fi
   confirm 'Start the service now, allowing it to accept controlled manual CI jobs?' || exit 0
+  node "$source_dir/cirunner-registration.mjs" --verify
   sudo /bin/launchctl bootstrap system "$plist"
   say 'Service bootstrap requested. Verify process identity and online/Idle status; do not enable automatic routing.'
   say 'Complete reboot, update, cancellation, cleanup, fork and hosted acceptance in docs/cirunner-setup.md / #98.'

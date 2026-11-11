@@ -15,7 +15,7 @@ case "$mode" in
     [[ "${actual%% *}" == "$digest" ]] || fail 'runner archive checksum mismatch'
     [[ "$mode" != --check ]] || { echo 'Runner archive checksum verified.'; exit 0; }
     ;;
-  --register|--verify|--probe) ;;
+  --register|--identity|--verify|--probe) ;;
   *) fail 'usage: prepare-cirunner.sh --check ARCHIVE SHA256 | --prepare ARCHIVE SHA256 BUNDLE REVISION | --register | --verify' ;;
 esac
 
@@ -31,6 +31,10 @@ for tool in git node npm; do command -v "$tool" >/dev/null || fail "missing tool
 root=$HOME/actions-runner
 
 case "$mode" in
+  --identity)
+    [[ ! -L "$root" && ! -L "$root/.runner" ]] || fail 'unexpected runner identity symlink'
+    if [[ -e "$root/.runner" ]]; then cat "$root/.runner"; else printf 'null\n'; fi
+    ;;
   --probe)
     result=$HOME/ci-provision/outer-probe-result
     [[ ! -e "$result" ]] || { echo 'Outer probe already attempted; preserve its result, do not tune/retry.'; exit 0; }
@@ -76,10 +80,13 @@ case "$mode" in
     ;;
   --register)
     cd "$root"
-    [[ ! -e .runner ]] || { echo 'Already configured; inspect repository runner identity before proceeding.'; exit 0; }
-    # No gh login, writer credential, token argument, shell history, or token file.
-    # config.sh itself asks the human for the short-lived token in this terminal.
-    ./config.sh --url https://github.com/relomy/software_factory --name software-factory-ci --labels software-factory-ci --work _work
+    [[ ! -e .runner && ! -L .runner ]] || fail 'existing registration requires operator-side authenticated identity verification'
+    # stdin is a pipe from the operator helper, never terminal echo or argv.
+    # v2.338.2 CommandSettings consumes/removes this env var and masks token.
+    IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN || fail 'registration token input missing'
+    [[ "$ACTIONS_RUNNER_INPUT_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || fail 'invalid token input'
+    export ACTIONS_RUNNER_INPUT_TOKEN
+    exec ./config.sh --unattended --url https://github.com/relomy/software_factory --name software-factory-ci --labels software-factory-ci --work _work
     ;;
   --verify)
     cd "$HOME/ci-checkout"

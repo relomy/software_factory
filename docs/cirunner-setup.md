@@ -86,14 +86,35 @@ The five stages produce:
    baseline-readable canary's denial and actual nested `sandbox-exec`. Its result
    is persisted; retries do not repeat/tune it. No profile is adopted. Failure
    selects account isolation alone; success establishes compatibility only.
-4. Optional separate GitHub registration. Obtain a one-hour token via repository
-   Settings > Actions > Runners > New self-hosted runner. Enter it directly at
-   `config.sh`'s terminal prompt, never in chat, shell arguments/history, `.env`,
-   or gh login. The wizard captures no token. The runner's own scoped registration
-   state is required and differs from a writer credential. Name/label is
-   `software-factory-ci`; default `self-hosted`/`macOS` labels remain. No `factory`
-   label or smoke-runner change. Do not accept replacement prompts. Existing
-   registration is preserved for local identity verification.
+4. Optional separate GitHub registration, entirely in Terminal. The operator's
+   existing `gh` authentication on github.com needs repository administration
+   access; authenticate separately as the operator if necessary. The helper calls
+   `gh api --hostname github.com --method POST repos/relomy/software_factory/actions/runners/registration-token`
+   with captured output, validates the one-hour token response, and pipes only
+   that short-lived token to the clean cirunner helper's stdin. Do not run that
+   API command separately: its raw output contains the token. No persistent gh
+   credential is copied, and no token is placed in command arguments, terminal
+   output, history, `.env`, or a temporary file. Child output/errors are captured
+   and replaced with generic errors. Run without shell tracing or stdin/session
+   recording, including sudo input logging; privileged monitoring is outside this
+   procedure's secrecy boundary.
+
+   Registration bypasses the upstream token prompt using `--unattended` and
+   `ACTIONS_RUNNER_INPUT_TOKEN`, set only inside the clean cirunner child after
+   reading stdin. Verified against pinned [v2.338.2 CommandSettings](https://github.com/actions/runner/blob/v2.338.2/src/Runner.Listener/CommandSettings.cs):
+   it consumes/removes `ACTIONS_RUNNER_INPUT_*` variables and masks secret args;
+   [Constants](https://github.com/actions/runner/blob/v2.338.2/src/Runner.Common/Constants.cs)
+   marks `token` secret. The checksum-verified archive's `config.sh` sources
+   `env.sh`, whose explicit persisted-variable list excludes this token. No claim
+   about interactive prompt echo is needed. No `--replace` is used.
+
+   For new and existing registrations, local `.runner` must match the repository,
+   name `software-factory-ci` and `_work`; its numeric ID must resolve through
+   the operator's authenticated repository runner API to the same name, macOS,
+   offline/not busy state and exactly `self-hosted`, `macOS`, `ARM64`, and
+   `software-factory-ci` labels. Wrong, deleted, malformed or unverifiable state
+   stops before service installation/start; existing state is preserved.
+
 5. Optional plist installation, then separate start using `launchctl bootstrap
 system`. Installing the plist makes it eligible to start at next boot even
    when immediate start is declined. Install only after registration/review.
@@ -104,6 +125,13 @@ extraction and changed checkouts stop for inspection; they are never deleted or
 reset automatically. Existing service plists must match and retain root ownership
 and mode. Starting an already loaded service reports a bootstrap error; inspect
 status rather than creating another listener.
+
+Identity is checked again immediately before installation and start. These API
+snapshots cannot prove the saved runner credential still works or prevent a
+concurrent GitHub label/registration change. Keep the service stopped while
+provisioning; online/busy runners are rejected. Live connection and ownership
+checks after operator start remain required. Failed registration may leave
+partial state; inspect it locally, without publishing runner diagnostics.
 
 ## Pending verification and rollback
 
