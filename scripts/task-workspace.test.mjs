@@ -7,12 +7,309 @@ import {
   rmSync,
   mkdirSync,
   writeFileSync,
+  copyFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const runner = resolve("scripts/task-workspace.mjs");
+
+// Inject a signal at shell statement boundaries that cannot be reached reliably
+// by waiting for a child to announce it has already started.
+for (const [stage, needle] of [
+  [
+    "before clone launch",
+    'PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.mjs"',
+  ],
+  [
+    "before supervisor launch",
+    '  PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/task-workspace.mjs"',
+  ],
+  ["clone PID handoff", "clone=$!"],
+  ["supervisor PID handoff", "  supervisor=$!"],
+]) {
+  test(`cancellation at ${stage} stops work before workspace removal`, () => {
+    const root = mkdtempSync(join(tmpdir(), "handoff-test-"));
+    const bin = join(root, "bin");
+    const scripts = join(root, "scripts");
+    mkdirSync(bin);
+    mkdirSync(scripts);
+    for (const name of [
+      "clone-product.mjs",
+      "task-workspace.mjs",
+      "manual-product-ci.sh",
+      "prepare-handoff.mjs",
+    ]) {
+      copyFileSync(resolve("scripts", name), join(scripts, name));
+    }
+    const original = readFileSync(
+      resolve("scripts/prepare-product-ci.sh"),
+      "utf8"
+    );
+    assert.ok(original.includes(needle));
+    writeFileSync(
+      join(scripts, "prepare-product-ci.sh"),
+      original.replace(needle, () => `kill -TERM $$\n${needle}`)
+    );
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\n[ \"$1\" != clone ] || { mkdir \"$4\"; sleep 1; }\n`,
+      { mode: 0o755 }
+    );
+    writeFileSync(
+      join(bin, "npm"),
+      `#!/bin/sh\ntouch \"$RUNNER_TEMP/product-started\"\n`,
+      { mode: 0o755 }
+    );
+    try {
+      const result = spawnSync(
+        "sh",
+        [join(scripts, "prepare-product-ci.sh"), "pin"],
+        {
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            RUNNER_TEMP: root,
+            GITHUB_WORKSPACE: root,
+            GITHUB_SERVER_URL: "https://example.test",
+            GITHUB_REPOSITORY: "owner/repo",
+            PRODUCT_CHECKOUT_TOKEN: "fixture",
+          },
+          encoding: "utf8",
+          timeout: 15000,
+        }
+      );
+      assert.equal(result.status, 143, result.stderr);
+      assert.deepEqual(readdirSync(root).sort(), ["bin", "scripts"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+test("unknown clone state retains the workspace and cannot verify cleanup", () => {
+  const root = mkdtempSync(join(tmpdir(), "clone-unknown-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "node"), "#!/bin/sh\nkill -KILL $$\n", {
+    mode: 0o755,
+  });
+  try {
+    const result = spawnSync(
+      "sh",
+      [resolve("scripts/prepare-product-ci.sh"), "pin"],
+      {
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          RUNNER_TEMP: root,
+          GITHUB_WORKSPACE: process.cwd(),
+          GITHUB_SERVER_URL: "https://example.test",
+          GITHUB_REPOSITORY: "owner/repo",
+          PRODUCT_CHECKOUT_TOKEN: "fixture",
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      }
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Clone state unknown; retained workspace/);
+    assert.equal(
+      readdirSync(root).filter((name) => name.startsWith("product-ci-")).length,
+      1
+    );
+    const verification = spawnSync(
+      process.execPath,
+      [
+        resolve("scripts/verify-workspace.mjs"),
+        join(root, "missing-record"),
+        "123.1",
+      ],
+      { encoding: "utf8" }
+    );
+    assert.notEqual(verification.status, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workflow hands checkout credentials to clone only", () => {
+  const root = mkdtempSync(join(tmpdir(), "credential-test-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\n[ "$1" != clone ] || { [ -n "$GIT_CONFIG_VALUE_0" ] || exit 8; mkdir "$4"; }\n`,
+    { mode: 0o755 }
+  );
+  writeFileSync(
+    join(bin, "npm"),
+    '#!/bin/sh\n[ -z "${PRODUCT_CHECKOUT_TOKEN:-}" ] && [ -z "${GIT_CONFIG_VALUE_0:-}" ] || exit 9\nparent=$(ps -o ppid= -p "$PPID" | tr -d " ")\nps eww -p "$PPID" -p "$parent"\n',
+    { mode: 0o755 }
+  );
+  writeFileSync(
+    join(bin, "node"),
+    `#!/bin/sh\ncase "$1" in *task-workspace.mjs) [ -z "\${PRODUCT_CHECKOUT_TOKEN:-}" ] || exit 9;; esac\n[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"\n`,
+    { mode: 0o755 }
+  );
+  try {
+    const result = spawnSync(
+      "sh",
+      [resolve("scripts/prepare-product-ci.sh"), "pin"],
+      {
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          RUNNER_TEMP: root,
+          GITHUB_WORKSPACE: process.cwd(),
+          GITHUB_SERVER_URL: "https://example.test",
+          GITHUB_REPOSITORY: "owner/repo",
+          PRODUCT_CHECKOUT_TOKEN: "unique-canary-token-82457",
+        },
+        encoding: "utf8",
+      }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /task-workspace\.mjs/);
+    assert.match(result.stdout, /manual-product-ci\.sh/);
+    assert.doesNotMatch(
+      result.stdout,
+      /unique-canary-token-82457|PRODUCT_CHECKOUT_TOKEN|GIT_CONFIG_VALUE_0/
+    );
+    assert.deepEqual(readdirSync(root), ["bin"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("clone failure and supervisor startup failure remove only the allocated workspace", () => {
+  for (const fail of ["clone", "supervisor"]) {
+    const root = mkdtempSync(join(tmpdir(), "prepare-failure-"));
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(root, "unrelated"), "keep");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\n${fail === "clone" ? "exit 7" : 'mkdir "$4"'}\n`,
+      { mode: 0o755 }
+    );
+    writeFileSync(
+      join(bin, "node"),
+      `#!/bin/sh\ncase "$1" in *task-workspace.mjs) exit 127;; esac\nexec ${process.execPath} "$@"\n`,
+      { mode: 0o755 }
+    );
+    try {
+      const result = spawnSync(
+        "sh",
+        [resolve("scripts/prepare-product-ci.sh"), "pin"],
+        {
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            RUNNER_TEMP: root,
+            GITHUB_WORKSPACE: process.cwd(),
+            GITHUB_SERVER_URL: "https://example.test",
+            GITHUB_REPOSITORY: "owner/repo",
+            PRODUCT_CHECKOUT_TOKEN: "fixture",
+          },
+          encoding: "utf8",
+        }
+      );
+      assert.notEqual(result.status, 0);
+      assert.deepEqual(readdirSync(root).sort(), ["bin", "unrelated"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("authenticated clone does not persist its header or token in git config", () => {
+  const root = mkdtempSync(join(tmpdir(), "clone-config-"));
+  const bin = join(root, "bin");
+  const source = join(root, "source.git");
+  mkdirSync(bin);
+  assert.equal(spawnSync("git", ["init", "--bare", source]).status, 0);
+  const git = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\nif [ "$1" = clone ]; then\n  [ -n "$GIT_CONFIG_VALUE_0" ] || exit 8\n  exec "${git}" clone --no-checkout "$SOURCE_REPO" "$4"\nfi\nexit 0\n`,
+    { mode: 0o755 }
+  );
+  writeFileSync(
+    join(bin, "npm"),
+    `#!/bin/sh\n"${git}" config --local --list\n`,
+    { mode: 0o755 }
+  );
+  writeFileSync(
+    join(bin, "node"),
+    `#!/bin/sh\n[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"\n`,
+    { mode: 0o755 }
+  );
+  try {
+    const result = spawnSync(
+      "sh",
+      [resolve("scripts/prepare-product-ci.sh"), "pin"],
+      {
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          SOURCE_REPO: source,
+          RUNNER_TEMP: root,
+          GITHUB_WORKSPACE: process.cwd(),
+          GITHUB_SERVER_URL: "https://example.test",
+          GITHUB_REPOSITORY: "owner/repo",
+          PRODUCT_CHECKOUT_TOKEN: "unique-clone-secret",
+        },
+        encoding: "utf8",
+      }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /remote\.origin\.url=/);
+    assert.doesNotMatch(
+      result.stdout,
+      /extraheader|unique-clone-secret|AUTHORIZATION/i
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("cancellation during clone removes the allocated workspace", async () => {
+  const root = mkdtempSync(join(tmpdir(), "prepare-cancel-"));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "git"),
+    '#!/bin/sh\nprintf "clone-ready\\n"\nexec sleep 60\n',
+    { mode: 0o755 }
+  );
+  const child = spawn("sh", [resolve("scripts/prepare-product-ci.sh"), "pin"], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      RUNNER_TEMP: root,
+      GITHUB_WORKSPACE: process.cwd(),
+      GITHUB_SERVER_URL: "https://example.test",
+      GITHUB_REPOSITORY: "owner/repo",
+      PRODUCT_CHECKOUT_TOKEN: "fixture",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      child.stdout.once("data", resolve);
+      child.once("exit", () => reject(new Error("clone did not start")));
+    });
+    const ended = new Promise((resolve) => child.once("close", resolve));
+    child.kill("SIGTERM");
+    assert.equal(await ended, 143);
+    assert.deepEqual(readdirSync(root), ["bin"]);
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("Actions shell cancellation cleans the task workspace", async () => {
   const root = mkdtempSync(join(tmpdir(), "actions-signal-"));
@@ -22,14 +319,14 @@ test("Actions shell cancellation cleans the task workspace", async () => {
     "utf8"
   );
   const command = workflow.match(
-    /^        run: (.*task-workspace\.mjs.*)$/m
+    /^        run: (.*prepare-product-ci\.sh.*)$/m
   )[1];
   const shellFile = join(root, "step.sh");
   writeFileSync(shellFile, command);
   const bin = join(root, "bin");
   mkdirSync(bin);
   for (const [name, body] of [
-    ["git", '[ "$1" != clone ] || mkdir product'],
+    ["git", '[ "$1" != clone ] || mkdir "$4"'],
     ["npm", ":"],
     ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
   ]) {
@@ -100,32 +397,29 @@ test("opt-in product hold is signalled and independently verified after cleanup"
   const bin = join(root, "bin");
   mkdirSync(bin);
   for (const [name, body] of [
-    ["git", '[ "$1" != clone ] || mkdir product'],
+    ["git", '[ "$1" != clone ] || mkdir "$4"'],
     ["npm", ":"],
-    ["node", ":"],
+    ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
   ]) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   }
   const record = join(root, "record.json");
-  const child = spawn(
-    process.execPath,
-    [runner, "sh", resolve("scripts/manual-product-ci.sh"), "pin"],
-    {
-      env: {
-        ...process.env,
-        RUNNER_TEMP: root,
-        TASK_RECORD: record,
-        GITHUB_RUN_ID: "123",
-        GITHUB_RUN_ATTEMPT: "1",
-        CANCELLATION_HOLD: "true",
-        PRODUCT_CHECKOUT_TOKEN: "fixture",
-        GITHUB_SERVER_URL: "https://example.test",
-        GITHUB_REPOSITORY: "owner/repo",
-        PATH: `${bin}:${process.env.PATH}`,
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    }
-  );
+  const child = spawn("sh", [resolve("scripts/prepare-product-ci.sh"), "pin"], {
+    env: {
+      ...process.env,
+      RUNNER_TEMP: root,
+      GITHUB_WORKSPACE: process.cwd(),
+      TASK_RECORD: record,
+      GITHUB_RUN_ID: "123",
+      GITHUB_RUN_ATTEMPT: "1",
+      CANCELLATION_HOLD: "true",
+      PRODUCT_CHECKOUT_TOKEN: "fixture",
+      GITHUB_SERVER_URL: "https://example.test",
+      GITHUB_REPOSITORY: "owner/repo",
+      PATH: `${bin}:${process.env.PATH}`,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let diagnostics = "";
   child.stderr.on("data", (data) => {
     diagnostics += data;

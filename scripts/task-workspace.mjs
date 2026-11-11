@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { awaitRelease } from "./prepare-handoff.mjs";
 
 export async function runWorkspace(
   command,
   args,
-  { deadlineMs = 600000 } = {}
+  { deadlineMs = 600000, workspace } = {}
 ) {
   if (
     !command ||
@@ -27,7 +28,8 @@ export async function runWorkspace(
       return true;
     } catch (error) {
       if (error.code === "ESRCH") return false;
-      throw error;
+      console.error(`Cannot signal task process group: ${error.message}`);
+      return true;
     }
   };
   const interrupt = (signal) => {
@@ -46,7 +48,15 @@ export async function runWorkspace(
   let temporary;
   let deadline;
   try {
-    temporary = mkdtempSync(join(process.env.RUNNER_TEMP, "product-ci-"));
+    temporary =
+      workspace ?? mkdtempSync(join(process.env.RUNNER_TEMP, "product-ci-"));
+    if (workspace) writeFileSync(join(temporary, ".supervisor-owned"), "");
+    if (
+      process.env.PREPARE_HANDOFF &&
+      !(await awaitRelease(temporary, () => interrupted))
+    )
+      return 143;
+    if (interrupted) return 128 + constants.signals[interrupted];
     child = spawn(command, args, {
       detached: true,
       stdio: "inherit",
@@ -108,6 +118,14 @@ export async function runWorkspace(
         : result.signal
           ? 128 + constants.signals[result.signal]
           : (result.code ?? 1);
+  } catch (error) {
+    if (temporary && child?.pid) {
+      console.error(
+        `Cannot verify process group; retained workspace ${temporary}`
+      );
+      temporary = undefined;
+    }
+    throw error;
   } finally {
     clearTimeout(deadline);
     clearTimeout(escalation);
@@ -124,5 +142,10 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  process.exitCode = await runWorkspace(process.argv[2], process.argv.slice(3));
+  const prepared = process.argv[2] === "--workspace";
+  process.exitCode = await runWorkspace(
+    process.argv[prepared ? 4 : 2],
+    process.argv.slice(prepared ? 5 : 3),
+    { workspace: prepared ? process.argv[3] : undefined }
+  );
 }
