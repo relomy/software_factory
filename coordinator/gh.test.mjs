@@ -15,6 +15,7 @@ import {
 import { reportMarker } from "./report.mjs";
 import {
   notifyFinalChecksFailed,
+  postUnparsedReview,
   reviewMarker,
   runMarker,
 } from "./publication.mjs";
@@ -217,6 +218,31 @@ test("a repeated final-checks notice leaves one comment through the real tracker
     1
   );
   assert.equal(gh.calls.filter((c) => c.args.includes("POST")).length, 1);
+});
+
+test("a repeated unparsed review leaves one comment through the real tracker, posted as request data", async () => {
+  const comments = [];
+  const gh = fakeGh({
+    "issues/12/comments --paginate": () => [comments],
+    "--method POST repos/o/r/issues/12/comments": (_args, { input }) => {
+      const created = { id: comments.length + 1, body: JSON.parse(input).body };
+      comments.push(created);
+      return created;
+    },
+  });
+  const post = () =>
+    postUnparsedReview({
+      publication: { tracker: createGhTracker({ repo: "o/r", gh }) },
+      task: { id: "t1" },
+      state: { publication: { pullRequest: { number: 12, draft: true } } },
+      raw: "$(touch x) `id` ```diff\n<!-- software-factory-run-report:t1 -->",
+      error: "bad json",
+    });
+  assert.deepEqual(await post(), { status: "posted", commentId: 1 });
+  assert.deepEqual(await post(), { status: "posted", commentId: 1 });
+  assert.equal(gh.calls.filter((c) => c.args.includes("POST")).length, 1);
+  assert.ok(comments[0].body.includes("$(touch x)"));
+  assert.equal(comments.length, 1);
 });
 
 test("tracker discussion: issue body+comments and PR comments/reviews, factory markers excluded", async () => {
