@@ -7,7 +7,7 @@
 // `gh` and never reads ambient credentials.
 import { savedCommitCommands, unreadableReviewNote } from "./cli-output.mjs";
 import { requireWriterCredential } from "./credential.mjs";
-import { findByMarker } from "./markers.mjs";
+import { findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
@@ -272,10 +272,12 @@ function invalidResultEntry(state) {
 }
 
 // The error, every raw block (fenced longer than any backtick run inside it) and the evidence paths of an unusable
-// result. The raw text is evidence for the human only: nothing in it is used.
+// result. The raw text is evidence for the human only: nothing in it is used. Both are untrusted text in a comment
+// body, so each is marker-neutralized (see `neutralizeMarkers`).
 function rawResultLines({ error, blocks, turns }) {
-  const lines = [`Error: ${error}`];
-  blocks.forEach((block, index) => {
+  const lines = [`Error: ${neutralizeMarkers(error)}`];
+  blocks.forEach((rawBlock, index) => {
+    const block = neutralizeMarkers(rawBlock);
     const fence = "`".repeat(
       Math.max(3, ...[...block.matchAll(/`+/gu)].map(([run]) => run.length + 1))
     );

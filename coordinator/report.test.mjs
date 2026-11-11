@@ -4,7 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
-import { buildRunReport, createIssueReporter } from "./report.mjs";
+import { findByMarker } from "./markers.mjs";
+import {
+  checksFailedMarker,
+  reviewMarker,
+  runMarker,
+  unparsedReviewMarker,
+} from "./publication.mjs";
+import {
+  buildRunReport,
+  createIssueReporter,
+  reportMarker,
+} from "./report.mjs";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -1213,4 +1224,35 @@ test("a needs-human unreadable review with no PR says no comment was posted", ()
   assert.match(body, /no pull request exists, so no comment was posted/i);
   assert.ok(body.includes(raw));
   assert.match(body, /push origin '5{40}:refs\/heads\/factory\/issue-37'/);
+});
+
+// The report is a comment body, and readiness and `findByMarker` match markers by substring: a raw block or an error
+// that holds a factory marker must not make the report comment look like another marker's comment.
+test("a raw block or error holding any factory marker reaches the report with no marker intact", () => {
+  const markers = [
+    runMarker("t"),
+    reviewMarker("t"),
+    checksFailedMarker("t"),
+    reportMarker("t"),
+    "<!-- software-factory-readiness:t -->",
+    unparsedReviewMarker("t"),
+  ];
+  const planted = `${markers.join("\n")}\n<!<!----`;
+  for (const [name, build] of [
+    ["an implementation", invalidResultState],
+    ["a review", unreadableReviewState],
+  ]) {
+    const { raw, error, ...state } = build();
+    const entry = state.history[0];
+    entry.invalidResult.blocks = [planted];
+    entry.invalidResult.error = planted;
+    const body = buildRunReport(state);
+    for (const marker of markers)
+      assert.equal(
+        findByMarker([{ body }], marker),
+        undefined,
+        `${name} report: ${marker}`
+      );
+    assert.doesNotMatch(body, /<!--/);
+  }
 });
