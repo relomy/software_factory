@@ -40,24 +40,33 @@ conditional prose.
 - `@.sandcastle/CODING_STANDARDS.md` replaced by conditional prose naming CODING_STANDARDS.md, AGENTS.md,
   CLAUDE.md, GLOSSARY and ADRs when present.
 - Dropped the TypeScript-specific "`any` types" wording.
-- "Preserve functionality" (adaptation): scoped to behavior the request or a concrete finding from the SPEC and
-  STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
+- "Preserve functionality" (adaptation): scoped to behavior the request or a concrete finding from the SPEC,
+  CORRECTNESS and STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
   template marks it.
 - "Run tests and type checking" replaced by the `{{checks}}` from the target repo's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
 - Added optional `prTitle` and `prBody` to `reviewed` results when a reviewer commit changes the branch. For `--review-pr`, the prompt receives the existing PR title and full body so the reviewer can update the model-written portion while preserving the existing marker, closing directive and starting commit. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer text with a commit ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44, operator request 2026-11-10): the Sandcastle process (understand,
-  improve, check correctness, balance, standards, preserve) is reordered into four stages in one model call and one
-  context: SPEC (each acceptance criterion against code and tests, with evidence labelled `tested`, `inferred`,
-  `partial`, `missing` or `wrong`, plus negative cases and scope creep), STANDARDS (repo rules, correctness,
-  security, and tests where appropriate), SIMPLIFICATION (the original clarity bullets and balance warnings, kept
-  verbatim), and FIX AND VERIFY. Stages 1 to 3 record findings and make no edits; stage 4 fixes or declines each,
+  improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
+  context (since split further, see the next entry): SPEC (each acceptance criterion against code and tests, with evidence
+  labelled `tested`, `inferred`, `partial`, `missing` or `wrong`, plus negative cases and scope creep), STANDARDS (repo
+  rules, correctness, security, and tests where appropriate), SIMPLIFICATION (the original clarity bullets and balance
+  warnings, kept verbatim), and FIX AND VERIFY. The earlier stages record findings and make no edits; the last fixes or declines each,
   runs the checks once and commits. The review is not repeated after fixes. Reason: the simplification-only framing
   let a reviewer refactor the diff's own code without testing the acceptance criteria against it. This is not a
   multi-agent review: no subagents, no second model call, no new semantic gate.
+- Standards split from correctness, plus a code-smell baseline (operator direction 2026-11-11): the single-pass review now has
+  five stages, SPEC, CORRECTNESS, STANDARDS, SIMPLIFICATION, and FIX AND VERIFY; stages 1 to 4 only read and record findings.
+  CORRECTNESS takes the correctness, security and test-presence bullets that STANDARDS carried, wording unchanged. STANDARDS
+  keeps the repository-standards bullet (CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, GLOSSARY, ADRs) and adds a short
+  baseline of named code smells (Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated
+  Switches, Speculative Generality, Middle Man), a subset of the baseline in the operator's own code-review skill. Smells are
+  judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
+  repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
+  `Correctness` section. Still one model call, no subagents.
 - Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries
-  `Spec`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
+  `Spec`, `Correctness`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
   evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
   existing `question` result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments

@@ -1,6 +1,6 @@
 # TASK
 
-Review the code changes on this task branch since {{baseCommit}} (current commit {{currentCommit}}) in one pass: check them against the task request, check them against the repository's standards, improve clarity while preserving required behavior, then fix what you found and verify. Project task {{taskId}}: {{title}}
+Review the code changes on this task branch since {{baseCommit}} (current commit {{currentCommit}}) in one pass: check them against the task request, check that they are correct and safe, check them against the repository's standards, improve clarity while preserving required behavior, then fix what you found and verify. Project task {{taskId}}: {{title}}
 
 # CONTEXT
 
@@ -38,7 +38,7 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 # REVIEW PROCESS
 
-Work through the four stages below in order, in this one session. Stages 1 to 3 only read and record findings: make no edits until stage 4. Review once; do not repeat the review after fixing.
+Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing.
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
@@ -48,13 +48,24 @@ Work through the four stages below in order, in this one session. Stages 1 to 3 
    - Check that every user-visible message, report, or output text stays accurate in each state it can be shown, not only the main one.
    - Record each gap as a finding, with the criterion it comes from, before moving on.
 
-2. **STANDARDS: does the change follow the repository's rules and stay correct and safe?**
-   - Follow the coding standards in CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, and respect the GLOSSARY and ADRs, for whichever of these exist in the repository. Record each violation.
+2. **CORRECTNESS: does the change work and stay safe?**
    - Check correctness: edge cases, error handling that hides a failure a maintainer would need to see, and unsafe casts or unchecked assumptions.
    - Check security: injection vulnerabilities, credential leaks, or other security issues.
    - Check that new or changed behavior has tests where the repository's standards or the nature of the change call for them. Do not ask for tests where they are inappropriate (for example documentation, prompt text, or configuration with no executable behavior).
 
-3. **SIMPLIFICATION: can the code be clearer without changing what it must do?** Look for opportunities to:
+3. **STANDARDS: does the change follow the repository's rules and avoid common code smells?**
+   - Follow the coding standards in CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, and respect the GLOSSARY and ADRs, for whichever of these exist in the repository. Record each violation.
+   - Then check the change against this code-smell baseline. Each smell is a judgement call, never a hard violation: label it as a possible smell, and suppress it wherever the repository's own rules endorse the pattern or tooling already enforces it.
+     - **Mysterious Name**: a function, variable or type whose name does not reveal what it does or holds.
+     - **Duplicated Code**: the same logic shape appears in more than one place in the change.
+     - **Feature Envy**: a method that uses another object's data more than its own.
+     - **Data Clumps**: the same few fields or parameters keep travelling together.
+     - **Primitive Obsession**: a primitive or string standing in for a domain concept that deserves its own type.
+     - **Repeated Switches**: the same `switch` or `if` cascade on the same value recurs across the change.
+     - **Speculative Generality**: an abstraction, parameter or hook added for a need the request does not have.
+     - **Middle Man**: a function or class that mostly just delegates onward.
+
+4. **SIMPLIFICATION: can the code be clearer without changing what it must do?** Look for opportunities to:
    - Reduce unnecessary complexity and nesting
    - Eliminate redundant code and abstractions
    - Improve readability through clear variable and function names
@@ -63,10 +74,10 @@ Work through the four stages below in order, in this one session. Stages 1 to 3 
    - Avoid nested ternary operators - prefer switch statements or if/else chains
    - Choose clarity over brevity - explicit code is often better than overly compact code
 
-   Record only concrete improvements. Avoid over-simplification that could reduce clarity or maintainability, create overly clever solutions, combine too many concerns into single functions or components, remove helpful abstractions, or make the code harder to debug or extend. <!-- ADAPTATION: scoped, see prompts/README.md --> Never change what the code does beyond what the request or a concrete finding from stages 1 and 2 requires: all other features, outputs, and behaviors must remain intact.
+   Record only concrete improvements. Avoid over-simplification that could reduce clarity or maintainability, create overly clever solutions, combine too many concerns into single functions or components, remove helpful abstractions, or make the code harder to debug or extend. <!-- ADAPTATION: scoped, see prompts/README.md --> Never change what the code does beyond what the request or a concrete finding from stages 1 to 3 requires: all other features, outputs, and behaviors must remain intact.
 
-4. **FIX AND VERIFY: act on the findings, then check once.**
-   - Fix each finding from stages 1 to 3 directly on this branch, or decline it with a reason. Add or extend tests for a missing or inferred behavior when a test is appropriate. Clarity changes must not alter behavior.
+5. **FIX AND VERIFY: act on the findings, then check once.**
+   - Fix each finding from stages 1 to 4 directly on this branch, or decline it with a reason. Add or extend tests for a missing or inferred behavior when a test is appropriate. Clarity changes must not alter behavior.
    - Run the configured checks listed below once, after your edits, and fix any failure you caused.
    - Commit describing the changes. If there is nothing to change, make no commit.
 
@@ -82,10 +93,11 @@ Do not claim the review complete while a correctness finding is unresolved or a 
 
 # REPORT
 
-Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"..."} and, if the review commit changes the branch, also includes non-empty `prTitle` and `prBody`. A question uses {"result":"question","questions":["..."]}. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with three sections headed `Spec`, `Standards` and `Simplification`:
+Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"..."} and, if the review commit changes the branch, also includes non-empty `prTitle` and `prBody`. A question uses {"result":"question","questions":["..."]}. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
-- Standards: violations and correctness or security findings, or "none found".
+- Correctness: correctness, security and missing-test findings, or "none found".
+- Standards: repository-rule violations and possible code smells, or "none found".
 - Simplification: the changes made, or "none needed".
 
 Under each section, list every finding as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. Name the check commands you ran and their result.
