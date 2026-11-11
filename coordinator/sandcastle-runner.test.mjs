@@ -17,6 +17,7 @@ import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import {
   ensureLocalBranch,
   nativeSandboxOptions,
@@ -1884,6 +1885,87 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
       sourceGit("branch", "--list", "factory/native-test"),
       /native-test/
     );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+// The source's hooks directory is generated and ignored, as husky's is: only the host run of husky created it.
+async function sourceWithGeneratedHooks(fixture) {
+  const sourceGit = (...args) =>
+    execFileSync("git", ["-C", fixture.source, ...args], { encoding: "utf8" });
+  await mkdir(join(fixture.source, ".husky/_"), { recursive: true });
+  await writeFile(join(fixture.source, ".husky/_/pre-commit"), "#!/bin/sh\n", {
+    mode: 0o755,
+  });
+  await writeFile(
+    join(fixture.source, ".git/info/exclude"),
+    ".husky/_\n",
+    "utf8"
+  );
+  sourceGit("config", "core.hooksPath", ".husky/_");
+}
+
+test("the generated hooks reach the task worktree before setup runs, and the outcome is recorded and handed to the run, with no warning", async (t) => {
+  const warn = t.mock.method(console, "error", () => {});
+  const { fixture, runner, worktreePath } = await realGitRunner({
+    // Fails unless the host copied the hooks before setup.
+    setup: ["test -x .husky/_/pre-commit"],
+  });
+  try {
+    await sourceWithGeneratedHooks(fixture);
+    const outcomes = [];
+    await runner.open(undefined, fixture.head, {
+      recordSandboxHooks: async (outcome) => outcomes.push(outcome),
+    });
+    const expected = {
+      outcome: "copied",
+      directory: ".husky/_",
+      files: 1,
+    };
+    assert.deepEqual(outcomes, [expected]);
+    assert.deepEqual(
+      warn.mock.calls.filter((call) =>
+        call.arguments.join(" ").includes("Git hooks")
+      ),
+      []
+    );
+    assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile());
+    const [diagnostic] = (
+      await readdir(join(fixture.root, "diagnostics"))
+    ).filter((name) => name.includes("sandbox-hooks"));
+    assert.deepEqual(
+      JSON.parse(
+        await readFile(join(fixture.root, "diagnostics", diagnostic), "utf8")
+      ),
+      { taskId: task.id, ...expected }
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("hooks that are configured but absent from the source are recorded as unavailable and warned about on stderr, and the run still opens", async (t) => {
+  const warn = t.mock.method(console, "error", () => {});
+  const { fixture, runner } = await realGitRunner({ setup: [] });
+  try {
+    execFileSync(
+      "git",
+      ["-C", fixture.source, "config", "core.hooksPath", ".husky/_"],
+      { stdio: "ignore" }
+    );
+    const outcomes = [];
+    await runner.open(undefined, fixture.head, {
+      recordSandboxHooks: async (outcome) => outcomes.push(outcome),
+    });
+    assert.equal(outcomes[0].outcome, "unavailable");
+    assert.match(outcomes[0].reason, /does not exist in the source checkout/);
+    const warnings = warn.mock.calls
+      .map((call) => call.arguments.join(" "))
+      .filter((line) => line.includes("UNAVAILABLE"));
+    assert.deepEqual(warnings, [describeSandboxHooks(outcomes[0])]);
     await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });

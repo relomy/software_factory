@@ -18,6 +18,7 @@ import {
   exitCodeForStatus,
   sandcastleWorktree,
 } from "./cli-output.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 
 for (const [status, code] of [
   ["human-review", 0],
@@ -80,6 +81,31 @@ test("a failed sandcastle run names the phase, error, evidence, retained worktre
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
+});
+
+test("the ended-run summary carries the sandbox hooks outcome, or an explicit not-run when the sandbox never opened", () => {
+  const sandboxHooks = {
+    outcome: "unavailable",
+    directory: ".husky/_",
+    reason: "it does not exist in the source checkout",
+  };
+  const summary = describeEndedRun({
+    state: { ...failedState, sandboxHooks },
+    stateDirectory: "/state",
+  });
+  assert.deepEqual(summary.sandboxHooks, {
+    ...sandboxHooks,
+    summary: describeSandboxHooks(sandboxHooks),
+  });
+  assert.match(summary.sandboxHooks.summary, /UNAVAILABLE/);
+  const never = describeEndedRun({
+    state: failedState,
+    stateDirectory: "/state",
+  }).sandboxHooks;
+  assert.deepEqual(never, {
+    outcome: "not-run",
+    summary: describeSandboxHooks({ outcome: "not-run" }),
+  });
 });
 
 test("with no worktree on disk the cleanup names no worktree and still deletes the branch", async () => {

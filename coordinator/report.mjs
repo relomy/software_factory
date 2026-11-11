@@ -7,6 +7,7 @@
 // `gh` and never reads ambient credentials.
 import { requireWriterCredential } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
+import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 
 export function reportMarker(taskId) {
   return `<!-- software-factory-run-report:${taskId} -->`;
@@ -158,6 +159,8 @@ export function buildRunReport(state) {
       "",
       ...state.sourceGitInformational.map((change) => `- ${change}`)
     );
+  if (state.sandboxHooks?.outcome === "unavailable")
+    lines.push("", describeSandboxHooks(state.sandboxHooks));
   if (state.findings?.length)
     lines.push(
       "",
@@ -184,6 +187,8 @@ export function buildRunReport(state) {
     lines.push(
       `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`
     );
+  if (state.sandboxHooks && state.sandboxHooks.outcome !== "unavailable")
+    lines.push(`- ${describeSandboxHooks(state.sandboxHooks)}`);
   for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
     lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
   const { branch, pullRequest } = state.publication ?? {};

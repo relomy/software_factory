@@ -20,6 +20,10 @@ import {
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
+import {
+  describeSandboxHooks,
+  provisionSandboxHooks,
+} from "./sandbox-hooks.mjs";
 import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
 import {
   buildPhasePrompt,
@@ -131,7 +135,9 @@ export class SandcastlePhaseRunner {
 
   async run(phase, context) {
     try {
-      await this.open(context.signal, context.currentHead);
+      await this.open(context.signal, context.currentHead, {
+        recordSandboxHooks: context.recordSandboxHooks,
+      });
     } catch (error) {
       // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), and one
       // that leaves unignored changes is the repo's too; neither is the retryable runner setup failure that
@@ -231,7 +237,11 @@ export class SandcastlePhaseRunner {
     await sandboxes.close({ discard });
   }
 
-  async open(signal, expectedHead = this.task.input.head) {
+  async open(
+    signal,
+    expectedHead = this.task.input.head,
+    { recordSandboxHooks } = {}
+  ) {
     if (this.sandbox) return;
     signal?.throwIfAborted();
     if (!(await stat(this.sourceRepositoryPath)).isDirectory())
@@ -309,6 +319,9 @@ export class SandcastlePhaseRunner {
         setupCommands: this.setup,
         setupTimeoutMs: this.commandTimeoutMs,
         recordSetup: (record) => this.writeSetupDiagnostic(record),
+        // Host-side, before setup: the hooks the model's commits need (see sandbox-hooks.mjs).
+        prepareWorktree: (worktreePath) =>
+          this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
         signal,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -370,6 +383,30 @@ export class SandcastlePhaseRunner {
       await this.close({ discard: discardOnClose });
       throw error;
     }
+  }
+
+  // The outcome goes to the run's diagnostics and to the engine, so a model commit that ran without the
+  // repository's hooks is never silent.
+  async prepareSandboxHooks(worktreePath, recordSandboxHooks) {
+    const outcome = await provisionSandboxHooks({
+      sourcePath: this.sourceRepositoryPath,
+      worktreePath,
+      git: (cwd, ...args) =>
+        execFileSync(this.gitToolPath, args, {
+          cwd,
+          encoding: "utf8",
+          env: gitChildEnv(),
+          stdio: ["ignore", "pipe", "pipe"],
+        }).trim(),
+    });
+    await this.writeDiagnostic(
+      `${this.task.id}-sandbox-hooks-run-${this.runId ?? "untracked"}.json`,
+      `${JSON.stringify({ taskId: this.task.id, ...outcome }, null, 2)}\n`
+    );
+    // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
+    if (outcome.outcome === "unavailable")
+      console.error(describeSandboxHooks(outcome));
+    await recordSandboxHooks?.(outcome);
   }
 
   // Host-side removal of a throwaway worktree and its branch (the same three steps as the operator cleanup

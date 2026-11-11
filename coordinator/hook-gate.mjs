@@ -101,13 +101,14 @@ export async function checkCommitHooks({ repositoryPath, base, head }) {
   }
 }
 
-// `core.hooksPath` from the source repository's config, else git's default hooks directory. `trackedPath` is the
-// repo-relative path when the directory lives inside the working tree (so it must be read from the starting commit).
-function resolveHooksDirectory(repositoryPath) {
-  const topLevel = git(repositoryPath, "rev-parse", "--show-toplevel");
+// `core.hooksPath` from the source repository's config, else git's default hooks directory. `configured` says which.
+// `trackedPath` is the repo-relative path when a configured directory lives inside the working tree (so it must be
+// read from the starting commit). `run` is the git runner, `(cwd, ...args) => trimmed stdout`.
+export function resolveHooksDirectory(repositoryPath, run = git) {
+  const topLevel = run(repositoryPath, "rev-parse", "--show-toplevel");
   let configured;
   try {
-    configured = git(
+    configured = run(
       repositoryPath,
       "config",
       "--path",
@@ -119,7 +120,8 @@ function resolveHooksDirectory(repositoryPath) {
   }
   if (!configured)
     return {
-      directory: git(
+      configured: false,
+      directory: run(
         repositoryPath,
         "rev-parse",
         "--path-format=absolute",
@@ -132,8 +134,8 @@ function resolveHooksDirectory(repositoryPath) {
     : resolve(topLevel, configured);
   const inTree = relative(topLevel, directory);
   if (inTree === "" || inTree.startsWith("..") || isAbsolute(inTree))
-    return { directory };
-  return { directory, trackedPath: inTree };
+    return { configured: true, directory };
+  return { configured: true, directory, trackedPath: inTree };
 }
 
 // Returns undefined when the hook accepts the commit, otherwise its trimmed output.

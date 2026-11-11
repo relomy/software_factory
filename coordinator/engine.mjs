@@ -222,6 +222,13 @@ export async function runTask(
       await persist(statePath, state);
     };
 
+    // How the model sandbox got the repository's git hooks (see sandbox-hooks.mjs): recorded so a commit that ran
+    // without them is never silent.
+    const recordSandboxHooks = async (outcome) => {
+      state.sandboxHooks = outcome;
+      await persist(statePath, state);
+    };
+
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
       const historyEntry = {
@@ -284,6 +291,7 @@ export async function runTask(
             };
           },
           recordSourceGitNotes,
+          recordSandboxHooks,
           signal,
           ...context,
         });

@@ -157,6 +157,9 @@ async function runSetupCommand(
 // options `optionsFor(scope)` returns, which is how the host /tmp mount reaches checks and never the model.
 // Callers see sandboxes, not worktree plumbing.
 //
+// `prepareWorktree(worktreePath)`, when given, runs once on the host right after the task worktree exists. A throw
+// fails the open with the worktree closed.
+//
 // `setupCommands` (the repo's `.factory.json` setup) run in order in every sandbox, right after it opens and
 // before it is handed out: once in the model sandbox, and again in each checks sandbox (opened fresh per attempt,
 // so setup sees the current head) and each baseline sandbox. A non-zero exit, `setupTimeoutMs` (required when
@@ -173,6 +176,7 @@ export async function openTaskSandboxes({
   setupCommands = [],
   setupTimeoutMs,
   recordSetup,
+  prepareWorktree,
   signal,
 }) {
   if (
@@ -186,6 +190,14 @@ export async function openTaskSandboxes({
     cwd,
     branchStrategy: { type: "branch", branch, baseBranch },
   });
+  // Host-side work on the new task worktree, before any sandbox opens or setup runs in it (for example the hooks
+  // the sandbox's commits need). Not run for a baseline worktree, which no model commits in.
+  try {
+    await prepareWorktree?.(worktree.worktreePath);
+  } catch (error) {
+    await worktree.close();
+    throw error;
+  }
   let setupAttempt = 0;
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
   const open = async (scope, on = worktree) => {
