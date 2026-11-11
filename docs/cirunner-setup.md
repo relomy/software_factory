@@ -18,7 +18,7 @@ Registration is a separate human action and must wait for explicit authorization
 When authorized, sign in as `cirunner`, open the repository's Settings > Actions >
 Runners > New self-hosted runner, and follow GitHub's macOS download and
 configuration instructions in a dedicated directory under that account's home.
-Use a unique CI-only label agreed with the workflow implementer and a work
+Use the CI-only label `software-factory-ci` required by [the workflow](ci-runner.md) and a work
 directory under the runner installation. Never attach that label to the existing
 smoke runner. Treat the short-lived registration token as a secret; do not put it
 in documentation, shell history, or logs. Follow GitHub's

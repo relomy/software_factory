@@ -13,6 +13,7 @@ Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches pas
 - [Coordinator skeleton](coordinator/cli.mjs): deterministic local-only state machine and fixture entry point; it does not call a model or GitHub. See [coordinator notes](coordinator/README.md).
 - [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires administrator authorization, prompts securely for a new account password, and can safely complete the exact partial account left by an interrupted prior run.
 - `spikes/`: local experiment scripts.
+- [CI runner operations](docs/ci-runner.md): hosted/self-hosted selection, manual overrides, and the activation gate.
 
 ## Agreed scope
 

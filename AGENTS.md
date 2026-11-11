@@ -22,4 +22,4 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`, created when needed. See `do
 
 ## CI
 
-CI runs Ubuntu only, and Seatbelt tests need macOS. A husky `pre-push` hook now runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
+CI defaults to hosted Ubuntu; the dedicated macOS CI runner executes Seatbelt tests when selected. Runner changes and enablement gates: see `docs/ci-runner.md`. A husky `pre-push` hook runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
