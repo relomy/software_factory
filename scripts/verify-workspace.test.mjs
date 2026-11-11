@@ -15,7 +15,7 @@ test("independent verifier rejects missing evidence, existing workspace and live
   const run = () =>
     spawnSync(
       process.execPath,
-      [resolve("scripts/verify-workspace.mjs"), record],
+      [resolve("scripts/verify-workspace.mjs"), record, "fixture"],
       { encoding: "utf8" }
     );
   try {

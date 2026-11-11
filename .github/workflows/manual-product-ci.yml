@@ -33,4 +33,4 @@ jobs:
         run: node scripts/task-workspace.mjs sh "$GITHUB_WORKSPACE/scripts/manual-product-ci.sh" b41d6639d4beb216f43824e31f40cd9da4d8b5c0
       - name: Independently verify task cleanup
         if: always()
-        run: node scripts/verify-workspace.mjs "$RUNNER_TEMP/product-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+        run: node scripts/verify-workspace.mjs "$RUNNER_TEMP/product-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" "${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"

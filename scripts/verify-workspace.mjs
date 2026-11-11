@@ -9,7 +9,9 @@ try {
     !isAbsolute(workspace) ||
     !Number.isSafeInteger(group) ||
     group <= 1 ||
-    !run
+    !run ||
+    !process.argv[3] ||
+    run !== process.argv[3]
   )
     throw new Error("invalid record");
   let failed = false;

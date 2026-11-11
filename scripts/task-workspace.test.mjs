@@ -61,10 +61,17 @@ test("opt-in product hold is signalled and independently verified after cleanup"
     assert.equal(await ended, 143, diagnostics);
     const verified = spawnSync(
       process.execPath,
-      [resolve("scripts/verify-workspace.mjs"), record],
+      [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
       { encoding: "utf8" }
     );
     assert.equal(verified.status, 0, verified.stderr);
+    for (const identity of [undefined, "456.1"]) {
+      const args = [resolve("scripts/verify-workspace.mjs"), record];
+      if (identity) args.push(identity);
+      const rejected = spawnSync(process.execPath, args, { encoding: "utf8" });
+      assert.equal(rejected.status, 1);
+      assert.match(rejected.stderr, /invalid record/);
+    }
   } finally {
     child.kill("SIGKILL");
     rmSync(root, { recursive: true, force: true });
