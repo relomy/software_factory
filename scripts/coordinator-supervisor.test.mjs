@@ -13,18 +13,21 @@ test("supervisor captures full child output and the real child exit code", async
       command: process.execPath,
       args: [
         "-e",
-        'process.stdout.write("full stdout\\n"); process.stderr.write("full stderr\\n"); process.exit(7);',
+        'process.stdout.write("full stdout\\n" + process.env.SUPERVISOR_FIXTURE_PATH + "\\n"); process.stderr.write("full stderr\\n"); process.exit(7);',
       ],
       cwd: root,
       logDirectory,
       runId: "exit-fixture",
+      env: { SUPERVISOR_FIXTURE_PATH: "/opt/homebrew/bin:/usr/bin" },
       metadata: { taskId: "fixture-task" },
     });
 
     assert.equal(record.exitCode, 7);
     assert.equal(record.signal, null);
     assert.equal(record.taskId, "fixture-task");
-    assert.match(await readFile(record.stdoutPath, "utf8"), /full stdout/);
+    const stdout = await readFile(record.stdoutPath, "utf8");
+    assert.match(stdout, /full stdout/);
+    assert.match(stdout, /\/opt\/homebrew\/bin:\/usr\/bin/);
     assert.match(await readFile(record.stderrPath, "utf8"), /full stderr/);
     const events = (await readFile(record.eventsPath, "utf8"))
       .trim()

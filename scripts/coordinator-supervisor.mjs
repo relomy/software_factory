@@ -17,6 +17,7 @@ export function runSupervised({
   cwd,
   logDirectory,
   runId = randomUUID(),
+  env = {},
   metadata = {},
 }) {
   if (!command || !cwd || !logDirectory)
@@ -56,7 +57,7 @@ export function runSupervised({
 
   const child = spawn(command, args, {
     cwd,
-    env: process.env,
+    env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   childPid = child.pid ?? null;
