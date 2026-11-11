@@ -1118,7 +1118,8 @@ test("a preflight probe runs git status and a zsh heredoc with task temporary se
       harness.execCommands[1],
       /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /
     );
-    assert.match(harness.execCommands[1], /<</);
+    assert.match(harness.execCommands[1], /cat > .*heredoc-probe.* <</);
+    assert.match(harness.execCommands[1], /cat .*heredoc-probe.* && rm /);
     assert.ok(
       harness.execCommands.every((command) => command.includes(tmpdirAtModel))
     );
