@@ -5,8 +5,11 @@
 //   client.createComment(issue, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
 // `gh` and never reads ambient credentials.
-import { savedCommitCommands, unreadableReviewNote } from "./cli-output.mjs";
 import { requireWriterCredential } from "./credential.mjs";
+import {
+  savedCommitCommands,
+  unreadableReviewNote,
+} from "./ended-run-text.mjs";
 import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";

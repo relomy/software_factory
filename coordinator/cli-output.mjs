@@ -1,6 +1,11 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import {
+  quote,
+  savedCommitCommands,
+  unreadableReviewNote,
+} from "./ended-run-text.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
@@ -59,7 +64,9 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       })),
     worktreePath: cleanup?.retained ? cleanup.path : null,
     // Listed before the cleanup: the cleanup deletes the task branch, which may hold the only copy of this commit.
-    preserveCommand: preserveSavedCommit(state, target),
+    preserveCommand: target
+      ? (savedCommitCommands(state, target)?.preserve ?? null)
+      : null,
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
@@ -89,40 +96,6 @@ function sandcastleBranchTarget(options) {
   };
 }
 
-// A phase that ended after the model committed (it failed, or its result report was unusable: `invalid-result`) left
-// that commit only on the local task branch (`modelWork`). The command keeps it on a local `<branch>-saved-<sha7>`
-// branch the cleanup does not delete. It never writes to the remote, published or not: pushing the commit to a pull
-// request is a separate, deliberate operator step.
-// Null when no such phase saved a commit, or the remote already holds it.
-function preserveSavedCommit(state, target) {
-  if (!target) return null;
-  return savedCommitCommands(state, target)?.preserve ?? null;
-}
-
-// The saved commit of an ended run and the commands that keep it: `preserve` (local only) and `push` (a remote write
-// the operator runs deliberately, to the task branch's name unless `pushBranch` names the pull request's branch). Null when no phase saved a commit or the remote
-// already holds it.
-export function savedCommitCommands(
-  state,
-  { repositoryPath, branch, pushBranch = branch }
-) {
-  const head = (state.history ?? [])
-    .filter(
-      (entry) =>
-        ["failed", "invalid-result"].includes(entry.status) &&
-        entry.modelWork?.head
-    )
-    .at(-1)?.modelWork.head;
-  if (!head || head === state.publication?.commit) return null;
-  const repo = quote(repositoryPath);
-  const name = `${branch}-saved-${head.slice(0, 7)}`;
-  return {
-    head,
-    preserve: `git -C ${repo} branch ${quote(name)} ${quote(head)}`,
-    push: `git -C ${repo} push origin ${quote(`${head}:refs/heads/${pushBranch}`)}`,
-  };
-}
-
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.
 // Sandcastle removes it on close unless it has uncommitted changes, so the removal step is only for a worktree that
 // is on disk now (`retained`); the branch outlives the worktree and is always deleted.
@@ -146,27 +119,4 @@ export function sandcastleWorktree(repositoryPath, branch) {
     `git -C ${repo} branch -D ${quote(branch)} || true`,
   ].join("; ");
   return { path, retained, cleanupCommand };
-}
-
-function quote(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-// An unreadable review that left no reviewer commit ends `human-review` (exit 0): the factory finished its own steps and
-// only the verdict is missing. The pull request was neither marked ready nor edited, so the note says so; null for any
-// other end.
-export function unreadableReviewNote(state) {
-  if (state.status !== "human-review" || !state.unreadableReview) return null;
-  const pullRequest = state.publication?.pullRequest;
-  const caveat = "Exit 0 here does not mean the PR is ready.";
-  if (!pullRequest)
-    return `review result unreadable; there is no PR, so the raw review is in this report and the run state only. ${caveat}`;
-  const left =
-    pullRequest.draft === true ? "PR left draft" : "PR left as it was";
-  const { comment } = state.unreadableReview;
-  const posted =
-    comment?.status === "posted"
-      ? "raw review posted on the PR"
-      : `the raw review could not be posted on the PR (${comment?.error ?? "no comment was written"})`;
-  return `review result unreadable; ${posted}; ${left}. ${caveat}`;
 }
