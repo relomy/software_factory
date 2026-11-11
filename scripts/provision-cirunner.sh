@@ -202,7 +202,7 @@ run_wizard() {
   # Values here are public artifact paths/digests. No password or token is captured.
   set +x
   [[ $# == 2 ]] || { echo 'usage: provision-cirunner.sh RUNNER_TAR_GZ OFFICIAL_SHA256' >&2; exit 1; }
-  local archive="$1" digest="$2" source_dir revision grants
+  local archive="$1" digest="$2" source_dir revision grants query_status
   factory_canary=''
   source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   bash "$source_dir/prepare-cirunner.sh" --check "$archive" "$digest"
@@ -220,15 +220,15 @@ run_wizard() {
   say 'Optional registration uses the operator gh session; no token copying or typing.'
   say 'No repository settings change; automatic self-hosted CI remains gated by #98.'
   confirm 'Proceed with preparation using local administrator authorization?' || exit 0
+  say 'Enter the operator account sudo password if prompted.'
   sudo -v
   [[ "$(dscl . -read /Users/cirunner NFSHomeDirectory)" == 'NFSHomeDirectory: /Users/cirunner' ]] || exit 1
   [[ " $(id -Gn cirunner) " != *' admin '* ]] || { warn 'cirunner is an administrator'; exit 1; }
   # Root's policy query is necessary: sudo -n -l as a standard user can merely
   # say a password is required, which does not establish absence of sudo grants.
-  if grants=$(sudo /usr/bin/env LC_ALL=C /usr/bin/sudo -l -U cirunner 2>&1); then
-    warn 'cirunner has sudo grants; stop and inspect sudoers locally.'; exit 1
-  fi
-  [[ "$grants" == *'is not allowed to run sudo'* ]] || { warn 'Could not establish absence of sudo grants; inspect locally.'; exit 1; }
+  query_status=0
+  grants=$(sudo /usr/bin/env LC_ALL=C /usr/bin/sudo -l -U cirunner 2>&1) || query_status=$?
+  bash "$source_dir/classify-cirunner-sudo.sh" "$query_status" <<< "$grants" || exit 1
   unset grants
   as_ci() {
     sudo -u cirunner /usr/bin/env -i HOME=/Users/cirunner USER=cirunner LOGNAME=cirunner \

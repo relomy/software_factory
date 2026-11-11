@@ -65,3 +65,28 @@ test(
     assert.equal(service.EnvironmentVariables, undefined);
   }
 );
+
+test("sudo policy classification distinguishes denial, grants and query errors", () => {
+  const classify = (status, output) =>
+    spawnSync("bash", ["scripts/classify-cirunner-sudo.sh", String(status)], {
+      encoding: "utf8",
+      input: output,
+    });
+  for (const status of [0, 1]) {
+    const result = classify(
+      status,
+      "User cirunner is not allowed to run sudo on minibot.\n"
+    );
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const allowed = classify(
+    0,
+    "Matching Defaults entries for cirunner on minibot:\n    env_reset\n\nUser cirunner may run the following commands on minibot:\n    (ALL) ALL\n"
+  );
+  assert.equal(allowed.status, 1);
+  assert.match(allowed.stderr, /has sudo grants/);
+  const error = classify(1, "sudo: unable to initialize policy plugin\n");
+  assert.equal(error.status, 1);
+  assert.match(error.stderr, /Could not establish absence/);
+  assert.doesNotMatch(error.stderr, /has sudo grants/);
+});
