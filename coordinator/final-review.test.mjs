@@ -176,6 +176,40 @@ test("a review that changes nothing skips redundant checks and still marks ready
     );
   }));
 
+test("a reviewer commit without updated PR text ends blocked before publishing it", () =>
+  environment(async ({ remote, work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    let reviewed;
+    const runner = {
+      async run(phase, context) {
+        if (phase === "implementation")
+          return { result: "implemented", head: implemented, ...prText };
+        if (phase === "checks") return { result: "passed" };
+        reviewed = await commit(work, "three\n");
+        return { result: "reviewed", head: reviewed };
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events))
+    );
+
+    assert.equal(state.status, "needs-human");
+    assert.match(state.reason, /omitted prTitle or prBody/u);
+    assert.equal(state.currentHead, reviewed);
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-9"),
+      implemented
+    );
+    assert.deepEqual(
+      events.map((event) => (Array.isArray(event) ? event[0] : event)),
+      ["create-draft"]
+    );
+  }));
+
 test("failed final checks get a bounded correction, then another check run, then ready", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");

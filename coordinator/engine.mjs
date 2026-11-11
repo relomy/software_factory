@@ -552,10 +552,14 @@ export async function runTask(
       state.reviewSummary = review.summary ?? null;
       const reviewerCommit = review.head && review.head !== publishedHead;
       if (reviewerCommit) {
-        if (!review.prTitle || !review.prBody)
-          throw new Error(
-            "Review commit changed the pull request but omitted prTitle or prBody"
-          );
+        if (!review.prTitle || !review.prBody) {
+          state.currentHead = review.head;
+          await persist(statePath, state);
+          return await finish(statePath, state, "needs-human", {
+            reason:
+              "Review commit changed the pull request but omitted prTitle or prBody; provide updated pull request text before publication",
+          });
+        }
       }
       if (review.prTitle && review.prBody) {
         state.prEditRequired =
