@@ -7,6 +7,8 @@ import { spawn, spawnSync } from "node:child_process";
 
 const runner = resolve("scripts/task-workspace.mjs");
 
+// Integration fixtures exercise real processes and a task-owned filesystem.
+
 for (const code of [0, 7]) {
   test(`task workspace is removed after exit ${code}`, () => {
     const root = mkdtempSync(join(tmpdir(), "task-test-"));
@@ -56,6 +58,44 @@ test("cancellation terminates descendants and removes only the task workspace", 
     assert.deepEqual(readdirSync(root), ["unrelated"]);
   } finally {
     child.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("deadline terminates a running task and removes its workspace", () => {
+  const root = mkdtempSync(join(tmpdir(), "task-test-"));
+  try {
+    const script = `import { runWorkspace } from ${JSON.stringify(new URL(`file://${runner}`).href)}; process.exitCode = await runWorkspace(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {deadlineMs: 150});`;
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      {
+        env: { ...process.env, RUNNER_TEMP: root },
+        timeout: 10000,
+      }
+    );
+    assert.equal(result.status, 143, result.stderr.toString());
+    assert.deepEqual(readdirSync(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("cleanup waits for a stubborn group member after its leader exits", () => {
+  const root = mkdtempSync(join(tmpdir(), "task-test-"));
+  try {
+    const script = `const {spawn}=require('node:child_process'); const c=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{}); console.log('ready'); setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore']}); c.stdout.once('data',()=>process.exit(0));`;
+    const result = spawnSync(
+      process.execPath,
+      [runner, process.execPath, "-e", script],
+      {
+        env: { ...process.env, RUNNER_TEMP: root },
+        timeout: 10000,
+      }
+    );
+    assert.equal(result.status, 0, result.stderr.toString());
+    assert.deepEqual(readdirSync(root), []);
+  } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });

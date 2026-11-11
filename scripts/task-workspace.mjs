@@ -2,52 +2,96 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const [command, ...args] = process.argv.slice(2);
-if (
-  !command ||
-  !process.env.RUNNER_TEMP ||
-  !isAbsolute(process.env.RUNNER_TEMP)
+export async function runWorkspace(
+  command,
+  args,
+  { deadlineMs = 600000 } = {}
 ) {
-  console.error("RUNNER_TEMP must be absolute and a command is required");
-  process.exitCode = 2;
-} else {
-  const temporary = mkdtempSync(join(process.env.RUNNER_TEMP, "product-ci-"));
-  const child = spawn(command, args, {
-    detached: true,
-    stdio: "inherit",
-    cwd: temporary,
-    env: { ...process.env, TMPDIR: temporary, TMP: temporary, TEMP: temporary },
-  });
+  if (
+    !command ||
+    !process.env.RUNNER_TEMP ||
+    !isAbsolute(process.env.RUNNER_TEMP)
+  ) {
+    console.error("RUNNER_TEMP must be absolute and a command is required");
+    return 2;
+  }
+  let child;
   let interrupted;
   let escalation;
-  const killGroup = (signal) => {
-    if (!child.pid) return;
+  const signalGroup = (signal) => {
+    if (!child?.pid) return false;
     try {
       process.kill(-child.pid, signal);
+      return true;
     } catch (error) {
-      if (error.code !== "ESRCH") throw error;
+      if (error.code === "ESRCH") return false;
+      throw error;
     }
   };
   const interrupt = (signal) => {
     if (interrupted) return;
     interrupted = signal;
-    killGroup("SIGTERM");
-    escalation = setTimeout(() => killGroup("SIGKILL"), 1000);
+    signalGroup("SIGTERM");
+    escalation = setTimeout(() => signalGroup("SIGKILL"), 1000);
   };
-  process.on("SIGINT", () => interrupt("SIGINT"));
-  process.on("SIGTERM", () => interrupt("SIGTERM"));
-  const deadline = setTimeout(() => interrupt("SIGTERM"), 10 * 60 * 1000);
-  child.on("error", (error) => console.error(error.message));
-  child.on("close", (code, signal) => {
+  const onInt = () => interrupt("SIGINT");
+  const onTerm = () => interrupt("SIGTERM");
+  process.on("SIGINT", onInt);
+  process.on("SIGTERM", onTerm);
+  let temporary;
+  let deadline;
+  try {
+    temporary = mkdtempSync(join(process.env.RUNNER_TEMP, "product-ci-"));
+    child = spawn(command, args, {
+      detached: true,
+      stdio: "inherit",
+      cwd: temporary,
+      env: {
+        ...process.env,
+        TMPDIR: temporary,
+        TMP: temporary,
+        TEMP: temporary,
+      },
+    });
+    deadline = setTimeout(() => interrupt("SIGTERM"), deadlineMs);
+    const result = await new Promise((resolve) => {
+      child.on("error", (error) => console.error(error.message));
+      child.on("close", (code, signal) => resolve({ code, signal }));
+    });
+    clearTimeout(deadline);
+    signalGroup("SIGKILL");
+    // A signal is asynchronous. Retain the directory if the group cannot be
+    // observed to exit, rather than racing its remaining writers.
+    const until = Date.now() + 5000;
+    while (signalGroup(0)) {
+      if (Date.now() >= until) {
+        console.error(
+          `Process group still exists; retained workspace ${temporary}`
+        );
+        temporary = undefined;
+        return 1;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return interrupted
+      ? 128 + constants.signals[interrupted]
+      : result.signal
+        ? 128 + constants.signals[result.signal]
+        : (result.code ?? 1);
+  } finally {
     clearTimeout(deadline);
     clearTimeout(escalation);
-    killGroup("SIGKILL");
-    rmSync(temporary, { recursive: true, force: true });
-    process.exitCode = interrupted
-      ? 128 + constants.signals[interrupted]
-      : signal
-        ? 128 + constants.signals[signal]
-        : (code ?? 1);
-  });
+    if (temporary) rmSync(temporary, { recursive: true, force: true });
+    process.off("SIGINT", onInt);
+    process.off("SIGTERM", onTerm);
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  process.exitCode = await runWorkspace(process.argv[2], process.argv.slice(3));
 }
