@@ -124,6 +124,17 @@ test("a failed sandcastle run names the phase, error, evidence, retained worktre
   }
 });
 
+test("a removed sandcastle worktree is omitted while its cleanup command remains", async () => {
+  const f = await summaryFixture({ worktreeOnDisk: false });
+  try {
+    assert.equal(f.summary.worktreePath, null);
+    assert.match(f.summary.cleanupCommand, /worktree prune/);
+    assert.match(f.summary.cleanupCommand, /branch -D/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("the ended-run summary carries the sandbox hooks outcome, or an explicit not-run when the sandbox never opened", () => {
   const sandboxHooks = {
     outcome: "unavailable",

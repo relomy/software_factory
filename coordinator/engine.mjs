@@ -554,9 +554,12 @@ export async function runTask(
     // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
     // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
     // the guarded update, review comment, and ready transition.
-    const finalReview = async () => {
-      const publishedHead = state.currentHead;
-      const review = await phase("review", { head: publishedHead });
+    const finalReview = async ({
+      review,
+      publishedHead = state.currentHead,
+      publish = Boolean(publication),
+    } = {}) => {
+      review ??= await phase("review", { head: publishedHead });
       if (
         review.reviewedHead !== undefined &&
         review.reviewedHead !== publishedHead
@@ -579,7 +582,7 @@ export async function runTask(
       }
       state.reviewSummary = review.summary ?? null;
       const reviewerCommit = review.head && review.head !== publishedHead;
-      if (reviewerCommit) {
+      if (reviewerCommit && publish) {
         if (review.prTextError || !review.prTitle || !review.prBody) {
           state.currentHead = review.head;
           await persist(statePath, state);
@@ -605,6 +608,9 @@ export async function runTask(
       });
       if (ended) return ended;
 
+      if (!publish) {
+        return await finish(statePath, state, "human-review", { findings: [] });
+      }
       state.publication = await completeReview({ publication, task, state });
       state.review = state.publication.review;
       state.events.push({
@@ -693,9 +699,14 @@ export async function runTask(
         const review = await phase("review", { head: state.currentHead });
         if (review.reviewedHead !== state.currentHead)
           throw new Error("Review identity does not match the current head");
-        state.reviewedHeads.push({
-          head: review.reviewedHead,
-        });
+        if (review.result === "reviewed") {
+          return await finalReview({
+            review,
+            publishedHead: state.currentHead,
+            publish: false,
+          });
+        }
+        state.reviewedHeads.push({ head: review.reviewedHead });
         await persist(statePath, state);
 
         if (review.result === "question") {
@@ -704,19 +715,7 @@ export async function runTask(
             findings: review.findings ?? [],
           });
         }
-        if (
-          review.result === "reviewed" &&
-          review.head &&
-          review.head !== state.currentHead
-        ) {
-          // A reviewer commit in --no-writers mode: run final checks on the new head, same as
-          // finalReview() with publication, but skip the GitHub writes.
-          state.currentHead = review.head;
-          await persist(statePath, state);
-          const ended = await finalChecks({ covered: false });
-          if (ended) return ended;
-        }
-        if (review.result === "approved" || review.result === "reviewed") {
+        if (review.result === "approved") {
           return await finish(statePath, state, "human-review", {
             findings: [],
           });
