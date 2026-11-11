@@ -38,6 +38,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
+import { resultShapeError } from "./result-shape.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -736,7 +737,7 @@ export class SandcastlePhaseRunner {
             signal: context.signal,
             logging: { type: "file", path: logPath },
           }));
-          const firstRead = (read = readAgentResult(first.stdout));
+          const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
           const firstEvidence = await this.captureTurnEvidence(
@@ -771,7 +772,7 @@ export class SandcastlePhaseRunner {
             throw resumeFailure(error, firstRead, firstEvidence);
           }
           turn = resumed;
-          read = readAgentResult(resumed.stdout);
+          read = readAgentResult(resumed.stdout, phase);
           continuation.resumed = true;
           // Commits made in either turn are the phase's commits.
           return {
@@ -1379,10 +1380,10 @@ export function ensureLocalBranch(
   });
 }
 
-// Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, or
-// one whose content is not valid JSON; `error` is the exact text) or `valid` (`output` is the parsed result). `blocks`
-// is the raw text of every block found.
-function readAgentResult(stdout) {
+// Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
+// whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
+// (`output` is the parsed result). `blocks` is the raw text of every block found.
+function readAgentResult(stdout, phase) {
   const blocks = [
     ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
   ].map((match) => match[1]);
@@ -1398,11 +1399,16 @@ function readAgentResult(stdout) {
       error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
       blocks,
     };
+  let output;
   try {
-    return { kind: "valid", output: JSON.parse(blocks[0].trim()), blocks };
+    output = JSON.parse(blocks[0].trim());
   } catch (cause) {
     return { kind: "invalid", error: cause.message, blocks, cause };
   }
+  const error = resultShapeError(phase, output);
+  return error
+    ? { kind: "invalid", error, blocks }
+    : { kind: "valid", output, blocks };
 }
 
 // The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.

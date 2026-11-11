@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
+import { resultShapeError } from "./result-shape.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
   publishDraftPullRequest,
@@ -1297,14 +1298,19 @@ function requireHead(value, name) {
   return value;
 }
 
+// The shared shape rules (result-shape.mjs) run first; the runner already applies them to the model's block, so a
+// rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
+const ENGINE_RESULTS = {
+  review: ["reviewed", "approved", "blocking", "question"],
+  checks: ["passed", "failed", "question"],
+};
+
 function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${phase} phase must return a structured object`);
-  }
+  const shapeError = resultShapeError(phase, value, {
+    allowedResults: ENGINE_RESULTS[phase],
+  });
+  if (shapeError) throw new Error(shapeError);
   if (phase === "readiness") {
-    if (!["ready", "not-ready", "question"].includes(value.result)) {
-      throw new Error(`Unsupported readiness result: ${value.result}`);
-    }
     return {
       result: value.result,
       ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
@@ -1339,8 +1345,6 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
           : {}),
       };
     }
-    if (value.result !== "implemented")
-      throw new Error(`Unsupported ${phase} result: ${value.result}`);
     const head = requireHead(value.head, `${phase} head`);
     let pullRequestText = {};
     if (phase === "implementation" && requirePullRequest) {
@@ -1365,9 +1369,6 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
     };
   }
   if (phase === "checks") {
-    if (!["passed", "failed", "question"].includes(value.result)) {
-      throw new Error(`Unsupported checks result: ${value.result}`);
-    }
     return {
       result: value.result,
       ...(value.findings
@@ -1417,9 +1418,6 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
     };
   }
   if (phase === "review") {
-    if (!["approved", "blocking", "question"].includes(value.result)) {
-      throw new Error(`Unsupported review result: ${value.result}`);
-    }
     const result = {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
       result: value.result,
