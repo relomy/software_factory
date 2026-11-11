@@ -160,7 +160,7 @@ export async function runTask(
       state.request = {
         title: task.title ?? null,
         request: task.request ?? null,
-        answers: task.input.answers ?? [],
+        comments: task.input.comments ?? [],
       };
       state.events.push({
         type: "implementation-started",
@@ -522,18 +522,9 @@ export async function runTask(
       ) {
         throw new Error("Review identity does not match the published head");
       }
-      if (
-        review.specRevision !== undefined &&
-        review.specRevision !== state.inputIdentity.specRevision
-      ) {
-        throw new Error(
-          "Review identity does not match the input specification"
-        );
-      }
       state.reviewedHeads.push({
         head: publishedHead,
         resultHead: review.head ?? publishedHead,
-        specRevision: state.inputIdentity.specRevision,
       });
       if (!["reviewed", "question"].includes(review.result)) {
         throw new Error(`Unsupported final review result: ${review.result}`);
@@ -637,17 +628,10 @@ export async function runTask(
         if (publication) return await finalReview();
 
         const review = await phase("review", { head: state.currentHead });
-        if (
-          review.reviewedHead !== state.currentHead ||
-          review.specRevision !== state.inputIdentity.specRevision
-        ) {
-          throw new Error(
-            "Review identity does not match the current head and input specification"
-          );
-        }
+        if (review.reviewedHead !== state.currentHead)
+          throw new Error("Review identity does not match the current head");
         state.reviewedHeads.push({
           head: review.reviewedHead,
-          specRevision: review.specRevision,
         });
         await persist(statePath, state);
 
@@ -973,7 +957,6 @@ async function addPathToDigest(digest, repositoryRoot, path) {
 function taskContentIdentity(task) {
   return {
     head: task.input.head,
-    specRevision: task.input.specRevision,
     title: task.title ?? null,
     request: task.request ?? null,
   };
@@ -1181,7 +1164,6 @@ function validateTask(task, { headOptional = false } = {}) {
   if (!task.input || typeof task.input !== "object")
     throw new Error("Task input identity is required");
   if (!headOptional) requireHead(task.input.head, "input head");
-  requireHead(task.input.specRevision, "spec revision");
 }
 
 function requireHead(value, name) {
@@ -1286,14 +1268,6 @@ function normalizeResult(phase, value) {
       ...(value.reviewedHead !== undefined
         ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") }
         : {}),
-      ...(value.specRevision !== undefined
-        ? {
-            specRevision: requireHead(
-              value.specRevision,
-              "review specification revision"
-            ),
-          }
-        : {}),
       ...(typeof value.summary === "string" && value.summary
         ? { summary: value.summary }
         : {}),
@@ -1308,10 +1282,6 @@ function normalizeResult(phase, value) {
     }
     const result = {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
-      specRevision: requireHead(
-        value.specRevision,
-        "review specification revision"
-      ),
       result: value.result,
       ...(value.findings
         ? {

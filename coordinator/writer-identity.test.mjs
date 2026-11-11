@@ -132,7 +132,7 @@ test("the reviewer receives issue and PR discussion from the injected reader", (
     assert.equal(calls.length, 1);
     const rendered = await buildPhasePrompt(
       "review",
-      { ...task, input: { ...task.input, answers: ["ans"] } },
+      { ...task, input: { ...task.input, comments: ["ans"] } },
       { currentHead: NEXT, discussion: seen.review.discussion },
       []
     );

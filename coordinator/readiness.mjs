@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { acquireLease, releaseLease } from "./engine.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const defaultStatePath = () =>
@@ -28,7 +29,11 @@ export async function runReadinessCommand(args) {
   );
   const stateDirectory = resolve(options.stateDir ?? defaultStatePath());
   const repository = repositorySlug(options.repo);
-  const issue = fetchIssue(repository, options.issue);
+  let issue;
+  const capturedTask = await taskFromIssue(
+    { repo: repository, issue: options.issue },
+    { fetchIssue: async (...args) => (issue = fetchIssue(...args)) }
+  );
   const taskId = options.taskId ?? readinessTaskId(repository, options.issue);
 
   if (action === "continue") {
@@ -107,8 +112,8 @@ export async function runReadinessCommand(args) {
   });
   const request = {
     id: taskId,
-    title: issue.title,
-    request: issue.body,
+    title: capturedTask.title,
+    request: capturedTask.request,
     input: { head: "", specRevision: issueRevision },
   };
   const requestDirectory = join(stateDirectory, "requests");
@@ -892,7 +897,7 @@ function parseArgs(args, publish = false, continuing = false) {
 }
 
 export function readinessTaskId(repository, issueNumber) {
-  return `github-${repository.replaceAll("/", "-")}-issue-${issueNumber}-readiness`;
+  return issueTaskId(repository, issueNumber, { suffix: "-readiness" });
 }
 
 export function repositorySlug(repoPath) {

@@ -519,17 +519,12 @@ test("checks-only resume continues the saved head into independent review", asyn
       1
     );
     assert.equal(saved.reviewedHeads[0].head, implementedHead);
-    assert.equal(saved.reviewedHeads[0].specRevision, task.input.specRevision);
     assert.deepEqual(saved.inputIdentity, {
       head: task.input.head,
-      specRevision: task.input.specRevision,
       title: task.title,
       request: task.request,
     });
-    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), [
-      "head",
-      "specRevision",
-    ]);
+    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), ["head"]);
     assert.deepEqual(
       saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })),
       [

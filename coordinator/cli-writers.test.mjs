@@ -7,7 +7,12 @@ const cli = new URL("./cli.mjs", import.meta.url).pathname;
 const run = (...args) =>
   spawnSync(
     process.execPath,
-    [cli, "run", "--task", "/nonexistent.json", ...args],
+    [
+      cli,
+      "run",
+      ...(args.includes("--issue") ? [] : ["--task", "/nonexistent.json"]),
+      ...args,
+    ],
     { encoding: "utf8" }
   );
 
@@ -17,7 +22,13 @@ test("--implement-from-main requires an issue report target or an explicit --no-
   assert.match(result.stderr, /--issue <number>.*--no-writers/);
 });
 
-test("--issue and --no-writers are rejected outside --implement-from-main", () => {
-  assert.match(run("--issue", "3").stderr, /only to --implement-from-main/);
-  assert.match(run("--no-writers").stderr, /only to --implement-from-main/);
+test("issue run rejects task-file source and branch override", () => {
+  assert.match(
+    run("--issue", "3", "--task", "/tmp/task.json").stderr,
+    /cannot be combined/
+  );
+  assert.match(
+    run("--issue", "3", "--no-writers", "--repo", ".", "--branch", "x").stderr,
+    /--branch is not supported/
+  );
 });

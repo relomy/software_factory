@@ -124,10 +124,15 @@ test("a direct run with no .factory.json at main exits non-zero before any state
 
 test("an invalid .factory.json creates no writers, runner or state", () =>
   withRoot(async ({ root, repository, stateDir }) => {
-    await commitFile(repository, ".factory.json", '{"checks":[]}', "seed");
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":[]}',
+      "seed"
+    );
     const taskPath = await writeTask(root, {
       id: "bad-config",
-      input: { specRevision },
+      input: { head },
     });
     const runners = recordingRunners();
     await assert.rejects(
@@ -136,9 +141,6 @@ test("an invalid .factory.json creates no writers, runner or state", () =>
           "run",
           "--task",
           taskPath,
-          "--implement-from-main",
-          "--issue",
-          "5",
           "--repo",
           repository,
           "--state-dir",
