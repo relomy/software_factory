@@ -134,7 +134,18 @@ The CLI exit code follows the end status (the `status` string in the JSON summar
 | 0         | `human-review`, `readiness-complete`, `triage`, any completed status |
 | 1         | `failed` (also any thrown error)                                     |
 | 2         | `checks-failed`                                                      |
-| 3         | `needs-human`                                                        | Adapters live in `coordinator/gh.mjs` and take an injected command runner; tests use a fake `gh` and never touch GitHub. |
+| 3         | `needs-human`                                                        |
+
+Every `needs-human` end carries a reason kind in the state field `reasonKind` (distinct from the free-text `reason` detail), and the report words the end by its kind. Exit code 3 is unchanged for every kind.
+
+- `question`: the model asked a product question; the state keeps `questions`, and the report says the run stopped on a product question that needs a human decision.
+- `correction-exhausted`: a hook bypass that the shared correction budget could not fix; the report names the bypass and its evidence.
+- `invalid-pr-text`: the reviewer's commit changed the pull request but the title or body it returned was missing or unusable; the report shows the recorded `reason` and says nothing was published for that commit. It is not reported as a product question.
+- `invalid-result`: reserved for a model result block that is still invalid after the resume (implementation, correction, and review with a reviewer commit; produced by #107 and #108). It has no report wording yet.
+
+`needs-human` is a run that stopped before the factory finished its own steps, at a point where only a human can decide how to continue; nothing it produced is lost. It differs from `failed` (the factory broke or the work did not happen) and from `human-review` (the success handoff, where the factory finished its own steps). Readiness still keys on `needs-human` plus `state.questions`: a `needs-human` end with no questions is ignored by `readiness publish` and by answer continuation.
+
+Adapters live in `coordinator/gh.mjs` and take an injected command runner; tests use a fake `gh` and never touch GitHub. |
 
 Reconciliation disposition: the readiness-parent continuation and setup-recovery lineage paths (`--implement-after-readiness`, `--retry-implementation-setup`), the input-identity digests, and the final-review digest fields were removed, per the spec ("Remove the special digest identity, child lineage, and legacy compatibility requirements"). The followup1 lineage diff was dropped by the operator on 2026-11-09 and is not carried forward.
 

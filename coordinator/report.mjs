@@ -86,6 +86,15 @@ export function buildRunReport(state) {
     lines.push(
       `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
     );
+  } else if (
+    state.status === "needs-human" &&
+    state.reasonKind === "invalid-pr-text"
+  ) {
+    lines.push(
+      "The reviewer's commit changed the pull request, but the pull request title or body it returned was missing or unusable.",
+      `Detail: ${state.reason ?? "no detail was recorded"}`,
+      "Nothing was published for that commit."
+    );
   } else if (state.status === "needs-human") {
     lines.push(
       "This run stopped on a product question that needs a human decision."

@@ -209,6 +209,7 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
 
     assert.equal(state.status, "needs-human");
     assert.match(state.reason, /omitted prTitle or prBody/u);
+    assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(state.currentHead, reviewed);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
@@ -246,6 +247,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
     );
     assert.equal(state.status, "needs-human");
     assert.match(state.reason, /invalid PR text/u);
+    assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
       implemented
@@ -568,7 +570,31 @@ test("a correction question during final checks ends needs-human with no failure
       options(work, fakeTracker(events), publishedReport)
     );
     assert.equal(state.status, "needs-human");
+    assert.equal(state.reasonKind, "question");
     assert.deepEqual(eventNames(events), ["create-draft"]);
+  }));
+
+test("a checks question on the reviewer's head ends needs-human with reason kind question", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const implemented = await commit(work, "two\n");
+    const events = [];
+    const failing = persistentFinalFailure(work, implemented);
+    const runner = {
+      async run(phase, context) {
+        if (phase === "checks" && context.head !== implemented)
+          return { result: "question", questions: ["which checks?"] };
+        return failing.run(phase, context);
+      },
+    };
+    const state = await runTask(
+      task,
+      runner,
+      stateDirectory,
+      options(work, fakeTracker(events), publishedReport)
+    );
+    assert.equal(state.status, "needs-human");
+    assert.deepEqual(state.questions, ["which checks?"]);
+    assert.equal(state.reasonKind, "question");
   }));
 
 test("a remote head that moved since publication is not overwritten and the PR stays draft", () =>
@@ -625,6 +651,7 @@ test("a reviewer question ends at needs-human with the PR still draft", () =>
       options(work, fakeTracker(events))
     );
     assert.equal(state.status, "needs-human");
+    assert.equal(state.reasonKind, "question");
     assert.deepEqual(events, ["create-draft"]);
   }));
 

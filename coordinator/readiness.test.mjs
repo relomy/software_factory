@@ -1,14 +1,17 @@
+import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import {
   answerTaskId,
   continueFromHumanAnswer,
   readinessTaskId,
   reconcileReadinessPublication,
+  runReadinessCommand,
 } from "./readiness.mjs";
 import { acquireLease, releaseLease, runTask } from "./engine.mjs";
 
@@ -751,3 +754,75 @@ function deferred() {
   });
   return { promise, resolve };
 }
+
+// A needs-human end that is not a question (a reason kind other than `question`, no `questions`) is
+// ignored by readiness: it is not published and no answer can continue it.
+test("a needs-human end with no questions is not published (readiness publish)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "readiness-no-questions-"));
+  const originalPath = process.env.PATH;
+  try {
+    const bin = join(root, "bin");
+    const repo = join(root, "repo");
+    const stateDirectory = join(root, "state");
+    await mkdir(bin);
+    await mkdir(repo);
+    await mkdir(stateDirectory);
+    await writeFile(
+      join(bin, "gh"),
+      `#!/bin/sh\necho '{"number":9,"title":"T","body":"B","state":"OPEN","url":"u","labels":[],"comments":[]}'\n`,
+      { mode: 0o755 }
+    );
+    for (const args of [
+      ["init", "--quiet"],
+      ["remote", "add", "origin", "https://github.com/owner/project.git"],
+    ])
+      execFileSync("git", args, { cwd: repo });
+    const taskId = readinessTaskId("owner/project", 9);
+    await writeFile(
+      join(stateDirectory, `${taskId}.json`),
+      JSON.stringify({
+        taskId,
+        status: "needs-human",
+        reasonKind: "invalid-pr-text",
+        reason: "Review commit changed the pull request but omitted prTitle",
+        history: [],
+      })
+    );
+    process.env.PATH = `${bin}:${originalPath}`;
+    await assert.rejects(
+      runReadinessCommand([
+        "publish",
+        "--repo",
+        repo,
+        "--issue",
+        "9",
+        "--task-id",
+        taskId,
+        "--state-dir",
+        stateDirectory,
+      ]),
+      /no completed needs-human questions to publish/u
+    );
+  } finally {
+    process.env.PATH = originalPath;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a needs-human end with no questions is not continued from an answer", async () => {
+  const fixture = await answerFixture();
+  try {
+    delete fixture.parent.questions;
+    fixture.parent.reasonKind = "invalid-pr-text";
+    await writeFile(
+      join(fixture.directory, `${fixture.taskId}.json`),
+      JSON.stringify(fixture.parent)
+    );
+    await assert.rejects(
+      continueFromHumanAnswer(fixture.args),
+      /is not waiting for a human answer/u
+    );
+  } finally {
+    await fixture.cleanup();
+  }
+});

@@ -849,3 +849,36 @@ test("the Sandcastle ignore outcome is a verified fact, and an incomplete one is
   assert.match(before, /Sandcastle ignore INCOMPLETE/);
   assert.equal(incomplete.match(/INCOMPLETE/g).length, 1);
 });
+
+test("the report words a needs-human end by its reason kind", () => {
+  const base = { taskId: "kind-task", status: "needs-human", events: [] };
+  const question = buildRunReport({
+    ...base,
+    reasonKind: "question",
+    questions: ["Which format?"],
+  });
+  assert.match(question, /stopped on a product question/);
+  assert.match(question, /Which format\?/);
+
+  const invalidText = buildRunReport({
+    ...base,
+    reasonKind: "invalid-pr-text",
+    reason:
+      "Review commit changed the pull request but omitted prTitle or prBody",
+  });
+  assert.doesNotMatch(invalidText, /product question/i);
+  assert.match(
+    invalidText,
+    /reviewer's commit changed the pull request.*title or body it returned was missing or unusable/s
+  );
+  assert.match(invalidText, /omitted prTitle or prBody/);
+  assert.match(invalidText, /Nothing was published for that commit/);
+
+  const bypass = buildRunReport({
+    ...base,
+    reasonKind: "correction-exhausted",
+    hookBypass: { detected: true, evidence: ["3333: commit-msg rejects"] },
+  });
+  assert.match(bypass, /contract violation: a hook bypass was detected/);
+  assert.doesNotMatch(bypass, /product question/i);
+});

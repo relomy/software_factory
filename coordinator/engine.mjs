@@ -457,6 +457,7 @@ export async function runTask(
       });
       if (correction.result === "question") {
         return await finish(statePath, state, "needs-human", {
+          reasonKind: "question",
           questions: correction.questions,
           findings,
         });
@@ -487,7 +488,7 @@ export async function runTask(
         return { ended: await finish(statePath, state, ...exhausted) };
       if (!request && (await rangeRejected())) {
         request = correctionRequest({ checks, hookBypass: state.hookBypass });
-        exhausted = ["needs-human", {}];
+        exhausted = ["needs-human", { reasonKind: "correction-exhausted" }];
       }
       if (!request) return undefined;
       if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
@@ -521,6 +522,7 @@ export async function runTask(
           checks = await attributedChecks(state.currentHead);
           if (checks.result === "question") {
             return await finish(statePath, state, "needs-human", {
+              reasonKind: "question",
               questions: checks.questions,
             });
           }
@@ -577,6 +579,7 @@ export async function runTask(
         if (review.head) state.currentHead = review.head;
         await persist(statePath, state);
         return await finish(statePath, state, "needs-human", {
+          reasonKind: "question",
           questions: review.questions,
         });
       }
@@ -587,6 +590,7 @@ export async function runTask(
           state.currentHead = review.head;
           await persist(statePath, state);
           return await finish(statePath, state, "needs-human", {
+            reasonKind: "invalid-pr-text",
             reason: review.prTextError
               ? `Review commit changed the pull request but returned invalid PR text: ${review.prTextError}`
               : "Review commit changed the pull request but omitted prTitle or prBody; provide updated pull request text before publication",
@@ -627,6 +631,7 @@ export async function runTask(
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
           return await finish(statePath, state, "needs-human", {
+            reasonKind: "question",
             questions: readiness.questions,
           });
         }
@@ -659,6 +664,7 @@ export async function runTask(
         if (implementation.result === "question") {
           if (implementation.head) state.currentHead = implementation.head;
           return await finish(statePath, state, "needs-human", {
+            reasonKind: "question",
             questions: implementation.questions,
           });
         }
@@ -673,6 +679,7 @@ export async function runTask(
         const checks = await attributedChecks(state.currentHead);
         if (checks.result === "question") {
           return await finish(statePath, state, "needs-human", {
+            reasonKind: "question",
             questions: checks.questions,
           });
         }
@@ -711,6 +718,7 @@ export async function runTask(
 
         if (review.result === "question") {
           return await finish(statePath, state, "needs-human", {
+            reasonKind: "question",
             questions: review.questions,
             findings: review.findings ?? [],
           });
