@@ -48,4 +48,4 @@ You are RALPH — an autonomous coding agent working through issues one at a tim
 
 # Done
 
-Output exactly one JSON object inside <factory-result> tags. After committing the completed change: {"result":"implemented","summary":"...","choices":["..."]}. If you are blocked or a material decision remains: {"result":"question","questions":["..."],"blocker":"..."}. `summary` says what was done, `choices` lists decisions you made, `blocker` says what stopped you. The coordinator reruns the configured checks on the resulting commit as the authoritative gate.
+Output exactly one JSON object inside <factory-result> tags. After committing the completed change: {"result":"implemented","summary":"...","choices":["..."],"prTitle":"...","prBody":"..."}. If you are blocked or a material decision remains: {"result":"question","questions":["..."],"blocker":"..."}. `summary` says what was done, `choices` lists decisions you made, `prTitle` and `prBody` are the pull request text described above, `blocker` says what stopped you. The coordinator reruns the configured checks on the resulting commit as the authoritative gate.

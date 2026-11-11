@@ -4,6 +4,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
+  readdir,
+  readFile,
   realpath,
   rm,
   stat,
@@ -12,6 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { runTask } from "./engine.mjs";
+import { buildPhasePrompt } from "./prompts.mjs";
 import {
   ensureLocalBranch,
   nativeSandboxOptions,
@@ -1649,4 +1653,234 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
   }
+});
+
+const promptDirectory = join(import.meta.dirname, "prompts");
+const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+
+// The `{"result": ...}` examples a rendered prompt gives the model, as parsed JSON.
+function resultExamples(prompt) {
+  const examples = [];
+  for (const match of prompt.matchAll(/\{"result":/gu)) {
+    let depth = 0;
+    let inString = false;
+    for (let index = match.index; index < prompt.length; index += 1) {
+      const character = prompt[index];
+      if (inString) {
+        if (character === "\\") index += 1;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === "{") depth += 1;
+      else if (character === "}" && --depth === 0) {
+        examples.push(JSON.parse(prompt.slice(match.index, index + 1)));
+        break;
+      }
+    }
+  }
+  return examples;
+}
+
+// Replaces each `...` placeholder with a value a careful model would write. A body needs the PR template's
+// headings, which the prompt itself receives as `prTemplate`, so it is filled from that.
+function fillPlaceholders(value, key, prTemplate) {
+  if (value === "...") return key === "prBody" ? prTemplate : `filled ${key}`;
+  if (Array.isArray(value))
+    return value.map((item) => fillPlaceholders(item, key, prTemplate));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([name, item]) => [
+        name,
+        fillPlaceholders(item, name, prTemplate),
+      ])
+    );
+  return value;
+}
+
+// A writers-on run whose `phaseUnderTest` goes through the real SandcastlePhaseRunner, with the model replaced
+// by `reply` (stdout plus the commit it makes). Every other phase is a fixture, so the engine's own
+// validation sees exactly what the real runner returned.
+async function runWithRealRunner(phaseUnderTest, reply) {
+  let current;
+  let advances = 1;
+  const nextHead = () => String(advances++).repeat(40);
+  let pending;
+  const harness = await agentPhaseHarness(async () => {
+    const commit = pending.commit ? nextHead() : undefined;
+    if (commit) current = commit;
+    return {
+      stdout: `<factory-result>${JSON.stringify(pending.result)}</factory-result>`,
+      commits: commit ? [{ sha: commit }] : [],
+      iterations: [{}],
+    };
+  });
+  current = await harness.runner.readHead();
+  harness.runner.readHead = async () => current;
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-real-runner-"));
+  const calls = [];
+  const published = new Map();
+  const publication = {
+    git: {
+      remoteBranchSha: async ({ branch }) => published.get(branch) ?? null,
+      publishBranch: async ({ branch, commit }) => {
+        published.set(branch, commit);
+        return { branch, commit };
+      },
+    },
+    tracker: {
+      findPullRequest: async () => null,
+      createDraftPullRequest: async (args) => {
+        calls.push(["create", args]);
+        return {
+          number: 7,
+          url: "https://example.invalid/pull/7",
+          draft: true,
+        };
+      },
+      updatePullRequest: async (args) => calls.push(["edit", args]),
+      postReviewComment: async () => ({ id: 1 }),
+      markReady: async ({ pullRequest }) => ({ ...pullRequest, draft: false }),
+    },
+  };
+  let checkRuns = 0;
+  const phaseRunner = {
+    async run(phase, context) {
+      if (phase === phaseUnderTest) {
+        pending = reply(context);
+        return harness.runner.run(phase, context);
+      }
+      if (phase === "readiness") return { result: "ready" };
+      if (phase === "implementation") {
+        current = nextHead();
+        return {
+          result: "implemented",
+          head: current,
+          prTitle: "fixture: implementation title",
+          prBody: "## Summary\nx\n## Evidence\nx\n## Merge Danger\nx",
+        };
+      }
+      if (phase === "checks") {
+        if (context.baseline) return { result: "passed" };
+        checkRuns += 1;
+        return phaseUnderTest === "correction" && checkRuns === 1
+          ? { result: "failed", findings: ["check failed"] }
+          : { result: "passed" };
+      }
+      return { result: "reviewed", head: current, reviewedHead: current };
+    },
+  };
+  try {
+    const state = await runTask(
+      {
+        id: "real-runner",
+        title: "Task",
+        request: "Do it.",
+        input: { head: await harness.runner.readHead() },
+      },
+      phaseRunner,
+      stateDirectory,
+      { coordinatorIdentity, publication }
+    );
+    return { state, calls };
+  } finally {
+    await harness.cleanup();
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+test("every phase prompt's result example is accepted through the real runner and the engine, and its PR text reaches the run state", async () => {
+  const phases = [];
+  for (const file of await readdir(promptDirectory)) {
+    if (!file.endsWith(".md") || file === "README.md") continue;
+    if (
+      (await readFile(join(promptDirectory, file), "utf8")).includes(
+        "<factory-result>"
+      )
+    )
+      phases.push(file.slice(0, -".md".length));
+  }
+  assert.ok(phases.length >= 4, `found phase prompts: ${phases}`);
+  const stops = { question: "needs-human", "not-ready": "triage" };
+
+  const context = { currentHead: "1".repeat(40), findings: ["f"] };
+  // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.
+  const variants = phases.flatMap((phase) =>
+    phase === "review"
+      ? [
+          { phase, name: phase, context },
+          {
+            phase,
+            name: "review (--review-pr)",
+            context: {
+              ...context,
+              reviewBase: "2".repeat(40),
+              pullRequest: { title: "fix: existing", body: "Existing body." },
+            },
+          },
+        ]
+      : [{ phase, name: phase, context }]
+  );
+
+  for (const { phase, name, context: variantContext } of variants) {
+    const built = await buildPhasePrompt(
+      phase,
+      { ...task, input: { head: "1".repeat(40) } },
+      variantContext,
+      ["npm test"]
+    );
+    const rendered = built.template.replace(
+      /\{\{\s*(\w+)\s*\}\}/gu,
+      (_, name) => built.arguments[name] ?? ""
+    );
+    const examples = resultExamples(rendered);
+    assert.ok(examples.length > 0, `${name} prompt gives a result example`);
+    for (const example of examples) {
+      const filled = fillPlaceholders(
+        example,
+        undefined,
+        built.arguments.prTemplate
+      );
+      const label = `${name} ${JSON.stringify(example)}`;
+      // The engine reads PR text only from an implementation and a review commit, so correction's example has none.
+      if (phase === "correction")
+        assert.ok(
+          !("prTitle" in example) && !("prBody" in example),
+          `${label} carries no PR text`
+        );
+      const { state } = await runWithRealRunner(phase, () => ({
+        result: filled,
+        commit: filled.result === "implemented",
+      }));
+      assert.equal(
+        state.status,
+        stops[filled.result] ?? "human-review",
+        `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
+      );
+      // Wherever an example carries PR text, it must reach the run state.
+      if (filled.prTitle !== undefined) {
+        assert.equal(state.prTitle, filled.prTitle, label);
+        assert.equal(state.prBody, filled.prBody, label);
+      }
+    }
+  }
+});
+
+test("a reviewer commit's PR text passes through the real runner into the run state and the PR edit", async () => {
+  const { state, calls } = await runWithRealRunner("review", () => ({
+    result: {
+      result: "reviewed",
+      summary: "Tightened it",
+      prTitle: "fix: reviewed title",
+      prBody: "## Summary\nr\n## Evidence\nr\n## Merge Danger\nr",
+    },
+    commit: true,
+  }));
+  assert.equal(state.status, "human-review");
+  assert.equal(state.prTitle, "fix: reviewed title");
+  const edit = calls.find(([kind]) => kind === "edit");
+  assert.equal(edit[1].title, "fix: reviewed title");
+  assert.match(edit[1].body, /## Summary\nr\n/u);
 });

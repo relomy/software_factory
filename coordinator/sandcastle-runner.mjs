@@ -716,6 +716,7 @@ export class SandcastlePhaseRunner {
               head: afterHead,
               reviewedHead: beforeHead,
               ...(summary ? { summary } : {}),
+              ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
             };
       }
       const afterHead = await this.readHead();
@@ -729,7 +730,7 @@ export class SandcastlePhaseRunner {
     }
 
     const output = parseTaggedJson(result.stdout);
-    const narrative = narrativeOf(output);
+    const narrative = fieldsOf(output, NARRATIVE_FIELDS);
     const afterHead = await this.readHead();
     const afterStatus = await this.readWorkingTreeStatus();
     if (output.result === "question") {
@@ -766,7 +767,12 @@ export class SandcastlePhaseRunner {
       throw new Error(
         `${phase} left uncommitted changes in the Sandcastle worktree`
       );
-    return { result: "implemented", head: afterHead, ...narrative };
+    return {
+      result: "implemented",
+      head: afterHead,
+      ...narrative,
+      ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
+    };
   }
 
   // The model's own account and the commit it left on the task branch, for a phase the source git guard failed
@@ -776,7 +782,7 @@ export class SandcastlePhaseRunner {
     if (phase === "readiness") return undefined;
     let narrative = {};
     try {
-      narrative = narrativeOf(parseTaggedJson(produced.stdout));
+      narrative = fieldsOf(parseTaggedJson(produced.stdout), NARRATIVE_FIELDS);
     } catch {
       // The model's result was not readable; the head may still tell what it committed.
     }
@@ -945,12 +951,24 @@ export class SandcastlePhaseRunner {
   }
 }
 
-function narrativeOf(output) {
-  return {
-    ...(typeof output.summary === "string" ? { summary: output.summary } : {}),
-    ...(Array.isArray(output.choices) ? { choices: output.choices } : {}),
-    ...(typeof output.blocker === "string" ? { blocker: output.blocker } : {}),
-  };
+// Result fields the runner forwards as written, each with what makes it present. The model's account is typed;
+// pull request text is only checked for presence, because the engine owns the rules for a valid title and body.
+const FORWARDED_FIELDS = {
+  summary: (value) => typeof value === "string",
+  choices: Array.isArray,
+  blocker: (value) => typeof value === "string",
+  prTitle: (value) => value !== undefined,
+  prBody: (value) => value !== undefined,
+};
+const NARRATIVE_FIELDS = ["summary", "choices", "blocker"];
+const PULL_REQUEST_TEXT_FIELDS = ["prTitle", "prBody"];
+
+function fieldsOf(output, names) {
+  return Object.fromEntries(
+    names
+      .filter((name) => FORWARDED_FIELDS[name](output[name]))
+      .map((name) => [name, output[name]])
+  );
 }
 
 async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
