@@ -241,7 +241,7 @@ for (const [name, mode] of withPullRequest) {
     assert.equal(saved.reviewSummary, undefined);
   });
 
-  test(`${name}: the comment survives a hostile raw review (marker text neutralised, fence longer than any backtick run) and a repeat adds nothing`, async () => {
+  test(`${name}: the comment survives a hostile raw review (marker text neutralised, fence longer than any backtick run)`, async () => {
     const fake = fakePublication();
     const { saved } = await run(mode, invalidReview(undefined, [HOSTILE]), {
       fake,
@@ -261,13 +261,8 @@ for (const [name, mode] of withPullRequest) {
         .blocks[0],
       HOSTILE
     );
-    // A second end of the same run (a repeat call) finds the marker and adds nothing.
-    const again = await fake.publication.tracker.postReviewComment({
-      marker: unparsedReviewMarker("pilot-task"),
-      body: "again",
-    });
-    assert.equal(again, comment);
-    assert.equal(fake.comments.length, 1);
+    // That a repeat adds nothing is the tracker's job: gh.test.mjs runs the real postUnparsedReview twice through the
+    // real tracker over a fake `gh`. This fake tracker dedups by itself, so it could not show it.
   });
 
   test(`${name}: several blocks are all kept and joined into the one comment`, async () => {
