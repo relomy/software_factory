@@ -316,3 +316,134 @@ test("the CLI exits 3 when a run ends needs-human", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+// A run that failed after its model committed, with or without a published branch.
+async function savedCommitFixture({ published }) {
+  const root = await mkdtemp(join(tmpdir(), "factory-preserve-"));
+  const repository = join(root, "repo");
+  const remote = join(root, "remote.git");
+  const branch = "factory/issue-39";
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        repository,
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@e.invalid",
+      ].concat(args),
+      { encoding: "utf8" }
+    ).trim();
+  execFileSync("git", ["init", "-q", "-b", "main", repository]);
+  execFileSync("git", ["init", "-q", "--bare", remote]);
+  git("remote", "add", "origin", remote);
+  git("commit", "-q", "--allow-empty", "-m", "seed");
+  git("checkout", "-q", "-b", branch);
+  git("commit", "-q", "--allow-empty", "-m", "implementation");
+  const published_ = git("rev-parse", "HEAD");
+  git("commit", "-q", "--allow-empty", "-m", "reviewer");
+  const saved = git("rev-parse", "HEAD");
+  // The task branch lives in its own worktree in a real run; the source checkout is on main.
+  git("checkout", "-q", "main");
+  if (published)
+    git("push", "-q", "origin", `${published_}:refs/heads/${branch}`);
+  const state = {
+    ...failedState,
+    failedPhase: "review",
+    history: [
+      {
+        phase: "implementation",
+        status: "completed",
+        result: { head: published_ },
+      },
+      { phase: "review", status: "failed", modelWork: { head: saved } },
+    ],
+    ...(published ? { publication: { branch, commit: published_ } } : {}),
+  };
+  const summary = describeEndedRun({
+    state,
+    stateDirectory: "/state",
+    options: { runner: "sandcastle", repositoryPath: repository, branch },
+  });
+  return { root, git, remote, branch, saved, published_, summary };
+}
+
+test("a failed run whose phase committed prints a command that pushes the saved commit to the pull request branch, listed before the cleanup", async () => {
+  const f = await savedCommitFixture({ published: true });
+  try {
+    const { summary } = f;
+    assert.ok(
+      Object.keys(summary).indexOf("preserveCommand") <
+        Object.keys(summary).indexOf("cleanupCommand")
+    );
+    assert.equal(summary.preserveCommand.includes(f.saved), true);
+    assert.equal(
+      spawnSync("sh", ["-c", summary.preserveCommand], { encoding: "utf8" })
+        .status,
+      0
+    );
+    assert.equal(
+      execFileSync("git", ["-C", f.remote, "rev-parse", f.branch], {
+        encoding: "utf8",
+      }).trim(),
+      f.saved
+    );
+    // The preserve command leaves the cleanup untouched and the saved commit survives it on the remote.
+    assert.equal(spawnSync("sh", ["-c", summary.cleanupCommand]).status, 0);
+    assert.equal(f.git("branch", "--list", f.branch), "");
+    assert.equal(
+      execFileSync("git", ["-C", f.remote, "cat-file", "-t", f.saved], {
+        encoding: "utf8",
+      }).trim(),
+      "commit"
+    );
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("the push refuses a remote branch that moved since the run published it", async () => {
+  const f = await savedCommitFixture({ published: true });
+  try {
+    f.git(
+      "push",
+      "-q",
+      "--force",
+      "origin",
+      `${f.published_}~1:refs/heads/${f.branch}`
+    );
+    const result = spawnSync("sh", ["-c", f.summary.preserveCommand], {
+      encoding: "utf8",
+    });
+    assert.notEqual(result.status, 0);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("with no published branch the preserve command keeps the saved commit on a local branch", async () => {
+  const f = await savedCommitFixture({ published: false });
+  try {
+    assert.equal(
+      spawnSync("sh", ["-c", f.summary.preserveCommand], { encoding: "utf8" })
+        .status,
+      0
+    );
+    assert.equal(spawnSync("sh", ["-c", f.summary.cleanupCommand]).status, 0);
+    assert.equal(f.git("branch", "--list", f.branch), "");
+    assert.equal(f.git("rev-parse", `${f.branch}-saved`), f.saved);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a failed run whose phases saved no commit prints no preserve command", async () => {
+  const f = await summaryFixture({ worktreeOnDisk: false });
+  try {
+    assert.equal(f.summary.preserveCommand, null);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

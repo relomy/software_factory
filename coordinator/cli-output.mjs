@@ -31,6 +31,8 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
     worktreePath: cleanup?.retained ? cleanup.path : null,
+    // Listed before the cleanup: the cleanup deletes the task branch, which may hold the only copy of this commit.
+    preserveCommand: preserveSavedCommit(state, options),
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
     correctionCycles: state.correctionCycles,
@@ -38,6 +40,26 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     reviewedHeads: state.reviewedHeads,
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
   };
+}
+
+// A phase that failed after the model committed left that commit only on the local task branch (`modelWork`).
+// With a published branch the command pushes it there, guarded by the commit the run published so a branch that
+// has moved since is refused; without one it keeps the commit on a local branch the cleanup does not delete.
+// Null when no failed phase saved a commit, or the remote already holds it.
+function preserveSavedCommit(state, options) {
+  if (options.runner !== "sandcastle" || !options.repositoryPath) return null;
+  const saved = (state.history ?? [])
+    .filter((entry) => entry.status === "failed" && entry.modelWork?.head)
+    .at(-1)?.modelWork.head;
+  const published = state.publication;
+  if (!saved || saved === published?.commit) return null;
+  const repo = quote(resolve(options.repositoryPath));
+  if (published?.branch) {
+    const ref = `refs/heads/${published.branch}`;
+    return `git -C ${repo} push --force-with-lease=${quote(`${ref}:${published.commit}`)} origin ${quote(`${saved}:${ref}`)}`;
+  }
+  if (!options.branch) return null;
+  return `git -C ${repo} branch ${quote(`${options.branch}-saved`)} ${quote(saved)}`;
 }
 
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.

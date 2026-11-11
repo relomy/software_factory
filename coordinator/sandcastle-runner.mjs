@@ -608,6 +608,7 @@ export class SandcastlePhaseRunner {
       `${JSON.stringify(boundary, null, 2)}\n`
     );
     let result;
+    let output;
     // What the model produced, kept even when the guard then rejects the phase and `result` is never assigned.
     let produced;
     let agentTempDirectory;
@@ -653,19 +654,19 @@ export class SandcastlePhaseRunner {
         sessionId,
         findSession: this.findCodexSession,
       });
-      await context.captureEvidence?.({
+      const returnedEvidence = await context.captureEvidence?.({
         returnedState: "available",
         returned: result,
         promptEvidence,
       });
+      // Parsed here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
+      // names the evidence file that holds the raw output.
+      output = parseTaggedJson(result.stdout, returnedEvidence?.path);
     } catch (error) {
-      if (error?.sourceGitChanges) {
+      if (error?.sourceGitChanges)
         boundary.sourceGitChanges = error.sourceGitChanges;
-        const modelWork = produced
-          ? await this.salvageModelWork(phase, produced, beforeHead)
-          : undefined;
-        if (modelWork) error.modelWork = modelWork;
-      }
+      if (boundary.modelInvoked)
+        await this.attachModelWork(error, phase, produced, beforeHead);
       if (boundary.modelInvoked && !result) {
         await context.captureEvidence?.({
           promptEvidence: unavailablePromptEvidence(
@@ -698,8 +699,18 @@ export class SandcastlePhaseRunner {
       await chmodIfPresent(logPath);
     }
 
+    try {
+      return await this.finishPhase(phase, { result, output, beforeHead });
+    } catch (error) {
+      await this.attachModelWork(error, phase, produced, beforeHead);
+      throw error;
+    }
+  }
+
+  // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
+  // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
+  async finishPhase(phase, { result, output, beforeHead }) {
     if (phase === "readiness" || phase === "review") {
-      const output = parseTaggedJson(result.stdout);
       if (phase === "review") {
         // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
         const afterHead = await this.readHead();
@@ -729,7 +740,6 @@ export class SandcastlePhaseRunner {
       return output;
     }
 
-    const output = parseTaggedJson(result.stdout);
     const narrative = fieldsOf(output, NARRATIVE_FIELDS);
     const afterHead = await this.readHead();
     const afterStatus = await this.readWorkingTreeStatus();
@@ -775,14 +785,28 @@ export class SandcastlePhaseRunner {
     };
   }
 
-  // The model's own account and the commit it left on the task branch, for a phase the source git guard failed
-  // after the model finished. Nothing is claimed that cannot be read: an unparseable result or an unmoved head
-  // contributes nothing, and no work at all returns undefined.
+  // Once the model was invoked, a phase failure of any kind keeps what the model left. The head is claimed only
+  // when it moved off the phase's starting head; the source git guard also keeps a readable account without a
+  // moved head, since it fires after the model finished. Nothing else is attached.
+  async attachModelWork(error, phase, produced, beforeHead) {
+    if (typeof error !== "object" || error === null) return;
+    const modelWork = await this.salvageModelWork(phase, produced, beforeHead);
+    if (modelWork && (modelWork.head || error.sourceGitChanges))
+      error.modelWork = modelWork;
+  }
+
+  // The model's own account and the commit it left on the task branch for a phase that failed after the model
+  // was invoked. Nothing is claimed that cannot be read: an unparseable result or an unmoved head contributes
+  // nothing, and no work at all returns undefined. `produced` is undefined when the model run itself threw.
   async salvageModelWork(phase, produced, beforeHead) {
     if (phase === "readiness") return undefined;
     let narrative = {};
     try {
-      narrative = fieldsOf(parseTaggedJson(produced.stdout), NARRATIVE_FIELDS);
+      if (produced)
+        narrative = fieldsOf(
+          parseTaggedJson(produced.stdout),
+          NARRATIVE_FIELDS
+        );
     } catch {
       // The model's result was not readable; the head may still tell what it committed.
     }
@@ -1122,22 +1146,27 @@ export function ensureLocalBranch(
   });
 }
 
-function parseTaggedJson(stdout) {
+// `evidencePath` is where the raw output was retained; the error names it so the offending text can be read.
+function parseTaggedJson(stdout, evidencePath) {
+  const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
   const matches = [
     ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
   ];
   if (matches.length !== 1)
     throw new Error(
-      "Agent output must contain exactly one <factory-result> block"
+      `Agent output must contain exactly one <factory-result> block${where}`
     );
-  return parseJson(matches[0][1].trim(), "agent result");
+  return parseJson(matches[0][1].trim(), "agent result", where);
 }
 
-function parseJson(text, description) {
+// The parse error stays as `cause`; the message does not repeat it.
+function parseJson(text, description, where = "") {
   try {
     return JSON.parse(text);
-  } catch {
-    throw new Error(`${description} did not contain valid JSON`);
+  } catch (cause) {
+    throw new Error(`${description} did not contain valid JSON${where}`, {
+      cause,
+    });
   }
 }
 

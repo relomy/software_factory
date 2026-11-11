@@ -1289,7 +1289,7 @@ test("a guard failure after the model committed keeps the model's summary and th
       "tag",
       "planted",
     ]);
-    harness.committed = true;
+    harness.modelRan = true;
     return {
       stdout:
         '<factory-result>{"result":"implemented","summary":"Added the loader.","choices":["YAML"]}</factory-result>',
@@ -1299,7 +1299,7 @@ test("a guard failure after the model committed keeps the model's summary and th
   });
   const startHead = await harness.runner.readHead();
   harness.runner.readHead = async () =>
-    harness.committed ? committed : startHead;
+    harness.modelRan ? committed : startHead;
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
@@ -1329,6 +1329,134 @@ test("a guard failure with an unreadable model result and an unmoved head record
       harness.runner.run("implementation", harness.context),
       (error) =>
         error.sourceGitChanges.length === 1 && error.modelWork === undefined
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+// A phase that fails after the model ran must keep what the model left on the task branch, whatever the failure.
+// Stands in for a model that committed `committed`: the head reads as moved once the model has run.
+async function committedModelHarness(runResult) {
+  const committed = "9".repeat(40);
+  const harness = await agentPhaseHarness(async (options) => {
+    harness.modelRan = true;
+    return runResult(options, committed);
+  });
+  const startHead = await harness.runner.readHead();
+  harness.runner.readHead = async () =>
+    harness.modelRan ? committed : startHead;
+  const evidencePath =
+    "evidence/check-retention-test/implementation-attempt-001-x.json";
+  harness.context.captureEvidence = async (item) => {
+    harness.evidence.push(item);
+    return { path: evidencePath };
+  };
+  return Object.assign(harness, { committed, evidencePath });
+}
+
+test("a result with trailing text after the JSON keeps the model's commit, the parse error as the cause and names the raw-output evidence", async () => {
+  const harness = await committedModelHarness(async (_options, committed) => ({
+    stdout:
+      '<factory-result>{"result":"implemented","summary":"Added the loader."}</summary></factory-result>',
+    commits: [{ sha: committed }],
+    iterations: [{}],
+  }));
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /did not contain valid JSON/);
+        assert.ok(error.message.includes(harness.evidencePath));
+        assert.ok(error.cause instanceof SyntaxError);
+        assert.deepEqual(error.modelWork, { head: harness.committed });
+        return true;
+      }
+    );
+    // The raw output is already in the returned evidence the error names.
+    assert.match(
+      harness.evidence.find((item) => item.returned).returned.stdout,
+      /<\/summary>/
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a result block that is absent names the raw-output evidence too, and keeps the model's commit", async () => {
+  const harness = await committedModelHarness(async (_options, committed) => ({
+    stdout: "no result block",
+    commits: [{ sha: committed }],
+    iterations: [{}],
+  }));
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /exactly one <factory-result> block/);
+        assert.ok(error.message.includes(harness.evidencePath));
+        assert.equal(error.modelWork.head, harness.committed);
+        return true;
+      }
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a failure after the model committed, other than the source git guard, keeps its summary and the head", async () => {
+  const harness = await committedModelHarness(async (_options, committed) => ({
+    stdout:
+      '<factory-result>{"result":"implemented","summary":"Added the loader."}</factory-result>',
+    commits: [{ sha: committed }],
+    iterations: [{}],
+  }));
+  harness.runner.readWorkingTreeStatus = async () =>
+    harness.modelRan ? " M loader.mjs" : "";
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /left uncommitted changes/);
+        assert.equal(error.sourceGitChanges, undefined);
+        assert.equal(error.modelWork.head, harness.committed);
+        assert.equal(error.modelWork.summary, "Added the loader.");
+        return true;
+      }
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a phase whose model run throws after the head moved keeps the head", async () => {
+  const harness = await committedModelHarness(async () => {
+    throw new Error("idle timeout");
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.message === "idle timeout" &&
+        error.modelWork.head === harness.committed
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a parse failure with an unmoved head records no model work", async () => {
+  const harness = await agentPhaseHarness(async () => ({
+    stdout: '<factory-result>{"result":"question"}</summary></factory-result>',
+    commits: [],
+    iterations: [{}],
+  }));
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        /did not contain valid JSON/.test(error.message) &&
+        error.modelWork === undefined
     );
   } finally {
     await harness.cleanup();
