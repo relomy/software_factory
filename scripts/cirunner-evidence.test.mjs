@@ -12,12 +12,45 @@ function fixture(changed = {}) {
     let stdout = "";
     if (args.includes("rev-parse")) stdout = revision;
     if (args.includes("status")) stdout = changed.dirty ? " M file" : "";
-    if (command === "/bin/bash") stdout = summary(500, changed.fullSkips ?? 0);
+    if (command === "/bin/bash")
+      stdout = (changed.skipLine ?? "") + summary(500, changed.fullSkips ?? 0);
     if (command === process.execPath) stdout = changed.target ?? summary();
     return { status: changed.failed && command === "npm" ? 1 : 0, stdout };
   };
   return { execute, calls };
 }
+
+test("macOS accepts only the explicitly Linux-only full-suite skip", () => {
+  const skipLine =
+    "ok 42 - read-only validation preserves failing tests against sibling, harness and dependency mutation # SKIP\n";
+  const { execute } = fixture({ fullSkips: 1, skipLine });
+  assert.equal(
+    collectEvidence(revision, execute, () => {}, "darwin").passed,
+    true
+  );
+  assert.throws(
+    () => collectEvidence(revision, execute, () => {}, "linux"),
+    /SKIP/
+  );
+  for (const name of ["required Seatbelt test", "unknown test"]) {
+    const bad = fixture({
+      fullSkips: 1,
+      skipLine: `ok 42 - ${name} # SKIP unavailable\n`,
+    });
+    assert.throws(
+      () => collectEvidence(revision, bad.execute, () => {}, "darwin"),
+      /SKIP unavailable/
+    );
+  }
+  const targeted = fixture({
+    target:
+      "ok 1 - required Seatbelt test # SKIP unavailable\n" + summary(2, 1),
+  });
+  assert.throws(
+    () => collectEvidence(revision, targeted.execute, () => {}, "darwin"),
+    /SKIP unavailable/
+  );
+});
 
 test("resume recollects revision-bound full and targeted evidence without any prior report", () => {
   const { execute, calls } = fixture();
