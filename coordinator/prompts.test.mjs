@@ -218,3 +218,93 @@ test("without a matching native record the template and verbatim arguments are r
     assert.match(mismatch.nativeUnavailableReason, /did not contain/);
   });
 });
+
+// Review stages as `[number, name, body]`, read from the rendered template's numbered `**NAME: ...**` items.
+function reviewStages(template) {
+  const process = template.split("# REVIEW PROCESS")[1].split("# EXECUTION")[0];
+  const heads = [...process.matchAll(/^(\d+)\. \*\*([A-Z ]+?)(?::|\*\*)/gmu)];
+  return heads.map((head, index) => [
+    Number(head[1]),
+    head[2],
+    process.slice(head.index, heads[index + 1]?.index ?? process.length),
+  ]);
+}
+
+test("review prompt keeps correctness apart from standards, in both review modes", async () => {
+  const modes = {
+    run: context,
+    "--review-pr": {
+      ...context,
+      reviewBase: "4".repeat(40),
+      pullRequest: { title: "feat: existing", body: "Existing body" },
+    },
+  };
+  for (const [mode, modeContext] of Object.entries(modes)) {
+    const { template } = await buildPhasePrompt(
+      "review",
+      task,
+      modeContext,
+      []
+    );
+    const stages = reviewStages(template);
+    assert.deepEqual(
+      stages.map(([number, name]) => `${number} ${name}`),
+      [
+        "1 SPEC",
+        "2 CORRECTNESS",
+        "3 STANDARDS",
+        "4 SIMPLIFICATION",
+        "5 FIX AND VERIFY",
+      ],
+      mode
+    );
+    const body = Object.fromEntries(
+      stages.map(([, name, text]) => [name, text])
+    );
+    for (const bullet of [
+      /edge cases, error handling/u,
+      /injection vulnerabilities, credential leaks/u,
+      /new or changed behavior has tests/u,
+    ]) {
+      assert.match(body.CORRECTNESS, bullet, mode);
+      assert.doesNotMatch(body.STANDARDS, bullet, mode);
+    }
+    for (const file of [
+      "CODING_STANDARDS.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "GLOSSARY",
+      "ADRs",
+    ]) {
+      assert.ok(body.STANDARDS.includes(file), `${mode}: ${file}`);
+    }
+    assert.match(body.STANDARDS, /code smells?/iu, mode);
+    assert.match(body.STANDARDS, /judg(?:e)?ment calls?/iu, mode);
+    assert.match(body.STANDARDS, /repository's own rules/iu, mode);
+    for (const smell of [
+      "Mysterious Name",
+      "Duplicated Code",
+      "Feature Envy",
+      "Data Clumps",
+      "Primitive Obsession",
+      "Repeated Switches",
+      "Speculative Generality",
+      "Middle Man",
+      "Shotgun Surgery",
+      "Divergent Change",
+    ]) {
+      assert.ok(body.STANDARDS.includes(smell), `${mode}: ${smell}`);
+    }
+    for (const heading of [
+      "Spec",
+      "Correctness",
+      "Standards",
+      "Simplification",
+    ]) {
+      assert.ok(template.includes(`\`${heading}\``), `${mode}: ${heading}`);
+      assert.match(template, new RegExp(`^- ${heading}: `, "mu"), mode);
+    }
+    assert.match(template, /stages 1 to 4 only read/iu, mode);
+    assert.match(template, /Fix each finding from stages 1 to 4/u, mode);
+  }
+});
