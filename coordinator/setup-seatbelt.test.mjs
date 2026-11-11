@@ -9,8 +9,11 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
+  readFile,
   realpath,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -58,6 +61,7 @@ async function withRunner(setup, body) {
   let runner;
   try {
     const source = join(root, "app");
+    const diagnosticsDirectory = join(root, "diagnostics");
     const codexHome = join(root, "codex-home");
     await mkdir(source);
     git(source, "init", "--quiet", "--initial-branch=main");
@@ -79,7 +83,8 @@ async function withRunner(setup, body) {
       codexHome,
       checks: ["true"],
       setup,
-      diagnosticsDirectory: join(root, "diagnostics"),
+      runId: "test-run-id",
+      diagnosticsDirectory,
       cacheDirectory: join(root, "cache"),
       runtimeDirectory: join(root, "runtime"),
     });
@@ -100,9 +105,57 @@ test(
         "sleep 1 && echo first >> order.log",
         "echo second >> order.log",
         "echo ran > setup.marker",
+        "echo setup stdout; echo setup stderr >&2",
       ],
       async ({ runner }) => {
         await runner.open();
+        const setupPrefix = `setup-seatbelt-setup-model-run-test-run-id-pid-${process.pid}-attempt-001-command-04`;
+        const files = await readdir(runner.diagnosticsDirectory);
+        assert.ok(files.includes(`${setupPrefix}.events.jsonl`));
+        assert.ok(files.includes(`${setupPrefix}.stdout`));
+        assert.ok(files.includes(`${setupPrefix}.stderr`));
+        const setupRecord = JSON.parse(
+          await readFile(
+            join(runner.diagnosticsDirectory, `${setupPrefix}.json`),
+            "utf8"
+          )
+        );
+        assert.equal(setupRecord.exitCode, 0);
+        assert.equal(setupRecord.runId, "test-run-id");
+        assert.equal(setupRecord.coordinatorPid, process.pid);
+        assert.match(
+          await readFile(
+            join(runner.diagnosticsDirectory, `${setupPrefix}.stderr`),
+            "utf8"
+          ),
+          /setup stderr/
+        );
+        const setupEvents = (
+          await readFile(
+            join(runner.diagnosticsDirectory, `${setupPrefix}.events.jsonl`),
+            "utf8"
+          )
+        )
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        assert.deepEqual(
+          setupEvents.map(({ event }) => event),
+          ["started", "stdout-line", "finished"]
+        );
+        assert.equal(
+          (await stat(runner.diagnosticsDirectory)).mode & 0o777,
+          0o700
+        );
+        for (const extension of ["events.jsonl", "stdout", "stderr", "json"])
+          assert.equal(
+            (
+              await stat(
+                join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`)
+              )
+            ).mode & 0o777,
+            0o600
+          );
         const order = await runner.sandbox.exec("cat order.log");
         assert.equal(order.stdout, "first\nsecond\n");
         const marker = await runner.sandbox.exec("cat setup.marker");

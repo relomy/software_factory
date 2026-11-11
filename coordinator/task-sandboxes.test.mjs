@@ -78,6 +78,42 @@ test("setup commands run in file order in the model sandbox before it is handed 
   assert.equal(sandboxes.model.name, "model");
 });
 
+test("successful setup records stdout and stderr so non-fatal sandbox errors remain observable", async () => {
+  const records = [];
+  const { request } = recorder({
+    exec: async (_command, options) => {
+      options.onLine("installed dependencies");
+      return {
+        exitCode: 0,
+        stdout: "installed dependencies",
+        stderr: "error: could not write config file: Operation not permitted",
+      };
+    },
+  });
+  await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm run setup"],
+    setupTimeoutMs: 300_000,
+    recordSetup: async (record) => records.push(record),
+  });
+  assert.deepEqual(
+    records.map(({ event }) => event),
+    ["started", "stdout-line", "finished"]
+  );
+  assert.equal(records[0].workingDirectory, "/repo");
+  assert.equal(records[0].command, "npm run setup");
+  assert.equal(records[1].line, "installed dependencies");
+  assert.equal(records[2].exitCode, 0);
+  assert.equal(records[2].timedOut, false);
+  assert.equal(records[2].stdout, "installed dependencies");
+  assert.equal(
+    records[2].stderr,
+    "error: could not write config file: Operation not permitted"
+  );
+  assert.equal(records[2].stderrAvailable, true);
+  assert.ok(records[2].durationMs >= 0);
+});
+
 test("no setup commands means nothing is executed in the model sandbox", async () => {
   const { events, request } = recorder();
   await openTaskSandboxes({
@@ -262,6 +298,7 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
 });
 
 test("a setup command over the time limit fails the open with the partial output it printed, closing the sandbox and worktree", async () => {
+  const records = [];
   const { events, request } = recorder({
     exec: (_command, options) => {
       options.onLine("installing dependencies");
@@ -274,6 +311,7 @@ test("a setup command over the time limit fails the open with the partial output
       ...request,
       setupCommands: ["npm ci", "never runs"],
       setupTimeoutMs: 5,
+      recordSetup: (record) => records.push(record),
     }),
     (error) => {
       assert.match(error.message, /npm ci/);
@@ -290,6 +328,13 @@ test("a setup command over the time limit fails the open with the partial output
   );
   assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
   assert.ok(!events.includes("exec model never runs"));
+  assert.deepEqual(
+    records.map(({ event }) => event),
+    ["started", "stdout-line", "stdout-line", "finished"]
+  );
+  assert.equal(records.at(-1).stderrAvailable, false);
+  assert.equal(records.at(-1).exitCode, null);
+  assert.equal(records.at(-1).timedOut, true);
 });
 
 test("an aborted run interrupts a running setup command", async () => {

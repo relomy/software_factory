@@ -83,6 +83,7 @@ export async function runTask(
     writerIdentity,
     reviewPullRequest,
     hookGate,
+    diagnosticsRunId,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error(
@@ -145,6 +146,16 @@ export async function runTask(
       executionConfig,
       intervention
     );
+    if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
+      state.diagnosticsRunIds ??= [];
+      state.diagnosticsRunIds.push(diagnosticsRunId);
+      state.events.push({
+        type: "diagnostics-linked",
+        runId: diagnosticsRunId,
+        at: new Date().toISOString(),
+      });
+      await persist(statePath, state);
+    }
     if (options.report) reportTargets.set(state, options.report);
     if (writerIdentity) {
       // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).

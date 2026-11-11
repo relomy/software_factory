@@ -47,26 +47,48 @@ export function setupFinding(
 async function runSetupCommand(
   sandbox,
   command,
-  { scope, setupTimeoutMs, signal }
+  {
+    scope,
+    attempt,
+    commandIndex,
+    workingDirectory,
+    setupTimeoutMs,
+    signal,
+    recordSetup,
+  }
 ) {
   let timer;
   let onAbort;
   let partial = "";
+  let captured;
+  let timedOut = false;
+  let outputCaptureError;
+  let failureReason;
+  const startedAt = new Date().toISOString();
+  const startedClock = performance.now();
+  const common = {
+    scope,
+    attempt,
+    commandIndex,
+    command,
+    workingDirectory,
+    startedAt,
+  };
+  await recordSetup?.({ event: "started", ...common });
   const stop = new Promise((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          setupFailed({
-            scope,
-            command,
-            exitCode: null,
-            timedOut: true,
-            timeoutMs: setupTimeoutMs,
-            output: partial,
-          })
-        ),
-      setupTimeoutMs
-    );
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(
+        setupFailed({
+          scope,
+          command,
+          exitCode: null,
+          timedOut: true,
+          timeoutMs: setupTimeoutMs,
+          output: partial,
+        })
+      );
+    }, setupTimeoutMs);
     onAbort = () => reject(signal.reason ?? new Error("Run aborted"));
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
@@ -77,11 +99,27 @@ async function runSetupCommand(
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
           -OUTPUT_TAIL_LIMIT
         );
+        try {
+          recordSetup?.({
+            event: "stdout-line",
+            ...common,
+            at: new Date().toISOString(),
+            line,
+          });
+        } catch (error) {
+          outputCaptureError = error;
+        }
       },
     });
     // Closing the sandbox after a timeout may reject the abandoned exec; that is not a second failure.
     running.catch(() => {});
     const result = await Promise.race([running, stop]);
+    captured = {
+      exitCode: result.exitCode,
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+    };
+    if (outputCaptureError) throw outputCaptureError;
     if (result.exitCode !== 0)
       throw setupFailed({
         scope,
@@ -92,9 +130,24 @@ async function runSetupCommand(
           .filter(Boolean)
           .join("\n"),
       });
+  } catch (error) {
+    failureReason = error instanceof Error ? error.message : String(error);
+    throw error;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
+    await recordSetup?.({
+      event: "finished",
+      ...common,
+      finishedAt: new Date().toISOString(),
+      durationMs: Math.round(performance.now() - startedClock),
+      exitCode: captured?.exitCode ?? null,
+      timedOut,
+      ...(failureReason ? { failureReason } : {}),
+      stdout: captured?.stdout ?? partial,
+      stderr: captured?.stderr ?? "",
+      stderrAvailable: captured !== undefined,
+    });
   }
 }
 
@@ -118,6 +171,7 @@ export async function openTaskSandboxes({
   discardWorktree,
   setupCommands = [],
   setupTimeoutMs,
+  recordSetup,
   signal,
 }) {
   if (
@@ -131,17 +185,23 @@ export async function openTaskSandboxes({
     cwd,
     branchStrategy: { type: "branch", branch, baseBranch },
   });
+  let setupAttempt = 0;
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
   const open = async (scope, on = worktree) => {
     const sandbox = await on.createSandbox({
       sandbox: sandboxProvider(optionsFor(scope)),
     });
+    const attempt = ++setupAttempt;
     try {
-      for (const command of setupCommands)
+      for (const [index, command] of setupCommands.entries())
         await runSetupCommand(sandbox, command, {
           scope,
+          attempt,
+          commandIndex: index + 1,
+          workingDirectory: on.worktreePath ?? cwd,
           setupTimeoutMs,
           signal,
+          recordSetup,
         });
     } catch (error) {
       await sandbox.close().catch(() => {});

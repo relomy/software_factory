@@ -9,6 +9,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import {
   codex,
@@ -51,6 +52,7 @@ export class SandcastlePhaseRunner {
     checks,
     setup = [],
     diagnosticsDirectory,
+    runId,
     cacheDirectory,
     runtimeDirectory,
     deadlineMinutes = 15,
@@ -114,6 +116,7 @@ export class SandcastlePhaseRunner {
     this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
+    this.runId = runId;
     this.cacheDirectory = resolve(cacheDirectory);
     this.gitToolPath = undefined;
     this.sandbox = undefined;
@@ -302,6 +305,7 @@ export class SandcastlePhaseRunner {
         // The repo's setup runs in the model sandbox only (see task-sandboxes.mjs for why it is not a hook).
         setupCommands: this.setup,
         setupTimeoutMs: this.commandTimeoutMs,
+        recordSetup: (record) => this.writeSetupDiagnostic(record),
         signal,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -580,6 +584,8 @@ export class SandcastlePhaseRunner {
     const boundary = {
       invocation: {
         runner: "sandcastle",
+        runId: this.runId,
+        coordinatorPid: process.pid,
         model: this.model,
         sourceRepositoryPath: this.sourceRepositoryPath,
         branch: this.branch,
@@ -897,6 +903,53 @@ export class SandcastlePhaseRunner {
     const path = join(this.diagnosticsDirectory, name);
     await writeFile(path, contents, { mode: 0o600 });
     await chmod(path, 0o600);
+  }
+
+  writeSetupDiagnostic(record) {
+    mkdirSync(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
+    chmodSync(this.diagnosticsDirectory, 0o700);
+    const runSegment = this.runId ?? "untracked";
+    const prefix = `${this.task.id}-setup-${record.scope}-run-${runSegment}-pid-${process.pid}-attempt-${String(record.attempt).padStart(3, "0")}-command-${String(record.commandIndex).padStart(2, "0")}`;
+    const eventPath = join(this.diagnosticsDirectory, `${prefix}.events.jsonl`);
+    const event = {
+      taskId: this.task.id,
+      runId: this.runId,
+      coordinatorPid: process.pid,
+      ...record,
+    };
+    appendFileSync(eventPath, `${JSON.stringify(event)}\n`, { mode: 0o600 });
+    chmodSync(eventPath, 0o600);
+    if (record.event !== "finished") return;
+
+    const stdout = `${prefix}.stdout`;
+    const stderr = `${prefix}.stderr`;
+    const metadata = `${prefix}.json`;
+    writeFileSync(join(this.diagnosticsDirectory, stdout), record.stdout, {
+      mode: 0o600,
+    });
+    chmodSync(join(this.diagnosticsDirectory, stdout), 0o600);
+    if (record.stderrAvailable) {
+      writeFileSync(join(this.diagnosticsDirectory, stderr), record.stderr, {
+        mode: 0o600,
+      });
+      chmodSync(join(this.diagnosticsDirectory, stderr), 0o600);
+    }
+    writeFileSync(
+      join(this.diagnosticsDirectory, metadata),
+      `${JSON.stringify(
+        {
+          ...event,
+          stdout: undefined,
+          stderr: undefined,
+          stdoutDiagnostic: stdout,
+          stderrDiagnostic: record.stderrAvailable ? stderr : "unavailable",
+        },
+        null,
+        2
+      )}\n`,
+      { mode: 0o600 }
+    );
+    chmodSync(join(this.diagnosticsDirectory, metadata), 0o600);
   }
 }
 

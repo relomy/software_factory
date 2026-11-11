@@ -2,7 +2,14 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -185,6 +192,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       "seed",
     ]);
     const taskPath = join(root, "task.json");
+    const stateDirectory = join(root, "state");
     // The fixture has no implementation outcome, so the implementation phase fails.
     await writeFile(
       taskPath,
@@ -206,7 +214,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
         "--repo",
         repository,
         "--state-dir",
-        join(root, "state"),
+        stateDirectory,
       ],
       { encoding: "utf8" }
     );
@@ -226,6 +234,28 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     );
     assert.equal(saved.writerIdentity.mode, "none");
     assert.equal(saved.report.status, "not-published");
+    const diagnosticsDirectory = join(
+      stateDirectory,
+      "diagnostics",
+      "cli-fail"
+    );
+    const lifecyclePath = join(
+      diagnosticsDirectory,
+      "coordinator-lifecycle.jsonl"
+    );
+    const lifecycle = (await readFile(lifecyclePath, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      lifecycle.map(({ event }) => event),
+      ["run-started", "run-error", "run-ended", "process-exit"]
+    );
+    assert.equal(new Set(lifecycle.map(({ runId }) => runId)).size, 1);
+    assert.equal(lifecycle.at(-1).exitCode, result.status);
+    assert.deepEqual(saved.diagnosticsRunIds, [lifecycle[0].runId]);
+    assert.equal((await stat(diagnosticsDirectory)).mode & 0o777, 0o700);
+    assert.equal((await stat(lifecyclePath)).mode & 0o777, 0o600);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

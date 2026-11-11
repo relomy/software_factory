@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { main } from "./cli.mjs";
+import {
+  createProcessDiagnostics,
+  installProcessReporters,
+} from "./process-diagnostics.mjs";
+
+test("process diagnostics correlate phase lifecycle events and retain signal and exit details", () => {
+  const lines = [];
+  const diagnostics = createProcessDiagnostics({
+    diagnosticsDirectory: "/state/diagnostics/task-16",
+    taskId: "task-16",
+    runId: "run-abc",
+    pid: 123,
+    parentPid: 45,
+    now: () => "2026-11-11T00:23:06.000Z",
+    append: (_path, line) => lines.push(JSON.parse(line)),
+  });
+
+  diagnostics.record("run-started", { phase: "implementation" });
+  diagnostics.record("signal-received", { signal: "SIGTERM" });
+  diagnostics.record("run-ended", { exitCode: 1, status: "failed" });
+
+  assert.deepEqual(lines, [
+    {
+      at: "2026-11-11T00:23:06.000Z",
+      taskId: "task-16",
+      runId: "run-abc",
+      pid: 123,
+      parentPid: 45,
+      event: "run-started",
+      phase: "implementation",
+    },
+    {
+      at: "2026-11-11T00:23:06.000Z",
+      taskId: "task-16",
+      runId: "run-abc",
+      pid: 123,
+      parentPid: 45,
+      event: "signal-received",
+      signal: "SIGTERM",
+    },
+    {
+      at: "2026-11-11T00:23:06.000Z",
+      taskId: "task-16",
+      runId: "run-abc",
+      pid: 123,
+      parentPid: 45,
+      event: "run-ended",
+      exitCode: 1,
+      status: "failed",
+    },
+  ]);
+});
+
+test("process exit reporter records the actual exit code", () => {
+  const events = [];
+  const processLike = new EventEmitter();
+  installProcessReporters(
+    (event, details) => events.push({ event, details }),
+    processLike
+  );
+
+  processLike.emit("exit", 7);
+
+  assert.deepEqual(events, [
+    { event: "process-exit", details: { exitCode: 7 } },
+  ]);
+});
+
+test("uncaught exception monitor records the failure reason without intercepting it", () => {
+  const events = [];
+  const processLike = new EventEmitter();
+  installProcessReporters(
+    (event, details) => events.push({ event, details }),
+    processLike
+  );
+
+  processLike.emit(
+    "uncaughtExceptionMonitor",
+    new Error("coordinator failed"),
+    "uncaughtException"
+  );
+
+  assert.deepEqual(events, [
+    {
+      event: "uncaught-exception",
+      details: {
+        origin: "uncaughtException",
+        name: "Error",
+        message: "coordinator failed",
+      },
+    },
+  ]);
+});
+
+test("the CLI records a handled SIGTERM against the run and its terminal error", async () => {
+  const root = await mkdtemp(join(tmpdir(), "factory-signal-diagnostics-"));
+  try {
+    const taskPath = join(root, "task.json");
+    const stateDirectory = join(root, "state");
+    await writeFile(
+      taskPath,
+      JSON.stringify({
+        id: "signal-fixture",
+        title: "Signal fixture",
+        request: "Wait for an abort.",
+        input: { head: "b".repeat(40), specRevision: "a".repeat(40) },
+      })
+    );
+
+    let markRunnerStarted;
+    const runnerStarted = new Promise((resolve) => {
+      markRunnerStarted = resolve;
+    });
+    const running = main(
+      ["run", "--task", taskPath, "--state-dir", stateDirectory],
+      {
+        createPhaseRunner: async () => ({
+          async run(_phase, { signal }) {
+            markRunnerStarted();
+            return await new Promise((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), {
+                once: true,
+              });
+            });
+          },
+        }),
+      }
+    );
+    await runnerStarted;
+    process.emit("SIGTERM");
+    assert.equal(await running, 1);
+
+    const events = (
+      await readFile(
+        join(
+          stateDirectory,
+          "diagnostics",
+          "signal-fixture",
+          "coordinator-lifecycle.jsonl"
+        ),
+        "utf8"
+      )
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      events.map(({ event }) => event),
+      ["run-started", "signal-received", "run-error", "run-ended"]
+    );
+    assert.equal(events[1].signal, "SIGTERM");
+    assert.equal(events.at(-1).exitCode, 1);
+    assert.equal(new Set(events.map(({ runId }) => runId)).size, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

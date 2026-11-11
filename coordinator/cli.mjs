@@ -25,6 +25,12 @@ import {
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
 import { repositorySlug } from "./readiness.mjs";
+import {
+  createProcessDiagnostics,
+  installProcessReporters,
+} from "./process-diagnostics.mjs";
+
+let activeProcessDiagnostics;
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -223,18 +229,35 @@ export async function main(
     reviewPullRequest = { ...reviewPullRequest, comparison };
     commands = await loadConfig(comparison.targetTip);
   }
+  const lifecycle = createProcessDiagnostics({
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+    taskId: task.id,
+  });
+  activeProcessDiagnostics = lifecycle;
+  lifecycle.record("run-started", {
+    runner: options.runner,
+    model: options.runner === "sandcastle" ? options.model : null,
+    readinessOnly: options.readinessOnly,
+  });
   const phaseRunner = await createPhaseRunner(
     options,
     task,
     stateDirectory,
     commands.checks,
-    commands.setup
+    commands.setup,
+    { runId: lifecycle.runId }
   );
   const controller = new AbortController();
   const abort = (signalName) =>
     controller.abort(new Error(`Received ${signalName}`));
-  const onInterrupt = () => abort("SIGINT");
-  const onTerminate = () => abort("SIGTERM");
+  const onInterrupt = () => {
+    lifecycle.record("signal-received", { signal: "SIGINT" });
+    abort("SIGINT");
+  };
+  const onTerminate = () => {
+    lifecycle.record("signal-received", { signal: "SIGTERM" });
+    abort("SIGTERM");
+  };
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
   const deadline = setTimeout(
@@ -291,9 +314,14 @@ export async function main(
         readinessOnly: options.readinessOnly,
         deadlineMinutes: options.deadlineMinutes,
       },
+      diagnosticsRunId: lifecycle.runId,
     });
   } catch (error) {
     runError = error;
+    lifecycle.record("run-error", {
+      name: error instanceof Error ? error.name : "Error",
+      message: error instanceof Error ? error.message : String(error),
+    });
     // The engine persists a failed state before rethrowing; without one (for example a lease conflict) only the error is printed.
     state = await readSavedState(stateDirectory, task.id);
     if (!state) throw error;
@@ -316,9 +344,15 @@ export async function main(
       runError instanceof Error ? runError.message : String(runError)
     );
   }
-  return runError
+  const exitCode = runError
     ? exitCodeForStatus(state.status) || 1
     : exitCodeForStatus(state.status);
+  lifecycle.record("run-ended", {
+    exitCode,
+    status: state.status,
+    phase: state.currentPhase ?? null,
+  });
+  return exitCode;
 }
 
 async function readSavedState(stateDirectory, taskId) {
@@ -442,7 +476,14 @@ function ensureCommitAvailable(repositoryPath, commit, label = "Commit") {
   }
 }
 
-async function makePhaseRunner(options, task, stateDirectory, checks, setup) {
+async function makePhaseRunner(
+  options,
+  task,
+  stateDirectory,
+  checks,
+  setup,
+  correlation = {}
+) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
     throw new Error(`Unknown runner: ${options.runner}`);
@@ -455,6 +496,7 @@ async function makePhaseRunner(options, task, stateDirectory, checks, setup) {
     codexHome: options.codexHome,
     checks,
     setup,
+    runId: correlation.runId,
     readOnly: options.readinessOnly,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
@@ -467,6 +509,9 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
+  installProcessReporters((event, details) =>
+    activeProcessDiagnostics?.record(event, details)
+  );
   main(process.argv.slice(2)).then(
     (exitCode) => {
       // The readiness subcommands set process.exitCode themselves and resolve to nothing.
@@ -474,6 +519,10 @@ if (
     },
     (error) => {
       console.error(error instanceof Error ? error.message : String(error));
+      activeProcessDiagnostics?.record("cli-error", {
+        name: error instanceof Error ? error.name : "Error",
+        message: error instanceof Error ? error.message : String(error),
+      });
       process.exitCode = 1;
     }
   );
