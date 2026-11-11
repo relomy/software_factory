@@ -11,7 +11,7 @@ permissions:
 jobs:
   selection:
     # Activation requires a reviewed change to this gate and the allowlist below.
-    if: ${{ true }}
+    if: ${{ false }}
     runs-on: [self-hosted, macOS, ARM64, software-factory-ci]
     timeout-minutes: 5
     permissions:
@@ -30,7 +30,7 @@ jobs:
         with:
           script: |
             const { selectSmoke } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/automatic-smoke.mjs`);
-            const sha = await selectSmoke(github.rest, { ...context.repo, run: context.payload.workflow_run.id }, { enabled: true, pr: 118, sha: '87b15034544624603e2e91372d623da0e7e6e1d0' });
+            const sha = await selectSmoke(github.rest, { ...context.repo, run: context.payload.workflow_run.id }, { enabled: true, pr: 0, sha: '' });
             core.setOutput('sha', sha);
 
   product:
