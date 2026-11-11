@@ -308,3 +308,60 @@ test("review prompt keeps correctness apart from standards, in both review modes
     assert.match(template, /Fix each finding from stages 1 to 4/u, mode);
   }
 });
+
+test("review prompt asks for red tests, listed findings and cited standards, in both review modes", async () => {
+  const modes = {
+    run: context,
+    "--review-pr": {
+      ...context,
+      reviewBase: "4".repeat(40),
+      pullRequest: { title: "feat: existing", body: "Existing body" },
+    },
+  };
+  for (const [mode, modeContext] of Object.entries(modes)) {
+    const { template } = await buildPhasePrompt(
+      "review",
+      task,
+      modeContext,
+      []
+    );
+    const stages = reviewStages(template);
+    const body = Object.fromEntries(
+      stages.map(([, name, text]) => [name, text])
+    );
+    const process = template
+      .split("# REVIEW PROCESS")[1]
+      .split("# EXECUTION")[0];
+    const preamble = process.slice(0, process.indexOf("1. **SPEC"));
+
+    // A test is evidence only once seen failing without the change.
+    assert.match(body.SPEC, /`red`/u, mode);
+    assert.match(body.SPEC, /revert or mutate the code under test/u, mode);
+    assert.match(body.SPEC, /run the test, then restore/u, mode);
+    assert.match(body.SPEC, /`tested`[^\n]*`red`/u, mode);
+    assert.match(
+      body.SPEC,
+      /passes on the base[^\n]*finding, not evidence/u,
+      mode
+    );
+    for (const name of ["CORRECTNESS", "STANDARDS", "SIMPLIFICATION"]) {
+      assert.doesNotMatch(body[name], /`red`/u, `${mode}: ${name}`);
+    }
+
+    // Every stage lists its findings with file:line, or "none" plus what was checked.
+    assert.match(preamble, /End every stage/u, mode);
+    assert.match(preamble, /`file:line`/u, mode);
+    assert.match(preamble, /"none" and what you checked/u, mode);
+    assert.match(preamble, /whether or not stage 5 fixes it/u, mode);
+    assert.match(body["FIX AND VERIFY"], /stays listed/u, mode);
+    assert.match(
+      template,
+      /Under each section, list every finding with `file:line`[^\n]*whether or not it was fixed/u,
+      mode
+    );
+
+    // A STANDARDS finding cites the repository rule or names the smell.
+    assert.match(body.STANDARDS, /cite the rule's file and line/u, mode);
+    assert.match(body.STANDARDS, /name the smell from the baseline/u, mode);
+  }
+});
