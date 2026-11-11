@@ -1,1 +1,1 @@
-{ "setup": ["npm run setup"], "checks": ["npm test"] }
+{ "setup": ["npm run setup"], "checks": ["npm test", "npm run format:check"] }
