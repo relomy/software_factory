@@ -2270,8 +2270,8 @@ test("a result with several blocks says how many, and names the raw-output evide
 });
 
 // The whole chain an operator depends on: the real runner throws after the model ran with a moved head, the engine
-// saves that in its state, and the ended-run report says the reviewer's commit is followed by the failed phase.
-test("a review that fails to parse after the model committed reaches the saved state and the report", async () => {
+// saves that in its state, and the ended-run report says the reviewer's commit is followed by its unusable result.
+test("a review whose result is unreadable after the model committed ends needs-human and reaches the saved state and the report", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-e2e-state-"));
   const harness = await committedModelHarness(async (_options, committed) => ({
     stdout: '<factory-result>{"result":"approved"}</summary></factory-result>',
@@ -2301,33 +2301,29 @@ test("a review that fails to parse after the model committed reaches the saved s
     },
   };
   try {
-    await assert.rejects(
-      runTask(task, phaseRunner, stateDirectory, {
-        coordinatorIdentity: {
-          commit: "a".repeat(40),
-          dirty: false,
-          dirtyDigest: null,
-        },
-        executionConfig: {
-          runner: "sandcastle",
-          branch: "factory/issue-44",
-          checkCommands: [],
-        },
-        report: {
-          repo: "owner/repo",
-          issue: 7,
-          reporter: createIssueReporter({
-            credential: "scoped-test-credential",
-            client,
-          }),
-        },
-      }),
-      (error) => {
-        assert.match(error.message, /did not contain valid JSON/);
-        assert.ok(isAbsolute(error.message.match(/raw output: (\S+)\)/)[1]));
-        return true;
-      }
-    );
+    const ended = await runTask(task, phaseRunner, stateDirectory, {
+      coordinatorIdentity: {
+        commit: "a".repeat(40),
+        dirty: false,
+        dirtyDigest: null,
+      },
+      executionConfig: {
+        runner: "sandcastle",
+        branch: "factory/issue-44",
+        checkCommands: [],
+      },
+      report: {
+        repo: "owner/repo",
+        issue: 7,
+        reporter: createIssueReporter({
+          credential: "scoped-test-credential",
+          client,
+        }),
+      },
+    });
+    assert.equal(ended.status, "needs-human");
+    assert.equal(ended.reasonKind, "invalid-result");
+    assert.equal(ended.currentHead, harness.committed);
     const saved = JSON.parse(
       await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
     );
@@ -2338,7 +2334,7 @@ test("a review that fails to parse after the model committed reaches the saved s
     assert.match(
       comments.at(-1).body,
       new RegExp(
-        `- Reviewer commit: ${harness.committed} \\(the phase then failed\\)`
+        `- Reviewer commit: ${harness.committed} \\(its result report was then unusable\\)`
       )
     );
   } finally {

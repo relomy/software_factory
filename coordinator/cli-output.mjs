@@ -16,9 +16,10 @@ export function exitCodeForStatus(status) {
 }
 
 export function describeEndedRun({ state, stateDirectory, options = {} }) {
-  // An `invalid-result` end ran checks after the phase, so the phase that ended the run is not the last entry.
+  // An `invalid-result` end may run checks after the phase, so the phase that ended the run is not the last entry.
+  // An unreadable review that left no commit ends `human-review` and has the same entry.
   const ended =
-    state.reasonKind === "invalid-result"
+    state.reasonKind === "invalid-result" || state.unreadableReview
       ? (state.history ?? [])
           .filter((entry) => entry.status === "invalid-result")
           .at(-1)
@@ -37,7 +38,11 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     taskId: state.taskId,
     status: state.status,
     phase: state.failedPhase ?? last?.phase ?? null,
-    error: state.error ?? (ended ? state.reason : null) ?? null,
+    error:
+      state.error ??
+      (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
+      null,
+    note: unreadableReviewNote(state),
     questions: state.questions ?? [],
     blocker: state.implementationReport?.blocker ?? null,
     evidence,
@@ -95,9 +100,12 @@ function preserveSavedCommit(state, target) {
 }
 
 // The saved commit of an ended run and the commands that keep it: `preserve` (local only) and `push` (a remote write
-// the operator runs deliberately, to the task branch's name). Null when no phase saved a commit or the remote
+// the operator runs deliberately, to the task branch's name unless `pushBranch` names the pull request's branch). Null when no phase saved a commit or the remote
 // already holds it.
-export function savedCommitCommands(state, { repositoryPath, branch }) {
+export function savedCommitCommands(
+  state,
+  { repositoryPath, branch, pushBranch = branch }
+) {
   const head = (state.history ?? [])
     .filter(
       (entry) =>
@@ -111,7 +119,7 @@ export function savedCommitCommands(state, { repositoryPath, branch }) {
   return {
     head,
     preserve: `git -C ${repo} branch ${quote(name)} ${quote(head)}`,
-    push: `git -C ${repo} push origin ${quote(`${head}:refs/heads/${branch}`)}`,
+    push: `git -C ${repo} push origin ${quote(`${head}:refs/heads/${pushBranch}`)}`,
   };
 }
 
@@ -142,4 +150,23 @@ export function sandcastleWorktree(repositoryPath, branch) {
 
 function quote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+// An unreadable review that left no reviewer commit ends `human-review` (exit 0): the factory finished its own steps and
+// only the verdict is missing. The pull request was neither marked ready nor edited, so the note says so; null for any
+// other end.
+export function unreadableReviewNote(state) {
+  if (state.status !== "human-review" || !state.unreadableReview) return null;
+  const pullRequest = state.publication?.pullRequest;
+  const caveat = "Exit 0 here does not mean the PR is ready.";
+  if (!pullRequest)
+    return `review result unreadable; there is no PR, so the raw review is in this report and the run state only. ${caveat}`;
+  const left =
+    pullRequest.draft === true ? "PR left draft" : "PR left as it was";
+  const { comment } = state.unreadableReview;
+  const posted =
+    comment?.status === "posted"
+      ? "raw review posted on the PR"
+      : `the raw review could not be posted on the PR (${comment?.error ?? "no comment was written"})`;
+  return `review result unreadable; ${posted}; ${left}. ${caveat}`;
 }

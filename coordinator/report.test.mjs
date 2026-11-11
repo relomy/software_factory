@@ -702,18 +702,15 @@ test("a review that failed after the model committed (a parse error, not the gua
         runner({
           review: () => {
             throw Object.assign(
-              new Error("agent result did not contain valid JSON"),
-              {
-                cause: new SyntaxError("Unexpected non-whitespace character"),
-                modelWork: { head: "8".repeat(40) },
-              }
+              new Error("Agent output contained no <factory-result> block"),
+              { modelWork: { head: "8".repeat(40) } }
             );
           },
         }),
         dir,
         { ...reportOptions(client), executionConfig: sandcastleConfig }
       ),
-      /valid JSON/
+      /no <factory-result> block/
     );
     state = JSON.parse(await readFile(join(dir, `${task.id}.json`), "utf8"));
     assert.equal(
@@ -1045,4 +1042,175 @@ test("a failed phase still marks its commit as followed by the failed phase", ()
       `- Implementation commit: ${"8".repeat(40)} \\(the phase then failed\\)`
     )
   );
+});
+
+// A review whose result block was still invalid after the resume, as the engine records it. `head` is a reviewer
+// commit (it moved off the reviewed head); `pullRequest` is whether the run has one; `comment` is what posting the
+// raw block on it came to.
+function unreadableReviewState({
+  head,
+  pullRequest = true,
+  comment = { status: "posted", commentId: 9 },
+  blocks,
+} = {}) {
+  const raw = '{"result":"approved","summary":"Trusted?"}```</summary>';
+  const error =
+    "Unexpected non-whitespace character after JSON at position 3015";
+  const reviewed = "3".repeat(40);
+  return {
+    taskId: "review-task",
+    status: head ? "needs-human" : "human-review",
+    ...(head
+      ? {
+          reasonKind: "invalid-result",
+          reason: `The review phase's <factory-result> block was still invalid after the resume: ${error}`,
+        }
+      : {}),
+    startingCommit: "1".repeat(40),
+    currentHead: head ?? reviewed,
+    executionConfig: {
+      runner: "sandcastle",
+      repositoryPath: "/work/repo",
+      branch: "factory/issue-37",
+    },
+    ...(pullRequest
+      ? {
+          publication: {
+            branch: "factory/review-task",
+            commit: reviewed,
+            pullRequest: { number: 7, draft: true },
+          },
+        }
+      : {}),
+    unreadableReview: { error, comment },
+    checkAttempts: [{ attempt: 1, head: reviewed, result: "passed" }],
+    history: [
+      {
+        phase: "review",
+        status: "invalid-result",
+        error: `agent result did not contain valid JSON: ${error}`,
+        ...(head ? { modelWork: { head } } : {}),
+        invalidResult: {
+          kind: "invalid",
+          error,
+          blocks: blocks ?? [raw],
+          turns: [1, 2].map((turn) => ({
+            kind: "invalid",
+            error,
+            blocks: blocks ?? [raw],
+            evidence: `evidence/review-task/review-attempt-001-${turn}.json`,
+          })),
+        },
+      },
+    ],
+    raw,
+    error,
+  };
+}
+
+test("a human-review end with an unreadable review says so, that the PR was left draft and that exit 0 is not readiness", () => {
+  const { raw, error, ...state } = unreadableReviewState();
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    /review result unreadable; raw review posted on the PR; PR left draft/
+  );
+  assert.match(body, /Exit 0 here does not mean the PR is ready\./);
+  assert.doesNotMatch(body, /ready for human review/i);
+  assert.doesNotMatch(body, /product question/i);
+  // The raw review and the error are in the report; the raw text is never the summary.
+  assert.ok(body.includes(`Error: ${error}`));
+  assert.ok(body.includes(`\n\`\`\`\`\n${raw}\n\`\`\`\`\n`));
+  assert.equal(body.split("Trusted?").length, 2);
+  assert.match(body, /### Summary\n\nNo summary was provided by the run\./);
+  assert.match(body, /evidence\/review-task\/review-attempt-001-2\.json/);
+  assert.doesNotMatch(body, /saved-|push origin/);
+});
+
+test("an unreadable review with no PR says there is none and keeps the raw review in the report", () => {
+  const { raw, error, ...state } = unreadableReviewState({
+    pullRequest: false,
+    comment: { status: "skipped" },
+  });
+  const body = buildRunReport(state);
+  assert.match(body, /review result unreadable; there is no PR/);
+  assert.match(body, /raw review is in this report and the run state/);
+  assert.doesNotMatch(body, /posted on the PR|PR left draft/);
+  assert.match(body, /Exit 0 here does not mean the PR is ready\./);
+  assert.ok(body.includes(raw));
+});
+
+test("an unreadable review whose comment could not be written says so and does not claim it was posted", () => {
+  const { raw, error, ...state } = unreadableReviewState({
+    comment: { status: "failed", error: "comment write refused" },
+  });
+  const body = buildRunReport(state);
+  assert.match(body, /review result unreadable; /);
+  assert.match(body, /could not be posted on the PR \(comment write refused\)/);
+  assert.match(body, /PR left draft/);
+  assert.doesNotMatch(body, /raw review posted on the PR/);
+});
+
+test("an unreadable review on a PR that is not draft says it was left as it was", () => {
+  const { raw, error, ...state } = unreadableReviewState();
+  state.publication.pullRequest.draft = false;
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    /review result unreadable; raw review posted on the PR; PR left as it was/
+  );
+  assert.doesNotMatch(body, /PR left draft/);
+});
+
+test("a needs-human unreadable review with a reviewer commit reports the commit, the PR left as it was, the comment and the commands", () => {
+  const head = "5".repeat(40);
+  const { raw, error, ...state } = unreadableReviewState({ head });
+  const body = buildRunReport(state);
+  assert.doesNotMatch(body, /product question/i);
+  assert.match(
+    body,
+    /the model's result report was unusable and nothing from it was used/i
+  );
+  assert.match(body, /The review phase's <factory-result> block/);
+  assert.ok(body.includes(`Error: ${error}`));
+  assert.ok(body.includes(`\n\`\`\`\`\n${raw}\n\`\`\`\`\n`));
+  assert.equal(body.split("Trusted?").length, 2);
+  assert.match(body, /### Summary\n\nNo summary is available/);
+  assert.match(
+    body,
+    new RegExp(
+      `- Reviewer commit: ${head} \\(its result report was then unusable\\)`
+    )
+  );
+  // The review ran no checks; the PR stayed as it was; the raw block went to the PR as a comment.
+  assert.doesNotMatch(body, /configured checks ran on it/);
+  assert.match(body, /No final checks ran/);
+  assert.match(body, /pull request was left as it was/i);
+  assert.match(body, /raw block was posted on the pull request as a comment/i);
+  assert.match(
+    body,
+    new RegExp(
+      `git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
+    )
+  );
+  // The push goes to the pull request's own branch, not the task branch's name.
+  assert.match(
+    body,
+    new RegExp(
+      `git -C '/work/repo' push origin '${head}:refs/heads/factory/review-task'`
+    )
+  );
+});
+
+test("a needs-human unreadable review with no PR says no comment was posted", () => {
+  const head = "5".repeat(40);
+  const { raw, error, ...state } = unreadableReviewState({
+    head,
+    pullRequest: false,
+    comment: { status: "skipped" },
+  });
+  const body = buildRunReport(state);
+  assert.match(body, /no pull request exists, so no comment was posted/i);
+  assert.ok(body.includes(raw));
+  assert.match(body, /push origin '5{40}:refs\/heads\/factory\/issue-37'/);
 });

@@ -24,6 +24,7 @@ import {
   publishDraftPullRequest,
   completeReview,
   notifyFinalChecksFailed,
+  postUnparsedReview,
 } from "./publication.mjs";
 import {
   correctionRequest,
@@ -33,9 +34,13 @@ import {
 export const MAX_CORRECTION_CYCLES = 2;
 export const MAX_SETUP_RETRIES = 1;
 const SOURCE_GIT_PREVIEW_LINES = 10;
-// The phases whose result block, still invalid after the resume, ends the run `needs-human` (`invalid-result`).
-// The other model phases keep ending `failed` for it.
-const INVALID_RESULT_PHASES = new Set(["implementation", "correction"]);
+// The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
+// Readiness keeps ending `failed` for it.
+const INVALID_RESULT_PHASES = new Set([
+  "implementation",
+  "correction",
+  "review",
+]);
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -649,6 +654,7 @@ export async function runTask(
     // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
     // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published.
     const endOnInvalidResult = async (error) => {
+      if (error.phase === "review") return await endOnUnreadableReview(error);
       if (error.head) {
         state.currentHead = error.head;
         await persist(statePath, state);
@@ -656,7 +662,40 @@ export async function runTask(
       }
       return await finish(statePath, state, "needs-human", {
         reasonKind: "invalid-result",
-        reason: `The ${error.phase} phase's <factory-result> block was still invalid after the resume: ${error.resultError}`,
+        reason: invalidResultReason(error),
+      });
+    };
+
+    // A review whose result report was unusable after the resume. The factory's own steps are done on the head the
+    // checks passed on, so the end follows git alone: no reviewer commit, and the run still hands off for review
+    // (`human-review`, the PR left as it was); a reviewer commit, and nobody can tell whether the reviewer meant "done"
+    // or "question", so a human decides (`needs-human`, the commit kept local). Either way no final checks, push,
+    // PR edit, ready transition or usual review comment happens: they all need the verdict. The raw blocks reach the
+    // PR only as the fenced, marker-safe comment of postUnparsedReview.
+    const endOnUnreadableReview = async (error) => {
+      const reviewerCommit = Boolean(error.head);
+      if (reviewerCommit) {
+        state.currentHead = error.head;
+        await persist(statePath, state);
+      }
+      const comment = await postUnparsedReview({
+        publication,
+        task,
+        state,
+        reportTarget: reportTargets.get(state),
+        raw: joinBlocks(error.blocks),
+        error: error.resultError,
+      });
+      const unreadableReview = { error: error.resultError, comment };
+      if (reviewerCommit)
+        return await finish(statePath, state, "needs-human", {
+          reasonKind: "invalid-result",
+          reason: invalidResultReason(error),
+          unreadableReview,
+        });
+      return await finish(statePath, state, "human-review", {
+        findings: [],
+        unreadableReview,
       });
     };
 
@@ -830,6 +869,18 @@ export async function runTask(
       await releaseLease(lock, task.id);
     }
   }
+}
+
+function invalidResultReason(error) {
+  return `The ${error.phase} phase's <factory-result> block was still invalid after the resume: ${error.resultError}`;
+}
+
+// Several blocks are one raw text for the PR comment, each labelled so a reader can tell them apart.
+function joinBlocks(blocks) {
+  if (blocks.length === 1) return blocks[0];
+  return blocks
+    .map((block, index) => `Block ${index + 1} of ${blocks.length}:\n${block}`)
+    .join("\n\n");
 }
 
 function isInvalidResultEnd(error) {

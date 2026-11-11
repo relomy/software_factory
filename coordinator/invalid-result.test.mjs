@@ -197,28 +197,17 @@ test("a correction result still invalid ends needs-human with the correction com
   assert.deepEqual(entry.modelWork, { head: correctionHead });
 });
 
-for (const phase of ["readiness", "review"]) {
-  test(`a ${phase} result still invalid after the resume still ends failed`, async () => {
-    const { error, saved } = await run((current, context) => {
-      if (current === "implementation")
-        return {
-          result: "implemented",
-          head: modelHead,
-          prTitle: "feat: update behavior",
-          prBody:
-            "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-        };
-      if (current === phase) throw invalidResult(phase, undefined);
-      return undefined;
-    });
-    assert.ok(error instanceof InvalidResultError);
-    assert.equal(saved.status, "failed");
-    assert.equal(saved.failedPhase, phase);
-    assert.equal(saved.reasonKind, undefined);
-    assert.equal(saved.history.at(-1).status, "failed");
-    assert.equal(saved.history.at(-1).invalidResult, undefined);
+test("a readiness result still invalid after the resume still ends failed", async () => {
+  const { error, saved } = await run((phase) => {
+    if (phase === "readiness") throw invalidResult(phase, undefined);
   });
-}
+  assert.ok(error instanceof InvalidResultError);
+  assert.equal(saved.status, "failed");
+  assert.equal(saved.failedPhase, "readiness");
+  assert.equal(saved.reasonKind, undefined);
+  assert.equal(saved.history.at(-1).status, "failed");
+  assert.equal(saved.history.at(-1).invalidResult, undefined);
+});
 
 test("a missing result after the resume ends failed, as an ordinary error", async () => {
   const { error, saved } = await run((phase) => {
