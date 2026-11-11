@@ -6,6 +6,12 @@ PR-controlled selector code and job conclusions have no authority over that
 workflow. Its **Formatting and tests** job uses hosted Ubuntu or the dedicated
 Mac. No hosted macOS option or automatic fallback exists.
 
+Protected test execution currently supports Linux Bubblewrap only. Selecting the
+Mac fails closed: nested Seatbelt would skip required real-sandbox tests. Keep
+activation off until input isolation that preserves those tests is implemented
+and accepted. See [execution attestation](fork-validation.md#execution-attestation)
+for the exact revision, trusted dependency policy and remaining boundary.
+
 ## Default and activation
 
 Set repository Actions variable `CI_RUNNER_MODE` to `hosted` or `self-hosted`;
