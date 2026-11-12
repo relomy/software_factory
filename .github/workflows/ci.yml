@@ -20,8 +20,8 @@ jobs:
   # "self-hosted" runs on ubuntu-latest (hosted). "self-hosted" runs on the Mac
   # runner (label software-factory-ci). Switch with:
   #   gh variable set CI_RUNNER_MODE --body self-hosted
-  format:
-    name: Prettier check
+  test:
+    name: Prettier check and coordinator tests
     runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
@@ -32,28 +32,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install formatting tooling
+          cache-dependency-path: |
+            package-lock.json
+            coordinator/package-lock.json
+      - name: Install root dependencies
+        # Prettier and, on macOS, the Seatbelt tests' husky install.
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
         run: npm run format:check
-
-  test:
-    name: Coordinator tests
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: coordinator/package-lock.json
-      - name: Install root dependencies
-        # Seatbelt tests on macOS run the root husky install.
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
