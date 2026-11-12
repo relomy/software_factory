@@ -22,4 +22,6 @@ Single-context: root `GLOSSARY.md` and `docs/adr/`, created when needed. See `do
 
 ## CI
 
-CI runs Ubuntu only, and Seatbelt tests need macOS. A husky `pre-push` hook now runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
+`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`. Unset, or any value but `self-hosted`, runs on GitHub-hosted `ubuntu-latest`, where Seatbelt tests skip. `self-hosted` runs on the `software-factory-ci` Mac runner (labels `self-hosted, macOS, ARM64, software-factory-ci`; shared `cirunner` account, trusted code only), where Seatbelt tests run. Switch with `gh variable set CI_RUNNER_MODE --body self-hosted`; fall back by deleting it (`gh variable delete CI_RUNNER_MODE`). Runs queued before a switch keep their old runner label and must be cancelled. See PR #130.
+
+Seatbelt tests need macOS. A husky `pre-push` hook now runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
