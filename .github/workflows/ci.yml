@@ -17,12 +17,12 @@ concurrency:
 
 jobs:
   # Runner selection: repository variable CI_RUNNER_MODE. Unset or any value but
-  # "hosted" runs on the self-hosted Mac (label software-factory-ci); "hosted"
-  # falls back to ubuntu-latest. Flip it with:
-  #   gh variable set CI_RUNNER_MODE --body hosted
+  # "self-hosted" runs on ubuntu-latest (hosted). "self-hosted" runs on the Mac
+  # runner (label software-factory-ci). Switch with:
+  #   gh variable set CI_RUNNER_MODE --body self-hosted
   format:
     name: Prettier check
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'hosted' && '["ubuntu-latest"]' || '["self-hosted","macOS","ARM64","software-factory-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
@@ -40,7 +40,7 @@ jobs:
 
   test:
     name: Coordinator tests
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'hosted' && '["ubuntu-latest"]' || '["self-hosted","macOS","ARM64","software-factory-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
