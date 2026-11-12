@@ -16,9 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runner selection: repository variable CI_RUNNER_MODE. Unset or any value but
+  # "self-hosted" runs on ubuntu-latest (hosted). "self-hosted" runs on the Mac
+  # runner (label software-factory-ci). Switch with:
+  #   gh variable set CI_RUNNER_MODE --body self-hosted
   format:
     name: Prettier check
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
@@ -35,14 +39,8 @@ jobs:
         run: npm run format:check
 
   test:
-    name: Coordinator tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS minutes bill at 10x on private repos, so macOS runs only on
-        # manual workflow_dispatch.
-        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    name: Coordinator tests
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
@@ -53,6 +51,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: coordinator/package-lock.json
+      - name: Install root dependencies
+        # Seatbelt tests on macOS run the root husky install.
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests

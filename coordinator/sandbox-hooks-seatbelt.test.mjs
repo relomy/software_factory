@@ -87,7 +87,7 @@ async function sourceWithHuskyOnHost(root) {
   execFileSync(
     process.execPath,
     [join(repositoryRoot, "node_modules/husky/bin.js")],
-    { cwd: source, stdio: "ignore" }
+    { cwd: source, stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" }
   );
   assert.equal(git(source, "config", "--get", "core.hooksPath"), ".husky/_");
   return source;
