@@ -178,6 +178,8 @@ export async function openTaskSandboxes({
   recordSetup,
   prepareWorktree,
   signal,
+  preserveWorktree = false,
+  recordTaskWorkspace,
 }) {
   if (
     setupCommands.length > 0 &&
@@ -193,9 +195,10 @@ export async function openTaskSandboxes({
   // Host-side work on the new task worktree, before any sandbox opens or setup runs in it (for example the hooks
   // the sandbox's commits need). Not run for a baseline worktree, which no model commits in.
   try {
+    await recordTaskWorkspace?.(worktree.worktreePath);
     await prepareWorktree?.(worktree.worktreePath);
   } catch (error) {
-    await worktree.close();
+    if (!preserveWorktree) await worktree.close();
     throw error;
   }
   let setupAttempt = 0;
@@ -228,7 +231,7 @@ export async function openTaskSandboxes({
     model = await open("model");
   } catch (error) {
     // Nothing is left open: the sandbox is already closed, so only the worktree remains.
-    await worktree.close();
+    if (!preserveWorktree) await worktree.close();
     throw error;
   }
 
@@ -298,8 +301,8 @@ export async function openTaskSandboxes({
       activeChecks = undefined;
       if (checks) await attempt(() => checks.close());
       await attempt(() => model.close());
-      await attempt(() => worktree.close());
-      if (discard)
+      if (!preserveWorktree) await attempt(() => worktree.close());
+      if (discard && !preserveWorktree)
         await attempt(async () =>
           discardWorktree?.({ worktreePath: worktree.worktreePath, branch })
         );

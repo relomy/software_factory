@@ -23,6 +23,7 @@ import {
 import { resultShapeError } from "./result-shape.mjs";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { credentialToken } from "./credential.mjs";
+import { initializeRunRepository } from "./run-repository.mjs";
 import {
   loadExploreReferences,
   exploreContextReport,
@@ -151,6 +152,7 @@ export async function runExploreCommand(
     "--codex-home": "codexHome",
     "--state-dir": "stateDir",
     "--deadline-minutes": "deadlineMinutes",
+    ...(!publishing ? { "--starting-commit": "startingCommit" } : {}),
     ...(publishing ? { "--run-id": "runId" } : {}),
   };
   for (let i = 0; i < args.length; i += 2) {
@@ -184,11 +186,13 @@ export async function runExploreCommand(
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath);
   if (publishing) return publishExploreRun(options, repo, createGithub);
-  const head = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: options.repositoryPath,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+  const head =
+    options.startingCommit ??
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: options.repositoryPath,
+      encoding: "utf8",
+      env: gitChildEnv(),
+    }).trim();
   const id = `explore-${randomUUID()}`;
   options.branch = `factory/${id}`;
   options.exploration = true;
@@ -338,6 +342,31 @@ export async function runExploreCommand(
   };
   try {
     save();
+    stage = "repository-initialization";
+    const git = (cwd, ...args) =>
+      execFileSync("git", args, {
+        cwd,
+        encoding: "utf8",
+        env: gitChildEnv(),
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    await initializeRunRepository({
+      sourcePath: options.repositoryPath,
+      startingCommit: head,
+      runId: id,
+      taskId: id,
+      taskRef: `refs/heads/${options.branch}`,
+      directory: join(directory, "runtime", id),
+      git,
+      record(metadata) {
+        state.runRepository = metadata;
+        save();
+      },
+    });
+    options.repositoryPath = state.runRepository.repositoryPath;
+    options.runRepository = state.runRepository;
+    save();
+    stage = "context-loading";
     github = await bounded(() =>
       createGithub({ repo, signal: controller.signal })
     );
@@ -378,7 +407,13 @@ export async function runExploreCommand(
     );
     stage = "execution";
     runner = await bounded(() =>
-      createPhaseRunner(options, task, directory, [], [], { runId: id })
+      createPhaseRunner(options, task, directory, [], [], {
+        runId: id,
+        recordTaskWorkspace(path) {
+          state.runRepository.taskWorkspace = path;
+          save();
+        },
+      })
     );
     const output = await bounded(() =>
       runner.run("exploration", {
@@ -476,7 +511,7 @@ export async function runExploreCommand(
       state.report = renderDeadlineReport(deadlineDraft);
       save();
       try {
-        await runner?.close?.({ discard: true });
+        await runner?.close?.({ discard: !state.runRepository });
       } catch (error) {
         state.cleanupError = String(error);
       }
@@ -543,13 +578,30 @@ export async function runExploreCommand(
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onInterrupt);
     try {
-      await runner?.close?.({ discard: true });
+      await runner?.close?.({ discard: !state.runRepository });
     } catch (error) {
       state.cleanupError = String(error);
       if (state.terminationReason === "normal")
         state.terminationReason = "execution-failure";
     }
     try {
+      if (state.runRepository?.status === "initialized") {
+        try {
+          state.runRepository.currentHead = execFileSync(
+            "git",
+            ["rev-parse", state.runRepository.taskRef],
+            {
+              cwd: state.runRepository.repositoryPath,
+              encoding: "utf8",
+              env: gitChildEnv(),
+            }
+          ).trim();
+        } catch (error) {
+          state.repositoryError = `Cannot record retained run head: ${error.message}`;
+          if (state.terminationReason === "normal")
+            state.terminationReason = "execution-failure";
+        }
+      }
       // Never follow a replaced root into a tree outside the retained artifacts.
       if (
         lstatSync(evidenceDirectory, { throwIfNoEntry: false })?.isDirectory()

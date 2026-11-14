@@ -300,8 +300,9 @@ When a `publication` option (git + tracker seams) is supplied, review is the fin
 node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
 ```
 
-Explore starts only on explicit invocation. It investigates the checkout's current HEAD in the
-existing Sandcastle sandbox, without readiness or triage, and automatically posts a self-contained
+Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full
+SHA supplied with `--starting-commit`) in independent run storage, uses the existing native Sandcastle
+sandbox without readiness or triage, and automatically posts a self-contained
 issue comment. Each invocation has a fresh run ID and comment. Repository selection is a local
 checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
 Sandcastle is the default runner and requires explicit `--model` and task-owned `--codex-home`,
@@ -317,14 +318,28 @@ published; it is never silently shortened.
 
 The JSON output and private `<run-id>.json` record expose `investigationOutcome` (`complete`,
 `inconclusive`, or null), `terminationReason` (`normal`, `deadline`, `interrupted`,
-`context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
+`repository-initialization-failure`, `context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
 `not-published`, `publishing`, `conflict`, or `failed`) separately. A complete finding can establish invalidity or prior
 resolution. Complete and inconclusive results exit 0 only with normal termination and successful
 publication. All other ends exit 1. Reports include the starting revision and writer identity:
 `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
-beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
+beneath the state directory. New runs retain their independent repository and task workspace,
+including committed, dirty and untracked work, even after failure or deadline. `runRepository` records
+versioned ownership, canonical location, source provenance, pinned SHA, task ref/workspace and last
+observed head. Reopening validates ownership, objects and the recorded head without consulting the
+source. There is no source fallback, migration, pruning or automatic cleanup. Saved legacy runs
+keep their existing behavior. The reusable lifecycle currently enters execution through Explore;
+the remaining phase and publication integration is tracked separately under #110.
+
+Supported inputs are complete non-bare repository roots, including linked worktrees, with the
+starting commit available locally. Shallow repositories, submodules and LFS are rejected before
+model invocation. Fetching the explicit SHA transfers objects without local hardlinks or alternates;
+caller dirty/untracked files and arbitrary local configuration are not copied. Repository-relative
+hook configuration and safely reproducible generated hooks retain the existing preparation path;
+external/native local hooks that cannot be reproduced fail closed. Failed initialization retains
+its recorded intent and any partial storage. Storage accumulates until an operator explicitly cleans it.
 Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
 
 Linked context is selected from explicit references in the originating body and complete discussion,

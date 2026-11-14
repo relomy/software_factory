@@ -39,6 +39,8 @@ import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { resultShapeError } from "./result-shape.mjs";
+import { reopenRunRepository, containsPath } from "./run-repository.mjs";
+import { realpathSync, existsSync } from "node:fs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -78,6 +80,8 @@ export class SandcastlePhaseRunner {
     deadlineMinutes = 15,
     readOnly = false,
     exploration = false,
+    runRepository,
+    recordTaskWorkspace,
     createWorktreeImpl = createWorktree,
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
@@ -135,6 +139,8 @@ export class SandcastlePhaseRunner {
     this.setup = setup;
     this.readOnly = readOnly;
     this.exploration = exploration;
+    this.runRepository = runRepository;
+    this.recordTaskWorkspace = recordTaskWorkspace;
     this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
@@ -274,6 +280,15 @@ export class SandcastlePhaseRunner {
   ) {
     if (this.sandbox) return;
     signal?.throwIfAborted();
+    if (this.runRepository)
+      reopenRunRepository(this.runRepository, {
+        git: (cwd, ...args) =>
+          execFileSync("git", args, {
+            cwd,
+            encoding: "utf8",
+            env: gitChildEnv(),
+          }).trim(),
+      });
     if (!(await stat(this.sourceRepositoryPath)).isDirectory())
       throw new Error("--repo must point to a directory");
     const codeHomeStat = await stat(this.codexHome);
@@ -355,6 +370,8 @@ export class SandcastlePhaseRunner {
         prepareWorktree: (worktreePath) =>
           this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
         signal,
+        preserveWorktree: Boolean(this.runRepository),
+        recordTaskWorkspace: this.recordTaskWorkspace,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
           this.discardWorktree({ worktreePath, branch }),
@@ -369,6 +386,9 @@ export class SandcastlePhaseRunner {
             xcrunCachePath,
             sourceGitMounts,
             sourceGitEnv,
+            originalSourcePath: this.runRepository?.sourcePath,
+            originalSourceCommonDirectory:
+              this.runRepository?.sourceCommonDirectory,
           }),
       });
       this.sandbox = this.taskSandboxes.model;
@@ -962,7 +982,7 @@ export class SandcastlePhaseRunner {
     if (phase === "exploration") {
       if ((await this.readHead()) !== beforeHead || result.commits.length > 0)
         throw new Error("Explore must not create commits");
-      // Experimental edits are disposable; the coordinator discards this worktree.
+      // Independent runs retain experimental edits for diagnosis; legacy runs discard the workspace.
       return output;
     }
     if (phase === "readiness" || phase === "review") {
@@ -1303,8 +1323,10 @@ export function nativeSandboxOptions({
   xcrunCachePath,
   sourceGitMounts = [],
   sourceGitEnv = {},
+  originalSourcePath,
+  originalSourceCommonDirectory,
 }) {
-  return {
+  const options = {
     env: {
       ...sourceGitEnv,
       CODEX_HOME: codexHome,
@@ -1341,6 +1363,23 @@ export function nativeSandboxOptions({
       })),
     ],
   };
+  if (originalSourcePath) {
+    for (const mount of options.mounts) {
+      const path = existsSync(mount.hostPath)
+        ? realpathSync(mount.hostPath)
+        : resolve(mount.hostPath);
+      if (
+        !mount.readonly &&
+        [originalSourcePath, originalSourceCommonDirectory]
+          .filter(Boolean)
+          .some((source) => containsPath(path, source))
+      )
+        throw new Error(
+          `Sandbox write grant includes original source: ${path}`
+        );
+    }
+  }
+  return options;
 }
 
 // Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.

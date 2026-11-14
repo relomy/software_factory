@@ -525,6 +525,8 @@ async function makePhaseRunner(
     runId: correlation.runId,
     readOnly: options.readinessOnly,
     exploration: options.exploration,
+    runRepository: options.runRepository,
+    recordTaskWorkspace: correlation.recordTaskWorkspace,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
     runtimeDirectory: resolve(stateDirectory, "runtime", task.id),

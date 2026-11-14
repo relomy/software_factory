@@ -1,0 +1,185 @@
+import { randomUUID } from "node:crypto";
+import {
+  realpathSync,
+  readFileSync,
+  readdirSync,
+  lstatSync,
+  existsSync,
+} from "node:fs";
+import { join, resolve, relative, isAbsolute } from "node:path";
+import { ensurePrivateDirectory, writePrivate } from "./private-files.mjs";
+import { resolveHooksDirectory } from "./hook-gate.mjs";
+import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+
+// Git is supplied by the host execution boundary. Never inherit local config,
+// hooks, credentials, alternates or worktree contents from the caller.
+export async function initializeRunRepository({
+  sourcePath,
+  startingCommit,
+  runId,
+  taskId,
+  taskRef,
+  directory,
+  git,
+  record,
+}) {
+  sourcePath = realpathSync(sourcePath);
+  if (!/^[a-f0-9]{40}$/u.test(startingCommit ?? ""))
+    throw new Error("Run repository requires an explicit full starting SHA");
+  if (
+    git(sourcePath, "rev-parse", "--is-bare-repository") !== "false" ||
+    realpathSync(git(sourcePath, "rev-parse", "--show-toplevel")) !==
+      sourcePath ||
+    git(sourcePath, "rev-parse", "--is-shallow-repository") !== "false"
+  )
+    throw new Error(
+      "Run repositories require a complete non-bare repository root"
+    );
+  git(sourcePath, "cat-file", "-e", `${startingCommit}^{commit}`);
+  const tree = git(sourcePath, "ls-tree", "-r", startingCommit);
+  if (
+    /^160000 /mu.test(tree) ||
+    /\t\.lfsconfig$/mu.test(tree) ||
+    tree
+      .split("\n")
+      .filter((line) => /\t(?:.*\/)?\.gitattributes$/u.test(line))
+      .some((line) =>
+        /filter=lfs/u.test(
+          git(sourcePath, "show", `${startingCommit}:${line.split("\t")[1]}`)
+        )
+      )
+  )
+    throw new Error("Run repositories do not yet support submodules or LFS");
+  ensurePrivateDirectory(directory);
+  const repositoryPath = join(realpathSync(directory), "repository");
+  if (existsSync(repositoryPath))
+    throw new Error(`Refusing existing run storage: ${repositoryPath}`);
+  const metadata = {
+    version: 1,
+    owner: randomUUID(),
+    runId,
+    taskId,
+    repositoryPath,
+    sourcePath,
+    sourceCommonDirectory: realpathSync(
+      resolve(sourcePath, git(sourcePath, "rev-parse", "--git-common-dir"))
+    ),
+    startingCommit,
+    taskRef,
+    currentHead: startingCommit,
+    status: "initializing",
+  };
+  // Record intent before any Git storage is created. Failures retain partial storage.
+  record(metadata);
+  git(directory, "init", "--quiet", repositoryPath);
+  writePrivate(
+    join(repositoryPath, ".git", "factory-owner.json"),
+    JSON.stringify(metadata)
+  );
+  git(
+    repositoryPath,
+    "fetch",
+    "--no-tags",
+    "--no-recurse-submodules",
+    sourcePath,
+    startingCommit
+  );
+  git(repositoryPath, "checkout", "--quiet", "--detach", startingCommit);
+  git(repositoryPath, "update-ref", taskRef, startingCommit);
+  const hooks = resolveHooksDirectory(sourcePath, git);
+  if (hooks.configured) {
+    if (!hooks.trackedPath)
+      throw new Error(
+        "Independent runs require repository-relative hooks; storage retained"
+      );
+    git(repositoryPath, "config", "core.hooksPath", hooks.trackedPath);
+  }
+  const hookPreparation = await provisionSandboxHooks({
+    sourcePath,
+    worktreePath: repositoryPath,
+    git,
+  });
+  metadata.hookPreparation = hookPreparation;
+  if (
+    hookPreparation.outcome === "unavailable" ||
+    (!hooks.configured && hookPreparation.outcome !== "none")
+  )
+    throw new Error(
+      "Independent run hooks cannot be reproduced; storage retained"
+    );
+  metadata.status = "initialized";
+  record(metadata);
+  return reopenRunRepository(metadata, { git });
+}
+
+export function reopenRunRepository(metadata, { git }) {
+  const fail = (reason) => {
+    throw new Error(
+      `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`
+    );
+  };
+  if (metadata.version !== 1 || metadata.status !== "initialized")
+    fail("unsupported or incomplete ownership metadata");
+  const path = metadata.repositoryPath;
+  if (realpathSync(path) !== path) fail("repository location changed");
+  const common = realpathSync(
+    resolve(path, git(path, "rev-parse", "--git-common-dir"))
+  );
+  if (common !== join(path, ".git")) fail("common metadata is not run-owned");
+  const owner = JSON.parse(
+    readFileSync(join(common, "factory-owner.json"), "utf8")
+  );
+  for (const key of [
+    "version",
+    "owner",
+    "runId",
+    "taskId",
+    "repositoryPath",
+    "sourcePath",
+    "sourceCommonDirectory",
+    "startingCommit",
+    "taskRef",
+  ])
+    if (owner[key] !== metadata[key]) fail(`ownership mismatch: ${key}`);
+  const objects = join(common, "objects");
+  if (lstatSync(objects).isSymbolicLink()) fail("linked object storage");
+  if (
+    existsSync(join(objects, "info", "alternates")) ||
+    existsSync(join(objects, "info", "http-alternates"))
+  )
+    fail("shared object dependencies");
+  const inspect = (directory) => {
+    for (const name of readdirSync(directory)) {
+      const entry = join(directory, name);
+      const stat = lstatSync(entry);
+      if (stat.isSymbolicLink() || (stat.nlink > 1 && stat.isFile()))
+        fail("linked object storage");
+      if (stat.isDirectory()) inspect(entry);
+    }
+  };
+  inspect(objects);
+  git(path, "cat-file", "-e", `${metadata.startingCommit}^{commit}`);
+  git(path, "cat-file", "-e", `${metadata.currentHead}^{commit}`);
+  git(path, "fsck", "--full", "--no-dangling");
+  if (git(path, "rev-parse", metadata.taskRef) !== metadata.currentHead)
+    fail("recorded task head differs");
+  if (metadata.taskWorkspace) {
+    const workspace = realpathSync(metadata.taskWorkspace);
+    if (
+      !containsPath(path, workspace) ||
+      realpathSync(
+        resolve(workspace, git(workspace, "rev-parse", "--git-common-dir"))
+      ) !== common
+    )
+      fail("task workspace ownership differs");
+    if (git(workspace, "rev-parse", "HEAD") !== metadata.currentHead)
+      fail("recorded workspace head differs");
+  } else if (git(path, "rev-parse", "HEAD") !== metadata.currentHead)
+    fail("recorded repository head differs");
+  return metadata;
+}
+
+export function containsPath(parent, child) {
+  const path = relative(parent, child);
+  return path === "" || (!path.startsWith(`..`) && !isAbsolute(path));
+}
