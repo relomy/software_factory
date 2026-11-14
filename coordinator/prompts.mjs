@@ -30,6 +30,7 @@ export async function buildPhasePrompt(phase, task, context, checks) {
     evidenceDirectory: context.evidenceDirectory ?? "",
     title: task.title ?? "Untitled",
     issueDetails: JSON.stringify(task.input.issue ?? {}),
+    linkedContext: JSON.stringify(task.input.linkedContext ?? {}),
     // A PR-head review compares against the merge-base with the PR's target branch (`reviewBase`); the
     // starting commit there is the PR head itself, which would make every range empty.
     baseCommit:

@@ -326,6 +326,26 @@ publication. All other ends exit 1. Reports include the starting revision and wr
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
 beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
 Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
+
+Linked context is selected from explicit references in the originating body and complete discussion,
+in appearance order, without following links inside references. The host considers at most 20
+distinct candidates and attempts at most 5 supported reads. Supported references are GitHub issue
+URLs, `#number` / `owner/repo#number` mentions, GitHub blob document URLs, and relative Markdown
+document links (resolved from the repository root at the recorded starting revision). Blob URLs
+use a single URL component for the ref; encode slashes in branch names. Linked issues include their
+complete discussion. Documents must be complete UTF-8 text, not binary files.
+
+The separate linked-context allowance is 8 KiB per reference and 24 KiB total of serialized data;
+it never displaces the mandatory originating discussion. Oversized references are omitted whole.
+Unsupported external sites, inaccessible references, excess candidates and exhausted budgets are
+disclosed in saved `linkedContext` and in normal, partial and deadline failure reports. Additional
+candidates beyond 20 are disclosed by count. This bounds selection rather than claiming exhaustive
+relevance: the investigator must identify references actually considered and qualify material
+omissions, including links within references that were not followed. The prompt receives reference
+data through native arguments, forbids further external traversal, and requires relevant repository
+inspection. The host ledger records full reads supplied to the investigator; it does not prove
+that the model considered every supplied fact. Publication retry retains this original context
+record and report without reloading references.
 The report records baseline commands and expected/observed behavior separately from each material
 modified condition. Experiments include inline commands, relevant changes/snippets (even when
 reverted), expected and observed results, and supplementary artifact references. Essential evidence

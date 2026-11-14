@@ -23,6 +23,10 @@ import {
 import { resultShapeError } from "./result-shape.mjs";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { credentialToken } from "./credential.mjs";
+import {
+  loadExploreReferences,
+  exploreContextReport,
+} from "./explore-context.mjs";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -52,6 +56,55 @@ export async function createExploreGithub({
         credential ? { env: { GH_TOKEN: credential } } : {}
       ).then(JSON.parse),
     listComments: tracker.listComments,
+    async getReference(url) {
+      const match =
+        /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues\/(\d+)|blob\/([^/]+)\/(.+))$/u.exec(
+          url
+        );
+      if (!match) throw new Error("Unsupported linked reference");
+      const [, target, number, ref, path] = match;
+      const read = (endpoint) =>
+        boundedGh(
+          ["api", endpoint],
+          credential ? { env: { GH_TOKEN: credential } } : {}
+        ).then(JSON.parse);
+      if (number) {
+        const issue = await read(`repos/${target}/issues/${number}`);
+        if (
+          issue.pull_request ||
+          typeof issue.title !== "string" ||
+          (issue.body !== null && typeof issue.body !== "string")
+        )
+          throw new Error("Unreadable linked issue");
+        const comments = await createGhTracker({
+          repo: target,
+          credential,
+          gh: boundedGh,
+        }).listComments(Number(number));
+        if (
+          !Array.isArray(comments) ||
+          comments.some((comment) => typeof comment.body !== "string") ||
+          (Number.isInteger(issue.comments) && comments.length < issue.comments)
+        )
+          throw new Error("Incomplete linked discussion");
+        return { issue, comments };
+      }
+      const doc = await read(
+        `repos/${target}/contents/${path}?ref=${encodeURIComponent(decodeURIComponent(ref))}`
+      );
+      if (doc.encoding !== "base64" || typeof doc.content !== "string")
+        throw new Error("Unreadable linked document");
+      const data = Buffer.from(doc.content, "base64");
+      if (
+        data.includes(0) ||
+        (Number.isInteger(doc.size) && data.length !== doc.size)
+      )
+        throw new Error("Incomplete or binary linked document");
+      return {
+        content: new TextDecoder("utf-8", { fatal: true }).decode(data),
+        revision: doc.sha,
+      };
+    },
     createComment: tracker.createComment,
   };
 }
@@ -140,6 +193,12 @@ export async function runExploreCommand(
     terminationReason: null,
     publication: { status: "not-published" },
     history: [],
+    linkedContext: {
+      scope:
+        "Only explicit first-hop references in the complete originating discussion are selected, in appearance order: at most 20 candidates, 5 read attempts, 8 KiB per reference and 24 KiB total. Links inside references are not followed. Unsupported, inaccessible and over-budget references may contain material evidence; conclusions remain limited by these omissions.",
+      references: [],
+      additionalOmissions: 0,
+    },
   };
   const save = () =>
     writePrivate(
@@ -220,7 +279,8 @@ export async function runExploreCommand(
               `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`
           )
           .join("\n\n")
-      : "No material modified conditions were tested.");
+      : "No material modified conditions were tested.") +
+    exploreContextReport(state.linkedContext);
   let runner;
   let github;
   let stage = "context-loading";
@@ -283,6 +343,17 @@ export async function runExploreCommand(
       throw new Error(
         `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`
       );
+    await loadExploreReferences({
+      repo,
+      head,
+      issue,
+      comments,
+      github,
+      bounded,
+      context: state.linkedContext,
+    });
+    task.input.linkedContext = state.linkedContext;
+    save();
     writePrivate(
       join(directory, "requests", `${id}.json`),
       JSON.stringify(task, null, 2)
@@ -385,6 +456,8 @@ export async function runExploreCommand(
         state.draftError = String(error);
       }
       state.report ??= `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
+      if (!deadlineDraft)
+        state.report += exploreContextReport(state.linkedContext);
       save();
       try {
         await runner?.close?.({ discard: true });
@@ -420,6 +493,8 @@ export async function runExploreCommand(
             state.report = deadlineDraft
               ? renderReport(deadlineDraft, "PARTIAL — deadline-terminated")
               : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
+            if (!deadlineDraft)
+              state.report += exploreContextReport(state.linkedContext);
             state.publication = { status: "publishing", attempts: 1 };
             save();
             return publisher.createComment(options.issue, state.report);
