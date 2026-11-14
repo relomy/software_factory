@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
+import { runExploreCommand } from "./explore.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
@@ -32,6 +33,25 @@ const task = {
   request: "Run the configured check.",
   input: { head: "1".repeat(40) },
 };
+
+test("an Explore runner refuses implementation phases before opening a sandbox", async () => {
+  const runner = new SandcastlePhaseRunner({
+    task,
+    repositoryPath: "/unused",
+    branch: "factory/explore-test",
+    model: "fixture",
+    codexHome: "/unused/auth",
+    checks: [],
+    exploration: true,
+    diagnosticsDirectory: "/unused/diagnostics",
+    cacheDirectory: "/unused/cache",
+    runtimeDirectory: "/unused/runtime",
+  });
+  await assert.rejects(
+    runner.run("implementation", {}),
+    /Explore runner only supports exploration/
+  );
+});
 
 test("task repository setup accepts the local branch created by clone --no-checkout", async () => {
   const repositoryPath = await mkdtemp(join(tmpdir(), "factory-branch-test-"));
@@ -2956,6 +2976,56 @@ async function runWithRealRunner(phaseUnderTest, reply) {
     },
   };
   try {
+    if (phaseUnderTest === "exploration") {
+      const repo = harness.runner.sourceRepositoryPath;
+      execFileSync("git", [
+        "-C",
+        repo,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/owner/project.git",
+      ]);
+      const exitCode = await runExploreCommand(
+        [
+          "--repo",
+          repo,
+          "--issue",
+          "9",
+          "--runner",
+          "fixture",
+          "--state-dir",
+          stateDirectory,
+        ],
+        {
+          createExploreGithub: async () => ({
+            identity: { mode: "gh-fallback", login: "fixture" },
+            getIssue: async () => ({
+              number: 9,
+              title: "Startup",
+              body: "Investigate startup",
+            }),
+            listComments: async () => [],
+            createComment: async (_issue, body) => {
+              calls.push(["comment", body]);
+              return { id: 1 };
+            },
+          }),
+          createPhaseRunner: async (_options, explorationTask) => {
+            harness.runner.task = explorationTask;
+            return phaseRunner;
+          },
+        }
+      );
+      const file = (await readdir(stateDirectory)).find((file) =>
+        file.endsWith(".json")
+      );
+      return {
+        state: JSON.parse(await readFile(join(stateDirectory, file), "utf8")),
+        calls,
+        exitCode,
+      };
+    }
     const state = await runTask(
       {
         id: "real-runner",
@@ -2974,7 +3044,7 @@ async function runWithRealRunner(phaseUnderTest, reply) {
   }
 }
 
-test("every phase prompt's result example is accepted through the real runner and the engine, and its PR text reaches the run state", async () => {
+test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {
   const phases = [];
   for (const file of await readdir(promptDirectory)) {
     if (!file.endsWith(".md") || file === "README.md") continue;
@@ -3037,11 +3107,17 @@ test("every phase prompt's result example is accepted through the real runner an
         result: filled,
         commit: filled.result === "implemented",
       }));
-      assert.equal(
-        state.status,
-        stops[filled.result] ?? "human-review",
-        `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
-      );
+      if (phase === "exploration") {
+        assert.equal(state.investigationOutcome, filled.result, label);
+        assert.equal(state.terminationReason, "normal", label);
+        assert.equal(state.publication.status, "published", label);
+      } else {
+        assert.equal(
+          state.status,
+          stops[filled.result] ?? "human-review",
+          `${label} ended ${state.status}: ${JSON.stringify(state.questions ?? state.blocker ?? "")}`
+        );
+      }
       // Wherever an example carries PR text, it must reach the run state.
       if (filled.prTitle !== undefined) {
         assert.equal(state.prTitle, filled.prTitle, label);

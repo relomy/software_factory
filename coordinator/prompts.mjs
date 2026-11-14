@@ -10,7 +10,13 @@ const PROMPT_DIRECTORY = join(
 // decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
 export const CLOSE_STEP =
   "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
-const PHASES = new Set(["readiness", "implementation", "correction", "review"]);
+const PHASES = new Set([
+  "readiness",
+  "implementation",
+  "correction",
+  "review",
+  "exploration",
+]);
 
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
@@ -20,7 +26,11 @@ export async function buildPhasePrompt(phase, task, context, checks) {
     throw new Error(`No prompt template for phase ${phase}`);
   const available = {
     taskId: task.id,
+    draftDirectory: context.draftDirectory ?? "",
+    evidenceDirectory: context.evidenceDirectory ?? "",
     title: task.title ?? "Untitled",
+    issueDetails: JSON.stringify(task.input.issue ?? {}),
+    linkedContext: JSON.stringify(task.input.linkedContext ?? {}),
     // A PR-head review compares against the merge-base with the PR's target branch (`reviewBase`); the
     // starting commit there is the PR head itself, which would make every range empty.
     baseCommit:

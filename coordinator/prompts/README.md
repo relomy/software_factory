@@ -105,6 +105,36 @@ A **review** result still invalid after the resume is decided from git, never fr
 Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
 
+## exploration.md
+
+Explore has no upstream Sandcastle counterpart. It uses the same native prompt-file substitution,
+task sandbox, source Git guard, private evidence capture and bounded continuation mechanism.
+The prompt asks for autonomous investigation, competing explanations, qualified findings and a
+self-contained report. It permits disposable experimental edits and forbids delivered changes,
+commits and GitHub actions. The runner rejects recorded commits or a moved HEAD and the coordinator
+discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
+after the investigation and never changes labels. Full originating issue metadata, body and all
+comments are prompt arguments; none is interpolated into a shell command.
+The `linkedContext` argument adds bounded first-hop GitHub issue/document reads plus explicit
+inaccessible and omitted reference records (#137). Linked context has its own count/byte budget
+and cannot replace the complete originating discussion. The prompt forbids further external
+traversal, asks for relevant supplied references to be considered, and requires disclosure of
+references actually read, material omissions and affected conclusions. The host appends its
+reference ledger even to deadline reports; model statements and factual relevance remain the
+investigator's responsibility.
+The `evidenceDirectory` argument names a private directory in that same existing writable runtime
+mount for material patches, command output and supporting artifacts, saved before reverting an
+experiment. Reports and milestone drafts require a baseline, material experiment records with
+inline commands/changes/expected and observed results, relative artifact references, and explicit
+missing-evidence limitations qualifying conclusions. The host retains the record and renders the
+inline evidence in the comment; it discloses unavailable artifact references without reading
+outside the evidence directory. Artifact contents and factual quality are not mechanically verified.
+The `draftDirectory` argument names an owner-only directory within the existing writable runtime
+mount. At meaningful milestones the prompt asks for standalone report-shaped JSON files, atomically
+renamed to increasing numeric filenames. These private artifacts persist independently of the final
+model response and worktree disposal. On deadline the host selects the latest usable draft and
+publishes it as partial, or posts a failure notice; it never starts a rescue agent (#134).
+
 Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
 the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking

@@ -3,6 +3,7 @@
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. `prTitle` and `prBody` have their own rules in the engine.
 const MODEL_RESULTS = {
+  exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question"],
   correction: ["implemented", "question"],
   review: ["reviewed", "question"],
@@ -21,6 +22,45 @@ export function resultShapeError(
     return `${phase} phase must return a structured object`;
   if (!allowedResults.includes(value.result))
     return `Unsupported ${phase} result: ${value.result}`;
+  if (phase === "exploration") {
+    for (const key of [
+      "question",
+      "reproduction",
+      "findings",
+      "competingExplanations",
+      "solutions",
+      "nextAction",
+      "limitations",
+      "conclusion",
+      "baseline",
+      "missingEvidence",
+    ]) {
+      if (typeof value[key] !== "string" || !value[key].trim())
+        return `exploration requires non-empty ${key}`;
+    }
+    if (!Array.isArray(value.experiments))
+      return "exploration requires an experiments array (empty when no modified conditions were tested)";
+    for (const experiment of value.experiments) {
+      for (const key of [
+        "name",
+        "condition",
+        "commands",
+        "changes",
+        "expected",
+        "observed",
+      ]) {
+        if (typeof experiment?.[key] !== "string" || !experiment[key].trim())
+          return `exploration experiment requires non-empty ${key}`;
+      }
+      if (
+        !Array.isArray(experiment.artifacts) ||
+        experiment.artifacts.some(
+          (path) => typeof path !== "string" || !path.trim()
+        )
+      )
+        return "exploration experiment requires an artifacts array of relative paths";
+    }
+  }
   if (value.result === "question") {
     const error = questionsError(phase, value.questions);
     if (error) return error;

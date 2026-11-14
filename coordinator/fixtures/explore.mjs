@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { main } from "../cli.mjs";
+
+export const report = {
+  result: "complete",
+  baseline:
+    "Unmodified starting revision: parse('') expected rejection; observed rejection in parser.test.mjs.",
+  experiments: [],
+  missingEvidence:
+    "No material experimental evidence is missing; no modified conditions were tested.",
+  question: "Why does the parser reject empty input? Scope: parser only.",
+  reproduction:
+    "parse('') expected rejection; observed rejection in parser.test.mjs.",
+  findings:
+    "Observed parser.mjs:12 explicitly rejects empty input; the issue is already resolved by the existing test.",
+  competingExplanations:
+    "A transport failure was plausible, but the parser fails before transport is invoked.",
+  solutions:
+    "Document the input rule; accepting empty input could regress callers expecting validation.",
+  nextAction: "Maintainer should confirm the documented contract.",
+  limitations:
+    "Only repository tests were examined; production reproduction was impractical without service access.",
+  conclusion:
+    "Already resolved for the tested contract; moderate confidence outside that scope.",
+};
+
+export async function exploreFixture(t) {
+  const repositoryPath = await mkdtemp(join(tmpdir(), "explore-repo-"));
+  t.after(() => rm(repositoryPath, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: repositoryPath, encoding: "utf8" }).trim();
+  git("init", "--quiet");
+  git("remote", "add", "origin", "https://github.com/owner/project.git");
+  git("commit", "--allow-empty", "-m", "seed");
+  const head = git("rev-parse", "HEAD");
+  const comments = [
+    { body: "<!-- software-factory-report --> Earlier evidence", id: 1 },
+  ];
+  const published = [];
+  const tasks = [];
+  const github = {
+    identity: { mode: "gh-fallback", login: "operator" },
+    async getIssue() {
+      return {
+        number: 9,
+        title: "Parser",
+        body: "$(touch forbidden) `bad` {{request}}",
+        comments: 1,
+      };
+    },
+    async listComments() {
+      return structuredClone(comments);
+    },
+    async createComment(issue, body) {
+      assert.equal(issue, 9);
+      published.push(body);
+      const comment = { id: 100 + published.length, body };
+      comments.push(comment);
+      return structuredClone(comment);
+    },
+  };
+  const dependencies = {
+    createExploreGithub: async () => github,
+    createPhaseRunner: async (_options, task) => {
+      tasks.push(task);
+      return {
+        async run(phase, context) {
+          assert.equal(phase, "exploration");
+          assert.equal(context.currentHead, head);
+          return report;
+        },
+      };
+    },
+  };
+  const args = [
+    "explore",
+    "--repo",
+    repositoryPath,
+    "--issue",
+    "9",
+    "--runner",
+    "fixture",
+    "--state-dir",
+    join(repositoryPath, "state"),
+  ];
+  return {
+    args,
+    dependencies,
+    github,
+    published,
+    tasks,
+    comments,
+    head,
+    async saved() {
+      const file = (await readdir(join(repositoryPath, "state"))).find((name) =>
+        name.endsWith(".json")
+      );
+      return JSON.parse(
+        await readFile(join(repositoryPath, "state", file), "utf8")
+      );
+    },
+  };
+}

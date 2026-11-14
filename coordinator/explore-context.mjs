@@ -1,0 +1,108 @@
+// Linked context has a separate envelope: it never displaces mandatory origin data.
+const MAX_REFERENCES = 5;
+const MAX_BYTES = 24 * 1024;
+const MAX_REFERENCE_BYTES = 8 * 1024;
+const MAX_CANDIDATES = 20;
+
+export async function loadExploreReferences({
+  repo,
+  head,
+  issue,
+  comments,
+  github,
+  bounded,
+  context,
+}) {
+  const seen = new Set([`https://github.com/${repo}/issues/${issue.number}`]);
+  const candidates = [];
+  for (const text of [
+    issue.body ?? "",
+    ...comments.map((comment) => comment.body),
+  ]) {
+    for (const match of text.matchAll(
+      /https?:\/\/[^\s<>"\x60]+|(?<![\w/])(?:[\w.-]+\/[\w.-]+)?#\d+\b|\]\(([^\s)]+)\)/gu
+    )) {
+      const raw = (match[1] ?? match[0]).replace(/[).,;]+$/u, "");
+      let url = raw;
+      if (match[1] && !raw.startsWith("http") && !raw.startsWith("#")) {
+        const path = raw.replace(/^\.\//u, "");
+        if (
+          !path.split("/").some((part) => part === ".." || !part) &&
+          !path.includes(":")
+        )
+          url = `https://github.com/${repo}/blob/${head}/${path}`;
+      } else if (!raw.startsWith("http")) {
+        const [target, number] = raw.split("#");
+        url = `https://github.com/${target || repo}/issues/${number}`;
+      }
+      url = url.replace(/#.*$/u, "");
+      if (seen.has(url)) continue;
+      seen.add(url);
+      if (candidates.length < MAX_CANDIDATES) candidates.push(url);
+      else context.additionalOmissions++;
+    }
+  }
+  let attempts = 0;
+  let bytes = 0;
+  for (const url of candidates) {
+    const reference = {
+      url,
+      status: "omitted",
+      reason:
+        "Unsupported reference; only GitHub issues and blob documents are loaded",
+    };
+    context.references.push(reference);
+    if (url.length > 2048) {
+      reference.url = "(Reference URL exceeds 2048 characters)";
+      reference.reason = "Reference URL length bound";
+      continue;
+    }
+    if (
+      !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues\/\d+|blob\/[^?#]+)$/u.test(
+        url
+      )
+    )
+      continue;
+    if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {
+      reference.reason = "Linked-reference count or byte budget exhausted";
+      continue;
+    }
+    attempts++;
+    try {
+      const content = await bounded(() => github.getReference(url));
+      if (!content || typeof content !== "object")
+        throw new Error("Unreadable reference");
+      const size = Buffer.byteLength(JSON.stringify(content), "utf8");
+      if (size > MAX_REFERENCE_BYTES || bytes + size > MAX_BYTES) {
+        reference.reason =
+          "Linked-reference byte budget; content omitted without truncation";
+        continue;
+      }
+      bytes += size;
+      Object.assign(reference, {
+        status: "read",
+        reason: "Loaded in full for investigation",
+        content,
+      });
+    } catch {
+      reference.status = "inaccessible";
+      reference.reason = "Reference could not be loaded completely";
+    }
+  }
+}
+
+export function exploreContextReport(context) {
+  return (
+    `\n\n### References read and context limitations\n\n${context.scope}\n\n` +
+    (context.references
+      .map(
+        (reference) =>
+          `- ${reference.url}: ${reference.status} — ${reference.reason}`
+      )
+      .join("\n") ||
+      "No linked references were found in the originating discussion.") +
+    (context.additionalOmissions
+      ? `\n${context.additionalOmissions} additional distinct references omitted by the candidate bound.`
+      : "")
+  );
+}

@@ -293,3 +293,109 @@ Model-free proof of this layout (real Sandcastle and Seatbelt, no model, no cred
 Terminal `human-review` and `needs-human` states are handoffs. This coordinator has no GitHub adapter, merge operation, deployment operation, or trigger integration.
 
 When a `publication` option (git + tracker seams) is supplied, review is the final step: after the draft PR, the reviewer's resulting commit gets final checks (failures allow corrections within the existing two-cycle budget and deadline, then another check run; persistent failure ends `checks-failed` with the PR still draft). That end also posts one PR comment, best effort. The comment has fixed text and points to the run report, and a per-run marker keeps a repeat from adding a second. No PR, no writers, or any other end posts nothing. A failed write is recorded as a `final-checks-notice-failed` event and does not change the outcome. On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts a review comment (`tracker.postReviewComment`), and marks the PR ready (`tracker.markReady`). A moved remote head refuses the push and the run fails with the PR draft. Merge and deployment stay manual.
+
+# Explore an existing issue
+
+```sh
+node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
+```
+
+Explore starts only on explicit invocation. It investigates the checkout's current HEAD in the
+existing Sandcastle sandbox, without readiness or triage, and automatically posts a self-contained
+issue comment. Each invocation has a fresh run ID and comment. Repository selection is a local
+checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
+Sandcastle is the default runner and requires explicit `--model` and task-owned `--codex-home`,
+following the existing auth-directory rules. `--runner fixture` is available for injected coordinator
+fixtures; an unscripted fixture invocation cannot generate a report.
+
+`--deadline-minutes` accepts integers from 1 to 120, default 30, and bounds context loading,
+investigation and publication. Complete originating issue metadata and paginated comments,
+including prior factory comments, are passed as data. A conservative 64 KiB UTF-8 context envelope
+rejects oversized originating discussion explicitly without truncating it. Read errors and missing
+comment pages stop before investigation. A report larger than 60,000 characters is saved but not
+published; it is never silently shortened.
+
+The JSON output and private `<run-id>.json` record expose `investigationOutcome` (`complete`,
+`inconclusive`, or null), `terminationReason` (`normal`, `deadline`, `interrupted`,
+`context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
+`not-published`, `publishing`, `conflict`, or `failed`) separately. A complete finding can establish invalidity or prior
+resolution. Complete and inconclusive results exit 0 only with normal termination and successful
+publication. All other ends exit 1. Reports include the starting revision and writer identity:
+`FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
+
+Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
+beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
+Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
+
+Linked context is selected from explicit references in the originating body and complete discussion,
+in appearance order, without following links inside references. The host considers at most 20
+distinct candidates and attempts at most 5 supported reads. Supported references are GitHub issue
+URLs, `#number` / `owner/repo#number` mentions, GitHub blob document URLs, and relative Markdown
+document links (resolved from the repository root at the recorded starting revision). Blob URLs
+use a single URL component for the ref; encode slashes in branch names. Linked issues include their
+complete discussion. Documents must be complete UTF-8 text, not binary files.
+
+The separate linked-context allowance is 8 KiB per reference and 24 KiB total of serialized data;
+it never displaces the mandatory originating discussion. Oversized references are omitted whole.
+Unsupported external sites, inaccessible references, excess candidates and exhausted budgets are
+disclosed in saved `linkedContext` and in normal, partial and deadline failure reports. Additional
+candidates beyond 20 are disclosed by count. This bounds selection rather than claiming exhaustive
+relevance: the investigator must identify references actually considered and qualify material
+omissions, including links within references that were not followed. The prompt receives reference
+data through native arguments, forbids further external traversal, and requires relevant repository
+inspection. The host ledger records full reads supplied to the investigator; it does not prove
+that the model considered every supplied fact. Publication retry retains this original context
+record and report without reloading references.
+The report records baseline commands and expected/observed behavior separately from each material
+modified condition. Experiments include inline commands, relevant changes/snippets (even when
+reverted), expected and observed results, and supplementary artifact references. Essential evidence
+remains readable in the issue comment. Missing material evidence and its effect on conclusions are
+explicit; missing or unsafe artifact references receive an additional qualification from the host.
+
+The investigator saves patches, relevant command output and useful supporting artifacts before
+reverting in `runtime/<run-id>/explore-evidence`, within the existing private runtime mount. Saved
+state exposes `evidenceDirectory` and `experimentalEvidence`; the latter names the private JSON
+record of the starting revision, baseline, experiments and evidence limitations. These survive
+experimental worktree disposal, deadlines and publication failures. Completed records and retained
+files are owner-only. Only relative regular-file references within that directory are recognized;
+symlinks and paths outside it are disclosed as unavailable, never imported into a report. This is
+material evidence capture, not an exhaustive command recorder or verification of artifact contents
+or factual claims. Draft reports use the same baseline/experiment fields, so a deadline partial
+keeps the evidence and qualifications, and publication retry uses the retained report unchanged.
+
+At meaningful milestones the investigation saves standalone numbered JSON drafts under
+`runtime/<run-id>/explore-drafts` in the private state directory, using an atomic rename after each
+complete write. The saved record names that directory. At the deadline, investigation is aborted
+and its sandbox closed. The latest usable draft is published prominently marked **PARTIAL —
+deadline-terminated**; malformed, incomplete or oversized drafts do not replace an earlier usable
+draft. If none exists, a clear failure notice is published instead. No rescue investigation runs.
+The host gives this deadline publication a separate 30-second window with a fresh signal, including
+writer identity resolution. The saved `report` and `latestDraft` (when available) survive publication
+failure. Deadline termination always exits 1, even after successful publication; it never establishes
+a completed investigation outcome. A deadline during an already-started final publication records
+its failure without attempting another write.
+
+Retry publication of a saved run without investigating again:
+
+```sh
+node coordinator/cli.mjs explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
+```
+
+Use the `runId` from the saved JSON and the same repository, issue and state directory. No model,
+runner or auth directory is needed. The retained report is published verbatim. The command loads
+all comment pages and reconciles the stable run marker before attempting a write, including when
+an earlier write was accepted but its response was lost. A matching comment is confirmed without
+another write. Duplicate markers, a changed body, or a removed previously confirmed comment produce
+an explicit `conflict`; comments are never updated or overwritten. An edited earlier run does not
+block a fresh Explore invocation and its separate comment.
+
+Writer identity is retained. A new write requires the same recorded credential mode and login;
+restore that identity if the command reports an identity change. Credentials stay host-side under
+the existing writer policy. Reconciliation of an existing comment can use the current reader identity.
+Publication intent and attempt count are saved before each write. A retry has a 30-second host-side
+publication window and reuses the existing task lease. Failures retain the report, identity and known
+comment ID. Investigation outcome and termination reason are preserved: publishing a deadline
+report still exits 1, while a normally completed investigation with confirmed publication exits 0.
+
+Structured sections require usable text but cannot mechanically prove the model's evidence or
+conclusions. Richer experiment evidence (#136) and bounded linked context (#137) are separate follow-ups.
