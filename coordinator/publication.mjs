@@ -1,9 +1,10 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 
@@ -434,7 +435,7 @@ export function createGitPublisher({
         const hooks = await provisionSandboxHooks({
           sourcePath: home,
           worktreePath: checkout,
-          git: (cwd, ...args) => gitSync(cwd, args),
+          git: hostGit,
         });
         if (hooks.outcome === "unavailable")
           throw new Error(
@@ -511,15 +512,6 @@ async function runSetup(commands, cwd) {
       );
     }
   }
-}
-
-function gitSync(cwd, args) {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 }
 
 // Production writers use an explicit scoped credential when given; otherwise they fail closed unless the

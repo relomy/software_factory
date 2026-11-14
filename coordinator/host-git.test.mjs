@@ -1,0 +1,46 @@
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
+
+async function repository(t) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "host-git-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q", root]);
+  return root;
+}
+
+for (const [name, run] of [
+  ["hostGit", hostGit],
+  ["hostGitPassthroughStderr", hostGitPassthroughStderr],
+]) {
+  test(`${name} trims output and runs in the given cwd`, async (t) => {
+    const root = await repository(t);
+    assert.equal(run(root, "rev-parse", "--show-toplevel"), root);
+  });
+
+  test(`${name} ignores inherited repository-locating variables`, async (t) => {
+    const root = await repository(t);
+    const other = await repository(t);
+    const saved = process.env.GIT_DIR;
+    process.env.GIT_DIR = join(other, ".git");
+    t.after(() => {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+    });
+    assert.equal(run(root, "rev-parse", "--show-toplevel"), root);
+  });
+
+  test(`${name} throws on a non-zero exit with stderr available`, async (t) => {
+    const root = await repository(t);
+    assert.throws(
+      () => run(root, "rev-parse", "--verify", "refs/heads/missing"),
+      (error) =>
+        error.status !== 0 && /fatal|Needed a single/.test(error.stderr)
+    );
+  });
+}

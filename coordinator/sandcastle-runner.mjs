@@ -38,6 +38,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGitPassthroughStderr } from "./host-git.mjs";
 import { resultShapeError } from "./result-shape.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
 import { realpathSync, existsSync } from "node:fs";
@@ -302,12 +303,7 @@ export class SandcastlePhaseRunner {
     if (this.runRepository)
       reopenRunRepository(this.runRepository, {
         full: false,
-        git: (cwd, ...args) =>
-          execFileSync("git", args, {
-            cwd,
-            encoding: "utf8",
-            env: gitChildEnv(),
-          }).trim(),
+        git: hostGitPassthroughStderr,
       });
     if (!(await stat(this.sourceRepositoryPath)).isDirectory())
       throw new Error("--repo must point to a directory");

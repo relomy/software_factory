@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGit } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
@@ -412,15 +413,6 @@ export async function main(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
-}
-
-function hostGit(cwd, ...args) {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 }
 
 async function readSavedState(stateDirectory, taskId) {

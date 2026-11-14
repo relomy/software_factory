@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import {
@@ -12,7 +11,7 @@ import {
   writePrivate,
   makeTreePrivate,
 } from "./private-files.mjs";
-import { gitChildEnv } from "./git-env.mjs";
+import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
 import { repositorySlug } from "./readiness.mjs";
 import {
   createGhRunner,
@@ -188,11 +187,7 @@ export async function runExploreCommand(
   if (publishing) return publishExploreRun(options, repo, createGithub);
   const head =
     options.startingCommit ??
-    execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: options.repositoryPath,
-      encoding: "utf8",
-      env: gitChildEnv(),
-    }).trim();
+    hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
   const id = `explore-${randomUUID()}`;
   options.branch = `factory/${id}`;
   options.exploration = true;
@@ -343,13 +338,6 @@ export async function runExploreCommand(
   try {
     save();
     stage = "repository-initialization";
-    const git = (cwd, ...args) =>
-      execFileSync("git", args, {
-        cwd,
-        encoding: "utf8",
-        env: gitChildEnv(),
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
     await initializeRunRepository({
       sourcePath: options.repositoryPath,
       startingCommit: head,
@@ -357,7 +345,7 @@ export async function runExploreCommand(
       taskId: id,
       taskRef: `refs/heads/${options.branch}`,
       directory: join(directory, "runtime", id),
-      git,
+      git: hostGit,
       record(metadata) {
         state.runRepository = metadata;
         save();
@@ -587,15 +575,11 @@ export async function runExploreCommand(
     try {
       if (state.runRepository?.status === "initialized") {
         try {
-          state.runRepository.currentHead = execFileSync(
-            "git",
-            ["rev-parse", state.runRepository.taskRef],
-            {
-              cwd: state.runRepository.repositoryPath,
-              encoding: "utf8",
-              env: gitChildEnv(),
-            }
-          ).trim();
+          state.runRepository.currentHead = hostGitPassthroughStderr(
+            state.runRepository.repositoryPath,
+            "rev-parse",
+            state.runRepository.taskRef
+          );
         } catch (error) {
           state.repositoryError = `Cannot record retained run head: ${error.message}`;
           if (state.terminationReason === "normal")
