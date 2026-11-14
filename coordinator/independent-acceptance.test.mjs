@@ -54,7 +54,7 @@ async function fixture(
   };
   const snapshot = () => ({
     refs: git(source, "for-each-ref"),
-    config: git(source, "config", "--list"),
+    config: git(source, "config", "--local", "--list"),
     status: git(source, "status", "--porcelain"),
   });
   return { root, source, remote, options, snapshot };

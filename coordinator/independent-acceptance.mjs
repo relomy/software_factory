@@ -48,7 +48,7 @@ export async function runIndependentAcceptance({
   sourcePath = realpathSync(sourcePath);
   const sourceState = () => ({
     refs: git(sourcePath, "for-each-ref"),
-    config: git(sourcePath, "config", "--list"),
+    config: git(sourcePath, "config", "--local", "--list"),
   });
   if (git(sourcePath, "status", "--porcelain", "--untracked-files=all") !== "")
     throw new Error(
@@ -151,8 +151,11 @@ export async function runIndependentAcceptance({
     );
 
   const after = sourceState();
-  if (JSON.stringify(after) !== JSON.stringify(before))
-    throw new Error("The source checkout's refs or configuration changed");
+  for (const key of Object.keys(before))
+    if (after[key] !== before[key])
+      throw new Error(
+        `The source checkout's ${key} changed during acceptance:\n--- before\n${before[key]}\n--- after\n${after[key]}`
+      );
 
   return {
     sourceCommit,
