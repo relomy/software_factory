@@ -1744,6 +1744,20 @@ test("the extra-brace review turn of --review-pr 90 is resumed, the recovered tu
   }
 });
 
+test("a closing tag quoted inside a JSON string does not end the block, so the review reads as one valid result with no resume", async () => {
+  const stdout = await fixture("issue-40-review-quoted-closing-tag.txt");
+  const harness = await continuationHarness({ first: () => ({ stdout }) });
+  try {
+    const result = await harness.runner.run("review", harness.context);
+    assert.equal(result.result, "reviewed");
+    assert.match(result.summary, /completionSignal: "<\/factory-result>"/);
+    assert.equal(resumePrompts(harness).length, 0);
+    assert.equal(harness.evidence[0].resultRead.blocks.length, 1);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("the first turn's evidence records the error text, the kind and the raw text of every block found", async () => {
   const stdout = await fixture("pr-75-review-stray-summary.txt");
   const harness = await continuationHarness({
