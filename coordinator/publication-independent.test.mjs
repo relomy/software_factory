@@ -20,7 +20,7 @@ const git = (cwd, ...args) =>
 const hostGit = (cwd, ...args) => git(cwd, ...args);
 
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
-async function fixture(t, { hook } = {}) {
+async function fixture(t, { hook, ignore } = {}) {
   const root = await mkdtemp(join(tmpdir(), "factory-publish-independent-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const remote = join(root, "remote.git");
@@ -36,6 +36,7 @@ async function fixture(t, { hook } = {}) {
     await chmod(join(source, ".githooks", "pre-push"), 0o755);
     git(source, "config", "core.hooksPath", ".githooks");
   }
+  if (ignore) await writeFile(join(source, ".gitignore"), `${ignore}\n`);
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "one");
   git(source, "remote", "add", "origin", remote);
@@ -128,6 +129,87 @@ test("the pre-push hook runs against a clean checkout of the approved head, not 
   assert.equal(await readFile(out, "utf8"), `${head}\n\n`);
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.equal(await readFile(join(f.repo, "f.txt"), "utf8"), "dirty edit\n");
+});
+
+test("the repository's setup runs in the publication checkout before the pre-push hook, without the writer credential", async (t) => {
+  const f = await fixture(t, {
+    ignore: "deps/\nseen-token",
+    hook: '#!/bin/sh\ntest -f deps/installed && cp deps/installed "$HOOK_OUT"\n',
+  });
+  const head = await f.commitInRun("two\n");
+  const out = join(f.root, "hook-out");
+  process.env.HOOK_OUT = out;
+  process.env.FACTORY_WRITER_TOKEN = "writer-secret";
+  t.after(() => {
+    delete process.env.HOOK_OUT;
+    delete process.env.FACTORY_WRITER_TOKEN;
+  });
+
+  await f.publisher.publishBranch({
+    branch: "factory/issue-8",
+    commit: head,
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+    setupCommands: [
+      "mkdir deps",
+      'printf "%s|%s" "$(git rev-parse HEAD)" "${FACTORY_WRITER_TOKEN-unset}" > deps/installed',
+    ],
+  });
+
+  assert.equal(await readFile(out, "utf8"), `${head}|unset`);
+  assert.equal(git(f.remote, "rev-parse", ref), head);
+  assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
+});
+
+test("a failing setup command blocks publication and names the command", async (t) => {
+  const f = await fixture(t);
+  const head = await f.commitInRun("two\n");
+  await assert.rejects(
+    f.publisher.publishBranch({
+      branch: "factory/issue-8",
+      commit: head,
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+      setupCommands: ["echo broken >&2; exit 3"],
+    }),
+    /Publication setup exited with code 3: echo broken >&2; exit 3/u
+  );
+  assert.throws(() => git(f.remote, "rev-parse", ref));
+  assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
+});
+
+test("publishDraftPullRequest hands the run's recorded setup commands to the publisher", async (t) => {
+  const f = await fixture(t);
+  const head = await f.commitInRun("two\n");
+  const seen = [];
+  const publication = {
+    git: {
+      remoteBranchSha: async () => null,
+      publishBranch: async (args) => seen.push(args.setupCommands),
+    },
+    tracker: {
+      findPullRequest: async () => null,
+      createDraftPullRequest: async () => ({
+        number: 1,
+        url: "u",
+        draft: true,
+      }),
+    },
+  };
+  await assert.rejects(
+    publishDraftPullRequest({
+      publication,
+      task: { id: "issue-8" },
+      state: {
+        startingCommit: f.startingCommit,
+        currentHead: head,
+        runRepository: f.runRepository,
+        executionConfig: { setupCommands: ["npm run setup"] },
+      },
+    }),
+    /after publishing/u
+  );
+  assert.deepEqual(seen, [["npm run setup"]]);
 });
 
 test("a failing pre-push hook blocks publication", async (t) => {

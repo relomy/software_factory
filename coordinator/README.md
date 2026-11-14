@@ -340,8 +340,10 @@ the source configuration (read only; a remote resolving to the source or run rep
 then pushes from a fresh clean detached checkout of the approved head inside the run storage, so the
 target repository's pre-push hook dispatches against that tree. Nothing is fetched back into or
 written to the source, the run repository has no remote, and the initial force push, expected-head
-leases, ancestry check, remote verification and retry behavior are unchanged. The checkout needs
-whatever the pre-push hook itself needs (for example installed dependencies).
+leases, ancestry check, remote verification and retry behavior are unchanged. Before the push, the
+run's recorded `.factory.json` setup commands (for example `npm run setup`) run host-side in that
+checkout, in order, with the writer credential removed from their environment, so the hook finds
+its installed dependencies; a failing or timed-out (10 minute) setup stops publication before any push.
 
 Supported inputs are complete non-bare repository roots, including linked worktrees, with the
 starting commit available locally. Shallow repositories, submodules and LFS are rejected before

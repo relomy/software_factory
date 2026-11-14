@@ -46,7 +46,7 @@ function reviewedPullRequestBody({
 
 // Publication seam. `publication = { git, tracker, base? }` are injected effects:
 //   git.remoteBranchSha({ branch }) -> sha | null
-//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
+//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha?, runRepository?, setupCommands? }) -> { branch, commit }
 //   tracker.findPullRequest({ branch, marker }) -> { number, url, draft, state? } | null  (any state)
 //   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
 // `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
@@ -72,6 +72,7 @@ export async function publishDraftPullRequest({
   const independent = state.runRepository
     ? { runRepository: state.runRepository }
     : {};
+  const setupCommands = state.executionConfig?.setupCommands ?? [];
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });
   let expectedRemoteSha;
   if (prior) {
@@ -95,6 +96,7 @@ export async function publishDraftPullRequest({
       startingCommit: state.startingCommit,
       ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
       ...independent,
+      ...(state.runRepository ? { setupCommands } : {}),
     });
   }
   const verified = await git.remoteBranchSha({ branch, ...independent });
@@ -396,6 +398,7 @@ export function createGitPublisher({
       startingCommit,
       expectedRemoteSha,
       runRepository,
+      setupCommands = [],
     }) {
       if (!startingCommit)
         throw new Error(
@@ -444,6 +447,8 @@ export function createGitPublisher({
           throw new Error(
             `Publication checkout is not a clean checkout of ${commit}`
           );
+        // The hook runs the target's tests in this checkout, so install its dependencies here first.
+        await runSetup(setupCommands, checkout);
         // The target repository's own pre-push hook dispatches here, against the approved tree.
         await run(["push", mode, destination, `${commit}:${ref}`], checkout);
       } finally {
@@ -455,6 +460,37 @@ export function createGitPublisher({
       return { branch, commit };
     },
   };
+}
+
+// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order,
+// with the writer credential removed from its environment. A failure stops publication before any push.
+const SETUP_CREDENTIAL_VARS = [
+  "FACTORY_WRITER_TOKEN",
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+];
+const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
+async function runSetup(commands, cwd) {
+  const env = gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
+  for (const name of SETUP_CREDENTIAL_VARS) delete env[name];
+  for (const command of commands) {
+    try {
+      await execFileAsync("/bin/sh", ["-c", command], {
+        cwd,
+        env,
+        timeout: SETUP_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
+      throw new Error(
+        `Publication setup ${
+          error.killed
+            ? `timed out after ${SETUP_TIMEOUT_MS}ms`
+            : `exited with code ${error.code}`
+        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
+      );
+    }
+  }
 }
 
 function gitSync(cwd, args) {
