@@ -116,8 +116,6 @@ export async function runTask(
     throw new Error(
       "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
     );
-  if (retrySetup && !readinessOnly)
-    throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity =
     options.coordinatorIdentity ?? (await captureCoordinatorIdentity());
   const executionConfig = options.executionConfig ?? {
@@ -964,10 +962,6 @@ async function loadOrStartState(
     const retained = state.runRepository
       ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
       : undefined;
-    if (retained && retrySetup)
-      throw new Error(
-        `--retry-setup recovers a readiness-only run; the ${retained}`
-      );
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
@@ -1003,8 +997,25 @@ async function loadOrStartState(
         )
       ) {
         throw new Error(
-          "--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation"
+          `--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation${retained ? `; the ${retained}` : ""}`
         );
+      }
+      if (state.runRepository) {
+        // An independent run retries in its recorded repository, reopened and verified before anything changes;
+        // the source checkout is never a fallback. No model ran, so the repository must still be at the run's head.
+        if (state.runRepository.status !== "initialized")
+          throw new Error(
+            `--retry-setup cannot recover a run whose repository initialization did not complete; the ${retained}`
+          );
+        if (!reopenRunRepository)
+          throw new Error(
+            `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+          );
+        const reopened = reopenRunRepository(state.runRepository);
+        if (reopened.currentHead !== state.currentHead)
+          throw new Error(
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          );
       }
       state.events ??= [];
       state.events.push({
