@@ -330,14 +330,24 @@ including committed, dirty and untracked work, even after failure or deadline. `
 versioned ownership, canonical location, source provenance, pinned SHA, task ref/workspace and last
 observed head. Reopening validates ownership, objects and the recorded head without consulting the
 source. There is no source fallback, migration, pruning or automatic cleanup. Saved legacy runs
-keep their existing behavior. New `--implement-from-main` and `--review-pr` runs create the same
-repository through the engine before the first phase, and implementation, checks, baselines, review,
-correction, Git guards, the hook gate, dependencies and sandbox mounts all use it; the source
-checkout receives no sandbox write grant. Readiness-only runs keep source-repository behavior.
+keep their existing behavior. Every new `run` with the Sandcastle runner (`--implement-from-main`,
+`--review-pr`, plain `--task <file>`, and `--readiness-only`) creates the same repository through the
+engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a
+task file), and readiness, implementation, checks, baselines, review, correction, Git guards, the
+hook gate, dependencies and sandbox mounts all use it; the source checkout receives no sandbox write
+grant. `--task` stays the tracker-independent entry point: it adds no GitHub assumption.
 
-Recovery of a saved independent run uses `--resume-checks` (the legacy retries are `--resume-checks` and
-the readiness-only `--retry-setup`; independent runs never run readiness, so `--retry-setup` stays
-refused for them). It accepts a saved `checks-failed` state with a matching identity, and also a run
+`--retry-setup` is a generic recovery keyed on a saved run's failed-setup state (a failed readiness
+attempt proven to have stopped before the model, within the one-retry cap); it no longer requires
+`--readiness-only`. For a saved independent run the engine reopens and verifies the recorded repository
+(never the source checkout) before changing anything, requires it to still be at the run's head, and
+the CLI takes the commands and readiness mode from the saved run rather than from `.factory.json` or
+the flags, then retries from readiness. A missing, unsupported or inconsistent repository, or one whose
+initialization did not complete, fails naming the retained storage and leaves the state record
+untouched. A saved legacy run keeps its source-checkout retry, still matched against the same
+task and configuration flags. `--retry-setup` cannot be combined with `--resume-checks`.
+
+Recovery after a checks failure or interruption uses `--resume-checks`. It accepts a saved `checks-failed` state with a matching identity, and also a run
 left `running` by a crash or `failed` in a later phase, provided its implementation result is recorded,
 its initialization completed and no unexpected source-git change ended it. A task head that moved
 ahead of the saved head (a model commit made before the state was saved) is adopted only when it
@@ -350,7 +360,7 @@ verifies ownership, independent objects and the exact recorded head; only then d
 state and resume without readiness or implementation, with the saved setup and check commands. The
 runner reopens the preserved task workspace at that head; if it holds uncommitted or untracked work the
 open stops with that work untouched. Anything missing, unsupported, interrupted during initialization
-or inconsistent (including `--retry-setup`, which only recovers readiness-only runs) fails with a message
+or inconsistent fails with a message
 naming the retained repository; nothing is deleted, migrated or repaired, and the state record is left
 as it was. Saved legacy runs keep their existing recovery behavior. Publication of an independent run reads the intended remote URL from
 the source configuration (read only; a remote resolving to the source or run repository is refused),

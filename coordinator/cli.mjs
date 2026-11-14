@@ -77,10 +77,8 @@ export async function main(
   if (options.issue !== undefined) options.implementFromMain = true;
   if (options.readinessOnly && options.resumeChecks)
     throw new Error("--readiness-only cannot be combined with --resume-checks");
-  if (options.retrySetup && (!options.readinessOnly || options.resumeChecks))
-    throw new Error(
-      "--retry-setup requires --readiness-only and cannot be combined with --resume-checks"
-    );
+  if (options.retrySetup && options.resumeChecks)
+    throw new Error("--retry-setup cannot be combined with --resume-checks");
   if (
     !Number.isInteger(options.deadlineMinutes) ||
     options.deadlineMinutes < 1 ||
@@ -186,7 +184,15 @@ export async function main(
     commit,
   });
   let commands = { setup: [], checks: [], commit: null };
-  if (options.resumeChecks)
+  // --retry-setup is keyed on the saved run. An independent run is recovered from what it recorded: its commands and
+  // mode come from the saved state, never from the source checkout or the flags.
+  const savedRetry = options.retrySetup
+    ? await readSavedState(stateDirectory, task.id)
+    : undefined;
+  const retriesIndependentRun = Boolean(savedRetry?.runRepository);
+  if (retriesIndependentRun)
+    options.readinessOnly = savedRetry.executionConfig?.readinessOnly === true;
+  if (options.resumeChecks || retriesIndependentRun)
     commands = await savedCommands(stateDirectory, task.id);
   else if (
     options.repositoryPath &&
@@ -310,10 +316,13 @@ export async function main(
                 ...range,
               })
           : undefined,
-      // New implementation and PR-review runs execute every phase in an independent repository pinned to the
-      // run's starting commit. Readiness and saved-run recovery keep their existing source-repository behavior.
+      // Every new run (implementation, PR review, task file, readiness-only) executes every phase in an independent
+      // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
+      // saved legacy run keeps its source-repository behavior.
       initializeRunRepository:
-        options.runner === "sandcastle" && (startingCommit || reviewPullRequest)
+        options.runner === "sandcastle" &&
+        !options.resumeChecks &&
+        !options.retrySetup
           ? ({ startingCommit: pinned, taskId, record }) =>
               initializeRunRepository({
                 sourcePath: resolve(options.repositoryPath),

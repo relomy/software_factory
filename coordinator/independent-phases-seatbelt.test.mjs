@@ -104,7 +104,7 @@ async function withNativeRun(body) {
         runRepository = { ...metadata };
       },
     });
-    const makeRunner = (checks) =>
+    const makeRunner = (checks, { readOnly = false } = {}) =>
       (runner = new SandcastlePhaseRunner({
         task: { id: "independent-phases", request: "x", input: { head } },
         repositoryPath: source,
@@ -112,7 +112,8 @@ async function withNativeRun(body) {
         model: "none",
         codexHome,
         // Ordered native setup: `npm ci` runs husky's `prepare`, whose config write the sandbox denies.
-        setup: ["npm ci"],
+        setup: readOnly ? [] : ["npm ci"],
+        readOnly,
         checks,
         diagnosticsDirectory: join(root, "diagnostics"),
         cacheDirectory: join(root, "cache"),
@@ -301,6 +302,34 @@ test(
         git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
         taskHead
       );
+    });
+  }
+);
+
+test(
+  "a read-only readiness runner opens the run repository, denies workspace writes and never touches the source",
+  { skip: skipReason() },
+  async () => {
+    await withNativeRun(async ({ source, head, runRepository, makeRunner }) => {
+      const sourceRefs = git(source, "for-each-ref");
+      const runner = makeRunner([], { readOnly: true });
+      const workspaces = [];
+      runner.adoptRunRepository({
+        runRepository,
+        recordTaskWorkspace: (path) => workspaces.push(path),
+      });
+      await runner.open(undefined, head);
+      assert.ok(workspaces[0].startsWith(`${runRepository.repositoryPath}/`));
+      assert.equal(await runner.readHead(), head);
+      const write = await runner.sandbox.exec("touch denied-write");
+      assert.notEqual(write.exitCode, 0);
+      await assert.rejects(readFile(join(workspaces[0], "denied-write")), {
+        code: "ENOENT",
+      });
+      await assert.rejects(readFile(join(source, "denied-write")), {
+        code: "ENOENT",
+      });
+      assert.equal(git(source, "for-each-ref"), sourceRefs);
     });
   }
 );
