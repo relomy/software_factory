@@ -18,7 +18,7 @@ import {
 import { checkCommitHooks } from "./hook-gate.mjs";
 import {
   initializeRunRepository,
-  reopenRunRepository,
+  reconcileRunRepository,
 } from "./run-repository.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
@@ -328,7 +328,7 @@ export async function main(
           : undefined,
       // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
       reopenRunRepository: (metadata) =>
-        reopenRunRepository(metadata, { git: hostGit }),
+        reconcileRunRepository(metadata, { git: hostGit }),
       intervention: options.intervention,
       ...(writers
         ? {

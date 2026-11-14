@@ -349,3 +349,209 @@ test("an interrupted initialization or a non-resumable independent run is refuse
       assert.equal(await readFile(path, "utf8"), before);
     }
   ));
+
+// The saved run of savedFailedRun, rewritten as the interrupted shape under test.
+async function interruptedRun(environment, edit = () => {}) {
+  const path = await savedFailedRun(environment);
+  const saved = JSON.parse(await readFile(path, "utf8"));
+  saved.status = "running";
+  saved.currentPhase = "review";
+  delete saved.finishedAt;
+  edit(saved);
+  await writeFile(path, JSON.stringify(saved));
+  return { path, saved };
+}
+
+const resumeInterrupted = (environment, runner, extra) =>
+  runTask(
+    { ...task, input: { head: environment.startingCommit } },
+    runner,
+    environment.stateDirectory,
+    { coordinatorIdentity, resumeChecks: true, ...extra }
+  );
+
+test("a run left running after its implementation result is recovered at checks, adopting a commit the state never recorded", () =>
+  withEnvironment(async (environment) => {
+    const { saved } = await interruptedRun(environment);
+    const newerHead = "5".repeat(40);
+    const calls = [];
+    const state = await resumeInterrupted(
+      environment,
+      {
+        async run(phase, context) {
+          calls.push([phase, context.currentHead]);
+          if (phase === "checks") return { result: "passed" };
+          return { result: "approved", reviewedHead: context.currentHead };
+        },
+      },
+      {
+        // The recorded repository's task ref is ahead of the saved head: the commit predates the state save.
+        reopenRunRepository: (metadata) => ({
+          ...metadata,
+          currentHead: newerHead,
+        }),
+        hookGate: async () => ({ detected: false, evidence: [] }),
+      }
+    );
+    assert.deepEqual(calls, [
+      ["checks", newerHead],
+      ["review", newerHead],
+    ]);
+    assert.equal(state.runRepository.currentHead, newerHead);
+    const reconciled = state.events.find(
+      (event) => event.type === "head-reconciled"
+    );
+    assert.deepEqual(
+      [reconciled.from, reconciled.to],
+      [saved.currentHead, newerHead]
+    );
+    assert.ok(
+      state.events.some(
+        (event) =>
+          event.type === "interrupted-run-recovered" &&
+          event.priorStatus === "running"
+      )
+    );
+  }));
+
+test("a run that failed in a later phase resumes at checks at its saved head without implementation", () =>
+  withEnvironment(async (environment) => {
+    await interruptedRun(environment, (saved) => {
+      saved.status = "failed";
+      saved.failedPhase = "review";
+      saved.error = "review blew up";
+    });
+    const calls = [];
+    const state = await resumeInterrupted(
+      environment,
+      {
+        async run(phase, context) {
+          calls.push(phase);
+          if (phase === "checks") return { result: "passed" };
+          return { result: "approved", reviewedHead: context.currentHead };
+        },
+      },
+      {
+        reopenRunRepository: (metadata) => metadata,
+        hookGate: async () => ({ detected: false, evidence: [] }),
+      }
+    );
+    assert.deepEqual(calls, ["checks", "review"]);
+    assert.equal(state.failedPhase, undefined);
+    assert.equal(state.currentHead, editedHead);
+  }));
+
+test("interrupted runs that cannot be recovered without guessing are refused and left untouched", () =>
+  withEnvironment(async (environment) => {
+    const cases = [
+      [
+        "the implementation result was never recorded",
+        (saved) => delete saved.implementationReport,
+        (metadata) => metadata,
+      ],
+      [
+        "an unexpected source-git change ended the run",
+        (saved) => {
+          saved.status = "failed";
+          saved.sourceGitDiff = { path: "/evidence", lines: 5 };
+        },
+        (metadata) => metadata,
+      ],
+      [
+        "its initialization did not complete",
+        (saved) => (saved.runRepository.status = "initializing"),
+        (metadata) => metadata,
+      ],
+      [
+        "does not descend",
+        () => {},
+        () => {
+          throw new Error(
+            "Run repository validation failed at /run/repository: task head X does not descend from the recorded head Y; storage retained"
+          );
+        },
+      ],
+    ];
+    for (const [message, edit, reopen] of cases) {
+      const { path } = await interruptedRun(environment, edit);
+      const before = await readFile(path, "utf8");
+      await assert.rejects(
+        resumeInterrupted(
+          environment,
+          { run: async () => assert.fail("no phase may run") },
+          { reopenRunRepository: reopen }
+        ),
+        new RegExp(message, "u")
+      );
+      assert.equal(await readFile(path, "utf8"), before);
+      await rm(path);
+    }
+  }));
+
+test("a legacy run left running is still not resumable", () =>
+  withEnvironment(async (environment) => {
+    const path = await savedFailedRun(environment);
+    const saved = JSON.parse(await readFile(path, "utf8"));
+    delete saved.runRepository;
+    saved.status = "running";
+    await writeFile(path, JSON.stringify(saved));
+    const before = await readFile(path, "utf8");
+    await assert.rejects(
+      resumeInterrupted(
+        environment,
+        { run: async () => assert.fail("no phase may run") },
+        { reopenRunRepository: (metadata) => metadata }
+      ),
+      /requires the matching task identity and a saved checks-failed state/u
+    );
+    assert.equal(await readFile(path, "utf8"), before);
+  }));
+
+test("the head being published is recorded durably before the push", () =>
+  withEnvironment(async ({ stateDirectory, source, metadata }) => {
+    let recorded;
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase, context) {
+            if (phase === "implementation")
+              return {
+                result: "implemented",
+                head: editedHead,
+                prTitle: "feat: update behavior",
+                prBody:
+                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              };
+            return { result: "passed", reviewedHead: context.currentHead };
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          startFromMain: { repositoryPath: source },
+          async initializeRunRepository({ record }) {
+            await record(metadata);
+            return metadata;
+          },
+          publication: {
+            git: {
+              remoteBranchSha: async () => null,
+              async publishBranch() {
+                recorded = (await read(stateDirectory)).events.filter(
+                  (event) => event.type === "publication-started"
+                );
+                throw new Error("push interrupted");
+              },
+            },
+            tracker: {},
+          },
+        }
+      ),
+      /push interrupted/u
+    );
+    assert.deepEqual(
+      recorded.map((event) => event.commit),
+      [editedHead]
+    );
+  }));

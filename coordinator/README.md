@@ -335,8 +335,15 @@ repository through the engine before the first phase, and implementation, checks
 correction, Git guards, the hook gate, dependencies and sandbox mounts all use it; the source
 checkout receives no sandbox write grant. Readiness-only runs keep source-repository behavior.
 
-Recovery of a saved independent run keeps the existing eligibility rule: `--resume-checks` on a saved
-`checks-failed` state with a matching identity. The engine first checks that the run record is
+Recovery of a saved independent run uses `--resume-checks` (the legacy retries are `--resume-checks` and
+the readiness-only `--retry-setup`; independent runs never run readiness, so `--retry-setup` stays
+refused for them). It accepts a saved `checks-failed` state with a matching identity, and also a run
+left `running` by a crash or `failed` in a later phase, provided its implementation result is recorded,
+its initialization completed and no unexpected source-git change ended it. A task head that moved
+ahead of the saved head (a model commit made before the state was saved) is adopted only when it
+descends from the recorded head, and is recorded as a `head-reconciled` event; publication records a
+`publication-started` event before the push. An interruption before the implementation result was
+recorded needs the model again and is refused, keeping its work. The engine first checks that the run record is
 self-consistent (the repository's recorded head equals the run's head), then reopens the recorded
 repository and its task workspace (never the source checkout, and never a guessed location) and
 verifies ownership, independent objects and the exact recorded head; only then does it change the saved

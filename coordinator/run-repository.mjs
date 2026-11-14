@@ -199,3 +199,31 @@ export function containsPath(parent, child) {
   const path = relative(parent, child);
   return path === "" || (!path.startsWith(`..`) && !isAbsolute(path));
 }
+
+// Reopens a saved run's repository after an interruption. The task ref may be ahead of the recorded head: the
+// model's commit was made but the run's state was not saved. That is accepted only when the actual head descends
+// from the recorded one and the workspace sits on it; anything else is an inconsistency, reported and retained.
+export function reconcileRunRepository(metadata, { git }) {
+  let actual;
+  try {
+    actual = git(metadata.repositoryPath, "rev-parse", metadata.taskRef);
+  } catch {
+    return reopenRunRepository(metadata, { git });
+  }
+  if (actual === metadata.currentHead)
+    return reopenRunRepository(metadata, { git });
+  try {
+    git(
+      metadata.repositoryPath,
+      "merge-base",
+      "--is-ancestor",
+      metadata.currentHead,
+      actual
+    );
+  } catch {
+    throw new Error(
+      `Run repository validation failed at ${metadata.repositoryPath}: task head ${actual} does not descend from the recorded head ${metadata.currentHead}; storage retained`
+    );
+  }
+  return reopenRunRepository({ ...metadata, currentHead: actual }, { git });
+}

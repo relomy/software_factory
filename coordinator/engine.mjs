@@ -807,6 +807,13 @@ export async function runTask(
         if (step) continue;
 
         if (publication && state.publication?.commit !== state.currentHead) {
+          // Durable intent before the push: a crash leaves the head being published on record.
+          state.events.push({
+            type: "publication-started",
+            commit: state.currentHead,
+            at: new Date().toISOString(),
+          });
+          await persist(statePath, state);
           state.publication = await publishDraftPullRequest({
             publication,
             task,
@@ -1023,16 +1030,31 @@ async function loadOrStartState(
       lastHistory?.phase === "checks" &&
       lastHistory.status === "completed" &&
       lastHistory.result?.result === "failed";
+    // An independent run's repository outlives the process, so a run that stopped mid-run (left `running` by a
+    // crash, or `failed` in a later phase) can resume at checks once its implementation result is on record.
+    // Anything earlier would need the model again, and unexpected source-git changes are never resumed over.
+    const midRun =
+      state.runRepository &&
+      (state.status === "running" || state.status === "failed");
+    const unrecoverable = midRun
+      ? state.runRepository.status !== "initialized"
+        ? "its initialization did not complete"
+        : !state.implementationReport
+          ? "the implementation result was never recorded (any work stays in the repository)"
+          : state.sourceGitDiff
+            ? "an unexpected source-git change ended the run"
+            : undefined
+      : undefined;
+    const interrupted = midRun && unrecoverable === undefined;
     if (
       state.taskId !== task.id ||
       !identityMatches ||
       !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
       !sameIdentity(state.executionConfig, executionConfig) ||
-      state.status !== "checks-failed" ||
-      !lastFailedChecks
+      !(interrupted || (state.status === "checks-failed" && lastFailedChecks))
     ) {
       throw new Error(
-        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `; the ${retained}` : ""}`
+        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `, or an interrupted run whose implementation result is recorded${unrecoverable ? ` (not recoverable: ${unrecoverable})` : ""}; the ${retained}` : ""}`
       );
     }
     requireHead(state.currentHead, "saved current head");
@@ -1045,7 +1067,33 @@ async function loadOrStartState(
         throw new Error(
           `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
         );
-      reopenRunRepository(state.runRepository);
+      const reopened = reopenRunRepository(state.runRepository);
+      if (reopened.currentHead !== state.currentHead) {
+        // The model's commit was made but the state was not saved before the interruption.
+        if (!interrupted)
+          throw new Error(
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          );
+        state.events ??= [];
+        state.events.push({
+          type: "head-reconciled",
+          from: state.currentHead,
+          to: reopened.currentHead,
+          at: new Date().toISOString(),
+        });
+        state.currentHead = reopened.currentHead;
+        state.runRepository.currentHead = reopened.currentHead;
+      }
+      if (interrupted) {
+        state.events ??= [];
+        state.events.push({
+          type: "interrupted-run-recovered",
+          priorStatus: state.status,
+          priorPhase: state.failedPhase ?? state.currentPhase,
+          at: new Date().toISOString(),
+        });
+        delete state.failedPhase;
+      }
     }
     state.status = "running";
     state.currentPhase = "checks";
