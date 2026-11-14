@@ -333,9 +333,19 @@ source. There is no source fallback, migration, pruning or automatic cleanup. Sa
 keep their existing behavior. New `--implement-from-main` and `--review-pr` runs create the same
 repository through the engine before the first phase, and implementation, checks, baselines, review,
 correction, Git guards, the hook gate, dependencies and sandbox mounts all use it; the source
-checkout receives no sandbox write grant. Readiness-only runs, `--resume-checks` and `--retry-setup`
-keep source-repository behavior, and resuming a saved independent run is refused (retaining its work)
-until recovery support lands. Publication of an independent run reads the intended remote URL from
+checkout receives no sandbox write grant. Readiness-only runs keep source-repository behavior.
+
+Recovery of a saved independent run keeps the existing eligibility rule: `--resume-checks` on a saved
+`checks-failed` state with a matching identity. The engine first checks that the run record is
+self-consistent (the repository's recorded head equals the run's head), then reopens the recorded
+repository and its task workspace (never the source checkout, and never a guessed location) and
+verifies ownership, independent objects and the exact recorded head; only then does it change the saved
+state and resume without readiness or implementation, with the saved setup and check commands. The
+runner reopens the preserved task workspace at that head; if it holds uncommitted or untracked work the
+open stops with that work untouched. Anything missing, unsupported, interrupted during initialization
+or inconsistent (including `--retry-setup`, which only recovers readiness-only runs) fails with a message
+naming the retained repository; nothing is deleted, migrated or repaired, and the state record is left
+as it was. Saved legacy runs keep their existing recovery behavior. Publication of an independent run reads the intended remote URL from
 the source configuration (read only; a remote resolving to the source or run repository is refused),
 then pushes from a fresh clean detached checkout of the approved head inside the run storage, so the
 target repository's pre-push hook dispatches against that tree. Nothing is fetched back into or

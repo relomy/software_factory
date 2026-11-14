@@ -235,3 +235,72 @@ test(
     });
   }
 );
+
+test(
+  "a new runner reopens the recorded run repository and its preserved workspace at the committed head, and keeps dirty or untracked work",
+  { skip: skipReason() },
+  async () => {
+    await withNativeRun(async ({ head, runRepository, makeRunner }) => {
+      const workspaces = [];
+      const first = makeRunner([
+        "echo recovered > work.txt && git add work.txt",
+        commit("feat: recovered work"),
+      ]);
+      assert.equal(
+        (
+          await first.run("checks", {
+            runRepository,
+            recordTaskWorkspace: (path) => workspaces.push(path),
+            currentHead: head,
+            checkAttempt: 1,
+          })
+        ).result,
+        "passed"
+      );
+      await first.close();
+      // What the engine persists after the phase: the saved run's head and workspace.
+      const taskHead = git(
+        runRepository.repositoryPath,
+        "rev-parse",
+        runRepository.taskRef
+      );
+      assert.notEqual(taskHead, head);
+      const saved = {
+        ...runRepository,
+        currentHead: taskHead,
+        taskWorkspace: workspaces[0],
+      };
+
+      // A fresh runner (a new process) reopens exactly that repository, never the source, at the saved head.
+      const second = makeRunner(["true"]);
+      second.adoptRunRepository({
+        runRepository: saved,
+        recordTaskWorkspace: (path) => workspaces.push(path),
+      });
+      await second.open(undefined, taskHead);
+      assert.equal(await second.readHead(), taskHead);
+      assert.equal(workspaces.at(-1), workspaces[0]);
+      await second.sandbox.exec("echo kept > untracked.txt");
+      await second.close();
+
+      // Dirty and untracked work stops a later open without being cleaned or discarded.
+      const third = makeRunner(["true"]);
+      third.adoptRunRepository({
+        runRepository: saved,
+        recordTaskWorkspace: () => {},
+      });
+      await assert.rejects(
+        third.open(undefined, taskHead),
+        /retained untouched/u
+      );
+      assert.equal(
+        await readFile(join(workspaces[0], "untracked.txt"), "utf8"),
+        "kept\n"
+      );
+      assert.equal(
+        git(runRepository.repositoryPath, "rev-parse", runRepository.taskRef),
+        taskHead
+      );
+    });
+  }
+);

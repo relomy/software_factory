@@ -355,7 +355,8 @@ export class SandcastlePhaseRunner {
       this.gitToolPath,
       this.sourceRepositoryPath,
       this.branch,
-      this.task.input.head
+      // An independent run reopens at its recorded head (verified against the task ref above), not its base.
+      this.runRepository ? expectedHead : this.task.input.head
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await this.prepareSandcastleIgnore(recordSandcastleIgnore);
@@ -426,6 +427,11 @@ export class SandcastlePhaseRunner {
         );
       }
       const dirty = await this.readWorkingTreeStatus();
+      if (dirty && this.runRepository)
+        // A reopened run workspace holds work from before the interruption: never clean, reset or discard it.
+        throw new Error(
+          `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
+        );
       if (dirty && this.setup.length > 0) {
         // The repo's setup is at fault, so a retry would fail the same way: not the retryable runner setup failure.
         discardOnClose = true;

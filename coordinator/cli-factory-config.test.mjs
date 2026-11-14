@@ -678,6 +678,43 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
     assert.deepEqual(resumed.setups, [["make deps"]]);
   }));
 
+test("--resume-checks on a saved independent run reopens its recorded repository and never falls back to the source", () =>
+  withRoot(async (environment) => {
+    const { args, statePath, head } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    saved.runRepository = {
+      version: 1,
+      status: "initialized",
+      repositoryPath: join(environment.root, "missing-run-repository"),
+      currentHead: saved.currentHead,
+      startingCommit: head,
+    };
+    await writeFile(statePath, JSON.stringify(saved));
+    const before = await readFile(statePath, "utf8");
+
+    const resumed = recordingRunners();
+    const errors = [];
+    const logError = console.error;
+    console.error = (message) => errors.push(String(message));
+    let code;
+    try {
+      code = await main([...args, "--resume-checks"], {
+        createPhaseRunner: resumed.createPhaseRunner,
+      });
+    } catch (error) {
+      errors.push(error.message);
+    } finally {
+      console.error = logError;
+    }
+    assert.notEqual(code, 0);
+    assert.match(
+      errors.join("\n"),
+      /Run repository validation failed at .*missing-run-repository.*storage retained/
+    );
+    assert.deepEqual(resumed.phases, []);
+    assert.equal(await readFile(statePath, "utf8"), before);
+  }));
+
 test("--resume-checks refuses a saved state from before setupCommands existed", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);

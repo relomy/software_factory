@@ -237,6 +237,18 @@ test(
       await readFile(join(storage.taskWorkspace, "untracked.txt"), "utf8"),
       "retained\n"
     );
+    // A missing workspace or repository is an actionable validation failure naming the retained storage.
+    await rename(storage.taskWorkspace, `${storage.taskWorkspace}-moved`);
+    assert.throws(
+      () => reopenRunRepository(storage, { git }),
+      /Run repository validation failed at .*: .*storage retained/
+    );
+    await rename(`${storage.taskWorkspace}-moved`, storage.taskWorkspace);
+    await rename(storage.repositoryPath, `${storage.repositoryPath}-moved`);
+    assert.throws(
+      () => reopenRunRepository(storage, { git }),
+      /Run repository validation failed at .*: .*storage retained/
+    );
   }
 );
 

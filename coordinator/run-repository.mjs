@@ -118,6 +118,22 @@ export function reopenRunRepository(metadata, { git }) {
       `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`
     );
   };
+  try {
+    return verifyRunRepository(metadata, git, fail);
+  } catch (error) {
+    // Missing paths and Git failures are reported like any other validation failure, naming the retained storage.
+    if (
+      error instanceof Error &&
+      error.message.startsWith("Run repository validation failed")
+    )
+      throw error;
+    return fail(
+      error instanceof Error ? error.message.split("\n")[0] : String(error)
+    );
+  }
+}
+
+function verifyRunRepository(metadata, git, fail) {
   if (metadata.version !== 1 || metadata.status !== "initialized")
     fail("unsupported or incomplete ownership metadata");
   const path = metadata.repositoryPath;

@@ -94,6 +94,7 @@ export async function runTask(
     reviewPullRequest,
     hookGate,
     initializeRunRepository,
+    reopenRunRepository,
     diagnosticsRunId,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
@@ -155,7 +156,8 @@ export async function runTask(
       retrySetup,
       coordinatorIdentity,
       executionConfig,
-      intervention
+      intervention,
+      reopenRunRepository
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -941,7 +943,8 @@ async function loadOrStartState(
   retrySetup,
   coordinatorIdentity,
   executionConfig,
-  intervention
+  intervention,
+  reopenRunRepository
 ) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup)
@@ -949,9 +952,14 @@ async function loadOrStartState(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
     const state = JSON.parse(await readFile(statePath, "utf8"));
-    if (state.runRepository)
+    // Nothing below changes the saved run until its recorded repository has been reopened and agrees with the
+    // run's own record; a refusal names the storage and leaves it, its work and the state record untouched.
+    const retained = state.runRepository
+      ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
+      : undefined;
+    if (retained && retrySetup)
       throw new Error(
-        "Recovery of a run with an independent run repository is not supported yet; the saved repository and its work are retained untouched"
+        `--retry-setup recovers a readiness-only run; the ${retained}`
       );
     const identityMatches = sameIdentity(
       state.inputIdentity,
@@ -1024,10 +1032,21 @@ async function loadOrStartState(
       !lastFailedChecks
     ) {
       throw new Error(
-        "--resume-checks requires the matching task identity and a saved checks-failed state"
+        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `; the ${retained}` : ""}`
       );
     }
     requireHead(state.currentHead, "saved current head");
+    if (state.runRepository) {
+      if (!reopenRunRepository)
+        throw new Error(
+          `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+        );
+      if (state.runRepository.currentHead !== state.currentHead)
+        throw new Error(
+          `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+        );
+      reopenRunRepository(state.runRepository);
+    }
     state.status = "running";
     state.currentPhase = "checks";
     state.checkAttempts ??= [];

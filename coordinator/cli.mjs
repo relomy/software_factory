@@ -16,7 +16,10 @@ import {
   runTask,
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
-import { initializeRunRepository } from "./run-repository.mjs";
+import {
+  initializeRunRepository,
+  reopenRunRepository,
+} from "./run-repository.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
@@ -319,16 +322,13 @@ export async function main(
                 taskId,
                 taskRef: `refs/heads/${options.branch}`,
                 directory: resolve(stateDirectory, "runtime", taskId),
-                git: (cwd, ...args) =>
-                  execFileSync("git", args, {
-                    cwd,
-                    encoding: "utf8",
-                    env: gitChildEnv(),
-                    stdio: ["ignore", "pipe", "pipe"],
-                  }).trim(),
+                git: hostGit,
                 record,
               })
           : undefined,
+      // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
+      reopenRunRepository: (metadata) =>
+        reopenRunRepository(metadata, { git: hostGit }),
       intervention: options.intervention,
       ...(writers
         ? {
@@ -403,6 +403,15 @@ export async function main(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
+}
+
+function hostGit(cwd, ...args) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
 }
 
 async function readSavedState(stateDirectory, taskId) {
