@@ -1,8 +1,12 @@
 import { execFile } from "node:child_process";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { isAbsolute, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
+import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -43,7 +47,7 @@ function reviewedPullRequestBody({
 
 // Publication seam. `publication = { git, tracker, base? }` are injected effects:
 //   git.remoteBranchSha({ branch }) -> sha | null
-//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha? }) -> { branch, commit }
+//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha?, runRepository?, setupCommands? }) -> { branch, commit }
 //   tracker.findPullRequest({ branch, marker }) -> { number, url, draft, state? } | null  (any state)
 //   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
 // `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
@@ -65,7 +69,12 @@ export async function publishDraftPullRequest({
   if (!state.startingCommit)
     throw new Error("Publication requires the run's recorded starting commit");
 
-  const remoteSha = await git.remoteBranchSha({ branch });
+  // A run in independent storage publishes from there, never from the source checkout it was cloned from.
+  const independent = state.runRepository
+    ? { runRepository: state.runRepository }
+    : {};
+  const setupCommands = state.executionConfig?.setupCommands ?? [];
+  const remoteSha = await git.remoteBranchSha({ branch, ...independent });
   let expectedRemoteSha;
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
@@ -87,9 +96,11 @@ export async function publishDraftPullRequest({
       commit,
       startingCommit: state.startingCommit,
       ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
+      ...independent,
+      ...(state.runRepository ? { setupCommands } : {}),
     });
   }
-  const verified = await git.remoteBranchSha({ branch });
+  const verified = await git.remoteBranchSha({ branch, ...independent });
   if (verified !== commit)
     throw new Error(
       `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`
@@ -332,32 +343,78 @@ export async function completeReview({ publication, task, state }) {
 // Git effect over a local checkout (a bare repo or any URL is a valid remote).
 // `env` carries git credential configuration when an explicit credential was given; in the gh fallback it is
 // empty and git uses its ambient credentials.
+// A call that names a `runRepository` (a run in independent storage) never touches `repositoryPath`'s objects
+// or refs: the remote is resolved from that source configuration (read only) to an explicit URL, and the
+// push runs from a clean checkout of the approved head created in the run repository, which has no remotes.
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
   env = {},
 }) {
-  const run = (args) =>
+  const run = (args, cwd = repositoryPath) =>
     execFileAsync("git", args, {
-      cwd: repositoryPath,
+      cwd,
       env: gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env }),
     });
+  const intended = async (runRepository) => {
+    // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
+    // guard checks the URL that is actually pushed to.
+    const configured = (
+      await run(["remote", "get-url", "--push", remote]).catch(() => ({
+        stdout: remote,
+      }))
+    ).stdout.trim();
+    const destination =
+      configured.includes("://") ||
+      /^[^/]+@[^/]+:/u.test(configured) ||
+      isAbsolute(configured)
+        ? configured
+        : resolve(repositoryPath, configured);
+    const own = [
+      runRepository.sourcePath,
+      runRepository.sourceCommonDirectory,
+      runRepository.repositoryPath,
+    ].filter(Boolean);
+    const real = await realpath(destination).catch(() => destination);
+    const candidates = await Promise.all(own.map((path) => realpath(path)));
+    if (candidates.some((path) => real === path || real === join(path, ".git")))
+      throw new Error(
+        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`
+      );
+    return destination;
+  };
   return {
-    async remoteBranchSha({ branch }) {
-      const { stdout } = await run([
-        "ls-remote",
-        remote,
-        `refs/heads/${branch}`,
-      ]);
+    async remoteBranchSha({ branch, runRepository }) {
+      const { stdout } = runRepository
+        ? await run(
+            [
+              "ls-remote",
+              await intended(runRepository),
+              `refs/heads/${branch}`,
+            ],
+            runRepository.repositoryPath
+          )
+        : await run(["ls-remote", remote, `refs/heads/${branch}`]);
       return stdout.trim().split(/\s+/u)[0] || null;
     },
-    async publishBranch({ branch, commit, startingCommit, expectedRemoteSha }) {
+    async publishBranch({
+      branch,
+      commit,
+      startingCommit,
+      expectedRemoteSha,
+      runRepository,
+      setupCommands = [],
+    }) {
       if (!startingCommit)
         throw new Error(
           "Publication requires the run's recorded starting commit"
         );
+      const home = runRepository?.repositoryPath ?? repositoryPath;
       try {
-        await run(["merge-base", "--is-ancestor", startingCommit, commit]);
+        await run(
+          ["merge-base", "--is-ancestor", startingCommit, commit],
+          home
+        );
       } catch {
         throw new Error(
           `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`
@@ -367,10 +424,94 @@ export function createGitPublisher({
       const mode = expectedRemoteSha
         ? `--force-with-lease=${ref}:${expectedRemoteSha}`
         : "--force";
-      await run(["push", mode, remote, `${commit}:${ref}`]);
+      if (!runRepository) {
+        await run(["push", mode, remote, `${commit}:${ref}`]);
+        return { branch, commit };
+      }
+      const destination = await intended(runRepository);
+      const checkout = await mkdtemp(join(dirname(home), "publication-"));
+      try {
+        await run(["worktree", "add", "--detach", checkout, commit], home);
+        const hooks = await provisionSandboxHooks({
+          sourcePath: home,
+          worktreePath: checkout,
+          git: hostGit,
+        });
+        if (hooks.outcome === "unavailable")
+          throw new Error(
+            `Publication hooks are unavailable in the approved checkout: ${hooks.reason}`
+          );
+        const head = (await run(["rev-parse", "HEAD"], checkout)).stdout.trim();
+        const status = (
+          await run(
+            ["status", "--porcelain", "--untracked-files=all"],
+            checkout
+          )
+        ).stdout.trim();
+        if (head !== commit || status !== "")
+          throw new Error(
+            `Publication checkout is not a clean checkout of ${commit}`
+          );
+        // The hook runs the target's tests in this checkout, so install its dependencies here first.
+        await runSetup(setupCommands, checkout);
+        // The target repository's own pre-push hook dispatches here, against the approved tree.
+        await run(["push", mode, destination, `${commit}:${ref}`], checkout);
+      } finally {
+        await run(["worktree", "remove", "--force", checkout], home).catch(
+          () => {}
+        );
+        await rm(checkout, { recursive: true, force: true });
+      }
       return { branch, commit };
     },
   };
+}
+
+// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order.
+// The checkout holds the approved head, which contains model-authored files, so setup gets an allowlisted
+// environment (no writer credential or other operator secret) and package lifecycle scripts are disabled for npm.
+// Other package managers need their own equivalent. Setup still runs outside Seatbelt (see docs/adr/0001-publication-setup-and-hook-run-host-side.md).
+const SETUP_ENV_ALLOWLIST = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TERM",
+  "LANG",
+  "TZ",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+];
+const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
+async function runSetup(commands, cwd) {
+  const env = { GIT_TERMINAL_PROMPT: "0", npm_config_ignore_scripts: "true" };
+  for (const [name, value] of Object.entries(process.env))
+    if (SETUP_ENV_ALLOWLIST.includes(name) || name.startsWith("LC_"))
+      env[name] = value;
+  for (const command of commands) {
+    try {
+      await execFileAsync("/bin/sh", ["-c", command], {
+        cwd,
+        env,
+        timeout: SETUP_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
+      throw new Error(
+        `Publication setup ${
+          error.killed
+            ? `timed out after ${SETUP_TIMEOUT_MS}ms`
+            : `exited with code ${error.code}`
+        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
+      );
+    }
+  }
 }
 
 // Production writers use an explicit scoped credential when given; otherwise they fail closed unless the

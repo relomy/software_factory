@@ -28,11 +28,11 @@ const experiment = {
 test("Explore retains reverted experimental changes and artifacts with distinct baseline observations", async (t) => {
   const f = await exploreFixture(t);
   let evidenceDirectory;
-  f.dependencies.createPhaseRunner = async () => ({
+  f.dependencies.createPhaseRunner = async (options) => ({
     async run(_phase, context) {
       evidenceDirectory = context.evidenceDirectory;
       assert.equal(typeof evidenceDirectory, "string");
-      const experimentalFile = join(f.args[2], "parser.mjs");
+      const experimentalFile = join(options.repositoryPath, "parser.mjs");
       await writeFile(experimentalFile, "// experimental removal\n");
       await writeFile(
         join(evidenceDirectory, "guard.patch"),
@@ -43,7 +43,7 @@ test("Explore retains reverted experimental changes and artifacts with distinct 
       return { ...report, experiments: [experiment] };
     },
     async close({ discard }) {
-      assert.equal(discard, true);
+      assert.equal(discard, false);
     },
   });
   assert.equal(await main(f.args, f.dependencies), 0);

@@ -93,6 +93,8 @@ export async function runTask(
     writerIdentity,
     reviewPullRequest,
     hookGate,
+    initializeRunRepository,
+    reopenRunRepository,
     diagnosticsRunId,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
@@ -114,8 +116,6 @@ export async function runTask(
     throw new Error(
       "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
     );
-  if (retrySetup && !readinessOnly)
-    throw new Error("--retry-setup requires readiness-only mode");
   const coordinatorIdentity =
     options.coordinatorIdentity ?? (await captureCoordinatorIdentity());
   const executionConfig = options.executionConfig ?? {
@@ -154,7 +154,8 @@ export async function runTask(
       retrySetup,
       coordinatorIdentity,
       executionConfig,
-      intervention
+      intervention,
+      reopenRunRepository
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -245,6 +246,17 @@ export async function runTask(
       await persist(statePath, state);
     };
 
+    // The independent run repository is the root of every phase. Its metadata is saved before any dependent
+    // execution, and a failure keeps whatever storage exists: there is no fallback to the source checkout.
+    const recordRunRepository = async (metadata) => {
+      state.runRepository = { ...metadata };
+      await persist(statePath, state);
+    };
+    const recordTaskWorkspace = async (path) => {
+      state.runRepository.taskWorkspace = path;
+      await persist(statePath, state);
+    };
+
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
       const historyEntry = {
@@ -314,6 +326,9 @@ export async function runTask(
           recordSourceGitNotes,
           recordSandboxHooks,
           recordSandcastleIgnore,
+          ...(state.runRepository
+            ? { runRepository: state.runRepository, recordTaskWorkspace }
+            : {}),
           signal,
           ...context,
         });
@@ -533,6 +548,9 @@ export async function runTask(
       state.hookBypass = await hookGate({
         base: state.startingCommit,
         head: state.currentHead,
+        ...(state.runRepository
+          ? { repositoryPath: state.runRepository.repositoryPath }
+          : {}),
       });
       await persist(statePath, state);
       if (!state.hookBypass.detected) verifiedHead = state.currentHead;
@@ -717,6 +735,15 @@ export async function runTask(
     };
 
     try {
+      if (initializeRunRepository && !state.runRepository) {
+        state.currentPhase = "repository-initialization";
+        await persist(statePath, state);
+        await initializeRunRepository({
+          startingCommit: state.startingCommit,
+          taskId: task.id,
+          record: recordRunRepository,
+        });
+      }
       if (!resumeChecks && !startFromMain && !reviewPullRequest) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
@@ -778,6 +805,13 @@ export async function runTask(
         if (step) continue;
 
         if (publication && state.publication?.commit !== state.currentHead) {
+          // Durable intent before the push: a crash leaves the head being published on record.
+          state.events.push({
+            type: "publication-started",
+            commit: state.currentHead,
+            at: new Date().toISOString(),
+          });
+          await persist(statePath, state);
           state.publication = await publishDraftPullRequest({
             publication,
             task,
@@ -907,6 +941,29 @@ function isInvalidResultEnd(error) {
   );
 }
 
+/**
+ * Classifies a saved state for `--resume-checks`. Pure: it only reads the state.
+ * A run that stopped mid-run is `running` or `failed` with a recorded run repository; it is
+ * `interrupted` (resumable at checks) unless `unrecoverable` names why it is not. The reasons are
+ * checked in order: initialization incomplete, implementation result missing, source-git change.
+ * Anything else (including a legacy run without a run repository) is neither.
+ */
+export function classifyRecovery(state) {
+  const midRun =
+    state.runRepository &&
+    (state.status === "running" || state.status === "failed");
+  if (!midRun) return { interrupted: false, unrecoverable: undefined };
+  const unrecoverable =
+    state.runRepository.status !== "initialized"
+      ? "its initialization did not complete"
+      : !state.implementationReport
+        ? "the implementation result was never recorded (any work stays in the repository)"
+        : state.sourceGitDiff
+          ? "an unexpected source-git change ended the run"
+          : undefined;
+  return { interrupted: unrecoverable === undefined, unrecoverable };
+}
+
 async function loadOrStartState(
   task,
   statePath,
@@ -914,7 +971,8 @@ async function loadOrStartState(
   retrySetup,
   coordinatorIdentity,
   executionConfig,
-  intervention
+  intervention,
+  reopenRunRepository
 ) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup)
@@ -922,6 +980,11 @@ async function loadOrStartState(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
     const state = JSON.parse(await readFile(statePath, "utf8"));
+    // Nothing below changes the saved run until its recorded repository has been reopened and agrees with the
+    // run's own record; a refusal names the storage and leaves it, its work and the state record untouched.
+    const retained = state.runRepository
+      ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
+      : undefined;
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
@@ -957,8 +1020,25 @@ async function loadOrStartState(
         )
       ) {
         throw new Error(
-          "--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation"
+          `--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation${retained ? `; the ${retained}` : ""}`
         );
+      }
+      if (state.runRepository) {
+        // An independent run retries in its recorded repository, reopened and verified before anything changes;
+        // the source checkout is never a fallback. No model ran, so the repository must still be at the run's head.
+        if (state.runRepository.status !== "initialized")
+          throw new Error(
+            `--retry-setup cannot recover a run whose repository initialization did not complete; the ${retained}`
+          );
+        if (!reopenRunRepository)
+          throw new Error(
+            `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+          );
+        const reopened = reopenRunRepository(state.runRepository);
+        if (reopened.currentHead !== state.currentHead)
+          throw new Error(
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          );
       }
       state.events ??= [];
       state.events.push({
@@ -984,19 +1064,59 @@ async function loadOrStartState(
       lastHistory?.phase === "checks" &&
       lastHistory.status === "completed" &&
       lastHistory.result?.result === "failed";
+    // An independent run's repository outlives the process, so a run that stopped mid-run (left `running` by a
+    // crash, or `failed` in a later phase) can resume at checks once its implementation result is on record.
+    // Anything earlier would need the model again, and unexpected source-git changes are never resumed over.
+    const { interrupted, unrecoverable } = classifyRecovery(state);
     if (
       state.taskId !== task.id ||
       !identityMatches ||
       !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
       !sameIdentity(state.executionConfig, executionConfig) ||
-      state.status !== "checks-failed" ||
-      !lastFailedChecks
+      !(interrupted || (state.status === "checks-failed" && lastFailedChecks))
     ) {
       throw new Error(
-        "--resume-checks requires the matching task identity and a saved checks-failed state"
+        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `, or an interrupted run whose implementation result is recorded${unrecoverable ? ` (not recoverable: ${unrecoverable})` : ""}; the ${retained}` : ""}`
       );
     }
     requireHead(state.currentHead, "saved current head");
+    if (state.runRepository) {
+      if (!reopenRunRepository)
+        throw new Error(
+          `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+        );
+      if (state.runRepository.currentHead !== state.currentHead)
+        throw new Error(
+          `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+        );
+      const reopened = reopenRunRepository(state.runRepository);
+      if (reopened.currentHead !== state.currentHead) {
+        // The model's commit was made but the state was not saved before the interruption.
+        if (!interrupted)
+          throw new Error(
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          );
+        state.events ??= [];
+        state.events.push({
+          type: "head-reconciled",
+          from: state.currentHead,
+          to: reopened.currentHead,
+          at: new Date().toISOString(),
+        });
+        state.currentHead = reopened.currentHead;
+        state.runRepository.currentHead = reopened.currentHead;
+      }
+      if (interrupted) {
+        state.events ??= [];
+        state.events.push({
+          type: "interrupted-run-recovered",
+          priorStatus: state.status,
+          priorPhase: state.failedPhase ?? state.currentPhase,
+          at: new Date().toISOString(),
+        });
+        delete state.failedPhase;
+      }
+    }
     state.status = "running";
     state.currentPhase = "checks";
     state.checkAttempts ??= [];
@@ -1227,6 +1347,9 @@ export async function releaseLease(lock, taskId) {
 }
 
 async function persist(path, state) {
+  // The recorded repository head follows the run's head, so a saved run can be reopened at it.
+  if (state.runRepository && state.currentHead)
+    state.runRepository.currentHead = state.currentHead;
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, {
     mode: 0o600,

@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGit } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
@@ -16,6 +17,10 @@ import {
   runTask,
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
+import {
+  initializeRunRepository,
+  reconcileRunRepository,
+} from "./run-repository.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
@@ -73,10 +78,8 @@ export async function main(
   if (options.issue !== undefined) options.implementFromMain = true;
   if (options.readinessOnly && options.resumeChecks)
     throw new Error("--readiness-only cannot be combined with --resume-checks");
-  if (options.retrySetup && (!options.readinessOnly || options.resumeChecks))
-    throw new Error(
-      "--retry-setup requires --readiness-only and cannot be combined with --resume-checks"
-    );
+  if (options.retrySetup && options.resumeChecks)
+    throw new Error("--retry-setup cannot be combined with --resume-checks");
   if (
     !Number.isInteger(options.deadlineMinutes) ||
     options.deadlineMinutes < 1 ||
@@ -182,7 +185,15 @@ export async function main(
     commit,
   });
   let commands = { setup: [], checks: [], commit: null };
-  if (options.resumeChecks)
+  // --retry-setup is keyed on the saved run. An independent run is recovered from what it recorded: its commands and
+  // mode come from the saved state, never from the source checkout or the flags.
+  const savedRetry = options.retrySetup
+    ? await readSavedState(stateDirectory, task.id)
+    : undefined;
+  const retriesIndependentRun = Boolean(savedRetry?.runRepository);
+  if (retriesIndependentRun)
+    options.readinessOnly = savedRetry.executionConfig?.readinessOnly === true;
+  if (options.resumeChecks || retriesIndependentRun)
     commands = await savedCommands(stateDirectory, task.id);
   else if (
     options.repositoryPath &&
@@ -296,7 +307,8 @@ export async function main(
         : undefined,
       readinessOnly: options.readinessOnly,
       reviewPullRequest,
-      // The model's commits live in the source repository (Sandcastle worktrees share its object store).
+      // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
+      // the source repository (a legacy run's Sandcastle worktrees share its object store).
       hookGate:
         options.runner === "sandcastle"
           ? (range) =>
@@ -305,6 +317,28 @@ export async function main(
                 ...range,
               })
           : undefined,
+      // Every new run (implementation, PR review, task file, readiness-only) executes every phase in an independent
+      // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
+      // saved legacy run keeps its source-repository behavior.
+      initializeRunRepository:
+        options.runner === "sandcastle" &&
+        !options.resumeChecks &&
+        !options.retrySetup
+          ? ({ startingCommit: pinned, taskId, record }) =>
+              initializeRunRepository({
+                sourcePath: resolve(options.repositoryPath),
+                startingCommit: pinned,
+                runId: lifecycle.runId,
+                taskId,
+                taskRef: `refs/heads/${options.branch}`,
+                directory: resolve(stateDirectory, "runtime", taskId),
+                git: hostGit,
+                record,
+              })
+          : undefined,
+      // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
+      reopenRunRepository: (metadata) =>
+        reconcileRunRepository(metadata, { git: hostGit }),
       intervention: options.intervention,
       ...(writers
         ? {
@@ -525,6 +559,8 @@ async function makePhaseRunner(
     runId: correlation.runId,
     readOnly: options.readinessOnly,
     exploration: options.exploration,
+    runRepository: options.runRepository,
+    recordTaskWorkspace: correlation.recordTaskWorkspace,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
     runtimeDirectory: resolve(stateDirectory, "runtime", task.id),

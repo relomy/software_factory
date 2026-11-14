@@ -38,7 +38,10 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
+import { hostGitPassthroughStderr } from "./host-git.mjs";
 import { resultShapeError } from "./result-shape.mjs";
+import { reopenRunRepository, containsPath } from "./run-repository.mjs";
+import { realpathSync, existsSync } from "node:fs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -78,6 +81,8 @@ export class SandcastlePhaseRunner {
     deadlineMinutes = 15,
     readOnly = false,
     exploration = false,
+    runRepository,
+    recordTaskWorkspace,
     createWorktreeImpl = createWorktree,
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
@@ -135,6 +140,8 @@ export class SandcastlePhaseRunner {
     this.setup = setup;
     this.readOnly = readOnly;
     this.exploration = exploration;
+    this.runRepository = runRepository;
+    this.recordTaskWorkspace = recordTaskWorkspace;
     this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
@@ -158,6 +165,7 @@ export class SandcastlePhaseRunner {
     if (this.exploration && phase !== "exploration")
       throw new Error("Explore runner only supports exploration");
     try {
+      this.adoptRunRepository(context);
       await this.open(context.signal, context.currentHead, {
         recordSandboxHooks: context.recordSandboxHooks,
         recordSandcastleIgnore: context.recordSandcastleIgnore,
@@ -259,6 +267,24 @@ export class SandcastlePhaseRunner {
   }
 
   // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
+  // The engine supplies an independent run's repository with each phase. It becomes the root of everything this
+  // runner does (worktrees, baselines, guards, hooks, mounts) before the first sandbox opens; the source checkout
+  // the CLI named is never a fallback, and a sandbox already opened elsewhere cannot be moved into it.
+  adoptRunRepository({ runRepository, recordTaskWorkspace }) {
+    if (!runRepository) return;
+    const path = resolve(runRepository.repositoryPath);
+    if (this.sandbox || this.runRepository) {
+      if (this.runRepository?.repositoryPath !== runRepository.repositoryPath)
+        throw new Error(
+          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
+        );
+      return;
+    }
+    this.runRepository = runRepository;
+    this.sourceRepositoryPath = path;
+    this.recordTaskWorkspace ??= recordTaskWorkspace;
+  }
+
   async close({ discard = false } = {}) {
     if (!this.sandbox) return;
     const sandboxes = this.taskSandboxes;
@@ -274,6 +300,11 @@ export class SandcastlePhaseRunner {
   ) {
     if (this.sandbox) return;
     signal?.throwIfAborted();
+    if (this.runRepository)
+      reopenRunRepository(this.runRepository, {
+        full: false,
+        git: hostGitPassthroughStderr,
+      });
     if (!(await stat(this.sourceRepositoryPath)).isDirectory())
       throw new Error("--repo must point to a directory");
     const codeHomeStat = await stat(this.codexHome);
@@ -321,7 +352,8 @@ export class SandcastlePhaseRunner {
       this.gitToolPath,
       this.sourceRepositoryPath,
       this.branch,
-      this.task.input.head
+      // An independent run reopens at its recorded head (verified against the task ref above), not its base.
+      this.runRepository ? expectedHead : this.task.input.head
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
     await this.prepareSandcastleIgnore(recordSandcastleIgnore);
@@ -355,6 +387,8 @@ export class SandcastlePhaseRunner {
         prepareWorktree: (worktreePath) =>
           this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
         signal,
+        preserveWorktree: Boolean(this.runRepository),
+        recordTaskWorkspace: this.recordTaskWorkspace,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
           this.discardWorktree({ worktreePath, branch }),
@@ -369,6 +403,9 @@ export class SandcastlePhaseRunner {
             xcrunCachePath,
             sourceGitMounts,
             sourceGitEnv,
+            originalSourcePath: this.runRepository?.sourcePath,
+            originalSourceCommonDirectory:
+              this.runRepository?.sourceCommonDirectory,
           }),
       });
       this.sandbox = this.taskSandboxes.model;
@@ -387,6 +424,11 @@ export class SandcastlePhaseRunner {
         );
       }
       const dirty = await this.readWorkingTreeStatus();
+      if (dirty && this.runRepository)
+        // A reopened run workspace holds work from before the interruption: never clean, reset or discard it.
+        throw new Error(
+          `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
+        );
       if (dirty && this.setup.length > 0) {
         // The repo's setup is at fault, so a retry would fail the same way: not the retryable runner setup failure.
         discardOnClose = true;
@@ -962,7 +1004,7 @@ export class SandcastlePhaseRunner {
     if (phase === "exploration") {
       if ((await this.readHead()) !== beforeHead || result.commits.length > 0)
         throw new Error("Explore must not create commits");
-      // Experimental edits are disposable; the coordinator discards this worktree.
+      // Independent runs retain experimental edits for diagnosis; legacy runs discard the workspace.
       return output;
     }
     if (phase === "readiness" || phase === "review") {
@@ -1303,8 +1345,10 @@ export function nativeSandboxOptions({
   xcrunCachePath,
   sourceGitMounts = [],
   sourceGitEnv = {},
+  originalSourcePath,
+  originalSourceCommonDirectory,
 }) {
-  return {
+  const options = {
     env: {
       ...sourceGitEnv,
       CODEX_HOME: codexHome,
@@ -1341,6 +1385,23 @@ export function nativeSandboxOptions({
       })),
     ],
   };
+  if (originalSourcePath) {
+    for (const mount of options.mounts) {
+      const path = existsSync(mount.hostPath)
+        ? realpathSync(mount.hostPath)
+        : resolve(mount.hostPath);
+      if (
+        !mount.readonly &&
+        [originalSourcePath, originalSourceCommonDirectory]
+          .filter(Boolean)
+          .some((source) => containsPath(path, source))
+      )
+        throw new Error(
+          `Sandbox write grant includes original source: ${path}`
+        );
+    }
+  }
+  return options;
 }
 
 // Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.

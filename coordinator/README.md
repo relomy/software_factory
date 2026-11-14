@@ -107,6 +107,15 @@ No actual application task, sandbox, or model invocation was made while adding t
 
 The filesystem lease serializes all tasks sharing one state directory. A process crash leaves its lock in place deliberately, so another process cannot silently duplicate work. Inspect the lock owner and process before removing a stale lease by hand. General crash recovery is not implemented.
 
+Recovery limits for runs in independent run repositories:
+
+- A crash during the implementation phase, before its result is recorded, is refused on recovery because finishing it needs a model.
+- A stale `active-task.lock` after a crash must be cleared by the operator (see the lease note above).
+- `--review-pr` runs are not resumable.
+- `--resume-checks` does not publish, matching the legacy behaviour.
+- A setup failure after the readiness phase is not marked retryable.
+- Publication runs the repository's setup and pre-push hook on the host, outside Seatbelt: see `docs/adr/0001-publication-setup-and-hook-run-host-side.md`.
+
 ### Direct implementation run
 
 `run --issue <number> --repo <checkout>` fetches the issue title, body, and comments once on the host, then builds the request in memory. It needs no task file. `--no-writers` runs the complete local workflow without GitHub writes and gives the task a distinct `-dry` id suffix. Issue task IDs are sanitized and shortened deterministically when needed. The implementation branch is derived from the task id and cannot be overridden. `--task <path>` remains available for local tasks; it cannot be combined with `--issue`. The coordinator resolves the repository's `main` tip at run start. Local task files do not require a specification digest.
@@ -300,8 +309,9 @@ When a `publication` option (git + tracker seams) is supplied, review is the fin
 node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
 ```
 
-Explore starts only on explicit invocation. It investigates the checkout's current HEAD in the
-existing Sandcastle sandbox, without readiness or triage, and automatically posts a self-contained
+Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full
+SHA supplied with `--starting-commit`) in independent run storage, uses the existing native Sandcastle
+sandbox without readiness or triage, and automatically posts a self-contained
 issue comment. Each invocation has a fresh run ID and comment. Repository selection is a local
 checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
 Sandcastle is the default runner and requires explicit `--model` and task-owned `--codex-home`,
@@ -317,14 +327,84 @@ published; it is never silently shortened.
 
 The JSON output and private `<run-id>.json` record expose `investigationOutcome` (`complete`,
 `inconclusive`, or null), `terminationReason` (`normal`, `deadline`, `interrupted`,
-`context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
+`repository-initialization-failure`, `context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
 `not-published`, `publishing`, `conflict`, or `failed`) separately. A complete finding can establish invalidity or prior
 resolution. Complete and inconclusive results exit 0 only with normal termination and successful
 publication. All other ends exit 1. Reports include the starting revision and writer identity:
 `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
-beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
+beneath the state directory. New runs retain their independent repository and task workspace,
+including committed, dirty and untracked work, even after failure or deadline. `runRepository` records
+versioned ownership, canonical location, source provenance, pinned SHA, task ref/workspace and last
+observed head. Reopening validates ownership, objects and the recorded head without consulting the
+source. There is no source fallback, migration, pruning or automatic cleanup. Saved legacy runs
+keep their existing behavior. Every new `run` with the Sandcastle runner (`--implement-from-main`,
+`--review-pr`, plain `--task <file>`, and `--readiness-only`) creates the same repository through the
+engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a
+task file), and readiness, implementation, checks, baselines, review, correction, Git guards, the
+hook gate, dependencies and sandbox mounts all use it; the source checkout receives no sandbox write
+grant. `--task` stays the tracker-independent entry point: it adds no GitHub assumption.
+
+`--retry-setup` is a generic recovery keyed on a saved run's failed-setup state (a failed readiness
+attempt proven to have stopped before the model, within the one-retry cap); it no longer requires
+`--readiness-only`. For a saved independent run the engine reopens and verifies the recorded repository
+(never the source checkout) before changing anything, requires it to still be at the run's head, and
+the CLI takes the commands and readiness mode from the saved run rather than from `.factory.json` or
+the flags, then retries from readiness. A missing, unsupported or inconsistent repository, or one whose
+initialization did not complete, fails naming the retained storage and leaves the state record
+untouched. A saved legacy run keeps its source-checkout retry, still matched against the same
+task and configuration flags. `--retry-setup` cannot be combined with `--resume-checks`.
+
+Recovery after a checks failure or interruption uses `--resume-checks`. It accepts a saved `checks-failed` state with a matching identity, and also a run
+left `running` by a crash or `failed` in a later phase, provided its implementation result is recorded,
+its initialization completed and no unexpected source-git change ended it. A task head that moved
+ahead of the saved head (a model commit made before the state was saved) is adopted only when it
+descends from the recorded head, and is recorded as a `head-reconciled` event; publication records a
+`publication-started` event before the push. An interruption before the implementation result was
+recorded needs the model again and is refused, keeping its work. The engine first checks that the run record is
+self-consistent (the repository's recorded head equals the run's head), then reopens the recorded
+repository and its task workspace (never the source checkout, and never a guessed location) and
+verifies ownership, independent objects and the exact recorded head; only then does it change the saved
+state and resume without readiness or implementation, with the saved setup and check commands. The
+runner reopens the preserved task workspace at that head; if it holds uncommitted or untracked work the
+open stops with that work untouched. Anything missing, unsupported, interrupted during initialization
+or inconsistent fails with a message
+naming the retained repository; nothing is deleted, migrated or repaired, and the state record is left
+as it was. Saved legacy runs keep their existing recovery behavior. Publication of an independent run reads the intended remote URL from
+the source configuration (read only; a remote resolving to the source or run repository is refused),
+then pushes from a fresh clean detached checkout of the approved head inside the run storage, so the
+target repository's pre-push hook dispatches against that tree. Nothing is fetched back into or
+written to the source, the run repository has no remote, and the initial force push, expected-head
+leases, ancestry check, remote verification and retry behavior are unchanged. Before the push, the
+run's recorded `.factory.json` setup commands (for example `npm run setup`) run host-side in that
+checkout, in order, with the writer credential removed from their environment, so the hook finds
+its installed dependencies; a failing or timed-out (10 minute) setup stops publication before any push.
+
+Release acceptance (#143): `npm run acceptance` runs `npm run format:check`, `npm test` (the native
+model-free isolation, publication and recovery regressions) and then `npm run acceptance:independent`
+(`scripts/independent-acceptance.mjs`). The last step needs a clean, committed checkout after
+`npm run setup`. It creates an independent run repository at the checkout's HEAD (the pinned source
+commit), records an approved head on top of it, and publishes that head to a disposable bare remote (never
+the checkout's origin) through the real publication path: the repository's `.factory.json` setup
+(`npm run setup`, which needs network or a warm npm cache) and then its own pre-push hook (`npm test`)
+run in the publication checkout. A preloaded witness (`independent-acceptance-witness.cjs`) records where
+each `node --test` process of the push ran and how it exited, so a hook that did not run the project tests
+in the publication checkout fails the gate. A control candidate whose tree adds a failing test must be
+rejected by that hook and never reach the remote. It also fails if the source checkout's refs or
+configuration changed. It prints JSON evidence (pinned source and approved SHAs, remote head, hook runs,
+environment, setup and storage cost). Nothing is bypassed or stubbed; the gate adds no check weakening.
+The fixture tests in `independent-acceptance.test.mjs` cover the gate's own logic; they do not satisfy
+the criterion, which needs a real `npm run acceptance:independent` pass. The baseline hold failure and the
+`/bin/ps` restriction are separate external release blockers, not part of this gate.
+
+Supported inputs are complete non-bare repository roots, including linked worktrees, with the
+starting commit available locally. Shallow repositories, submodules and LFS are rejected before
+model invocation. Fetching the explicit SHA transfers objects without local hardlinks or alternates;
+caller dirty/untracked files and arbitrary local configuration are not copied. Repository-relative
+hook configuration and safely reproducible generated hooks retain the existing preparation path;
+external/native local hooks that cannot be reproduced fail closed. Failed initialization retains
+its recorded intent and any partial storage. Storage accumulates until an operator explicitly cleans it.
 Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
 
 Linked context is selected from explicit references in the originating body and complete discussion,
