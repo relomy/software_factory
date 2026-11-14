@@ -93,6 +93,7 @@ export async function runTask(
     writerIdentity,
     reviewPullRequest,
     hookGate,
+    initializeRunRepository,
     diagnosticsRunId,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
@@ -245,6 +246,17 @@ export async function runTask(
       await persist(statePath, state);
     };
 
+    // The independent run repository is the root of every phase. Its metadata is saved before any dependent
+    // execution, and a failure keeps whatever storage exists: there is no fallback to the source checkout.
+    const recordRunRepository = async (metadata) => {
+      state.runRepository = { ...metadata };
+      await persist(statePath, state);
+    };
+    const recordTaskWorkspace = async (path) => {
+      state.runRepository.taskWorkspace = path;
+      await persist(statePath, state);
+    };
+
     const phase = async (name, context = {}) => {
       state.currentPhase = name;
       const historyEntry = {
@@ -314,6 +326,9 @@ export async function runTask(
           recordSourceGitNotes,
           recordSandboxHooks,
           recordSandcastleIgnore,
+          ...(state.runRepository
+            ? { runRepository: state.runRepository, recordTaskWorkspace }
+            : {}),
           signal,
           ...context,
         });
@@ -533,6 +548,9 @@ export async function runTask(
       state.hookBypass = await hookGate({
         base: state.startingCommit,
         head: state.currentHead,
+        ...(state.runRepository
+          ? { repositoryPath: state.runRepository.repositoryPath }
+          : {}),
       });
       await persist(statePath, state);
       if (!state.hookBypass.detected) verifiedHead = state.currentHead;
@@ -717,6 +735,15 @@ export async function runTask(
     };
 
     try {
+      if (initializeRunRepository && !state.runRepository) {
+        state.currentPhase = "repository-initialization";
+        await persist(statePath, state);
+        await initializeRunRepository({
+          startingCommit: state.startingCommit,
+          taskId: task.id,
+          record: recordRunRepository,
+        });
+      }
       if (!resumeChecks && !startFromMain && !reviewPullRequest) {
         const readiness = await phase("readiness");
         if (readiness.result === "question") {
@@ -922,6 +949,10 @@ async function loadOrStartState(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
     const state = JSON.parse(await readFile(statePath, "utf8"));
+    if (state.runRepository)
+      throw new Error(
+        "Recovery of a run with an independent run repository is not supported yet; the saved repository and its work are retained untouched"
+      );
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
@@ -1227,6 +1258,9 @@ export async function releaseLease(lock, taskId) {
 }
 
 async function persist(path, state) {
+  // The recorded repository head follows the run's head, so a saved run can be reopened at it.
+  if (state.runRepository && state.currentHead)
+    state.runRepository.currentHead = state.currentHead;
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, {
     mode: 0o600,

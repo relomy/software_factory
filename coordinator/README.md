@@ -330,8 +330,12 @@ including committed, dirty and untracked work, even after failure or deadline. `
 versioned ownership, canonical location, source provenance, pinned SHA, task ref/workspace and last
 observed head. Reopening validates ownership, objects and the recorded head without consulting the
 source. There is no source fallback, migration, pruning or automatic cleanup. Saved legacy runs
-keep their existing behavior. The reusable lifecycle currently enters execution through Explore;
-the remaining phase and publication integration is tracked separately under #110.
+keep their existing behavior. New `--implement-from-main` and `--review-pr` runs create the same
+repository through the engine before the first phase, and implementation, checks, baselines, review,
+correction, Git guards, the hook gate, dependencies and sandbox mounts all use it; the source
+checkout receives no sandbox write grant. Readiness-only runs, `--resume-checks` and `--retry-setup`
+keep source-repository behavior, and resuming a saved independent run is refused (retaining its work)
+until recovery support lands. Publication from independent storage is tracked separately under #110.
 
 Supported inputs are complete non-bare repository roots, including linked worktrees, with the
 starting commit available locally. Shallow repositories, submodules and LFS are rejected before

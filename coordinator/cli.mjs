@@ -16,6 +16,7 @@ import {
   runTask,
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
+import { initializeRunRepository } from "./run-repository.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
@@ -296,13 +297,36 @@ export async function main(
         : undefined,
       readinessOnly: options.readinessOnly,
       reviewPullRequest,
-      // The model's commits live in the source repository (Sandcastle worktrees share its object store).
+      // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
+      // the source repository (a legacy run's Sandcastle worktrees share its object store).
       hookGate:
         options.runner === "sandcastle"
           ? (range) =>
               checkCommitHooks({
                 repositoryPath: resolve(options.repositoryPath),
                 ...range,
+              })
+          : undefined,
+      // New implementation and PR-review runs execute every phase in an independent repository pinned to the
+      // run's starting commit. Readiness and saved-run recovery keep their existing source-repository behavior.
+      initializeRunRepository:
+        options.runner === "sandcastle" && (startingCommit || reviewPullRequest)
+          ? ({ startingCommit: pinned, taskId, record }) =>
+              initializeRunRepository({
+                sourcePath: resolve(options.repositoryPath),
+                startingCommit: pinned,
+                runId: lifecycle.runId,
+                taskId,
+                taskRef: `refs/heads/${options.branch}`,
+                directory: resolve(stateDirectory, "runtime", taskId),
+                git: (cwd, ...args) =>
+                  execFileSync("git", args, {
+                    cwd,
+                    encoding: "utf8",
+                    env: gitChildEnv(),
+                    stdio: ["ignore", "pipe", "pipe"],
+                  }).trim(),
+                record,
               })
           : undefined,
       intervention: options.intervention,

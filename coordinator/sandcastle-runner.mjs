@@ -164,6 +164,7 @@ export class SandcastlePhaseRunner {
     if (this.exploration && phase !== "exploration")
       throw new Error("Explore runner only supports exploration");
     try {
+      this.adoptRunRepository(context);
       await this.open(context.signal, context.currentHead, {
         recordSandboxHooks: context.recordSandboxHooks,
         recordSandcastleIgnore: context.recordSandcastleIgnore,
@@ -265,6 +266,24 @@ export class SandcastlePhaseRunner {
   }
 
   // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
+  // The engine supplies an independent run's repository with each phase. It becomes the root of everything this
+  // runner does (worktrees, baselines, guards, hooks, mounts) before the first sandbox opens; the source checkout
+  // the CLI named is never a fallback, and a sandbox already opened elsewhere cannot be moved into it.
+  adoptRunRepository({ runRepository, recordTaskWorkspace }) {
+    if (!runRepository) return;
+    const path = resolve(runRepository.repositoryPath);
+    if (this.sandbox || this.runRepository) {
+      if (this.runRepository?.repositoryPath !== runRepository.repositoryPath)
+        throw new Error(
+          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
+        );
+      return;
+    }
+    this.runRepository = runRepository;
+    this.sourceRepositoryPath = path;
+    this.recordTaskWorkspace ??= recordTaskWorkspace;
+  }
+
   async close({ discard = false } = {}) {
     if (!this.sandbox) return;
     const sandboxes = this.taskSandboxes;

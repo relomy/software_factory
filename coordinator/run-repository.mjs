@@ -70,7 +70,7 @@ export async function initializeRunRepository({
     status: "initializing",
   };
   // Record intent before any Git storage is created. Failures retain partial storage.
-  record(metadata);
+  await record(metadata);
   git(directory, "init", "--quiet", repositoryPath);
   writePrivate(
     join(repositoryPath, ".git", "factory-owner.json"),
@@ -108,7 +108,7 @@ export async function initializeRunRepository({
       "Independent run hooks cannot be reproduced; storage retained"
     );
   metadata.status = "initialized";
-  record(metadata);
+  await record(metadata);
   return reopenRunRepository(metadata, { git });
 }
 
