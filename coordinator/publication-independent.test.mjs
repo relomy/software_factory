@@ -212,8 +212,10 @@ test("publishDraftPullRequest hands the run's recorded setup commands to the pub
   assert.deepEqual(seen, [["npm run setup"]]);
 });
 
-test("a failing pre-push hook blocks publication", async (t) => {
-  const f = await fixture(t, { hook: "#!/bin/sh\nexit 1\n" });
+test("a failing pre-push hook blocks publication and its output is in the error", async (t) => {
+  const f = await fixture(t, {
+    hook: '#!/bin/sh\necho "hook says: tests failed" >&2\nexit 1\n',
+  });
   const head = await f.commitInRun("two\n");
   await assert.rejects(
     f.publisher.publishBranch({
@@ -221,7 +223,8 @@ test("a failing pre-push hook blocks publication", async (t) => {
       commit: head,
       startingCommit: f.startingCommit,
       runRepository: f.runRepository,
-    })
+    }),
+    /hook says: tests failed/u
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
