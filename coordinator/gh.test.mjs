@@ -20,6 +20,15 @@ import {
   runMarker,
 } from "./publication.mjs";
 
+test("a cancelled coordinator stops a GitHub command through its abort signal", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const gh = createGhRunner({ command: process.execPath });
+  await assert.rejects(gh(["-e", ""], { signal: controller.signal }), {
+    name: "AbortError",
+  });
+});
+
 // Fake gh: a command runner `(args, { env, input }) -> stdout`. No real gh, no network.
 function fakeGh(handlers = {}) {
   const calls = [];

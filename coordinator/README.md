@@ -293,3 +293,39 @@ Model-free proof of this layout (real Sandcastle and Seatbelt, no model, no cred
 Terminal `human-review` and `needs-human` states are handoffs. This coordinator has no GitHub adapter, merge operation, deployment operation, or trigger integration.
 
 When a `publication` option (git + tracker seams) is supplied, review is the final step: after the draft PR, the reviewer's resulting commit gets final checks (failures allow corrections within the existing two-cycle budget and deadline, then another check run; persistent failure ends `checks-failed` with the PR still draft). That end also posts one PR comment, best effort. The comment has fixed text and points to the run report, and a per-run marker keeps a repeat from adding a second. No PR, no writers, or any other end posts nothing. A failed write is recorded as a `final-checks-notice-failed` event and does not change the outcome. On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts a review comment (`tracker.postReviewComment`), and marks the PR ready (`tracker.markReady`). A moved remote head refuses the push and the run fails with the PR draft. Merge and deployment stay manual.
+
+# Explore an existing issue
+
+```sh
+node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
+```
+
+Explore starts only on explicit invocation. It investigates the checkout's current HEAD in the
+existing Sandcastle sandbox, without readiness or triage, and automatically posts a self-contained
+issue comment. Each invocation has a fresh run ID and comment. Repository selection is a local
+checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
+Sandcastle is the default runner and requires explicit `--model` and task-owned `--codex-home`,
+following the existing auth-directory rules. `--runner fixture` is available for injected coordinator
+fixtures; an unscripted fixture invocation cannot generate a report.
+
+`--deadline-minutes` accepts integers from 1 to 120, default 30, and bounds context loading,
+investigation and publication. Complete originating issue metadata and paginated comments,
+including prior factory comments, are passed as data. A conservative 64 KiB UTF-8 context envelope
+rejects oversized originating discussion explicitly without truncating it. Read errors and missing
+comment pages stop before investigation. A report larger than 60,000 characters is saved but not
+published; it is never silently shortened.
+
+The JSON output and private `<run-id>.json` record expose `investigationOutcome` (`complete`,
+`inconclusive`, or null), `terminationReason` (`normal`, `deadline`, `interrupted`,
+`context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
+`not-published`, or `failed`) separately. A complete finding can establish invalidity or prior
+resolution. Complete and inconclusive results exit 0 only with normal termination and successful
+publication. All other ends exit 1. Reports include the starting revision and writer identity:
+`FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
+
+Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
+beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
+Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
+Structured sections require usable text but cannot mechanically prove the model's evidence or
+conclusions. Deadline draft publication (#134), saved-run publication retry and reconciliation
+(#135), richer experiment evidence (#136), and bounded linked context (#137) are separate follow-ups.

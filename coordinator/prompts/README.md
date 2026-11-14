@@ -105,6 +105,17 @@ A **review** result still invalid after the resume is decided from git, never fr
 Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
 
+## exploration.md
+
+Explore has no upstream Sandcastle counterpart. It uses the same native prompt-file substitution,
+task sandbox, source Git guard, private evidence capture and bounded continuation mechanism.
+The prompt asks for autonomous investigation, competing explanations, qualified findings and a
+self-contained report. It permits disposable experimental edits and forbids delivered changes,
+commits and GitHub actions. The runner rejects recorded commits or a moved HEAD and the coordinator
+discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
+after the investigation and never changes labels. Full originating issue metadata, body and all
+comments are prompt arguments; none is interpolated into a shell command.
+
 Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
 the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking

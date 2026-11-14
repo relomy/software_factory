@@ -3,6 +3,7 @@
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. `prTitle` and `prBody` have their own rules in the engine.
 const MODEL_RESULTS = {
+  exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question"],
   correction: ["implemented", "question"],
   review: ["reviewed", "question"],
@@ -21,6 +22,21 @@ export function resultShapeError(
     return `${phase} phase must return a structured object`;
   if (!allowedResults.includes(value.result))
     return `Unsupported ${phase} result: ${value.result}`;
+  if (phase === "exploration") {
+    for (const key of [
+      "question",
+      "reproduction",
+      "findings",
+      "competingExplanations",
+      "solutions",
+      "nextAction",
+      "limitations",
+      "conclusion",
+    ]) {
+      if (typeof value[key] !== "string" || !value[key].trim())
+        return `exploration requires non-empty ${key}`;
+    }
+  }
   if (value.result === "question") {
     const error = questionsError(phase, value.questions);
     if (error) return error;

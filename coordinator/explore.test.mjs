@@ -1,0 +1,255 @@
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { main } from "./cli.mjs";
+import { buildPhasePrompt } from "./prompts.mjs";
+import { createExploreGithub } from "./explore.mjs";
+
+import { report, exploreFixture } from "./fixtures/explore.mjs";
+
+test("explicit Explore publishes a self-contained resolved finding with full discussion and distinct run identity", async (t) => {
+  const f = await exploreFixture(t);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(f.tasks[0].input.comments[0].body, f.comments[0].body);
+  assert.equal(f.tasks[0].request, "$(touch forbidden) `bad` {{request}}");
+  assert.match(f.published[0], /Already resolved/);
+  assert.match(f.published[0], /transport failure/);
+  assert.match(f.published[0], new RegExp(f.head));
+  const state = await f.saved();
+  assert.equal(state.investigationOutcome, "complete");
+  assert.equal(state.terminationReason, "normal");
+  assert.equal(state.publication.status, "published");
+  assert.deepEqual(state.writerIdentity, f.github.identity);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.notEqual(f.tasks[0].id, f.tasks[1].id);
+  assert.equal(f.published.length, 2);
+});
+
+test("production investigation prompt preserves data and requires bounded autonomous evidence gathering", async () => {
+  const built = await buildPhasePrompt(
+    "exploration",
+    {
+      id: "explore-test",
+      title: "Question",
+      request: "$(bad) {{discussion}}",
+      input: { head: "a".repeat(40), comments: [{ body: "Final comment" }] },
+    },
+    { currentHead: "a".repeat(40) },
+    []
+  );
+  assert.equal(built.arguments.request, "$(bad) {{discussion}}");
+  assert.match(built.arguments.discussion, /Final comment/);
+  assert.match(built.template, /competing explanations/);
+  assert.match(built.template, /Do not commit/);
+});
+
+test("deadline aborts investigation and records an unpublished nonzero end", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = await exploreFixture(t);
+  let entered;
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  let signal;
+  let closed = false;
+  f.dependencies.createPhaseRunner = async () => ({
+    run(_phase, context) {
+      signal = context.signal;
+      entered();
+      return new Promise(() => {});
+    },
+    async close() {
+      closed = true;
+    },
+  });
+  const running = main(f.args, f.dependencies);
+  await started;
+  t.mock.timers.tick(30 * 60_000);
+  assert.equal(await running, 1);
+  assert.equal(signal.aborted, true);
+  assert.equal(closed, true);
+  assert.equal(f.published.length, 0);
+  const state = await f.saved();
+  assert.equal(state.terminationReason, "deadline");
+  assert.equal(state.investigationOutcome, null);
+});
+
+test("inconclusive evidence is successful when published, with uncertainty intact", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      return {
+        ...report,
+        result: "inconclusive",
+        conclusion:
+          "Insufficient evidence: transport and parser remain plausible; low confidence.",
+      };
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.match(f.published[0], /Insufficient evidence/);
+  assert.equal((await f.saved()).investigationOutcome, "inconclusive");
+});
+
+test("context failures stop before investigation or publication without silently dropping data", async (t) => {
+  for (const mode of [
+    "unreadable",
+    "incomplete",
+    "oversize",
+    "pull-request",
+    "missing",
+  ]) {
+    await t.test(mode, async (t) => {
+      const f = await exploreFixture(t);
+      if (mode === "unreadable")
+        f.github.listComments = async () => {
+          throw new Error("Cannot read page 2");
+        };
+      if (mode === "incomplete") f.github.listComments = async () => [];
+      if (mode === "oversize") f.comments.push({ body: "x".repeat(65536) });
+      if (mode === "pull-request")
+        f.github.getIssue = async () => ({
+          number: 9,
+          title: "PR",
+          body: "B",
+          pull_request: {},
+        });
+      if (mode === "missing") f.github.getIssue = async () => null;
+      assert.equal(await main(f.args, f.dependencies), 1);
+      assert.equal(f.tasks.length, 0);
+      assert.equal(f.published.length, 0);
+      assert.equal(
+        (await f.saved()).terminationReason,
+        "context-loading-failure"
+      );
+    });
+  }
+});
+
+test("execution and publication failures preserve truthful separate statuses and useful saved report", async (t) => {
+  for (const mode of ["execution", "malformed", "publication"]) {
+    await t.test(mode, async (t) => {
+      const f = await exploreFixture(t);
+      if (mode === "execution")
+        f.dependencies.createPhaseRunner = async () => ({
+          async run() {
+            throw new Error("Model unavailable");
+          },
+        });
+      if (mode === "malformed")
+        f.dependencies.createPhaseRunner = async () => ({
+          async run() {
+            return { result: "complete", findings: "private/path only" };
+          },
+        });
+      if (mode === "publication")
+        f.github.createComment = async () => {
+          throw new Error("GitHub unavailable");
+        };
+      assert.equal(await main(f.args, f.dependencies), 1);
+      const state = await f.saved();
+      assert.equal(
+        state.terminationReason,
+        mode === "publication" ? "normal" : "execution-failure"
+      );
+      assert.equal(
+        state.publication.status,
+        mode === "publication" ? "failed" : "not-published"
+      );
+      assert.equal(
+        state.investigationOutcome,
+        mode === "publication" ? "complete" : null
+      );
+      if (mode === "publication")
+        assert.match(state.report, /Observed parser.mjs:12/);
+    });
+  }
+});
+
+test("Explore rejects implementation and triage options before any external action", async (t) => {
+  const f = await exploreFixture(t);
+  for (const option of [
+    "--task",
+    "--branch",
+    "--readiness-only",
+    "--no-writers",
+    "--review-pr",
+    "--resume-checks",
+  ]) {
+    await assert.rejects(
+      main([...f.args, option, "x"], f.dependencies),
+      /Unknown Explore option/
+    );
+  }
+  assert.equal(f.tasks.length, 0);
+  assert.equal(f.published.length, 0);
+});
+
+test("investigation receives entire issue metadata and retains private runner evidence", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async (_options, task) => ({
+    async run(_phase, context) {
+      const built = await buildPhasePrompt("exploration", task, context, []);
+      assert.match(built.arguments.issueDetails, /"number":9/);
+      const evidence = await context.captureEvidence({
+        returned: { stdout: "Observed baseline rejection" },
+      });
+      assert.match(
+        await readFile(evidence.absolutePath, "utf8"),
+        /Observed baseline rejection/
+      );
+      return report;
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal((await f.saved()).evidence.length, 1);
+});
+
+test("GitHub adapter loads all pages and publishes issue text as stdin using the recorded writer credential", async () => {
+  const calls = [];
+  const gh = async (args, options = {}) => {
+    calls.push({ args, options });
+    assert.equal(options.env.GH_TOKEN, "fixture-secret");
+    if (args[1] === "user") return "fixture-writer";
+    if (args.includes("--paginate"))
+      return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
+    if (args.includes("POST")) return '{"id":10}';
+    return '{"number":9,"title":"Question","body":"Data"}';
+  };
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    env: { FACTORY_WRITER_TOKEN: "fixture-secret" },
+    gh,
+  });
+  assert.deepEqual(github.identity, {
+    mode: "explicit-credential",
+    login: "fixture-writer",
+  });
+  assert.equal((await github.getIssue(9)).number, 9);
+  assert.deepEqual(await github.listComments(9), [
+    { body: "First" },
+    { body: "Last" },
+  ]);
+  await github.createComment(9, "$(bad) `data`");
+  const write = calls.at(-1);
+  assert.equal(write.options.input, '{"body":"$(bad) `data`"}');
+  assert.ok(!write.args.includes("$(bad) `data`"));
+});
+
+test("an existing issue with an empty body can still be investigated", async (t) => {
+  const f = await exploreFixture(t);
+  f.github.getIssue = async () => ({
+    number: 9,
+    title: "Question in title",
+    body: null,
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+});
+
+test("a publication without a comment identity is not reported as successful", async (t) => {
+  const f = await exploreFixture(t);
+  f.github.createComment = async () => ({ id: null });
+  assert.equal(await main(f.args, f.dependencies), 1);
+  assert.equal((await f.saved()).publication.status, "failed");
+});

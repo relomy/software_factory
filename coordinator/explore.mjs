@@ -1,0 +1,301 @@
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import {
+  acquireLease,
+  releaseLease,
+  defaultStateDirectory,
+} from "./engine.mjs";
+import { ensurePrivateDirectory, writePrivate } from "./private-files.mjs";
+import { gitChildEnv } from "./git-env.mjs";
+import { repositorySlug } from "./readiness.mjs";
+import {
+  createGhRunner,
+  createGhTracker,
+  resolveWriterIdentity,
+  WRITER_TOKEN_ENV,
+} from "./gh.mjs";
+import { resultShapeError } from "./result-shape.mjs";
+import { createProcessDiagnostics } from "./process-diagnostics.mjs";
+import { credentialToken } from "./credential.mjs";
+
+const EXPLORE_SECTIONS = {
+  question: "Question and scope",
+  reproduction: "Reproduction: expected and observed",
+  findings: "Findings and evidence",
+  competingExplanations: "Competing explanations",
+  solutions: "Potential solutions and regression risks",
+  nextAction: "Recommended next action",
+  limitations: "Limitations and omitted context",
+  conclusion: "Qualified conclusion",
+};
+
+export async function createExploreGithub({
+  repo,
+  env = process.env,
+  gh = createGhRunner(),
+  signal,
+}) {
+  const credential = credentialToken(env[WRITER_TOKEN_ENV]);
+  const boundedGh = (args, options) => gh(args, { ...options, signal });
+  const tracker = createGhTracker({ repo, credential, gh: boundedGh });
+  return {
+    identity: await resolveWriterIdentity({ credential, gh: boundedGh }),
+    getIssue: (issue) =>
+      boundedGh(
+        ["api", `repos/${repo}/issues/${issue}`],
+        credential ? { env: { GH_TOKEN: credential } } : {}
+      ).then(JSON.parse),
+    listComments: tracker.listComments,
+    createComment: tracker.createComment,
+  };
+}
+
+// Conservative input envelope: at most 64 KiB of UTF-8 issue/discussion data,
+// leaving room for instructions, repository inspection and output in the model context.
+// Never shorten the originating discussion to make it fit.
+const CONTEXT_BYTES = 64 * 1024;
+
+export async function runExploreCommand(
+  args,
+  { createPhaseRunner, createExploreGithub: createGithub = createExploreGithub }
+) {
+  const options = { runner: "sandcastle", deadlineMinutes: 30 };
+  const names = {
+    "--repo": "repositoryPath",
+    "--issue": "issue",
+    "--runner": "runner",
+    "--model": "model",
+    "--codex-home": "codexHome",
+    "--state-dir": "stateDir",
+    "--deadline-minutes": "deadlineMinutes",
+  };
+  for (let i = 0; i < args.length; i += 2) {
+    if (!names[args[i]]) throw new Error(`Unknown Explore option: ${args[i]}`);
+    if (!args[i + 1] || args[i + 1].startsWith("--"))
+      throw new Error(`${args[i]} requires a value`);
+    options[names[args[i]]] = args[i + 1];
+  }
+  options.issue = Number(options.issue);
+  options.deadlineMinutes = Number(options.deadlineMinutes);
+  if (
+    !options.repositoryPath ||
+    !Number.isInteger(options.issue) ||
+    options.issue < 1
+  )
+    throw new Error("Explore requires --repo <checkout> and --issue <number>");
+  if (
+    !Number.isInteger(options.deadlineMinutes) ||
+    options.deadlineMinutes < 1 ||
+    options.deadlineMinutes > 120
+  )
+    throw new Error("--deadline-minutes must be an integer from 1 to 120");
+  if (!["sandcastle", "fixture"].includes(options.runner))
+    throw new Error(`Unknown runner: ${options.runner}`);
+  if (options.runner === "sandcastle" && (!options.model || !options.codexHome))
+    throw new Error("Sandcastle Explore requires --model and --codex-home");
+  options.repositoryPath = resolve(options.repositoryPath);
+  const repo = repositorySlug(options.repositoryPath);
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: options.repositoryPath,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
+  const id = `explore-${randomUUID()}`;
+  options.branch = `factory/${id}`;
+  options.exploration = true;
+  const directory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  ensurePrivateDirectory(directory);
+  const lease = await acquireLease(directory, id);
+  const lifecycle = createProcessDiagnostics({
+    diagnosticsDirectory: join(directory, "diagnostics", id),
+    taskId: id,
+    runId: id,
+  });
+  lifecycle.record("run-started", { kind: "explore", startingCommit: head });
+  const state = {
+    taskId: id,
+    runId: id,
+    kind: "explore",
+    repo,
+    issue: options.issue,
+    startingCommit: head,
+    executionConfig: options,
+    investigationOutcome: null,
+    terminationReason: null,
+    publication: { status: "not-published" },
+    history: [],
+  };
+  const save = () =>
+    writePrivate(
+      join(directory, `${id}.json`),
+      `${JSON.stringify(state, null, 2)}\n`
+    );
+  let runner;
+  let github;
+  let stage = "context-loading";
+  const controller = new AbortController();
+  let deadlineExpired = false;
+  const deadline = setTimeout(() => {
+    deadlineExpired = true;
+    controller.abort(new Error("Explore exceeded its overall deadline"));
+  }, options.deadlineMinutes * 60_000);
+  const onInterrupt = () => controller.abort(new Error("Explore interrupted"));
+  process.once("SIGINT", onInterrupt);
+  process.once("SIGTERM", onInterrupt);
+  const bounded = async (operation) => {
+    controller.signal.throwIfAborted();
+    let abort;
+    const interrupted = new Promise((_, reject) => {
+      abort = () => reject(controller.signal.reason);
+      controller.signal.addEventListener("abort", abort, { once: true });
+    });
+    try {
+      return await Promise.race([
+        Promise.resolve().then(operation),
+        interrupted,
+      ]);
+    } finally {
+      controller.signal.removeEventListener("abort", abort);
+    }
+  };
+  try {
+    save();
+    github = await bounded(() =>
+      createGithub({ repo, signal: controller.signal })
+    );
+    state.writerIdentity = github.identity;
+    const issue = await bounded(() => github.getIssue(options.issue));
+    if (
+      !issue ||
+      issue.pull_request ||
+      issue.number !== options.issue ||
+      (issue.body !== null && typeof issue.body !== "string") ||
+      typeof issue.title !== "string"
+    )
+      throw new Error(
+        "Explore target must be an existing issue with readable content"
+      );
+    const comments = await bounded(() => github.listComments(options.issue));
+    if (
+      !Array.isArray(comments) ||
+      comments.some((comment) => typeof comment.body !== "string") ||
+      (Number.isInteger(issue.comments) && comments.length < issue.comments)
+    )
+      throw new Error("Complete originating discussion could not be loaded");
+    const task = {
+      id,
+      title: issue.title,
+      request: issue.body || "(Empty issue body)",
+      input: { head, issue, comments },
+    };
+    if (Buffer.byteLength(JSON.stringify(task), "utf8") > CONTEXT_BYTES)
+      throw new Error(
+        `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`
+      );
+    writePrivate(
+      join(directory, "requests", `${id}.json`),
+      JSON.stringify(task, null, 2)
+    );
+    stage = "execution";
+    runner = await bounded(() =>
+      createPhaseRunner(options, task, directory, [], [], { runId: id })
+    );
+    const output = await bounded(() =>
+      runner.run("exploration", {
+        task,
+        currentHead: head,
+        startingCommit: head,
+        signal: controller.signal,
+        captureEvidence: async (evidence) => {
+          const path = join(
+            "evidence",
+            id,
+            `turn-${(state.evidence?.length ?? 0) + 1}.json`
+          );
+          const absolutePath = join(directory, path);
+          writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
+          (state.evidence ??= []).push(path);
+          save();
+          return { path, absolutePath };
+        },
+        recordContinuation: async (details) => {
+          (state.continuations ??= []).push(details);
+          save();
+        },
+        recordSourceGitNotes: async (details) => {
+          (state.sourceGitNotes ??= []).push(details);
+          save();
+        },
+      })
+    );
+    const invalid = resultShapeError("exploration", output);
+    if (invalid) throw new Error(invalid);
+    state.investigationOutcome = output.result;
+    state.terminationReason = "normal";
+    state.history.push({ phase: "exploration", result: output });
+    state.report =
+      `<!-- software-factory-explore:${id} -->\n## Explore: ${output.result}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
+      Object.entries(EXPLORE_SECTIONS)
+        .map(([key, title]) => `### ${title}\n\n${output[key]}`)
+        .join("\n\n");
+    save();
+    stage = "publication";
+    if (state.report.length > 60_000)
+      throw new Error(
+        "Explore report exceeds GitHub comment size; saved locally without truncation"
+      );
+    const comment = await bounded(() =>
+      github.createComment(options.issue, state.report)
+    );
+    if (!comment?.id)
+      throw new Error(
+        "GitHub publication returned no comment identity; publication is unconfirmed"
+      );
+    state.publication = { status: "published", comment };
+  } catch (error) {
+    state.error = error instanceof Error ? error.message : String(error);
+    if (stage === "publication")
+      state.publication = { status: "failed", error: state.error };
+    else state.terminationReason = `${stage}-failure`;
+    if (controller.signal.aborted)
+      state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
+  } finally {
+    clearTimeout(deadline);
+    process.off("SIGINT", onInterrupt);
+    process.off("SIGTERM", onInterrupt);
+    try {
+      await runner?.close?.({ discard: true });
+    } catch (error) {
+      state.cleanupError = String(error);
+      if (state.terminationReason === "normal")
+        state.terminationReason = "execution-failure";
+    }
+    try {
+      save();
+    } finally {
+      await releaseLease(lease, id);
+    }
+  }
+  const exitCode =
+    state.terminationReason === "normal" &&
+    state.publication.status === "published"
+      ? 0
+      : 1;
+  lifecycle.record("run-ended", {
+    exitCode,
+    investigationOutcome: state.investigationOutcome,
+    terminationReason: state.terminationReason,
+    publicationStatus: state.publication.status,
+  });
+  console.log(
+    JSON.stringify(
+      { ...state, statePath: join(directory, `${id}.json`), exitCode },
+      null,
+      2
+    )
+  );
+  return exitCode;
+}

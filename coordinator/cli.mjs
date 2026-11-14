@@ -17,6 +17,7 @@ import {
 } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
+import { runExploreCommand } from "./explore.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
 import {
   resolveFactoryPullRequest,
@@ -37,6 +38,7 @@ export async function main(
   {
     createWriters = createImplementationWriters,
     createPhaseRunner = makePhaseRunner,
+    createExploreGithub,
     fetchIssue = async (repo, issue) =>
       JSON.parse(
         await createGhRunner()([
@@ -52,10 +54,15 @@ export async function main(
     reportProcessLifecycle = false,
   } = {}
 ) {
+  if (args[0] === "explore")
+    return runExploreCommand(args.slice(1), {
+      createPhaseRunner,
+      createExploreGithub,
+    });
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options]"
+      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options]"
     );
   }
   const options = parseOptions(args.slice(1));
@@ -517,6 +524,7 @@ async function makePhaseRunner(
     setup,
     runId: correlation.runId,
     readOnly: options.readinessOnly,
+    exploration: options.exploration,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
     runtimeDirectory: resolve(stateDirectory, "runtime", task.id),

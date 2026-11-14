@@ -20,6 +20,7 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) =>
     new Promise((resolve, reject) => {
       const child = spawn(command, args, {
+        signal: options.signal,
         env: {
           ...process.env,
           GH_PROMPT_DISABLED: "1",

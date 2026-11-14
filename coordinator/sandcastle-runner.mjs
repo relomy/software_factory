@@ -77,6 +77,7 @@ export class SandcastlePhaseRunner {
     runtimeDirectory,
     deadlineMinutes = 15,
     readOnly = false,
+    exploration = false,
     createWorktreeImpl = createWorktree,
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
@@ -96,7 +97,7 @@ export class SandcastlePhaseRunner {
     if (
       !Array.isArray(checks) ||
       checks.some((command) => !command.trim()) ||
-      (!readOnly && checks.length === 0)
+      (!readOnly && !exploration && checks.length === 0)
     ) {
       throw new Error(
         "Sandcastle execution requires check commands (from .factory.json) unless running read-only readiness"
@@ -133,6 +134,7 @@ export class SandcastlePhaseRunner {
     this.checks = checks;
     this.setup = setup;
     this.readOnly = readOnly;
+    this.exploration = exploration;
     this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
     this.deadlineMinutes = deadlineMinutes;
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
@@ -153,6 +155,8 @@ export class SandcastlePhaseRunner {
   }
 
   async run(phase, context) {
+    if (this.exploration && phase !== "exploration")
+      throw new Error("Explore runner only supports exploration");
     try {
       await this.open(context.signal, context.currentHead, {
         recordSandboxHooks: context.recordSandboxHooks,
@@ -241,7 +245,13 @@ export class SandcastlePhaseRunner {
       });
     }
     if (
-      !["readiness", "implementation", "review", "correction"].includes(phase)
+      ![
+        "readiness",
+        "implementation",
+        "review",
+        "correction",
+        "exploration",
+      ].includes(phase)
     ) {
       throw new Error(`Unsupported Sandcastle phase: ${phase}`);
     }
@@ -949,6 +959,12 @@ export class SandcastlePhaseRunner {
   // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
   // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
   async finishPhase(phase, { result, output, beforeHead }) {
+    if (phase === "exploration") {
+      if ((await this.readHead()) !== beforeHead || result.commits.length > 0)
+        throw new Error("Explore must not create commits");
+      // Experimental edits are disposable; the coordinator discards this worktree.
+      return output;
+    }
     if (phase === "readiness" || phase === "review") {
       if (phase === "review") {
         // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
