@@ -1396,13 +1396,48 @@ export function ensureLocalBranch(
   });
 }
 
+const RESULT_OPEN = "<factory-result>";
+const RESULT_CLOSE = "</factory-result>";
+
+// The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
+// closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the
+// parse error is reported from that text.
+function findResultBlocks(stdout) {
+  const blocks = [];
+  let from = 0;
+  for (;;) {
+    const start = stdout.indexOf(RESULT_OPEN, from);
+    if (start === -1) return blocks;
+    const contentStart = start + RESULT_OPEN.length;
+    let end = stdout.indexOf(RESULT_CLOSE, contentStart);
+    if (end === -1) return blocks;
+    const first = end;
+    while (!parsesAsJson(stdout.slice(contentStart, end))) {
+      end = stdout.indexOf(RESULT_CLOSE, end + RESULT_CLOSE.length);
+      if (end === -1) {
+        end = first;
+        break;
+      }
+    }
+    blocks.push(stdout.slice(contentStart, end));
+    from = end + RESULT_CLOSE.length;
+  }
+}
+
+function parsesAsJson(text) {
+  try {
+    JSON.parse(text.trim());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
 // whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
 // (`output` is the parsed result). `blocks` is the raw text of every block found.
 function readAgentResult(stdout, phase) {
-  const blocks = [
-    ...stdout.matchAll(/<factory-result>([\s\S]*?)<\/factory-result>/gu),
-  ].map((match) => match[1]);
+  const blocks = findResultBlocks(stdout);
   if (blocks.length === 0)
     return {
       kind: "missing",

@@ -1665,6 +1665,11 @@ for (const [label, stdout, error] of [
     `${IMPLEMENTED}${IMPLEMENTED}`,
     "Agent output contained 2 <factory-result> blocks, expected one",
   ],
+  [
+    "a malformed result block followed by a valid one",
+    `<factory-result>{"result":"implemented"</factory-result>${IMPLEMENTED}`,
+    "Agent output contained 2 <factory-result> blocks, expected one",
+  ],
 ]) {
   test(`${label} is resumed once with a prompt that quotes the error, and the error is the continuation reason`, async () => {
     const harness = await continuationHarness({
@@ -1739,6 +1744,20 @@ test("the extra-brace review turn of --review-pr 90 is resumed, the recovered tu
     assert.match(resumes[0].prompt, position2674);
     assert.match(harness.continuations[0].reason, position2674);
     assert.match(harness.continuations.at(-1).reason, position2674);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a closing tag quoted inside a JSON string does not end the block, so the review reads as one valid result with no resume", async () => {
+  const stdout = await fixture("issue-40-review-quoted-closing-tag.txt");
+  const harness = await continuationHarness({ first: () => ({ stdout }) });
+  try {
+    const result = await harness.runner.run("review", harness.context);
+    assert.equal(result.result, "reviewed");
+    assert.match(result.summary, /completionSignal: "<\/factory-result>"/);
+    assert.equal(resumePrompts(harness).length, 0);
+    assert.equal(harness.evidence[0].resultRead.blocks.length, 1);
   } finally {
     await harness.cleanup();
   }
