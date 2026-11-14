@@ -1665,6 +1665,11 @@ for (const [label, stdout, error] of [
     `${IMPLEMENTED}${IMPLEMENTED}`,
     "Agent output contained 2 <factory-result> blocks, expected one",
   ],
+  [
+    "a malformed result block followed by a valid one",
+    `<factory-result>{"result":"implemented"</factory-result>${IMPLEMENTED}`,
+    "Agent output contained 2 <factory-result> blocks, expected one",
+  ],
 ]) {
   test(`${label} is resumed once with a prompt that quotes the error, and the error is the continuation reason`, async () => {
     const harness = await continuationHarness({
