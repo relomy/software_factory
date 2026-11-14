@@ -301,6 +301,7 @@ export class SandcastlePhaseRunner {
     signal?.throwIfAborted();
     if (this.runRepository)
       reopenRunRepository(this.runRepository, {
+        full: false,
         git: (cwd, ...args) =>
           execFileSync("git", args, {
             cwd,

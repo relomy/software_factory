@@ -36,18 +36,24 @@ export async function initializeRunRepository({
       "Run repositories require a complete non-bare repository root"
     );
   git(sourcePath, "cat-file", "-e", `${startingCommit}^{commit}`);
-  const tree = git(sourcePath, "ls-tree", "-r", startingCommit);
+  // NUL-terminated so paths with spaces or non-ASCII characters are not quoted by git and still match.
+  const entries = git(sourcePath, "ls-tree", "-rz", startingCommit)
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => ({
+      mode: entry.slice(0, entry.indexOf(" ")),
+      path: entry.slice(entry.indexOf("\t") + 1),
+    }));
   if (
-    /^160000 /mu.test(tree) ||
-    /\t\.lfsconfig$/mu.test(tree) ||
-    tree
-      .split("\n")
-      .filter((line) => /\t(?:.*\/)?\.gitattributes$/u.test(line))
-      .some((line) =>
-        /filter=lfs/u.test(
-          git(sourcePath, "show", `${startingCommit}:${line.split("\t")[1]}`)
-        )
-      )
+    entries.some(
+      ({ mode, path }) =>
+        mode === "160000" ||
+        path === ".lfsconfig" ||
+        (/(?:^|\/)\.gitattributes$/u.test(path) &&
+          /filter=lfs/u.test(
+            git(sourcePath, "show", `${startingCommit}:${path}`)
+          ))
+    )
   )
     throw new Error("Run repositories do not yet support submodules or LFS");
   ensurePrivateDirectory(directory);
@@ -112,14 +118,16 @@ export async function initializeRunRepository({
   return reopenRunRepository(metadata, { git });
 }
 
-export function reopenRunRepository(metadata, { git }) {
+// `full: false` is the per-phase check: ownership, object-storage independence and head agreement, without the
+// whole-repository `git fsck` that initialization and recovery run (the default).
+export function reopenRunRepository(metadata, { git, full = true }) {
   const fail = (reason) => {
     throw new Error(
       `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`
     );
   };
   try {
-    return verifyRunRepository(metadata, git, fail);
+    return verifyRunRepository(metadata, git, fail, full);
   } catch (error) {
     // Missing paths and Git failures are reported like any other validation failure, naming the retained storage.
     if (
@@ -133,7 +141,7 @@ export function reopenRunRepository(metadata, { git }) {
   }
 }
 
-function verifyRunRepository(metadata, git, fail) {
+function verifyRunRepository(metadata, git, fail, full) {
   if (metadata.version !== 1 || metadata.status !== "initialized")
     fail("unsupported or incomplete ownership metadata");
   const path = metadata.repositoryPath;
@@ -176,7 +184,7 @@ function verifyRunRepository(metadata, git, fail) {
   inspect(objects);
   git(path, "cat-file", "-e", `${metadata.startingCommit}^{commit}`);
   git(path, "cat-file", "-e", `${metadata.currentHead}^{commit}`);
-  git(path, "fsck", "--full", "--no-dangling");
+  if (full) git(path, "fsck", "--full", "--no-dangling");
   if (git(path, "rev-parse", metadata.taskRef) !== metadata.currentHead)
     fail("recorded task head differs");
   if (metadata.taskWorkspace) {
