@@ -335,7 +335,13 @@ repository through the engine before the first phase, and implementation, checks
 correction, Git guards, the hook gate, dependencies and sandbox mounts all use it; the source
 checkout receives no sandbox write grant. Readiness-only runs, `--resume-checks` and `--retry-setup`
 keep source-repository behavior, and resuming a saved independent run is refused (retaining its work)
-until recovery support lands. Publication from independent storage is tracked separately under #110.
+until recovery support lands. Publication of an independent run reads the intended remote URL from
+the source configuration (read only; a remote resolving to the source or run repository is refused),
+then pushes from a fresh clean detached checkout of the approved head inside the run storage, so the
+target repository's pre-push hook dispatches against that tree. Nothing is fetched back into or
+written to the source, the run repository has no remote, and the initial force push, expected-head
+leases, ancestry check, remote verification and retry behavior are unchanged. The checkout needs
+whatever the pre-push hook itself needs (for example installed dependencies).
 
 Supported inputs are complete non-bare repository roots, including linked worktrees, with the
 starting commit available locally. Shallow repositories, submodules and LFS are rejected before
