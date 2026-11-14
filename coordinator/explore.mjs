@@ -7,7 +7,11 @@ import {
   releaseLease,
   defaultStateDirectory,
 } from "./engine.mjs";
-import { ensurePrivateDirectory, writePrivate } from "./private-files.mjs";
+import {
+  ensurePrivateDirectory,
+  writePrivate,
+  makeTreePrivate,
+} from "./private-files.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { repositorySlug } from "./readiness.mjs";
 import {
@@ -147,11 +151,76 @@ export async function runExploreCommand(
   const draftDirectory = join(directory, "runtime", id, "explore-drafts");
   ensurePrivateDirectory(draftDirectory);
   state.draftDirectory = draftDirectory;
+  const evidenceDirectory = join(directory, "runtime", id, "explore-evidence");
+  ensurePrivateDirectory(evidenceDirectory);
+  state.evidenceDirectory = evidenceDirectory;
+  const retainExperiments = (output) => {
+    output.unavailableArtifacts = [
+      ...new Set(
+        output.experiments.flatMap((experiment) => experiment.artifacts)
+      ),
+    ].filter((name) => {
+      const parts = name.split("/");
+      if (
+        parts.some((part) => !part || part === "." || part === "..") ||
+        name.includes("\\")
+      )
+        return true;
+      try {
+        let path = evidenceDirectory;
+        if (!lstatSync(path).isDirectory()) return true;
+        for (const [index, part] of parts.entries()) {
+          path = join(path, part);
+          const entry = lstatSync(path);
+          if (
+            index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory()
+          )
+            return true;
+        }
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    state.experimentalEvidence = join(
+      directory,
+      "evidence",
+      id,
+      "experiments.json"
+    );
+    writePrivate(
+      state.experimentalEvidence,
+      JSON.stringify(
+        {
+          startingCommit: head,
+          baseline: output.baseline,
+          experiments: output.experiments,
+          missingEvidence: output.missingEvidence,
+          unavailableArtifacts: output.unavailableArtifacts,
+        },
+        null,
+        2
+      )
+    );
+    return output;
+  };
   const renderReport = (output, heading) =>
     `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
     Object.entries(EXPLORE_SECTIONS)
-      .map(([key, title]) => `### ${title}\n\n${output[key]}`)
-      .join("\n\n");
+      .map(
+        ([key, title]) =>
+          `### ${title}\n\n${output[key]}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
+      )
+      .join("\n\n") +
+    `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
+    (output.experiments.length
+      ? output.experiments
+          .map(
+            (experiment) =>
+              `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`
+          )
+          .join("\n\n")
+      : "No material modified conditions were tested.");
   let runner;
   let github;
   let stage = "context-loading";
@@ -225,6 +294,7 @@ export async function runExploreCommand(
     const output = await bounded(() =>
       runner.run("exploration", {
         draftDirectory,
+        evidenceDirectory,
         task,
         currentHead: head,
         startingCommit: head,
@@ -253,6 +323,7 @@ export async function runExploreCommand(
     );
     const invalid = resultShapeError("exploration", output);
     if (invalid) throw new Error(invalid);
+    retainExperiments(output);
     state.investigationOutcome = output.result;
     state.terminationReason = "normal";
     state.history.push({ phase: "exploration", result: output });
@@ -299,6 +370,7 @@ export async function runExploreCommand(
             if (!stat.isFile() || stat.size > 60_000) continue;
             const draft = JSON.parse(readFileSync(path, "utf8"));
             if (resultShapeError("exploration", draft)) continue;
+            retainExperiments(draft);
             const report = renderReport(draft, "PARTIAL — deadline-terminated");
             if (report.length > 60_000) continue;
             state.latestDraft = path;
@@ -386,6 +458,11 @@ export async function runExploreCommand(
         state.terminationReason = "execution-failure";
     }
     try {
+      // Never follow a replaced root into a tree outside the retained artifacts.
+      if (
+        lstatSync(evidenceDirectory, { throwIfNoEntry: false })?.isDirectory()
+      )
+        await makeTreePrivate(evidenceDirectory);
       save();
     } finally {
       await releaseLease(lease, id);

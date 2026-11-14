@@ -115,6 +115,13 @@ commits and GitHub actions. The runner rejects recorded commits or a moved HEAD 
 discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
 after the investigation and never changes labels. Full originating issue metadata, body and all
 comments are prompt arguments; none is interpolated into a shell command.
+The `evidenceDirectory` argument names a private directory in that same existing writable runtime
+mount for material patches, command output and supporting artifacts, saved before reverting an
+experiment. Reports and milestone drafts require a baseline, material experiment records with
+inline commands/changes/expected and observed results, relative artifact references, and explicit
+missing-evidence limitations qualifying conclusions. The host retains the record and renders the
+inline evidence in the comment; it discloses unavailable artifact references without reading
+outside the evidence directory. Artifact contents and factual quality are not mechanically verified.
 The `draftDirectory` argument names an owner-only directory within the existing writable runtime
 mount. At meaningful milestones the prompt asks for standalone report-shaped JSON files, atomically
 renamed to increasing numeric filenames. These private artifacts persist independently of the final

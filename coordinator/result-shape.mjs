@@ -32,9 +32,33 @@ export function resultShapeError(
       "nextAction",
       "limitations",
       "conclusion",
+      "baseline",
+      "missingEvidence",
     ]) {
       if (typeof value[key] !== "string" || !value[key].trim())
         return `exploration requires non-empty ${key}`;
+    }
+    if (!Array.isArray(value.experiments))
+      return "exploration requires an experiments array (empty when no modified conditions were tested)";
+    for (const experiment of value.experiments) {
+      for (const key of [
+        "name",
+        "condition",
+        "commands",
+        "changes",
+        "expected",
+        "observed",
+      ]) {
+        if (typeof experiment?.[key] !== "string" || !experiment[key].trim())
+          return `exploration experiment requires non-empty ${key}`;
+      }
+      if (
+        !Array.isArray(experiment.artifacts) ||
+        experiment.artifacts.some(
+          (path) => typeof path !== "string" || !path.trim()
+        )
+      )
+        return "exploration experiment requires an artifacts array of relative paths";
     }
   }
   if (value.result === "question") {

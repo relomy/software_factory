@@ -7,6 +7,11 @@ import { main } from "../cli.mjs";
 
 export const report = {
   result: "complete",
+  baseline:
+    "Unmodified starting revision: parse('') expected rejection; observed rejection in parser.test.mjs.",
+  experiments: [],
+  missingEvidence:
+    "No material experimental evidence is missing; no modified conditions were tested.",
   question: "Why does the parser reject empty input? Scope: parser only.",
   reproduction:
     "parse('') expected rejection; observed rejection in parser.test.mjs.",

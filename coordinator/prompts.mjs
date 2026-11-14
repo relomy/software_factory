@@ -27,6 +27,7 @@ export async function buildPhasePrompt(phase, task, context, checks) {
   const available = {
     taskId: task.id,
     draftDirectory: context.draftDirectory ?? "",
+    evidenceDirectory: context.evidenceDirectory ?? "",
     title: task.title ?? "Untitled",
     issueDetails: JSON.stringify(task.input.issue ?? {}),
     // A PR-head review compares against the merge-base with the PR's target branch (`reviewBase`); the

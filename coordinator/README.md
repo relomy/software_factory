@@ -326,6 +326,23 @@ publication. All other ends exit 1. Reports include the starting revision and wr
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
 beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
 Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
+The report records baseline commands and expected/observed behavior separately from each material
+modified condition. Experiments include inline commands, relevant changes/snippets (even when
+reverted), expected and observed results, and supplementary artifact references. Essential evidence
+remains readable in the issue comment. Missing material evidence and its effect on conclusions are
+explicit; missing or unsafe artifact references receive an additional qualification from the host.
+
+The investigator saves patches, relevant command output and useful supporting artifacts before
+reverting in `runtime/<run-id>/explore-evidence`, within the existing private runtime mount. Saved
+state exposes `evidenceDirectory` and `experimentalEvidence`; the latter names the private JSON
+record of the starting revision, baseline, experiments and evidence limitations. These survive
+experimental worktree disposal, deadlines and publication failures. Completed records and retained
+files are owner-only. Only relative regular-file references within that directory are recognized;
+symlinks and paths outside it are disclosed as unavailable, never imported into a report. This is
+material evidence capture, not an exhaustive command recorder or verification of artifact contents
+or factual claims. Draft reports use the same baseline/experiment fields, so a deadline partial
+keeps the evidence and qualifications, and publication retry uses the retained report unchanged.
+
 At meaningful milestones the investigation saves standalone numbered JSON drafts under
 `runtime/<run-id>/explore-drafts` in the private state directory, using an atomic rename after each
 complete write. The saved record names that directory. At the deadline, investigation is aborted
