@@ -372,6 +372,23 @@ run's recorded `.factory.json` setup commands (for example `npm run setup`) run 
 checkout, in order, with the writer credential removed from their environment, so the hook finds
 its installed dependencies; a failing or timed-out (10 minute) setup stops publication before any push.
 
+Release acceptance (#143): `npm run acceptance` runs `npm run format:check`, `npm test` (the native
+model-free isolation, publication and recovery regressions) and then `npm run acceptance:independent`
+(`scripts/independent-acceptance.mjs`). The last step needs a clean, committed checkout after
+`npm run setup`. It creates an independent run repository at the checkout's HEAD (the pinned source
+commit), records an approved head on top of it, and publishes that head to a disposable bare remote (never
+the checkout's origin) through the real publication path: the repository's `.factory.json` setup
+(`npm run setup`, which needs network or a warm npm cache) and then its own pre-push hook (`npm test`)
+run in the publication checkout. A preloaded witness (`independent-acceptance-witness.cjs`) records where
+each `node --test` process of the push ran and how it exited, so a hook that did not run the project tests
+in the publication checkout fails the gate. A control candidate whose tree adds a failing test must be
+rejected by that hook and never reach the remote. It also fails if the source checkout's refs or
+configuration changed. It prints JSON evidence (pinned source and approved SHAs, remote head, hook runs,
+environment, setup and storage cost). Nothing is bypassed or stubbed; the gate adds no check weakening.
+The fixture tests in `independent-acceptance.test.mjs` cover the gate's own logic; they do not satisfy
+the criterion, which needs a real `npm run acceptance:independent` pass. The baseline hold failure and the
+`/bin/ps` restriction are separate external release blockers, not part of this gate.
+
 Supported inputs are complete non-bare repository roots, including linked worktrees, with the
 starting commit available locally. Shallow repositories, submodules and LFS are rejected before
 model invocation. Fetching the explicit SHA transfers objects without local hardlinks or alternates;
