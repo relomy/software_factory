@@ -4,6 +4,15 @@ Coordinates implementation and review work against software repositories and the
 
 ## Language
 
+**Source repository**:
+The operator's repository from which a factory run takes its starting point. It remains distinct from the run repository.
+
+**Run repository**:
+A repository owned by one factory run, independent of the source repository and other runs. It holds the run's work and history through execution and recovery. It is pinned to the run's starting commit and never falls back to the source repository, even when its own storage is unusable; a run that cannot reopen it is reported and its storage is retained.
+
+**Task workspace**:
+The working files used by a factory task's model and checks. It belongs to the run repository.
+
 **Task ID**:
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
 

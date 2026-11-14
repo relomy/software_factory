@@ -107,6 +107,15 @@ No actual application task, sandbox, or model invocation was made while adding t
 
 The filesystem lease serializes all tasks sharing one state directory. A process crash leaves its lock in place deliberately, so another process cannot silently duplicate work. Inspect the lock owner and process before removing a stale lease by hand. General crash recovery is not implemented.
 
+Recovery limits for runs in independent run repositories:
+
+- A crash during the implementation phase, before its result is recorded, is refused on recovery because finishing it needs a model.
+- A stale `active-task.lock` after a crash must be cleared by the operator (see the lease note above).
+- `--review-pr` runs are not resumable.
+- `--resume-checks` does not publish, matching the legacy behaviour.
+- A setup failure after the readiness phase is not marked retryable.
+- Publication runs the repository's setup and pre-push hook on the host, outside Seatbelt: see `docs/adr/0001-publication-setup-and-hook-run-host-side.md`.
+
 ### Direct implementation run
 
 `run --issue <number> --repo <checkout>` fetches the issue title, body, and comments once on the host, then builds the request in memory. It needs no task file. `--no-writers` runs the complete local workflow without GitHub writes and gives the task a distinct `-dry` id suffix. Issue task IDs are sanitized and shortened deterministically when needed. The implementation branch is derived from the task id and cannot be overridden. `--task <path>` remains available for local tasks; it cannot be combined with `--issue`. The coordinator resolves the repository's `main` tip at run start. Local task files do not require a specification digest.
