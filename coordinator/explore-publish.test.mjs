@@ -41,6 +41,27 @@ test("operator retries a retained report without another investigation or execut
   assert.equal(retried.publication.status, "published");
 });
 
+test("saved publication retry cannot write to an unvalidated issue target", async (t) => {
+  const f = await exploreFixture(t);
+  const create = f.github.createComment;
+  f.github.createComment = async () => {
+    throw new Error("Unavailable");
+  };
+  assert.equal(await main(f.args, f.dependencies), 1);
+  const saved = await f.saved();
+  f.github.createComment = create;
+  f.github.getIssue = async () => ({
+    number: 9,
+    title: "PR",
+    body: null,
+    pull_request: {},
+  });
+  assert.equal(await main(publishArgs(f, saved), f.dependencies), 1);
+  assert.equal(f.published.length, 0);
+  assert.equal(f.tasks.length, 1);
+  assert.equal((await f.saved()).publication.status, "failed");
+});
+
 test("retry fails closed on unreadable discussion, duplicate markers and removed comments", async (t) => {
   for (const mode of [
     "unreadable",

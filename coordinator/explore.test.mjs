@@ -404,9 +404,149 @@ test("an existing issue with an empty body can still be investigated", async (t)
   assert.equal(await main(f.args, f.dependencies), 0);
 });
 
+test("a transient writer lookup failure still publishes an attributed report", async (t) => {
+  const f = await exploreFixture(t);
+  let lookups = 0;
+  f.dependencies.createExploreGithub = (options) =>
+    createExploreGithub({
+      ...options,
+      env: {},
+      gh: async (args, options) => {
+        if (args[1] === "user") {
+          if (++lookups === 1) throw new Error("Temporary identity failure");
+          return "actual-writer";
+        }
+        if (args.includes("POST")) {
+          f.published.push(JSON.parse(options.input).body);
+          return JSON.stringify({ id: 123, user: { login: "actual-writer" } });
+        }
+        if (args.includes("--paginate")) return "[[]]";
+        return JSON.stringify({ number: 9, title: "Question", body: "Data" });
+      },
+    });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  const state = await f.saved();
+  assert.deepEqual(state.writerIdentity, {
+    mode: "gh-fallback",
+    login: "actual-writer",
+  });
+  assert.match(f.published[0], /Writer: .*"login":"actual-writer"/);
+  assert.equal(state.report, f.published[0]);
+  assert.equal(state.publication.status, "published");
+});
+
 test("a publication without a comment identity is not reported as successful", async (t) => {
   const f = await exploreFixture(t);
   f.github.createComment = async () => ({ id: null });
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.equal((await f.saved()).publication.status, "failed");
+});
+
+test("an unavailable writer identity prevents unattributed publication", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createExploreGithub = (options) =>
+    createExploreGithub({
+      ...options,
+      env: {},
+      gh: async (args) => {
+        assert.equal(args[1], "user");
+        throw new Error("Identity unavailable");
+      },
+    });
+  assert.equal(await main(f.args, f.dependencies), 1);
+  assert.equal(f.tasks.length, 0);
+  assert.equal(f.published.length, 0);
+  assert.equal((await f.saved()).publication.status, "not-published");
+});
+
+test("deadline during target lookup validates with the fresh publisher before writing", async (t) => {
+  for (const target of ["pull-request", "missing", "unreadable", "issue"]) {
+    await t.test(target, async (t) => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const f = await exploreFixture(t);
+      let entered;
+      const started = new Promise((resolve) => {
+        entered = resolve;
+      });
+      let connections = 0;
+      f.dependencies.createExploreGithub = async ({ signal }) => {
+        if (++connections === 1)
+          return {
+            ...f.github,
+            getIssue() {
+              entered();
+              return new Promise(() => {});
+            },
+          };
+        assert.equal(signal.aborted, false);
+        return {
+          ...f.github,
+          async getIssue() {
+            if (target === "unreadable") throw new Error("Lookup unavailable");
+            if (target === "missing") return null;
+            return {
+              number: 9,
+              title: "Target",
+              body: null,
+              ...(target === "pull-request" ? { pull_request: {} } : {}),
+            };
+          },
+        };
+      };
+      const running = main(f.args, f.dependencies);
+      await started;
+      t.mock.timers.tick(30 * 60_000);
+      assert.equal(await running, 1);
+      assert.equal(f.tasks.length, 0);
+      assert.equal(f.published.length, target === "issue" ? 1 : 0);
+      const state = await f.saved();
+      assert.equal(state.terminationReason, "deadline");
+      assert.equal(
+        state.publication.status,
+        target === "issue" ? "published" : "failed"
+      );
+      assert.match(state.report, /No usable partial report/);
+    });
+  }
+});
+
+test("deadline target validation is bounded and cannot publish after its window expires", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = await exploreFixture(t);
+  let entered;
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  let validating;
+  const validationStarted = new Promise((resolve) => {
+    validating = resolve;
+  });
+  let finishValidation;
+  let connections = 0;
+  f.dependencies.createExploreGithub = async () => ({
+    ...f.github,
+    getIssue() {
+      if (++connections === 1) {
+        entered();
+        return new Promise(() => {});
+      }
+      validating();
+      return new Promise((resolve) => {
+        finishValidation = resolve;
+      });
+    },
+  });
+  const running = main(f.args, f.dependencies);
+  await started;
+  t.mock.timers.tick(30 * 60_000);
+  await validationStarted;
+  t.mock.timers.tick(30_000);
+  assert.equal(await running, 1);
+  finishValidation({ number: 9, title: "Late issue", body: null });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.published.length, 0);
+  const state = await f.saved();
+  assert.equal(state.terminationReason, "deadline");
+  assert.equal(state.publication.status, "failed");
+  assert.match(state.publication.error, /timed out/);
 });

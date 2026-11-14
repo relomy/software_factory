@@ -39,6 +39,19 @@ const EXPLORE_SECTIONS = {
   conclusion: "Qualified conclusion",
 };
 
+function validateExploreTarget(issue, number) {
+  if (
+    !issue ||
+    issue.pull_request ||
+    issue.number !== number ||
+    (issue.body !== null && typeof issue.body !== "string") ||
+    typeof issue.title !== "string"
+  )
+    throw new Error(
+      "Explore target must be an existing issue with readable content"
+    );
+}
+
 export async function createExploreGithub({
   repo,
   env = process.env,
@@ -48,8 +61,17 @@ export async function createExploreGithub({
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   const boundedGh = (args, options) => gh(args, { ...options, signal });
   const tracker = createGhTracker({ repo, credential, gh: boundedGh });
+  let identity = await resolveWriterIdentity({ credential, gh: boundedGh });
+  // A transient lookup failure must not leave a successfully posted report
+  // unattributed. Resolve before rendering so saved and posted bodies agree.
+  if (!identity.login) {
+    signal?.throwIfAborted();
+    identity = await resolveWriterIdentity({ credential, gh: boundedGh });
+  }
+  if (!identity.login)
+    throw new Error("Explore requires an attributable writer identity");
   return {
-    identity: await resolveWriterIdentity({ credential, gh: boundedGh }),
+    identity,
     getIssue: (issue) =>
       boundedGh(
         ["api", `repos/${repo}/issues/${issue}`],
@@ -281,6 +303,11 @@ export async function runExploreCommand(
           .join("\n\n")
       : "No material modified conditions were tested.") +
     exploreContextReport(state.linkedContext);
+  const renderDeadlineReport = (draft) =>
+    draft
+      ? renderReport(draft, "PARTIAL — deadline-terminated")
+      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
+        exploreContextReport(state.linkedContext);
   let runner;
   let github;
   let stage = "context-loading";
@@ -316,16 +343,7 @@ export async function runExploreCommand(
     );
     state.writerIdentity = github.identity;
     const issue = await bounded(() => github.getIssue(options.issue));
-    if (
-      !issue ||
-      issue.pull_request ||
-      issue.number !== options.issue ||
-      (issue.body !== null && typeof issue.body !== "string") ||
-      typeof issue.title !== "string"
-    )
-      throw new Error(
-        "Explore target must be an existing issue with readable content"
-      );
+    validateExploreTarget(issue, options.issue);
     const comments = await bounded(() => github.listComments(options.issue));
     if (
       !Array.isArray(comments) ||
@@ -455,9 +473,7 @@ export async function runExploreCommand(
       } catch (error) {
         state.draftError = String(error);
       }
-      state.report ??= `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
-      if (!deadlineDraft)
-        state.report += exploreContextReport(state.linkedContext);
+      state.report = renderDeadlineReport(deadlineDraft);
       save();
       try {
         await runner?.close?.({ discard: true });
@@ -489,12 +505,13 @@ export async function runExploreCommand(
               repo,
               signal: publicationController.signal,
             });
+            validateExploreTarget(
+              await publisher.getIssue(options.issue),
+              options.issue
+            );
+            publicationController.signal.throwIfAborted();
             state.writerIdentity = publisher.identity;
-            state.report = deadlineDraft
-              ? renderReport(deadlineDraft, "PARTIAL — deadline-terminated")
-              : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
-            if (!deadlineDraft)
-              state.report += exploreContextReport(state.linkedContext);
+            state.report = renderDeadlineReport(deadlineDraft);
             state.publication = { status: "publishing", attempts: 1 };
             save();
             return publisher.createComment(options.issue, state.report);
@@ -661,6 +678,11 @@ async function publishExploreRun(options, repo, createGithub) {
               "Explore publication writer identity changed; restore the saved writer identity before retrying"
             );
           if (!existing) {
+            validateExploreTarget(
+              await github.getIssue(state.issue),
+              state.issue
+            );
+            controller.signal.throwIfAborted();
             state.publication = {
               ...state.publication,
               status: "publishing",
