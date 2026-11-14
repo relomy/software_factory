@@ -7,6 +7,7 @@ import {
   rm,
   symlink,
   mkdir,
+  chmod,
 } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -242,6 +243,9 @@ test("a replaced evidence directory cannot change permissions outside the retain
   await writeFile(join(outside, "test.log"), "outside evidence", {
     mode: 0o644,
   });
+  // Creation modes are filtered by umask; keep this guard sensitive to chmod.
+  await chmod(join(outside, "test.log"), 0o644);
+  assert.equal((await stat(join(outside, "test.log"))).mode & 0o777, 0o644);
   f.dependencies.createPhaseRunner = async () => ({
     async run(_phase, context) {
       await rm(context.evidenceDirectory, { recursive: true });
