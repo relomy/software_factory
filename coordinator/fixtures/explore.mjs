@@ -53,7 +53,9 @@ export async function exploreFixture(t) {
     async createComment(issue, body) {
       assert.equal(issue, 9);
       published.push(body);
-      return { id: published.length };
+      const comment = { id: 100 + published.length, body };
+      comments.push(comment);
+      return structuredClone(comment);
     },
   };
   const dependencies = {

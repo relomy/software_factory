@@ -318,7 +318,7 @@ published; it is never silently shortened.
 The JSON output and private `<run-id>.json` record expose `investigationOutcome` (`complete`,
 `inconclusive`, or null), `terminationReason` (`normal`, `deadline`, `interrupted`,
 `context-loading-failure`, or `execution-failure`), and `publication.status` (`published`,
-`not-published`, or `failed`) separately. A complete finding can establish invalidity or prior
+`not-published`, `publishing`, `conflict`, or `failed`) separately. A complete finding can establish invalidity or prior
 resolution. Complete and inconclusive results exit 0 only with normal termination and successful
 publication. All other ends exit 1. Reports include the starting revision and writer identity:
 `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
@@ -338,6 +338,27 @@ failure. Deadline termination always exits 1, even after successful publication;
 a completed investigation outcome. A deadline during an already-started final publication records
 its failure without attempting another write.
 
+Retry publication of a saved run without investigating again:
+
+```sh
+node coordinator/cli.mjs explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
+```
+
+Use the `runId` from the saved JSON and the same repository, issue and state directory. No model,
+runner or auth directory is needed. The retained report is published verbatim. The command loads
+all comment pages and reconciles the stable run marker before attempting a write, including when
+an earlier write was accepted but its response was lost. A matching comment is confirmed without
+another write. Duplicate markers, a changed body, or a removed previously confirmed comment produce
+an explicit `conflict`; comments are never updated or overwritten. An edited earlier run does not
+block a fresh Explore invocation and its separate comment.
+
+Writer identity is retained. A new write requires the same recorded credential mode and login;
+restore that identity if the command reports an identity change. Credentials stay host-side under
+the existing writer policy. Reconciliation of an existing comment can use the current reader identity.
+Publication intent and attempt count are saved before each write. A retry has a 30-second host-side
+publication window and reuses the existing task lease. Failures retain the report, identity and known
+comment ID. Investigation outcome and termination reason are preserved: publishing a deadline
+report still exits 1, while a normally completed investigation with confirmed publication exits 0.
+
 Structured sections require usable text but cannot mechanically prove the model's evidence or
-conclusions. Saved-run publication retry and reconciliation (#135), richer experiment evidence
-(#136), and bounded linked context (#137) are separate follow-ups.
+conclusions. Richer experiment evidence (#136) and bounded linked context (#137) are separate follow-ups.

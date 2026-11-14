@@ -61,6 +61,8 @@ export async function runExploreCommand(
   args,
   { createPhaseRunner, createExploreGithub: createGithub = createExploreGithub }
 ) {
+  const publishing = args[0] === "publish";
+  if (publishing) args = args.slice(1);
   const options = { runner: "sandcastle", deadlineMinutes: 30 };
   const names = {
     "--repo": "repositoryPath",
@@ -70,6 +72,7 @@ export async function runExploreCommand(
     "--codex-home": "codexHome",
     "--state-dir": "stateDir",
     "--deadline-minutes": "deadlineMinutes",
+    ...(publishing ? { "--run-id": "runId" } : {}),
   };
   for (let i = 0; i < args.length; i += 2) {
     if (!names[args[i]]) throw new Error(`Unknown Explore option: ${args[i]}`);
@@ -93,10 +96,15 @@ export async function runExploreCommand(
     throw new Error("--deadline-minutes must be an integer from 1 to 120");
   if (!["sandcastle", "fixture"].includes(options.runner))
     throw new Error(`Unknown runner: ${options.runner}`);
-  if (options.runner === "sandcastle" && (!options.model || !options.codexHome))
+  if (
+    !publishing &&
+    options.runner === "sandcastle" &&
+    (!options.model || !options.codexHome)
+  )
     throw new Error("Sandcastle Explore requires --model and --codex-home");
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath);
+  if (publishing) return publishExploreRun(options, repo, createGithub);
   const head = execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: options.repositoryPath,
     encoding: "utf8",
@@ -255,6 +263,8 @@ export async function runExploreCommand(
       throw new Error(
         "Explore report exceeds GitHub comment size; saved locally without truncation"
       );
+    state.publication = { status: "publishing", attempts: 1 };
+    save();
     const comment = await bounded(() =>
       github.createComment(options.issue, state.report)
     );
@@ -262,11 +272,15 @@ export async function runExploreCommand(
       throw new Error(
         "GitHub publication returned no comment identity; publication is unconfirmed"
       );
-    state.publication = { status: "published", comment };
+    state.publication = { ...state.publication, status: "published", comment };
   } catch (error) {
     state.error = error instanceof Error ? error.message : String(error);
     if (stage === "publication")
-      state.publication = { status: "failed", error: state.error };
+      state.publication = {
+        ...state.publication,
+        status: "failed",
+        error: state.error,
+      };
     else state.terminationReason = `${stage}-failure`;
     if (controller.signal.aborted)
       state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
@@ -334,6 +348,7 @@ export async function runExploreCommand(
             state.report = deadlineDraft
               ? renderReport(deadlineDraft, "PARTIAL — deadline-terminated")
               : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
+            state.publication = { status: "publishing", attempts: 1 };
             save();
             return publisher.createComment(options.issue, state.report);
           })(),
@@ -343,9 +358,17 @@ export async function runExploreCommand(
           throw new Error(
             "GitHub publication returned no comment identity; publication is unconfirmed"
           );
-        state.publication = { status: "published", comment };
+        state.publication = {
+          ...state.publication,
+          status: "published",
+          comment,
+        };
       } catch (error) {
-        state.publication = { status: "failed", error: String(error) };
+        state.publication = {
+          ...state.publication,
+          status: "failed",
+          error: String(error),
+        };
       } finally {
         clearTimeout(publicationTimer);
         publicationController.signal.removeEventListener("abort", abort);
@@ -387,4 +410,148 @@ export async function runExploreCommand(
     )
   );
   return exitCode;
+}
+
+async function publishExploreRun(options, repo, createGithub) {
+  if (!/^explore-[a-f0-9-]+$/u.test(options.runId ?? ""))
+    throw new Error("explore publish requires --run-id <saved Explore run>");
+  const directory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  const lease = await acquireLease(directory, options.runId);
+  const statePath = join(directory, `${options.runId}.json`);
+  let state;
+  const save = () =>
+    writePrivate(statePath, `${JSON.stringify(state, null, 2)}\n`);
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(new Error("Explore publication timed out")),
+    30_000
+  );
+  let abort;
+  try {
+    state = JSON.parse(readFileSync(statePath, "utf8"));
+    if (
+      state.kind !== "explore" ||
+      state.runId !== options.runId ||
+      state.taskId !== options.runId ||
+      state.repo !== repo ||
+      state.issue !== options.issue
+    )
+      throw new Error(
+        "Saved Explore run does not match the requested repository, issue and run identity"
+      );
+    if (
+      typeof state.report !== "string" ||
+      !state.report.startsWith(
+        `<!-- software-factory-explore:${state.runId} -->\n`
+      ) ||
+      state.report.length > 60_000 ||
+      !["explicit-credential", "gh-fallback"].includes(
+        state.writerIdentity?.mode
+      ) ||
+      ![
+        "not-published",
+        "publishing",
+        "failed",
+        "conflict",
+        "published",
+      ].includes(state.publication?.status)
+    )
+      throw new Error(
+        "Saved Explore run has no usable report, publication status or writer identity"
+      );
+    try {
+      await Promise.race([
+        (async () => {
+          const github = await createGithub({
+            repo,
+            signal: controller.signal,
+          });
+          const marker = `<!-- software-factory-explore:${state.runId} -->`;
+          const comments = await github.listComments(state.issue);
+          controller.signal.throwIfAborted();
+          if (
+            !Array.isArray(comments) ||
+            comments.some((comment) => typeof comment.body !== "string")
+          )
+            throw new Error(
+              "Complete publication discussion could not be loaded"
+            );
+          const matches = comments.filter((comment) =>
+            comment.body?.includes(marker)
+          );
+          const previousId = state.publication.comment?.id;
+          const existing = previousId
+            ? comments.find(
+                (comment) => String(comment.id) === String(previousId)
+              )
+            : matches[0];
+          if (
+            matches.length > 1 ||
+            (previousId && !existing) ||
+            (existing &&
+              (existing.body !== state.report ||
+                (matches[0] && String(matches[0].id) !== String(existing.id))))
+          ) {
+            const error = new Error(
+              "Explore publication conflict: comment was edited, removed or its run marker changed/duplicated"
+            );
+            error.code = "EXPLORE_PUBLICATION_CONFLICT";
+            throw error;
+          }
+          if (
+            !existing &&
+            (github.identity?.mode !== state.writerIdentity.mode ||
+              github.identity?.login !== state.writerIdentity.login)
+          )
+            throw new Error(
+              "Explore publication writer identity changed; restore the saved writer identity before retrying"
+            );
+          if (!existing) {
+            state.publication = {
+              ...state.publication,
+              status: "publishing",
+              attempts: (state.publication.attempts ?? 0) + 1,
+            };
+            save();
+          }
+          const comment =
+            existing ?? (await github.createComment(state.issue, state.report));
+          controller.signal.throwIfAborted();
+          if (!comment?.id)
+            throw new Error(
+              "GitHub publication returned no comment identity; publication is unconfirmed"
+            );
+          const { error: _previousError, ...publication } = state.publication;
+          state.publication = { ...publication, status: "published", comment };
+        })(),
+        new Promise((_, reject) => {
+          abort = () => reject(controller.signal.reason);
+          controller.signal.addEventListener("abort", abort, { once: true });
+        }),
+      ]);
+    } catch (error) {
+      state.publication = {
+        ...state.publication,
+        status:
+          error?.code === "EXPLORE_PUBLICATION_CONFLICT"
+            ? "conflict"
+            : "failed",
+        error: String(error),
+      };
+    }
+    save();
+    const exitCode =
+      state.terminationReason === "normal" &&
+      state.publication.status === "published"
+        ? 0
+        : 1;
+    console.log(JSON.stringify({ ...state, statePath, exitCode }, null, 2));
+    return exitCode;
+  } finally {
+    clearTimeout(timer);
+    if (abort) controller.signal.removeEventListener("abort", abort);
+    await releaseLease(lease, options.runId);
+  }
 }
