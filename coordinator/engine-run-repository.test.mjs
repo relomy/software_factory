@@ -462,6 +462,57 @@ test("interrupted runs that cannot be recovered without guessing are refused and
         (metadata) => metadata,
       ],
       [
+        "the implementation result was never recorded",
+        (saved) => {
+          saved.status = "failed";
+          delete saved.implementationReport;
+        },
+        (metadata) => metadata,
+      ],
+      [
+        "an unexpected source-git change ended the run",
+        (saved) => (saved.sourceGitDiff = { path: "/evidence", lines: 5 }),
+        (metadata) => metadata,
+      ],
+      [
+        "its initialization did not complete",
+        (saved) => {
+          saved.status = "failed";
+          saved.runRepository.status = "initializing";
+        },
+        (metadata) => metadata,
+      ],
+      [
+        // Precedence: initialization is reported before a missing result, and a missing result before a source change.
+        "its initialization did not complete",
+        (saved) => {
+          saved.runRepository.status = "initializing";
+          delete saved.implementationReport;
+          saved.sourceGitDiff = { path: "/evidence", lines: 5 };
+        },
+        (metadata) => metadata,
+      ],
+      [
+        "the implementation result was never recorded",
+        (saved) => {
+          delete saved.implementationReport;
+          saved.sourceGitDiff = { path: "/evidence", lines: 5 };
+        },
+        (metadata) => metadata,
+      ],
+      [
+        "an interrupted run whose implementation result is recorded",
+        (saved) => (saved.status = "approved"),
+        (metadata) => metadata,
+      ],
+      [
+        "is at .* but the run's head is",
+        (saved) => {
+          saved.status = "checks-failed";
+        },
+        (metadata) => ({ ...metadata, currentHead: "5".repeat(40) }),
+      ],
+      [
         "does not descend",
         () => {},
         () => {
@@ -485,6 +536,33 @@ test("interrupted runs that cannot be recovered without guessing are refused and
       assert.equal(await readFile(path, "utf8"), before);
       await rm(path);
     }
+  }));
+
+test("a checks-failed independent run resumes without an implementation result and records no interruption", () =>
+  withEnvironment(async (environment) => {
+    await interruptedRun(environment, (saved) => {
+      saved.status = "checks-failed";
+      delete saved.implementationReport;
+      saved.runRepository.status = "initialized";
+    });
+    const state = await resumeInterrupted(
+      environment,
+      {
+        async run(phase, context) {
+          if (phase === "checks") return { result: "passed" };
+          return { result: "approved", reviewedHead: context.currentHead };
+        },
+      },
+      {
+        reopenRunRepository: (metadata) => metadata,
+        hookGate: async () => ({ detected: false, evidence: [] }),
+      }
+    );
+    assert.equal(
+      state.events.some((event) => event.type === "interrupted-run-recovered"),
+      false
+    );
+    assert.ok(state.events.some((event) => event.type === "resume"));
   }));
 
 test("a legacy run left running is still not resumable", () =>
