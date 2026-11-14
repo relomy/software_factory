@@ -941,6 +941,29 @@ function isInvalidResultEnd(error) {
   );
 }
 
+/**
+ * Classifies a saved state for `--resume-checks`. Pure: it only reads the state.
+ * A run that stopped mid-run is `running` or `failed` with a recorded run repository; it is
+ * `interrupted` (resumable at checks) unless `unrecoverable` names why it is not. The reasons are
+ * checked in order: initialization incomplete, implementation result missing, source-git change.
+ * Anything else (including a legacy run without a run repository) is neither.
+ */
+export function classifyRecovery(state) {
+  const midRun =
+    state.runRepository &&
+    (state.status === "running" || state.status === "failed");
+  if (!midRun) return { interrupted: false, unrecoverable: undefined };
+  const unrecoverable =
+    state.runRepository.status !== "initialized"
+      ? "its initialization did not complete"
+      : !state.implementationReport
+        ? "the implementation result was never recorded (any work stays in the repository)"
+        : state.sourceGitDiff
+          ? "an unexpected source-git change ended the run"
+          : undefined;
+  return { interrupted: unrecoverable === undefined, unrecoverable };
+}
+
 async function loadOrStartState(
   task,
   statePath,
@@ -1044,19 +1067,7 @@ async function loadOrStartState(
     // An independent run's repository outlives the process, so a run that stopped mid-run (left `running` by a
     // crash, or `failed` in a later phase) can resume at checks once its implementation result is on record.
     // Anything earlier would need the model again, and unexpected source-git changes are never resumed over.
-    const midRun =
-      state.runRepository &&
-      (state.status === "running" || state.status === "failed");
-    const unrecoverable = midRun
-      ? state.runRepository.status !== "initialized"
-        ? "its initialization did not complete"
-        : !state.implementationReport
-          ? "the implementation result was never recorded (any work stays in the repository)"
-          : state.sourceGitDiff
-            ? "an unexpected source-git change ended the run"
-            : undefined
-      : undefined;
-    const interrupted = midRun && unrecoverable === undefined;
+    const { interrupted, unrecoverable } = classifyRecovery(state);
     if (
       state.taskId !== task.id ||
       !identityMatches ||
