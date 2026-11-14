@@ -115,6 +115,11 @@ commits and GitHub actions. The runner rejects recorded commits or a moved HEAD 
 discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
 after the investigation and never changes labels. Full originating issue metadata, body and all
 comments are prompt arguments; none is interpolated into a shell command.
+The `draftDirectory` argument names an owner-only directory within the existing writable runtime
+mount. At meaningful milestones the prompt asks for standalone report-shaped JSON files, atomically
+renamed to increasing numeric filenames. These private artifacts persist independently of the final
+model response and worktree disposal. On deadline the host selects the latest usable draft and
+publishes it as partial, or posts a failure notice; it never starts a rescue agent (#134).
 
 Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings now carry a coordinator-verified
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on

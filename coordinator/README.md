@@ -326,6 +326,18 @@ publication. All other ends exit 1. Reports include the starting revision and wr
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately
 beneath the state directory. Experimental edits are disposable; the task worktree is discarded.
 Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes.
+At meaningful milestones the investigation saves standalone numbered JSON drafts under
+`runtime/<run-id>/explore-drafts` in the private state directory, using an atomic rename after each
+complete write. The saved record names that directory. At the deadline, investigation is aborted
+and its sandbox closed. The latest usable draft is published prominently marked **PARTIAL —
+deadline-terminated**; malformed, incomplete or oversized drafts do not replace an earlier usable
+draft. If none exists, a clear failure notice is published instead. No rescue investigation runs.
+The host gives this deadline publication a separate 30-second window with a fresh signal, including
+writer identity resolution. The saved `report` and `latestDraft` (when available) survive publication
+failure. Deadline termination always exits 1, even after successful publication; it never establishes
+a completed investigation outcome. A deadline during an already-started final publication records
+its failure without attempting another write.
+
 Structured sections require usable text but cannot mechanically prove the model's evidence or
-conclusions. Deadline draft publication (#134), saved-run publication retry and reconciliation
-(#135), richer experiment evidence (#136), and bounded linked context (#137) are separate follow-ups.
+conclusions. Saved-run publication retry and reconciliation (#135), richer experiment evidence
+(#136), and bounded linked context (#137) are separate follow-ups.

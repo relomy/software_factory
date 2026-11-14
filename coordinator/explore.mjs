@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
+import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import {
   acquireLease,
   releaseLease,
@@ -133,6 +134,16 @@ export async function runExploreCommand(
       join(directory, `${id}.json`),
       `${JSON.stringify(state, null, 2)}\n`
     );
+  // Individual immutable milestone files survive interruption and sandbox disposal.
+  // Ignore incomplete/invalid/newer drafts rather than losing the last usable one.
+  const draftDirectory = join(directory, "runtime", id, "explore-drafts");
+  ensurePrivateDirectory(draftDirectory);
+  state.draftDirectory = draftDirectory;
+  const renderReport = (output, heading) =>
+    `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
+    Object.entries(EXPLORE_SECTIONS)
+      .map(([key, title]) => `### ${title}\n\n${output[key]}`)
+      .join("\n\n");
   let runner;
   let github;
   let stage = "context-loading";
@@ -205,6 +216,7 @@ export async function runExploreCommand(
     );
     const output = await bounded(() =>
       runner.run("exploration", {
+        draftDirectory,
         task,
         currentHead: head,
         startingCommit: head,
@@ -236,11 +248,7 @@ export async function runExploreCommand(
     state.investigationOutcome = output.result;
     state.terminationReason = "normal";
     state.history.push({ phase: "exploration", result: output });
-    state.report =
-      `<!-- software-factory-explore:${id} -->\n## Explore: ${output.result}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
-      Object.entries(EXPLORE_SECTIONS)
-        .map(([key, title]) => `### ${title}\n\n${output[key]}`)
-        .join("\n\n");
+    state.report = renderReport(output, output.result);
     save();
     stage = "publication";
     if (state.report.length > 60_000)
@@ -262,6 +270,87 @@ export async function runExploreCommand(
     else state.terminationReason = `${stage}-failure`;
     if (controller.signal.aborted)
       state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
+    if (deadlineExpired && stage !== "publication") {
+      let deadlineDraft;
+      try {
+        if (!lstatSync(draftDirectory).isDirectory())
+          throw new Error("Draft directory is not a directory");
+        const names = readdirSync(draftDirectory)
+          .filter((name) => /^\d{4,}\.json$/u.test(name))
+          .sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)));
+        for (const name of names) {
+          const path = join(draftDirectory, name);
+          try {
+            const stat = lstatSync(path);
+            if (!stat.isFile() || stat.size > 60_000) continue;
+            const draft = JSON.parse(readFileSync(path, "utf8"));
+            if (resultShapeError("exploration", draft)) continue;
+            const report = renderReport(draft, "PARTIAL — deadline-terminated");
+            if (report.length > 60_000) continue;
+            state.latestDraft = path;
+            deadlineDraft = draft;
+            state.report = report;
+            break;
+          } catch {
+            // A write interrupted before its atomic rename is not a usable draft.
+          }
+        }
+      } catch (error) {
+        state.draftError = String(error);
+      }
+      state.report ??= `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
+      save();
+      try {
+        await runner?.close?.({ discard: true });
+      } catch (error) {
+        state.cleanupError = String(error);
+      }
+      runner = undefined;
+      // The investigation signal is expired. Give only the host-side publication
+      // a separate, bounded cleanup window; never start another investigation.
+      const publicationController = new AbortController();
+      const publicationTimer = setTimeout(
+        () =>
+          publicationController.abort(
+            new Error("Deadline report publication timed out")
+          ),
+        30_000
+      );
+      let abort;
+      try {
+        const interrupted = new Promise((_, reject) => {
+          abort = () => reject(publicationController.signal.reason);
+          publicationController.signal.addEventListener("abort", abort, {
+            once: true,
+          });
+        });
+        const comment = await Promise.race([
+          (async () => {
+            const publisher = await createGithub({
+              repo,
+              signal: publicationController.signal,
+            });
+            state.writerIdentity = publisher.identity;
+            state.report = deadlineDraft
+              ? renderReport(deadlineDraft, "PARTIAL — deadline-terminated")
+              : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.`;
+            save();
+            return publisher.createComment(options.issue, state.report);
+          })(),
+          interrupted,
+        ]);
+        if (!comment?.id)
+          throw new Error(
+            "GitHub publication returned no comment identity; publication is unconfirmed"
+          );
+        state.publication = { status: "published", comment };
+      } catch (error) {
+        state.publication = { status: "failed", error: String(error) };
+      } finally {
+        clearTimeout(publicationTimer);
+        publicationController.signal.removeEventListener("abort", abort);
+      }
+    }
   } finally {
     clearTimeout(deadline);
     process.off("SIGINT", onInterrupt);
