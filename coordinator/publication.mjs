@@ -356,8 +356,12 @@ export function createGitPublisher({
       env: gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env }),
     });
   const intended = async (runRepository) => {
+    // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
+    // guard checks the URL that is actually pushed to.
     const configured = (
-      await run(["remote", "get-url", remote]).catch(() => ({ stdout: remote }))
+      await run(["remote", "get-url", "--push", remote]).catch(() => ({
+        stdout: remote,
+      }))
     ).stdout.trim();
     const destination =
       configured.includes("://") ||
@@ -462,17 +466,33 @@ export function createGitPublisher({
   };
 }
 
-// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order,
-// with the writer credential removed from its environment. A failure stops publication before any push.
-const SETUP_CREDENTIAL_VARS = [
-  "FACTORY_WRITER_TOKEN",
-  "GH_TOKEN",
-  "GITHUB_TOKEN",
+// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order.
+// The checkout holds the approved head, which contains model-authored files, so setup gets an allowlisted
+// environment (no writer credential or other operator secret) and package lifecycle scripts are disabled for npm.
+// Other package managers need their own equivalent. Setup still runs outside Seatbelt (see docs/adr/0001-publication-setup-and-hook-run-host-side.md).
+const SETUP_ENV_ALLOWLIST = [
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TERM",
+  "LANG",
+  "TZ",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
 ];
 const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
 async function runSetup(commands, cwd) {
-  const env = gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0" });
-  for (const name of SETUP_CREDENTIAL_VARS) delete env[name];
+  const env = { GIT_TERMINAL_PROMPT: "0", npm_config_ignore_scripts: "true" };
+  for (const [name, value] of Object.entries(process.env))
+    if (SETUP_ENV_ALLOWLIST.includes(name) || name.startsWith("LC_"))
+      env[name] = value;
   for (const command of commands) {
     try {
       await execFileAsync("/bin/sh", ["-c", command], {

@@ -161,6 +161,35 @@ test("the repository's setup runs in the publication checkout before the pre-pus
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
 
+test("setup sees an allowlisted environment with package lifecycle scripts disabled", async (t) => {
+  const f = await fixture(t, {
+    ignore: "seen-env",
+    hook: '#!/bin/sh\ncp seen-env "$HOOK_OUT"\n',
+  });
+  const head = await f.commitInRun("two\n");
+  const out = join(f.root, "hook-out");
+  process.env.HOOK_OUT = out;
+  process.env.UNRELATED_SECRET = "operator-secret";
+  process.env.npm_config_ignore_scripts = "false";
+  t.after(() => {
+    delete process.env.HOOK_OUT;
+    delete process.env.UNRELATED_SECRET;
+    delete process.env.npm_config_ignore_scripts;
+  });
+
+  await f.publisher.publishBranch({
+    branch: "factory/issue-8",
+    commit: head,
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+    setupCommands: [
+      'printf "%s|%s|%s" "${npm_config_ignore_scripts-unset}" "${UNRELATED_SECRET-unset}" "$(command -v git >/dev/null && echo git-on-path)" > seen-env',
+    ],
+  });
+
+  assert.equal(await readFile(out, "utf8"), "true|unset|git-on-path");
+});
+
 test("a failing setup command blocks publication and names the command", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
@@ -295,6 +324,41 @@ test("a remote that resolves to the source or run repository is refused", async 
     /run's own repository/u
   );
   assert.throws(() => git(f.source, "rev-parse", ref));
+});
+
+test("the push goes to the remote's pushurl, as a plain git push would, not to its fetch url", async (t) => {
+  const f = await fixture(t);
+  const head = await f.commitInRun("two\n");
+  const pushTarget = join(f.root, "push-target.git");
+  git(f.root, "init", "-q", "--bare", "-b", "main", pushTarget);
+  git(f.source, "config", "remote.origin.pushurl", pushTarget);
+
+  await f.publisher.publishBranch({
+    branch: "factory/issue-8",
+    commit: head,
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+  });
+
+  assert.equal(git(pushTarget, "rev-parse", ref), head);
+  assert.throws(() => git(f.remote, "rev-parse", ref));
+});
+
+test("a pushurl that resolves to the source is refused even when the fetch url is elsewhere", async (t) => {
+  const f = await fixture(t);
+  const head = await f.commitInRun("two\n");
+  git(f.source, "config", "remote.origin.pushurl", f.source);
+  await assert.rejects(
+    f.publisher.publishBranch({
+      branch: "factory/issue-8",
+      commit: head,
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+    }),
+    /run's own repository/u
+  );
+  assert.throws(() => git(f.source, "rev-parse", ref));
+  assert.throws(() => git(f.remote, "rev-parse", ref));
 });
 
 test("publishDraftPullRequest uses independent storage, rejects an absent branch on update and does not re-push a published head", async (t) => {
