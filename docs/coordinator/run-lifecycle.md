@@ -440,4 +440,4 @@ An operator-abandoned run is refused here, before the repository is reopened or 
 - The lease serializes all tasks sharing one state directory.
 - A crash leaves `active-task.lock` in place deliberately, so another process cannot silently duplicate work.
 - Clearing a stale lease: [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
-- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work).
+- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work). `repair-activity` takes the same lease once and only removes a stale label of a safely ended execution: [issue-activity.md](issue-activity.md#repair).
