@@ -87,7 +87,7 @@ A crash leaves the lock in place on purpose, so a second process cannot silently
 1. Inspect: `node coordinator/cli.mjs status --state-dir <path> --task-id <id>` shows the saved outcome, the lease, the run id, and the record's `Content digest`. Saved status and lock absence are not proof that the coordinator or its descendants (sandbox, model, checks processes) stopped.
 2. Stop the descendants yourself and keep launches and any competing recovery quiet.
 3. If `active-task.lock` is left over, read its owner and remove it by hand only when you are sure nothing holds it. `abandon` never removes, takes over or waits on a lease: any existing lease, including a stale or malformed one, refuses it immediately.
-4. Choose: supported recovery (`--resume-checks`, `--retry-setup`, `explore publish`) where it applies, otherwise abandon.
+4. Choose: supported recovery (`--resume-checks`, `--retry-setup`) where it applies, otherwise abandon. `explore publish` only publishes a retained Explore report; it never resolves a stranded execution.
 5. Abandon, naming the evidence you used:
 
 ```sh

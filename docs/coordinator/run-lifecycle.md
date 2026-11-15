@@ -416,7 +416,7 @@ An operator-abandoned run is refused here, before the repository is reopened or 
 
 ### Operator abandonment
 
-`coordinator/abandon.mjs` (`abandon` command; how-to in [coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)) lets an operator who has inspected and stopped a stranded run retire it locally. It acquires the same directory lease as `runTask`, so any existing lease (held, stale or malformed) refuses it without waiting, reloads the selected record, and verifies its content digest and recorded run identity. It does not call `finish`, so no reporter, label or other remote effect runs.
+`coordinator/abandon.mjs` (`abandon` command; how-to in [coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)) lets an operator who has inspected and stopped a stranded run retire it locally. It acquires the same directory lease as `runTask`, so any existing lease (held, stale or malformed) refuses it without waiting, reloads the selected record, and verifies its content digest and recorded run identity (`--expected-run-id` is required whenever the record carries a run identity, and `status` shows it). It does not call `finish`, so no reporter, label or other remote effect runs.
 
 - A `running` record becomes `failed`: `currentPhase` is `finished`, `finishedAt` is the operator's decision time, the prior phase moves to `failedPhase`, and `error` names the operator abandonment. History, including unfinished `started` entries, is untouched and no model result is invented.
 - Records already at an end status keep status, error, finish time, findings and report.
