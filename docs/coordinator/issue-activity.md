@@ -1,6 +1,6 @@
 # Issue activity label
 
-A direct `run --issue` execution adds the coordinator-owned `agent:in-progress` label to its source issue once the execution is durably accepted, and removes it during finalization from a saved terminal outcome. This page is the reference for what that label does and does not mean. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+A direct `run --issue` execution, a manual task, an explicitly associated PR review, a readiness child and a supported engine resume each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the execution is durably accepted, and removes it during finalization from a saved terminal outcome. This page is the reference for what that label does and does not mean. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
 
@@ -28,14 +28,13 @@ The GitHub operations are: list the issue's labels (all pages), check that the r
 
 A run that does not report activity says so on stderr, saves `activity.policy: "skipped"` with a `skipReason`, and shows it in the JSON summary. Execution, resume and publication proceed exactly as without the feature, and no label credential is looked up for the skip.
 
-| `skipReason`                | When                                                                       |
-| --------------------------- | -------------------------------------------------------------------------- |
-| `alternate-state-directory` | `--state-dir` names a directory other than the canonical one               |
-| `scope-unverifiable`        | the directories' identity could not be inspected; nothing is guessed       |
-| `no-writers`                | `--no-writers`: no GitHub writes, scope and publication unchanged          |
-| `fixture`                   | the fixture runner                                                         |
-| `missing-association`       | no explicit source issue (task files and `--review-pr` for now)            |
-| `association-changed`       | the supplied source issue differs from the saved one; it is not retargeted |
+| `skipReason`                | When                                                                 |
+| --------------------------- | -------------------------------------------------------------------- |
+| `alternate-state-directory` | `--state-dir` names a directory other than the canonical one         |
+| `scope-unverifiable`        | the directories' identity could not be inspected; nothing is guessed |
+| `no-writers`                | `--no-writers`: no GitHub writes, scope and publication unchanged    |
+| `fixture`                   | the fixture runner                                                   |
+| `missing-association`       | no explicit source issue was supplied (see the entry paths below)    |
 
 An absent canonical directory is not created just to skip an alternate run.
 
@@ -47,7 +46,31 @@ An absent canonical directory is not created just to skip an alternate run.
 4. At every saved terminal outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`) the existing terminal save and report happen first. The runner then closes, and the label is removed from the saved outcome, all still under the lease; the lease is released in a `finally`.
 5. If the terminal outcome could not be saved, nothing is removed: the saved record still says `running`.
 
-An engine resume (`--resume-checks`, `--retry-setup`) is a fresh attempt: its correlation is new, earlier end and removal evidence moves to `activityHistory` and the events, and never counts for the new attempt. The CLI associates only direct `--issue` runs, which are not resumable, so a CLI resume currently records `missing-association` and touches no label.
+An accepted engine resume (`--resume-checks`, `--retry-setup`) is a fresh attempt: its correlation is new, `activity.sync` starts empty, and the earlier attempt's activity (with its end and removal evidence) moves to `activityHistory` and the events. An old terminal or confirmed-removal checkpoint therefore never counts for the resumed attempt.
+
+## Entry paths and explicit source association
+
+The source association is the one normalized `{ repo, issue }` (repository lower-cased) saved as `sourceAssociation` in run state before any label write. Only an explicit operator or author input supplies it; a task name or id, title, text, report destination, pull request number or legacy naming never does, and an unassociated run executes normally with a printed and saved `missing-association` skip.
+
+| Path                              | Where the association comes from                                                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run --issue`                     | the issue itself, in the checkout's repository                                                                                                                                                          |
+| `run --task` (manual task)        | one optional `input.sourceIssue: { "repo": "owner/name", "issue": 123 }` in the task file                                                                                                               |
+| `run --task ... --review-pr`      | the same two inputs; the PR number is never the association                                                                                                                                             |
+| any `run --task`                  | `--source-issue <number>` (in the `--repo` checkout's repository) or `--source-issue <owner>/<name>#<number>`; when both it and `input.sourceIssue` are given they must agree. Not valid with `--issue` |
+| `readiness`, `readiness continue` | `--source-issue`, else the association saved with the parent; the readiness `--issue` is where questions are reported, not an association                                                               |
+
+The readiness answer-continuation task keeps its own `input.sourceIssue` content pin (`repository`, `issueNumber`, title, body); that shape is not an association and is never read as one. Report and publication configuration stays independent of the association, and it is not part of the run's identity: execution-configuration comparison, task content identity and the task, coordinator, head and source-Git guards are unchanged.
+
+Plain `run --task` runs have no report writers, so their label transport is built only when an eligible run actually needs it, with the same credential rule as the writers (`FACTORY_WRITER_TOKEN`, otherwise the operator's `gh` login, recorded as `writerIdentity`). A skipped run never looks up a credential.
+
+### Readiness
+
+`readiness` preparation and dispatch never touch a label and never create an activity attempt; they hold no lock and write no run record. They carry the association to the child as `--source-issue`. Only the readiness-only child that actually accepts execution adds the label. The child acquires the existing lease and revalidates canonical admission when it accepts, so a different execution left unresolved in the preparation/dispatch gap refuses it before anything is saved. `readiness continue` refuses a changed association before pinning the answer or creating the child, and carries the parent's saved association (or a validated explicit one for a legacy parent). `readiness publish` takes no `--source-issue` and, like `status` and `explore publish`, never creates an attempt; it keeps its own lease behavior.
+
+### Supported resumes
+
+`--resume-checks` and `--retry-setup` compare the saved association with the supplied one before the retained work is reopened or changed, separately from the exact execution-configuration comparison. A different repository or issue is refused (`saved with source issue o/r#7 but o/r#8 was supplied`) even when the report configuration matches; the run record and the retained run repository stay untouched. A legacy record with no saved association takes a validated explicit one, or runs with a visible `missing-association` skip; nothing is inferred. A resume that supplies no association is a visible skip even when the run has one saved: supply it again to report. Resume is not offered for PR review (a failed review is re-run) and there is no general resume mode.
 
 ## Synchronization
 
@@ -69,7 +92,7 @@ Before a managed run is accepted it inspects the recognized top-level records of
 - an unreadable or corrupt record, a record whose identity does not match its file name, or an unrecognized status;
 - an Explore record without trustworthy final-end evidence (a saved `terminationReason` and a `finalEndedAt` timestamp; Explore does not save the timestamp yet, so existing Explore records block managed admission until it does).
 
-A missing lock, a saved terminal outcome and a manually cleared stale lock are not proof that descendants or cleanup stopped, so none of them resolves a record. The run's own record is left to the existing resume guards. Unmanaged runs are never inspected or blocked.
+A missing lock, a saved terminal outcome and a manually cleared stale lock are not proof that descendants or cleanup stopped, so none of them resolves a record. The run's own record is left to the existing resume guards. Unmanaged runs are never inspected or blocked. The same admission applies to manual, PR-review, readiness-child and resumed execution; a resume's own record is left to its existing guards while other unresolved records still block.
 
 This release has no automatic abandonment, saved-state editing, registry, second lock, daemon, adoption protocol or new lifecycle enum.
 
