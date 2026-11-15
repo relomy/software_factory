@@ -15,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { admitActivity } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
@@ -96,6 +97,7 @@ export async function runTask(
     initializeRunRepository,
     reopenRunRepository,
     diagnosticsRunId,
+    activity: activityRequest,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error(
@@ -134,8 +136,18 @@ export async function runTask(
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
+  let activity;
 
   try {
+    // Issue activity: scope and admission are decided under the lease, before anything is saved or accepted.
+    if (activityRequest)
+      activity = await admitActivity({
+        activity: activityRequest,
+        stateDirectory,
+        taskId: task.id,
+        statePath,
+        persist,
+      });
     let startingCommit;
     if (startFromMain) {
       // A new implementation run starts from the main tip resolved now, never from prior worktrees or edits.
@@ -734,6 +746,9 @@ export async function runTask(
       });
     };
 
+    // Execution is durably accepted: record the attempt and its source, then add the label (best effort).
+    await activity?.accept(state);
+
     try {
       if (initializeRunRepository && !state.runRepository) {
         state.currentPhase = "repository-initialization";
@@ -917,7 +932,12 @@ export async function runTask(
     try {
       await phaseRunner.close?.();
     } finally {
-      await releaseLease(lock, task.id);
+      try {
+        // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
+        await activity?.finalize();
+      } finally {
+        await releaseLease(lock, task.id);
+      }
     }
   }
 }

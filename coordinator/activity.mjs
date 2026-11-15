@@ -1,0 +1,372 @@
+// Issue activity: the coordinator-owned `agent:in-progress` label on an explicitly associated source issue.
+//
+// The label describes managed executions only: runs whose state directory is the canonical one (by physical
+// identity), so it is never a claim about unmanaged runs, other hosts or global inactivity. Reporting is
+// ancillary: every failure here is contained and never changes how an execution ends.
+import { randomUUID } from "node:crypto";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
+
+export const ACTIVITY_LABEL = "agent:in-progress";
+// One small total budget per synchronization (observe, delta, verify and at most one fresh retry).
+export const SYNC_BUDGET_MS = 10_000;
+const DETAIL_LIMIT = 300;
+
+// Every end status a saved engine outcome can carry (the same set `status` treats as terminal).
+export const TERMINAL_STATUSES = new Set([
+  "failed",
+  "checks-failed",
+  "needs-human",
+  "human-review",
+  "triage",
+  "readiness-complete",
+]);
+
+const SKIP_EXPLANATIONS = {
+  "alternate-state-directory":
+    "the state directory is not the canonical one, so this run is unmanaged",
+  "scope-unverifiable":
+    "the state directory's scope could not be verified, so it is treated as unmanaged",
+  "no-writers": "--no-writers makes no GitHub writes",
+  fixture: "the fixture runner makes no GitHub writes",
+  "missing-association": "no explicit source issue is associated with this run",
+  "association-changed":
+    "the supplied source issue differs from the one saved with this run",
+};
+
+const bounded = (value) => {
+  const text = value instanceof Error ? value.message : String(value ?? "");
+  return text.length > DETAIL_LIMIT ? `${text.slice(0, DETAIL_LIMIT)}…` : text;
+};
+
+// Runs `work` but gives up when the budget signal aborts, even when the transport ignores the signal. A detached
+// transport call can still take effect remotely, but nothing local continues from it.
+function within(signal, work) {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve()
+      .then(work)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+/**
+ * Brings the remote label in line with current local facts: observe, apply only the named delta, verify.
+ * The caller owns the directory lease (nothing here acquires one) and never sees a throw from this function.
+ *
+ * - `createTracker()` builds `{ readIssueLabels, addIssueLabel, removeIssueLabel }` (each takes
+ *   `{ repo, issue, signal }`; add and remove also take `label`). It runs inside the budget and is contained.
+ * - `loadFacts()` reloads the current authoritative local facts: `{ source, desired: "present" | "absent" }`,
+ *   or null when no safe decision exists. It runs again before every retry.
+ * - `record(diagnostic)` saves the bounded latest diagnostic. A failed save before a mutation skips the
+ *   mutation; a failed save afterwards means the effect is never claimed confirmed.
+ *
+ * Returns `{ status, detail }`: `confirmed`, `unchanged`, `skipped`, `failed` or `unknown`. These describe the
+ * transport attempt only; they are never a lifecycle state.
+ */
+export async function synchronizeActivity({
+  createTracker,
+  loadFacts,
+  record,
+  budgetMs = SYNC_BUDGET_MS,
+}) {
+  const budget = new AbortController();
+  const timer = setTimeout(
+    () => budget.abort(new Error(`synchronization exceeded ${budgetMs} ms`)),
+    budgetMs
+  );
+  const { signal } = budget;
+  const save = async (diagnostic) => {
+    try {
+      await record({ ...diagnostic, at: new Date().toISOString() });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let operation = "observe";
+  // True while a mutation may have taken effect that no observation has yet judged.
+  let uncertain = false;
+  try {
+    const tracker = await within(signal, () => createTracker());
+    if (!tracker) return { status: "skipped", detail: "no tracker available" };
+    for (let pass = 0; pass < 2; pass += 1) {
+      const facts = await loadFacts();
+      if (!facts) return { status: "skipped", detail: "no safe local facts" };
+      const { source } = facts;
+      const want = facts.desired === "present";
+      operation = want ? "add" : "remove";
+      const request = { repo: source.repo, issue: source.issue, signal };
+      const current = await within(signal, () =>
+        tracker.readIssueLabels(request)
+      );
+      if (current.includes(ACTIVITY_LABEL) === want) {
+        await save({ operation, status: "unchanged" });
+        return { status: "unchanged" };
+      }
+      if (!(await save({ operation, status: "pending" })))
+        return {
+          status: "failed",
+          detail: "the attempt could not be recorded; nothing was changed",
+        };
+      let mutationError;
+      uncertain = true;
+      try {
+        await within(signal, () =>
+          want
+            ? tracker.addIssueLabel({ ...request, label: ACTIVITY_LABEL })
+            : tracker.removeIssueLabel({ ...request, label: ACTIVITY_LABEL })
+        );
+      } catch (error) {
+        // The effect may have happened: only the next observation decides, never a replay.
+        mutationError = error;
+        if (signal.aborted) throw error;
+      }
+      const verified = await within(signal, () =>
+        tracker.readIssueLabels(request)
+      );
+      uncertain = false;
+      if (verified.includes(ACTIVITY_LABEL) === want) {
+        return (await save({ operation, status: "confirmed" }))
+          ? { status: "confirmed" }
+          : {
+              status: "unknown",
+              detail: "the confirmation could not be recorded",
+            };
+      }
+      if (pass === 1 || signal.aborted)
+        throw mutationError ?? new Error("the label did not reach its target");
+    }
+    return { status: "failed", detail: "unreachable" };
+  } catch (error) {
+    const status = signal.aborted || uncertain ? "unknown" : "failed";
+    await save({ operation, status, detail: bounded(error) });
+    return { status, detail: bounded(error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Whether a state directory is the canonical one, by physical identity (device and inode, following symlinks and
+ * ancestor aliases), never by comparing paths. An absent canonical directory is not created: the run is simply
+ * alternate. Any other inspection failure is reported as unverifiable.
+ */
+export async function resolveActivityScope({
+  stateDirectory,
+  canonicalDirectory,
+}) {
+  let canonical;
+  try {
+    canonical = await stat(canonicalDirectory, { bigint: true });
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR")
+      return { managed: false, reason: "alternate-state-directory" };
+    return { managed: false, reason: "scope-unverifiable" };
+  }
+  try {
+    const current = await stat(stateDirectory, { bigint: true });
+    return current.dev === canonical.dev && current.ino === canonical.ino
+      ? { managed: true }
+      : { managed: false, reason: "alternate-state-directory" };
+  } catch {
+    return { managed: false, reason: "scope-unverifiable" };
+  }
+}
+
+// Explore saves a final-end timestamp only after cleanup and head capture; an early non-null termination is not
+// final cleanup evidence.
+function exploreFinalEnded(record) {
+  return (
+    record.terminationReason != null &&
+    typeof record.finalEndedAt === "string" &&
+    Number.isFinite(Date.parse(record.finalEndedAt))
+  );
+}
+
+/**
+ * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution. Run under the
+ * existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
+ * directories), and skips the selected task's own record, which has its own supported-recovery guards. A lock that
+ * is absent, a saved terminal outcome or a manually cleared stale lock is not proof that descendants stopped, so
+ * only a saved terminal engine outcome (or a final-ended Explore record) counts as resolved.
+ */
+export async function assertCanonicalAdmission({
+  stateDirectory,
+  selectedTaskId,
+}) {
+  const refuse = (name, why) => {
+    throw new Error(
+      `Managed activity refused: ${name} ${why}. Resolve it first (inspect and stop its work, then use a supported resume or explicit abandonment); a missing lock or manually cleared lease does not resolve it`
+    );
+  };
+  for (const name of (await readdir(stateDirectory)).sort()) {
+    if (!name.endsWith(".json") || name === `${selectedTaskId}.json`) continue;
+    let record;
+    try {
+      record = JSON.parse(await readFile(join(stateDirectory, name), "utf8"));
+    } catch {
+      refuse(name, "is corrupt or unreadable");
+    }
+    if (!record || typeof record !== "object" || Array.isArray(record))
+      refuse(name, "is not a recognizable record");
+    if (typeof record.taskId !== "string") continue;
+    if (record.taskId !== basename(name, ".json"))
+      refuse(name, "has an identity that does not match its filename");
+    if (record.kind === "explore") {
+      if (!exploreFinalEnded(record))
+        refuse(
+          name,
+          "is an Explore record without trustworthy final-end evidence"
+        );
+      continue;
+    }
+    if (TERMINAL_STATUSES.has(record.status)) continue;
+    refuse(
+      name,
+      record.status === "running"
+        ? `is an unresolved running execution${record.sourceAssociation ? "" : " (legacy, no source association)"}`
+        : "has an unrecognized status"
+    );
+  }
+}
+
+/**
+ * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
+ * admission refusal of a managed run. `accept` saves association, policy and attempt, then adds the label;
+ * `finalize` removes it from a saved terminal outcome. Neither throws.
+ */
+export async function admitActivity({
+  activity,
+  stateDirectory,
+  taskId,
+  statePath,
+  persist,
+}) {
+  const warn = activity.warn ?? (() => {});
+  const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
+  let skipReason = activity.skipReason;
+  if (!skipReason && !activity.source) skipReason = "missing-association";
+  if (!skipReason) {
+    const scope = await resolveActivityScope({
+      stateDirectory,
+      canonicalDirectory: activity.canonicalDirectory,
+    });
+    if (!scope.managed) skipReason = scope.reason;
+  }
+  if (!skipReason)
+    await assertCanonicalAdmission({ stateDirectory, selectedTaskId: taskId });
+
+  let state;
+  let attempt;
+  let enabled = false;
+
+  const facts = (want) => async () => {
+    let saved;
+    try {
+      saved = JSON.parse(await readFile(statePath, "utf8"));
+    } catch {
+      return null;
+    }
+    if (saved.activity?.attempt !== attempt) return null;
+    if (!saved.sourceAssociation) return null;
+    const ended = TERMINAL_STATUSES.has(saved.status);
+    // Presence follows a running execution; absence only follows a saved terminal outcome.
+    if (want === "present" ? saved.status !== "running" : !ended) return null;
+    return { source: saved.sourceAssociation, desired: want };
+  };
+
+  const record = async (diagnostic) => {
+    if (state.activity.attempt !== attempt)
+      throw new Error("a later attempt owns this record");
+    // A diagnostic that was not saved is never left in memory, where a later save would make it a claim.
+    const previous = state.activity.sync;
+    state.activity.sync = {
+      ...diagnostic,
+      ...(diagnostic.detail ? { detail: bounded(diagnostic.detail) } : {}),
+      attempt,
+    };
+    try {
+      // `bookkeeping` is the injected persistence for diagnostics: it gets the save and decides whether it runs.
+      await (activity.bookkeeping ?? ((_, save) => save()))(diagnostic, () =>
+        persist(statePath, state)
+      );
+    } catch (error) {
+      state.activity.sync = previous;
+      throw error;
+    }
+  };
+
+  const synchronize = async (want) => {
+    const outcome = await synchronizeActivity({
+      createTracker: activity.createTracker,
+      loadFacts: facts(want),
+      record,
+      budgetMs,
+    });
+    if (outcome.status === "failed" || outcome.status === "unknown")
+      warn(
+        `Activity label ${ACTIVITY_LABEL} ${want === "present" ? "add" : "removal"} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected`
+      );
+    return outcome;
+  };
+
+  return {
+    async accept(loaded) {
+      state = loaded;
+      const saved = state.sourceAssociation;
+      const supplied = activity.source;
+      let reason = skipReason;
+      if (
+        supplied &&
+        saved &&
+        JSON.stringify(saved) !== JSON.stringify(supplied)
+      )
+        reason ??= "association-changed";
+      if (state.activity?.attempt) {
+        // A resume is a new attempt: earlier end and removal evidence stays history, never current.
+        (state.activityHistory ??= []).push(state.activity);
+      }
+      attempt = randomUUID();
+      if (supplied && !saved) state.sourceAssociation = { ...supplied };
+      state.activity = {
+        label: ACTIVITY_LABEL,
+        policy: reason ? "skipped" : "enabled",
+        ...(reason ? { skipReason: reason } : {}),
+        attempt,
+        acceptedAt: new Date().toISOString(),
+      };
+      (state.events ??= []).push({
+        type: "activity-attempt-started",
+        attempt,
+        policy: state.activity.policy,
+        ...(reason ? { skipReason: reason } : {}),
+        at: new Date().toISOString(),
+      });
+      if (reason) {
+        warn(
+          `Activity label ${ACTIVITY_LABEL} skipped (${reason}: ${SKIP_EXPLANATIONS[reason] ?? "not applicable"}); execution and publication proceed normally`
+        );
+      }
+      try {
+        await persist(statePath, state);
+      } catch (error) {
+        // Without durable acceptance there is no label attempt.
+        warn(
+          `Activity label ${ACTIVITY_LABEL} not added: acceptance could not be saved (${bounded(error)})`
+        );
+        return;
+      }
+      if (reason) return;
+      enabled = true;
+      await synchronize("present");
+    },
+    async finalize() {
+      if (!enabled) return;
+      await synchronize("absent");
+    },
+  };
+}
