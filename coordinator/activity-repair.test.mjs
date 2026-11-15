@@ -519,3 +519,20 @@ test("a delayed old effect drifts the label; a later fresh repair converges afte
     assert.equal(second.status, "confirmed");
     assert.deepEqual(labels, ["bug", "added-concurrently"]);
   }));
+
+test("readiness publication and answer-pin side files in the canonical directory do not block repair", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker(["bug", LABEL]) });
+    await writeFile(
+      join(canonical, "publication-parent-readiness-1.json"),
+      JSON.stringify({ taskId: "parent", status: "published", comment: {} })
+    );
+    await writeFile(
+      join(canonical, "answer-parent-comment-201.json"),
+      JSON.stringify({ taskId: "parent", commentId: "201", revisions: [] })
+    );
+    const tracker = fakeTracker({ labels: ["bug", LABEL] });
+    const outcome = await repair(canonical, { tracker });
+    assert.equal(outcome.status, "confirmed");
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));

@@ -200,3 +200,75 @@ test("the selected task's own record is left to its existing recovery guards, ot
     const blocked = await attempt(state, { id: "selected" });
     assert.match(String(blocked.result.error), /Managed activity refused/);
   }));
+
+const readinessSideFiles = (task) => ({
+  [`publication-${task}-readiness-1.json`]: {
+    taskId: task,
+    identity: `${task}/readiness-1`,
+    repository: "o/r",
+    issueNumber: 9,
+    status: "published",
+    comment: { id: "100", bodyDigest: "0".repeat(64) },
+  },
+  [`answer-${task}-comment-201.json`]: {
+    taskId: task,
+    repository: "o/r",
+    issueNumber: 9,
+    commentId: "201",
+    digest: "1".repeat(64),
+    body: "the answer",
+    question: { commentId: "100", identity: `${task}/readiness-1` },
+    pinnedAt: "2026-11-15T00:00:00.000Z",
+    revisions: [],
+  },
+  [`answer-lineage-${task}.json`]: { rootTaskId: task, runs: [] },
+});
+
+test("readiness publication and answer-pin side files carrying a parent's taskId do not block managed admission", () =>
+  withState(async ({ state }) => {
+    await seed(state, "parent", engineRecord("parent", "needs-human"));
+    for (const [name, record] of Object.entries(readinessSideFiles("parent")))
+      await writeFile(join(state, name), JSON.stringify(record));
+    const { result, tracker } = await attempt(state);
+    assert.equal(result.status, "human-review");
+    assert.equal(tracker.calls.length > 0, true);
+  }));
+
+test("a readiness answer child's own record is an execution record and still blocks while unresolved", () =>
+  withState(async ({ state }) => {
+    await seed(
+      state,
+      "answer-0123456789ab",
+      engineRecord("answer-0123456789ab", "running", {
+        sourceAssociation: SOURCE,
+      })
+    );
+    const { result } = await attempt(state);
+    assert.match(String(result.error), /unresolved running execution/);
+  }));
+
+const executionShapedForeign = {
+  "an engine record that borrows a side-file name": [
+    "answer-parent-comment-9",
+    engineRecord("parent", "running"),
+  ],
+  "an Explore record that borrows a side-file name": [
+    "publication-parent-readiness-1",
+    { taskId: "parent", kind: "explore", terminationReason: null },
+  ],
+};
+
+for (const [name, [file, record]] of Object.entries(executionShapedForeign))
+  test(`${name} is still refused, because it is execution-shaped with a mismatched identity`, () =>
+    withState(async ({ state }) => {
+      await seed(state, file, record);
+      const { result } = await attempt(state);
+      assert.match(String(result.error), /does not match its filename/);
+    }));
+
+test("a corrupt readiness side file is still refused", () =>
+  withState(async ({ state }) => {
+    await seed(state, "publication-parent-readiness-1", "{ broken");
+    const { result } = await attempt(state);
+    assert.match(String(result.error), /corrupt or unreadable/);
+  }));

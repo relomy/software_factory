@@ -360,6 +360,23 @@ export function exploreResolved(record) {
   return abandonment.present && !abandonment.problem;
 }
 
+// Readiness keeps its own records beside the executions, named for the parent task they concern and carrying its
+// `taskId` (`publication-<task>-readiness-<n>.json`, `answer-<task>-<key>.json`). They are not executions: an
+// execution record is named for its own task id and is engine or Explore shaped. A file under those prefixes whose
+// identity names another task is a side file only while it is not execution-shaped; an execution-shaped record with a
+// borrowed identity stays an ambiguous identity and is refused.
+const READINESS_SIDE_FILE = /^(publication|answer)-/;
+
+function isReadinessSideFile(name, record) {
+  if (!READINESS_SIDE_FILE.test(name)) return false;
+  return !(
+    Array.isArray(record.history) ||
+    record.kind === "explore" ||
+    record.status === "running" ||
+    TERMINAL_STATUSES.has(record.status)
+  );
+}
+
 /**
  * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution. Run under the
  * existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
@@ -388,8 +405,10 @@ export async function assertCanonicalAdmission({
     if (!record || typeof record !== "object" || Array.isArray(record))
       refuse(name, "is not a recognizable record");
     if (typeof record.taskId !== "string") continue;
-    if (record.taskId !== basename(name, ".json"))
+    if (record.taskId !== basename(name, ".json")) {
+      if (isReadinessSideFile(name, record)) continue;
       refuse(name, "has an identity that does not match its filename");
+    }
     const abandonment = abandonmentEvidence(record);
     if (record.kind === "explore") {
       if (exploreResolved(record)) continue;
