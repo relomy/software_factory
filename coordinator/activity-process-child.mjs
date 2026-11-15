@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.mjs";
+import { runReadinessCommand } from "./readiness.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;
@@ -57,7 +58,13 @@ const git = (cwd, ...args) =>
     env: gitChildEnv(),
   }).trim();
 
+const createActivityTracker = async () => {
+  log("tracker");
+  return { tracker, identity: { mode: "gh-fallback", login: "operator" } };
+};
+
 const deps = {
+  createActivityTracker,
   fetchIssue: async () => ({ title: "Add it", body: "Please", comments: [] }),
   createWriters: async () => {
     log("writers");
@@ -79,6 +86,11 @@ const deps = {
   },
   createPhaseRunner: async (options) => ({
     async run(phase, context) {
+      if (phase === "readiness") {
+        // A readiness-only child accepts here; an engine run's readiness phase has nothing to pause for.
+        if (options.readinessOnly) await barrier("accepted");
+        return { result: "ready" };
+      }
       if (phase === "implementation") {
         await barrier("accepted");
         const repository = context.runRepository.repositoryPath;
@@ -89,7 +101,10 @@ const deps = {
           head: git(repository, "rev-parse", "HEAD"),
         };
       }
-      if (phase === "checks") return { result: "passed" };
+      if (phase === "checks")
+        return process.env.ACTIVITY_CHECKS_FAIL
+          ? { result: "failed", findings: ["red"] }
+          : { result: "passed" };
       return { result: "approved", reviewedHead: context.currentHead };
     },
     async close() {
@@ -98,12 +113,32 @@ const deps = {
   }),
 };
 
-main(process.argv.slice(2), deps).then(
+// The readiness command in a real process: preparation and dispatch are the production code, and the dispatch runs
+// the engine child in this process (with a barrier in the gap between the two).
+const argv = process.argv.slice(2);
+const run =
+  argv[0] === "readiness"
+    ? runReadinessCommand(argv.slice(1), {
+        dispatch: async (cliArguments) => {
+          log("dispatch");
+          await barrier("dispatch-gap");
+          return main(cliArguments.slice(1), deps);
+        },
+      }).then(() => process.exitCode ?? 0)
+    : main(argv, deps);
+
+run.then(
   (code) => {
     process.exitCode = code;
   },
   (error) => {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(
+      error instanceof Error
+        ? process.env.ACTIVITY_DEBUG
+          ? error.stack
+          : error.message
+        : String(error)
+    );
     process.exitCode = 1;
   }
 );
