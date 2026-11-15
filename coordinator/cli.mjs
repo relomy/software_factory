@@ -25,7 +25,18 @@ import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
 import { runAbandonCommand } from "./abandon.mjs";
-import { createGhRunner, createImplementationWriters } from "./gh.mjs";
+import {
+  createActivityTracker as createProductionActivityTracker,
+  createGhRunner,
+  createImplementationWriters,
+} from "./gh.mjs";
+import {
+  parseSourceIssueFlag,
+  describeSourceIssue,
+  normalizeSourceIssue,
+  sameSourceIssue,
+  taskSourceIssue,
+} from "./activity.mjs";
 import {
   resolveFactoryPullRequest,
   publicationBranch,
@@ -46,6 +57,7 @@ export async function main(
     createWriters = createImplementationWriters,
     createPhaseRunner = makePhaseRunner,
     createExploreGithub,
+    createActivityTracker = createProductionActivityTracker,
     fetchIssue = async (repo, issue) =>
       JSON.parse(
         await createGhRunner()([
@@ -81,6 +93,10 @@ export async function main(
     throw new Error("--task and --issue cannot be combined");
   if (!options.task && options.issue === undefined)
     throw new Error("--task or --issue is required");
+  if (options.issue !== undefined && options.sourceIssue !== undefined)
+    throw new Error(
+      "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
+    );
   if (options.issue !== undefined) options.implementFromMain = true;
   if (options.readinessOnly && options.resumeChecks)
     throw new Error("--readiness-only cannot be combined with --resume-checks");
@@ -168,6 +184,13 @@ export async function main(
             options.implementFromMain ||
             options.reviewPullRequest !== undefined,
         });
+  // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
+  // must agree). A task name, text, PR number or report destination never supplies it.
+  const sourceIssue = resolveSourceIssue({
+    options,
+    task: suppliedTask,
+    resolvedRepository,
+  });
   if (options.implementFromMain)
     options.branch = publicationBranch(suppliedTask.id);
   let task = suppliedTask;
@@ -379,7 +402,12 @@ export async function main(
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
-      activity: issueActivity({ options, writers, resolvedRepository }),
+      activity: issueActivity({
+        options,
+        writers,
+        sourceIssue,
+        createActivityTracker,
+      }),
     });
   } catch (error) {
     runError = error;
@@ -427,26 +455,68 @@ export async function main(
   return exitCode;
 }
 
-// The issue-activity request for the engine. Labels are enabled only for a direct --issue run with writers and a
-// real runner; every other run saves and prints a visible skip. The tracker is built lazily, so a skipped run never
-// looks up a credential for it.
-function issueActivity({ options, writers, resolvedRepository }) {
-  const source =
-    options.issue !== undefined
-      ? { repo: resolvedRepository, issue: options.issue }
-      : undefined;
+function resolveSourceIssue({ options, task, resolvedRepository }) {
+  if (options.issue !== undefined)
+    return normalizeSourceIssue({
+      repo: resolvedRepository,
+      issue: options.issue,
+    });
+  const fromTask = taskSourceIssue(task);
+  if (options.sourceIssue === undefined) return fromTask;
+  const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
+    options.repositoryPath
+      ? repositorySlug(resolve(options.repositoryPath))
+      : undefined
+  );
+  if (fromTask && !sameSourceIssue(fromTask, fromFlag))
+    throw new Error(
+      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`
+    );
+  return fromFlag;
+}
+
+// The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
+// (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
+// skip. The tracker is built lazily, so a skipped run never looks up a credential for it.
+function issueActivity({
+  options,
+  writers,
+  sourceIssue: source,
+  createActivityTracker,
+}) {
   const skipReason = options.noWriters
     ? "no-writers"
     : options.runner === "fixture"
       ? "fixture"
       : undefined;
+  let built;
   return {
     ...(source ? { source } : {}),
     ...(skipReason ? { skipReason } : {}),
-    createTracker: () => writers?.tracker,
+    // One transport serves the add and the removal; a failed construction is never cached.
+    createTracker: async () => {
+      built ??= Promise.resolve(buildTracker()).catch((error) => {
+        built = undefined;
+        throw error;
+      });
+      return built;
+    },
     canonicalDirectory: defaultStateDirectory(),
     warn: (message) => console.error(message),
   };
+  function buildTracker() {
+    // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
+    if (writers?.tracker && source && options.repositoryPath) {
+      let checkout;
+      try {
+        checkout = repositorySlug(resolve(options.repositoryPath));
+      } catch {
+        checkout = undefined;
+      }
+      if (checkout?.toLowerCase() === source.repo) return writers.tracker;
+    }
+    return createActivityTracker({ repo: source.repo, issue: source.issue });
+  }
 }
 
 // Status observes only process existence and start time; never capture arguments or environment.
@@ -529,6 +599,7 @@ function parseOptions(args) {
     else if (option === "--runner") options.runner = value;
     else if (option === "--repo") options.repositoryPath = value;
     else if (option === "--issue") options.issue = Number(value);
+    else if (option === "--source-issue") options.sourceIssue = value;
     else if (option === "--branch") options.branch = value;
     else if (option === "--model") options.model = value;
     else if (option === "--codex-home") options.codexHome = value;

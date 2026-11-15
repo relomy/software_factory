@@ -408,6 +408,19 @@ export async function createGhWriters({
 
 export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 
+// The label transport for a run with no report writers (a task-file run): the same credential rule as the writers
+// (FACTORY_WRITER_TOKEN, otherwise the operator's gh login), bound to the source issue's repository. Built lazily
+// by the caller, so a skipped run never reaches a credential. The identity never contains the token.
+export async function createActivityTracker({
+  repo,
+  env = process.env,
+  gh = createGhRunner(),
+}) {
+  const credential = credentialToken(env[WRITER_TOKEN_ENV]);
+  const identity = await resolveWriterIdentity({ credential, gh });
+  return { tracker: createGhTracker({ repo, gh, credential }), identity };
+}
+
 // Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
 // FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.
 export async function createImplementationWriters({
