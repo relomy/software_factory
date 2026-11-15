@@ -405,7 +405,9 @@ export function exploreResolved(record) {
 // `taskId` (`publication-<task>-readiness-<n>.json`, `answer-<task>-<key>.json`). They are not executions: an
 // execution record is named for its own task id and is engine or Explore shaped. A file under those prefixes whose
 // identity names another task is a side file only while it is not execution-shaped; an execution-shaped record with a
-// borrowed identity stays an ambiguous identity and is refused.
+// borrowed identity stays an ambiguous identity and is refused. Readiness is a legacy mode that must never block the
+// real factory paths, so such a file that is unreadable, corrupt or not an object is skipped too: it is a readiness
+// artifact whatever it holds, and no execution is recorded in it.
 const READINESS_SIDE_FILE = /^(publication|answer)-/;
 
 function isReadinessSideFile(name, record) {
@@ -441,10 +443,13 @@ export async function assertCanonicalAdmission({
     try {
       record = JSON.parse(await readFile(join(stateDirectory, name), "utf8"));
     } catch {
+      if (READINESS_SIDE_FILE.test(name)) continue;
       refuse(name, "is corrupt or unreadable");
     }
-    if (!record || typeof record !== "object" || Array.isArray(record))
+    if (!record || typeof record !== "object" || Array.isArray(record)) {
+      if (READINESS_SIDE_FILE.test(name)) continue;
       refuse(name, "is not a recognizable record");
+    }
     if (typeof record.taskId !== "string") continue;
     if (record.taskId !== basename(name, ".json")) {
       if (isReadinessSideFile(name, record)) continue;

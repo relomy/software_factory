@@ -535,3 +535,17 @@ test("readiness publication and answer-pin side files in the canonical directory
     assert.equal(outcome.status, "confirmed");
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
+
+test("damaged readiness artifacts in the canonical directory do not block repair", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker(["bug", LABEL]) });
+    await writeFile(
+      join(canonical, "publication-parent-readiness-1.json"),
+      "{ broken"
+    );
+    await writeFile(join(canonical, "answer-lineage-parent.json"), "[]");
+    const tracker = fakeTracker({ labels: ["bug", LABEL] });
+    const outcome = await repair(canonical, { tracker });
+    assert.equal(outcome.status, "confirmed");
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));

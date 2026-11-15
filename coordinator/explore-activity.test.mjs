@@ -426,6 +426,28 @@ test("managed admission refuses an unresolved legacy Explore record, a running e
     assert.equal(alternate.code, 0, alternate.err.join("\n"));
   }));
 
+test("readiness artifacts, even damaged ones, never refuse Explore admission", () =>
+  withExploreFixture(async (fixture) => {
+    const { canonical } = fixture;
+    await writeFile(
+      join(canonical, "publication-parent-readiness-1.json"),
+      JSON.stringify({ taskId: "parent", status: "published", comment: {} })
+    );
+    await writeFile(
+      join(canonical, "answer-parent-0123456789abcdef01234567.json"),
+      JSON.stringify({ taskId: "parent", commentId: "201", revisions: [] })
+    );
+    await writeFile(join(canonical, "answer-lineage-parent.json"), "{ broken");
+    await writeFile(join(canonical, "publication-parent.json"), "[]");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const out = await fixture.run(
+      fixture.args(),
+      fixture.seams({ tracker }).dependencies
+    );
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.equal(operations(tracker).includes("add"), true);
+  }));
+
 test("a legacy Explore record whose final save is provable counts as resolved and admits a managed run", () =>
   withExploreFixture(async (fixture) => {
     await seedRecord(

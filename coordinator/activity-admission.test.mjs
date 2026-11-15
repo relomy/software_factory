@@ -266,9 +266,24 @@ for (const [name, [file, record]] of Object.entries(executionShapedForeign))
       assert.match(String(result.error), /does not match its filename/);
     }));
 
-test("a corrupt readiness side file is still refused", () =>
+// Readiness is a legacy mode that must never block the real factory: its own artifacts are skipped even when damaged.
+for (const [name, contents] of [
+  ["corrupt", "{ broken"],
+  ["a JSON array", "[]"],
+  ["a JSON string", '"text"'],
+])
+  test(`a readiness publication or answer side file that is ${name} does not block managed admission`, () =>
+    withState(async ({ state }) => {
+      await seed(state, "publication-parent-readiness-1", contents);
+      await seed(state, "answer-parent-0123456789abcdef01234567", contents);
+      await seed(state, "answer-lineage-parent", contents);
+      const { result } = await attempt(state);
+      assert.equal(result.status, "human-review");
+    }));
+
+test("a corrupt record that is not a readiness artifact is still refused", () =>
   withState(async ({ state }) => {
-    await seed(state, "publication-parent-readiness-1", "{ broken");
+    await seed(state, "notes", "{ broken");
     const { result } = await attempt(state);
     assert.match(String(result.error), /corrupt or unreadable/);
   }));
