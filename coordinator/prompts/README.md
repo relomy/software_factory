@@ -6,7 +6,7 @@ contain no `!` shell blocks. Sandcastle does not expand `@file` itself, so stand
 conditional prose.
 
 `implementation.md` derives from `sequential-reviewer/implement-prompt.md` and `review.md` from
-`sequential-reviewer/review-prompt.md`. `readiness.md` and `correction.md` have no Sandcastle counterpart.
+`sequential-reviewer/review-prompt.md`. `correction.md` has no Sandcastle counterpart.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
@@ -98,9 +98,9 @@ The turn is recorded in run state (see "Continuation after a missing result" in 
 
 What happens when a result is still invalid after the resume (implementation, correction and review each end differently, and nothing from the damaged block is used) is in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result).
 
-## readiness.md / correction.md
+## correction.md
 
-Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
+Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
 
 ## exploration.md
@@ -110,7 +110,7 @@ task sandbox, source Git guard, private evidence capture and bounded continuatio
 The prompt asks for autonomous investigation, competing explanations, qualified findings and a
 self-contained report. It permits disposable experimental edits and forbids delivered changes,
 commits and GitHub actions. The runner rejects recorded commits or a moved HEAD and the coordinator
-discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
+discards the experimental worktree. Explore does not require a clean worktree
 after the investigation and never changes labels. Full originating issue metadata, body and all
 comments are prompt arguments; none is interpolated into a shell command.
 The `linkedContext` argument adds bounded first-hop GitHub issue/document reads plus explicit

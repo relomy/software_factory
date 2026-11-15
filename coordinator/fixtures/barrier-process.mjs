@@ -38,7 +38,6 @@ async function engine() {
           held = true;
           await barrier();
         }
-        if (phase === "readiness") return { result: "ready" };
         if (phase === "implementation")
           return { result: "implemented", head: "b".repeat(40) };
         if (phase === "checks") return { result: "passed" };

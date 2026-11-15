@@ -71,7 +71,6 @@ try {
     task: {
       id: "native-check",
       request: "model-free native worktree check",
-      input: { head, specRevision: head },
     },
     repositoryPath: source,
     branch: "factory/native-check",

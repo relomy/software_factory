@@ -78,7 +78,7 @@ function recordingRunners(handlers = {}) {
         async run(phase, context) {
           phases.push({ phase, context });
           if (handlers[phase]) return handlers[phase](context);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "checks") return { result: "passed" };
           throw new Error(`unexpected phase ${phase}`);
         },
@@ -490,31 +490,6 @@ test("an explicit task whose head is not in the repository fails with a clear me
     assert.equal(await exists(stateDir), false);
   }));
 
-test("read-only readiness neither requires nor reads .factory.json", () =>
-  withRoot(async ({ root, repository, stateDir }) => {
-    const head = await commitFile(repository, "f.txt", "x", "seed");
-    const taskPath = await writeTask(root, {
-      id: "readiness",
-      input: { head },
-    });
-    const runners = recordingRunners();
-    await runCli(
-      [
-        "run",
-        "--task",
-        taskPath,
-        "--readiness-only",
-        "--repo",
-        repository,
-        "--state-dir",
-        stateDir,
-      ],
-      { createPhaseRunner: runners.createPhaseRunner }
-    );
-    assert.deepEqual(runners.created, [{ checks: [] }]);
-    assert.deepEqual(runners.setups, [[]]);
-  }));
-
 test("the setup commands from .factory.json reach the phase runner", () =>
   withRoot(async ({ root, repository, stateDir }) => {
     const head = await commitFile(
@@ -562,7 +537,7 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
       input: { head },
     });
     const runners = recordingRunners({
-      readiness: () => {
+      implementation: () => {
         throw Object.assign(new Error("Setup command failed"), {
           setupFailure: {
             command: "npm ci",
@@ -588,7 +563,7 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
     assert.equal(code, 2);
     assert.deepEqual(
       runners.phases.map(({ phase }) => phase),
-      ["readiness"]
+      ["implementation"]
     );
     const saved = JSON.parse(
       await readFile(join(stateDir, "setup-red.json"), "utf8")
@@ -603,7 +578,6 @@ test("the fixture runner without --repo loads nothing", () =>
       id: "fixture",
       input: { head: "1".repeat(40) },
       outcomes: {
-        readiness: [{ result: "ready" }],
         implementation: [{ result: "implemented", head: "3".repeat(40) }],
         checks: [{ head: "3".repeat(40), result: "passed" }],
         review: [{ result: "approved" }],

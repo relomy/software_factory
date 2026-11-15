@@ -5,7 +5,11 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
+import {
+  hostGit,
+  hostGitPassthroughStderr,
+  repositorySlug,
+} from "./host-git.mjs";
 
 async function repository(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "host-git-")));
@@ -13,6 +17,20 @@ async function repository(t) {
   execFileSync("git", ["init", "-q", root]);
   return root;
 }
+
+test("repository slug comes from a GitHub origin and rejects other hosts", async (t) => {
+  const root = await repository(t);
+  hostGit(root, "remote", "add", "origin", "git@github.com:owner/project.git");
+  assert.equal(repositorySlug(root), "owner/project");
+  hostGit(
+    root,
+    "remote",
+    "set-url",
+    "origin",
+    "https://example.com/owner/project.git"
+  );
+  assert.throws(() => repositorySlug(root), /GitHub/i);
+});
 
 for (const [name, run] of [
   ["hostGit", hostGit],

@@ -12,7 +12,7 @@ import {
   closingReference,
   createProductionPublication,
 } from "./publication.mjs";
-import { repositorySlug } from "./readiness.mjs";
+import { repositorySlug } from "./host-git.mjs";
 import { credentialToken } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
 

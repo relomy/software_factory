@@ -240,7 +240,7 @@ export async function openTaskSandboxes({
     model,
     // A fresh checks sandbox (setup run in it) for one checks attempt, closed when `use` settles. Nothing is
     // cached: a failed open leaves nothing behind, and the next attempt sets up again against the current head.
-    // Opened only here, so a run that never checks (read-only readiness) never gets a /tmp-capable sandbox.
+    // Opened only for checks, so model phases never get a /tmp-capable sandbox.
     async withChecks(use) {
       const sandbox = await open("checks");
       activeChecks = sandbox;

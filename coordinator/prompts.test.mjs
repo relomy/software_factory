@@ -15,7 +15,7 @@ const task = {
 const context = { currentHead: "3".repeat(40), findings: ["fix {{request}}"] };
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
-  for (const phase of ["readiness", "implementation", "correction", "review"]) {
+  for (const phase of ["implementation", "correction", "review"]) {
     const built = await buildPhasePrompt(phase, task, context, ["npm test"]);
     assert.ok(isAbsolute(built.promptFile), phase);
     assert.ok(built.template.length > 0, phase);
@@ -79,7 +79,7 @@ test("prompt arguments carry no digest or coordinator identity", async () => {
   ]);
   assert.deepEqual(
     Object.keys(built.arguments).filter((key) =>
-      /digest|coordinator|specRevision/iu.test(key)
+      /digest|coordinator/iu.test(key)
     ),
     []
   );

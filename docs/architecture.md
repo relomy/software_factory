@@ -13,19 +13,19 @@ run repository ---- task workspace (Sandcastle worktree on the task branch)
         v
   engine.mjs: runTask -- one lease, one state file per task
         |
- readiness* -> implementation -> checks -> hook gate -> publish draft PR -> review -> final checks -> ready PR
+ implementation -> checks -> hook gate -> publish draft PR -> review -> final checks -> ready PR
                                    ^  |                                         |
                                    |  +-- baseline re-run labels failures       |
                                    +------------ correction (shared budget of 2) <-+
         |
         v
-end status + ended-run report + JSON summary + exit code      (* readiness only for `run --task`/`readiness`)
+end status + ended-run report + JSON summary + exit code
 ```
 
 - The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
 - A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
 - Managed executions in the canonical state directory add and remove an `agent:in-progress` label on their source issue, refuse admission while another record there is unresolved, and can be abandoned locally ([issue-activity.md](coordinator/issue-activity.md); [ADR 0007](adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md)).
-- `run --issue` and `--review-pr` skip readiness. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
+- `run --task` and `run --issue` start at implementation. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
 - Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
 - Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps them to exit codes.
 
@@ -46,11 +46,11 @@ The engine reaches the outside world through injected seams, so the whole workfl
 
 `coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env:
 
-| Sandbox  | Serves                                                   | Distinct mounts                                                                           |
-| -------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| model    | readiness, implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                     |
-| checks   | one checks attempt, fresh each time                      | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)) |
-| baseline | checks on the starting commit                            | its own throwaway worktree; same options as checks                                        |
+| Sandbox  | Serves                                        | Distinct mounts                                                                           |
+| -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| model    | implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                     |
+| checks   | one checks attempt, fresh each time           | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)) |
+| baseline | checks on the starting commit                 | its own throwaway worktree; same options as checks                                        |
 
 Every sandbox mounts the task-owned runtime directory, uv cache and Codex home ([ADR 0003](adr/0003-task-owned-codex-home-for-auth.md)), plus read-only git files. `.factory.json` `setup` runs in each sandbox as it opens ([target-repos.md](coordinator/target-repos.md)). Mount and environment detail is in [sandbox-boundaries.md](coordinator/sandbox-boundaries.md#environment-mounts-and-auth).
 
@@ -63,11 +63,11 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 
 ## Where to read next
 
-| To change or learn                    | Read                                                                                                   |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                                                      |
-| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)                                             |
-| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)                                           |
-| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md)                                 |
-| Readiness and Explore                 | [coordinator/readiness.md](coordinator/readiness.md), [coordinator/explore.md](coordinator/explore.md) |
-| A recorded decision                   | [docs/adr/](adr/)                                                                                      |
+| To change or learn                    | Read                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                      |
+| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)             |
+| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)           |
+| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md) |
+| Explore                               | [coordinator/explore.md](coordinator/explore.md)                       |
+| A recorded decision                   | [docs/adr/](adr/)                                                      |

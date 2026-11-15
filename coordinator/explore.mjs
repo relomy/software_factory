@@ -12,7 +12,7 @@ import {
   makeTreePrivate,
 } from "./private-files.mjs";
 import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
-import { repositorySlug } from "./readiness.mjs";
+import { repositorySlug } from "./host-git.mjs";
 import {
   createGhRunner,
   createGhTracker,

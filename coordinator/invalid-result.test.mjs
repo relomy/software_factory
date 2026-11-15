@@ -67,7 +67,7 @@ async function run(script, { publication } = {}) {
           if (phase === "checks") checked.push(context.head);
           const outcome = await script(phase, context);
           if (outcome) return outcome;
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "checks") return { result: "passed" };
           assert.fail(`unscripted phase ${phase}`);
         },
@@ -122,7 +122,7 @@ for (const writers of [false, true]) {
     assert.equal(saved.failedPhase, undefined);
     assert.equal(saved.currentHead, modelHead);
     // Checks ran on the git head and were recorded; no correction cycle and no review followed.
-    assert.deepEqual(phases, ["readiness", "implementation", "checks"]);
+    assert.deepEqual(phases, ["implementation", "checks"]);
     assert.deepEqual(checked, [modelHead]);
     assert.equal(saved.checkAttempts.length, 1);
     assert.equal(saved.checkAttempts[0].head, modelHead);
@@ -157,7 +157,7 @@ test("an implementation result still invalid with no head move runs no checks an
   const { state, saved, phases } = await run(implementationInvalid(undefined));
   assert.equal(state.status, "needs-human");
   assert.equal(saved.reasonKind, "invalid-result");
-  assert.deepEqual(phases, ["readiness", "implementation"]);
+  assert.deepEqual(phases, ["implementation"]);
   assert.equal(saved.checkAttempts.length, 0);
   assert.equal(saved.currentHead, task.input.head);
   const entry = saved.history.find((item) => item.phase === "implementation");
@@ -199,18 +199,6 @@ test("a correction result still invalid ends needs-human with the correction com
   assert.deepEqual(entry.modelWork, { head: correctionHead });
 });
 
-test("a readiness result still invalid after the resume still ends failed", async () => {
-  const { error, saved } = await run((phase) => {
-    if (phase === "readiness") throw invalidResult(phase, undefined);
-  });
-  assert.ok(error instanceof InvalidResultError);
-  assert.equal(saved.status, "failed");
-  assert.equal(saved.failedPhase, "readiness");
-  assert.equal(saved.reasonKind, undefined);
-  assert.equal(saved.history.at(-1).status, "failed");
-  assert.equal(saved.history.at(-1).invalidResult, undefined);
-});
-
 test("a missing result after the resume ends failed, as an ordinary error", async () => {
   const { error, saved } = await run((phase) => {
     if (phase === "implementation")
@@ -234,7 +222,7 @@ test("the checks on the kept head throwing still ends needs-human invalid-result
   assert.equal(saved.failedPhase, undefined);
   assert.equal(saved.error, undefined);
   assert.equal(saved.currentHead, modelHead);
-  assert.deepEqual(phases, ["readiness", "implementation", "checks"]);
+  assert.deepEqual(phases, ["implementation", "checks"]);
   const entry = saved.history.find((item) => item.phase === "implementation");
   assert.equal(entry.status, "invalid-result");
   assert.deepEqual(entry.modelWork, { head: modelHead });

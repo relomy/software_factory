@@ -1,8 +1,8 @@
 # Software Factory
 
-Coordinates implementation, review, readiness and explore runs against a source repository's issues. Each run uses Sandcastle with Seatbelt and Codex on macOS, and publishes through `gh` host-side. Humans keep merge and deploy control.
+Coordinates implementation, review and explore runs against a source repository's issues. Each run uses Sandcastle with Seatbelt and Codex on macOS, and publishes through `gh` host-side. Humans keep merge and deploy control.
 
-Status: `run --task`, `run --issue`, `run --review-pr`, `readiness` and `explore` work live from `coordinator/cli.mjs`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
+Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live from `coordinator/cli.mjs`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
 
 ## Quick start
 
@@ -17,7 +17,6 @@ Status: `run --task`, `run --issue`, `run --review-pr`, `readiness` and `explore
 | [docs/coordinator/target-repos.md](docs/coordinator/target-repos.md)             | Configuring `.factory.json` for a source repository       |
 | [docs/coordinator/run-lifecycle.md](docs/coordinator/run-lifecycle.md)           | Changing end statuses, correction or publication          |
 | [docs/coordinator/sandbox-boundaries.md](docs/coordinator/sandbox-boundaries.md) | Changing mounts, guards or sandbox env                    |
-| [docs/coordinator/readiness.md](docs/coordinator/readiness.md)                   | Working on readiness assessment or answers                |
 | [docs/coordinator/explore.md](docs/coordinator/explore.md)                       | Working on Explore runs                                   |
 | [GLOSSARY.md](GLOSSARY.md)                                                       | Naming things or reading run vocabulary                   |
 | [docs/adr/](docs/adr/)                                                           | Changing a recorded decision                              |

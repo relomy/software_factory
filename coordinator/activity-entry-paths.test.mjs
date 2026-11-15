@@ -129,7 +129,7 @@ function runners(handlers = {}) {
       async run(phase, context) {
         phases.push(phase);
         if (handlers[phase]) return handlers[phase](context);
-        if (phase === "readiness") return { result: "ready" };
+
         if (phase === "implementation")
           return { result: "implemented", head: context.currentHead };
         if (phase === "checks") return { result: "passed" };
@@ -208,7 +208,7 @@ test("a manual task without a source issue runs normally with a visible skip and
     { sourceIssue: null }
   ));
 
-test("the readiness content pin under input.sourceIssue is not an association and never inferred from", () =>
+test("a legacy content pin is refused as an invalid source issue", () =>
   withFixture(
     async (fixture) => {
       const tracker = fakeTracker();
@@ -217,11 +217,8 @@ test("the readiness content pin under input.sourceIssue is not an association an
         fixture.args(),
         dependencies({ tracker, built })
       );
-      assert.equal(out.code, 0, out.err.join("\n"));
+      assert.match(String(out.thrown?.message), /sourceIssue/);
       assert.deepEqual(built, []);
-      const saved = await readJson(fixture.statePath());
-      assert.equal(saved.sourceAssociation, undefined);
-      assert.equal(saved.activity.skipReason, "missing-association");
     },
     {
       sourceIssue: {
@@ -229,7 +226,6 @@ test("the readiness content pin under input.sourceIssue is not an association an
         issueNumber: 7,
         title: "t",
         body: "b",
-        specRevision: "x",
       },
     }
   ));
@@ -477,56 +473,6 @@ test("a legacy record without an association takes a validated explicit one on r
     },
     { sourceIssue: null }
   ));
-
-const setupFailure = () => {
-  const error = new Error("sandbox setup rejected before model");
-  error.preModelSetupFailure = true;
-  return error;
-};
-const failingSetup = () =>
-  runners({
-    readiness: () => {
-      throw setupFailure();
-    },
-  });
-
-test("--retry-setup starts a fresh correlated attempt and refuses a changed source issue before reopening", () =>
-  withFixture(async (fixture) => {
-    const first = await runCli(
-      fixture.args("--readiness-only"),
-      dependencies({ tracker: fakeTracker(), phaseRunner: failingSetup() })
-    );
-    assert.notEqual(first.code, 0);
-    const before = await readFile(fixture.statePath(), "utf8");
-    const failed = JSON.parse(before);
-    assert.equal(failed.status, "failed");
-    assert.equal(failed.activity.policy, "enabled");
-
-    await fixture.writeTask({ sourceIssue: { repo: "o/r", issue: 8 } });
-    const refusedRunner = runners();
-    const refused = await runCli(
-      fixture.args("--retry-setup"),
-      dependencies({ tracker: fakeTracker(), phaseRunner: refusedRunner })
-    );
-    assert.notEqual(refused.code, 0);
-    assert.match(refused.err.join("\n"), /source issue o\/r#7.*o\/r#8/);
-    assert.deepEqual(refusedRunner.phases, []);
-    assert.equal(await readFile(fixture.statePath(), "utf8"), before);
-
-    await fixture.writeTask();
-    const tracker = fakeTracker();
-    const out = await runCli(
-      fixture.args("--retry-setup"),
-      dependencies({ tracker })
-    );
-    assert.equal(out.code, 0, out.err.join("\n"));
-    const after = await readJson(fixture.statePath());
-    assert.equal(after.status, "readiness-complete");
-    assert.notEqual(after.activity.attempt, failed.activity.attempt);
-    assert.equal(after.activityHistory[0].attempt, failed.activity.attempt);
-    assert.equal(after.activity.sync.status, "confirmed");
-    assert.deepEqual(tracker.labels, ["bug"]);
-  }));
 
 test("status never creates an activity attempt or touches the transport", () =>
   withFixture(async (fixture) => {

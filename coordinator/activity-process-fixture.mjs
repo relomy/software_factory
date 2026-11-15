@@ -1,5 +1,5 @@
 // Shared fixture for the two-process activity tests: a source checkout, a fixture HOME whose canonical directory is
-// the fixture's, a file-backed fake label tracker and a fake `gh`, and real coordinator child processes paused by
+// the fixture's, a file-backed fake label tracker and real coordinator child processes paused by
 // file barriers. Not a test file; it holds no assertions.
 import "./test-git-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
@@ -33,34 +33,6 @@ export const exists = (path) =>
     () => true,
     () => false
   );
-
-// A fake `gh` for the readiness commands: it serves one issue and its comments, records every call and creates
-// comments from the stored list. Its state is files in the shared directory.
-const FAKE_GH = (shared) => `#!${process.execPath}
-const fs = require("node:fs");
-const path = require("node:path");
-const shared = ${JSON.stringify(shared)};
-const args = process.argv.slice(2);
-fs.appendFileSync(path.join(shared, "gh.log"), args.join(" ") + "\\n");
-const commentsPath = path.join(shared, "gh-comments.json");
-const comments = () => JSON.parse(fs.existsSync(commentsPath) ? fs.readFileSync(commentsPath, "utf8") : "[]");
-const [a, b] = args;
-if (a === "issue" && b === "view") {
-  process.stdout.write(JSON.stringify({ number: Number(args[2]), title: "Title", body: "Body", state: "OPEN", url: "https://example.test/issues/" + args[2], labels: [], comments: [] }));
-} else if (a === "api") {
-  process.stdout.write(JSON.stringify([comments()]));
-} else if (a === "label" && b === "list") {
-  process.stdout.write(JSON.stringify([{ name: "needs-human" }]));
-} else if (a === "issue" && b === "comment") {
-  const list = comments();
-  list.push({ id: list.length + 1, body: args[args.indexOf("--body") + 1], created_at: new Date().toISOString(), html_url: "https://example.test/comment/" + (list.length + 1) });
-  fs.writeFileSync(commentsPath, JSON.stringify(list));
-} else if (a === "issue" && b === "edit") {
-} else {
-  process.stderr.write("unexpected gh call: " + args.join(" "));
-  process.exit(1);
-}
-`;
 
 export async function withFixture(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-procs-")));
@@ -102,16 +74,10 @@ export async function withFixture(body) {
       join(canonical, "..", "coordinator"),
     ];
     const processes = [];
-    // The fake gh serves the readiness commands; every child process finds it first on PATH.
-    const bin = join(root, "bin");
-    await mkdir(bin);
-    await writeFile(join(bin, "gh"), FAKE_GH(shared), { mode: 0o755 });
-    // A real coordinator process running the production CLI (or readiness command) with injected fixture seams.
     const launch = (name, args, { barriers = [], env = {} } = {}) => {
       const proc = spawn(process.execPath, [child, ...args], {
         env: {
           ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
           HOME: home,
           ACTIVITY_SHARED: shared,
           ACTIVITY_NAME: name,

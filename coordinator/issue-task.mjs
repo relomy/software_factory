@@ -23,14 +23,10 @@ export async function taskFromIssue(
   };
 }
 
-export function issueTaskId(
-  repo,
-  issue,
-  { noWriters = false, suffix = "" } = {}
-) {
+export function issueTaskId(repo, issue, { noWriters = false } = {}) {
   const number = Number(issue);
   const normalized =
-    `github-${repo.toLowerCase().replace(/[^a-z0-9-]/g, "-")}-issue-${number}${noWriters ? "-dry" : ""}${suffix}`.replace(
+    `github-${repo.toLowerCase().replace(/[^a-z0-9-]/g, "-")}-issue-${number}${noWriters ? "-dry" : ""}`.replace(
       /-+/g,
       "-"
     );
@@ -39,6 +35,6 @@ export function issueTaskId(
     .update(repo.toLowerCase())
     .digest("hex")
     .slice(0, 8);
-  const tail = `-issue-${number}${noWriters ? "-dry" : ""}${suffix}`;
+  const tail = `-issue-${number}${noWriters ? "-dry" : ""}`;
   return `${normalized.slice(0, 64 - hash.length - tail.length - 1)}-${hash}${tail}`;
 }

@@ -149,7 +149,7 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
         id: "signal-fixture",
         title: "Signal fixture",
         request: "Wait for an abort.",
-        input: { head: "b".repeat(40), specRevision: "a".repeat(40) },
+        input: { head: "b".repeat(40) },
       })
     );
 

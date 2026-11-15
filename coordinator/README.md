@@ -8,7 +8,7 @@ Run `npm run setup` once per checkout (see its script in `package.json`), then `
 
 ## Commands
 
-The deterministic fixture run needs no model, repository or GitHub. It runs scripted readiness, implementation, checks, review and correction outcomes and ends `needs-human` with a recorded question:
+The deterministic fixture run needs no model, repository or GitHub. It runs scripted implementation, checks, review and correction outcomes and ends `needs-human` with a recorded question:
 
 ```sh
 node coordinator/cli.mjs run --task coordinator/fixtures/human-question.json
@@ -21,7 +21,7 @@ node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandca
   --model <model> --codex-home <codex-home>
 ```
 
-A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`), readiness (`--issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
+A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
 
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
@@ -35,13 +35,6 @@ Review an existing factory pull request (needs a `--task` file; see [run-lifecyc
 ```sh
 node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner sandcastle --repo /path/to/project \
   --branch factory/review-45 --model <model> --codex-home <codex-home>
-```
-
-Assess an issue, publish the result, continue from a human answer ([readiness.md](../docs/coordinator/readiness.md)):
-
-```sh
-node coordinator/cli.mjs readiness --repo /path/to/project --issue 247 --branch main \
-  --codex-home <codex-home>
 ```
 
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
@@ -65,12 +58,12 @@ The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The p
 
 The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.
 
-| Exit code | End status                                                           |
-| --------- | -------------------------------------------------------------------- |
-| 0         | `human-review`, `readiness-complete`, `triage`, any completed status |
-| 1         | `failed` (also any thrown error)                                     |
-| 2         | `checks-failed`                                                      |
-| 3         | `needs-human` (every reason kind)                                    |
+| Exit code | End status                                                                                |
+| --------- | ----------------------------------------------------------------------------------------- |
+| 0         | `human-review`, any completed status (including legacy `readiness-complete` and `triage`) |
+| 1         | `failed` (also any thrown error)                                                          |
+| 2         | `checks-failed`                                                                           |
+| 3         | `needs-human` (every reason kind)                                                         |
 
 Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
@@ -87,7 +80,7 @@ A crash leaves the lock in place on purpose, so a second process cannot silently
 1. Inspect: `node coordinator/cli.mjs status --state-dir <path> --task-id <id>` shows the saved outcome, the lease, the run id, and the record's `Content digest`. Saved status and lock absence are not proof that the coordinator or its descendants (sandbox, model, checks processes) stopped.
 2. Stop the descendants yourself and keep launches and any competing recovery quiet.
 3. If `active-task.lock` is left over, read its owner and remove it by hand only when you are sure nothing holds it. `abandon` never removes, takes over or waits on a lease: any existing lease, including a stale or malformed one, refuses it immediately.
-4. Choose: supported recovery (`--resume-checks`, `--retry-setup`) where it applies, otherwise abandon. `explore publish` only publishes a retained Explore report; it never resolves a stranded execution.
+4. Choose: supported recovery (`--resume-checks`) where it applies, otherwise abandon. `explore publish` only publishes a retained Explore report; it never resolves a stranded execution.
 5. Abandon, naming the evidence you used:
 
 ```sh
@@ -122,7 +115,7 @@ node coordinator/cli.mjs repair-activity --task-id <id> \
 2. Under the lease it freshly reloads the selected record and every other recognized record in the directory, then reads the issue's complete current labels. A saved task's labels are never replayed: only current facts decide, and every retry (at most one, inside a fixed 10-second budget) reloads both again.
 3. It removes the label only when the selected record is a saved terminal engine outcome, an Explore record with final-end evidence (`finalEndedAt`) or a record with trustworthy [operator-abandonment evidence](../docs/coordinator/issue-activity.md#repair-after-abandonment), with a valid source association, activity enabled and a consistent current attempt, and no other record is unresolved (running, corrupt, mismatched, unassociated legacy, or Explore without final-end evidence or abandonment). A missing or already-correct label is a verified no-op. Only the named label is changed; unrelated and concurrently added labels stay.
 
-It refuses a running or unrecognized record, an Explore record with neither final-end evidence nor trustworthy abandonment (a crashed or legacy one), a record whose abandonment evidence is corrupt, ambiguous or about another execution, unassociated legacy records, skipped activity, corrupt or ambiguous identity, and a selection that changes while it runs. It never abandons, resumes, terminates descendants, deletes retained work, publishes reports or rewrites an outcome, and `status` stays read-only. Supported recovery (`--resume-checks`, `--retry-setup`) may be used first, under its existing guards, and needs no abandonment. An unresolved crash that cannot be recovered is first explicitly abandoned ([above](#abandoning-a-stranded-execution)); the repair is then requested separately, needs no `--acknowledge-uncertainty` (your attested abandonment is the evidence, recorded as `basis: "operator-abandonment"` in the repair event), and still refuses while any other record is unresolved. Abandonment never repairs a label, and a repair never abandons.
+It refuses a running or unrecognized record, an Explore record with neither final-end evidence nor trustworthy abandonment (a crashed or legacy one), a record whose abandonment evidence is corrupt, ambiguous or about another execution, unassociated legacy records, skipped activity, corrupt or ambiguous identity, and a selection that changes while it runs. It never abandons, resumes, terminates descendants, deletes retained work, publishes reports or rewrites an outcome, and `status` stays read-only. Supported recovery (`--resume-checks`) may be used first, under its existing guards, and needs no abandonment. An unresolved crash that cannot be recovered is first explicitly abandoned ([above](#abandoning-a-stranded-execution)); the repair is then requested separately, needs no `--acknowledge-uncertainty` (your attested abandonment is the evidence, recorded as `basis: "operator-abandonment"` in the repair event), and still refuses while any other record is unresolved. Abandonment never repairs a label, and a repair never abandons.
 
 A terminal engine outcome alone does not prove the process finished cleanup. For an engine record, repair requires the execution's diagnostics to record that the process ended; without that record it refuses until you have inspected and stopped any remaining work and pass `--acknowledge-uncertainty` with a note, which is saved in the record's bounded `activity-repair` event. State changes only by that bookkeeping: `activity.sync` (with `source: "repair"`) and one `activity-repair` event per finished attempt.
 
@@ -132,14 +125,13 @@ Exit 0 means the label is confirmed absent (`confirmed`) or was already (`unchan
 
 | Situation                                                        | Command                                         | Notes                                                                                                                                      |
 | ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips readiness and implementation; does not publish.                                                |
-| Readiness failed during setup, before the model                  | the original flags plus `--retry-setup`         | One retry. Not combinable with `--resume-checks`.                                                                                          |
-| Readiness or Explore result not yet on GitHub                    | `readiness publish`, `explore publish`          | Reconciles by marker; never reruns the model.                                                                                              |
+| Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips implementation; does not publish.                                                              |
+| Explore result not yet on GitHub                                 | `explore publish`                               | Reconciles by marker; never reruns the model.                                                                                              |
 | Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                                                                           |
 | Stale `active-task.lock`                                         | remove by hand, only when safe                  | See above, [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock) and [Abandon](#abandoning-a-stranded-execution). |
 | Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
 
-A run that was abandoned is never recovered: `--resume-checks` and `--retry-setup` refuse it before anything is reopened. A new deliberate execution needs a new task id.
+A run that was abandoned is never recovered: `--resume-checks` refuses it before anything is reopened. A new deliberate execution needs a new task id.
 
 Refusals (an interruption before the implementation result, a model-sandbox setup failure, a missing run repository) and the full mechanics are in [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#recovery).
 
@@ -150,6 +142,5 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | `.factory.json`, setup and check semantics   | [docs/coordinator/target-repos.md](../docs/coordinator/target-repos.md)             |
 | Phases, correction, end statuses, publishing | [docs/coordinator/run-lifecycle.md](../docs/coordinator/run-lifecycle.md)           |
 | Mounts, guards, hooks, evidence              | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
-| Readiness                                    | [docs/coordinator/readiness.md](../docs/coordinator/readiness.md)                   |
 | Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |

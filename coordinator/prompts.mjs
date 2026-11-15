@@ -11,7 +11,6 @@ const PROMPT_DIRECTORY = join(
 export const CLOSE_STEP =
   "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
 const PHASES = new Set([
-  "readiness",
   "implementation",
   "correction",
   "review",

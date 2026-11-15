@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resultShapeError } from "./result-shape.mjs";
 
-const PHASES = ["implementation", "review", "correction", "readiness"];
+const PHASES = ["implementation", "review", "correction"];
 // What each phase prompt promises as a fitting block.
 const FITTING = {
   implementation: [
@@ -15,11 +15,6 @@ const FITTING = {
   ],
   review: [
     { result: "reviewed", summary: "Spec\n- none" },
-    { result: "question", questions: ["Which one?"] },
-  ],
-  readiness: [
-    { result: "ready" },
-    { result: "not-ready", reason: "No acceptance criteria." },
     { result: "question", questions: ["Which one?"] },
   ],
 };

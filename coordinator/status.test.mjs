@@ -301,7 +301,7 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
         join(directory, `task-${String(i).padStart(2, "0")}.json`),
         JSON.stringify({
           taskId: `task-${String(i).padStart(2, "0")}`,
-          status: "readiness-complete",
+          status: i % 2 === 0 ? "triage" : "readiness-complete",
           startedAt:
             i === 0 ? null : `2026-01-${String(i).padStart(2, "0")}T00:00:00Z`,
         })
@@ -320,6 +320,12 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     assert.equal(tasks.length, 12);
     assert.equal(tasks[0].taskId, "task-11");
     assert.equal(tasks.at(-1).taskId, "task-00");
+    assert.equal(tasks[0].saved.outcome, "readiness-complete");
+    assert.equal(tasks.at(-1).saved.outcome, "triage");
+    assert.equal(
+      tasks.every((task) => task.group === "Recent outcomes"),
+      true
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

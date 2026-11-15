@@ -46,6 +46,12 @@ test("production investigation prompt preserves data and requires bounded autono
   assert.equal(built.arguments.draftDirectory, "/private/runtime/drafts");
   assert.match(built.template, /meaningful.*milestones/);
   assert.match(built.template, /atomic rename/);
+  assert.match(
+    built.template,
+    /Implementable as written: yes \/ no \/ only with answers to: …/
+  );
+  assert.match(built.template, /concrete questions/);
+  assert.doesNotMatch(built.template, /readiness/i);
 });
 
 test("deadline aborts investigation and publishes a failure notice with a nonzero end", async (t) => {

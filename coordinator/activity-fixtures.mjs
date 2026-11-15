@@ -28,12 +28,8 @@ export function scenario(name, calls = []) {
   const run = async (phase, context) => {
     if (!context.baseline) calls.push(phase);
     if (name === "failed") {
-      if (phase === "readiness") return { result: "ready" };
       throw new Error("phase exploded");
     }
-    if (name === "triage" && phase === "readiness")
-      return { result: "not-ready", reason: "needs detail" };
-    if (phase === "readiness") return { result: "ready" };
     if (phase === "implementation")
       return name === "needs-human"
         ? { result: "question", questions: ["Which one?"] }
@@ -52,8 +48,6 @@ export const expectedStatus = {
   "needs-human": "needs-human",
   "checks-failed": "checks-failed",
   failed: "failed",
-  triage: "triage",
-  "readiness-complete": "readiness-complete",
 };
 
 // The tracker an activity run talks to. `observe(operation, call)` runs before each call takes effect, so a

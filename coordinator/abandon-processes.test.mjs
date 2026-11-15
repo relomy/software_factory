@@ -15,7 +15,6 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
-import { runTask } from "./engine.mjs";
 
 const cli = fileURLToPath(new URL("./cli.mjs", import.meta.url));
 const holderScript = fileURLToPath(
@@ -99,22 +98,16 @@ const abandonedEvents = (state) =>
   state.events.filter((event) => event.type === "operator-abandoned");
 
 async function finishedEngineRecord(directory) {
-  await runTask(
-    {
-      id: taskId,
-      title: "Barrier task",
-      request: "Implement the described behavior.",
-      input: { head: "a".repeat(40) },
-    },
-    { run: async () => ({ result: "not-ready", reason: "finished" }) },
-    directory,
-    {
-      coordinatorIdentity: {
-        commit: "a".repeat(40),
-        dirty: false,
-        dirtyDigest: null,
-      },
-    }
+  await writeFile(
+    record(directory),
+    JSON.stringify({
+      taskId,
+      status: "triage",
+      currentPhase: "finished",
+      finishedAt: "2026-11-15T00:00:00Z",
+      events: [],
+      history: [],
+    })
   );
 }
 

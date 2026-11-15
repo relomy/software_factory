@@ -34,10 +34,8 @@ import {
 } from "./check-attribution.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
-export const MAX_SETUP_RETRIES = 1;
 const SOURCE_GIT_PREVIEW_LINES = 10;
 // The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
-// Readiness keeps ending `failed` for it.
 const INVALID_RESULT_PHASES = new Set([
   "implementation",
   "correction",
@@ -87,8 +85,6 @@ export async function runTask(
     signal,
     startFromMain,
     resumeChecks = false,
-    retrySetup = false,
-    readinessOnly = false,
     intervention,
     publication,
     discussionReader,
@@ -100,17 +96,14 @@ export async function runTask(
     diagnosticsRunId,
     activity: activityRequest,
   } = options;
-  if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
+  if (startFromMain && resumeChecks) {
     throw new Error(
-      "Direct implementation runs start a new run and cannot be combined with readiness, resume, or continuation modes"
+      "Direct implementation runs start a new run and cannot be combined with resume modes"
     );
   }
-  if (
-    reviewPullRequest &&
-    (startFromMain || resumeChecks || retrySetup || readinessOnly)
-  ) {
+  if (reviewPullRequest && (startFromMain || resumeChecks)) {
     throw new Error(
-      "A PR-head run cannot be combined with direct implementation, readiness, or resume modes"
+      "A PR-head run cannot be combined with direct implementation or resume modes"
     );
   }
   if (reviewPullRequest && !publication)
@@ -164,7 +157,6 @@ export async function runTask(
       task,
       statePath,
       resumeChecks,
-      retrySetup,
       coordinatorIdentity,
       executionConfig,
       intervention,
@@ -415,13 +407,6 @@ export async function runTask(
               edited: head !== undefined,
             };
           }
-        }
-        if (error?.preModelSetupFailure === true) {
-          historyEntry.failureBoundary = {
-            stage: "runner-setup",
-            modelInvoked: false,
-            retryable: true,
-          };
         }
         historyEntry.completedAt = new Date().toISOString();
         if (name === "checks") {
@@ -761,26 +746,6 @@ export async function runTask(
           record: recordRunRepository,
         });
       }
-      if (!resumeChecks && !startFromMain && !reviewPullRequest) {
-        const readiness = await phase("readiness");
-        if (readiness.result === "question") {
-          return await finish(statePath, state, "needs-human", {
-            reasonKind: "question",
-            questions: readiness.questions,
-          });
-        }
-        if (readiness.result !== "ready") {
-          return await finish(statePath, state, "triage", {
-            reason: readiness.reason,
-          });
-        }
-        if (readinessOnly) {
-          return await finish(statePath, state, "readiness-complete", {
-            readinessVerdict: "ready",
-          });
-        }
-      }
-
       if (!resumeChecks && !reviewPullRequest) {
         const implementation = await phase("implementation");
         const { summary, choices, blocker, diffSummary } = implementation;
@@ -1003,7 +968,6 @@ async function loadOrStartState(
   task,
   statePath,
   resumeChecks,
-  retrySetup,
   coordinatorIdentity,
   executionConfig,
   intervention,
@@ -1011,7 +975,7 @@ async function loadOrStartState(
   suppliedSource
 ) {
   if (await exists(statePath)) {
-    if (!resumeChecks && !retrySetup)
+    if (!resumeChecks)
       throw new Error(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
@@ -1021,13 +985,13 @@ async function loadOrStartState(
     const retained = state.runRepository
       ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
       : undefined;
-    // An abandoned attempt is refused here, before either resume branch reopens or changes anything.
+    // An abandoned attempt is refused here, before recovery reopens or changes anything.
     const abandonment = operatorAbandonment(state);
     if (abandonment)
       throw new Error(
         `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
       );
-    // A changed source issue is refused here, before either resume branch reopens or changes anything. It is
+    // A changed source issue is refused here, before recovery reopens or changes anything. It is
     // separate from the exact execution-configuration comparison and never part of the run's identity.
     assertSourceAssociation({
       saved: state.sourceAssociation,
@@ -1040,76 +1004,10 @@ async function loadOrStartState(
       taskContentIdentity(task)
     );
     const lastHistory = state.history?.at(-1);
-    if (retrySetup) {
-      const historicalSetupFailure =
-        lastHistory?.failureBoundary?.stage === "runner-setup" &&
-        lastHistory.failureBoundary.modelInvoked === false &&
-        lastHistory.failureBoundary.retryable === true;
-      const legacySetupFailure =
-        lastHistory?.phase === "readiness" &&
-        lastHistory.status === "failed" &&
-        lastHistory.evidence?.length > 0 &&
-        /fatal: a branch named .* already exists|branch .* is already checked out/u.test(
-          lastHistory.error ?? ""
-        );
-      const priorSetupRetries = (state.events ?? []).filter(
-        (event) =>
-          event.type === "retry" && event.operation === "readiness-setup"
-      ).length;
-      if (
-        state.taskId !== task.id ||
-        !identityMatches ||
-        !sameRetryExecutionConfig(state.executionConfig, executionConfig) ||
-        state.status !== "failed" ||
-        lastHistory?.phase !== "readiness" ||
-        lastHistory.status !== "failed" ||
-        (!historicalSetupFailure && !legacySetupFailure) ||
-        priorSetupRetries >= MAX_SETUP_RETRIES ||
-        state.history.some(
-          (entry) => entry.phase === "readiness" && entry.status === "completed"
-        )
-      ) {
-        throw new Error(
-          `--retry-setup requires the same task/config and a failed readiness attempt proven to have stopped before model invocation${retained ? `; the ${retained}` : ""}`
-        );
-      }
-      if (state.runRepository) {
-        // An independent run retries in its recorded repository, reopened and verified before anything changes;
-        // the source checkout is never a fallback. No model ran, so the repository must still be at the run's head.
-        if (state.runRepository.status !== "initialized")
-          throw new Error(
-            `--retry-setup cannot recover a run whose repository initialization did not complete; the ${retained}`
-          );
-        if (!reopenRunRepository)
-          throw new Error(
-            `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
-          );
-        const reopened = reopenRunRepository(state.runRepository);
-        if (reopened.currentHead !== state.currentHead)
-          throw new Error(
-            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
-          );
-      }
-      state.events ??= [];
-      state.events.push({
-        type: "retry",
-        operation: "readiness-setup",
-        priorCoordinatorIdentity: state.coordinatorIdentity,
-        retryCoordinatorIdentity: coordinatorIdentity,
-        retryExecutionConfig: executionConfig,
-        intervention:
-          typeof intervention === "string" && intervention.length > 0
-            ? intervention
-            : null,
-        at: new Date().toISOString(),
-      });
-      state.status = "running";
-      state.currentPhase = "accepted";
-      delete state.finishedAt;
-      delete state.error;
-      await persist(statePath, state);
-      return state;
-    }
+    if (state.executionConfig?.readinessOnly === true)
+      throw new Error(
+        "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+      );
     const lastFailedChecks =
       lastHistory?.phase === "checks" &&
       lastHistory.status === "completed" &&
@@ -1122,7 +1020,10 @@ async function loadOrStartState(
       state.taskId !== task.id ||
       !identityMatches ||
       !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
-      !sameIdentity(state.executionConfig, executionConfig) ||
+      !sameIdentity(
+        resumeExecutionConfig(state.executionConfig),
+        executionConfig
+      ) ||
       !(interrupted || (state.status === "checks-failed" && lastFailedChecks))
     ) {
       throw new Error(
@@ -1186,10 +1087,6 @@ async function loadOrStartState(
     await persist(statePath, state);
     return state;
   }
-  if (retrySetup)
-    throw new Error(
-      `No failed readiness setup state exists for task ${task.id}`
-    );
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
@@ -1205,9 +1102,6 @@ async function loadOrStartState(
     correctionCycles: 0,
     reviewedHeads: [],
     checkAttempts: [],
-    ...(task.input.answerLineage
-      ? { answerLineage: task.input.answerLineage }
-      : {}),
     events: [
       { type: "task-started", at: new Date().toISOString() },
       ...(typeof intervention === "string" && intervention.length > 0
@@ -1227,24 +1121,10 @@ async function loadOrStartState(
   return state;
 }
 
-function sameRetryExecutionConfig(prior, current) {
-  if (sameIdentity(prior, current)) return true;
-  if (!prior || !current) return false;
-  const allowedLegacyKeys = new Set([
-    "runner",
-    "model",
-    "repositoryPath",
-    "branch",
-    "checkCommands",
-    "readinessOnly",
-  ]);
-  const priorKeys = Object.keys(prior);
-  if (
-    priorKeys.length !== allowedLegacyKeys.size ||
-    priorKeys.some((key) => !allowedLegacyKeys.has(key))
-  )
-    return false;
-  return priorKeys.every((key) => sameIdentity(prior[key], current[key]));
+function resumeExecutionConfig(saved) {
+  if (saved?.readinessOnly !== false) return saved;
+  const { readinessOnly, ...configuration } = saved;
+  return configuration;
 }
 
 export async function captureCoordinatorIdentity() {
@@ -1543,15 +1423,6 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
     allowedResults: ENGINE_RESULTS[phase],
   });
   if (shapeError) throw new Error(shapeError);
-  if (phase === "readiness") {
-    return {
-      result: value.result,
-      ...(typeof value.reason === "string" ? { reason: value.reason } : {}),
-      ...(value.result === "question"
-        ? { questions: requireStrings(value.questions, "readiness questions") }
-        : {}),
-    };
-  }
   if (phase === "implementation" || phase === "correction") {
     const narrative = {
       ...(typeof value.summary === "string" && value.summary

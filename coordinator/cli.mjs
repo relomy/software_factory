@@ -21,7 +21,6 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
 } from "./run-repository.mjs";
-import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
@@ -44,7 +43,7 @@ import {
 } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
-import { repositorySlug } from "./readiness.mjs";
+import { repositorySlug } from "./host-git.mjs";
 import {
   createProcessDiagnostics,
   installProcessReporters,
@@ -85,10 +84,9 @@ export async function main(
       createPhaseRunner,
       createExploreGithub,
     });
-  if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   const options = parseOptions(args.slice(1));
@@ -101,10 +99,6 @@ export async function main(
       "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
     );
   if (options.issue !== undefined) options.implementFromMain = true;
-  if (options.readinessOnly && options.resumeChecks)
-    throw new Error("--readiness-only cannot be combined with --resume-checks");
-  if (options.retrySetup && options.resumeChecks)
-    throw new Error("--retry-setup cannot be combined with --resume-checks");
   if (
     !Number.isInteger(options.deadlineMinutes) ||
     options.deadlineMinutes < 1 ||
@@ -126,25 +120,20 @@ export async function main(
       );
     if (
       options.implementFromMain ||
-      options.readinessOnly ||
       options.resumeChecks ||
-      options.retrySetup ||
       options.issue !== undefined
     ) {
       throw new Error(
-        "--review-pr cannot be combined with --implement-from-main, --issue, readiness, or resume options"
+        "--review-pr cannot be combined with --implement-from-main, --issue, or resume options"
       );
     }
   }
   if (
     options.implementFromMain &&
-    (!options.repositoryPath ||
-      options.readinessOnly ||
-      options.resumeChecks ||
-      options.retrySetup)
+    (!options.repositoryPath || options.resumeChecks)
   ) {
     throw new Error(
-      "--implement-from-main requires --repo and cannot be combined with readiness, resume, or continuation options"
+      "--implement-from-main requires --repo and cannot be combined with resume options"
     );
   }
   if (
@@ -208,7 +197,7 @@ export async function main(
     : defaultStateDirectory();
 
   // The check and setup commands come from .factory.json at the run's starting commit, validated before any
-  // writer, worktree or sandbox exists. A resume uses the commands saved with the run; read-only readiness and
+  // writer, worktree or sandbox exists. A resume uses the commands saved with the run; runs using
   // the fixture runner without --repo use none.
   const loadConfig = async (commit) => ({
     ...(await loadFactoryConfig(
@@ -222,21 +211,9 @@ export async function main(
     commit,
   });
   let commands = { setup: [], checks: [], commit: null };
-  // --retry-setup is keyed on the saved run. An independent run is recovered from what it recorded: its commands and
-  // mode come from the saved state, never from the source checkout or the flags.
-  const savedRetry = options.retrySetup
-    ? await readSavedState(stateDirectory, task.id)
-    : undefined;
-  const retriesIndependentRun = Boolean(savedRetry?.runRepository);
-  if (retriesIndependentRun)
-    options.readinessOnly = savedRetry.executionConfig?.readinessOnly === true;
-  if (options.resumeChecks || retriesIndependentRun)
+  if (options.resumeChecks)
     commands = await savedCommands(stateDirectory, task.id);
-  else if (
-    options.repositoryPath &&
-    !options.readinessOnly &&
-    options.reviewPullRequest === undefined
-  ) {
+  else if (options.repositoryPath && options.reviewPullRequest === undefined) {
     // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
     if (!options.implementFromMain)
       ensureCommitAvailable(
@@ -290,7 +267,6 @@ export async function main(
   lifecycle.record("run-started", {
     runner: options.runner,
     model: options.runner === "sandcastle" ? options.model : null,
-    readinessOnly: options.readinessOnly,
   });
   let phaseRunner;
   try {
@@ -338,11 +314,9 @@ export async function main(
     state = await runTask(task, phaseRunner, stateDirectory, {
       signal: controller.signal,
       resumeChecks: options.resumeChecks,
-      retrySetup: options.retrySetup,
       startFromMain: startingCommit
         ? { repositoryPath: resolve(options.repositoryPath) }
         : undefined,
-      readinessOnly: options.readinessOnly,
       reviewPullRequest,
       // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
       // the source repository (a legacy run's Sandcastle worktrees share its object store).
@@ -354,13 +328,11 @@ export async function main(
                 ...range,
               })
           : undefined,
-      // Every new run (implementation, PR review, task file, readiness-only) executes every phase in an independent
+      // Every new run (implementation, PR review, task file) executes every phase in an independent
       // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
       // saved legacy run keeps its source-repository behavior.
       initializeRunRepository:
-        options.runner === "sandcastle" &&
-        !options.resumeChecks &&
-        !options.retrySetup
+        options.runner === "sandcastle" && !options.resumeChecks
           ? ({ startingCommit: pinned, taskId, record }) =>
               initializeRunRepository({
                 sourcePath: resolve(options.repositoryPath),
@@ -401,7 +373,6 @@ export async function main(
         checkCommands: commands.checks,
         setupCommands: commands.setup,
         factoryConfigCommit: commands.commit,
-        readinessOnly: options.readinessOnly,
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
@@ -559,20 +530,26 @@ function parseOptions(args) {
   const options = {
     runner: "fixture",
     deadlineMinutes: 15,
-    readinessOnly: false,
   };
+  const setters = new Map([
+    ["--task", (value) => (options.task = value)],
+    ["--state-dir", (value) => (options.stateDir = value)],
+    ["--runner", (value) => (options.runner = value)],
+    ["--repo", (value) => (options.repositoryPath = value)],
+    ["--issue", (value) => (options.issue = Number(value))],
+    ["--source-issue", (value) => (options.sourceIssue = value)],
+    ["--branch", (value) => (options.branch = value)],
+    ["--model", (value) => (options.model = value)],
+    ["--codex-home", (value) => (options.codexHome = value)],
+    [
+      "--deadline-minutes",
+      (value) => (options.deadlineMinutes = Number(value)),
+    ],
+  ]);
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     if (option === "--resume-checks") {
       options.resumeChecks = true;
-      continue;
-    }
-    if (option === "--retry-setup") {
-      options.retrySetup = true;
-      continue;
-    }
-    if (option === "--readiness-only") {
-      options.readinessOnly = true;
       continue;
     }
     if (option === "--review-pr") {
@@ -599,21 +576,12 @@ function parseOptions(args) {
       index += 1;
       continue;
     }
+    const setOption = setters.get(option);
+    if (!setOption) throw new Error(`Unknown option: ${option}`);
     const value = args[index + 1];
     if (!value || value.startsWith("--"))
       throw new Error(`${option} requires a value`);
-    if (option === "--task") options.task = value;
-    else if (option === "--state-dir") options.stateDir = value;
-    else if (option === "--runner") options.runner = value;
-    else if (option === "--repo") options.repositoryPath = value;
-    else if (option === "--issue") options.issue = Number(value);
-    else if (option === "--source-issue") options.sourceIssue = value;
-    else if (option === "--branch") options.branch = value;
-    else if (option === "--model") options.model = value;
-    else if (option === "--codex-home") options.codexHome = value;
-    else if (option === "--deadline-minutes")
-      options.deadlineMinutes = Number(value);
-    else throw new Error(`Unknown option: ${option}`);
+    setOption(value);
     index += 1;
   }
   return options;
@@ -625,6 +593,10 @@ async function savedCommands(stateDirectory, taskId) {
   const saved = await readSavedState(stateDirectory, taskId);
   if (!saved)
     throw new Error(`No saved checks-failed state exists for task ${taskId}`);
+  if (saved.executionConfig?.readinessOnly === true)
+    throw new Error(
+      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+    );
   const { checkCommands, setupCommands, factoryConfigCommit } =
     saved.executionConfig ?? {};
   if (!Array.isArray(setupCommands))
@@ -687,7 +659,6 @@ async function makePhaseRunner(
     checks,
     setup,
     runId: correlation.runId,
-    readOnly: options.readinessOnly,
     exploration: options.exploration,
     runRepository: options.runRepository,
     recordTaskWorkspace: correlation.recordTaskWorkspace,
@@ -704,7 +675,6 @@ if (
 ) {
   main(process.argv.slice(2), { reportProcessLifecycle: true }).then(
     (exitCode) => {
-      // The readiness subcommands set process.exitCode themselves and resolve to nothing.
       if (exitCode !== undefined) process.exitCode = exitCode;
     },
     (error) => {
