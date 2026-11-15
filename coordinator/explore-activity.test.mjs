@@ -1,0 +1,462 @@
+// Explore activity at the coordinator lifecycle/command seam: the production CLI over real temporary Git
+// repositories with an injected GitHub seam, fake label tracker and scripted phase runner. Never a model, GitHub or
+// the real home directory.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { acquireLease, releaseLease } from "./engine.mjs";
+import { runExploreCommand } from "./explore.mjs";
+import { exploreFinalEnded } from "./activity.mjs";
+import { fakeTracker, operations } from "./activity-fixtures.mjs";
+import {
+  EXPLORE_SOURCE,
+  LABEL,
+  withExploreFixture,
+} from "./explore-activity-fixtures.mjs";
+
+const readRecord = async (directory) => {
+  const name = (await readdir(directory)).find((item) =>
+    /^explore-.*\.json$/u.test(item)
+  );
+  return JSON.parse(await readFile(join(directory, name), "utf8"));
+};
+
+test("an accepted canonical investigation adds the label after durable acceptance and removes it only after cleanup, head capture and the atomic final-end save", () =>
+  withExploreFixture(async (fixture) => {
+    const seen = {};
+    let closed = false;
+    const tracker = fakeTracker({
+      labels: ["bug"],
+      observe: async (operation) => {
+        if (operation === "add" || operation === "remove")
+          seen[operation] = {
+            record: await readRecord(fixture.canonical),
+            closed,
+          };
+      },
+    });
+    const seams = fixture.seams({
+      tracker,
+      async close() {
+        // The normal checkpoint is saved by now, but it is not final cleanup evidence.
+        seen.atClose = await readRecord(fixture.canonical);
+        closed = true;
+      },
+    });
+    const out = await fixture.run(fixture.args(), seams.dependencies);
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.deepEqual(operations(tracker), [
+      "read",
+      "add",
+      "read",
+      "read",
+      "remove",
+      "read",
+    ]);
+    // Accepted lifecycle, association, attempt correlation and policy are durable before the add.
+    const accepted = seen.add.record;
+    assert.deepEqual(accepted.sourceAssociation, EXPLORE_SOURCE);
+    assert.equal(accepted.terminationReason, null);
+    assert.equal(accepted.activity.policy, "enabled");
+    assert.equal(accepted.events.at(-1).type, "activity-attempt-started");
+    assert.equal(accepted.events.at(-1).attempt, accepted.activity.attempt);
+    assert.equal(exploreFinalEnded(accepted), false);
+    // A normal checkpoint is saved but does not authorize removal.
+    assert.equal(seen.atClose.terminationReason, "normal");
+    assert.equal(seen.atClose.finalEndedAt, undefined);
+    assert.equal(exploreFinalEnded(seen.atClose), false);
+    // Removal follows runner close, retained-head capture and the final-end save.
+    assert.equal(seen.remove.closed, true);
+    assert.equal(typeof seen.remove.record.finalEndedAt, "string");
+    assert.equal(exploreFinalEnded(seen.remove.record), true);
+    assert.match(
+      seen.remove.record.runRepository.currentHead,
+      /^[0-9a-f]{40}$/u
+    );
+    assert.deepEqual(tracker.labels, ["bug"]);
+    const final = await fixture.savedExplore();
+    assert.equal(final.activity.sync.status, "confirmed");
+    assert.equal(final.investigationOutcome, "complete");
+    assert.equal(final.publication.status, "published");
+  }));
+
+const TERMINATIONS = [
+  [
+    "a context-loading failure",
+    "context-loading-failure",
+    {
+      getIssue: async () => {
+        throw new Error("issue unreadable");
+      },
+    },
+  ],
+  [
+    "an investigation failure",
+    "execution-failure",
+    {
+      run: async () => {
+        throw new Error("runner exploded");
+      },
+    },
+  ],
+  [
+    "a cleanup failure after a normal investigation",
+    "execution-failure",
+    {
+      close: async () => {
+        throw new Error("close failed");
+      },
+    },
+  ],
+  [
+    "a publication failure",
+    "normal",
+    {
+      createComment: async () => {
+        throw new Error("GitHub unavailable");
+      },
+    },
+  ],
+  [
+    "an interruption",
+    "interrupted",
+    {
+      run: async () => {
+        process.emit("SIGINT");
+        return new Promise(() => {});
+      },
+    },
+  ],
+];
+
+for (const [name, termination, script] of TERMINATIONS) {
+  test(`${name} ends with final-end evidence, then removes the label, and keeps its termination and errors`, () =>
+    withExploreFixture(async (fixture) => {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({ tracker, ...script });
+      if (script.getIssue) seams.github.getIssue = script.getIssue;
+      const out = await fixture.run(fixture.args(), seams.dependencies);
+      assert.equal(out.code, 1);
+      const state = await fixture.savedExplore();
+      assert.equal(state.terminationReason, termination);
+      assert.equal(exploreFinalEnded(state), true);
+      assert.equal(operations(tracker).includes("remove"), true);
+      assert.deepEqual(tracker.labels, ["bug"]);
+      if (script.close) assert.match(state.cleanupError, /close failed/u);
+    }));
+}
+
+test("the deadline path ends with final-end evidence before the label is removed", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({
+      tracker,
+      run: () => new Promise(() => {}),
+    });
+    const real = global.setTimeout;
+    // Expire the 30-minute deadline immediately; every other timer (budgets, publication window) is untouched.
+    global.setTimeout = (callback, delay, ...rest) =>
+      real(callback, delay === 30 * 60_000 ? 5 : delay, ...rest);
+    let out;
+    try {
+      out = await fixture.run(fixture.args(), seams.dependencies);
+    } finally {
+      global.setTimeout = real;
+    }
+    assert.equal(out.code, 1);
+    const state = await fixture.savedExplore();
+    assert.equal(state.terminationReason, "deadline");
+    assert.equal(exploreFinalEnded(state), true);
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));
+
+test("a failed authoritative final save permits no removal, keeps the attempt, and still releases the lease", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const { saveRecordAtomically } = await import("./abandon.mjs");
+    const saveRecord = async (path, contents) => {
+      if (contents.includes("finalEndedAt")) throw new Error("disk full");
+      return saveRecordAtomically(path, contents);
+    };
+    const out = await fixture.run(
+      fixture.args().slice(1),
+      { ...seams.dependencies, saveRecord },
+      { rejects: true, call: runExploreCommand }
+    );
+    assert.match(out.thrown.message, /disk full/u);
+    assert.equal(operations(tracker).includes("remove"), false);
+    assert.deepEqual(tracker.labels, ["bug", LABEL]);
+    const state = await fixture.savedExplore();
+    assert.equal(exploreFinalEnded(state), false);
+    // The lease was released: another command can take it.
+    const lease = await acquireLease(fixture.canonical, "next");
+    await releaseLease(lease, "next");
+  }));
+
+test("a fallible setup step after lease acquisition releases the lease and touches no label", () =>
+  withExploreFixture(async (fixture) => {
+    // The runtime directory cannot be created because its parent is a file.
+    await writeFile(join(fixture.canonical, "runtime"), "not a directory");
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(fixture.args(), seams.dependencies, {
+      rejects: true,
+    });
+    assert.ok(out.thrown);
+    assert.deepEqual(tracker.calls, []);
+    assert.equal(seams.phaseRunners.length, 0);
+    const lease = await acquireLease(fixture.canonical, "next");
+    await releaseLease(lease, "next");
+  }));
+
+test("the fixture runner and an alternate directory save a visible skip and still publish", () =>
+  withExploreFixture(async (fixture) => {
+    for (const [extra, reason, directory] of [
+      [["--runner", "fixture"], "fixture", fixture.canonical],
+      [
+        ["--state-dir", fixture.alternate],
+        "alternate-state-directory",
+        fixture.alternate,
+      ],
+    ]) {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({ tracker });
+      const args = fixture.args().concat(extra);
+      const out = await fixture.run(args, seams.dependencies);
+      assert.equal(out.code, 0, out.err.join("\n"));
+      assert.deepEqual(tracker.calls, []);
+      assert.match(out.err.join("\n"), new RegExp(`skipped \\(${reason}`, "u"));
+      assert.equal(seams.published.length, 1);
+      const state = await fixture.savedExplore(directory);
+      assert.equal(state.activity.policy, "skipped");
+      assert.equal(state.activity.skipReason, reason);
+      assert.deepEqual(state.sourceAssociation, EXPLORE_SOURCE);
+      assert.equal(exploreFinalEnded(state), true);
+    }
+  }));
+
+test("a physical alias of the canonical directory is managed", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(
+      fixture.args(["--state-dir", fixture.alias]),
+      seams.dependencies
+    );
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.equal(operations(tracker).includes("add"), true);
+    assert.equal(operations(tracker).includes("remove"), true);
+  }));
+
+test("failing label calls change neither the investigation outcome, the publication nor the exit code", () =>
+  withExploreFixture(async (fixture) => {
+    const control = fixture.seams({ tracker: fakeTracker() });
+    const controlOut = await fixture.run(
+      fixture.args(["--state-dir", fixture.alternate]),
+      control.dependencies
+    );
+    const controlState = await fixture.savedExplore(fixture.alternate);
+    const failing = () => {
+      throw new Error("GitHub unavailable");
+    };
+    const tracker = fakeTracker({
+      labels: ["bug"],
+      hooks: { read: failing, add: failing, remove: failing },
+    });
+    const seams = fixture.seams({ tracker });
+    const out = await fixture.run(fixture.args(), seams.dependencies);
+    assert.equal(out.code, controlOut.code);
+    const state = await fixture.savedExplore();
+    for (const key of ["investigationOutcome", "terminationReason", "history"])
+      assert.deepEqual(state[key], controlState[key], key);
+    assert.equal(state.publication.status, "published");
+    assert.match(
+      out.err.join("\n"),
+      /Activity label agent:in-progress add (failed|unknown)/u
+    );
+    assert.equal(exploreFinalEnded(state), true);
+  }));
+
+test("saved-report publication retry neither starts nor adds activity", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    let fail = true;
+    const seams = fixture.seams({
+      tracker,
+      createComment: async () => {
+        if (fail) throw new Error("GitHub unavailable");
+      },
+    });
+    const first = await fixture.run(fixture.args(), seams.dependencies);
+    assert.equal(first.code, 1);
+    const before = await fixture.savedExplore();
+    const callsBefore = tracker.calls.length;
+    fail = false;
+    const retry = await fixture.run(
+      [
+        "explore",
+        "publish",
+        "--repo",
+        fixture.source,
+        "--issue",
+        "9",
+        "--run-id",
+        before.runId,
+      ],
+      seams.dependencies
+    );
+    assert.equal(retry.code, 0, retry.err.join("\n"));
+    const after = await fixture.savedExplore();
+    assert.equal(after.publication.status, "published");
+    assert.equal(tracker.calls.length, callsBefore);
+    assert.equal(after.activity.attempt, before.activity.attempt);
+    assert.equal(seams.phaseRunners.length, 1);
+  }));
+
+const legacyRecord = (id, extra = {}) => ({
+  taskId: id,
+  runId: id,
+  kind: "explore",
+  repo: "owner/project",
+  issue: 5,
+  investigationOutcome: "complete",
+  terminationReason: "normal",
+  publication: { status: "published" },
+  history: [],
+  ...extra,
+});
+
+async function seedRecord(directory, record) {
+  await writeFile(
+    join(directory, `${record.taskId}.json`),
+    JSON.stringify(record)
+  );
+}
+
+test("managed admission refuses an unresolved legacy Explore record, a running engine record and a corrupt record, without a runner or label call", () =>
+  withExploreFixture(async (fixture) => {
+    const records = [
+      ["explore-legacy", legacyRecord("explore-legacy")],
+      [
+        "task-running",
+        { taskId: "task-running", status: "running", currentPhase: "checks" },
+      ],
+    ];
+    for (const [name, record] of records) {
+      await seedRecord(fixture.canonical, record);
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({ tracker });
+      const out = await fixture.run(fixture.args(), seams.dependencies, {
+        rejects: true,
+      });
+      assert.match(out.thrown.message, /Managed activity refused/u, name);
+      assert.deepEqual(tracker.calls, []);
+      assert.equal(seams.phaseRunners.length, 0);
+      await import("node:fs/promises").then((fs) =>
+        fs.rm(join(fixture.canonical, `${record.taskId}.json`))
+      );
+    }
+    await writeFile(join(fixture.canonical, "broken.json"), "{");
+    const seams = fixture.seams({ tracker: fakeTracker() });
+    const out = await fixture.run(fixture.args(), seams.dependencies, {
+      rejects: true,
+    });
+    assert.match(out.thrown.message, /corrupt or unreadable/u);
+    // Unmanaged directories are never scanned.
+    await mkdir(fixture.alternate, { recursive: true });
+    await writeFile(join(fixture.alternate, "broken.json"), "{");
+    const alternate = await fixture.run(
+      fixture.args(["--state-dir", fixture.alternate]),
+      fixture.seams({ tracker: fakeTracker() }).dependencies
+    );
+    assert.equal(alternate.code, 0, alternate.err.join("\n"));
+  }));
+
+test("a legacy Explore record whose final save is provable counts as resolved and admits a managed run", () =>
+  withExploreFixture(async (fixture) => {
+    await seedRecord(
+      fixture.canonical,
+      legacyRecord("explore-legacy", {
+        terminationReason: "execution-failure",
+        error: "runner exploded",
+      })
+    );
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const out = await fixture.run(
+      fixture.args(),
+      fixture.seams({ tracker }).dependencies
+    );
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.equal(operations(tracker).includes("add"), true);
+  }));
+
+test("final-end evidence: a current-format end needs finalEndedAt; legacy records are accepted only when the final save is provable", () => {
+  const ended = {
+    kind: "explore",
+    terminationReason: "normal",
+    finalEndedAt: "2026-11-15T10:00:00.000Z",
+  };
+  assert.equal(exploreFinalEnded(ended), true);
+  assert.equal(exploreFinalEnded({ ...ended, terminationReason: null }), false);
+  assert.equal(
+    exploreFinalEnded({ ...ended, finalEndedAt: "not a time" }),
+    false
+  );
+  // Legacy (saved before this feature): no activity facts.
+  const legacy = (extra) => ({
+    kind: "explore",
+    terminationReason: "normal",
+    publication: { status: "published" },
+    ...extra,
+  });
+  // `normal` and `deadline` were both saved at an early checkpoint, before cleanup.
+  assert.equal(exploreFinalEnded(legacy()), false);
+  assert.equal(
+    exploreFinalEnded(legacy({ terminationReason: "deadline" })),
+    false
+  );
+  assert.equal(
+    exploreFinalEnded(legacy({ terminationReason: "deadline", error: "late" })),
+    false
+  );
+  assert.equal(exploreFinalEnded(legacy({ terminationReason: null })), false);
+  // These terminations, and an error text, were first saved by the one save that follows cleanup.
+  for (const reason of [
+    "interrupted",
+    "execution-failure",
+    "context-loading-failure",
+    "repository-initialization-failure",
+  ])
+    assert.equal(
+      exploreFinalEnded(legacy({ terminationReason: reason })),
+      true
+    );
+  assert.equal(
+    exploreFinalEnded(legacy({ error: "publication failed" })),
+    true
+  );
+  // An operator abandonment is not cleanup evidence, whatever termination it wrote.
+  assert.equal(
+    exploreFinalEnded(
+      legacy({
+        terminationReason: "interrupted",
+        endedAt: "2026-11-15T10:00:00.000Z",
+        events: [{ type: "operator-abandoned" }],
+      })
+    ),
+    false
+  );
+  // A record saved by the current format that never reached its final save stays unresolved.
+  assert.equal(
+    exploreFinalEnded(
+      legacy({
+        terminationReason: "interrupted",
+        activity: { attempt: "a" },
+      })
+    ),
+    false
+  );
+});

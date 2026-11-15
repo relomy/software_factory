@@ -177,13 +177,33 @@ export async function resolveActivityScope({
   }
 }
 
-// Explore saves a final-end timestamp only after cleanup and head capture; an early non-null termination is not
-// final cleanup evidence.
+// Explore's end is evidenced by `finalEndedAt`, saved atomically only after runner close and retained-head capture.
+// A saved termination alone is not that evidence: `normal` and `deadline` were saved at an early checkpoint, and the
+// timestamp is an end fact (when the lifecycle ended), never proof of when processes stopped.
+//
+// Legacy records (saved before activity existed, so with no activity facts) have no timestamp. They are accepted only
+// where their own content proves the one save that follows cleanup wrote them. Before `finalEndedAt`, Explore saved
+// its state at checkpoints that carried only `normal` (after the investigation) or `deadline` (before cleanup), and
+// again once after runner close; every other termination value, and the top-level error text, were set only in memory
+// until that last save. An operator abandonment is never cleanup evidence, whatever termination it wrote.
+const EARLY_CHECKPOINT_TERMINATIONS = new Set(["normal", "deadline"]);
+
 export function exploreFinalEnded(record) {
+  if (record.terminationReason == null) return false;
+  if (typeof record.finalEndedAt === "string")
+    return Number.isFinite(Date.parse(record.finalEndedAt));
+  if (record.activity !== undefined || record.activityHistory !== undefined)
+    return false;
+  if (
+    Array.isArray(record.events) &&
+    record.events.some((event) => event?.type === "operator-abandoned")
+  )
+    return false;
+  if (record.endedAt !== undefined) return false;
+  if (typeof record.terminationReason !== "string") return false;
+  if (!EARLY_CHECKPOINT_TERMINATIONS.has(record.terminationReason)) return true;
   return (
-    record.terminationReason != null &&
-    typeof record.finalEndedAt === "string" &&
-    Number.isFinite(Date.parse(record.finalEndedAt))
+    record.terminationReason === "normal" && typeof record.error === "string"
   );
 }
 
@@ -275,9 +295,14 @@ export async function admitActivity({
     }
     if (saved.activity?.attempt !== attempt) return null;
     if (!saved.sourceAssociation) return null;
-    const ended = TERMINAL_STATUSES.has(saved.status);
+    // An Explore record has no engine status: it ends when its final-end evidence is saved.
+    const explore = saved.kind === "explore";
+    const ended = explore
+      ? exploreFinalEnded(saved)
+      : TERMINAL_STATUSES.has(saved.status);
+    const running = explore ? !ended : saved.status === "running";
     // Presence follows a running execution; absence only follows a saved terminal outcome.
-    if (want === "present" ? saved.status !== "running" : !ended) return null;
+    if (want === "present" ? !running : !ended) return null;
     return { source: saved.sourceAssociation, desired: want };
   };
 

@@ -698,11 +698,16 @@ test("a stranded Explore run with no termination becomes interrupted and keeps i
     ...restBefore
   } = before;
   assert.deepEqual(rest, restBefore);
-  assert.equal(events.length, 1);
-  assert.deepEqual(events[0], result.event);
-  assert.equal(events[0].execution.kind, "explore");
-  assert.equal(events[0].execution.runId, stranded.taskId);
-  assert.equal(events[0].prior.outcome, null);
+  // The accepted execution's activity attempt is kept as history; the abandonment is appended after it.
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ["activity-attempt-started", "operator-abandoned"]
+  );
+  assert.deepEqual(events.at(-1), result.event);
+  assert.equal(events[1].execution.kind, "explore");
+  assert.equal(events[1].execution.runId, stranded.taskId);
+  assert.equal(events[1].prior.outcome, null);
+  assert.equal(after.finalEndedAt, undefined);
   assert.equal(after.publication.status, "not-published");
   assert.equal(after.history.length, before.history.length);
   assert.equal(await exists(lockPathOf(stranded.stateDirectory)), false);
