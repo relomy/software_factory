@@ -78,6 +78,35 @@ State, evidence and the single-active-task lease live in `~/.local/share/softwar
 
 A crash leaves the lock in place on purpose, so a second process cannot silently duplicate work. Read the lock owner and check that its process is gone before removing a stale lock by hand. Evidence files are owner-only and are never deleted automatically ([sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md#result-evidence)).
 
+## Abandoning a stranded execution
+
+`abandon` records that an operator retired one saved engine or Explore execution. It is purely local: it needs no GitHub credential and works in any `--state-dir`. It starts no model, runner or reporter, publishes nothing, writes no label, deletes no repository, evidence or cleanup storage, and terminates no process. Use it after you have decided that supported recovery is not wanted or not possible.
+
+1. Inspect: `node coordinator/cli.mjs status --state-dir <path> --task-id <id>` shows the saved outcome, the lease, the run id, and the record's `Content digest`. Saved status and lock absence are not proof that the coordinator or its descendants (sandbox, model, checks processes) stopped.
+2. Stop the descendants yourself and keep launches and any competing recovery quiet.
+3. If `active-task.lock` is left over, read its owner and remove it by hand only when you are sure nothing holds it. `abandon` never removes, takes over or waits on a lease: any existing lease, including a stale or malformed one, refuses it immediately.
+4. Choose: supported recovery (`--resume-checks`, `--retry-setup`, `explore publish`) where it applies, otherwise abandon.
+5. Abandon, naming the evidence you used:
+
+```sh
+node coordinator/cli.mjs abandon --state-dir <path> --task-id <id> \
+  --reason "<why this execution is being retired>" \
+  --evidence "<where you recorded the inspection>" \
+  --attest-stopped --expected-digest <Content digest from status> \
+  [--expected-run-id <run id from status, required when status shows one>]
+```
+
+`--attest-stopped` states that the selected coordinator and its descendant and sandbox work stopped. The command takes the same state-directory lease as any run, reloads the record, and refuses if its digest or recorded run identity changed since you inspected it, or if it was already abandoned. Other unresolved records in the directory do not block it. Save is atomic: it either records the decision with the end facts or fails with the prior record intact, and the lease is always released.
+
+What it records and preserves:
+
+- One `operator-abandoned` event in the record's `events`: reason, time, execution identity, prior outcome and phase, prior errors, and your attestation and evidence reference. It is the authoritative operator decision, not a new status.
+- A `running` engine record becomes the existing `failed` (finished phase and time set, the prior phase kept as `failedPhase`, an error naming the operator abandonment). Every other engine outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, ...) keeps its status, error, finish time, findings and report.
+- An Explore record with no `terminationReason` becomes `interrupted`; every non-null reason is unchanged. `endedAt` records your decision time, set only if absent.
+- All phase history (including unfinished started entries), repositories, heads, work, reports, publication facts and diagnostics stay. The recorded end time is the decision time, not when processes stopped, and no cleanup or publication success is implied.
+
+An abandoned engine attempt is refused by both resume paths and by `classifyRecovery`. A saved Explore report can still be published with `explore publish`; that never restarts investigation, clears the abandonment or creates a new attempt. `status` shows the decision beside the original outcome. Later label repair, if you want it, is a separate request: abandonment does not touch labels and repair does not abandon.
+
 ## Recovery
 
 | Situation                                                        | Command                                         | Notes                                                                                       |
@@ -86,7 +115,10 @@ A crash leaves the lock in place on purpose, so a second process cannot silently
 | Readiness failed during setup, before the model                  | the original flags plus `--retry-setup`         | One retry. Not combinable with `--resume-checks`.                                           |
 | Readiness or Explore result not yet on GitHub                    | `readiness publish`, `explore publish`          | Reconciles by marker; never reruns the model.                                               |
 | Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                            |
-| Stale `active-task.lock`                                         | remove by hand                                  | See above.                                                                                  |
+| Stale `active-task.lock`                                         | remove by hand, only when safe                  | See above and [Abandon](#abandoning-a-stranded-execution).                                  |
+| Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).        |
+
+A run that was abandoned is never recovered: `--resume-checks` and `--retry-setup` refuse it before anything is reopened. A new deliberate execution needs a new task id.
 
 Refusals (an interruption before the implementation result, a model-sandbox setup failure, a missing run repository) and the full mechanics are in [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#recovery).
 

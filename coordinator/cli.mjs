@@ -24,6 +24,7 @@ import {
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
+import { runAbandonCommand } from "./abandon.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
 import {
   resolveFactoryPullRequest,
@@ -63,6 +64,7 @@ export async function main(
 ) {
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
+  if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
@@ -71,7 +73,7 @@ export async function main(
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]"
+      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | abandon --task-id <id> --reason <text> --evidence <reference> --attest-stopped --expected-digest <sha256> [--state-dir <path>] | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]"
     );
   }
   const options = parseOptions(args.slice(1));

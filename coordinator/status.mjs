@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory, operatorAbandonment } from "./engine.mjs";
+import { contentDigest, executionRun } from "./abandon.mjs";
 import { quote } from "./ended-run-text.mjs";
 
 const terminal = new Set([
@@ -38,6 +39,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     names = [];
   }
   const leasePath = join(directory, "active-task.lock");
+  const digests = new Map();
   const lease = await readJson(leasePath, errors, "lease");
   const leaseErrors = errors.filter((error) => error.scope === "lease");
   const tasks = [];
@@ -49,7 +51,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     )
     .sort()) {
     const path = join(directory, name);
-    const state = await readJson(path, errors, "task state");
+    const state = await readJson(path, errors, "task state", digests);
     if (!state) continue;
     const taskId = name.slice(0, -5);
     if (state.taskId !== taskId) {
@@ -65,6 +67,7 @@ export async function runStatusCommand(args, dependencies = {}) {
         state,
         taskId,
         path,
+        digest: digests.get(path),
         directory,
         lease,
         leaseErrors,
@@ -123,9 +126,11 @@ function parse(args) {
   return options;
 }
 
-async function readJson(path, errors, scope) {
+async function readJson(path, errors, scope, digests) {
   try {
-    const value = JSON.parse(await readFile(path, "utf8"));
+    const text = await readFile(path, "utf8");
+    digests?.set(path, contentDigest(text));
+    const value = JSON.parse(text);
     if (!value || typeof value !== "object" || Array.isArray(value))
       throw new Error();
     return value;
@@ -144,6 +149,7 @@ async function inspect({
   state,
   taskId,
   path,
+  digest,
   directory,
   lease,
   leaseErrors,
@@ -155,21 +161,7 @@ async function inspect({
   const ids = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
     : [];
-  const links = (Array.isArray(state.events) ? state.events : []).filter(
-    (event) => event?.type === "diagnostics-linked"
-  );
-  const last = ids.at(-1);
-  const correlated =
-    typeof last === "string" &&
-    last.length > 0 &&
-    links.at(-1)?.runId === last &&
-    ids.filter((id) => id === last).length === 1;
-  const exploreCorrelated =
-    isExplore &&
-    typeof state.runId === "string" &&
-    state.runId.length > 0 &&
-    state.runId === taskId;
-  const runId = correlated ? last : exploreCorrelated ? state.runId : null;
+  const { runId, provenance } = executionRun(state, taskId);
   const lifecyclePath = join(
     directory,
     "diagnostics",
@@ -368,11 +360,9 @@ async function inspect({
   return {
     taskId,
     runId,
-    runProvenance: correlated
-      ? "last diagnostics-linked state execution"
-      : exploreCorrelated
-        ? "explicit Explore state run ID"
-        : "unknown",
+    runProvenance: provenance,
+    contentDigest: digest ?? null,
+    operatorAbandonment: abandonmentView(state),
     saved: {
       outcome: state.status ?? state.investigationOutcome ?? null,
       phase: state.currentPhase ?? null,
@@ -401,6 +391,22 @@ async function inspect({
     evidencePaths,
     prerequisites,
     errors: [...leaseErrors, ...errors.slice(before)],
+  };
+}
+
+// The operator's decision as saved, shown beside (never instead of) the original outcome.
+function abandonmentView(state) {
+  const event = operatorAbandonment(state);
+  if (!event) return null;
+  return {
+    at: event.at ?? null,
+    reason: event.reason ?? null,
+    evidence: event.attestation?.evidence ?? null,
+    priorOutcome: event.prior?.outcome ?? null,
+    priorPhase: event.prior?.phase ?? null,
+    priorError: event.prior?.error ?? null,
+    limitation:
+      "The operator's decision; it does not prove the processes stopped or cleanup succeeded",
   };
 }
 
@@ -441,7 +447,14 @@ function printHuman(result) {
       console.log(
         `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
       );
+      if (task.operatorAbandonment) {
+        const decision = task.operatorAbandonment;
+        console.log(
+          `    Operator abandoned this execution at ${decision.at ?? "unknown time"} (reason: ${decision.reason ?? "unknown"}; evidence: ${decision.evidence ?? "unknown"}; prior outcome ${decision.priorOutcome ?? "unknown"}, prior phase ${decision.priorPhase ?? "unknown"}); the saved outcome is retained and this decision is not proof that processes or cleanup stopped`
+        );
+      }
       if (result.requestedTaskId) {
+        console.log(`    Content digest: ${task.contentDigest ?? "unknown"}`);
         console.log(
           `    Phase: ${task.saved.phase ?? "unknown"}; activity: ${task.activity ? `at ${task.activity.at} (${task.activity.source})` : "unknown"}`
         );
