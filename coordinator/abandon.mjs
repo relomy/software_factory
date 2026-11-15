@@ -18,7 +18,7 @@ const ATTESTATION =
   "The operator attests that the selected coordinator and its descendant and sandbox work have stopped.";
 
 export const ABANDON_USAGE =
-  "Usage: node coordinator/cli.mjs abandon --task-id <id> --reason <text> --evidence <reference> --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status>] [--state-dir <path>]";
+  "Usage: node coordinator/cli.mjs abandon --task-id <id> --reason <text> --evidence <reference> --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
 
 export function contentDigest(text) {
   return createHash("sha256").update(text).digest("hex");

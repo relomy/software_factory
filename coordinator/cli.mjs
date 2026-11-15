@@ -24,8 +24,8 @@ import {
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
-import { runAbandonCommand } from "./abandon.mjs";
-import { runRepairActivityCommand } from "./activity-repair.mjs";
+import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
+import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.mjs";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,
@@ -88,7 +88,7 @@ export async function main(
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | repair-activity --task-id <id> [--acknowledge-uncertainty <note>] | abandon --task-id <id> --reason <text> --evidence <reference> --attest-stopped --expected-digest <sha256> [--state-dir <path>] | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]"
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   const options = parseOptions(args.slice(1));
@@ -477,6 +477,9 @@ function resolveSourceIssue({ options, task, resolvedRepository }) {
     );
   return fromFlag;
 }
+
+const commandUsage = (usage) =>
+  usage.replace("Usage: node coordinator/cli.mjs ", "");
 
 // The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
 // (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
