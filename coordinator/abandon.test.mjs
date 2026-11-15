@@ -13,7 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
-import { abandonExecution, contentDigest } from "./abandon.mjs";
+import {
+  abandonExecution,
+  contentDigest,
+  runAbandonCommand,
+} from "./abandon.mjs";
 import { classifyRecovery, runTask } from "./engine.mjs";
 import { exploreFixture } from "./fixtures/explore.mjs";
 
@@ -781,6 +785,65 @@ test("Explore abandonment refuses on any lease and on a changed record, and a fa
   assert.equal(await readFile(stranded.path, "utf8"), before);
   assert.equal(await exists(lock), false);
 });
+
+test("an Explore record that already carries an end time keeps it: the abandonment never overwrites it", async (t) => {
+  const stranded = await strandedExplore(t);
+  const base = JSON.parse(await readFile(stranded.path, "utf8"));
+  const earlier = "2026-01-01T00:00:00.000Z";
+  await writeFile(
+    stranded.path,
+    JSON.stringify({
+      ...base,
+      terminationReason: "interrupted",
+      endedAt: earlier,
+    })
+  );
+  await abandonExplore(stranded, {
+    now: () => new Date("2026-11-15T12:00:00Z"),
+  });
+  const after = JSON.parse(await readFile(stranded.path, "utf8"));
+  assert.equal(after.endedAt, earlier);
+  assert.equal(after.events.at(-1).at, "2026-11-15T12:00:00.000Z");
+});
+
+for (const [name, change] of [
+  ["a run identity that is not the task", { runId: "explore-another-run" }],
+  ["a run identity that is missing", { runId: undefined }],
+  ["a termination that is neither null nor text", { terminationReason: 7 }],
+])
+  test(`Explore abandonment refuses a record with ${name}, changing nothing`, async (t) => {
+    const stranded = await strandedExplore(t);
+    const base = JSON.parse(await readFile(stranded.path, "utf8"));
+    await writeFile(stranded.path, JSON.stringify({ ...base, ...change }));
+    const before = await readFile(stranded.path, "utf8");
+    await assert.rejects(
+      abandonExecution({
+        stateDirectory: stranded.stateDirectory,
+        ...operatorInput(before, {
+          taskId: stranded.taskId,
+          expectedRunId: stranded.taskId,
+        }),
+      }),
+      /unrecognized run identity or termination/u
+    );
+    assert.equal(await readFile(stranded.path, "utf8"), before);
+    assert.equal(await exists(lockPathOf(stranded.stateDirectory)), false);
+  });
+
+for (const [name, args] of [
+  [
+    "a flag followed by another flag instead of its value",
+    ["--task-id", "t", "--reason", "--attest-stopped"],
+  ],
+  ["a flag with no value at all", ["--task-id"]],
+  ["a repeated flag", ["--task-id", "a", "--task-id", "b"]],
+  ["an unknown argument", ["--surprise"]],
+])
+  test(`the abandon command rejects ${name} with usage and no work`, async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    assert.equal(await runAbandonCommand(args), 2);
+    assert.match(errors.mock.calls[0].arguments[0], /Usage: .* abandon /u);
+  });
 
 test("a retained Explore report can still be published after abandonment without restarting investigation", async (t) => {
   const f = await exploreFixture(t);
