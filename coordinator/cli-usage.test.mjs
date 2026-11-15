@@ -11,6 +11,25 @@ const commandUsage = (usage) =>
 test("retired run options are unknown", async () => {
   for (const option of ["--readiness-only", "--retry-setup"]) {
     await assert.rejects(main(["run", option]), /Unknown option/);
+    await assert.rejects(main(["run", option, "value"]), /Unknown option/);
+  }
+});
+
+test("run option errors preserve recognition and missing-value ordering", async () => {
+  for (const option of ["--unknown", "constructor", "__proto__"]) {
+    await assert.rejects(main(["run", option]), {
+      message: `Unknown option: ${option}`,
+    });
+  }
+  for (const [option, message] of [
+    ["--task", "--task requires a value"],
+    ["--issue", "--issue requires a value"],
+    ["--review-pr", "--review-pr requires a pull request number"],
+    ["--intervention", "--intervention requires a short operator note"],
+  ]) {
+    for (const tail of [[], ["--unknown"]]) {
+      await assert.rejects(main(["run", option, ...tail]), { message });
+    }
   }
 });
 

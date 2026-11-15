@@ -531,6 +531,21 @@ function parseOptions(args) {
     runner: "fixture",
     deadlineMinutes: 15,
   };
+  const setters = new Map([
+    ["--task", (value) => (options.task = value)],
+    ["--state-dir", (value) => (options.stateDir = value)],
+    ["--runner", (value) => (options.runner = value)],
+    ["--repo", (value) => (options.repositoryPath = value)],
+    ["--issue", (value) => (options.issue = Number(value))],
+    ["--source-issue", (value) => (options.sourceIssue = value)],
+    ["--branch", (value) => (options.branch = value)],
+    ["--model", (value) => (options.model = value)],
+    ["--codex-home", (value) => (options.codexHome = value)],
+    [
+      "--deadline-minutes",
+      (value) => (options.deadlineMinutes = Number(value)),
+    ],
+  ]);
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     if (option === "--resume-checks") {
@@ -561,36 +576,12 @@ function parseOptions(args) {
       index += 1;
       continue;
     }
-    if (
-      ![
-        "--task",
-        "--state-dir",
-        "--runner",
-        "--repo",
-        "--issue",
-        "--source-issue",
-        "--branch",
-        "--model",
-        "--codex-home",
-        "--deadline-minutes",
-      ].includes(option)
-    )
-      throw new Error(`Unknown option: ${option}`);
+    const setOption = setters.get(option);
+    if (!setOption) throw new Error(`Unknown option: ${option}`);
     const value = args[index + 1];
     if (!value || value.startsWith("--"))
       throw new Error(`${option} requires a value`);
-    if (option === "--task") options.task = value;
-    else if (option === "--state-dir") options.stateDir = value;
-    else if (option === "--runner") options.runner = value;
-    else if (option === "--repo") options.repositoryPath = value;
-    else if (option === "--issue") options.issue = Number(value);
-    else if (option === "--source-issue") options.sourceIssue = value;
-    else if (option === "--branch") options.branch = value;
-    else if (option === "--model") options.model = value;
-    else if (option === "--codex-home") options.codexHome = value;
-    else if (option === "--deadline-minutes")
-      options.deadlineMinutes = Number(value);
-    else throw new Error(`Unknown option: ${option}`);
+    setOption(value);
     index += 1;
   }
   return options;
