@@ -10,7 +10,9 @@ import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
 import {
   assertSourceAssociation,
   describeSourceIssue,
+  normalizeSourceIssue,
   parseSourceIssueFlag,
+  sameSourceIssue,
 } from "./activity.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -31,10 +33,25 @@ function spawnEngine(cliArguments) {
 }
 
 // Only the executing child accepts execution and reports activity. Preparation and dispatch never touch a label or
-// create an activity attempt; they only carry the one explicit source issue (the `--source-issue` operator input, else
-// the association already saved with the parent) to the child, and refuse a changed one before anything is prepared.
+// create an activity attempt; they only carry the one explicit source issue to the child and refuse a changed one
+// before anything is prepared. The readiness `--issue` is that source issue: direct issue execution input. An explicit
+// `--source-issue` may only restate it.
 const sourceIssueArguments = (source) =>
   source ? ["--source-issue", describeSourceIssue(source)] : [];
+
+function readinessSourceIssue(repository, options) {
+  const direct = normalizeSourceIssue({
+    repo: repository,
+    issue: options.issue,
+  });
+  if (options.sourceIssue === undefined) return direct;
+  const flagged = parseSourceIssueFlag(options.sourceIssue, repository);
+  if (!sameSourceIssue(direct, flagged))
+    throw new Error(
+      `--source-issue ${describeSourceIssue(flagged)} differs from --issue ${describeSourceIssue(direct)} (readiness acts on its own issue; it cannot report on another)`
+    );
+  return direct;
+}
 
 async function savedAssociation(path) {
   try {
@@ -68,9 +85,11 @@ export async function runReadinessCommand(
     { fetchIssue: async (...args) => (issue = fetchIssue(...args)) }
   );
   const taskId = options.taskId ?? readinessTaskId(repository, options.issue);
-  const suppliedSource = options.sourceIssue
-    ? parseSourceIssueFlag(options.sourceIssue, repository)
-    : undefined;
+  // Publication never reports activity, so only run and continue carry a source issue.
+  const suppliedSource =
+    action === "publish"
+      ? undefined
+      : readinessSourceIssue(repository, options);
 
   if (action === "continue") {
     const result = await continueFromHumanAnswer({
@@ -222,7 +241,7 @@ export async function runReadinessCommand(
           "Explicit retry of a proven pre-model readiness setup failure",
         ]
       : []),
-    ...sourceIssueArguments(suppliedSource ?? saved),
+    ...sourceIssueArguments(suppliedSource),
   ];
   process.exitCode = await dispatch(cli);
 }
@@ -839,6 +858,7 @@ githubClient.createComment = async (repo, number, body) => {
     id: comment.id,
     url: comment.html_url ?? comment.url,
     created_at: comment.createdAt ?? comment.created_at,
+    body: comment.body,
   };
 };
 githubClient.getIssue = (repo, number) =>

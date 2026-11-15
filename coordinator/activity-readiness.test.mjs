@@ -3,6 +3,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -105,13 +106,11 @@ const sourceFlag = (cliArguments) => {
   return at < 0 ? undefined : cliArguments[at + 1];
 };
 
-test("preparation carries an explicit --source-issue to the child and creates no state, activity or label call", () =>
+test("preparation carries --issue as the source association and creates no state, activity or label call", () =>
   withFixture(async ({ state, dispatched, execution, dispatch, ghCalls }) => {
-    await runReadinessCommand([...execution, "--source-issue", "7"], {
-      dispatch,
-    });
+    await runReadinessCommand(execution, { dispatch });
     assert.equal(dispatched.length, 1);
-    assert.equal(sourceFlag(dispatched[0]), "o/r#7");
+    assert.equal(sourceFlag(dispatched[0]), "o/r#9");
     assert.equal(dispatched[0].includes("--readiness-only"), true);
     // Only the pinned request exists: no run record, no attempt.
     assert.deepEqual((await readdir(state)).sort(), ["requests"]);
@@ -120,34 +119,147 @@ test("preparation carries an explicit --source-issue to the child and creates no
     ]);
   }));
 
-test("preparation without an explicit source issue dispatches none: the readiness issue is a report destination, not an association", () =>
-  withFixture(async ({ dispatched, execution, dispatch }) => {
-    await runReadinessCommand(execution, { dispatch });
-    assert.equal(sourceFlag(dispatched[0]), undefined);
+test("an explicit --source-issue that names --issue is accepted; one that differs is refused before anything is prepared", () =>
+  withFixture(async ({ state, dispatched, execution, dispatch }) => {
+    await runReadinessCommand([...execution, "--source-issue", "o/r#9"], {
+      dispatch,
+    });
+    assert.equal(sourceFlag(dispatched[0]), "o/r#9");
+    await rm(join(state, "requests"), { recursive: true });
+    for (const other of ["7", "other/repo#9"])
+      await assert.rejects(
+        runReadinessCommand([...execution, "--source-issue", other], {
+          dispatch,
+        }),
+        /--source-issue .* differs from --issue o\/r#9/
+      );
+    assert.equal(dispatched.length, 1);
+    assert.deepEqual(await readdir(state), []);
   }));
 
-test("a setup retry carries the parent's saved association and refuses a changed one before preparing anything", () =>
+test("a setup retry inherits the parent's saved association and refuses a different one before preparing anything", () =>
   withFixture(async ({ state, dispatched, execution, dispatch }) => {
-    const saved = {
-      taskId: TASK_ID,
-      status: "failed",
-      sourceAssociation: { repo: "o/r", issue: 7 },
-    };
-    await writeFile(join(state, `${TASK_ID}.json`), JSON.stringify(saved));
+    const parent = (issue) =>
+      writeFile(
+        join(state, `${TASK_ID}.json`),
+        JSON.stringify({
+          taskId: TASK_ID,
+          status: "failed",
+          sourceAssociation: { repo: "o/r", issue },
+        })
+      );
+    await parent(9);
     await runReadinessCommand([...execution, "--retry-setup"], { dispatch });
-    assert.equal(sourceFlag(dispatched[0]), "o/r#7");
+    assert.equal(sourceFlag(dispatched[0]), "o/r#9");
     assert.equal(dispatched[0].includes("--retry-setup"), true);
 
     await rm(join(state, "requests"), { recursive: true });
+    await parent(7);
     await assert.rejects(
-      runReadinessCommand(
-        [...execution, "--retry-setup", "--source-issue", "8"],
-        { dispatch }
-      ),
-      /saved with source issue o\/r#7 but o\/r#8 was supplied/
+      runReadinessCommand([...execution, "--retry-setup"], { dispatch }),
+      /saved with source issue o\/r#7 but o\/r#9 was supplied/
     );
     assert.equal(dispatched.length, 1);
     assert.deepEqual(await readdir(state), [`${TASK_ID}.json`]);
+  }));
+
+// An answer continuation needs the saved parent, its pinned request, the published question and a human answer.
+async function seedContinuation({ state, root }, association) {
+  const marker = `<!-- software-factory-readiness:${TASK_ID}/readiness-1 -->`;
+  const body = `${marker}\n### Readiness questions\n\n- Which?\n\nPlease answer these questions before implementation proceeds.`;
+  await writeFile(
+    join(root, "comments.json"),
+    JSON.stringify([
+      [
+        {
+          id: 100,
+          body,
+          created_at: "2026-11-09T00:00:00Z",
+          html_url: "https://example.test/comment/100",
+        },
+        {
+          id: 201,
+          body: "Answer",
+          created_at: "2026-11-09T00:01:00Z",
+          html_url: "https://example.test/comment/201",
+        },
+      ],
+    ])
+  );
+  await mkdir(join(state, "requests"));
+  await writeFile(
+    join(state, `${TASK_ID}.json`),
+    JSON.stringify({
+      taskId: TASK_ID,
+      status: "needs-human",
+      questions: ["Which?"],
+      inputIdentity: { specRevision: "b".repeat(40) },
+      events: [],
+      ...(association ? { sourceAssociation: association } : {}),
+      history: [
+        {
+          phase: "readiness",
+          status: "completed",
+          attempt: 1,
+          result: { result: "question", questions: ["Which?"] },
+        },
+      ],
+    })
+  );
+  await writeFile(
+    join(state, "requests", `${TASK_ID}.json`),
+    JSON.stringify({
+      id: TASK_ID,
+      title: "Title",
+      request: "Body",
+      input: { head: "a".repeat(40), specRevision: "b".repeat(40) },
+    })
+  );
+  await writeFile(
+    join(state, `publication-${TASK_ID}-readiness-1.json`),
+    JSON.stringify({
+      taskId: TASK_ID,
+      identity: `${TASK_ID}/readiness-1`,
+      repository: "o/r",
+      issueNumber: 9,
+      status: "published",
+      comment: {
+        id: "100",
+        bodyDigest: createHash("sha256").update(body).digest("hex"),
+      },
+    })
+  );
+}
+
+const continueArguments = (execution, ...extra) => [
+  "continue",
+  ...execution,
+  "--task-id",
+  TASK_ID,
+  "--answer-comment-id",
+  "201",
+  ...extra,
+];
+
+test("an answer continuation carries --issue to the accepted child for a legacy parent and inherits an equal saved association", () =>
+  withFixture(async (fixture) => {
+    const { dispatched, execution, dispatch } = fixture;
+    await seedContinuation(fixture, undefined);
+    await runReadinessCommand(continueArguments(execution), { dispatch });
+    assert.equal(sourceFlag(dispatched[0]), "o/r#9");
+    assert.equal(dispatched[0].includes("--readiness-only"), true);
+  }));
+
+test("an answer continuation refuses --issue when it differs from the parent's saved association, before pinning an answer", () =>
+  withFixture(async (fixture) => {
+    const { state, dispatched, execution, dispatch } = fixture;
+    await seedContinuation(fixture, { repo: "o/r", issue: 7 });
+    await assert.rejects(
+      runReadinessCommand(continueArguments(execution), { dispatch }),
+      /saved with source issue o\/r#7 but o\/r#9 was supplied/
+    );
+    assert.equal(dispatched.length, 0);
+    assert.deepEqual((await readdir(join(state, "requests"))).length, 1);
   }));
 
 test("readiness publish accepts no source issue", () =>

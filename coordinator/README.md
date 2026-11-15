@@ -21,7 +21,7 @@ node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandca
   --model <model> --codex-home <codex-home>
 ```
 
-A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`), readiness (`--source-issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
+A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`), readiness (`--issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
 
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
