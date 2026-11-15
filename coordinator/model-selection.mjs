@@ -9,6 +9,10 @@ export function resolveModelSelection(
   )
     throw new Error(`Unknown provider: ${options.provider}`);
   if (options.runner === "fixture") {
+    if (options.claudeTokenFile !== undefined)
+      throw new Error(
+        "--claude-token-file requires the sandcastle runner and claude provider"
+      );
     if (options.provider !== undefined)
       throw new Error("--provider requires the sandcastle runner");
     return null;
@@ -26,6 +30,13 @@ export function resolveModelSelection(
       };
   if (selection) {
     assertModelSelection(selection);
+    if (
+      options.claudeTokenFile !== undefined &&
+      selection.provider !== "claude"
+    )
+      throw new Error("--claude-token-file requires the claude provider");
+    if (options.codexHome !== undefined && selection.provider !== "codex")
+      throw new Error("--codex-home requires the codex provider");
     for (const key of ["provider", "model"])
       if (options[key] !== undefined && options[key] !== selection[key])
         throw new Error(
@@ -52,13 +63,5 @@ export function assertModelSelection(selection) {
   )
     throw new Error(
       "Model work requires reliable provider identity and an explicit --model; start a new run when historical identity is unknown"
-    );
-}
-
-export function requireCodexSelection(selection) {
-  assertModelSelection(selection);
-  if (selection.provider !== "codex")
-    throw new Error(
-      "Claude execution is not available in this Codex runner; no provider fallback; start a new run with an available provider"
     );
 }

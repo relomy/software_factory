@@ -1,9 +1,9 @@
 # Claude subscription execution
 
-Explore accepts `--provider claude --model <explicit model or alias>` with
-`--claude-token-file <absolute private file>`. It uses the shared phase runner
-and native Sandcastle `claudeCode()` helper. Run and standalone PR-review CLI
-wiring remains tracked in #166. Final authenticated acceptance is #167; fixture
+Run (including standalone PR-head review) and Explore accept `--provider claude --model <explicit model or alias>` with
+`--claude-token-file <absolute private file>`. These commands use the shared phase runner
+and native Sandcastle `claudeCode()` helper. One task keeps the selected pair
+through implementation, every correction and review. Final authenticated acceptance is #167; fixture
 success does not validate account/model availability or real model-issued tools.
 
 ## Private provisioning
@@ -42,7 +42,10 @@ node coordinator/cli.mjs explore --repo /path/to/source --issue 123 --provider c
 
 The token is read privately immediately before the first native invocation.
 Sandcastle retains the same agent options for the single same-session result
-repair. Neither the secret nor its input path is saved in Explore configuration.
+repair. Neither the secret nor its input path is saved in execution configuration.
+For supported task recovery, supply the private token file again; the saved
+requested provider/model remains authoritative, and conflicting overrides refuse.
+Failed standalone PR-head reviews still require a fresh run.
 Native auth is delivered only in the agent-provider `CLAUDE_CODE_OAUTH_TOKEN` env;
 ordinary exec, setup, checks and baseline providers receive none. The coordinator
 never exports it, so host publication does not inherit it. Ambient/dotenv OAuth,

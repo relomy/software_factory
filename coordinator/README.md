@@ -4,7 +4,7 @@ Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, re
 
 ## Install
 
-Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude Explore uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
+Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
 
 ## Commands
 
@@ -56,8 +56,11 @@ The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The p
 
 Model actions accept `--provider codex` (the omitted-provider default) and require
 an explicit `--model`. Aliases pass through unchanged; there is no model catalog,
-model default or fallback. `claude` is recognized by the shared selection contract
-but execution requires the later Claude runner implementation. The fixture runner
+model default or fallback. For Claude, use `--provider claude --model <alias>
+--claude-token-file <private file>` in place of Codex auth on any model command,
+including task runs and standalone PR-head reviews. Do not combine Claude auth
+with `--codex-home`; auth input is invocation-local and is never saved as identity.
+See [Claude provisioning and limitations](../docs/coordinator/claude.md). The fixture runner
 is a testing adapter and cannot select a provider.
 
 New run and Explore records save `executionConfig.modelSelection` with the
@@ -179,8 +182,8 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |
 
-## Claude Explore
+## Claude subscription
 
-Claude Explore uses `--provider claude --model <alias> --claude-token-file <private file>`;
+Claude uses `--provider claude --model <alias> --claude-token-file <private file>`;
 it requires no Codex home. See [private subscription provisioning and limitations](../docs/coordinator/claude.md).
 Native cleanup still retains exclusion under #162; authenticated acceptance is #167.

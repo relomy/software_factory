@@ -46,7 +46,7 @@ import { taskFromIssue } from "./issue-task.mjs";
 import { repositorySlug } from "./host-git.mjs";
 import {
   resolveModelSelection,
-  requireCodexSelection,
+  assertModelSelection,
 } from "./model-selection.mjs";
 import {
   createProcessDiagnostics,
@@ -225,7 +225,7 @@ export async function main(
     historicalSelection: historicalCodexSelection(savedState),
   });
   if (options.modelSelection) {
-    requireCodexSelection(options.modelSelection);
+    assertModelSelection(options.modelSelection);
     options.model = options.modelSelection.model;
   } else if (options.resumeChecks) options.model = savedExecution?.model;
   if (options.resumeChecks)
@@ -605,6 +605,7 @@ function parseOptions(args) {
     ["--model", (value) => (options.model = value)],
     ["--provider", (value) => (options.provider = value)],
     ["--codex-home", (value) => (options.codexHome = value)],
+    ["--claude-token-file", (value) => (options.claudeTokenFile = value)],
     [
       "--deadline-minutes",
       (value) => (options.deadlineMinutes = Number(value)),

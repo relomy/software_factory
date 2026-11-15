@@ -24,7 +24,7 @@ import { resultShapeError } from "./result-shape.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
-  requireCodexSelection,
+  assertModelSelection,
   resolveModelSelection,
 } from "./model-selection.mjs";
 import {
@@ -280,7 +280,7 @@ export async function runTask(
       const modelSelection =
         state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
       if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
-        requireCodexSelection(modelSelection);
+        assertModelSelection(modelSelection);
       state.currentPhase = name;
       const historyEntry = {
         phase: name,

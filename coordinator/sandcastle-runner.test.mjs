@@ -927,34 +927,37 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
   }
 });
 
-test("Claude native auth/quota/model/transport failures never forward native error text", async () => {
-  const fixture = await nativeFixture();
-  const tokenFile = join(fixture.root, "token");
-  await writeFile(tokenFile, "fake-error-canary", { mode: 0o600 });
-  const harness = await agentPhaseHarness(
-    async () => {
-      throw new Error("invalid auth fake-error-canary reset at invented time");
-    },
-    {
-      modelSelection: { provider: "claude", model: "sonnet" },
-      codexHome: undefined,
-      claudeTokenFile: tokenFile,
-    }
-  );
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error) => {
-        assert.doesNotMatch(error.message, /fake-error-canary|reset at/);
-        assert.match(error.message, /Claude invocation failed/);
-        return true;
+for (const phase of ["implementation", "review", "correction"])
+  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
+    const fixture = await nativeFixture();
+    const tokenFile = join(fixture.root, "token");
+    await writeFile(tokenFile, "fake-error-canary", { mode: 0o600 });
+    const harness = await agentPhaseHarness(
+      async () => {
+        throw new Error(
+          "invalid auth fake-error-canary reset at invented time"
+        );
+      },
+      {
+        modelSelection: { provider: "claude", model: "sonnet" },
+        codexHome: undefined,
+        claudeTokenFile: tokenFile,
       }
     );
-  } finally {
-    await harness.cleanup();
-    await rm(fixture.root, { recursive: true, force: true });
-  }
-});
+    try {
+      await assert.rejects(
+        harness.runner.run(phase, harness.context),
+        (error) => {
+          assert.doesNotMatch(error.message, /fake-error-canary|reset at/);
+          assert.match(error.message, /Claude invocation failed/);
+          return true;
+        }
+      );
+    } finally {
+      await harness.cleanup();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
 
 test("Claude refuses ambient and dotenv subscription/auth routes before opening a sandbox", async () => {
   const f = await nativeFixture();
