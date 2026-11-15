@@ -1,6 +1,6 @@
 # Issue activity label
 
-A direct `run --issue` execution adds the coordinator-owned `agent:in-progress` label to its source issue once the execution is durably accepted, and removes it during finalization from a saved terminal outcome. This page is the reference for what that label does and does not mean. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+A direct `run --issue` execution, and an `explore` investigation, adds the coordinator-owned `agent:in-progress` label to its source issue once the execution is durably accepted, and removes it during finalization from saved end facts. This page is the reference for what that label does and does not mean. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
 
@@ -67,11 +67,38 @@ Before a managed run is accepted it inspects the recognized top-level records of
 
 - a saved `running` engine record, associated or a legacy one with no source association;
 - an unreadable or corrupt record, a record whose identity does not match its file name, or an unrecognized status;
-- an Explore record without trustworthy final-end evidence (a saved `terminationReason` and a `finalEndedAt` timestamp; Explore does not save the timestamp yet, so existing Explore records block managed admission until it does).
+- an Explore record without trustworthy final-end evidence: a saved `terminationReason` and a `finalEndedAt` timestamp, or, for a record saved before this feature, the [legacy evidence](#legacy-explore-records) below.
 
 A missing lock, a saved terminal outcome and a manually cleared stale lock are not proof that descendants or cleanup stopped, so none of them resolves a record. The run's own record is left to the existing resume guards. Unmanaged runs are never inspected or blocked.
 
 This release has no automatic abandonment, saved-state editing, registry, second lock, daemon, adoption protocol or new lifecycle enum.
+
+## Explore
+
+`node coordinator/cli.mjs explore` reports activity for the same label, under the same rules, using Explore's own saved repository and issue as its explicit `sourceAssociation`. It uses `synchronizeActivity` and the same admission, scope and skip rules; there is no second lock, registry or lifecycle state. Investigation, publication and cleanup stay separate facts, and publishing a saved report with `explore publish` never starts an investigation, adds activity or takes a new attempt (it keeps its own existing lease behavior).
+
+1. Under the lease, scope and admission are decided before anything is saved. The Explore record is then saved with its `sourceAssociation`, `activity` and attempt event, and only then is the label added.
+2. The investigation, report and publication run as before. A normal checkpoint, a deadline and every other early or non-null `terminationReason` are investigation facts, not cleanup evidence; none of them removes the label.
+3. The runner then closes, the retained run head is captured and the final outcome is saved atomically together with `finalEndedAt`. Only after that save is the label removed. If the save fails nothing is removed, the lease is released and the error propagates. The lease is held from acquisition through the final label attempt, and is released in a `finally` that also covers fallible setup (diagnostics, directories, state) before the main execution.
+
+`finalEndedAt` is an end fact: when the coordinator saved the lifecycle's end after cleanup and head capture. It is not a new outcome and not proof of when processes actually stopped, and it does not say cleanup or publication succeeded (`cleanupError`, `repositoryError`, `terminationReason` and `publication` keep saying that). It is distinct from `endedAt`, which `abandon` writes as the operator's decision time.
+
+Visible skips follow the same table (the fixture runner, an alternate state directory, an unverifiable scope), print on stderr and are saved; the investigation and publication proceed exactly as without activity. Explore has no `--no-writers` and this feature adds none. A label failure of any kind (construction, credential, read, write, verify, timeout, bookkeeping) prints a bounded warning and never changes the investigation outcome, exit code, report, publication, retained evidence or cleanup errors.
+
+An unmanaged investigation of the same issue (`--state-dir` elsewhere) may overlap a managed one and outlive the canonical label's removal; the label is a statement about managed executions only. Late HTTP effects cannot be fenced: a delayed add or remove can land after a newer request, so a stale label is possible until a fresh synchronization or an explicit [repair](#repair) (`repair-activity --task-id explore-<uuid>`). A crashed investigation (no `finalEndedAt`) stays unresolved: it blocks managed admission and is refused by repair until you inspect and stop its work and explicitly retire it with `abandon`.
+
+Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are `explore-activity.test.mjs` (lifecycle), `explore-repair.test.mjs` and `explore-activity-processes.test.mjs` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
+
+### Legacy Explore records
+
+An Explore record saved before this feature has no `finalEndedAt` and no activity facts. Older code saved the record at checkpoints (an early `normal` after the investigation, `deadline` before cleanup) and again once after the runner closed and the head was captured; every other `terminationReason`, and the top-level `error` text, existed only in memory until that last save. So such a record counts as final-ended only when its own content proves that last save wrote it:
+
+- a `terminationReason` other than `normal` and `deadline` (`interrupted`, `execution-failure`, `context-loading-failure`, `repository-initialization-failure`), or
+- `normal` with a top-level `error` (a failed publication).
+
+A clean `normal` or `deadline` legacy record cannot be told apart from a crash after the early checkpoint (a later `explore publish` can even mark it published), and a record with no termination is unresolved, so none of them is accepted. An operator abandonment (`operator-abandoned`, `endedAt`) is never cleanup evidence. A legacy record carries no source association, so repair does not apply to it either.
+
+**One-time cleanup after this change merges.** If managed admission is refused naming an Explore record, run `status`, inspect the record and its run, stop any work it left, and `abandon` that record ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Admission treats an abandoned Explore record as resolved once abandonment-aware admission is available (spec #153, ticket #159); until then it stays refused. Do this once per legacy record that the rule above does not accept.
 
 ## Stranded lock
 
@@ -85,8 +112,8 @@ These steps are separate; none of them proves a process stopped.
 
 `node coordinator/cli.mjs repair-activity --task-id <id>` is the explicit way to remove a stale label from safely ended engine work (how-to: [coordinator/README.md](../../coordinator/README.md#repairing-a-stale-activity-label)). It is canonical-only, shares the existing lease (taken once, never cleared or taken over) and the same `synchronizeActivity` observe/delta/verify function, and decides only from current local records and current remote labels.
 
-- **Eligible:** a saved terminal engine outcome with a valid normalized source association, `activity.policy: "enabled"`, a current attempt that correlates with the saved `activity-attempt-started` event and diagnostic, no unresolved other record in the directory, and recorded evidence that the process ended. Without that evidence an operator acknowledgement is required and saved.
-- **Refused:** running or unrecognized records, Explore records (until the Explore activity slice supplies lifecycle evidence), operator-abandoned records (repair after abandonment is separate work), unassociated legacy records, skipped activity, corrupt or ambiguous identity, an alternate or unverifiable state directory, and a record that changed during the repair.
+- **Eligible:** a saved terminal engine outcome, or an Explore record with current final-end evidence (`finalEndedAt`), with a valid normalized source association, `activity.policy: "enabled"`, a current attempt that correlates with the saved `activity-attempt-started` event and diagnostic, and no unresolved other record in the directory. An engine outcome also needs recorded evidence that the process ended; without it an operator acknowledgement is required and saved. Explore's `finalEndedAt` is saved only after cleanup, so it needs no acknowledgement.
+- **Refused:** running or unrecognized records, Explore records without current final-end evidence, legacy Explore records (they carry no source association), operator-abandoned records (repair after abandonment is separate work), unassociated legacy records, skipped activity, corrupt or ambiguous identity, an alternate or unverifiable state directory, and a record that changed during the repair.
 - **Old A cannot clear newer B.** While B holds the lease repair fails promptly. After B crashes and its lease is cleared by hand, B's saved `running` record still blocks the removal until a supported recovery ends it. A later attempt of the same task replaces the earlier one: only the current attempt counts, and earlier attempts stay in `activityHistory`.
 - **Bounded bookkeeping only.** The latest `activity.sync` (`source: "repair"`) and one `activity-repair` event per finished attempt. If the "pending" checkpoint cannot be saved nothing is changed; if the confirmation cannot be saved the status is `unknown` and the record is not left claiming `confirmed`. Lifecycle facts, outcomes, reports and retained work are never changed.
 - **No fencing.** Repair neither stops nor waits for requests already accepted by GitHub, so it cannot promise exactly-once effects, bounded staleness or that a final read proves settlement. A delayed old request can re-add the label after a repair; run it again after effects settle.

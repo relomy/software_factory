@@ -60,7 +60,7 @@ One stage of a run, executed through the phase runner: readiness, implementation
 The phase, and the `readiness` command, that assesses whether an issue can be implemented as written. Its verdict is `ready`, `not-ready` with a reason, or a question for a human. It never authorizes implementation by itself.
 
 **Explore**:
-The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits, pull requests or label changes.
+The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
 
 **Baseline**:
 The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.

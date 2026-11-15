@@ -3,7 +3,7 @@
 // the real home directory.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./engine.mjs";
@@ -278,6 +278,57 @@ test("failing label calls change neither the investigation outcome, the publicat
       /Activity label agent:in-progress add (failed|unknown)/u
     );
     assert.equal(exploreFinalEnded(state), true);
+  }));
+
+test("a tracker construction failure and an unsaved acceptance each leave the investigation, report and exit code unchanged", () =>
+  withExploreFixture(async (fixture) => {
+    // Construction: the first tracker build fails, later ones work.
+    {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({ tracker });
+      let builds = 0;
+      const dependencies = {
+        ...seams.dependencies,
+        createExploreGithub: async () => {
+          builds += 1;
+          if (builds === 1) throw new Error("credential lookup failed");
+          return seams.github;
+        },
+      };
+      const out = await fixture.run(fixture.args(), dependencies);
+      assert.equal(out.code, 0, out.err.join("\n"));
+      assert.match(out.err.join("\n"), /add failed: credential lookup failed/u);
+      assert.equal(seams.published.length, 1);
+      assert.equal(operations(tracker).includes("add"), false);
+      const state = await fixture.savedExplore();
+      assert.equal(state.terminationReason, "normal");
+      assert.equal(exploreFinalEnded(state), true);
+      await rm(join(fixture.canonical, `${state.taskId}.json`));
+    }
+    // Acceptance: the first save fails, so no label attempt follows it and nothing is later removed.
+    {
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const seams = fixture.seams({ tracker });
+      const { saveRecordAtomically } = await import("./abandon.mjs");
+      let saves = 0;
+      const saveRecord = async (path, contents) => {
+        saves += 1;
+        if (saves === 1) throw new Error("disk full");
+        return saveRecordAtomically(path, contents);
+      };
+      const out = await fixture.run(
+        fixture.args().slice(1),
+        { ...seams.dependencies, saveRecord },
+        { call: runExploreCommand }
+      );
+      assert.equal(out.code, 0, out.err.join("\n"));
+      assert.match(
+        out.err.join("\n"),
+        /not added: acceptance could not be saved/u
+      );
+      assert.deepEqual(tracker.calls, []);
+      assert.equal(seams.published.length, 1);
+    }
   }));
 
 test("saved-report publication retry neither starts nor adds activity", () =>
