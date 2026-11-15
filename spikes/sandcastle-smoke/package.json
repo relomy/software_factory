@@ -1,8 +1,0 @@
-{
-  "name": "sandcastle-smoke",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@ai-hero/sandcastle": "0.14.0"
-  }
-}

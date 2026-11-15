@@ -8,6 +8,7 @@ Coordinates implementation and review work against software repositories and the
 
 **Source repository**:
 The operator's repository from which a factory run takes its starting point (the local checkout named by `--repo`). It remains distinct from the run repository.
+_Avoid_: target repository, source checkout
 
 **Run repository**:
 A repository owned by one factory run, independent of the source repository and other runs. It holds the run's work and history through execution and recovery. It is pinned to the run's starting commit and never falls back to the source repository, even when its own storage is unusable; a run that cannot reopen it is reported and its storage is retained.
@@ -17,9 +18,11 @@ A run saved before run repositories existed (no `runRepository` in its state). I
 
 **Task workspace**:
 The working files used by a factory task's model and checks. It belongs to the run repository.
+_Avoid_: task worktree
 
 **Starting commit**:
 The commit a run is pinned to and measures against (`startingCommit` in run state; `baseCommit` in code and prompt arguments). For `run --issue` it is the `main` tip at run start, for a task file its `input.head`, and for `--review-pr` the pull request's current head. Setup and check commands, the baseline and the hook gate all use it.
+_Avoid_: base commit, base head (`baseCommit` is the code and prompt identifier only)
 
 **Task branch**:
 The branch the run commits its work on. Implementation runs derive it from the task ID as `factory/<task id>`; other runs take it from `--branch`.
@@ -59,8 +62,26 @@ The label a failed check gets from comparing head to the baseline, by check name
 **Hook gate**:
 The host-side verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A rejection means a hook was bypassed.
 
+**Correction**:
+The phase in which the model fixes `introduced` and `unknown` check failures, hook-gate rejections and blocking review findings. All correction sites in a run share one budget.
+
+**Source-git guard**:
+The control that keeps model phases from changing the run repository's git data other than the task branch: read-only mounts prevent, ref snapshots detect. A detected change ends the run `failed`.
+
+**Continuation**:
+The one extra model turn, resumed in the same session, that a phase gets when its result block was missing or invalid.
+
 **Standards review**:
 The review stage that checks a change against the repository's documented rules and a baseline of code smells. It is distinct from correctness (does the code work and is it safe) and spec (does it do what was asked).
+
+**Publication**:
+Pushing an approved head to its remote and creating, updating and readying the draft pull request for it, through the writer identity.
+
+**Factory marker**:
+The coordinator-owned text in a pull request body or comment that ties it to one run, so retries find and reuse it instead of duplicating it.
+
+**Run evidence**:
+The files saved under the state directory that back a run's claims (raw model output, diagnostics, source-git diffs). Reports and the CLI summary point to them.
 
 **Ended-run report**:
 The one report written when a run ends: what happened, the verified facts (checks, attribution, hooks, identity) and the phases recorded. It is posted to the issue when writers are on, and kept in run state and printed with `--no-writers`.

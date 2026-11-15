@@ -4,7 +4,7 @@ Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, re
 
 ## Install
 
-Run `npm run setup` once per checkout (it installs the root and `coordinator/` dependencies and the husky hooks), then `npm test`. The Sandcastle runner needs macOS (Seatbelt) and a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); the fixture runner is the default.
+Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt) and a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); the fixture runner is the default.
 
 ## Commands
 
@@ -18,38 +18,38 @@ Implement an issue. The issue's title, body and comments are fetched once and be
 
 ```sh
 node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandcastle \
-  --model gpt-6-luna --codex-home "$HOME/.local/share/software-factory/codex-home"
+  --model <model> --codex-home <codex-home>
 ```
 
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
 ```sh
 node coordinator/cli.mjs run --task /path/to/task.json --runner sandcastle --repo /path/to/project \
-  --branch factory/task-123 --model gpt-6-luna --codex-home "$HOME/.local/share/software-factory/codex-home"
+  --branch factory/task-123 --model <model> --codex-home <codex-home>
 ```
 
 Review an existing factory pull request (needs a `--task` file; see [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#reviewing-an-existing-factory-pull-request)):
 
 ```sh
 node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner sandcastle --repo /path/to/project \
-  --branch factory/review-45 --model gpt-6-luna --codex-home "$HOME/.local/share/software-factory/codex-home"
+  --branch factory/review-45 --model <model> --codex-home <codex-home>
 ```
 
 Assess an issue, publish the result, continue from a human answer ([readiness.md](../docs/coordinator/readiness.md)):
 
 ```sh
 node coordinator/cli.mjs readiness --repo /path/to/project --issue 247 --branch main \
-  --codex-home "$HOME/.local/share/software-factory/codex-home"
+  --codex-home <codex-home>
 ```
 
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
 
 ```sh
-node coordinator/cli.mjs explore --repo /path/to/project --issue 133 --model gpt-6-luna \
-  --codex-home "$HOME/.local/share/software-factory/codex-home"
+node coordinator/cli.mjs explore --repo /path/to/project --issue 133 --model <model> \
+  --codex-home <codex-home>
 ```
 
-The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). Each setup and check command has a five-minute limit.
+The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner.mjs`.
 
 ## Exit codes
 

@@ -24,7 +24,7 @@ Source: https://github.com/relomy/software_factory/pull/17.
 
 Source: operator commit style, derived from `capture_workflow` history (2026-11-10). A husky `commit-msg` hook runs `scripts/check-commit-subject.sh`; run `npm run setup` to install it.
 
-- Flag a subject not shaped `type(scope): lowercase imperative summary`, with an optional ` (#N)` suffix. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`. The scope is optional and any short name (`coordinator`, `prompts`, `docs`, `spikes`). No trailing period.
+- Flag a subject not shaped `type(scope): lowercase imperative summary`, with an optional ` (#N)` suffix. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`. The scope is optional and any short name (`coordinator`, `prompts`, `docs`, `ci`). No trailing period.
 - Merge, revert and autosquash (`fixup!`, `squash!`, `amend!`) subjects pass the hook.
 
 Examples:
@@ -32,7 +32,7 @@ Examples:
 ```
 feat(coordinator): map end status to exit code (#26)
 docs: add CODING_STANDARDS.md and point AGENTS.md at it (#21)
-chore(spikes): drop stale sandcastle workspace
+chore(ci): drop stale sandcastle workspace
 ```
 
 ## Sandcastle

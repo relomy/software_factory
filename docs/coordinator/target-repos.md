@@ -49,7 +49,7 @@ Failures:
 
 Check and setup commands are shell commands that run in the sandbox. They come from the repository's history (the starting commit, or the pull request's base branch tip for `--review-pr`), never from the model, the task text or the command line. Review changes to `.factory.json` carefully, because merging one changes what later runs execute.
 
-Publication runs the recorded setup commands again, host-side and outside Seatbelt; see [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md).
+Publication runs the recorded setup commands again, host-side and outside Seatbelt; see [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md). Runs and publication use an independent run repository with no fallback to the source repository: [ADR 0006](../adr/0006-independent-run-repository-no-source-fallback.md).
 
 ## Advice for repository owners
 

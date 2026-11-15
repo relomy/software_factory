@@ -11,7 +11,7 @@ conditional prose.
 ## Deviations from the Sandcastle text (implementation.md)
 
 - Kept the RALPH persona line; the second sentence names the single task.
-- Removed the `RALPH:` commit prefix requirement (operator concurrence 2026-11-10, superseding the earlier decision to keep it):
+- Removed the `RALPH:` commit prefix requirement:
   the prefix conflicted with a source repository's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
   Step 5 now tells the model to follow the source repository's commit conventions (hooks, contributing docs, recent history); the
   content list (task completed, key decisions, files changed, blockers) stays as guidance that yields to the repo's format.
@@ -47,7 +47,7 @@ conditional prose.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
 - Added optional `prTitle` and `prBody` to `reviewed` results when a reviewer commit changes the branch. For `--review-pr`, the prompt receives the existing PR title and full body so the reviewer can update the model-written portion while preserving the existing marker, closing directive and starting commit. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer text with a commit ends `needs-human` before publication.
-- Single-pass restructure (experiment context #44, operator request 2026-11-10): the Sandcastle process (understand,
+- Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
   context (since split further, see the next entry): SPEC (each acceptance criterion against code and tests, with evidence
   labelled `tested`, `inferred`, `partial`, `missing` or `wrong`, plus negative cases and scope creep), STANDARDS (repo
@@ -56,7 +56,7 @@ conditional prose.
   runs the checks once and commits. The review is not repeated after fixes. Reason: the simplification-only framing
   let a reviewer refactor the diff's own code without testing the acceptance criteria against it. This is not a
   multi-agent review: no subagents, no second model call, no new semantic gate.
-- Standards split from correctness, plus a code-smell baseline (operator direction 2026-11-11): the single-pass review now has
+- Standards split from correctness, plus a code-smell baseline: the single-pass review now has
   five stages, SPEC, CORRECTNESS, STANDARDS, SIMPLIFICATION, and FIX AND VERIFY; stages 1 to 4 only read and record findings.
   CORRECTNESS takes the correctness, security and test-presence bullets that STANDARDS carried, wording unchanged. STANDARDS
   keeps the repository-standards bullet (CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, GLOSSARY, ADRs) and adds a short
@@ -66,12 +66,12 @@ conditional prose.
   judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
   repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
   `Correctness` section. Still one model call, no subagents.
-- Red tests, listed findings and cited standards (operator decision 2026-11-11, from the #78 runs on PR #85): a test counts
+- Red tests, listed findings and cited standards (from the #78 runs on PR #85): a test counts
   as evidence (`tested`) only when the reviewer has seen it fail without the change (revert or mutate the code under test,
   run the test, restore); a new test that also passes on the base is a finding, and the criterion is `inferred`. Every stage
   ends with its findings, each with `file:line`, or "none" and what was checked; findings are listed whether or not stage 5
   fixes them, and the report's `summary` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
-  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (operator decision 2026-11-11; in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
+  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
   old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
   Still one model call, no subagents, no new gate.
 - Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries

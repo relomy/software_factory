@@ -32,6 +32,5 @@ Status: `run --task`, `run --issue`, `run --review-pr`, `readiness` and `explore
 - `scripts/`: CI helpers, the commit-subject hook and the one-time `create-factory-account.sh` macOS account setup.
 - `docs/`: documentation indexed above.
 - `.github/workflows/`: CI and Mac runner workflows.
-- `spikes/`: local experiment scripts, still used by `luna-fixture-smoke.yml`.
 
-Credentials and runtime state stay outside Git. Supplementary evidence may live in `~/.agents/wiki/software_factory/attachments/`; durable conclusions belong here.
+Credentials and runtime state stay outside Git. Durable conclusions belong in this repository.

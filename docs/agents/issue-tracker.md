@@ -21,7 +21,7 @@ This section is the single source for writer identity; other docs point here.
 - The fallback is never silent: the writer identity (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable) is recorded in the run state and in the ended-run report.
 - Low-level writer factories fail closed without a credential unless the caller explicitly opts into the fallback.
 - Human operator setup actions may deliberately use the operator's existing `gh` login.
-- Scoped credential provisioning is tracked in issue #1 (deferred, operator decision 2026-11-09). A GitHub App is the preferred eventual identity; a dedicated fine-grained PAT is an acceptable interim. Create credentials, accounts and Apps outside repo setup. When one is provisioned, record the mechanism here and remove the fallback.
+- Scoped credential provisioning: issue #1. Create credentials, accounts and Apps outside repo setup.
 
 ## Pull requests as a triage surface
 

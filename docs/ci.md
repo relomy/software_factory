@@ -2,7 +2,7 @@
 
 ## Runner selection
 
-`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE` (PR #130).
+`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
 
 | `CI_RUNNER_MODE`              | Runner                                                                                     | Seatbelt tests |
 | ----------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
@@ -18,7 +18,7 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`.
 
 ### Precondition: fork code must not reach the Mac
 
-Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`, checked 2026-11-11). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first.
+Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first.
 
 ## Workflows on the Mac runner
 
@@ -80,5 +80,5 @@ Workflow: `.github/workflows/automatic-product-smoke.yml`. Its selection job is 
 
 - Mechanics: a completed `CI` run triggers selection. The selector checks the source run through the API, requires exactly one matching PR association (falling back to GitHub's commit-to-PR lookup when the run has none), and rechecks that the PR is open at the allowlisted head. A missing or ambiguous association fails closed. It deliberately does not require CI success, so a run whose hosted jobs failed early can still trigger it. A rerun or another completed CI run can trigger another smoke.
 - The product job runs the reviewed head with the same temporary-workspace supervisor and independent cleanup verifier as manual CI. The control job has no status-write permission; the product job receives a read-only checkout token, scrubbed before product commands.
-- Trusted PR code and dependencies run on the host. The scope is the exact reviewed SHA and the trusted writer population, not a claim that runner labels enforce workflow access: same-repository writers can request accessible runners independently of this workflow. Reassess if that trust changes. (Operator, 2026-11-11: Linux protected validation deferred for the Mac MVP.)
+- Trusted PR code and dependencies run on the host. The scope is the exact reviewed SHA and the trusted writer population, not a claim that runner labels enforce workflow access: same-repository writers can request accessible runners independently of this workflow. Reassess if that trust changes. Linux protected validation is out of scope for the Mac MVP.
 - Runner loss and descendants escaping the process group stay outside the demonstrated cleanup guarantee. The smoke is not equivalent to Linux protected validation.

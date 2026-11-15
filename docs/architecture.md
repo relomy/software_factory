@@ -23,7 +23,7 @@ end status + ended-run report + JSON summary + exit code      (* readiness only 
 ```
 
 - The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
-- A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes)).
+- A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
 - `run --issue` and `--review-pr` skip readiness. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
 - Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
 - Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps them to exit codes.
@@ -38,7 +38,7 @@ The engine reaches the outside world through three injected seams, so the whole 
 | `publication` (`{ git, tracker }`) | `createProductionPublication` in `coordinator/publication.mjs`: a git publisher plus the `gh` tracker | tests pair `createGitPublisher` on a temporary git repository with a fake tracker         |
 | `gh` command runner                | `createGhRunner` in `coordinator/gh.mjs`, which `createGhTracker` and the writers call                | tests inject a fake runner and never touch GitHub                                         |
 
-`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity (`FACTORY_WRITER_TOKEN` or the `gh` fallback) is resolved in `coordinator/gh.mjs` and recorded on every run ([run-lifecycle.md](coordinator/run-lifecycle.md#writer-identity)).
+`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [issue-tracker.md](agents/issue-tracker.md#writer-identity).
 
 ## Sandboxes
 
