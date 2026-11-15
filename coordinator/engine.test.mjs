@@ -51,7 +51,6 @@ test("a phase failure records the failing phase and error in the run state", asy
         task,
         {
           async run(phase) {
-            if (phase === "readiness") return { result: "ready" };
             throw new Error(
               'Agent sandbox preflight probe "git status" failed'
             );
@@ -84,7 +83,6 @@ test("a source git change ends the run failed with the diff in state and report"
         task,
         {
           async run(phase) {
-            if (phase === "readiness") return { result: "ready" };
             throw Object.assign(new Error("source git data changed"), {
               sourceGitChanges: changes,
             });
@@ -182,8 +180,8 @@ test("a continuation the runner recorded is kept on the phase's history entry an
     kind: "missing",
     reason: "Agent output contained no <factory-result> block",
     evidence: [
-      "evidence/pilot-task/readiness-attempt-001-a.json",
-      "evidence/pilot-task/readiness-attempt-001-b.json",
+      "evidence/pilot-task/implementation-attempt-001-a.json",
+      "evidence/pilot-task/implementation-attempt-001-b.json",
     ],
   };
   try {
@@ -193,7 +191,7 @@ test("a continuation the runner recorded is kept on the phase's history entry an
         {
           async run(phase, context) {
             await context.recordContinuation(continuation);
-            if (phase === "readiness") return { result: "ready" };
+
             throw new Error("later failure");
           },
         },
@@ -207,16 +205,13 @@ test("a continuation the runner recorded is kept on the phase's history entry an
     );
     assert.deepEqual(
       saved.history.map((entry) => [entry.phase, entry.status]),
-      [
-        ["readiness", "completed"],
-        ["implementation", "failed"],
-      ]
+      [["implementation", "failed"]]
     );
     for (const entry of saved.history)
       assert.deepEqual(entry.continuation, continuation);
     assert.match(
       buildRunReport(saved),
-      /- readiness: completed\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
+      /- implementation: failed \(later failure\)\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
     );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
@@ -234,7 +229,6 @@ test("informational source git notes are recorded in state and the report withou
         task,
         {
           async run(phase, context) {
-            if (phase === "readiness") return { result: "ready" };
             await context.recordSourceGitNotes([note]);
             throw new Error("later failure");
           },
@@ -258,308 +252,6 @@ test("informational source git notes are recorded in state and the report withou
   }
 });
 
-test("readiness-only stops after ready without entering implementation", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-readiness-only-test-")
-  );
-  const calls = [];
-  try {
-    const state = await runTask(
-      task,
-      {
-        async run(phase, context) {
-          calls.push(phase);
-          await context.captureEvidence({
-            returnedState: "available",
-            returned: { stdout: "ready" },
-          });
-          return { result: "ready" };
-        },
-      },
-      stateDirectory,
-      { coordinatorIdentity, readinessOnly: true }
-    );
-
-    assert.equal(state.status, "readiness-complete");
-    assert.equal(state.readinessVerdict, "ready");
-    assert.deepEqual(calls, ["readiness"]);
-    assert.deepEqual(
-      state.history.map(({ phase }) => phase),
-      ["readiness"]
-    );
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("explicit retry repeats only a proven pre-model setup failure and preserves both attempts", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-retry-setup-test-")
-  );
-  const setupIdentity = {
-    runner: "sandcastle",
-    model: "gpt-6-luna",
-    repositoryPath: "/app",
-    branch: "main",
-    checkCommands: [],
-    readinessOnly: true,
-  };
-  const retryIdentity = {
-    ...setupIdentity,
-    authDirectory: "/private/task-auth",
-    deadlineMinutes: 15,
-  };
-  try {
-    const setupError = new Error(
-      "task clone setup rejected before model invocation"
-    );
-    setupError.preModelSetupFailure = true;
-    await assert.rejects(
-      runTask(
-        task,
-        {
-          async run() {
-            throw setupError;
-          },
-        },
-        stateDirectory,
-        {
-          coordinatorIdentity,
-          readinessOnly: true,
-          executionConfig: setupIdentity,
-        }
-      ),
-      /task clone setup rejected/
-    );
-    const first = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
-    );
-    const firstEvidence = first.history[0].evidence[0].path;
-    assert.deepEqual(first.history[0].failureBoundary, {
-      stage: "runner-setup",
-      modelInvoked: false,
-      retryable: true,
-    });
-
-    const calls = [];
-    const completed = await runTask(
-      task,
-      {
-        async run(phase, context) {
-          calls.push(phase);
-          await context.captureEvidence({
-            returnedState: "available",
-            returned: { stdout: "ready" },
-          });
-          return { result: "ready" };
-        },
-      },
-      stateDirectory,
-      {
-        retrySetup: true,
-        readinessOnly: true,
-        coordinatorIdentity: { ...coordinatorIdentity, commit: "b".repeat(40) },
-        executionConfig: retryIdentity,
-        intervention: "explicit setup retry",
-      }
-    );
-
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
-    );
-    assert.equal(completed.status, "readiness-complete");
-    assert.deepEqual(calls, ["readiness"]);
-    assert.equal(saved.history.length, 2);
-    assert.equal(saved.history[0].status, "failed");
-    assert.equal(saved.history[0].evidence[0].path, firstEvidence);
-    assert.equal(saved.history[1].attempt, 2);
-    assert.equal(saved.history[1].status, "completed");
-    assert.equal(saved.events.at(-1).type, "retry");
-    assert.equal(
-      saved.events.at(-1).retryExecutionConfig.authDirectory,
-      "/private/task-auth"
-    );
-    assert.equal(saved.coordinatorIdentity.commit, coordinatorIdentity.commit);
-    assert.equal(saved.status, "readiness-complete");
-    assert.equal(
-      saved.history.filter(
-        (entry) => entry.phase === "readiness" && entry.status === "completed"
-      ).length,
-      1
-    );
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("setup retry rejects model attempts, completed readiness, changed identity, and unrelated failures", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-retry-denied-test-")
-  );
-  try {
-    const completed = await runTask(
-      task,
-      {
-        async run() {
-          return { result: "ready" };
-        },
-      },
-      stateDirectory,
-      { coordinatorIdentity, readinessOnly: true }
-    );
-    assert.equal(completed.status, "readiness-complete");
-    let calls = 0;
-    await assert.rejects(
-      runTask(
-        task,
-        {
-          async run() {
-            calls += 1;
-          },
-        },
-        stateDirectory,
-        {
-          retrySetup: true,
-          readinessOnly: true,
-          coordinatorIdentity,
-          executionConfig: { runner: "fixture", checkCommands: [] },
-        }
-      ),
-      /proven to have stopped before model invocation/
-    );
-    assert.equal(calls, 0);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("setup retry rejects a changed task or execution configuration before invoking a runner", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-retry-identity-test-")
-  );
-  const setupIdentity = {
-    runner: "sandcastle",
-    model: "gpt-6-luna",
-    repositoryPath: "/app",
-    branch: "main",
-    checkCommands: [],
-    readinessOnly: true,
-  };
-  const setupError = new Error(
-    "branch 'main' is already checked out in worktree"
-  );
-  setupError.preModelSetupFailure = true;
-  try {
-    await assert.rejects(
-      runTask(
-        task,
-        {
-          async run() {
-            throw setupError;
-          },
-        },
-        stateDirectory,
-        {
-          coordinatorIdentity,
-          readinessOnly: true,
-          executionConfig: setupIdentity,
-        }
-      ),
-      /already checked out/
-    );
-    let calls = 0;
-    await assert.rejects(
-      runTask(
-        { ...task, request: `${task.request} changed` },
-        {
-          async run() {
-            calls += 1;
-          },
-        },
-        stateDirectory,
-        {
-          retrySetup: true,
-          readinessOnly: true,
-          coordinatorIdentity,
-          executionConfig: setupIdentity,
-        }
-      ),
-      /same task\/config/
-    );
-    await assert.rejects(
-      runTask(
-        task,
-        {
-          async run() {
-            calls += 1;
-          },
-        },
-        stateDirectory,
-        {
-          retrySetup: true,
-          readinessOnly: true,
-          coordinatorIdentity,
-          executionConfig: { ...setupIdentity, branch: "factory/other" },
-        }
-      ),
-      /same task\/config/
-    );
-    assert.equal(calls, 0);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
-test("setup retry is capped at one explicit retry per task identity", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-retry-cap-test-")
-  );
-  const setupIdentity = {
-    runner: "sandcastle",
-    model: "gpt-6-luna",
-    repositoryPath: "/app",
-    branch: "main",
-    checkCommands: [],
-    readinessOnly: true,
-  };
-  let calls = 0;
-  const failBeforeModel = async () => {
-    calls += 1;
-    const error = new Error("setup failed before model invocation");
-    error.preModelSetupFailure = true;
-    throw error;
-  };
-  try {
-    await assert.rejects(
-      runTask(task, { run: failBeforeModel }, stateDirectory, {
-        coordinatorIdentity,
-        readinessOnly: true,
-        executionConfig: setupIdentity,
-      })
-    );
-    await assert.rejects(
-      runTask(task, { run: failBeforeModel }, stateDirectory, {
-        coordinatorIdentity,
-        readinessOnly: true,
-        retrySetup: true,
-        executionConfig: setupIdentity,
-      })
-    );
-    await assert.rejects(
-      runTask(task, { run: failBeforeModel }, stateDirectory, {
-        coordinatorIdentity,
-        readinessOnly: true,
-        retrySetup: true,
-        executionConfig: setupIdentity,
-      }),
-      /same task\/config/
-    );
-    assert.equal(calls, 2);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
-
 test("checks-only resume continues the saved head into independent review", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
   const implementedHead = "3".repeat(40);
@@ -573,7 +265,7 @@ test("checks-only resume continues the saved head into independent review", asyn
           // The starting commit passes, so the failure below is attributed as introduced.
           if (context.baseline) return { result: "passed" };
           firstCalls.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation") return implemented(implementedHead);
           await context.captureEvidence({
             returnedState: "available",
@@ -594,7 +286,7 @@ test("checks-only resume continues the saved head into independent review", asyn
     );
 
     assert.equal(failed.status, "checks-failed");
-    assert.deepEqual(firstCalls, ["readiness", "implementation", "checks"]);
+    assert.deepEqual(firstCalls, ["implementation", "checks"]);
 
     const resumedCalls = [];
     const completed = await runTask(
@@ -684,7 +376,6 @@ test("checks-only resume rejects changed task content even when the Git object i
       task,
       {
         async run(phase, context) {
-          if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation") return implemented("3".repeat(40));
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
@@ -773,7 +464,7 @@ test("normal task completion records pinned identities and a passing check attem
       {
         async run(phase, context) {
           calls.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks")
             return {
@@ -791,12 +482,7 @@ test("normal task completion records pinned identities and a passing check attem
     );
 
     assert.equal(state.status, "human-review");
-    assert.deepEqual(calls, [
-      "readiness",
-      "implementation",
-      "checks",
-      "review",
-    ]);
+    assert.deepEqual(calls, ["implementation", "checks", "review"]);
     assert.deepEqual(state.coordinatorIdentity, coordinatorIdentity);
     assert.equal(state.checkAttempts.length, 1);
     assert.deepEqual(state.checkAttempts[0].diagnostics, [
@@ -825,7 +511,7 @@ test("phase evidence keeps the full returned object apart from normalized policy
       },
     ],
     completionSignal: "done",
-    stdout: '<factory-result>{"result":"ready"}</factory-result>',
+    stdout: '<factory-result>{"result":"implemented"}</factory-result>',
     commits: [{ sha: "c".repeat(40) }],
     branch: "factory/task",
     logFilePath: "/private/logs/run.log",
@@ -838,13 +524,13 @@ test("phase evidence keeps the full returned object apart from normalized policy
       task,
       {
         async run(phase, context) {
-          if (phase === "readiness") {
+          if (phase === "implementation") {
             await context.captureEvidence({
               returnedState: "available",
               returned: raw,
             });
             return {
-              result: "ready",
+              ...implemented("3".repeat(40)),
               ignoredByPolicy: "still in raw evidence",
             };
           }
@@ -861,7 +547,9 @@ test("phase evidence keeps the full returned object apart from normalized policy
     );
     const reference = state.history[0].evidence[0];
     assert.equal(
-      reference.path.startsWith("evidence/pilot-task/readiness-attempt-001-"),
+      reference.path.startsWith(
+        "evidence/pilot-task/implementation-attempt-001-"
+      ),
       true
     );
     const artifact = JSON.parse(
@@ -899,7 +587,7 @@ test("invalid phase verdict preserves returned evidence and records structured f
         task,
         {
           async run(phase, context) {
-            if (phase === "readiness") {
+            if (phase === "implementation") {
               await context.captureEvidence({
                 returnedState: "available",
                 returned: raw,
@@ -911,7 +599,7 @@ test("invalid phase verdict preserves returned evidence and records structured f
         stateDirectory,
         { coordinatorIdentity }
       ),
-      /Unsupported readiness result/
+      /Unsupported implementation result/
     );
     const state = JSON.parse(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
@@ -927,7 +615,7 @@ test("invalid phase verdict preserves returned evidence and records structured f
     );
     assert.match(
       failureArtifact.error.fields.message,
-      /Unsupported readiness result/
+      /Unsupported implementation result/
     );
     assert.equal(state.history[0].result, undefined);
   } finally {
@@ -952,7 +640,7 @@ test("thrown errors retain non-enumerable partial data without inventing usage",
         task,
         {
           async run(phase) {
-            if (phase === "readiness") throw error;
+            if (phase === "implementation") throw error;
           },
         },
         stateDirectory,
@@ -1008,7 +696,6 @@ test("check errors preserve diagnostic filenames and structured failure metadata
         task,
         {
           async run(phase) {
-            if (phase === "readiness") return { result: "ready" };
             if (phase === "implementation") return implemented(diagnostic.head);
             const error = new Error(diagnostic.reason);
             error.diagnostics = [
@@ -1048,7 +735,7 @@ test("human question is terminal and preserved as an intervention event", async 
       task,
       {
         async run(phase) {
-          assert.equal(phase, "readiness");
+          assert.equal(phase, "implementation");
           return {
             result: "question",
             questions: ["Which config file is authoritative?"],
@@ -1065,7 +752,7 @@ test("human question is terminal and preserved as an intervention event", async 
       state.events.map(({ type, phase }) => ({ type, phase })),
       [
         { type: "task-started", phase: undefined },
-        { type: "human-question", phase: "readiness" },
+        { type: "human-question", phase: "implementation" },
       ]
     );
   } finally {
@@ -1083,7 +770,7 @@ test("review correction loop stops at two cycles", async () => {
       {
         async run(phase, context) {
           calls.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation" || phase === "correction") {
             const head = String(nextHead).repeat(40);
             nextHead += 1;
@@ -1105,7 +792,6 @@ test("review correction loop stops at two cycles", async () => {
     assert.equal(state.correctionCycles, 2);
     assert.equal(calls.filter((phase) => phase === "correction").length, 2);
     assert.deepEqual(calls, [
-      "readiness",
       "implementation",
       "checks",
       "review",
@@ -1138,7 +824,7 @@ test("single-active-task lease rejects a concurrent run", async () => {
         async run() {
           markEntered();
           await blocked;
-          return { result: "not-ready", reason: "finished" };
+          return { result: "question", questions: ["Finished?"] };
         },
       },
       stateDirectory,
@@ -1159,7 +845,7 @@ test("single-active-task lease rejects a concurrent run", async () => {
       /single-active-task lease/
     );
     releaseFirst();
-    assert.equal((await firstRun).status, "triage");
+    assert.equal((await firstRun).status, "needs-human");
   } finally {
     releaseFirst();
     await rm(stateDirectory, { recursive: true, force: true });
@@ -1207,7 +893,6 @@ test("checks-only resume applies bounded check corrections before review", async
       task,
       {
         async run(phase, context) {
-          if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation") return implemented(initialHead);
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
@@ -1283,7 +968,6 @@ test("checks-only resume stops after two check correction cycles", async () => {
       task,
       {
         async run(phase, context) {
-          if (phase === "readiness") return { result: "ready" };
           if (phase === "implementation") return implemented("7".repeat(40));
           if (context.baseline) return { result: "passed" };
           return aborted.failingChecks({
@@ -1338,7 +1022,7 @@ function hookGateRun({ gate }) {
       {
         async run(phase, context) {
           calls.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation")
             return implemented("3".repeat(40), { summary: "Done." });
           if (phase === "checks") return { result: "passed" };
@@ -1373,12 +1057,7 @@ test("the hook gate runs once over the whole range, before review, and records n
     })(stateDirectory);
 
     assert.equal(state.status, "human-review");
-    assert.deepEqual(calls, [
-      "readiness",
-      "implementation",
-      "checks",
-      "review",
-    ]);
+    assert.deepEqual(calls, ["implementation", "checks", "review"]);
     assert.deepEqual(gateCalls, [
       { base: task.input.head, head: "3".repeat(40) },
     ]);
@@ -1421,7 +1100,6 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
 
     assert.equal(state.status, "needs-human");
     assert.deepEqual(calls, [
-      "readiness",
       "implementation",
       "checks",
       "correction",
@@ -1457,7 +1135,7 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
         async run(phase, context) {
           if (context.baseline) return { result: "passed" };
           phases.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation") return implemented(implementedHead);
           if (phase === "checks") {
             checkedHeads.push(context.head ?? context.currentHead);
@@ -1478,13 +1156,7 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
       }
     );
 
-    assert.deepEqual(phases, [
-      "readiness",
-      "implementation",
-      "checks",
-      "review",
-      "checks",
-    ]);
+    assert.deepEqual(phases, ["implementation", "checks", "review", "checks"]);
     assert.deepEqual(checkedHeads, [implementedHead, reviewerHead]);
     assert.equal(state.status, "human-review");
     assert.equal(state.currentHead, reviewerHead);
@@ -1525,7 +1197,7 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
         async run(phase, context) {
           if (context.baseline) return { result: "passed" };
           phases.push(phase);
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation") return implemented(implementedHead);
           if (phase === "checks") {
             return context.head === reviewerHead
@@ -1554,7 +1226,6 @@ test("--no-writers: failing final checks after a reviewer commit follow attribut
     );
 
     assert.deepEqual(phases, [
-      "readiness",
       "implementation",
       "checks",
       "review",
@@ -1594,7 +1265,6 @@ test("a source git change set longer than the preview is stored in full as run e
         task,
         {
           async run(phase) {
-            if (phase === "readiness") return { result: "ready" };
             throw Object.assign(new Error("source git data changed"), {
               sourceGitChanges: changes,
             });

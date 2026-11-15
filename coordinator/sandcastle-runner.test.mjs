@@ -179,45 +179,6 @@ test("task branch creation starts at the pinned base and rejects a reused branch
   }
 });
 
-test("read-only preflight captures the exact denied write result and confirms no probe was created", async () => {
-  const runner = makeRunner();
-  const commands = [];
-  runner.sandbox = {
-    async exec(command) {
-      commands.push(command);
-      if (command.startsWith("touch "))
-        return { exitCode: 1, stderr: "touch: Operation not permitted" };
-      return { exitCode: 0, stderr: "" };
-    },
-  };
-
-  await runner.assertWorktreeReadOnly();
-
-  assert.deepEqual(
-    commands.map((command) => command.split(" ")[0]),
-    ["touch", "test"]
-  );
-  assert.deepEqual(runner.readOnlyPreflight, {
-    command: commands[0].replaceAll("'", ""),
-    exitCode: 1,
-    stderr: "touch: Operation not permitted",
-    probeAbsent: true,
-  });
-});
-
-test("read-only preflight rejects a successful or unexplained write probe", async () => {
-  const runner = makeRunner();
-  runner.sandbox = {
-    async exec() {
-      return { exitCode: 0, stderr: "" };
-    },
-  };
-  await assert.rejects(
-    runner.assertWorktreeReadOnly(),
-    /did not demonstrate a denied worktree write/
-  );
-});
-
 test("each deterministic check attempt writes distinct diagnostic files", async () => {
   const runner = new SandcastlePhaseRunner({
     task,
@@ -635,17 +596,16 @@ test("fixture: the setup commands run in the model sandbox before the model pref
   }
 });
 
-test("fixture: a failing setup command leaves no open sandbox and is not mistaken for a retryable readiness setup failure", async () => {
+test("fixture: a failing setup command leaves no open sandbox", async () => {
   const fixture = await nativeFixture();
   try {
     const sandbox = setupSandbox(fixture, { setupResult: { exitCode: 9 } });
     const runner = nativeRunner(fixture, async () => sandbox, [], {
       setup: ["npm ci"],
     });
-    await assert.rejects(runner.run("readiness", {}), (error) => {
+    await assert.rejects(runner.run("implementation", {}), (error) => {
       assert.equal(error.setupFailure.command, "npm ci");
       assert.equal(error.setupFailure.exitCode, 9);
-      assert.equal(error.preModelSetupFailure, undefined);
       return true;
     });
     assert.equal(runner.sandbox, undefined);
@@ -676,28 +636,11 @@ test("fixture: setup that leaves tracked or unignored files fails with a message
   }
 });
 
-test("fixture: read-only readiness refuses setup commands, since it never runs them", async () => {
-  const fixture = await nativeFixture();
-  try {
-    assert.throws(
-      () =>
-        nativeRunner(fixture, async () => ({}), [], {
-          readOnly: true,
-          setup: ["npm ci"],
-        }),
-      /read-only readiness does not run setup/
-    );
-  } finally {
-    await rm(fixture.root, { recursive: true, force: true });
-  }
-});
-
 test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
   const options = nativeSandboxOptions({
     codexHome: "/task/codex-home",
     cacheDirectory: "/task/cache",
     runtimeDirectory: "/task/runtime",
-    readOnly: false,
   });
   assert.equal(options.env.UV_CACHE_DIR, "/task/cache");
   assert.deepEqual(Object.keys(options.env).sort(), [
@@ -747,62 +690,58 @@ test("fixture: preparing the check environment on a Node-only worktree runs no p
   }
 });
 
-test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it, and never in read-only readiness", async () => {
-  for (const readOnly of [false, true]) {
-    const fixture = await nativeFixture();
-    try {
-      const created = [];
-      const sandbox = {
-        async exec(command) {
-          if (command === "git rev-parse HEAD")
-            return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
-          if (command.startsWith("touch "))
-            return {
-              exitCode: 1,
-              stdout: "",
-              stderr: "Operation not permitted",
-            };
+test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const created = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (command.startsWith("touch "))
           return {
-            exitCode: 0,
-            stdout: command.startsWith("git") ? "" : "[]",
-            stderr: "",
+            exitCode: 1,
+            stdout: "",
+            stderr: "Operation not permitted",
           };
-        },
-        async close() {},
-      };
-      const runner = nativeRunner(fixture, async (options) => {
-        created.push(options.sandbox.options);
-        return sandbox;
-      });
-      runner.readOnly = readOnly;
-      await runner.open();
-      const [modelOptions] = created;
-      const tmpMounts = (options) =>
-        options.mounts.filter((mount) => mount.hostPath === "/tmp");
-      assert.deepEqual(tmpMounts(modelOptions), []);
+        return {
+          exitCode: 0,
+          stdout: command.startsWith("git") ? "" : "[]",
+          stderr: "",
+        };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => {
+      created.push(options.sandbox.options);
+      return sandbox;
+    });
+    await runner.open();
+    const [modelOptions] = created;
+    const tmpMounts = (options) =>
+      options.mounts.filter((mount) => mount.hostPath === "/tmp");
+    assert.deepEqual(tmpMounts(modelOptions), []);
 
-      await runner.taskSandboxes.withChecks(async () => {});
-      const checksOptions = created[1];
-      assert.deepEqual(
-        tmpMounts(checksOptions),
-        readOnly ? [] : [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
-      );
-      // The two sandboxes differ only by that mount.
-      assert.deepEqual(
-        checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
-        modelOptions.mounts
-      );
-      assert.deepEqual(checksOptions.env, modelOptions.env);
-      // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
-      for (const options of [modelOptions, checksOptions]) {
-        assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
-        assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
-        assert.ok(options.env.CODEX_HOME);
-      }
-      await runner.close();
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
+    await runner.taskSandboxes.withChecks(async () => {});
+    const checksOptions = created[1];
+    assert.deepEqual(tmpMounts(checksOptions), [
+      { hostPath: "/tmp", sandboxPath: "/tmp" },
+    ]);
+    // The two sandboxes differ only by that mount.
+    assert.deepEqual(
+      checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
+      modelOptions.mounts
+    );
+    assert.deepEqual(checksOptions.env, modelOptions.env);
+    // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
+    for (const options of [modelOptions, checksOptions]) {
+      assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
+      assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
+      assert.ok(options.env.CODEX_HOME);
     }
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
   }
 });
 
@@ -811,7 +750,6 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
     codexHome: "/task/codex-home",
     cacheDirectory: "/task/cache",
     runtimeDirectory: "/task/runtime",
-    readOnly: false,
     xcrunCachePath: "/var/folders/ab/T/xcrun_db",
   });
   assert.deepEqual(
@@ -828,7 +766,6 @@ test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/gi
     codexHome: "/task/codex-home",
     cacheDirectory: "/task/cache",
     runtimeDirectory: "/task/runtime",
-    readOnly: false,
   });
   assert.ok(
     !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
@@ -840,7 +777,6 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
     codexHome: "/task/codex-home",
     cacheDirectory: "/task/cache",
     runtimeDirectory: "/task/runtime",
-    readOnly: false,
     workspaceMetadataPaths: ["/app/pyproject.toml"],
   });
   assert.deepEqual(
@@ -940,13 +876,14 @@ async function agentPhaseHarness(runResult) {
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
     async () => ({
-      stdout: '<factory-result>{"result":"ready"}</factory-result>',
+      stdout:
+        '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
       commits: [],
       iterations: [{}],
     })
   );
   try {
-    await runner.run("readiness", context);
+    await runner.run("implementation", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
     assert.equal(prompt.form, "template-and-arguments");
     assert.match(prompt.template, /\{\{request\}\}/);
@@ -969,7 +906,8 @@ test("a completed attempt references the native session record when it holds the
         `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`
       );
       return {
-        stdout: '<factory-result>{"result":"ready"}</factory-result>',
+        stdout:
+          '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
         commits: [],
         iterations: [{ sessionId: "sess-9" }],
       };
@@ -979,7 +917,7 @@ test("a completed attempt references the native session record when it holds the
     path: id === "sess-9" ? sessionPath : undefined,
   });
   try {
-    await runner.run("readiness", context);
+    await runner.run("implementation", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
     assert.deepEqual(prompt, {
       form: "native-session",
@@ -1000,7 +938,10 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
     }
   );
   try {
-    await assert.rejects(runner.run("readiness", context), /model crashed/);
+    await assert.rejects(
+      runner.run("implementation", context),
+      /model crashed/
+    );
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
     assert.equal(prompt.form, "unavailable");
     assert.equal(prompt.template, undefined);
@@ -1463,7 +1404,8 @@ test("a result still invalid after the resume with no commit carries no head, an
   const harness = await continuationHarness({
     first: () => ({ stdout: turn1 }),
     resumed: () => ({
-      stdout: '<factory-result>{"result":"ready"}}</factory-result>',
+      stdout:
+        '<factory-result>{"result":"question","questions":["Which behavior?"]}}</factory-result>',
     }),
   });
   try {
@@ -1474,7 +1416,9 @@ test("a result still invalid after the resume with no commit carries no head, an
         assert.equal(error.head, undefined);
         assert.deepEqual(error.commits, []);
         assert.equal(error.modelWork, undefined);
-        assert.deepEqual(error.blocks, ['{"result":"ready"}}']);
+        assert.deepEqual(error.blocks, [
+          '{"result":"question","questions":["Which behavior?"]}}',
+        ]);
         return true;
       }
     );
@@ -1815,7 +1759,6 @@ const RESUMED_FOR = {
   implementation: committingTurn(IMPLEMENTED),
   correction: committingTurn(IMPLEMENTED),
   review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
-  readiness: () => ({ stdout: block('{"result":"ready"}') }),
 };
 
 test("synthetic: a review block with result approved is invalid, resumed once, and the validation message is in the prompt and the continuation reason", async () => {
@@ -1871,7 +1814,7 @@ test("synthetic: a question block without questions, with an empty array and wit
   assert.equal(new Set(prompts).size, 5);
 });
 
-for (const phase of ["implementation", "review", "correction", "readiness"]) {
+for (const phase of ["implementation", "review", "correction"]) {
   test(`synthetic: non-object JSON ([], "x", null) is invalid for the ${phase} phase and resumed once each`, async () => {
     for (const json of ["[]", '"x"', "null"]) {
       const harness = await continuationHarness({
@@ -2285,7 +2228,7 @@ test("a parse failure with an unmoved head records no model work but keeps the r
 test("a result with several blocks says how many, and names the raw-output evidence", async () => {
   const harness = await committedModelHarness(async (_options, committed) => ({
     stdout:
-      '<factory-result>{"result":"ready"}</factory-result><factory-result>{"result":"ready"}</factory-result>',
+      '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result><factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
     commits: [{ sha: committed }],
     iterations: [{}],
   }));
@@ -2328,7 +2271,6 @@ test("a review whose result is unreadable after the model committed ends needs-h
   };
   const phaseRunner = {
     async run(phase, context) {
-      if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation")
         return {
           result: "implemented",
@@ -2392,7 +2334,6 @@ test("issue 78's review with no block, resumed with still no block, fails the re
   const startHead = await harness.runner.readHead();
   const phaseRunner = {
     async run(phase, context) {
-      if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation")
         return {
           result: "implemented",
@@ -2723,10 +2664,8 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
     setup: ["touch setup.marker"],
   });
   try {
-    await assert.rejects(runner.run("readiness", {}), (error) => {
+    await assert.rejects(runner.run("implementation", {}), (error) => {
       assert.match(error.message, /Setup left uncommitted changes/);
-      // Not a runner setup failure that --retry-setup would recover: main's setup is at fault.
-      assert.equal(error.preModelSetupFailure, undefined);
       return true;
     });
     assert.equal(runner.taskSandboxes, undefined);
@@ -2974,7 +2913,7 @@ async function runWithRealRunner(phaseUnderTest, reply) {
         pending = reply(context);
         return harness.runner.run(phase, context);
       }
-      if (phase === "readiness") return { result: "ready" };
+
       if (phase === "implementation") {
         current = nextHead();
         return {
@@ -3075,7 +3014,7 @@ test("every phase prompt's result example is accepted through the real runner an
       phases.push(file.slice(0, -".md".length));
   }
   assert.ok(phases.length >= 4, `found phase prompts: ${phases}`);
-  const stops = { question: "needs-human", "not-ready": "triage" };
+  const stops = { question: "needs-human" };
 
   const context = { currentHead: "1".repeat(40), findings: ["f"] };
   // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.

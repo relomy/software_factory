@@ -33,15 +33,6 @@ const task = {
   input: {},
 };
 const editedHead = "4".repeat(40);
-const independentConfig = {
-  runner: "sandcastle",
-  model: "m",
-  repositoryPath: "/source",
-  branch: "factory/independent-task",
-  checkCommands: [],
-  setupCommands: [],
-  readinessOnly: false,
-};
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -152,32 +143,6 @@ async function savedChecksFailedRun({ stateDirectory, source, metadata }) {
     }
   );
   assert.equal(state.status, "checks-failed");
-  return statePathOf(stateDirectory);
-}
-
-async function savedSetupFailure({ stateDirectory, startingCommit, metadata }) {
-  const setupError = new Error("sandbox setup rejected before model");
-  setupError.preModelSetupFailure = true;
-  await assert.rejects(
-    runTask(
-      { ...task, input: { head: startingCommit } },
-      {
-        async run() {
-          throw setupError;
-        },
-      },
-      stateDirectory,
-      {
-        coordinatorIdentity,
-        executionConfig: independentConfig,
-        async initializeRunRepository({ record }) {
-          await record(metadata);
-          return metadata;
-        },
-      }
-    ),
-    /sandbox setup rejected/u
-  );
   return statePathOf(stateDirectory);
 }
 
@@ -568,56 +533,6 @@ test("recovery refuses an abandoned terminal checks-failed run before reopening 
       await readFile(path, "utf8"),
       JSON.stringify(after, null, 2) + "\n"
     );
-  }));
-
-test("setup retry refuses an abandoned failed readiness run before reopening, while an ordinary one still retries", () =>
-  withEnvironment(async (environment) => {
-    const { stateDirectory, startingCommit } = environment;
-    const path = await savedSetupFailure(environment);
-    const retry = (extra) =>
-      runTask(
-        { ...task, input: { head: startingCommit } },
-        {
-          async run(phase, context) {
-            if (phase === "readiness") return { result: "ready" };
-            if (phase === "implementation")
-              return { result: "implemented", head: editedHead };
-            if (phase === "checks") return { result: "passed" };
-            return { result: "approved", reviewedHead: context.currentHead };
-          },
-        },
-        stateDirectory,
-        {
-          coordinatorIdentity,
-          retrySetup: true,
-          executionConfig: independentConfig,
-          hookGate,
-          ...extra,
-        }
-      );
-    const saved = await readFile(path, "utf8");
-    let reopened = 0;
-    const control = await retry({
-      reopenRunRepository(metadata) {
-        reopened++;
-        return metadata;
-      },
-    });
-    assert.equal(control.status, "human-review");
-    assert.equal(reopened, 1);
-
-    await writeFile(path, saved);
-    await abandon(stateDirectory);
-    const abandoned = await readFile(path, "utf8");
-    await assert.rejects(
-      retry({
-        reopenRunRepository() {
-          assert.fail("the repository must not be reopened");
-        },
-      }),
-      /abandoned by the operator/u
-    );
-    assert.equal(await readFile(path, "utf8"), abandoned);
   }));
 
 test("the recovery classifier reports an abandoned attempt ineligible in every saved shape", () => {

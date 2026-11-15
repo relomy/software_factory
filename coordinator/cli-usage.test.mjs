@@ -8,6 +8,12 @@ import { main } from "./cli.mjs";
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
 
+test("retired run options are unknown", async () => {
+  for (const option of ["--readiness-only", "--retry-setup"]) {
+    await assert.rejects(main(["run", option]), /Unknown option/);
+  }
+});
+
 test("retired readiness commands return the ordinary usage", async () => {
   for (const args of [
     ["readiness"],

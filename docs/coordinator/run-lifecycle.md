@@ -2,14 +2,14 @@ How a run moves through its phases, ends, publishes and recovers. End statuses, 
 
 ## Phases and the engine seam
 
-- `runTask` in `coordinator/engine.mjs` depends on `phaseRunner.run(phase, context)`. The phases are readiness, implementation, checks, review and correction.
+- `runTask` in `coordinator/engine.mjs` depends on `phaseRunner.run(phase, context)`. The phases are implementation, checks, review and correction.
 - `FixturePhaseRunner` (`coordinator/fixture-runner.mjs`) answers phases from scripted outcomes. It needs no model, repository, GitHub or Sandcastle access.
 - `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.mjs`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities.
 - Deterministic checks and the factory policy gates stay in the coordinator.
 
 Model phases:
 
-- Each readiness, implementation, review or correction invocation is a fresh Codex call.
+- Each implementation, review or correction invocation is a fresh Codex call.
 - Implementations and corrections commit. The coordinator records the resulting Git head.
 - Implementers may run the configured check commands before committing. The coordinator then runs those exact commands as the authoritative gate after implementation and after every correction.
 - The reviewer may edit, add tests and commit, and never pushes. The runner rejects a dirty worktree after review. The coordinator re-checks and publishes the reviewer's commit.
@@ -30,7 +30,7 @@ The state directory holds run state and the lease; see [coordinator/README.md](.
 - The implementation branch derives from the task id (`factory/<task id>`) and cannot be overridden.
 - Issue task ids are sanitized and shortened deterministically when needed.
 - `--no-writers` runs the whole local workflow with no GitHub writes and gives the task a `-dry` id suffix.
-- `--task <path>` runs a local task, adds no GitHub assumption, and cannot be combined with `--issue`.
+- `--task <path>` runs a local task starting directly at implementation, adds no GitHub assumption, and cannot be combined with `--issue`.
 - A direct issue run is also the source association for the `agent:in-progress` activity label: [issue-activity.md](issue-activity.md).
 
 The model's view of the request:
@@ -229,8 +229,6 @@ Review (decided from git alone):
 - In that case the pull request stays draft and is never marked ready, so exit 0 does not mean the pull request is ready (see [GLOSSARY.md](../../GLOSSARY.md#end-statuses)).
 - The report and the CLI summary's `note` say so, and carry the error, the raw review in a fenced block and the evidence paths.
 
-Readiness does not handle `invalid-result`; an invalid result still ends `failed` there.
-
 Ending `failed`:
 
 - A **missing** result after the resume, a resume that throws, and a `normalizeResult` rejection end `failed`.
@@ -383,7 +381,7 @@ Sequence, complete when the run reaches an end status:
 
 - The engine checks that the run record is self-consistent (the repository's recorded head equals the run's head).
 - It reopens the recorded run repository and its task workspace (never the source repository, never a guessed location) and verifies ownership, independent objects and the exact recorded head.
-- Only then does it change the saved state and resume, skipping readiness and implementation.
+- Only then does it change the saved state and resume, skipping implementation.
 - It uses the saved setup and check commands and does not re-read `.factory.json`.
 - The runner reopens the preserved task workspace at that head. If that workspace holds uncommitted or untracked work, the open stops with that work untouched.
 - A task head ahead of the saved head (a model commit made before the state was saved) is adopted only when it descends from the recorded head, and is recorded as a `head-reconciled` event.
@@ -411,6 +409,8 @@ Refusals leave the state record untouched and name the retained repository. Noth
 
 An operator-abandoned run is refused here, before the repository is reopened or the state changes: `loadOrStartState` checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
 
+Saved execution configurations with legacy `readinessOnly: false` still support checks resume; the comparison treats that field as absent. Saved `readinessOnly: true` parents cannot resume: start a new run or abandon the saved execution. Other configuration differences still refuse recovery. Existing state is neither migrated nor deleted. A runner setup failure during implementation requires a new run; repository setup failures still end `checks-failed`.
+
 ### Operator abandonment
 
 `coordinator/abandon.mjs` (`abandon` command; how-to in [coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)) lets an operator who has inspected and stopped a stranded run retire it locally. It acquires the same directory lease as `runTask`, so any existing lease (held, stale or malformed) refuses it without waiting, reloads the selected record, and verifies its content digest and recorded run identity (`--expected-run-id` is required whenever the record carries a run identity, and `status` shows it). It does not call `finish`, so no reporter, label or other remote effect runs.
@@ -419,18 +419,6 @@ An operator-abandoned run is refused here, before the repository is reopened or 
 - Records already at an end status keep status, error, finish time, findings and report.
 - One appended `operator-abandoned` event holds the reason, time, execution identity, prior outcome, phase and error, and the operator's stopped-work attestation with its evidence reference. It is saved with the end facts in one atomic write; if that write fails the record is unchanged.
 - The decision time does not say when descendants actually stopped, and no cleanup success is claimed.
-
-### `--retry-setup`
-
-`--retry-setup` is keyed on a saved run's failed-setup state: a failed readiness attempt proven to have stopped before the model, within the one-retry cap.
-
-- It does not require `--readiness-only` and cannot be combined with `--resume-checks`.
-- A setup failure after the readiness phase is not marked retryable.
-- Any failure leaves the state record untouched.
-- An operator-abandoned run is refused before its repository is reopened.
-- For a saved independent run, the engine reopens and verifies the recorded repository (never the source repository) and requires it to still be at the run's head.
-- The CLI takes the commands and readiness mode from the saved run, not from `.factory.json` or the flags, then retries from readiness.
-- A legacy run keeps its source-repository retry, still matched against the same task and configuration flags.
 
 ### Lease
 

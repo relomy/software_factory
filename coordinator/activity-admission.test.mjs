@@ -266,7 +266,7 @@ for (const [name, [file, record]] of Object.entries(executionShapedForeign))
       assert.match(String(result.error), /does not match its filename/);
     }));
 
-// Readiness is a legacy mode that must never block the real factory: its own artifacts are skipped even when damaged.
+// Legacy readiness side files are skipped even when damaged; execution records still count.
 for (const [name, contents] of [
   ["corrupt", "{ broken"],
   ["a JSON array", "[]"],

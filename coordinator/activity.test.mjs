@@ -61,7 +61,6 @@ async function run(
   const calls = [];
   const result = await runTask(task, scenario(name, calls), state, {
     coordinatorIdentity,
-    readinessOnly: name === "readiness-complete",
     ...options,
   }).catch((error) => ({ error }));
   return { result, calls };
@@ -115,14 +114,7 @@ test("accepted execution is saved with its source association before the label i
     );
   }));
 
-for (const name of [
-  "human-review",
-  "needs-human",
-  "checks-failed",
-  "failed",
-  "triage",
-  "readiness-complete",
-]) {
+for (const name of ["human-review", "needs-human", "checks-failed", "failed"]) {
   test(`activity ends at the saved ${name} outcome and the outcome matches a control run`, () =>
     withDirectories(async ({ root, state }) => {
       const tracker = fakeTracker();

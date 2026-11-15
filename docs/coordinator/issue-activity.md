@@ -46,7 +46,7 @@ An absent canonical directory is not created just to skip an alternate run.
 4. At every saved terminal outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`) the existing terminal save and report happen first. The runner then closes, and the label is removed from the saved outcome, all still under the lease; the lease is released in a `finally`.
 5. If the terminal outcome could not be saved, nothing is removed: the saved record still says `running`.
 
-An accepted engine resume (`--resume-checks`, `--retry-setup`) is a fresh attempt: its correlation is new, `activity.sync` starts empty, and the earlier attempt's activity (with its end and removal evidence) moves to `activityHistory` and the events. An old terminal or confirmed-removal checkpoint therefore never counts for the resumed attempt.
+An accepted engine resume (`--resume-checks`) is a fresh attempt: its correlation is new, `activity.sync` starts empty, and the earlier attempt's activity (with its end and removal evidence) moves to `activityHistory` and the events. An old terminal or confirmed-removal checkpoint therefore never counts for the resumed attempt.
 
 ## Entry paths and explicit source association
 
@@ -63,7 +63,7 @@ Plain `run --task` runs have no report writers, so their label transport is buil
 
 ### Supported resumes
 
-`--resume-checks` and `--retry-setup` compare the saved association with the supplied one before the retained work is reopened or changed, separately from the exact execution-configuration comparison. A different repository or issue is refused (`saved with source issue o/r#7 but o/r#8 was supplied`) even when the report configuration matches; the run record and the retained run repository stay untouched. A resume that supplies no association inherits the saved one: it is enabled for the saved repository and issue and the label is added and removed as for any attempt (the transport is built for the saved association). A legacy record with no saved association takes a validated explicit one, or runs with a visible `missing-association` skip; nothing is inferred. Resume is not offered for PR review (a failed review is re-run) and there is no general resume mode.
+`--resume-checks` compare the saved association with the supplied one before the retained work is reopened or changed, separately from the exact execution-configuration comparison. A different repository or issue is refused (`saved with source issue o/r#7 but o/r#8 was supplied`) even when the report configuration matches; the run record and the retained run repository stay untouched. A resume that supplies no association inherits the saved one: it is enabled for the saved repository and issue and the label is added and removed as for any attempt (the transport is built for the saved association). A legacy record with no saved association takes a validated explicit one, or runs with a visible `missing-association` skip; nothing is inferred. Resume is not offered for PR review (a failed review is re-run) and there is no general resume mode.
 
 ## Synchronization
 
@@ -89,7 +89,7 @@ A missing lock and a manually cleared stale lock are not proof that descendants 
 
 ### Resolving a refusal, and exit codes
 
-An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`, `--retry-setup`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; a stale label is removed afterwards by a separate [`repair-activity`](#repair).
+An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; a stale label is removed afterwards by a separate [`repair-activity`](#repair).
 
 Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes keep the [table in the coordinator README](../../coordinator/README.md#exit-codes)).
 
@@ -150,7 +150,7 @@ These steps are separate; none of them proves a process stopped.
 
 - **Writer identity.** The label transport uses the run's credential rule (`FACTORY_WRITER_TOKEN`, otherwise the operator's `gh` login). Repair does **not** require the current credential mode or login to match the identity saved with the execution, since a token may have changed since; the identity repair actually ran under is recorded as `writerIdentity` in the repair's `activity.sync` diagnostic and `activity-repair` event, and the execution's saved `writerIdentity` is never rewritten. (Publishing a saved Explore report keeps its own, separate identity rule.)
 
-Repair neither abandons, resumes, clears leases, terminates descendants nor publishes. Supported recovery (`--resume-checks`, `--retry-setup`) may be used first under its existing guards, and after it ends safely repair needs no abandonment. Saved state is never edited by hand as part of this procedure.
+Repair neither abandons, resumes, clears leases, terminates descendants nor publishes. Supported recovery (`--resume-checks`) may be used first under its existing guards, and after it ends safely repair needs no abandonment. Saved state is never edited by hand as part of this procedure.
 
 ### Repair after abandonment
 

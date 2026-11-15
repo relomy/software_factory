@@ -37,7 +37,7 @@ async function endedState(script, options = {}) {
         async run(phase, context) {
           const outcome = await script(phase, context);
           if (outcome) return outcome;
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation") return implemented("3".repeat(40));
           if (phase === "checks") return { result: "passed" };
           return { result: "approved", reviewedHead: context.currentHead };
@@ -52,14 +52,6 @@ async function endedState(script, options = {}) {
 }
 
 const question = { result: "question", questions: ["Which one?"] };
-
-test("a readiness question ends needs-human with reason kind question", async () => {
-  const state = await endedState((phase) =>
-    phase === "readiness" ? question : undefined
-  );
-  assert.equal(state.status, "needs-human");
-  assert.equal(state.reasonKind, "question");
-});
 
 test("an implementation question ends needs-human with reason kind question", async () => {
   const state = await endedState((phase) =>

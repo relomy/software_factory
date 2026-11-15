@@ -67,7 +67,7 @@ async function withEnvironment(body) {
   }
 }
 
-test("direct implementation run starts at the main tip without readiness or uncommitted work", () =>
+test("direct implementation run starts at the main tip without uncommitted work", () =>
   withEnvironment(async ({ stateDirectory, repository }) => {
     const mainTip = git(repository, "rev-parse", "main");
     git(repository, "checkout", "-q", "-b", "side");
@@ -174,13 +174,9 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
     assert.equal(state.startingCommit, git(repository, "rev-parse", "main"));
   }));
 
-test("direct run cannot be combined with readiness or resume modes", () =>
+test("direct run cannot be combined with resume modes", () =>
   withEnvironment(async ({ stateDirectory }) => {
-    for (const extra of [
-      { readinessOnly: true },
-      { resumeChecks: true },
-      { retrySetup: true },
-    ]) {
+    for (const extra of [{ resumeChecks: true }]) {
       await assert.rejects(
         runTask(directTask, directRunner([]), stateDirectory, {
           coordinatorIdentity,

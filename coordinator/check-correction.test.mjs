@@ -41,7 +41,7 @@ function correctionRun({
           calls.push(
             phase === "checks" ? `checks@${context.head.slice(0, 1)}` : phase
           );
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation")
             return {
               result: "implemented",
@@ -98,7 +98,6 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
     assert.equal(state.status, "human-review");
     assert.equal(state.correctionCycles, 1);
     assert.deepEqual(calls, [
-      "readiness",
       "implementation",
       "checks@3",
       "checks@1",
@@ -144,7 +143,7 @@ test("a setup failure in the model sandbox ends checks-failed on the starting co
 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.failedStage, "setup");
-    assert.deepEqual(calls, ["readiness"]);
+    assert.deepEqual(calls, ["implementation"]);
     assert.deepEqual(state.setupFailure, {
       command: "npm ci",
       exitCode: 7,
@@ -210,7 +209,6 @@ test("a setup failure introduced at head is corrected, and the correction is re-
     assert.equal(state.status, "human-review");
     assert.equal(state.correctionCycles, 1);
     assert.deepEqual(calls, [
-      "readiness",
       "implementation",
       "checks@3",
       "checks@1",
@@ -478,7 +476,6 @@ test("a hook gate failure enters correction and the corrected head passes the ga
     assert.equal(state.correctionCycles, 1);
     assert.deepEqual(prompts, [[`[hook gate] ${evidence[0]}`]]);
     assert.deepEqual(calls, [
-      "readiness",
       "implementation",
       "checks@3",
       "correction",

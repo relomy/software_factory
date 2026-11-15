@@ -23,7 +23,6 @@ Which commit the file is read from:
 | `run --issue` (implement from main) | the tip of `main`                                                                                                                  |
 | `run --task <file> --repo`          | the task's `input.head`                                                                                                            |
 | `run --review-pr`                   | the tip of the pull request's target (base) branch, fetched from `origin`; never the PR head (the checks still run on the PR head) |
-| `readiness`, `run --readiness-only` | not read: read-only readiness neither requires nor reads the file                                                                  |
 | `run --resume-checks`               | not re-read: the commands saved in the run state are used; a state with no `setupCommands` or no check commands is refused         |
 
 The fixture runner without `--repo` loads nothing.
@@ -37,7 +36,6 @@ The fixture runner without `--repo` loads nothing.
 - Idempotent: setup runs again in the same worktree for each checks attempt, so a second run on an already set-up tree must succeed.
 - Gitignored artifacts: a setup that leaves tracked or unignored changes in the new worktree is refused with a message saying so (a non-retryable failure; the worktree and branch are discarded). `node_modules` and `.venv` are normally ignored already.
 - Limit: each setup command and each check command has the same five-minute limit (`COMMAND_TIMEOUT_MS`). A command that exits non-zero or exceeds it stops the rest of setup and closes that sandbox. A timeout keeps the stdout lines printed before it (stderr is not available); with none, the report and finding say that no output was captured.
-- Read-only readiness never runs setup (the runner refuses setup commands when read-only).
 - Setup runs through `exec`, not Sandcastle's `createSandbox` `hooks.sandbox.onSandboxReady`: on Seatbelt with 0.14.0 that hook ignores a non-zero exit, ignores `timeoutMs` and runs entries in parallel.
 
 Failures:

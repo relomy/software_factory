@@ -54,10 +54,7 @@ The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITE
 ### Phases and checks
 
 **Phase**:
-One stage of a run, executed through the phase runner: readiness, implementation, checks, review or correction. Checks are deterministic commands from `.factory.json`; the other phases are model calls.
-
-**Readiness**:
-The phase that assesses whether an issue can be implemented as written. Its verdict is `ready`, `not-ready` with a reason, or a question for a human. It never authorizes implementation by itself.
+One stage of a run, executed through the phase runner: implementation, checks, review or correction. Checks are deterministic commands from `.factory.json`; the other phases are model calls.
 
 **Explore**:
 The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
@@ -116,4 +113,5 @@ The deterministic checks fail in a way correction cannot or may not fix: only `p
 **failed**:
 The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1.
 
-Legacy records may carry `readiness-complete` or `triage`; both remain terminal and exit 0.
+**readiness-complete** and **triage**:
+Legacy terminal statuses carried only by old readiness records. No new run produces them; both remain readable and exit 0.

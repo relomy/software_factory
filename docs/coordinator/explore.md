@@ -6,7 +6,7 @@ How the `explore` command investigates an existing issue, bounds its context, sa
 node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
 ```
 
-Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full SHA from `--starting-commit`) in an independent run repository (see [sandbox-boundaries.md](sandbox-boundaries.md#repositories-and-sandboxes)), uses the native Sandcastle sandbox without readiness or triage, and posts a self-contained issue comment automatically. Each invocation has a fresh run ID and comment. The repository is a local checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
+Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full SHA from `--starting-commit`) in an independent run repository (see [sandbox-boundaries.md](sandbox-boundaries.md#repositories-and-sandboxes)), uses the native Sandcastle sandbox for investigation, and posts a self-contained issue comment automatically. Each invocation has a fresh run ID and comment. The repository is a local checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
 
 Sandcastle is the default runner and requires `--model` and a task-owned `--codex-home`, under the usual auth-directory rules. `--runner fixture` serves injected coordinator fixtures; an unscripted fixture invocation cannot generate a report.
 

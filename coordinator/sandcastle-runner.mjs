@@ -80,7 +80,6 @@ export class SandcastlePhaseRunner {
     cacheDirectory,
     runtimeDirectory,
     deadlineMinutes = 15,
-    readOnly = false,
     exploration = false,
     runRepository,
     recordTaskWorkspace,
@@ -103,10 +102,10 @@ export class SandcastlePhaseRunner {
     if (
       !Array.isArray(checks) ||
       checks.some((command) => !command.trim()) ||
-      (!readOnly && !exploration && checks.length === 0)
+      (!exploration && checks.length === 0)
     ) {
       throw new Error(
-        "Sandcastle execution requires check commands (from .factory.json) unless running read-only readiness"
+        "Sandcastle execution requires check commands (from .factory.json) unless running Explore"
       );
     }
     if (
@@ -114,11 +113,6 @@ export class SandcastlePhaseRunner {
       setup.some((command) => typeof command !== "string" || !command.trim())
     ) {
       throw new Error("Sandcastle setup commands must be non-blank strings");
-    }
-    if (readOnly && setup.length > 0) {
-      throw new Error(
-        "Sandcastle read-only readiness does not run setup commands"
-      );
     }
     if (
       !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) ||
@@ -139,7 +133,6 @@ export class SandcastlePhaseRunner {
     this.codexHome = resolve(codexHome);
     this.checks = checks;
     this.setup = setup;
-    this.readOnly = readOnly;
     this.exploration = exploration;
     this.runRepository = runRepository;
     this.recordTaskWorkspace = recordTaskWorkspace;
@@ -165,87 +158,11 @@ export class SandcastlePhaseRunner {
   async run(phase, context) {
     if (this.exploration && phase !== "exploration")
       throw new Error("Explore runner only supports exploration");
-    try {
-      this.adoptRunRepository(context);
-      await this.open(context.signal, context.currentHead, {
-        recordSandboxHooks: context.recordSandboxHooks,
-        recordSandcastleIgnore: context.recordSandcastleIgnore,
-      });
-    } catch (error) {
-      // A failing repo setup is a failure on the starting commit (the engine ends the run checks-failed), and one
-      // that leaves unignored changes is the repo's too; neither is the retryable runner setup failure that
-      // --retry-setup recovers.
-      if (phase === "readiness" && !error.setupFailure && !error.nonRetryable) {
-        error.preModelSetupFailure = true;
-        await mkdir(this.diagnosticsDirectory, {
-          recursive: true,
-          mode: 0o700,
-        });
-        await chmod(this.diagnosticsDirectory, 0o700);
-        const attempt = context.phaseAttempt ?? 1;
-        let sourceSnapshot;
-        try {
-          sourceSnapshot = this.gitToolPath
-            ? await captureRepositorySnapshot(
-                this.sourceRepositoryPath,
-                this.gitToolPath
-              )
-            : { unavailable: "Git setup did not complete" };
-        } catch (snapshotError) {
-          sourceSnapshot = {
-            unavailable:
-              snapshotError instanceof Error
-                ? snapshotError.message
-                : String(snapshotError),
-          };
-        }
-        let sourceAfter;
-        try {
-          sourceAfter = this.gitToolPath
-            ? await captureRepositorySnapshot(
-                this.sourceRepositoryPath,
-                this.gitToolPath
-              )
-            : { unavailable: "Git setup did not complete" };
-        } catch (snapshotError) {
-          sourceAfter = {
-            unavailable:
-              snapshotError instanceof Error
-                ? snapshotError.message
-                : String(snapshotError),
-          };
-        }
-        await this.writeDiagnostic(
-          `${this.task.id}-readiness-attempt-${String(attempt).padStart(3, "0")}-setup.json`,
-          `${JSON.stringify(
-            {
-              stage: "runner-setup",
-              modelInvoked: false,
-              retryable: true,
-              error:
-                error instanceof Error
-                  ? { name: error.name, message: error.message }
-                  : String(error),
-              invocation: {
-                runner: "sandcastle",
-                model: this.model,
-                sourceRepositoryPath: this.sourceRepositoryPath,
-                branch: this.branch,
-                authDirectory: this.codexHome,
-                deadlineMinutes: this.deadlineMinutes,
-                readinessOnly: this.readOnly,
-                providerFallback: "none",
-              },
-              sourceBefore: sourceSnapshot,
-              sourceAfter,
-            },
-            null,
-            2
-          )}\n`
-        );
-      }
-      throw error;
-    }
+    this.adoptRunRepository(context);
+    await this.open(context.signal, context.currentHead, {
+      recordSandboxHooks: context.recordSandboxHooks,
+      recordSandcastleIgnore: context.recordSandcastleIgnore,
+    });
     if (phase === "checks") {
       // Checks run model-authored code, so they get the same source-git detection as a model phase.
       const guard = await this.sourceGitGuard();
@@ -254,13 +171,7 @@ export class SandcastlePhaseRunner {
       });
     }
     if (
-      ![
-        "readiness",
-        "implementation",
-        "review",
-        "correction",
-        "exploration",
-      ].includes(phase)
+      !["implementation", "review", "correction", "exploration"].includes(phase)
     ) {
       throw new Error(`Unsupported Sandcastle phase: ${phase}`);
     }
@@ -398,7 +309,6 @@ export class SandcastlePhaseRunner {
             codexHome: this.codexHome,
             cacheDirectory: this.cacheDirectory,
             runtimeDirectory: this.runtimeDirectory,
-            readOnly: this.readOnly,
             hostTemp: scope === "checks",
             workspaceMetadataPaths,
             xcrunCachePath,
@@ -431,13 +341,10 @@ export class SandcastlePhaseRunner {
           `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
         );
       if (dirty && this.setup.length > 0) {
-        // The repo's setup is at fault, so a retry would fail the same way: not the retryable runner setup failure.
+        // Setup output must be ignored before a new run can use this repository.
         discardOnClose = true;
-        throw Object.assign(
-          new Error(
-            `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
-          ),
-          { nonRetryable: true }
+        throw new Error(
+          `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
         );
       }
       if (dirty) throw new Error("New Sandcastle worktree is not clean");
@@ -453,7 +360,6 @@ export class SandcastlePhaseRunner {
           "Sandbox environment contains disallowed provider configuration"
         );
       }
-      if (this.readOnly) await this.assertWorktreeReadOnly();
     } catch (error) {
       await this.close({ discard: discardOnClose });
       throw error;
@@ -534,30 +440,6 @@ export class SandcastlePhaseRunner {
       taskBranch: this.branch,
     });
     return this.guard;
-  }
-
-  async assertWorktreeReadOnly() {
-    const probe = `.factory-readonly-probe-${process.pid}`;
-    const result = await this.sandbox.exec(`touch ${shellQuote(probe)}`);
-    if (
-      result.exitCode === 0 ||
-      !/Operation not permitted|Permission denied/u.test(result.stderr)
-    ) {
-      throw new Error(
-        "Read-only Seatbelt preflight did not demonstrate a denied worktree write"
-      );
-    }
-    const absence = await this.sandbox.exec(`test ! -e ${shellQuote(probe)}`);
-    if (absence.exitCode !== 0)
-      throw new Error(
-        "Read-only Seatbelt preflight unexpectedly created its probe file"
-      );
-    this.readOnlyPreflight = {
-      command: `touch ${probe}`,
-      exitCode: result.exitCode,
-      stderr: result.stderr,
-      probeAbsent: true,
-    };
   }
 
   async assertNoApiKeysInSandcastleEnv(repositoryPath) {
@@ -729,13 +611,11 @@ export class SandcastlePhaseRunner {
         branch: this.branch,
         authDirectory: this.codexHome,
         deadlineMinutes: this.deadlineMinutes,
-        readinessOnly: this.readOnly,
         checks: this.checks,
         providerFallback: "none",
       },
       sourceBefore,
       taskWorktreeBefore: { head: beforeHead, status: beforeStatus },
-      readOnlyPreflight: this.readOnlyPreflight ?? null,
       modelInvoked: false,
     };
     await this.writeDiagnostic(
@@ -756,12 +636,9 @@ export class SandcastlePhaseRunner {
     let finalEvidence;
     let agentTempDirectory;
     try {
-      // Read-only readiness keeps Seatbelt's native private TMPDIR; the runtime mount is read-only there.
-      if (!this.readOnly) {
-        agentTempDirectory = await this.createAgentTempDirectory();
-        boundary.agentTempDirectory = agentTempDirectory;
-        await this.probeAgentSandbox(agentTempDirectory);
-      }
+      agentTempDirectory = await this.createAgentTempDirectory();
+      boundary.agentTempDirectory = agentTempDirectory;
+      await this.probeAgentSandbox(agentTempDirectory);
       boundary.modelInvoked = true;
       await this.writeDiagnostic(
         preflightPath.split("/").at(-1),
@@ -1051,34 +928,24 @@ export class SandcastlePhaseRunner {
       // Independent runs retain experimental edits for diagnosis; legacy runs discard the workspace.
       return output;
     }
-    if (phase === "readiness" || phase === "review") {
-      if (phase === "review") {
-        // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
-        const afterHead = await this.readHead();
-        const afterStatus = await this.readWorkingTreeStatus();
-        if (afterStatus)
-          throw new Error(
-            "Review left uncommitted changes in the Sandcastle worktree"
-          );
-        const { summary, questions } = output;
-        return output.result === "question"
-          ? { result: "question", questions, head: afterHead }
-          : {
-              result: "reviewed",
-              head: afterHead,
-              reviewedHead: beforeHead,
-              ...(summary ? { summary } : {}),
-              ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
-            };
-      }
+    if (phase === "review") {
+      // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
       const afterHead = await this.readHead();
       const afterStatus = await this.readWorkingTreeStatus();
-      if (afterHead !== beforeHead || afterStatus) {
+      if (afterStatus)
         throw new Error(
-          "Readiness phase changed the worktree; Sandcastle preserved its diagnostic path"
+          "Review left uncommitted changes in the Sandcastle worktree"
         );
-      }
-      return output;
+      const { summary, questions } = output;
+      return output.result === "question"
+        ? { result: "question", questions, head: afterHead }
+        : {
+            result: "reviewed",
+            head: afterHead,
+            reviewedHead: beforeHead,
+            ...(summary ? { summary } : {}),
+            ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
+          };
     }
 
     const narrative = fieldsOf(output, NARRATIVE_FIELDS);
@@ -1141,7 +1008,6 @@ export class SandcastlePhaseRunner {
   // nothing, and no work at all returns undefined. `output` is the model's parsed result, undefined when the model
   // run threw or its result was not readable.
   async salvageModelWork(phase, output, beforeHead) {
-    if (phase === "readiness") return undefined;
     const narrative = output ? fieldsOf(output, NARRATIVE_FIELDS) : {};
     let head;
     try {
@@ -1383,7 +1249,6 @@ export function nativeSandboxOptions({
   codexHome,
   cacheDirectory,
   runtimeDirectory,
-  readOnly,
   hostTemp = false,
   workspaceMetadataPaths = [],
   xcrunCachePath,
@@ -1404,14 +1269,11 @@ export function nativeSandboxOptions({
       {
         hostPath: runtimeDirectory,
         sandboxPath: runtimeDirectory,
-        readonly: readOnly,
       },
       // A child that scrubs its environment (and runs with cwd "/") falls back to Python's default
       // temp search, which probes /tmp itself; a task-scoped subpath does not satisfy it (observed).
       // Checks sandbox only (`hostTemp`): the model never gets host /tmp. See docs/adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md.
-      ...(hostTemp && !readOnly
-        ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
-        : []),
+      ...(hostTemp ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }] : []),
       // A child with a scrubbed PATH runs the /usr/bin/git xcrun shim, which prints cache-write errors
       // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
       // Kept on both sandboxes: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.

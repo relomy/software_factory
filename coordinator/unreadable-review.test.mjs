@@ -147,7 +147,7 @@ async function run(mode, review, { fake = fakePublication() } = {}) {
             checked.push(context.head);
             return { result: "passed" };
           }
-          if (phase === "readiness") return { result: "ready" };
+
           if (phase === "implementation")
             return { result: "implemented", head: implementedHead, ...prText };
           assert.equal(phase, "review");

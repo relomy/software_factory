@@ -2,7 +2,7 @@ What the Seatbelt sandboxes mount, which guards protect the repositories around 
 
 ## Repositories and sandboxes
 
-Every new `run` with the Sandcastle runner creates an independent run repository through the engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a task file). Readiness, implementation, checks, baselines, review, correction, git guards, the hook gate, dependencies and sandbox mounts all use it; the source repository receives no sandbox write grant, and a run never falls back to it. A legacy run (saved before run repositories) keeps its source-repository behavior.
+Every new `run` with the Sandcastle runner creates an independent run repository through the engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a task file). Implementation, checks, baselines, review, correction, git guards, the hook gate, dependencies and sandbox mounts all use it; the source repository receives no sandbox write grant, and a run never falls back to it. A legacy run (saved before run repositories) keeps its source-repository behavior.
 
 Supported inputs are complete non-bare repository roots, including linked worktrees, with the starting commit available locally. Shallow repositories, submodules and LFS are rejected before model invocation. Fetching the explicit SHA transfers objects without local hardlinks or alternates; dirty and untracked files and arbitrary local configuration are not copied. Repository-relative hook configuration and safely reproducible generated hooks are prepared (see "Git hooks in the model sandbox"); external or native local hooks that cannot be reproduced fail closed. Failed initialization retains its recorded intent and any partial storage. Storage accumulates until an operator cleans it; nothing is pruned automatically.
 
@@ -13,7 +13,7 @@ The task workspace is a Sandcastle named-branch worktree of the run repository. 
 `coordinator/task-sandboxes.mjs` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns:
 
 - `model`: serves every model phase and the runner's git and status reads.
-- `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)). Read-only readiness runs no checks, so it never gets a `/tmp`-capable sandbox.
+- `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).
 - baseline (`withBaselineChecks`): a checks sandbox on its own throwaway worktree at the starting commit.
 
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
@@ -22,7 +22,7 @@ Setup commands run in each sandbox when it opens; see [target-repos.md](target-r
 
 Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs`):
 
-- Writable: the task-owned runtime directory (read-only for readiness), the task uv cache and the task-owned Codex home.
+- Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
 - Checks sandbox only: the host `/tmp`, writable.
 
@@ -34,7 +34,7 @@ The factory builds no Python virtual environment and requires no Python version 
 
 ## Temporary directories
 
-- Agent phases (implementation, review, correction) get a task-owned `TMPDIR` (`<runtime>/tmp/agent-*`, mode `0700`, removed after the phase) and a `TMPPREFIX` (`<runtime>/tmp/agent-*/zsh-`) through Sandcastle's agent-provider `env` option. Before the model is invoked, a probe runs `git status` and a zsh heredoc in the sandbox with both settings; a failing probe fails the phase with an error naming the probe, `TMPDIR` and `TMPPREFIX`, and the model is not invoked. Read-only readiness keeps Seatbelt's private `TMPDIR` and has no probe.
+- Agent phases (implementation, review, correction) get a task-owned `TMPDIR` (`<runtime>/tmp/agent-*`, mode `0700`, removed after the phase) and a `TMPPREFIX` (`<runtime>/tmp/agent-*/zsh-`) through Sandcastle's agent-provider `env` option. Before the model is invoked, a probe runs `git status` and a zsh heredoc in the sandbox with both settings; a failing probe fails the phase with an error naming the probe, `TMPDIR` and `TMPPREFIX`, and the model is not invoked.
 - Each check command gets its own task-owned `TMPDIR` (`<runtime>/tmp/check-*`, mode `0700`, removed after the check).
 - A check child that scrubs its environment and runs from `/` never sees `TMPDIR`, and Python's default temp search then probes `/tmp`, `/var/tmp`, `/usr/tmp` and the current directory. That is why the checks sandbox mounts the host `/tmp` (rationale and the remaining exposure: ADR 0004). `/var/tmp` and `/usr/tmp` stay denied.
 - `git` with a scrubbed `PATH` runs the `/usr/bin/git` xcrun shim, which prints cache-write errors under Seatbelt unless the host's already-populated `xcrun_db` file is readable. That file is mounted read-only on both sandboxes (one file, never written, no secrets); nothing in the Darwin temp directory becomes writable. If the file does not exist, no mount is added.

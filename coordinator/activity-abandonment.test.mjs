@@ -316,7 +316,7 @@ test("an abandoned execution is never resumed: both resume paths refuse, and new
     await crashedRun(canonical, { id: "task-a" });
     await abandonSaved(canonical, "task-a");
     const before = await readFile(join(canonical, "task-a.json"), "utf8");
-    for (const options of [{ resumeChecks: true }, { retrySetup: true }]) {
+    for (const options of [{ resumeChecks: true }]) {
       await assert.rejects(
         runTask(taskNamed("task-a"), scenario("human-review"), canonical, {
           coordinatorIdentity,

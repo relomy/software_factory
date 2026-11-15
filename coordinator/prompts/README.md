@@ -6,7 +6,7 @@ contain no `!` shell blocks. Sandcastle does not expand `@file` itself, so stand
 conditional prose.
 
 `implementation.md` derives from `sequential-reviewer/implement-prompt.md` and `review.md` from
-`sequential-reviewer/review-prompt.md`. `readiness.md` and `correction.md` have no Sandcastle counterpart.
+`sequential-reviewer/review-prompt.md`. `correction.md` has no Sandcastle counterpart.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
@@ -98,9 +98,9 @@ The turn is recorded in run state (see "Continuation after a missing result" in 
 
 What happens when a result is still invalid after the resume (implementation, correction and review each end differently, and nothing from the damaged block is used) is in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result).
 
-## readiness.md / correction.md
+## correction.md
 
-Short, in the same style. Correction wraps findings in `<findings>` as data and shares the
+Correction wraps findings in `<findings>` as data and shares the
 implementation result shape.
 
 ## exploration.md

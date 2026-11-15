@@ -1,5 +1,5 @@
 // The shape of a phase's result that the phase prompts promise (`prompts/implementation.md`, `review.md`,
-// `correction.md`, `readiness.md`), as one pure check. The runner applies it to the model's block before it accepts
+// `correction.md`), as one pure check. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. `prTitle` and `prBody` have their own rules in the engine.
 const MODEL_RESULTS = {
@@ -7,7 +7,6 @@ const MODEL_RESULTS = {
   implementation: ["implemented", "question"],
   correction: ["implemented", "question"],
   review: ["reviewed", "question"],
-  readiness: ["ready", "not-ready", "question"],
 };
 
 // The error text for `value` as `phase`'s result, or undefined when it fits. `allowedResults` widens the `result`

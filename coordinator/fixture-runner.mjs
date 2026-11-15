@@ -5,7 +5,6 @@ export class FixturePhaseRunner {
       throw new Error("Fixture task must provide scripted outcomes");
     }
 
-    if (phase === "readiness") return required(outcomes.readiness, phase);
     if (phase === "implementation")
       return required(outcomes.implementation, phase);
     if (phase === "checks") {

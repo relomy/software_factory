@@ -75,7 +75,7 @@ function runner(overrides = {}) {
   return {
     async run(phase, context) {
       if (overrides[phase]) return overrides[phase](context);
-      if (phase === "readiness") return { result: "ready" };
+
       if (phase === "implementation")
         return {
           result: "implemented",
@@ -454,7 +454,7 @@ function publicationFor(events = []) {
 const publishingRunner = (overrides = {}) => ({
   async run(phase, context) {
     if (overrides[phase]) return overrides[phase](context);
-    if (phase === "readiness") return { result: "ready" };
+
     if (phase === "implementation")
       return { result: "implemented", head: NEXT, ...prText };
     if (phase === "checks") return { result: "passed" };
@@ -1244,7 +1244,7 @@ test("a needs-human unreadable review with no PR says no comment was posted", ()
   assert.match(body, /push origin '5{40}:refs\/heads\/factory\/issue-37'/);
 });
 
-// The report is a comment body, and readiness and `findByMarker` match markers by substring: a raw block or an error
+// The report is a comment body, and `findByMarker` matches markers by substring: a raw block or an error
 // that holds a factory marker must not make the report comment look like another marker's comment.
 test("a raw block or error holding any factory marker reaches the report with no marker intact", () => {
   const markers = [

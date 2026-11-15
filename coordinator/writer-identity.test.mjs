@@ -39,7 +39,6 @@ const client = () => {
 function runner(seen = {}) {
   return {
     async run(phase, context) {
-      if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation")
         return { result: "implemented", head: NEXT };
       if (phase === "checks") return { result: "passed" };

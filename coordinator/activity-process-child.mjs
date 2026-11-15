@@ -75,7 +75,6 @@ const deps = {
   },
   createPhaseRunner: async (options) => ({
     async run(phase, context) {
-      if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation") {
         await barrier("accepted");
         const repository = context.runRepository.repositoryPath;
