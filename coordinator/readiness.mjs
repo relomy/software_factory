@@ -11,8 +11,6 @@ import {
   assertSourceAssociation,
   describeSourceIssue,
   normalizeSourceIssue,
-  parseSourceIssueFlag,
-  sameSourceIssue,
 } from "./activity.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -34,24 +32,14 @@ function spawnEngine(cliArguments) {
 
 // Only the executing child accepts execution and reports activity. Preparation and dispatch never touch a label or
 // create an activity attempt; they only carry the one explicit source issue to the child and refuse a changed one
-// before anything is prepared. The readiness `--issue` is that source issue: direct issue execution input. An explicit
-// `--source-issue` may only restate it.
+// before anything is prepared. The readiness `--issue` is that source issue: direct issue execution input. Readiness
+// has no `--source-issue` of its own (it only passes one to the child it dispatches).
 const sourceIssueArguments = (source) =>
   source ? ["--source-issue", describeSourceIssue(source)] : [];
 
-function readinessSourceIssue(repository, options) {
-  const direct = normalizeSourceIssue({
-    repo: repository,
-    issue: options.issue,
-  });
-  if (options.sourceIssue === undefined) return direct;
-  const flagged = parseSourceIssueFlag(options.sourceIssue, repository);
-  if (!sameSourceIssue(direct, flagged))
-    throw new Error(
-      `--source-issue ${describeSourceIssue(flagged)} differs from --issue ${describeSourceIssue(direct)} (readiness acts on its own issue; it cannot report on another)`
-    );
-  return direct;
-}
+// The readiness `--issue` is the association: it is always the repository's own issue, and no flag can name another.
+const readinessSourceIssue = (repository, options) =>
+  normalizeSourceIssue({ repo: repository, issue: options.issue });
 
 async function savedAssociation(path) {
   try {
@@ -67,7 +55,7 @@ export async function runReadinessCommand(
 ) {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
-      "Usage: node coordinator/cli.mjs readiness --repo <checkout> --issue <number> --branch <branch> --codex-home <task-owned auth dir> [--source-issue <number|owner/name#number>] [options]\n       node coordinator/cli.mjs readiness publish --repo <checkout> --issue <number> --task-id <id> [options]\n       node coordinator/cli.mjs readiness continue --repo <checkout> --issue <number> --task-id <id> --answer-comment-id <id> --branch <branch> --codex-home <task-owned auth dir> [--parent-request <saved request.json>] [--repin-answer] [--source-issue <number|owner/name#number>] [options]\n"
+      "Usage: node coordinator/cli.mjs readiness --repo <checkout> --issue <number> --branch <branch> --codex-home <task-owned auth dir> [options]\n       node coordinator/cli.mjs readiness publish --repo <checkout> --issue <number> --task-id <id> [options]\n       node coordinator/cli.mjs readiness continue --repo <checkout> --issue <number> --task-id <id> --answer-comment-id <id> --branch <branch> --codex-home <task-owned auth dir> [--parent-request <saved request.json>] [--repin-answer] [options]\n"
     );
     return;
   }
@@ -925,16 +913,11 @@ function parseArgs(args, publish = false, continuing = false) {
     else if (option === "--parent-request")
       options.parentRequest = resolve(value);
     else if (option === "--model") options.model = value;
-    else if (option === "--source-issue") options.sourceIssue = value;
     else if (option === "--deadline-minutes")
       options.deadlineMinutes = Number(value);
     else throw new Error(`Unknown option: ${option}`);
     index += 1;
   }
-  if (publish && options.sourceIssue)
-    throw new Error(
-      "--source-issue does not apply to readiness publish (publication never reports activity)"
-    );
   if (
     !options.repo ||
     !Number.isSafeInteger(options.issue) ||

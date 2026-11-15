@@ -119,21 +119,16 @@ test("preparation carries --issue as the source association and creates no state
     ]);
   }));
 
-test("an explicit --source-issue that names --issue is accepted; one that differs is refused before anything is prepared", () =>
+test("readiness takes no --source-issue: --issue is the association, and the flag is refused before anything is prepared", () =>
   withFixture(async ({ state, dispatched, execution, dispatch }) => {
-    await runReadinessCommand([...execution, "--source-issue", "o/r#9"], {
-      dispatch,
-    });
-    assert.equal(sourceFlag(dispatched[0]), "o/r#9");
-    await rm(join(state, "requests"), { recursive: true });
-    for (const other of ["7", "other/repo#9"])
+    for (const value of ["o/r#9", "7"])
       await assert.rejects(
-        runReadinessCommand([...execution, "--source-issue", other], {
+        runReadinessCommand([...execution, "--source-issue", value], {
           dispatch,
         }),
-        /--source-issue .* differs from --issue o\/r#9/
+        /Unknown option: --source-issue/
       );
-    assert.equal(dispatched.length, 1);
+    assert.equal(dispatched.length, 0);
     assert.deepEqual(await readdir(state), []);
   }));
 
@@ -281,7 +276,7 @@ test("an association-shaped input.sourceIssue on a readiness parent is never tak
     );
   }));
 
-test("readiness publish accepts no source issue", () =>
+test("readiness publish takes no source issue either", () =>
   withFixture(async ({ state, execution, dispatch }) => {
     await assert.rejects(
       runReadinessCommand(
@@ -298,6 +293,6 @@ test("readiness publish accepts no source issue", () =>
         ],
         { dispatch }
       ),
-      /does not apply to readiness publish/
+      /Unknown option: --source-issue/
     );
   }));
