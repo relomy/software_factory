@@ -31,6 +31,7 @@ The state directory holds run state and the lease; see [coordinator/README.md](.
 - Issue task ids are sanitized and shortened deterministically when needed.
 - `--no-writers` runs the whole local workflow with no GitHub writes and gives the task a `-dry` id suffix.
 - `--task <path>` runs a local task, adds no GitHub assumption, and cannot be combined with `--issue`.
+- A direct issue run is also the source association for the `agent:in-progress` activity label: [issue-activity.md](issue-activity.md).
 
 The model's view of the request:
 
@@ -427,3 +428,4 @@ Refusals leave the state record untouched and name the retained repository. Noth
 - The lease serializes all tasks sharing one state directory.
 - A crash leaves `active-task.lock` in place deliberately, so another process cannot silently duplicate work.
 - Clearing a stale lease: [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work).

@@ -39,6 +39,12 @@ The local directory holding saved run state, evidence and the lease (default `~/
 **Lease**:
 The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
 
+**Activity label**:
+The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+
+**Source association**:
+The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only direct `--issue` input supplies it; a task name, text or report destination never does.
+
 **Writer identity**:
 The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITER_TOKEN` credential), `gh-fallback` (the operator's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token.
 

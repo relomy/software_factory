@@ -21,6 +21,8 @@ node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandca
   --model <model> --codex-home <codex-home>
 ```
 
+A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
+
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
 ```sh
@@ -76,17 +78,17 @@ Exit 0 does not always mean a ready pull request: see `human-review` in the glos
 
 State, evidence and the single-active-task lease live in `~/.local/share/software-factory/coordinator/` by default; `--state-dir <path>` selects a separate coordination domain. The lease is the file `active-task.lock` (task id, pid, acquire time) and serializes all tasks sharing one state directory.
 
-A crash leaves the lock in place on purpose, so a second process cannot silently duplicate work. Read the lock owner and check that its process is gone before removing a stale lock by hand. Evidence files are owner-only and are never deleted automatically ([sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md#result-evidence)).
+A crash leaves the lock in place on purpose, so a second process cannot silently duplicate work. Read the lock owner and check that its process is gone before removing a stale lock by hand. Clearing a lock does not resolve the saved running record it belonged to: a managed `--issue` run in the canonical directory is refused while another unresolved record exists there ([issue-activity.md](../docs/coordinator/issue-activity.md#admission-and-unresolved-work)). Evidence files are owner-only and are never deleted automatically ([sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md#result-evidence)).
 
 ## Recovery
 
-| Situation                                                        | Command                                         | Notes                                                                                       |
-| ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips readiness and implementation; does not publish. |
-| Readiness failed during setup, before the model                  | the original flags plus `--retry-setup`         | One retry. Not combinable with `--resume-checks`.                                           |
-| Readiness or Explore result not yet on GitHub                    | `readiness publish`, `explore publish`          | Reconciles by marker; never reruns the model.                                               |
-| Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                            |
-| Stale `active-task.lock`                                         | remove by hand                                  | See above.                                                                                  |
+| Situation                                                        | Command                                         | Notes                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips readiness and implementation; does not publish.    |
+| Readiness failed during setup, before the model                  | the original flags plus `--retry-setup`         | One retry. Not combinable with `--resume-checks`.                                              |
+| Readiness or Explore result not yet on GitHub                    | `readiness publish`, `explore publish`          | Reconciles by marker; never reruns the model.                                                  |
+| Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                               |
+| Stale `active-task.lock`                                         | remove by hand                                  | See above, and [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock). |
 
 Refusals (an interruption before the implementation result, a model-sandbox setup failure, a missing run repository) and the full mechanics are in [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#recovery).
 
