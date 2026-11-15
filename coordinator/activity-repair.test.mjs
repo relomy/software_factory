@@ -132,14 +132,14 @@ const selectedRefusals = {
     (state) => ({ ...state, status: "paused" }),
     /has not ended/,
   ],
-  "an Explore record, which this command does not repair": [
+  "an Explore record with final-end evidence but no source association": [
     (state) => ({
       taskId: state.taskId,
       kind: "explore",
       terminationReason: "normal",
       finalEndedAt: "2026-11-15T00:00:00.000Z",
     }),
-    /Explore/,
+    /no source association/,
   ],
   "an Explore record without trustworthy final-end evidence": [
     (state) => ({

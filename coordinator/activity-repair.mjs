@@ -1,4 +1,4 @@
-// Explicit repair of a stale activity label for safely ended engine work.
+// Explicit repair of a stale activity label for safely ended engine or Explore work.
 //
 // Canonical-only: it takes the existing directory lease once, freshly reloads the selected and the other recognized
 // records, observes the current labels and removes the coordinator-owned label only when everything agrees the
@@ -77,7 +77,7 @@ async function processEndRecorded(directory, state, taskId) {
 
 /**
  * Freshly reloads the recognized records of the canonical directory and decides whether the selected execution
- * is a known safely ended, associated engine execution with its activity enabled. Returns the facts repair may act
+ * is a known safely ended, associated engine or Explore execution with its activity enabled. Returns the facts repair may act
  * on, or throws a refusal. Reads only; the caller holds the lease.
  */
 async function loadCurrent({ directory, taskId, acknowledgement }) {
@@ -107,22 +107,28 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
     refuse(`The saved record for task ${taskId} is not a recognizable record`);
   if (state.taskId !== taskId)
     refuse(`The saved record's identity does not match task ${taskId}`);
-  if (state.kind === "explore")
-    refuse(
-      exploreFinalEnded(state)
-        ? `Task ${taskId} is an Explore record; Explore activity repair is not available here`
-        : `Task ${taskId} is an Explore record without trustworthy final-end evidence`
-    );
-  if (state.kind !== undefined)
+  if (state.kind !== undefined && state.kind !== "explore")
     refuse(`Task ${taskId} is a record of an unsupported kind`);
-  if (!TERMINAL_STATUSES.has(state.status))
-    refuse(
-      `Task ${taskId} has not ended (saved status ${JSON.stringify(state.status)}); resolve it first with a supported resume or explicit abandonment`
-    );
-  if (operatorAbandonment(state))
-    refuse(
-      `Task ${taskId} was abandoned by the operator; repair after abandonment is not available here`
-    );
+  if (state.kind === "explore") {
+    // An abandonment is the operator's decision, not cleanup evidence; repair after it is a separate capability.
+    if (operatorAbandonment(state))
+      refuse(
+        `Task ${taskId} was abandoned by the operator; repair after abandonment is not available here`
+      );
+    if (!exploreFinalEnded(state))
+      refuse(
+        `Task ${taskId} is an Explore record without trustworthy final-end evidence`
+      );
+  } else {
+    if (!TERMINAL_STATUSES.has(state.status))
+      refuse(
+        `Task ${taskId} has not ended (saved status ${JSON.stringify(state.status)}); resolve it first with a supported resume or explicit abandonment`
+      );
+    if (operatorAbandonment(state))
+      refuse(
+        `Task ${taskId} was abandoned by the operator; repair after abandonment is not available here`
+      );
+  }
   if (!state.sourceAssociation)
     refuse(
       `Task ${taskId} has no source association (an unassociated legacy record)`
@@ -146,7 +152,11 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
     refuse(
       `Task ${taskId} has activity facts that do not correlate with its current attempt`
     );
-  const ended = await processEndRecorded(directory, state, taskId);
+  // Explore saves its end fact only after cleanup, so the saved final-end evidence is enough; an engine's terminal
+  // save precedes cleanup, so it needs the correlated process end or an explicit acknowledgement.
+  const ended =
+    state.kind === "explore" ||
+    (await processEndRecorded(directory, state, taskId));
   if (!ended && !acknowledgement)
     refuse(
       `Task ${taskId} ended, but there is no correlated record that the process ended and finished cleanup; inspect and stop any remaining work, then repeat with --acknowledge-uncertainty "<what you inspected>"`
@@ -250,7 +260,9 @@ export async function repairActivity({
         const state = JSON.parse(await readFile(statePath, "utf8"));
         if (
           state.activity?.attempt !== selected.attempt ||
-          !TERMINAL_STATUSES.has(state.status)
+          !(state.kind === "explore"
+            ? exploreFinalEnded(state)
+            : TERMINAL_STATUSES.has(state.status))
         )
           throw new Error("the record changed since it was selected");
         state.activity.sync = {
