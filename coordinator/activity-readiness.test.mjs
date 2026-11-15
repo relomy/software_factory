@@ -262,6 +262,25 @@ test("an answer continuation refuses --issue when it differs from the parent's s
     assert.deepEqual((await readdir(join(state, "requests"))).length, 1);
   }));
 
+test("an association-shaped input.sourceIssue on a readiness parent is never taken as the content pin: the continuation is refused before pinning", () =>
+  withFixture(async (fixture) => {
+    const { state, dispatched, execution, dispatch } = fixture;
+    await seedContinuation(fixture, undefined);
+    const requestPath = join(state, "requests", `${TASK_ID}.json`);
+    const request = JSON.parse(await readFile(requestPath, "utf8"));
+    request.input.sourceIssue = { repo: "o/r", issue: 9 };
+    await writeFile(requestPath, JSON.stringify(request));
+    await assert.rejects(
+      runReadinessCommand(continueArguments(execution), { dispatch }),
+      /Issue requirements changed since the parent readiness run/
+    );
+    assert.equal(dispatched.length, 0);
+    assert.deepEqual(
+      (await readdir(state)).filter((n) => n.startsWith("answer-")),
+      []
+    );
+  }));
+
 test("readiness publish accepts no source issue", () =>
   withFixture(async ({ state, execution, dispatch }) => {
     await assert.rejects(
