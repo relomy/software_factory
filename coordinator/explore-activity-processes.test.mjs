@@ -20,6 +20,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { waitForFile } from "./file-barrier.mjs";
 
 const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)
   .pathname;
@@ -39,11 +40,6 @@ const exists = (path) =>
     () => true,
     () => false
   );
-
-async function waitForFile(path) {
-  while (!(await exists(path)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
 
 async function withFixture(body) {
   const root = await realpath(

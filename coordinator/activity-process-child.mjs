@@ -1,16 +1,12 @@
 // A real coordinator process for the two-process activity tests: the production CLI `main` with injected fixture
 // seams (issue fetch, writers with a file-backed fake label tracker, phase runner) and file barriers. Not a test.
 import { execFileSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { createFileBarrier } from "./file-barrier.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -21,13 +17,7 @@ const labelsPath = join(shared, "labels.json");
 const log = (operation) =>
   appendFileSync(join(shared, "calls.log"), `${name} ${operation}\n`);
 
-// Reaching a barrier is announced by a file; the test releases it with another. No timing is involved.
-async function barrier(point) {
-  if (!barriers.has(point)) return;
-  writeFileSync(join(shared, `${name}.${point}.reached`), String(process.pid));
-  while (!existsSync(join(shared, `${name}.${point}.release`)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
+const barrier = createFileBarrier({ shared, name, points: barriers });
 
 const readLabels = () => JSON.parse(readFileSync(labelsPath, "utf8"));
 const tracker = {

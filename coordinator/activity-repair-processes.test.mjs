@@ -18,6 +18,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.mjs";
+import { waitForFile } from "./file-barrier.mjs";
 
 const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)
   .pathname;
@@ -36,11 +37,6 @@ const exists = (path) =>
     () => true,
     () => false
   );
-
-async function waitForFile(path) {
-  while (!(await exists(path)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
 
 async function withFixture(body) {
   const root = await realpath(

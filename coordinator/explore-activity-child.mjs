@@ -4,17 +4,13 @@
 // Barrier points: accepted (investigation running), early-save (after the normal checkpoint and before
 // publication), runner-close, final-save (after the final-end save) and final-sync (before the label removal).
 // Not a test.
-import {
-  appendFileSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
 import { main } from "./cli.mjs";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { report } from "./fixtures/explore.mjs";
+import { createFileBarrier } from "./file-barrier.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -26,13 +22,7 @@ const commentsPath = join(shared, "comments.json");
 const log = (operation) =>
   appendFileSync(join(shared, "calls.log"), `${name} ${operation}\n`);
 
-// Reaching a barrier is announced by a file; the test releases it with another. No timing is involved.
-async function barrier(point) {
-  if (!barriers.has(point)) return;
-  writeFileSync(join(shared, `${name}.${point}.reached`), String(process.pid));
-  while (!existsSync(join(shared, `${name}.${point}.release`)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
+const barrier = createFileBarrier({ shared, name, points: barriers });
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 let closed = false;

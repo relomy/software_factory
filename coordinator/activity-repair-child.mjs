@@ -3,17 +3,13 @@
 // runner (a stubbed run repository), `repair` runs the production `repair-activity` command and `abandon` the
 // production local `abandon` command (which never touches a label). The first three share a file-backed fake label
 // tracker. Not a test.
-import {
-  appendFileSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { recordRunEnd } from "./activity-repair-fixtures.mjs";
 import { defaultStateDirectory, runTask } from "./engine.mjs";
+import { createFileBarrier } from "./file-barrier.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -25,13 +21,7 @@ const labelsPath = join(shared, "labels.json");
 const log = (operation) =>
   appendFileSync(join(shared, "calls.log"), `${name} ${operation}\n`);
 
-// Reaching a barrier is announced by a file; the test releases it with another. No timing is involved.
-async function barrier(point) {
-  if (!barriers.has(point)) return;
-  writeFileSync(join(shared, `${name}.${point}.reached`), String(process.pid));
-  while (!existsSync(join(shared, `${name}.${point}.release`)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
+const barrier = createFileBarrier({ shared, name, points: barriers });
 
 const readLabels = () => JSON.parse(readFileSync(labelsPath, "utf8"));
 const tracker = {

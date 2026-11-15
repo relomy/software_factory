@@ -15,6 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { waitForFile } from "./file-barrier.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 
 const child = new URL("./activity-process-child.mjs", import.meta.url).pathname;
@@ -32,11 +33,6 @@ export const exists = (path) =>
     () => true,
     () => false
   );
-
-export async function waitForFile(path) {
-  while (!(await exists(path)))
-    await new Promise((resolve) => setTimeout(resolve, 10));
-}
 
 // A fake `gh` for the readiness commands: it serves one issue and its comments, records every call and creates
 // comments from the stored list. Its state is files in the shared directory.
