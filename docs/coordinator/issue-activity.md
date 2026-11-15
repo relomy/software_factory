@@ -1,6 +1,6 @@
 # Issue activity label
 
-A direct `run --issue` execution, a manual task, an explicitly associated PR review, a readiness child, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the execution is durably accepted, and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+A direct `run --issue` execution, a manual task, an explicitly associated PR review, a readiness child, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the execution is durably accepted, and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
 
