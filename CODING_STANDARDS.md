@@ -18,7 +18,7 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 Source: https://github.com/relomy/software_factory/pull/17.
 
 - Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first.
-- Flag unformatted files. CI enforces `npm run format:check`.
+- Flag unformatted files. CI runs `npm run format:check` on code changes only (`ci.yml` skips markdown and `docs/`); the commit-time lint-staged hook formats markdown.
 
 ## Commit subjects
 
@@ -47,7 +47,7 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 - Flag issue, PR or comment text reaching shell expansion. Pass it only as prompt arguments.
 - Flag a Sandcastle `!` block that interpolates untrusted text.
 - Flag a GitHub credential inside the model sandbox. GitHub reads and writes happen host-side in the coordinator.
-- Flag a factory write that skips the writer rule: `FACTORY_WRITER_TOKEN` when given, otherwise the operator's `gh` login. Flag a run that omits the writer identity from its record. Source: `AGENTS.md` writer-identity decision (https://github.com/relomy/software_factory/pull/13).
+- Flag a factory write that skips the writer rule, or a run that omits the writer identity from its record. Rule: `docs/agents/issue-tracker.md` (writer identity). Source: https://github.com/relomy/software_factory/pull/13.
 
 ## Tests
 

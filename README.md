@@ -1,29 +1,37 @@
 # Software Factory
 
-A small software factory intended to reduce human coordination of coding agents.
+Coordinates implementation, review, readiness and explore runs against a target repository's issues. Each run uses Sandcastle with Seatbelt and Codex on macOS, and publishes through `gh` host-side. Humans keep merge and deploy control.
 
-Status: local Sandcastle/Luna smoke and two manual GitHub Actions dispatches passed, including a run using persistent task-owned Codex auth state. A dedicated non-admin `factory` account was created and verified; the runner and task-owned Codex auth state have not been migrated from the existing admin account. See [current decisions and next steps](docs/current-state.md) for evidence and limits. The private GitHub repository is https://github.com/relomy/software_factory. A separate scratch repository has not been created.
+Status: `run --task`, `run --issue`, `run --review-pr`, `readiness` and `explore` work live from `coordinator/cli.mjs`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
 
-## Start here
+## Quick start
 
-- [Technical spike plan](docs/technical-spike-plan.md): experiments, pass criteria, stop conditions, and deployment inputs.
-- [Current decisions and next steps](docs/current-state.md): start here when resuming.
-- [Observed spike results](docs/spike-results.md): execution evidence and retained diagnostic locations.
-- [Sandcastle orchestration assessment](docs/sandcastle-orchestration-assessment.md): pinned 0.14.0 capability mapping and the smallest recommended coordinator design.
-- [Coordinator skeleton](coordinator/cli.mjs): deterministic local-only state machine and fixture entry point; it does not call a model or GitHub. See [coordinator notes](coordinator/README.md).
-- [Create the standard `factory` account](scripts/create-factory-account.sh): one-time local macOS account setup; requires administrator authorization, prompts securely for a new account password, and can safely complete the exact partial account left by an interrupted prior run.
-- `spikes/`: local experiment scripts.
+`npm run setup` once per checkout, then `npm test`. `npm run acceptance` runs the full local gate. Scripts live in `package.json`; commands and flags in `coordinator/README.md`.
 
-## Agreed scope
+## Where to look
 
-Start with one application project, provisionally DK Results, and one active agent run across all tasks. Evaluate GitHub Actions coordinating execution on the Mac mini through Sandcastle with Codex subscription authentication, without automatic billing or provider fallback.
+| Doc                                                                              | Read it when                                              |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [docs/architecture.md](docs/architecture.md)                                     | Learning how a run flows, before touching the coordinator |
+| [coordinator/README.md](coordinator/README.md)                                   | Running a command or recovering a run                     |
+| [docs/coordinator/target-repos.md](docs/coordinator/target-repos.md)             | Configuring `.factory.json` for a target repository       |
+| [docs/coordinator/run-lifecycle.md](docs/coordinator/run-lifecycle.md)           | Changing end statuses, correction or publication          |
+| [docs/coordinator/sandbox-boundaries.md](docs/coordinator/sandbox-boundaries.md) | Changing mounts, guards or sandbox env                    |
+| [docs/coordinator/readiness.md](docs/coordinator/readiness.md)                   | Working on readiness assessment or answers                |
+| [docs/coordinator/explore.md](docs/coordinator/explore.md)                       | Working on Explore runs                                   |
+| [GLOSSARY.md](GLOSSARY.md)                                                       | Naming things or reading run vocabulary                   |
+| [docs/adr/](docs/adr/)                                                           | Changing a recorded decision                              |
+| [CODING_STANDARDS.md](CODING_STANDARDS.md)                                       | Implementing or reviewing                                 |
+| [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the Mac runner                      |
+| [docs/agents/](docs/agents/)                                                     | Tracker use, writer identity, triage labels               |
+| [coordinator/prompts/README.md](coordinator/prompts/README.md)                   | Editing prompts                                           |
 
-Explicit agent:explore, agent:implement, and agent:review labels request tasks; triage labels describe readiness. Exploration requires human authorization before implementation. Implementation receives independent readiness assessment and fresh-context review, with at most two automatic correction cycles. Humans retain merge and deployment control.
+## Layout
 
-The full specification supplied in the planning conversation has not yet been transcribed here. This summary and the spike plan do not replace it.
-
-## Artifact placement
-
-Keep plans and sanitized results in `docs/`, and experiment scripts in `spikes/`. Execute experiments in a dedicated Mac mini account and workspace. Use a separate private scratch GitHub repository for experimental issues and PRs once creation is authorized.
+- `coordinator/`: the CLI, engine, adapters and their tests; `prompts/` holds the runtime prompts.
+- `scripts/`: CI helpers, the commit-subject hook and the one-time `create-factory-account.sh` macOS account setup.
+- `docs/`: documentation indexed above.
+- `.github/workflows/`: CI and Mac runner workflows.
+- `spikes/`: local experiment scripts, still used by `luna-fixture-smoke.yml`.
 
 Credentials and runtime state stay outside Git. Supplementary evidence may live in `~/.agents/wiki/software_factory/attachments/`; durable conclusions belong here.
