@@ -18,6 +18,7 @@ import {
 import { checkCommitHooks } from "./hook-gate.mjs";
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
+import { runStatusCommand } from "./status.mjs";
 import { createGhRunner, createImplementationWriters } from "./gh.mjs";
 import {
   resolveFactoryPullRequest,
@@ -52,8 +53,11 @@ export async function main(
         ])
       ),
     reportProcessLifecycle = false,
+    observeProcess = observeStatusProcess,
   } = {}
 ) {
+  if (args[0] === "status")
+    return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
@@ -379,6 +383,23 @@ export async function main(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
+}
+
+// Status observes only process existence and start time; never capture arguments or environment.
+function observeStatusProcess(pid) {
+  try {
+    const start = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    const time = Date.parse(start);
+    return {
+      exists: Boolean(start),
+      startedAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
+    };
+  } catch {
+    return { exists: null, startedAt: null };
+  }
 }
 
 async function readSavedState(stateDirectory, taskId) {
