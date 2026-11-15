@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { runTask, acquireLease, releaseLease } from "./engine.mjs";
 import { buildRunReport } from "./report.mjs";
 
 const task = {
@@ -26,6 +26,70 @@ const implemented = (head, extra = {}) => ({
   prBody:
     "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
   ...extra,
+});
+
+test("failed cleanup retains enforceable exclusion and its diagnostic", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await assert.rejects(
+    runTask(
+      task,
+      {
+        async run() {
+          return { result: "blocked", blocker: "fixture" };
+        },
+        async close() {
+          throw new Error("termination uncertain");
+        },
+      },
+      directory,
+      { coordinatorIdentity }
+    ),
+    /termination uncertain/
+  );
+  await assert.rejects(
+    acquireLease(directory, "next"),
+    /single-active-task lease/
+  );
+  const lock = JSON.parse(
+    await readFile(join(directory, "active-task.lock"), "utf8")
+  );
+  assert.match(lock.cleanupError, /termination uncertain/);
+  const saved = JSON.parse(
+    await readFile(join(directory, `${task.id}.json`), "utf8")
+  );
+  assert.match(saved.cleanupError, /termination uncertain/);
+});
+
+test("hanging engine cleanup expires with exclusion retained", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-bound-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let entered;
+  const closing = new Promise((yes) => {
+    entered = yes;
+  });
+  const running = runTask(
+    task,
+    {
+      async run() {
+        return { result: "blocked", blocker: "fixture" };
+      },
+      close() {
+        entered();
+        return new Promise(() => {});
+      },
+    },
+    directory,
+    { coordinatorIdentity }
+  );
+  await closing;
+  t.mock.timers.tick(30_000);
+  await assert.rejects(running, /termination is unconfirmed/);
+  await assert.rejects(
+    acquireLease(directory, "next"),
+    /single-active-task lease/
+  );
 });
 
 // A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget

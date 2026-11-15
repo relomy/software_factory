@@ -162,7 +162,11 @@ test(
       );
       assert.equal(git(source, "config", "--get", "core.bare"), "false");
     } finally {
-      await runner?.close({ discard: true });
+      if (runner)
+        await assert.rejects(
+          runner.close({ discard: true }),
+          /does not confirm native descendant termination/
+        );
       await rm(root, { recursive: true, force: true });
     }
   }

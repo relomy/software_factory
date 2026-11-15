@@ -115,7 +115,11 @@ test(
         code: "ENOENT",
       });
     } finally {
-      await runner?.close();
+      if (runner)
+        await assert.rejects(
+          runner.close(),
+          /does not confirm native descendant termination/
+        );
       await rm(root, { recursive: true, force: true });
     }
   }
