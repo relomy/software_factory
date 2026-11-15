@@ -13,7 +13,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abandonExecution, contentDigest, executionRun } from "./abandon.mjs";
+import { abandonExecution, contentDigest } from "./abandon.mjs";
+import { executionRun } from "./execution-run.mjs";
 import { runTask } from "./engine.mjs";
 import {
   SOURCE,

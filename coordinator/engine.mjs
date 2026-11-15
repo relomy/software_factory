@@ -6,7 +6,6 @@ import {
   readFile,
   readdir,
   readlink,
-  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -20,6 +19,7 @@ import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
 import { resultShapeError } from "./result-shape.mjs";
+import { saveRecordAtomically } from "./save-record.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
   publishDraftPullRequest,
@@ -1399,12 +1399,7 @@ async function persist(path, state) {
   // The recorded repository head follows the run's head, so a saved run can be reopened at it.
   if (state.runRepository && state.currentHead)
     state.runRepository.currentHead = state.currentHead;
-  const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temporaryPath, path);
+  await saveRecordAtomically(path, `${JSON.stringify(state, null, 2)}\n`);
 }
 
 async function writePhaseEvidence(

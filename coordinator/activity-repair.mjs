@@ -22,7 +22,8 @@ import {
   defaultStateDirectory,
   releaseLease,
 } from "./engine.mjs";
-import { executionRun, saveRecordAtomically } from "./abandon.mjs";
+import { executionRun } from "./execution-run.mjs";
+import { saveRecordAtomically } from "./save-record.mjs";
 import { createActivityTracker } from "./gh.mjs";
 
 const TEXT_LIMIT = 2000;

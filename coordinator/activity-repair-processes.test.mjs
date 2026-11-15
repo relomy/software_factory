@@ -16,7 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { contentDigest, executionRun } from "./abandon.mjs";
+import { contentDigest } from "./abandon.mjs";
+import { executionRun } from "./execution-run.mjs";
 
 const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)
   .pathname;

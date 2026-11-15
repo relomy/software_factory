@@ -1,7 +1,8 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory, operatorAbandonment } from "./engine.mjs";
-import { contentDigest, executionRun } from "./abandon.mjs";
+import { contentDigest } from "./abandon.mjs";
+import { executionRun } from "./execution-run.mjs";
 import { quote } from "./ended-run-text.mjs";
 
 const terminal = new Set([

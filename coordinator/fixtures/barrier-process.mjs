@@ -4,7 +4,8 @@
 // Usage: node barrier-process.mjs <engine|explore|abandon> '<json configuration>'
 import "../test-git-env.mjs";
 import { createInterface } from "node:readline";
-import { abandonExecution, saveRecordAtomically } from "../abandon.mjs";
+import { abandonExecution } from "../abandon.mjs";
+import { saveRecordAtomically } from "../save-record.mjs";
 import { runTask } from "../engine.mjs";
 import { main } from "../cli.mjs";
 import { exploreFixture } from "./explore.mjs";

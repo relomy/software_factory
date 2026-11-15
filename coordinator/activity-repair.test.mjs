@@ -5,6 +5,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { repairActivity } from "./activity-repair.mjs";
+import { saveRecordAtomically } from "./save-record.mjs";
 import {
   SOURCE,
   fakeTracker,
@@ -415,9 +416,7 @@ test("a lost acknowledgement after a successful effect is unknown and never clai
         saves += 1;
         // The pending checkpoint is saved; the confirmation is not.
         if (saves > 1) throw new Error("disk full");
-        await (
-          await import("./abandon.mjs")
-        ).saveRecordAtomically(path, contents);
+        await saveRecordAtomically(path, contents);
       },
     });
     assert.equal(outcome.status, "unknown");

@@ -176,7 +176,7 @@ test("a failed authoritative final save permits no removal, keeps the attempt, a
   withExploreFixture(async (fixture) => {
     const tracker = fakeTracker({ labels: ["bug"] });
     const seams = fixture.seams({ tracker });
-    const { saveRecordAtomically } = await import("./abandon.mjs");
+    const { saveRecordAtomically } = await import("./save-record.mjs");
     const saveRecord = async (path, contents) => {
       if (contents.includes("finalEndedAt")) throw new Error("disk full");
       return saveRecordAtomically(path, contents);
@@ -309,7 +309,7 @@ test("a tracker construction failure and an unsaved acceptance each leave the in
     {
       const tracker = fakeTracker({ labels: ["bug"] });
       const seams = fixture.seams({ tracker });
-      const { saveRecordAtomically } = await import("./abandon.mjs");
+      const { saveRecordAtomically } = await import("./save-record.mjs");
       let saves = 0;
       const saveRecord = async (path, contents) => {
         saves += 1;

@@ -24,7 +24,7 @@ import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { credentialToken } from "./credential.mjs";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { admitActivity } from "./activity.mjs";
-import { saveRecordAtomically } from "./abandon.mjs";
+import { saveRecordAtomically } from "./save-record.mjs";
 import {
   loadExploreReferences,
   exploreContextReport,

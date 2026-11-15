@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { chmod, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   acquireLease,
@@ -8,8 +8,7 @@ import {
   releaseLease,
 } from "./engine.mjs";
 import { executionRun } from "./execution-run.mjs";
-
-export { executionRun };
+import { saveRecordAtomically } from "./save-record.mjs";
 
 const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
@@ -22,19 +21,6 @@ export const ABANDON_USAGE =
 
 export function contentDigest(text) {
   return createHash("sha256").update(text).digest("hex");
-}
-
-// One temporary file renamed over the record: a failed save leaves the previous record intact.
-export async function saveRecordAtomically(path, contents) {
-  const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporaryPath, contents, { mode: 0o600, flag: "wx" });
-    await chmod(temporaryPath, 0o600);
-    await rename(temporaryPath, path);
-  } catch (error) {
-    await rm(temporaryPath, { force: true });
-    throw error;
-  }
 }
 
 function requireText(value, name) {
