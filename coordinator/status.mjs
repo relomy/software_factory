@@ -309,6 +309,8 @@ async function inspect({
     reasons.push("Saved outcome requires human action");
   if (!isTerminal && confidence !== "corroborated")
     reasons.push("Nonterminal ownership is uncertain or contradictory");
+  if (isTerminal && confidence === "contradictory")
+    reasons.push("Recorded process identity is contradictory");
   if (errors.length > before || leaseErrors.length)
     reasons.push("Inspection is incomplete for this task");
   const group = reasons.length
@@ -426,8 +428,15 @@ function printHuman(result) {
       console.log(
         `  ${task.taskId} (run ${task.runId ?? "unknown"}; outcome ${task.saved.outcome ?? "unknown"}; time ${task.executionTimestamp ?? "unknown"})`
       );
+      const showOwnership =
+        result.requestedTaskId ||
+        task.group === "Potentially in flight" ||
+        task.reasons.includes(
+          "Nonterminal ownership is uncertain or contradictory"
+        ) ||
+        task.ownership.confidence === "contradictory";
       console.log(
-        `    ${task.reasons.join("; ")}; ownership ${task.ownership.confidence}: ${task.ownership.reasons.join("; ")}`
+        `    ${task.reasons.join("; ")}${showOwnership ? `; ownership ${task.ownership.confidence}: ${task.ownership.reasons.join("; ")}` : ""}`
       );
       console.log(
         `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
@@ -442,7 +451,7 @@ function printHuman(result) {
           );
         for (const [name, assessment] of Object.entries(task.prerequisites))
           console.log(
-            `    ${name}: ${assessment.assessment} (${assessment.limitation})`
+            `    ${name}: ${assessment.assessment} (source ${assessment.path ?? "none"}; ${assessment.limitation})`
           );
       }
     }

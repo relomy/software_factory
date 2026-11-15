@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -320,6 +320,182 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     assert.equal(tasks.length, 12);
     assert.equal(tasks[0].taskId, "task-11");
     assert.equal(tasks.at(-1).taskId, "task-00");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("terminal outcomes keep missing ownership evidence in detail without crowding the overview", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    for (const status of ["human-review", "failed", "checks-failed"])
+      await writeFile(
+        join(directory, `${status}.json`),
+        JSON.stringify({ taskId: status, status, currentPhase: "finished" })
+      );
+    const run = (extra = []) =>
+      spawnSync(
+        process.execPath,
+        ["coordinator/cli.mjs", "status", "--state-dir", directory, ...extra],
+        { encoding: "utf8" }
+      );
+    const overview = run();
+    assert.equal(overview.status, 0);
+    assert.match(
+      overview.stdout,
+      /Needs attention:[\s\S]*human-review[\s\S]*Saved outcome requires human action/
+    );
+    assert.match(
+      overview.stdout,
+      /Recent outcomes:[\s\S]*checks-failed[\s\S]*failed/
+    );
+    assert.doesNotMatch(
+      overview.stdout,
+      /Correlated process start evidence|Matching lease is unavailable/
+    );
+    const json = JSON.parse(run(["--json"]).stdout);
+    for (const task of json.tasks) {
+      assert.equal(task.runId, null);
+      assert.equal(task.runProvenance, "unknown");
+      assert.equal(task.ownership.confidence, "unknown");
+      assert.match(
+        task.ownership.reasons.join("; "),
+        /Matching lease is unavailable/
+      );
+    }
+    const detail = run(["--task-id", "human-review"]);
+    assert.equal(detail.status, 0);
+    assert.match(
+      detail.stdout,
+      /Correlated process start evidence is missing or ambiguous/
+    );
+    assert.match(detail.stdout, /Matching lease is unavailable/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("nonterminal uncertainty and terminal identity contradictions remain visible", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    await mkdir(join(directory, "diagnostics", "failed"), { recursive: true });
+    await writeFile(
+      join(directory, "running.json"),
+      JSON.stringify({ taskId: "running", status: "running" })
+    );
+    await writeFile(
+      join(directory, "failed.json"),
+      JSON.stringify({
+        taskId: "failed",
+        status: "failed",
+        diagnosticsRunIds: ["run-1"],
+        events: [{ type: "diagnostics-linked", runId: "run-1" }],
+      })
+    );
+    await writeFile(
+      join(directory, "active-task.lock"),
+      JSON.stringify({ taskId: "failed", pid: 2 })
+    );
+    await writeFile(
+      join(directory, "diagnostics", "failed", "coordinator-lifecycle.jsonl"),
+      `${JSON.stringify({ taskId: "failed", runId: "run-1", event: "run-started", pid: 1, at: "2026-01-01T00:00:00Z" })}\n`
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["coordinator/cli.mjs", "status", "--state-dir", directory],
+      { encoding: "utf8" }
+    );
+    assert.equal(result.status, 0);
+    assert.match(
+      result.stdout,
+      /running[\s\S]*Nonterminal ownership is uncertain or contradictory/
+    );
+    assert.match(
+      result.stdout,
+      /failed[\s\S]*Lease and diagnostics identify different processes/
+    );
+    assert.doesNotMatch(result.stdout, /Recent outcomes:/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("JSON and detail retain recovery assessments while inspection leaves evidence unchanged", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    const statePath = join(directory, "checks.json");
+    const evidencePath = join(directory, "check-output.txt");
+    const saved = JSON.stringify({
+      taskId: "checks",
+      status: "checks-failed",
+      currentPhase: "checks",
+      currentHead: "abc123",
+      coordinatorIdentity: { version: "saved" },
+      executionConfig: { checkCommands: ["npm test"] },
+      history: [
+        {
+          phase: "checks",
+          status: "completed",
+          result: { result: "failed" },
+          evidence: [{ path: "check-output.txt" }],
+        },
+      ],
+    });
+    await writeFile(statePath, saved);
+    await writeFile(evidencePath, "private check output");
+    const before = await readdir(directory);
+    const run = (extra) =>
+      spawnSync(
+        process.execPath,
+        ["coordinator/cli.mjs", "status", "--state-dir", directory, ...extra],
+        { encoding: "utf8" }
+      );
+    const result = run(["--json"]);
+    assert.equal(result.status, 0);
+    const output = JSON.parse(result.stdout);
+    assert.equal(output.complete, true);
+    assert.deepEqual(output.errors, []);
+    assert.equal(output.tasks.length, 1);
+    const task = output.tasks[0];
+    assert.equal(task.saved.outcome, "checks-failed");
+    assert.equal(task.saved.phase, "checks");
+    assert.equal(task.group, "Recent outcomes");
+    assert.equal(task.statePath, statePath);
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries(task.prerequisites).map(([name, value]) => [
+          name,
+          value.assessment,
+        ])
+      ),
+      {
+        savedState: "present",
+        savedChecksFailure: "present",
+        failedCheckAttempt: "present",
+        savedHead: "present",
+        taskIdentity: "missing",
+        coordinatorIdentity: "present",
+        executionConfiguration: "present",
+        repositoryIntegrity: "cannot assess",
+      }
+    );
+    assert.equal(task.prerequisites.savedHead.path, statePath);
+    assert.equal(task.prerequisites.repositoryIntegrity.path, null);
+    assert.equal(task.evidencePaths[1].path, evidencePath);
+    assert.doesNotMatch(result.stdout, /private check output|safe to resume/);
+    const detail = run(["--task-id", "checks"]);
+    assert.equal(detail.status, 0);
+    assert.match(
+      detail.stdout,
+      /savedHead: present \(source .*checks\.json; Object availability is not checked\)/
+    );
+    assert.match(
+      detail.stdout,
+      /repositoryIntegrity: cannot assess \(source none; Repository scans are not performed\)/
+    );
+    assert.deepEqual(await readdir(directory), before);
+    assert.equal(await readFile(statePath, "utf8"), saved);
+    assert.equal(await readFile(evidencePath, "utf8"), "private check output");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
