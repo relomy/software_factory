@@ -343,3 +343,49 @@ test("a runner close failure is preserved, and the label still ends from the sav
       outcomeOf(await savedState(join(root, "control"), "activity-task"))
     );
   }));
+
+test("a tracker built after the budget never saves its writer identity into the finished run", () =>
+  withDirectories(async ({ state }) => {
+    let finish;
+    const late = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const { activity } = request(state, fakeTracker(), {
+      budgetMs: 30,
+      createTracker: async () => {
+        await late;
+        return {
+          tracker: fakeTracker(),
+          identity: { mode: "gh-fallback", login: "late" },
+        };
+      },
+    });
+    await runWith(state, { activity });
+    const before = await readFile(join(state, "activity-task.json"), "utf8");
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const after = await readFile(join(state, "activity-task.json"), "utf8");
+    assert.equal(after, before);
+    assert.equal(JSON.parse(after).writerIdentity, undefined);
+  }));
+
+test("a tracker built in time has its writer identity saved with the first recorded attempt, before any label change", () =>
+  withDirectories(async ({ state }) => {
+    const identity = { mode: "gh-fallback", login: "operator" };
+    let atAdd;
+    const tracker = fakeTracker({
+      observe: async (operation) => {
+        if (operation === "add")
+          atAdd = (await savedState(state, "activity-task")).writerIdentity;
+      },
+    });
+    const { activity } = request(state, tracker, {
+      createTracker: async () => ({ tracker, identity }),
+    });
+    await runWith(state, { activity });
+    assert.deepEqual(atAdd, identity);
+    assert.deepEqual(
+      (await savedState(state, "activity-task")).writerIdentity,
+      identity
+    );
+  }));

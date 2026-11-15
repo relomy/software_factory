@@ -123,6 +123,22 @@ export function assertSourceAssociation({ saved, supplied, taskId, retained }) {
   );
 }
 
+/**
+ * Normalizes what a `createTracker` returns: a bare tracker, or `{ tracker, identity }` when the transport was built
+ * for one run alone. Returns `{ tracker, identity? }` (identity as `{ mode, login }`), or undefined for no tracker.
+ */
+export function normalizeCreatedTracker(made) {
+  if (!made) return undefined;
+  if (typeof made.readIssueLabels === "function") return { tracker: made };
+  const { tracker, identity } = made;
+  return {
+    tracker,
+    ...(identity
+      ? { identity: { mode: identity.mode, login: identity.login ?? null } }
+      : {}),
+  };
+}
+
 const bounded = (value) => {
   const text = value instanceof Error ? value.message : String(value ?? "");
   return text.length > DETAIL_LIMIT ? `${text.slice(0, DETAIL_LIMIT)}…` : text;
@@ -146,8 +162,9 @@ function within(signal, work) {
  * Brings the remote label in line with current local facts: observe, apply only the named delta, verify.
  * The caller owns the directory lease (nothing here acquires one) and never sees a throw from this function.
  *
- * - `createTracker()` builds `{ readIssueLabels, addIssueLabel, removeIssueLabel }` (each takes
- *   `{ repo, issue, signal }`; add and remove also take `label`). It runs inside the budget and is contained.
+ * - `createTracker({ signal })` builds `{ readIssueLabels, addIssueLabel, removeIssueLabel }` (each takes
+ *   `{ repo, issue, signal }`; add and remove also take `label`). It runs inside the budget and is contained; a
+ *   construction still running when `signal` aborts must not change local state afterwards.
  * - `loadFacts()` reloads the current authoritative local facts: `{ source, desired: "present" | "absent" }`,
  *   or null when no safe decision exists. It runs again before every retry.
  * - `record(diagnostic)` saves the bounded latest diagnostic. A failed save before a mutation skips the
@@ -180,7 +197,7 @@ export async function synchronizeActivity({
   // True while a mutation may have taken effect that no observation has yet judged.
   let uncertain = false;
   try {
-    const tracker = await within(signal, () => createTracker());
+    const tracker = await within(signal, () => createTracker({ signal }));
     if (!tracker) return { status: "skipped", detail: "no tracker available" };
     for (let pass = 0; pass < 2; pass += 1) {
       const facts = await loadFacts();
@@ -504,6 +521,8 @@ export async function admitActivity({
       throw new Error("a later attempt owns this record");
     // A diagnostic that was not saved is never left in memory, where a later save would make it a claim.
     const previous = state.activity.sync;
+    const adoptsIdentity = builtIdentity && !state.writerIdentity;
+    if (adoptsIdentity) state.writerIdentity = builtIdentity;
     state.activity.sync = {
       ...diagnostic,
       ...(diagnostic.detail ? { detail: bounded(diagnostic.detail) } : {}),
@@ -516,23 +535,19 @@ export async function admitActivity({
       );
     } catch (error) {
       state.activity.sync = previous;
+      if (adoptsIdentity) delete state.writerIdentity;
       throw error;
     }
   };
 
-  // `createTracker` returns a tracker, or `{ tracker, identity }` when the transport was built for this run alone
-  // (a task-file run has no report writers); that identity is saved with the run, as the writers' would be.
-  const createTracker = async () => {
-    const made = await activity.createTracker({ source });
-    if (!made || typeof made.readIssueLabels === "function") return made;
-    const { tracker, identity } = made;
-    if (identity && !state.writerIdentity) {
-      state.writerIdentity = {
-        mode: identity.mode,
-        login: identity.login ?? null,
-      };
-      await persist(statePath, state);
-    }
+  // The writer identity of a transport built for this run alone (a task-file run has no report writers), saved with
+  // the run as the writers' would be. It is only remembered here and saved by `record`, inside the live attempt: a
+  // construction that finishes after its budget ended never touches saved state.
+  let builtIdentity;
+  const createTracker = async ({ signal } = {}) => {
+    const { tracker, identity } =
+      normalizeCreatedTracker(await activity.createTracker({ source })) ?? {};
+    if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
   };
 

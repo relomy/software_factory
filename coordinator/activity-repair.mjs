@@ -13,6 +13,7 @@ import {
   assertCanonicalAdmission,
   exploreFinalEnded,
   exploreResolved,
+  normalizeCreatedTracker,
   resolveActivityScope,
   synchronizeActivity,
 } from "./activity.mjs";
@@ -22,13 +23,7 @@ import {
   releaseLease,
 } from "./engine.mjs";
 import { executionRun, saveRecordAtomically } from "./abandon.mjs";
-import { credentialToken } from "./credential.mjs";
-import {
-  WRITER_TOKEN_ENV,
-  createGhRunner,
-  createGhTracker,
-  resolveWriterIdentity,
-} from "./gh.mjs";
+import { createActivityTracker } from "./gh.mjs";
 
 const TEXT_LIMIT = 2000;
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
@@ -225,18 +220,15 @@ export async function repairActivity({
     // The writer identity this repair ran under (when the transport reports one), saved with its diagnostics.
     let repairIdentity;
     const outcome = await synchronizeActivity({
-      createTracker: async () => {
+      createTracker: async ({ signal } = {}) => {
         // The saved writer identity is never a rule here: the tracker may be built for the current credential, and
         // `{ tracker, identity }` reports who that was, which is recorded with the repair diagnostics.
-        const made = await createTracker({ source: selected.source });
-        if (!made) return made;
-        const tracker =
-          typeof made.readIssueLabels === "function" ? made : made.tracker;
-        if (made.identity)
-          repairIdentity = {
-            mode: made.identity.mode,
-            login: made.identity.login ?? null,
-          };
+        const made = normalizeCreatedTracker(
+          await createTracker({ source: selected.source })
+        );
+        if (!made) return undefined;
+        const { tracker } = made;
+        if (made.identity && !signal?.aborted) repairIdentity = made.identity;
         return {
           readIssueLabels: (request) => tracker.readIssueLabels(request),
           addIssueLabel: (request) => {
@@ -319,24 +311,12 @@ export async function repairActivity({
   }
 }
 
-/**
- * The production label tracker for a repair: the same credential rule as a run (`FACTORY_WRITER_TOKEN`, otherwise
- * the operator's `gh` login, never argv or saved state). Unlike a later publication, the current credential mode and
- * login need not match the identity saved with the execution (a token may have changed since): the writer identity
- * used now is returned as `identity` and recorded in the repair diagnostics, never enforced against the saved one.
- */
-export async function createRepairTracker({
-  source,
-  env = process.env,
-  gh = createGhRunner(),
-}) {
-  const credential = credentialToken(env[WRITER_TOKEN_ENV]);
-  const identity = await resolveWriterIdentity({ credential, gh });
-  return {
-    tracker: createGhTracker({ repo: source.repo, credential, gh }),
-    identity,
-  };
-}
+// The production label tracker for a repair is the shared `createActivityTracker`: the same credential rule as a run.
+// Unlike a later publication, the current credential mode and login need not match the identity saved with the
+// execution (a token may have changed since): the writer identity used now is returned as `identity` and recorded in
+// the repair diagnostics, never enforced against the saved one.
+const createRepairTracker = ({ source }) =>
+  createActivityTracker({ repo: source.repo });
 
 export const REPAIR_USAGE =
   'Usage: node coordinator/cli.mjs repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>]';

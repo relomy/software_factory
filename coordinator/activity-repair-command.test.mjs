@@ -5,10 +5,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  createRepairTracker,
   repairActivity,
   runRepairActivityCommand,
 } from "./activity-repair.mjs";
+import { createActivityTracker } from "./gh.mjs";
 import { main } from "./cli.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import {
@@ -111,11 +111,11 @@ const gh =
 
 const SAVED = { mode: "gh-fallback", login: "operator" };
 
-test("the production tracker uses the writer token host-side only and reports the repair-time identity", async () => {
+test("the shared production tracker uses the writer token host-side only and reports the repair-time identity", async () => {
   const calls = [];
   const token = "ghp_VERY_SECRET";
-  const { tracker, identity } = await createRepairTracker({
-    source: { repo: "o/r", issue: 7 },
+  const { tracker, identity } = await createActivityTracker({
+    repo: "o/r",
     env: { FACTORY_WRITER_TOKEN: token },
     gh: gh(calls, { login: "bot" }),
   });
@@ -154,10 +154,10 @@ for (const [name, env, login, expected] of [
   ],
   ["an unresolvable login", {}, "", { mode: "gh-fallback", login: null }],
 ]) {
-  test(`the production tracker no longer requires the saved writer identity: ${name} is recorded, not refused`, async () => {
+  test(`the shared production tracker no longer requires the saved writer identity: ${name} is recorded, not refused`, async () => {
     const calls = [];
-    const { tracker, identity } = await createRepairTracker({
-      source: { repo: "o/r", issue: 7 },
+    const { tracker, identity } = await createActivityTracker({
+      repo: "o/r",
       env,
       gh: gh(calls, { login }),
     });
@@ -212,8 +212,8 @@ test("a repair with a plain tracker records no identity", () =>
   }));
 
 test("a record with no saved identity is repaired with the current writer identity", async () => {
-  const { tracker } = await createRepairTracker({
-    source: { repo: "o/r", issue: 7 },
+  const { tracker } = await createActivityTracker({
+    repo: "o/r",
     env: {},
     gh: gh([]),
   });
