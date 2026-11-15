@@ -15,9 +15,11 @@ import {
 import {
   LABEL,
   endedRun,
+  recordRunEnd,
   stuckTracker,
   withCanonical,
 } from "./activity-repair-fixtures.mjs";
+import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 
 const repair = (canonical, overrides = {}) =>
   repairActivity({
@@ -201,10 +203,15 @@ const selectedRefusals = {
     },
     /no activity attempt/,
   ],
+  // The diagnostic agrees with the activity attempt, so only the saved attempt events can disagree.
   "an attempt that does not correlate with the saved attempt events": [
     (state) => ({
       ...state,
-      activity: { ...state.activity, attempt: "someone-else" },
+      activity: {
+        ...state.activity,
+        attempt: "someone-else",
+        sync: { ...state.activity.sync, attempt: "someone-else" },
+      },
     }),
     /current attempt/,
   ],
@@ -548,4 +555,120 @@ test("damaged readiness artifacts in the canonical directory do not block repair
     const outcome = await repair(canonical, { tracker });
     assert.equal(outcome.status, "confirmed");
     assert.deepEqual(tracker.labels, ["bug"]);
+  }));
+
+test("a run end that names another run or another task is not proof that this process ended", () =>
+  withCanonical(async ({ canonical }) => {
+    const { runId } = await endedRun(canonical, {
+      tracker: stuckTracker([LABEL]),
+      unfinished: true,
+    });
+    const diagnostics = join(canonical, "diagnostics", "task-a");
+    // Right task, another run; then right run, another task.
+    recordRunEnd(canonical, "task-a", "run-of-another-execution");
+    createProcessDiagnostics({
+      diagnosticsDirectory: diagnostics,
+      taskId: "task-z",
+      runId,
+    }).record("run-ended");
+    // A matching run, but not the end event.
+    createProcessDiagnostics({
+      diagnosticsDirectory: diagnostics,
+      taskId: "task-a",
+      runId,
+    }).record("run-started");
+    const tracker = fakeTracker({ labels: [LABEL] });
+    await assert.rejects(
+      repair(canonical, { tracker }),
+      /no correlated record that the process ended/
+    );
+    assert.deepEqual(tracker.calls, []);
+    // The matching end proves it.
+    recordRunEnd(canonical, "task-a", runId);
+    const outcome = await repair(canonical, { tracker });
+    assert.equal(outcome.status, "confirmed");
+  }));
+
+for (const length of [2000, 2001])
+  test(`an acknowledgement of ${length} characters is ${length > 2000 ? "refused" : "accepted"}`, () =>
+    withCanonical(async ({ canonical }) => {
+      await endedRun(canonical, {
+        tracker: stuckTracker([LABEL]),
+        unfinished: true,
+      });
+      const tracker = fakeTracker({ labels: [LABEL] });
+      const attempt = repair(canonical, {
+        tracker,
+        acknowledgeUncertainty: "x".repeat(length),
+      });
+      if (length > 2000) {
+        await assert.rejects(attempt, /at most 2000 characters/);
+        assert.deepEqual(tracker.calls, []);
+      } else {
+        assert.equal((await attempt).status, "confirmed");
+      }
+    }));
+
+for (const [name, change] of [
+  [
+    "another attempt now owns it",
+    (state) => {
+      state.activity.attempt = "another-attempt";
+    },
+  ],
+  [
+    "it is no longer at an end",
+    (state) => {
+      state.status = "running";
+    },
+  ],
+])
+  test(`repair makes no label change when, before its first checkpoint, the record changes so that ${name}`, () =>
+    withCanonical(async ({ canonical }) => {
+      await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+      const tracker = fakeTracker({
+        labels: [LABEL],
+        observe: async (operation) => {
+          if (operation === "read" && !tracker.changed) {
+            tracker.changed = true;
+            await mutate(canonical, "task-a", change);
+          }
+        },
+      });
+      const outcome = await repair(canonical, { tracker });
+      assert.equal(outcome.status, "failed");
+      assert.match(outcome.detail, /nothing was changed/);
+      assert.equal(operations(tracker).includes("remove"), false);
+      assert.deepEqual(tracker.labels, [LABEL]);
+    }));
+
+test("facts that stop being safe before any label change refuse the repair rather than report an unknown effect", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+    const tracker = fakeTracker({ labels: [LABEL] });
+    await assert.rejects(
+      repair(canonical, {
+        // The record is damaged after the repair was selected and before the first fresh reload.
+        createTracker: async () => {
+          await writeFile(join(canonical, "task-a.json"), "{ not json");
+          return tracker;
+        },
+      }),
+      /corrupt or unreadable/
+    );
+    assert.deepEqual(tracker.calls, []);
+  }));
+
+test("no tracker for the source refuses the repair without changing anything", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+    const before = await readFile(join(canonical, "task-a.json"), "utf8");
+    await assert.rejects(
+      repair(canonical, { createTracker: async () => undefined }),
+      /no tracker available/
+    );
+    assert.equal(
+      await readFile(join(canonical, "task-a.json"), "utf8"),
+      before
+    );
   }));
