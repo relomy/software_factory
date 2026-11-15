@@ -342,6 +342,18 @@ export async function assertCanonicalAdmission({
   }
 }
 
+// The association saved with this run's own record, or undefined for a new or legacy record. The caller holds the lease.
+async function savedSourceAssociation(statePath, taskId) {
+  let saved;
+  try {
+    saved = JSON.parse(await readFile(statePath, "utf8"));
+  } catch {
+    return undefined;
+  }
+  if (saved?.taskId !== taskId || !saved.sourceAssociation) return undefined;
+  return normalizeSourceIssue(saved.sourceAssociation, "saved source issue");
+}
+
 /**
  * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
  * admission refusal of a managed run. `accept` saves association, policy and attempt, then adds the label;
@@ -356,10 +368,11 @@ export async function admitActivity({
 }) {
   const warn = activity.warn ?? (() => {});
   const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
-  // Without an explicit source issue nothing is inferred, whatever else applies.
-  let skipReason = activity.source
-    ? activity.skipReason
-    : "missing-association";
+  // The explicit source issue is the one supplied, else the one already saved with this run (a resume that names none
+  // inherits it). A legacy record with none saved is never inferred from: without one the run skips visibly.
+  const source =
+    activity.source ?? (await savedSourceAssociation(statePath, taskId));
+  let skipReason = source ? activity.skipReason : "missing-association";
   if (!skipReason) {
     const scope = await resolveActivityScope({
       stateDirectory,
@@ -418,7 +431,7 @@ export async function admitActivity({
   // `createTracker` returns a tracker, or `{ tracker, identity }` when the transport was built for this run alone
   // (a task-file run has no report writers); that identity is saved with the run, as the writers' would be.
   const createTracker = async () => {
-    const made = await activity.createTracker();
+    const made = await activity.createTracker({ source });
     if (!made || typeof made.readIssueLabels === "function") return made;
     const { tracker, identity } = made;
     if (identity && !state.writerIdentity) {
@@ -449,7 +462,7 @@ export async function admitActivity({
     async accept(loaded) {
       state = loaded;
       const saved = state.sourceAssociation;
-      const supplied = activity.source;
+      const supplied = source;
       // A changed association was refused before the run was reopened; here only a legacy record can be missing it.
       const reason = skipReason;
       if (state.activity?.attempt) {

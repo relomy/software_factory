@@ -497,8 +497,10 @@ function issueActivity({
     ...(source ? { source } : {}),
     ...(skipReason ? { skipReason } : {}),
     // One transport serves the add and the removal; a failed construction is never cached.
-    createTracker: async () => {
-      built ??= Promise.resolve(buildTracker()).catch((error) => {
+    createTracker: async (effective) => {
+      built ??= Promise.resolve(
+        buildTracker(effective?.source ?? source)
+      ).catch((error) => {
         built = undefined;
         throw error;
       });
@@ -507,18 +509,18 @@ function issueActivity({
     canonicalDirectory: defaultStateDirectory(),
     warn: (message) => console.error(message),
   };
-  function buildTracker() {
+  function buildTracker(target) {
     // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
-    if (writers?.tracker && source && options.repositoryPath) {
+    if (writers?.tracker && target && options.repositoryPath) {
       let checkout;
       try {
         checkout = repositorySlug(resolve(options.repositoryPath));
       } catch {
         checkout = undefined;
       }
-      if (checkout?.toLowerCase() === source.repo) return writers.tracker;
+      if (checkout?.toLowerCase() === target.repo) return writers.tracker;
     }
-    return createActivityTracker({ repo: source.repo, issue: source.issue });
+    return createActivityTracker({ repo: target.repo, issue: target.issue });
   }
 }
 

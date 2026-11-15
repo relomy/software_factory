@@ -396,6 +396,47 @@ test("a resume that supplies a different source issue is refused before the reta
     assert.equal(await readFile(fixture.statePath(), "utf8"), before);
   }));
 
+test("a resume that supplies no association inherits the saved one: the label is added for it and nothing is retargeted", () =>
+  withFixture(async (fixture) => {
+    const first = await runCli(
+      fixture.args(),
+      dependencies({
+        tracker: fakeTracker(),
+        phaseRunner: checksFailed(),
+      })
+    );
+    assert.notEqual(first.code, 0);
+    assert.deepEqual((await readJson(fixture.statePath())).sourceAssociation, {
+      repo: "o/r",
+      issue: 7,
+    });
+
+    // The resume's task file and flags name no association at all.
+    const task = await readJson(fixture.taskPath);
+    delete task.input.sourceIssue;
+    await writeFile(fixture.taskPath, JSON.stringify(task));
+    const tracker = fakeTracker();
+    const built = [];
+    const out = await runCli(
+      fixture.args("--resume-checks"),
+      dependencies({ tracker, built })
+    );
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.doesNotMatch(out.err.join("\n"), /skipped/);
+    const saved = await readJson(fixture.statePath());
+    assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
+    assert.equal(saved.activity.policy, "enabled");
+    assert.equal(saved.activity.skipReason, undefined);
+    assert.equal(saved.activityHistory.length, 1);
+    assert.equal(operations(tracker).includes("add"), true);
+    assert.equal(operations(tracker).includes("remove"), true);
+    // The transport is built for the saved association's repository and issue.
+    assert.deepEqual(
+      built.map(({ repo, issue }) => ({ repo, issue })),
+      [{ repo: "o/r", issue: 7 }]
+    );
+  }));
+
 test("a legacy record without an association takes a validated explicit one on resume, or a visible skip, never an inference", () =>
   withFixture(
     async (fixture) => {
