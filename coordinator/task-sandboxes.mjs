@@ -1,3 +1,4 @@
+import { closeExecution } from "./execution-cleanup.mjs";
 const OUTPUT_TAIL_LIMIT = 4000;
 
 // A setup command that did not succeed. `setupFailure` is what callers read to attribute the failure: the engine
@@ -179,6 +180,7 @@ export async function openTaskSandboxes({
   prepareWorktree,
   signal,
   preserveWorktree = false,
+  preserveBaselineWorktree = false,
   recordTaskWorkspace,
 }) {
   if (
@@ -202,6 +204,15 @@ export async function openTaskSandboxes({
     throw error;
   }
   let setupAttempt = 0;
+  let cleanupFailure;
+  const closeSandbox = async (sandbox) => {
+    try {
+      await closeExecution(sandbox);
+    } catch (error) {
+      cleanupFailure ??= error;
+      throw error;
+    }
+  };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
   const open = async (scope, on = worktree) => {
     const sandbox = await on.createSandbox({
@@ -220,7 +231,7 @@ export async function openTaskSandboxes({
           recordSetup,
         });
     } catch (error) {
-      await sandbox.close().catch(() => {});
+      await closeSandbox(sandbox);
       throw error;
     }
     return sandbox;
@@ -231,7 +242,7 @@ export async function openTaskSandboxes({
     model = await open("model");
   } catch (error) {
     // Nothing is left open: the sandbox is already closed, so only the worktree remains.
-    if (!preserveWorktree) await worktree.close();
+    if (!preserveWorktree && !cleanupFailure) await worktree.close();
     throw error;
   }
 
@@ -249,8 +260,8 @@ export async function openTaskSandboxes({
       } finally {
         // `close()` may already have closed it (a timed-out check closes the run's sandboxes).
         if (activeChecks === sandbox) {
+          await closeSandbox(sandbox);
           activeChecks = undefined;
-          await sandbox.close();
         }
       }
     },
@@ -273,16 +284,18 @@ export async function openTaskSandboxes({
         try {
           return await use(sandbox);
         } finally {
-          await sandbox.close();
+          await closeSandbox(sandbox);
         }
       } finally {
-        try {
-          await baseline.close();
-        } finally {
-          await discardWorktree?.({
-            worktreePath: baseline.worktreePath,
-            branch: baselineBranch,
-          });
+        if (!cleanupFailure && !preserveBaselineWorktree) {
+          try {
+            await baseline.close();
+          } finally {
+            await discardWorktree?.({
+              worktreePath: baseline.worktreePath,
+              branch: baselineBranch,
+            });
+          }
         }
       }
     },
@@ -298,11 +311,14 @@ export async function openTaskSandboxes({
         }
       };
       const checks = activeChecks;
+      await Promise.all([
+        ...(checks ? [attempt(() => closeSandbox(checks))] : []),
+        attempt(() => closeSandbox(model)),
+      ]);
+      if (cleanupFailure) throw cleanupFailure;
       activeChecks = undefined;
-      if (checks) await attempt(() => checks.close());
-      await attempt(() => model.close());
       if (!preserveWorktree) await attempt(() => worktree.close());
-      if (discard && !preserveWorktree)
+      if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>
           discardWorktree?.({ worktreePath: worktree.worktreePath, branch })
         );

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
+import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
 import {
   acquireLease,
   releaseLease,
@@ -487,6 +488,7 @@ export async function runExploreCommand(
       state.history.push({ phase: "exploration", result: output });
       state.report = renderReport(output, output.result);
       save();
+      await closeExecution(runner, { discard: !state.runRepository });
       stage = "publication";
       if (state.report.length > 60_000)
         throw new Error(
@@ -517,6 +519,13 @@ export async function runExploreCommand(
       else state.terminationReason = `${stage}-failure`;
       if (controller.signal.aborted)
         state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
+      if (controller.signal.aborted && stage === "publication") {
+        retainExecutionLease(
+          lease,
+          new Error("Publication aborted; termination is unconfirmed")
+        );
+        state.cleanupError = lease.cleanupError;
+      }
       if (deadlineExpired && stage !== "publication") {
         let deadlineDraft;
         try {
@@ -552,11 +561,12 @@ export async function runExploreCommand(
         state.report = renderDeadlineReport(deadlineDraft);
         save();
         try {
-          await runner?.close?.({ discard: !state.runRepository });
+          await closeExecution(runner, { discard: !state.runRepository });
         } catch (error) {
           state.cleanupError = String(error);
+          retainExecutionLease(lease, error);
+          throw error;
         }
-        runner = undefined;
         // The investigation signal is expired. Give only the host-side publication
         // a separate, bounded cleanup window; never start another investigation.
         const publicationController = new AbortController();
@@ -604,6 +614,15 @@ export async function runExploreCommand(
             comment,
           };
         } catch (error) {
+          if (publicationController.signal.aborted) {
+            retainExecutionLease(
+              lease,
+              new Error(
+                "Deadline publication aborted; termination is unconfirmed"
+              )
+            );
+            state.cleanupError = lease.cleanupError;
+          }
           state.publication = {
             ...state.publication,
             status: "failed",
@@ -619,9 +638,10 @@ export async function runExploreCommand(
       process.off("SIGINT", onInterrupt);
       process.off("SIGTERM", onInterrupt);
       try {
-        await runner?.close?.({ discard: !state.runRepository });
+        await closeExecution(runner, { discard: !state.runRepository });
       } catch (error) {
         state.cleanupError = String(error);
+        retainExecutionLease(lease, error);
         if (state.terminationReason === "normal")
           state.terminationReason = "execution-failure";
       }
@@ -699,6 +719,10 @@ async function publishExploreRun(options, repo, createGithub) {
   let abort;
   try {
     state = JSON.parse(readFileSync(statePath, "utf8"));
+    if (state.cleanupError)
+      throw new Error(
+        "Previous execution termination is unconfirmed; verify all children stopped before publication recovery"
+      );
     if (
       state.kind !== "explore" ||
       state.runId !== options.runId ||
@@ -805,6 +829,13 @@ async function publishExploreRun(options, repo, createGithub) {
         }),
       ]);
     } catch (error) {
+      if (controller.signal.aborted) {
+        retainExecutionLease(
+          lease,
+          new Error("Publication aborted; termination is unconfirmed")
+        );
+        state.cleanupError = lease.cleanupError;
+      }
       state.publication = {
         ...state.publication,
         status:

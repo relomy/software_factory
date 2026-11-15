@@ -43,6 +43,7 @@ import { hostGitPassthroughStderr } from "./host-git.mjs";
 import { resultShapeError } from "./result-shape.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
 import { realpathSync, existsSync } from "node:fs";
+import { closeExecution } from "./execution-cleanup.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -198,11 +199,19 @@ export class SandcastlePhaseRunner {
   }
 
   async close({ discard = false } = {}) {
-    if (!this.sandbox) return;
-    const sandboxes = this.taskSandboxes;
-    this.sandbox = undefined;
-    this.taskSandboxes = undefined;
-    await sandboxes.close({ discard });
+    // Keep the handle and the original outcome. Native wrappers may make a second
+    // close a no-op even when the first failed. Never reopen after cleanup starts.
+    this.closing = true;
+    this.closeOutcome ??= (async () => {
+      await closeExecution(this.taskSandboxes, { discard });
+      if (this.nativeExecutionStarted)
+        throw new Error(
+          "Sandcastle 0.14.0 close does not confirm native descendant termination; execution exclusion must be retained"
+        );
+      this.sandbox = undefined;
+      this.taskSandboxes = undefined;
+    })();
+    return this.closeOutcome;
   }
 
   async open(
@@ -210,6 +219,8 @@ export class SandcastlePhaseRunner {
     expectedHead = this.task.input.head,
     { recordSandboxHooks, recordSandcastleIgnore } = {}
   ) {
+    if (this.closing)
+      throw new Error("Execution cleanup has started; start a new run");
     if (this.sandbox) return;
     signal?.throwIfAborted();
     if (this.runRepository)
@@ -283,6 +294,7 @@ export class SandcastlePhaseRunner {
       )[0];
       // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
       // Model phases and checks get separate sandboxes on it: only checks see the host /tmp (see the README).
+      this.nativeExecutionStarted = this.sandboxProvider === seatbelt;
       this.taskSandboxes = await openTaskSandboxes({
         createWorktree: this.createWorktree,
         worktree: {
@@ -299,7 +311,9 @@ export class SandcastlePhaseRunner {
         prepareWorktree: (worktreePath) =>
           this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
         signal,
-        preserveWorktree: Boolean(this.runRepository),
+        preserveWorktree:
+          Boolean(this.runRepository) || this.nativeExecutionStarted,
+        preserveBaselineWorktree: this.nativeExecutionStarted,
         recordTaskWorkspace: this.recordTaskWorkspace,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -361,7 +375,11 @@ export class SandcastlePhaseRunner {
         );
       }
     } catch (error) {
-      await this.close({ discard: discardOnClose });
+      try {
+        await this.close({ discard: discardOnClose });
+      } catch (closeError) {
+        error.closeError = String(closeError);
+      }
       throw error;
     }
   }
@@ -552,7 +570,8 @@ export class SandcastlePhaseRunner {
           );
         }
       } finally {
-        await rm(checkTempDirectory, { recursive: true, force: true });
+        if (!this.nativeExecutionStarted)
+          await rm(checkTempDirectory, { recursive: true, force: true });
       }
     }
     return failures.length === 0
@@ -785,7 +804,7 @@ export class SandcastlePhaseRunner {
       }
       throw error;
     } finally {
-      if (agentTempDirectory)
+      if (agentTempDirectory && !this.nativeExecutionStarted)
         await rm(agentTempDirectory, { recursive: true, force: true });
       boundary.sourceAfter = await captureRepositorySnapshot(
         this.sourceRepositoryPath,
