@@ -91,6 +91,100 @@ const unusedWriters = () => {
   throw new Error("writers must not be created");
 };
 
+test("model commands reject unknown providers, omitted models, fixture providers and unavailable Claude without invocation", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":["true"]}',
+      "seed"
+    );
+    const taskPath = await writeTask(root, {
+      id: "invalid-selection",
+      request: "Investigate",
+      input: { head },
+    });
+    for (const [flags, error] of [
+      [
+        ["--runner", "sandcastle", "--provider", "unknown", "--model", "alias"],
+        /Unknown provider/,
+      ],
+      [["--runner", "sandcastle"], /explicit --model/],
+      [["--provider", "codex"], /requires the sandcastle runner/],
+      [
+        ["--runner", "sandcastle", "--provider", "claude", "--model", "alias"],
+        /no provider fallback/,
+      ],
+    ])
+      await assert.rejects(
+        runCli(
+          [
+            "run",
+            "--task",
+            taskPath,
+            "--repo",
+            repository,
+            "--state-dir",
+            stateDir,
+            ...flags,
+          ],
+          {
+            createPhaseRunner: () =>
+              assert.fail("invalid selection invoked a runner"),
+          }
+        ),
+        error
+      );
+  }));
+
+test("a Codex alias is persisted before invocation and exposed in phase context", () =>
+  withRoot(async ({ root, repository, stateDir }) => {
+    const head = await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":["true"]}',
+      "seed"
+    );
+    const taskPath = await writeTask(root, {
+      id: "selection",
+      request: "Investigate",
+      input: { head },
+    });
+    const selection = { provider: "codex", model: "latest-alias" };
+    const code = await runCli(
+      [
+        "run",
+        "--task",
+        taskPath,
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+        "--runner",
+        "sandcastle",
+        "--model",
+        "latest-alias",
+      ],
+      {
+        createPhaseRunner: (options) => {
+          assert.deepEqual(options.modelSelection, selection);
+          return {
+            async run(phase, context) {
+              assert.equal(phase, "implementation");
+              const saved = JSON.parse(
+                await readFile(join(stateDir, "selection.json"), "utf8")
+              );
+              assert.deepEqual(saved.executionConfig.modelSelection, selection);
+              assert.deepEqual(context.modelSelection, selection);
+              return { result: "question", questions: ["Which behavior?"] };
+            },
+          };
+        },
+      }
+    );
+    assert.equal(code, 3);
+  }));
+
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
   withRoot(async ({ repository, stateDir }) => {
     await commitFile(
@@ -627,6 +721,124 @@ async function checksFailedRun({ root, repository, stateDir }) {
   assert.equal(code, 2);
   return { args, head, statePath: join(stateDir, "resumable.json") };
 }
+
+test("a recorded historical provider retains its alias without adding resolved identity or rewriting configuration", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    delete saved.executionConfig.modelSelection;
+    saved.executionConfig.runner = "sandcastle";
+    saved.executionConfig.model = "historical-alias";
+    saved.executionConfig.provider = "codex";
+    await writeFile(statePath, JSON.stringify(saved));
+    const before = await readFile(statePath, "utf8");
+    let created = false;
+    assert.equal(
+      await runCli([...args, "--runner", "sandcastle", "--resume-checks"], {
+        createPhaseRunner: (options) => {
+          created = true;
+          assert.deepEqual(options.modelSelection, {
+            provider: "codex",
+            model: "historical-alias",
+          });
+          return { run: async () => ({ result: "failed", findings: ["red"] }) };
+        },
+      }),
+      2
+    );
+    assert.equal(created, true);
+    assert.deepEqual(
+      JSON.parse(await readFile(statePath, "utf8")).executionConfig,
+      JSON.parse(before).executionConfig
+    );
+  }));
+
+test("legacy checks remain available but sandcastle and a replacement model cannot invent historical identity", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    delete saved.executionConfig.modelSelection;
+    saved.executionConfig.runner = "sandcastle";
+    saved.executionConfig.model = "old-alias";
+    await writeFile(statePath, JSON.stringify(saved));
+    const recovery = [...args, "--runner", "sandcastle", "--resume-checks"];
+    const phases = [];
+    let pass = false;
+    const createPhaseRunner = (options) => {
+      assert.equal(options.modelSelection, null);
+      return {
+        run: async (phase) => {
+          phases.push(phase);
+          return pass
+            ? { result: "passed" }
+            : { result: "failed", findings: ["red"] };
+        },
+      };
+    };
+    assert.equal(await runCli(recovery, { createPhaseRunner }), 2);
+    assert.ok(phases.every((phase) => phase === "checks"));
+    await assert.rejects(
+      runCli([...recovery, "--model", "new-alias"], { createPhaseRunner }),
+      /cannot establish history/
+    );
+    pass = true;
+    assert.equal(await runCli(recovery, { createPhaseRunner }), 1);
+    assert.ok(phases.every((phase) => phase === "checks"));
+    const after = JSON.parse(await readFile(statePath, "utf8"));
+    assert.match(after.error, /historical identity is unknown/);
+    assert.equal(Object.hasOwn(after.executionConfig, "modelSelection"), false);
+  }));
+
+test("recovery uses saved selection on omission and refuses explicit mismatches before creating a runner", () =>
+  withRoot(async (environment) => {
+    const { args, statePath } = await checksFailedRun(environment);
+    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    saved.executionConfig.runner = "sandcastle";
+    saved.executionConfig.model = "historical-alias";
+    saved.executionConfig.modelSelection = {
+      provider: "codex",
+      model: "historical-alias",
+    };
+    await writeFile(statePath, JSON.stringify(saved));
+    const before = await readFile(statePath, "utf8");
+    let created = false;
+    const createPhaseRunner = (options) => {
+      created = true;
+      assert.deepEqual(
+        options.modelSelection,
+        saved.executionConfig.modelSelection
+      );
+      return {
+        run: async () => ({ result: "failed", findings: ["still red"] }),
+      };
+    };
+    const recovery = [...args, "--runner", "sandcastle", "--resume-checks"];
+    for (const override of [
+      ["--provider", "claude"],
+      ["--model", "replacement"],
+    ]) {
+      await assert.rejects(
+        runCli([...recovery, ...override], { createPhaseRunner }),
+        /Conflicting/
+      );
+      assert.equal(created, false);
+      assert.equal(await readFile(statePath, "utf8"), before);
+    }
+    assert.equal(await runCli(recovery, { createPhaseRunner }), 2);
+    assert.equal(created, true);
+    assert.equal(
+      await runCli(
+        [...recovery, "--provider", "codex", "--model", "historical-alias"],
+        { createPhaseRunner }
+      ),
+      2
+    );
+    assert.deepEqual(
+      JSON.parse(await readFile(statePath, "utf8")).executionConfig
+        .modelSelection,
+      { provider: "codex", model: "historical-alias" }
+    );
+  }));
 
 test("--resume-checks uses the saved commands and does not re-read .factory.json", () =>
   withRoot(async (environment) => {

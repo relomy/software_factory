@@ -54,6 +54,36 @@ The overview lists human handoffs and uncertain ownership first, then potentiall
 
 The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner.mjs`.
 
+Model actions accept `--provider codex` (the omitted-provider default) and require
+an explicit `--model`. Aliases pass through unchanged; there is no model catalog,
+model default or fallback. `claude` is recognized by the shared selection contract
+but execution requires the later Claude runner implementation. The fixture runner
+is a testing adapter and cannot select a provider.
+
+New run and Explore records save `executionConfig.modelSelection` with the
+requested provider and model before model work. Every phase and the single native
+same-session result repair retain it. A fresh run, Explore or PR-head review
+selects independently. On supported recovery, omitted provider/model flags use
+the saved pair; matching flags are accepted and conflicting flags refuse before
+runner creation. Other recovery identity/configuration gates still apply.
+
+Resolved identity is optional metadata, separate from the requested alias.
+Codex native session turn-context records can supply a model with session/path
+provenance. Missing, unreadable, malformed, conflicting or multiple-model evidence
+is unknown; session IDs, usage and advertised lists do not establish a model.
+Each turn retains its observation, so an alias is never treated as a permanent
+backend pin. Metadata does not affect result validation, repair or verdicts.
+
+Legacy checks and Explore publication replay keep their existing gates without
+requiring new model identity. Before review or correction, legacy model work
+requires a recorded provider/model, or a recorded model plus a clean historical
+coordinator revision whose runner blob is the known Codex-only baseline
+(`bd5b0a8c01b071076765c0398393a7d2a9f75003`). Missing historical git objects,
+unknown revisions, dirty historical code and `runner: sandcastle` alone cannot
+prove a provider. Such work refuses with a new-run instruction; current flags
+cannot supply missing history. No legacy configuration is rewritten, and the
+coordinator revision gate is not relaxed. No crash model restart is added.
+
 ## Exit codes
 
 The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.

@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  resolveModelSelection,
+  requireCodexSelection,
+} from "./model-selection.mjs";
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import {
@@ -162,6 +166,7 @@ export async function runExploreCommand(
     "--issue": "issue",
     "--runner": "runner",
     "--model": "model",
+    "--provider": "provider",
     "--codex-home": "codexHome",
     "--state-dir": "stateDir",
     "--deadline-minutes": "deadlineMinutes",
@@ -199,6 +204,8 @@ export async function runExploreCommand(
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath);
   if (publishing) return publishExploreRun(options, repo, createGithub);
+  options.modelSelection = resolveModelSelection(options);
+  if (options.modelSelection) requireCodexSelection(options.modelSelection);
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
@@ -330,6 +337,9 @@ export async function runExploreCommand(
     };
     const renderReport = (output, heading) =>
       `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
+      (options.modelSelection
+        ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
+        : "") +
       Object.entries(EXPLORE_SECTIONS)
         .map(
           ([key, title]) =>
@@ -455,9 +465,12 @@ export async function runExploreCommand(
           evidenceDirectory,
           task,
           currentHead: head,
+          modelSelection: options.modelSelection,
           startingCommit: head,
           signal: controller.signal,
           captureEvidence: async (evidence) => {
+            if (evidence.resolvedModel)
+              (state.modelObservations ??= []).push(evidence.resolvedModel);
             const path = join(
               "evidence",
               id,
@@ -699,6 +712,13 @@ async function publishExploreRun(options, repo, createGithub) {
   let abort;
   try {
     state = JSON.parse(readFileSync(statePath, "utf8"));
+    resolveModelSelection(
+      { ...options, runner: state.executionConfig?.runner ?? "sandcastle" },
+      {
+        saved: state.executionConfig,
+        recovery: true,
+      }
+    );
     if (
       state.kind !== "explore" ||
       state.runId !== options.runId ||

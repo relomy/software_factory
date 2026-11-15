@@ -873,6 +873,25 @@ async function agentPhaseHarness(runResult) {
   };
 }
 
+test("model invocation refuses a phase selection different from its requested identity", async () => {
+  let invoked = false;
+  const { runner, context, cleanup } = await agentPhaseHarness(async () => {
+    invoked = true;
+  });
+  try {
+    await assert.rejects(
+      runner.run("implementation", {
+        ...context,
+        modelSelection: { provider: "codex", model: "replacement" },
+      }),
+      /selection.*match/i
+    );
+    assert.equal(invoked, false);
+  } finally {
+    await cleanup();
+  }
+});
+
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
     async () => ({
@@ -929,6 +948,73 @@ test("a completed attempt references the native session record when it holds the
     await cleanup();
     await rm(sessionDirectory, { recursive: true, force: true });
   }
+});
+
+test("resolved identity is attributable optional metadata and never changes a successful verdict", async (t) => {
+  for (const [name, records, expected] of [
+    [
+      "known",
+      [{ type: "turn_context", payload: { model: "backend-2026" } }],
+      "backend-2026",
+    ],
+    ["missing", [{ type: "usage", model: "advertised" }], null],
+    [
+      "conflicting",
+      [
+        { type: "turn_context", payload: { model: "one" } },
+        { type: "turn_context", payload: { model: "two" } },
+      ],
+      null,
+    ],
+    ["malformed", [{ type: "turn_context", payload: { model: 4 } }], null],
+    ["extractor failure", null, null],
+  ])
+    await t.test(name, async () => {
+      const { runner, context, evidence, runtimeDirectory, cleanup } =
+        await agentPhaseHarness(async () => ({
+          stdout:
+            '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+          commits: [],
+          iterations: [{ sessionId: "sess-identity" }],
+        }));
+      const sessionPath = join(runtimeDirectory, "session.jsonl");
+      runner.findCodexSession = async () => ({ path: sessionPath });
+      if (records)
+        await writeFile(
+          sessionPath,
+          [
+            {
+              payload: {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: task.request }],
+              },
+            },
+            ...records,
+          ]
+            .map(JSON.stringify)
+            .join("\n")
+        );
+      try {
+        assert.equal(
+          (await runner.run("implementation", context)).result,
+          "question"
+        );
+        const item = evidence.find(
+          (item) => item.returnedState === "available"
+        );
+        assert.deepEqual(item.modelSelection, {
+          provider: "codex",
+          model: "gpt-6-luna",
+        });
+        assert.equal(item.resolvedModel.model, expected);
+        assert.equal(item.resolvedModel.status, expected ? "known" : "unknown");
+        if (expected)
+          assert.equal(item.resolvedModel.provenance.sessionPath, sessionPath);
+      } finally {
+        await cleanup();
+      }
+    });
 });
 
 test("an abrupt model failure reports prompt evidence as unavailable", async () => {
@@ -1960,6 +2046,21 @@ test("the model session is captured, one iteration is requested and the resumed 
     await harness.runner.run("implementation", harness.context);
     const [run, resume] = harness.calls;
     assert.equal(run.options.agent.captureSessions, true);
+    assert.ok(
+      run.options.agent.buildInteractiveArgs({}).includes("gpt-6-luna")
+    );
+    assert.equal(
+      harness.evidence.filter((item) => item.returnedState === "available")
+        .length,
+      2
+    );
+    for (const item of harness.evidence.filter(
+      (item) => item.returnedState === "available"
+    ))
+      assert.deepEqual(item.modelSelection, {
+        provider: "codex",
+        model: "gpt-6-luna",
+      });
     assert.equal(run.options.maxIterations, 1);
     // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
     assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);
@@ -2290,6 +2391,7 @@ test("a review whose result is unreadable after the model committed ends needs-h
       },
       executionConfig: {
         runner: "sandcastle",
+        model: "gpt-6-luna",
         branch: "factory/issue-44",
         checkCommands: [],
       },
@@ -2354,6 +2456,7 @@ test("issue 78's review with no block, resumed with still no block, fails the re
         },
         executionConfig: {
           runner: "sandcastle",
+          model: "gpt-6-luna",
           branch: "factory/issue-78",
           checkCommands: [],
         },
@@ -2951,7 +3054,11 @@ async function runWithRealRunner(phaseUnderTest, reply) {
           "--issue",
           "9",
           "--runner",
-          "fixture",
+          "sandcastle",
+          "--model",
+          "gpt-6-luna",
+          "--codex-home",
+          "/task/auth",
           "--state-dir",
           stateDirectory,
         ],

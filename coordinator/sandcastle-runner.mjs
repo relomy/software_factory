@@ -22,6 +22,10 @@ import {
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import {
+  resolveModelSelection,
+  requireCodexSelection,
+} from "./model-selection.mjs";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
 import {
   describeSandboxHooks,
@@ -72,6 +76,7 @@ export class SandcastlePhaseRunner {
     repositoryPath,
     branch,
     model,
+    modelSelection,
     codexHome,
     checks,
     setup = [],
@@ -90,7 +95,13 @@ export class SandcastlePhaseRunner {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
     }
-    if (!repositoryPath || !branch || !model || !codexHome || !cacheDirectory) {
+    if (
+      !repositoryPath ||
+      !branch ||
+      (!model && modelSelection !== null) ||
+      !codexHome ||
+      !cacheDirectory
+    ) {
       throw new Error(
         "Sandcastle execution requires --repo, --branch, --model, --codex-home, and task cache directory"
       );
@@ -129,7 +140,12 @@ export class SandcastlePhaseRunner {
     this.resolveGitTool = resolveGitTool;
     this.sandboxProvider = sandboxProvider;
     this.branch = branch;
-    this.model = model;
+    this.modelSelection =
+      modelSelection === undefined
+        ? resolveModelSelection({ runner: "sandcastle", model })
+        : modelSelection;
+    if (this.modelSelection) requireCodexSelection(this.modelSelection);
+    this.model = this.modelSelection?.model;
     this.codexHome = resolve(codexHome);
     this.checks = checks;
     this.setup = setup;
@@ -156,6 +172,17 @@ export class SandcastlePhaseRunner {
   }
 
   async run(phase, context) {
+    if (phase !== "checks") {
+      requireCodexSelection(this.modelSelection);
+      if (
+        context.modelSelection !== undefined &&
+        (context.modelSelection?.provider !== this.modelSelection.provider ||
+          context.modelSelection?.model !== this.modelSelection.model)
+      )
+        throw new Error(
+          "Phase selection does not match the runner's saved requested identity"
+        );
+    }
     if (this.exploration && phase !== "exploration")
       throw new Error("Explore runner only supports exploration");
     this.adoptRunRepository(context);
@@ -607,6 +634,7 @@ export class SandcastlePhaseRunner {
         runId: this.runId,
         coordinatorPid: process.pid,
         model: this.model,
+        modelSelection: this.modelSelection,
         sourceRepositoryPath: this.sourceRepositoryPath,
         branch: this.branch,
         authDirectory: this.codexHome,
@@ -911,12 +939,57 @@ export class SandcastlePhaseRunner {
       sessionId,
       findSession: this.findCodexSession,
     });
+    const resolvedModel = await this.observeResolvedModel(turn, promptEvidence);
     return context.captureEvidence?.({
+      modelSelection: this.modelSelection,
+      resolvedModel,
       returnedState: "available",
       returned: turn,
       promptEvidence,
       ...(read ? { resultRead: resultReadEvidence(read) } : {}),
     });
+  }
+
+  // Only native turn-context records in the attributable session describe execution identity.
+  // A cumulative session can contain several models; never choose one from ambiguous history.
+  async observeResolvedModel(turn, promptEvidence) {
+    const unknown = { status: "unknown", model: null, provenance: null };
+    try {
+      const sessions = new Set(
+        turn.iterations?.map((item) => item.sessionId).filter(Boolean)
+      );
+      if (sessions.size !== 1 || promptEvidence.form !== "native-session")
+        return unknown;
+      const records = (await readFile(promptEvidence.sessionPath, "utf8"))
+        .split("\n")
+        .filter((line) => line.trim())
+        .map((line) => JSON.parse(line));
+      const models = records
+        .filter((item) => item.type === "turn_context")
+        .map((item) => item.payload?.model);
+      if (
+        !models.length ||
+        models.some(
+          (model) =>
+            typeof model !== "string" ||
+            !model.trim() ||
+            /[\r\n\0]/u.test(model)
+        ) ||
+        new Set(models).size !== 1
+      )
+        return unknown;
+      return {
+        status: "known",
+        model: models[0],
+        provenance: {
+          source: "codex-native-turn-context",
+          sessionId: promptEvidence.sessionId,
+          sessionPath: promptEvidence.sessionPath,
+        },
+      };
+    } catch {
+      return unknown;
+    }
   }
 
   // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,

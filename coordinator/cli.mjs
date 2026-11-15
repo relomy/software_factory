@@ -45,6 +45,10 @@ import { resolveReviewComparison } from "./review-comparison.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
 import { repositorySlug } from "./host-git.mjs";
 import {
+  resolveModelSelection,
+  requireCodexSelection,
+} from "./model-selection.mjs";
+import {
   createProcessDiagnostics,
   installProcessReporters,
 } from "./process-diagnostics.mjs";
@@ -211,6 +215,19 @@ export async function main(
     commit,
   });
   let commands = { setup: [], checks: [], commit: null };
+  const savedState = options.resumeChecks
+    ? await readSavedState(stateDirectory, task.id)
+    : undefined;
+  const savedExecution = savedState?.executionConfig;
+  options.modelSelection = resolveModelSelection(options, {
+    saved: savedExecution,
+    recovery: Boolean(options.resumeChecks),
+    historicalSelection: historicalCodexSelection(savedState),
+  });
+  if (options.modelSelection) {
+    requireCodexSelection(options.modelSelection);
+    options.model = options.modelSelection.model;
+  } else if (options.resumeChecks) options.model = savedExecution?.model;
   if (options.resumeChecks)
     commands = await savedCommands(stateDirectory, task.id);
   else if (options.repositoryPath && options.reviewPullRequest === undefined) {
@@ -266,6 +283,7 @@ export async function main(
   });
   lifecycle.record("run-started", {
     runner: options.runner,
+    modelSelection: options.modelSelection,
     model: options.runner === "sandcastle" ? options.model : null,
   });
   let phaseRunner;
@@ -363,6 +381,14 @@ export async function main(
         : {}),
       executionConfig: {
         runner: options.runner,
+        ...(options.resumeChecks &&
+        Object.hasOwn(savedExecution ?? {}, "provider")
+          ? { provider: savedExecution.provider }
+          : {}),
+        ...(!options.resumeChecks ||
+        Object.hasOwn(savedExecution ?? {}, "modelSelection")
+          ? { modelSelection: options.modelSelection }
+          : {}),
         model: options.runner === "sandcastle" ? options.model : null,
         authDirectory:
           options.runner === "sandcastle" && options.codexHome
@@ -376,6 +402,7 @@ export async function main(
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
+      modelSelection: options.modelSelection,
       activity: issueActivity({
         options,
         writers,
@@ -526,6 +553,42 @@ async function readSavedState(stateDirectory, taskId) {
   }
 }
 
+// A clean recorded coordinator revision with this exact runner blob proves Codex-only
+// execution. Unknown revisions (and dirty code) prove nothing. No saved record is rewritten.
+function historicalCodexSelection(state) {
+  if (
+    state?.executionConfig?.modelSelection ||
+    state?.executionConfig?.runner !== "sandcastle" ||
+    typeof state.executionConfig.model !== "string" ||
+    !state.executionConfig.model.trim() ||
+    state.coordinatorIdentity?.dirty !== false ||
+    !/^[a-f0-9]{40}$/u.test(state.coordinatorIdentity?.commit ?? "")
+  )
+    return null;
+  try {
+    const blob = execFileSync(
+      "git",
+      [
+        "rev-parse",
+        "--verify",
+        `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`,
+      ],
+      {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: gitChildEnv(),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }
+    ).trim();
+    // Codex-only runner shipped at the #163 integration baseline.
+    return blob === "bd5b0a8c01b071076765c0398393a7d2a9f75003"
+      ? { provider: "codex", model: state.executionConfig.model }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseOptions(args) {
   const options = {
     runner: "fixture",
@@ -540,6 +603,7 @@ function parseOptions(args) {
     ["--source-issue", (value) => (options.sourceIssue = value)],
     ["--branch", (value) => (options.branch = value)],
     ["--model", (value) => (options.model = value)],
+    ["--provider", (value) => (options.provider = value)],
     ["--codex-home", (value) => (options.codexHome = value)],
     [
       "--deadline-minutes",
@@ -655,6 +719,7 @@ async function makePhaseRunner(
     repositoryPath: options.repositoryPath,
     branch: options.branch,
     model: options.model,
+    modelSelection: options.modelSelection,
     codexHome: options.codexHome,
     checks,
     setup,

@@ -41,6 +41,67 @@ function abortedAtFailingChecks() {
   };
 }
 
+test("implementation, check correction, review correction and final review retain one saved requested alias", async () => {
+  const stateDirectory = await mkdtemp(
+    join(tmpdir(), "factory-selection-test-")
+  );
+  const selection = { provider: "codex", model: "current-alias" };
+  const phases = [];
+  let corrections = 0;
+  try {
+    const state = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (phase === "checks")
+            return context.head === "2".repeat(40)
+              ? { result: "failed", findings: ["introduced failure"] }
+              : { result: "passed" };
+          phases.push(phase);
+          assert.deepEqual(context.modelSelection, selection);
+          const saved = JSON.parse(
+            await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+          );
+          assert.deepEqual(saved.executionConfig.modelSelection, selection);
+          if (phase === "implementation") return implemented("2".repeat(40));
+          if (phase === "correction")
+            return implemented(String(3 + corrections++).repeat(40));
+          return context.currentHead === "3".repeat(40)
+            ? {
+                result: "blocking",
+                reviewedHead: context.currentHead,
+                findings: ["review finding"],
+              }
+            : { result: "approved", reviewedHead: context.currentHead };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        executionConfig: {
+          runner: "sandcastle",
+          model: "current-alias",
+          checkCommands: ["true"],
+        },
+      }
+    );
+    assert.equal(state.status, "human-review");
+    assert.deepEqual(phases, [
+      "implementation",
+      "correction",
+      "review",
+      "correction",
+      "review",
+    ]);
+    assert.match(
+      buildRunReport(state),
+      /Requested model: codex \/ current-alias/
+    );
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
 test("a phase failure records the failing phase and error in the run state", async () => {
   const stateDirectory = await mkdtemp(
     join(tmpdir(), "factory-failed-phase-test-")

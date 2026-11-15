@@ -23,6 +23,10 @@ import { resultShapeError } from "./result-shape.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
+  requireCodexSelection,
+  resolveModelSelection,
+} from "./model-selection.mjs";
+import {
   publishDraftPullRequest,
   completeReview,
   notifyFinalChecksFailed,
@@ -114,10 +118,17 @@ export async function runTask(
     );
   const coordinatorIdentity =
     options.coordinatorIdentity ?? (await captureCoordinatorIdentity());
-  const executionConfig = options.executionConfig ?? {
-    runner: "fixture",
-    checkCommands: [],
+  const executionConfig = {
+    ...(options.executionConfig ?? {
+      runner: "fixture",
+      checkCommands: [],
+    }),
   };
+  if (!resumeChecks && executionConfig.runner === "sandcastle")
+    executionConfig.modelSelection ??= resolveModelSelection({
+      runner: "sandcastle",
+      model: executionConfig.model,
+    });
   if (reviewPullRequest)
     task = {
       ...task,
@@ -264,6 +275,10 @@ export async function runTask(
     };
 
     const phase = async (name, context = {}) => {
+      const modelSelection =
+        state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
+      if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
+        requireCodexSelection(modelSelection);
       state.currentPhase = name;
       const historyEntry = {
         phase: name,
@@ -296,6 +311,9 @@ export async function runTask(
         const rawResult = await phaseRunner.run(name, {
           ...(discussion ? { discussion } : {}),
           task,
+          ...(state.executionConfig?.runner === "sandcastle"
+            ? { modelSelection }
+            : {}),
           inputIdentity: state.inputIdentity,
           currentHead: state.currentHead,
           startingCommit: state.startingCommit,
@@ -307,6 +325,10 @@ export async function runTask(
           checkAttempt:
             name === "checks" ? state.checkAttempts.length + 1 : undefined,
           captureEvidence: async (evidence) => {
+            if (evidence.resolvedModel)
+              (historyEntry.modelObservations ??= []).push(
+                evidence.resolvedModel
+              );
             const evidenceRef = await writePhaseEvidence(
               stateDirectory,
               task.id,

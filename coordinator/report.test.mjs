@@ -681,6 +681,7 @@ test("report names no reviewer commit when the reviewer left the head unchanged"
 
 const sandcastleConfig = {
   runner: "sandcastle",
+  model: "gpt-6-luna",
   branch: "factory/issue-44",
   checkCommands: [],
 };

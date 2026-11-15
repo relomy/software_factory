@@ -41,6 +41,28 @@ test("operator retries a retained report without another investigation or execut
   assert.equal(retried.publication.status, "published");
 });
 
+test("legacy publication needs no model identity and explicit conflicting overrides preserve the saved report", async (t) => {
+  const f = await exploreFixture(t);
+  await main(f.args, f.dependencies);
+  const saved = await f.saved();
+  delete saved.executionConfig;
+  const path = join(f.args[2], "state", `${saved.runId}.json`);
+  await writeFile(path, JSON.stringify(saved));
+  assert.equal(await main(publishArgs(f, saved), f.dependencies), 0);
+  assert.equal(f.tasks.length, 1);
+  saved.executionConfig = {
+    runner: "sandcastle",
+    modelSelection: { provider: "codex", model: "old-alias" },
+  };
+  await writeFile(path, JSON.stringify(saved));
+  await assert.rejects(
+    main([...publishArgs(f, saved), "--model", "replacement"], f.dependencies),
+    /Conflicting --model/
+  );
+  assert.deepEqual(await f.saved(), saved);
+  assert.equal(f.tasks.length, 1);
+});
+
 test("saved publication retry cannot write to an unvalidated issue target", async (t) => {
   const f = await exploreFixture(t);
   const create = f.github.createComment;

@@ -9,6 +9,26 @@ import { createExploreGithub } from "./explore.mjs";
 
 import { report, exploreFixture } from "./fixtures/explore.mjs";
 
+test("Explore resolves a fresh Codex selection before runner creation", async (t) => {
+  const f = await exploreFixture(t);
+  const args = [...f.args];
+  args[args.indexOf("--runner") + 1] = "sandcastle";
+  args.push("--model", "current-alias", "--codex-home", "/task/auth");
+  const create = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = (options, ...rest) => {
+    assert.deepEqual(options.modelSelection, {
+      provider: "codex",
+      model: "current-alias",
+    });
+    return create(options, ...rest);
+  };
+  assert.equal(await main(args, f.dependencies), 0);
+  assert.deepEqual((await f.saved()).executionConfig.modelSelection, {
+    provider: "codex",
+    model: "current-alias",
+  });
+});
+
 test("explicit Explore publishes a self-contained resolved finding with full discussion and distinct run identity", async (t) => {
   const f = await exploreFixture(t);
   assert.equal(await main(f.args, f.dependencies), 0);
