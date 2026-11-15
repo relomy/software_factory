@@ -155,18 +155,6 @@ test(
           history: [{ phase: "readiness", status: "completed", attempt: 1 }],
         })
       );
-      // The question comment already exists, so publication reconciles it by its marker.
-      await writeFile(
-        join(shared, "gh-comments.json"),
-        JSON.stringify([
-          {
-            id: 1,
-            body: `<!-- software-factory-readiness:${READINESS_ID}/readiness-1 -->\n### Readiness questions\n\n- Which one?\n\nPlease answer these questions before implementation proceeds.`,
-            created_at: "2026-11-09T00:00:00Z",
-            html_url: "https://example.test/comment/1",
-          },
-        ])
-      );
       const before = await readFile(parent, "utf8");
       const publish = (name) =>
         launch(name, [
@@ -193,7 +181,13 @@ test(
       assert.equal((await first.done).code, 0);
       const published = await publish("p2").done;
       assert.equal(published.code, 0, published.stderr);
-      // It ran its own publication (the readiness result label), under the lease it acquired after release.
+      // It ran its own publication under the lease it acquired after release: it created the question comment
+      // (the production client returns the created comment's body) and then the readiness result label.
+      const created = JSON.parse(
+        await readFile(join(shared, "gh-comments.json"), "utf8")
+      );
+      assert.equal(created.length, 1);
+      assert.match(created[0].body, /Readiness questions\n\n- Which one\?/);
       assert.equal(
         (await ghLog(shared)).some((line) => line.startsWith("issue edit 9")),
         true

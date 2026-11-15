@@ -839,6 +839,7 @@ githubClient.createComment = async (repo, number, body) => {
     id: comment.id,
     url: comment.html_url ?? comment.url,
     created_at: comment.createdAt ?? comment.created_at,
+    body: comment.body,
   };
 };
 githubClient.getIssue = (repo, number) =>
