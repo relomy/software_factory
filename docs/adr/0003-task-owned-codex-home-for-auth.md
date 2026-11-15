@@ -18,5 +18,5 @@ A Codex ChatGPT subscription login lives in `auth.json` under `CODEX_HOME`. The 
 
 ## Consequences
 
-- The model sandbox holds a subscription credential. Sandbox boundaries are described in `coordinator/README.md`.
+- The model sandbox holds a subscription credential. Sandbox boundaries are described in `docs/coordinator/sandbox-boundaries.md`.
 - The operator provisions and renews the task-owned auth directory.

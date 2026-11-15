@@ -12,8 +12,8 @@ conditional prose.
 
 - Kept the RALPH persona line; the second sentence names the single task.
 - Removed the `RALPH:` commit prefix requirement (operator concurrence 2026-11-10, superseding the earlier decision to keep it):
-  the prefix conflicted with a target repo's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
-  Step 5 now tells the model to follow the target repo's commit conventions (hooks, contributing docs, recent history); the
+  the prefix conflicted with a source repository's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
+  Step 5 now tells the model to follow the source repository's commit conventions (hooks, contributing docs, recent history); the
   content list (task completed, key decisions, files changed, blockers) stays as guidance that yields to the repo's format.
 - Added a rule forbidding hook bypass (`--no-verify`, `core.hooksPath` override, or any other way of disabling hooks) and saying
   to fix the commit, or report a blocker, when a hook rejects it. `correction.md` (no Sandcastle counterpart) carries the same rule.
@@ -22,8 +22,8 @@ conditional prose.
   `request`, `discussion`). `baseCommit` is the run's starting commit, except in the `review` phase of a `--review-pr` run, where
   it is the merge-base with the pull request's target branch (the starting commit there is the PR head, which would make the
   reviewer's `git diff` and `git log` empty). The template text is unchanged.
-- `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the target repo's `.factory.json`.
-- Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the target repo's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text returns a `question`, so the run ends `needs-human` before creating a draft. The `implemented` example in "Done" carries both fields, and `sandcastle-runner.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
+- `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the source repository's `.factory.json`.
+- Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the source repository's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text returns a `question`, so the run ends `needs-human` before creating a draft. The `implemented` example in "Done" carries both fields, and `sandcastle-runner.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
 - Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
@@ -43,7 +43,7 @@ conditional prose.
 - "Preserve functionality" (adaptation): scoped to behavior the request or a concrete finding from the SPEC,
   CORRECTNESS and STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
   template marks it.
-- "Run tests and type checking" replaced by the `{{checks}}` from the target repo's `.factory.json`.
+- "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
 - Added optional `prTitle` and `prBody` to `reviewed` results when a reviewer commit changes the branch. For `--review-pr`, the prompt receives the existing PR title and full body so the reviewer can update the model-written portion while preserving the existing marker, closing directive and starting commit. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer text with a commit ends `needs-human` before publication.
@@ -94,11 +94,9 @@ An **invalid** result gets a second prompt, because the first one would be false
 > A <factory-result> block was present but could not be used: <error text>. Emit exactly one corrected <factory-result> block, with no other change to the task.
 
 The error text is also stored as `continuation.reason` and in the phase evidence (`resultRead`). Both apply to every agent phase, add no other arguments, and carry no new rules; the phase prompt's result format still governs.
-The turn is recorded in run state (see "Continuation after a missing result" in `coordinator/README.md`).
+The turn is recorded in run state (see "Continuation after a missing result" in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result)). End statuses (`needs-human` and its reason kinds, `human-review`, `failed`) are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
-If an implementation or correction result is still **invalid** after the resume, the run ends `needs-human` (exit code 3, reason kind `invalid-result`), not `failed`. The model's commit, if any, stays on the local task branch and the configured checks run on it once, with no correction; nothing is pushed or published. The report and the CLI summary give the error, the raw block and the evidence paths, and print the preserve command (and, in the report, the push command) for an unpushed commit. Nothing from the damaged block is used as a summary, choice or head. A **missing** result after the resume still ends `failed`, and readiness still ends `failed` for an invalid one.
-
-A **review** result still invalid after the resume is decided from git, never from the block. With a reviewer commit the run ends `needs-human` (reason kind `invalid-result`, exit 3): no final checks, no push, the pull request left as it was, the commit kept local, because nobody can tell whether the reviewer meant "done" or "question". With no reviewer commit the run ends `human-review` (exit 0, no reason kind): the factory finished its own steps and only the verdict is missing, but the pull request stays draft and is never marked ready, so **exit 0 there does not mean the PR is ready**. Either way, when the run has a pull request, one comment holds the raw text fenced and labelled unparsed model output (deduplicated by a run-scoped marker); with `--no-writers` the raw text stays in the run state and the report.
+What happens when a result is still invalid after the resume (implementation, correction and review each end differently, and nothing from the damaged block is used) is in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result).
 
 ## readiness.md / correction.md
 
@@ -139,5 +137,7 @@ Deviation (#22): `correction.md` has no Sandcastle counterpart, and its findings
 label per finding: `[introduced]`, `[pre-existing]`, `[unknown]` (check failures, attributed by re-running the checks on
 the starting commit; see `check-attribution.mjs`) or `[hook gate]` (a hook the model's commits skipped). The Blocking
 findings section gained a short legend telling the model to fix introduced, unknown and hook-gate findings and to leave
-pre-existing ones alone. The labels are part of the `findings` argument, so no new template argument was added. The
+pre-existing ones alone. Only an `introduced` failure or a hook-gate failure triggers correction; once it does, every labelled
+finding reaches the prompt, so the legend covers `[unknown]` ones that ride along (see
+[run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#correction)). The labels are part of the `findings` argument, so no new template argument was added. The
 model's own claims never decide a label.

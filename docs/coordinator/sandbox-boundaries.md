@@ -1,0 +1,95 @@
+What the Seatbelt sandboxes mount, which guards protect the repositories around them, and what evidence a run keeps.
+
+## Repositories and sandboxes
+
+Every new `run` with the Sandcastle runner creates an independent run repository through the engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a task file). Readiness, implementation, checks, baselines, review, correction, git guards, the hook gate, dependencies and sandbox mounts all use it; the source repository receives no sandbox write grant, and a run never falls back to it. A legacy run (saved before run repositories) keeps its source-repository behavior.
+
+Supported inputs are complete non-bare repository roots, including linked worktrees, with the starting commit available locally. Shallow repositories, submodules and LFS are rejected before model invocation. Fetching the explicit SHA transfers objects without local hardlinks or alternates; dirty and untracked files and arbitrary local configuration are not copied. Repository-relative hook configuration and safely reproducible generated hooks are prepared (see "Git hooks in the model sandbox"); external or native local hooks that cannot be reproduced fail closed. Failed initialization retains its recorded intent and any partial storage. Storage accumulates until an operator cleans it; nothing is pruned automatically.
+
+The run repository records versioned ownership, canonical location, source provenance, the pinned SHA, the task ref and workspace, and the last observed head (`runRepository` in run state). Reopening validates ownership, objects and the recorded head without consulting the source repository. Runs retain the repository and task workspace, including committed, dirty and untracked work, even after failure or deadline.
+
+The task workspace is a Sandcastle named-branch worktree of the run repository. If Sandcastle or Seatbelt cannot create it, the run reports the observed error and stops. The task branch is created at the starting commit when absent; a pre-existing branch at another commit is refused.
+
+`coordinator/task-sandboxes.mjs` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns:
+
+- `model`: serves every model phase and the runner's git and status reads.
+- `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)). Read-only readiness runs no checks, so it never gets a `/tmp`-capable sandbox.
+- baseline (`withBaselineChecks`): a checks sandbox on its own throwaway worktree at the starting commit.
+
+Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
+
+## Environment, mounts and auth
+
+Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs`):
+
+- Writable: the task-owned runtime directory (read-only for readiness), the task uv cache and the task-owned Codex home.
+- Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
+- Checks sandbox only: the host `/tmp`, writable.
+
+The sandbox environment holds `CODEX_HOME`, `UV_CACHE_DIR` and the git gc settings below, plus whatever Sandcastle loads from the repository's `.sandcastle/.env`. The coordinator rejects a `.sandcastle/.env` that names a provider key or override (`OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`), but other entries in that file still reach the sandboxes, so keep unrelated secrets out of it. The coordinator does not fall back to another provider or model.
+
+The Codex home must be task-owned: the directory and its `auth.json` are owned by the executing user and owner-only, and the personal `~/.codex` directory and a symlinked auth file are rejected. See [ADR 0003](../adr/0003-task-owned-codex-home-for-auth.md).
+
+The factory builds no Python virtual environment and requires no Python version file, so a Node-only repository reaches its checks. Before Sandcastle computes its toolchain PATH, the runner resolves Git through `xcrun` and prefers the Command Line Tools Git binary, to avoid xcrun's shared host temp cache under Seatbelt.
+
+## Temporary directories
+
+- Agent phases (implementation, review, correction) get a task-owned `TMPDIR` (`<runtime>/tmp/agent-*`, mode `0700`, removed after the phase) and a `TMPPREFIX` (`<runtime>/tmp/agent-*/zsh-`) through Sandcastle's agent-provider `env` option. Before the model is invoked, a probe runs `git status` and a zsh heredoc in the sandbox with both settings; a failing probe fails the phase with an error naming the probe, `TMPDIR` and `TMPPREFIX`, and the model is not invoked. Read-only readiness keeps Seatbelt's private `TMPDIR` and has no probe.
+- Each check command gets its own task-owned `TMPDIR` (`<runtime>/tmp/check-*`, mode `0700`, removed after the check).
+- A check child that scrubs its environment and runs from `/` never sees `TMPDIR`, and Python's default temp search then probes `/tmp`, `/var/tmp`, `/usr/tmp` and the current directory. That is why the checks sandbox mounts the host `/tmp` (rationale and the remaining exposure: ADR 0004). `/var/tmp` and `/usr/tmp` stay denied.
+- `git` with a scrubbed `PATH` runs the `/usr/bin/git` xcrun shim, which prints cache-write errors under Seatbelt unless the host's already-populated `xcrun_db` file is readable. That file is mounted read-only on both sandboxes (one file, never written, no secrets); nothing in the Darwin temp directory becomes writable. If the file does not exist, no mount is added.
+
+Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the check temp behavior and that the model sandbox gets `Operation not permitted` listing `/tmp`; `coordinator/sandcastle-runner.test.mjs` asserts the model sandbox options contain no `/tmp` mount.
+
+## Source git guard
+
+`coordinator/source-git-guard.mjs` protects the git data of the repository the sandboxes share a `.git` with (the run repository). Sandcastle denies writes to `config`, `hooks/` and `info/`; the guard covers the rest in two layers (rationale: [ADR 0005](../adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
+
+- Prevention: `HEAD`, `packed-refs` and `description` are native read-only mounts on both sandboxes (checks run model-authored test code). Sandcastle rejects a mount whose host path is missing, so the guard mounts only files that exist when the run opens; a repository without `packed-refs` gets no prevention for it, and detection still covers it. Automatic gc is disabled in both sandboxes through git's environment config (`GIT_CONFIG_COUNT`, `gc.auto=0`, `maintenance.auto=false`); the operator's own git is unaffected.
+- Detection: before and after every model phase and the whole checks phase, the runner snapshots `git for-each-ref`, the `HEAD` and the parsed `packed-refs` on the host. Any difference other than the task branch ref ends the run `failed`: another `refs/heads/*`, `HEAD`, `refs/tags/*`, any other ref namespace, or an unparseable `packed-refs` (a ref store git can no longer read counts too). Nothing is restored. Writes under `.git/worktrees/<name>/`, `objects` and `logs` are not compared. The full list is in the phase diagnostics file and in the `source-git-diff` run evidence (`sourceGitDiff.path` in run state); `sourceGitChanges` in run state and the report keep the first 10.
+- Informational: changes under `refs/remotes/*` (for example from a `git fetch`) never fail the run; they are recorded in `sourceGitInformational` and listed in the report. `packed-refs` is compared as a parsed ref set, not bytes, so a fetch that rewrites it for remote refs only passes, while a changed `refs/heads/*` or `refs/tags/*` line, or any unparseable line, still fails.
+- Refs cannot be made read-only (the task branch ref lives in `refs/heads`), so detection is the control for another branch or a tag.
+
+Tests: `coordinator/source-git-guard.test.mjs` (throwaway repositories) and `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt).
+
+## Git hooks in the model sandbox
+
+A model commit runs the repository's hooks only if git can find them from the task workspace. husky's generated, gitignored hooks directory (`.husky/_`) is made by `husky`, which first writes `core.hooksPath` to the shared git config; the sandbox denies that write, so husky stops before generating the directory, and git silently runs no hook.
+
+After the task workspace exists and before setup runs in the model sandbox, the coordinator (`coordinator/sandbox-hooks.mjs`) resolves the run repository's hooks directory (`resolveHooksDirectory`, shared with the hook gate) on the host and copies it into the worktree when all of these hold:
+
+- it is a configured `core.hooksPath` inside the repository tree, exists, has files, and is absent from the worktree;
+- every file in it is git-ignored (`git check-ignore`, which also excludes tracked files);
+- it holds no symlink, and no file names the repository's absolute path (such a hook would fail in the sandbox; `~` and `$HOME` are fine, and expand inside the sandbox);
+- no component of the destination path inside the worktree is a symlink, and its deepest existing ancestor resolves inside the worktree.
+
+A copy that fails midway removes the partial directory. The coordinator never writes git config and never overwrites a directory the worktree already has. A checks sandbox shares the worktree, so it needs nothing more; a baseline worktree is not prepared (no model commits there).
+
+The outcome is recorded in run state as `sandboxHooks`, in the diagnostics directory (`<task>-sandbox-hooks-run-<run>.json`), in the ended-run summary (`sandboxHooks`, with a one-line `summary`; `not-run` when the sandbox never opened) and in the report. On `unavailable` the coordinator also prints one warning line on stderr as it happens.
+
+| `sandboxHooks.outcome` | Meaning                                                                                                                                                                                                                                                                       | Report                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `copied`               | the generated hooks directory was copied into the worktree (`directory`, `files`)                                                                                                                                                                                             | a Verified facts line                                |
+| `present`              | hooks are already available: a tracked or otherwise existing directory in the worktree (`location: "worktree"`, never overwritten), or native hooks in the shared git directory (`location: "git-directory"`)                                                                 | a Verified facts line                                |
+| `none`                 | no hooks configured (no `core.hooksPath` and only git's sample hooks, or an empty directory outside the tree)                                                                                                                                                                 | a Verified facts line                                |
+| `unavailable`          | hooks are configured but the sandbox's commits ran without them; `reason` says why: the directory does not exist, is not git-ignored or is empty, a file names the absolute path, it is outside the repository, a symlink is involved, or the check or the copy itself failed | a paragraph before the Findings, so it is not missed |
+
+`unavailable` never stops the run: the hook gate ([run-lifecycle.md](run-lifecycle.md#hook-gate)) re-runs `commit-msg` and `pre-commit` from the starting commit on the host over every model commit, so a commit that skipped its hooks is caught there and corrected. The in-sandbox hooks give the model feedback before the commit.
+
+Limits: the copy is correct only for hook managers whose generated directory is path-relative (husky 9 is). Hook managers that install into the git directory (pre-commit framework, lefthook) are not helped: their shims already run, but a shim that names an interpreter under the unreadable host home fails every commit in the sandbox (`Operation not permitted`). Reporting that as an environment problem rather than the model's change is not implemented (#82). `coordinator/sandbox-hooks-seatbelt.test.mjs` (macOS only, needs the network for `npm ci`) checks that a sandboxed commit with a bad subject is rejected by `commit-msg` and that `lint-staged` formats a staged file.
+
+## Sandcastle's own output
+
+Sandcastle creates `.sandcastle/worktrees/` (and by default `.sandcastle/logs/`) inside the repository it runs against, and reads `.sandcastle/.env` there. Its `init` command writes a `.sandcastle/.gitignore` for these, but the factory never runs `init`. Without one, a leftover worktree shows as untracked and marks the coordinator identity dirty, and a `git add -A` could stage Sandcastle logs or `.sandcastle/.env`.
+
+So `coordinator/sandcastle-ignore.mjs` creates `<repo>/.sandcastle/.gitignore` (and `.sandcastle/` if needed) on the host before the first Sandcastle sandbox or worktree of a repository, when the file does not exist, with exactly the lines `.gitignore`, `.env`, `logs/` and `worktrees/` (the first makes the file ignore itself). It never overwrites an existing file. If the file exists but `git check-ignore` says `.sandcastle/worktrees/` is not ignored, the file is left alone and the coordinator warns on stderr. The outcome (`created`, `present` or `present-incomplete`) is recorded as `sandcastleIgnore` in run state, in the diagnostics directory (`<task>-sandcastle-ignore-run-<run>.json`), in the ended-run summary (with a one-line `summary`; `not-run` when the sandbox never opened) and in the report. The coordinator does not commit the created file; a repository that wants it versioned commits it deliberately.
+
+## Result evidence
+
+Each phase invocation records its complete returned `createSandbox().run()` object before stdout parsing or verdict validation. The per-attempt JSON artifact lives at `<state-dir>/evidence/<task-id>/<phase>-attempt-<number>-<uuid>.json`; its relative path and capture time are stored in that phase's `history[].evidence` array. A later validation or execution error gets a separate immutable artifact linked alongside. Files are created owner-only (`0600`) in an owner-only directory (`0700`). Nothing is retained or deleted automatically; the task owner manages this local evidence.
+
+The serializer preserves enumerable returned fields (every iteration, usage snapshot, session ID and path, stdout, commits, completion signal, branch, log path, and fields a later Sandcastle version adds). It encodes `undefined`, functions, symbols, bigints, non-finite numbers, dates, errors, accessors and circular references explicitly; accessors are described but never invoked, and function values such as `resume` and `fork` are recorded by name. It is bounded to 32 object levels and 100,000 visited values, with a marker at either limit. The pinned `0.14.0` `SandboxRunResult` has no structured `output` field, so the adapter's parsed verdict stays in normalized policy state, separate from the raw stdout artifact. `logFilePath` is returned but Sandcastle returns no log contents; the log stays at the diagnostics path. When a call throws before returning, an error artifact records the Error and its own data fields. Usage is preserved exactly when returned; missing usage is unavailable, never zero, and no aggregate is inferred.
+
+Artifacts can contain model stdout and error details, so they stay under the local state directory and are never copied to Git, task state fields or console output. The capture records Sandcastle's returned object and thrown error data, not arbitrary process environment values or unreturned partial state.
+
+Model-free proof of the layout (real Sandcastle and Seatbelt, no model, no credentials): `node coordinator/native-worktree-check.mjs [--output evidence.json]`. It is not part of `npm test`. Fixture tests with fake sandboxes are not evidence of OS sandbox access or interpreter activation.

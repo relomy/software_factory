@@ -1,0 +1,157 @@
+How a run moves through its phases, ends, publishes and recovers. End statuses and `needs-human` reason kinds are defined in [GLOSSARY.md](../../GLOSSARY.md); this file covers their mechanics.
+
+## Phases and the engine seam
+
+`runTask` in `coordinator/engine.mjs` depends on `phaseRunner.run(phase, context)`. The phases are readiness, implementation, checks, review and correction. `FixturePhaseRunner` (`coordinator/fixture-runner.mjs`) answers them from scripted outcomes with no model, repository, GitHub or Sandcastle access. `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.mjs`) is the production seam: Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities. Deterministic checks and the factory policy gates stay in the coordinator.
+
+Each readiness, implementation, review or correction invocation is a fresh Codex call. The reviewer may edit, add tests and commit but never pushes, and the runner rejects a dirty worktree after review (the coordinator re-checks and publishes the reviewer's commit). Implementers may run the configured check commands before committing; the coordinator then runs those exact commands as the authoritative gate after implementation and every correction. Implementations and corrections must commit; the resulting Git head is what the coordinator records.
+
+Sandcastle task files use a normalized shape: `id`, optional `title`, `request`, and `input` with a full Git object id for `head` when the run needs a source revision. State stores task identity as plain fields (head, title, request) with no content digests. The coordinator also pins its own Git commit and, when dirty, a SHA-256 digest of tracked changes and untracked file contents. Execution state records the runner, model, repository path, branch, and the exact check and setup commands with the commit they were read from.
+
+The state directory holds run state and the single-active-task lease; see [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+
+## Direct implementation run
+
+`run --issue <number> --repo <checkout>` fetches the issue title, body and comments once on the host, then builds the request in memory. No task file is needed. `--no-writers` runs the complete local workflow without GitHub writes and gives the task a distinct `-dry` id suffix. Issue task ids are sanitized and shortened deterministically when needed. The implementation branch is derived from the task id and cannot be overridden. The coordinator resolves the repository's `main` tip at run start. `--task <path>` stays available for local tasks and cannot be combined with `--issue`; it adds no GitHub assumption.
+
+The issue's title, body and comments are the model's only view of the request. The sandbox cannot read paths on the operator's machine (`~/…`, `/Users/…`), so put any template or file the run needs in the issue, a comment, or the repository.
+
+With writers enabled, an `implemented` result must include a one-line `prTitle` and a `prBody` with the `/pr` headings. The prompt asks the model to follow the repository's title convention; the coordinator hard-codes none. Missing or invalid text ends `needs-human` with no draft pull request. `--no-writers` needs no PR text. The coordinator owns the factory marker, the optional issue-closing directive and the commit footer; model-written bodies that contain factory markers or issue-closing directives are rejected.
+
+## Check attribution
+
+`runChecksAndAttribute({ head, baseCommit }, { runner })` in `coordinator/check-attribution.mjs` (`baseCommit` is the run's starting commit) returns the checks result plus `failures: [{ check, finding, attribution }]` (with `reason` and `evidence` added for `unknown`). A check that passes at `head` is never re-run. If any check fails, the checks are re-run once on the starting commit (memoized for the rest of the run) and each failure is labelled:
+
+- `introduced`: fails at head, not on the starting commit.
+- `pre-existing`: fails on both. A check that fails differently on both commits is still `pre-existing`.
+- `unknown`: no baseline result can vouch for it. Each carries a `reason` from the table below.
+
+Labels come from check results only, never from model text. A failure is identified by its check name (`check-NN`, or `setup`).
+
+The baseline is the same checks phase (`context.baseline`, `context.head` = starting commit) in a throwaway worktree on a `<branch>-baseline` branch, in a checks sandbox with the same options, source-git guard and `/tmp` mount (`withBaselineChecks` in `coordinator/task-sandboxes.mjs`). The sandbox, worktree and branch are removed afterwards; the task workspace is never moved. The fixture runner answers the baseline from its checks outcomes keyed by the starting commit.
+
+| `reason`                | meaning                                                                                 | `evidence`                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `baseline-error`        | the re-run on the starting commit threw                                                 | `{ commit, message }`                                                |
+| `baseline-question`     | the re-run asked a question                                                             | `{ commit }`                                                         |
+| `no-baseline`           | `head` is the starting commit, so there is nothing to compare with (e.g. `--review-pr`) | `{ commit }`                                                         |
+| `baseline-setup-failed` | setup failed on the starting commit, so no check ran there                              | `{ commit, command, exitCode }` (or `timedOutAfterMs` for a timeout) |
+
+Attribution is recorded per check attempt (`checkAttempts[].attribution`, entries `{ check, attribution }`, plus `reason` and `evidence` for `unknown`) and the baseline outcome as `baselineChecks` in the run state. The ended-run report lists it under Verified facts in plain words, for example ``Failing check check-02: unknown at commit <head>: setup failed on 1111111 (`npm ci` exited 1), so no check ran on the starting commit``. The report never says main is red for `unknown`.
+
+## Correction
+
+`correctionRequest` decides from the attributed checks result and the hook-gate result alone: correct when any failure is `introduced` or the hook gate failed. Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection, up to `MAX_CORRECTION_CYCLES` (2) shared across all four sites.
+
+Once correction is triggered, every labelled finding goes to the correction prompt (see [prompts/README.md](../../coordinator/prompts/README.md)). The model fixes `introduced`, `unknown` and `[hook gate]` findings and leaves `pre-existing` ones alone.
+
+A run whose remaining check failures are only `pre-existing` or `unknown` ends `checks-failed` and is not corrected, published or reviewed. With a mix, the introduced failures are corrected first, and the run ends `checks-failed` if only the others remain. When every remaining failure is `pre-existing`, the ended-run report states that main is already red, naming the check, the starting commit and the failing names from the baseline, and says "No changes were published. Fix main, then re-run." The reason is that name-level attribution can hide a new break inside an already-failing check, so a run does not proceed on top of one. A hook-gate failure enters correction in the same way; the run ends `needs-human` (`correction-exhausted`) only when the shared budget is spent with the gate still failing.
+
+A saved `checks-failed` state with correction budget left is reachable only by an operator abort at the failing check, since a fresh run corrects first.
+
+## Hook gate
+
+Implementation commits follow the repository's commit conventions and never bypass its hooks (no `--no-verify`, no `core.hooksPath` override). One verification (`rangeRejected` in `engine.mjs`, implemented by `checkCommitHooks` in `coordinator/hook-gate.mjs`) runs over the whole `startingCommit..current head` range on every head whose checks passed, before it is pushed, reviewed or handed off. A head already verified clean is not re-run. There is no per-phase gate.
+
+It re-runs the repository's `commit-msg` hook against each commit message and `pre-commit` against each commit's diff, in a throwaway detached worktree. Hooks come from the starting commit, not from the model's commits: `core.hooksPath` is resolved explicitly from the repository's config (else git's default hooks directory), neither of which the sandbox can write. When the hooks directory is tracked in the tree (for example `.githooks/`), the scripts are read from a checkout of the starting commit, and tracked hook config (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, `lefthook.*`) is restored to the starting commit's version in each scratch checkout. A repository with no executable hooks has nothing to bypass.
+
+A rejection means the commit was made with hooks skipped, so nothing is pushed or published (a rejection before the draft push means no branch and no pull request). It enters correction as described above. The result is recorded as `hookBypass: { detected, evidence, hookChanges }`. `hookChanges` lists every model commit that changes hook files or hook config paths (`[{ commit, paths }]`); this is a flag, not a failure, and such an edit never loosens the gate. A detected bypass and any hook-file changes are listed in the ended-run report.
+
+Limits: a bypass whose commit the hooks would accept is not detected (nothing was violated); hooks outside the listed config paths that a repository reads from the tree are not restored.
+
+## Ends and the CLI summary
+
+The CLI exit code follows the end status: [coordinator/README.md](../../coordinator/README.md#exit-codes) has the table, and `exitCodeForStatus` in `coordinator/cli-output.mjs` is the source. The `status` string in the JSON summary stays the source of truth.
+
+Every `needs-human` end carries a `reasonKind` in run state (distinct from the free-text `reason`), and the report words the end by its kind. Readiness keys on `needs-human` plus `state.questions`: a `needs-human` end with no questions is ignored by `readiness publish` and by answer continuation.
+
+An implementation that raises a question after edits (committed or not) ends `needs-human`, not `failed`: the state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`), and the edits stay in the retained worktree. The report always says whether checks were run.
+
+Every ended run prints a JSON summary with the phase (`failedPhase` for failures), error, evidence paths and, for Sandcastle runs, the worktree path and the exact cleanup command. Sandcastle removes a worktree on close unless it has uncommitted changes, so the worktree path and its removal step (`git -C <repo> worktree remove --force <worktree> || true`) print only while the worktree is on disk. The command always ends with `git -C <repo> worktree prune; git -C <repo> branch -D <branch> || true`. The steps are independent, so the branch is deleted even when the worktree is already gone, and a second run succeeds. A failed run also prints its error on stderr.
+
+The ended-run report keeps the model's work whenever the model was invoked and the task branch head moved before the phase failed, whatever the failure (the source-git guard, an unreadable result, a post-model check, a model run that threw): the model's summary when its result was readable, the commit it left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit. That commit exists only on the local task branch, and the cleanup command's `git branch -D` deletes the branch. So the summary also carries `preserveCommand`, printed before `cleanupCommand`, whenever a failed phase (or an implementation, correction or review phase that ended `invalid-result`) saved a commit the remote does not hold. It makes no remote write: `git -C <repo> branch <task branch>-saved-<sha7> <saved commit>` (`<sha7>` is the first seven characters of the saved commit). If that branch already exists, it already holds this exact commit. The coordinator never runs it; run it before the cleanup command. It is not part of the published issue-comment report.
+
+When the source-git guard fails a phase, the report shows the first 10 changes and a pointer to the full list, stored as run evidence (`source-git-diff-attempt-*.json` under the state directory's `evidence/<task id>/`, also listed in the printed `evidence` paths). See [sandbox-boundaries.md](sandbox-boundaries.md#source-git-guard).
+
+## Continuation after a missing result
+
+A model turn that ends without a usable result gets one more turn. The runner reads each turn's output into exactly one of three outcomes:
+
+- **missing**: the turn has no `<factory-result>` block.
+- **invalid**: a block is present but its content is not valid JSON (stray text after the object), the JSON is the wrong shape for the phase, or the turn holds several blocks. "Invalid" describes the model's report, not its code.
+- **valid**: exactly one block holding valid JSON.
+
+Missing and invalid turns are continued; a valid turn is not. The shape check is `coordinator/result-shape.mjs`: a JSON object, a `result` the phase allows, a non-empty array of non-empty strings in `questions` for a `question`, `summary` and `blocker` strings, and `choices` an array when present. The engine's `normalizeResult` applies the same function to what the runner returns; a rejection there means a runner bug and the run ends `failed` without a resume. `prTitle` and `prBody` keep their own rules. Whatever was read is kept as `resultRead: { kind, error, blocks }` in the turn's phase evidence: `error` is the exact text (the `JSON.parse` message, the validation message, or how many blocks were found), and `blocks` is the raw text of every block.
+
+Mechanism: the runner calls Sandcastle's `RunResult.resume()` on the first turn's result, exactly once, with the prompt texts quoted in [prompts/README.md](../../coordinator/prompts/README.md) ("Continuation prompts"). Resume continues the model's own Codex session, so the model keeps its context; a second Sandcastle iteration (`maxIterations`) would start a fresh run, so it is not used. Resume needs the session file on the host: `captureSessions` is `true`, and `sessionStorage` points both ends at `<codex-home>/sessions`, because the agent's `CODEX_HOME` is mounted at the same path in the sandbox. Codex cannot fork a session, and the runner does not fork. `coordinator/continuation-seatbelt.test.mjs` runs this under real Seatbelt with a stand-in `codex` executable.
+
+The resumed turn runs inside the same source-git guard and sandbox as the first (so the provisioned git hooks apply), with the same agent options, and its own log file `<task>-<phase>-<n>-continuation.log`. Commits from either turn count as the phase's commits; the result is read from the resumed turn's output only. The idle timeout (`PHASE_TIMEOUT_SECONDS`, 600) applies per turn, so a phase with a resumed turn can take about twice as long.
+
+If the resumed turn is still **invalid**, the runner rejects with `InvalidResultError` (`coordinator/invalid-result-error.mjs`), carrying the phase, each turn's read (kind, exact error text, raw blocks, evidence path) and, read from git, the head (only when it moved) and the phase's commits; nothing comes from the damaged text.
+
+- Implementation and correction end `needs-human` with reason kind `invalid-result`. `failedPhase` stays unset; the history entry has status `invalid-result` and keeps `invalidResult` beside the git head as `modelWork` and the commits as `commits`. When the head moved, the configured checks run on it once (recorded in `checkAttempts`) with no correction cycle, and nothing is pushed or published. With no head move there is nothing to check or preserve.
+- Review is decided from git alone. With a reviewer commit, the commit becomes `currentHead` and `modelWork`, and the run ends `needs-human` (`invalid-result`) with no checks, push or pull request write other than the raw-block comment. With no reviewer commit the run ends `human-review` (exit 0, no reason kind) with `state.unreadableReview` set; the pull request stays draft and is never marked ready, so exit 0 there does not mean the pull request is ready. The report and the CLI summary's `note` say so, and carry the error, the raw review in a fenced block and the evidence paths.
+- Readiness does not handle this end: `readiness.mjs` keys on `needs-human` plus `state.questions`, so an invalid result still ends `failed` there.
+- A **missing** result after the resume, a resume that throws, and a `normalizeResult` rejection end `failed`. A missing result keeps the model's commit (`modelWork`), and the message names each turn's raw-output evidence file (`<first> (first turn), <second> (resumed turn)`). A turn with no session id to resume (Sandcastle returns no `resume`) is not resumed: an invalid block goes straight to the `invalid-result` end, a missing block fails. If `resume()` itself throws (other than an abort), the phase fails with an error that says the resume failed, carries the first turn's error as `cause` and names the first turn's raw-output evidence file.
+
+Both unreadable-review ends run no final checks, push nothing, and do not edit the pull request, mark it ready or post the usual review comment. When the run has a pull request they post one comment through `postUnparsedReview`: the raw text fenced and labelled unparsed model output, with marker text neutralised, deduplicated by the run-scoped `software-factory-unparsed-review:<task id>` marker. Several raw blocks are joined into that one text, each introduced by a `Block <n> of <total>:` line. The outcome is recorded in `state.unreadableReview.comment` (`posted`, `failed` with the error, or `skipped` with no pull request); a failed write never changes the end. With `--no-writers` no comment is posted and the raw blocks stay in the history entry (`invalidResult.blocks`). Nothing from the raw text becomes a summary, choice, head or pull request text.
+
+Recording: each turn's returned run is its own evidence artifact. The history entry gets `continuation: { kind, reason, evidence: [first, resumed] }` (`kind` is `missing` or `invalid`; `reason` is the first turn's error text), written before the resume starts and completed after it, so a resume that throws still shows it was attempted. When the phase ends after the resumed turn, that turn's returned run is still retained as evidence (or an `unavailable` marker). The CLI summary lists `continuations` (phase, attempt, kind, reason, absolute evidence paths), and the report adds a line under the phase in "Phases recorded" followed by the error text. Report evidence paths are relative to the state directory; CLI summary paths are absolute.
+
+Session privacy: after every agent phase the captured sessions tree (`<codex-home>/sessions`, which holds the prompt and the model's output) is made owner-only, directories `0700` and files `0600`.
+
+## Writer identity
+
+Policy lives in [docs/agents/issue-tracker.md](../agents/issue-tracker.md). Mechanics:
+
+- Writers use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set (never passed on the command line; used as `GH_TOKEN` for `gh` and as a git auth header for push). Otherwise they fall back to the operator's current `gh` login and ambient git credentials.
+- The identity actually used (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
+- With `--no-writers` the identity is recorded as `{ mode: "none" }`, no GitHub writes are made, and the report is stored in the state (`report.status: "not-published"`, with `report.body`) and printed after the JSON summary.
+- The adapters live in `coordinator/gh.mjs` and take an injected command runner; tests use a fake `gh` and never touch GitHub.
+- A discussion reader gives the reviewer the issue and pull request discussion in addition to `input.comments`. A read failure is recorded as a `discussion-read-failed` event and does not fail the run.
+
+## Publication
+
+When a `publication` option (git and tracker seams) is supplied, the first push after passing checks creates a draft pull request based on `main`. Its body carries `Closes #<issue>` so the issue closes on merge, and the factory marker. Publication finds an existing pull request by marker, creates the draft, dedupes the review comment by marker, and marks it ready.
+
+Review is then the final step. The reviewer's resulting commit gets final checks (failures allow corrections within the shared budget and deadline, then another check run). Persistent failure ends `checks-failed` with the pull request still draft, and posts one best-effort pull request comment with fixed text pointing to the run report, deduplicated by a per-run marker. A failed write is recorded as a `final-checks-notice-failed` event and does not change the outcome. No pull request, no writers, or any other end posts nothing. On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts the review comment (`tracker.postReviewComment`) and marks the pull request ready (`tracker.markReady`). A moved remote head refuses the push and the run fails with the pull request still draft. Merge and deployment stay manual: the coordinator has no merge, deployment or trigger integration.
+
+For an independent run, publication reads the intended remote URL from the source repository's configuration (read only; a remote resolving to the source or run repository is refused), then pushes from a fresh clean detached checkout of the approved head inside the run storage, so the repository's pre-push hook dispatches against that tree. Nothing is fetched back into or written to the source repository, and the run repository has no remote. Before the push, the run's recorded `.factory.json` setup commands run host-side in that checkout, in order, with the writer credential removed from their environment, so the hook finds its installed dependencies. A failing or timed-out (10 minute) setup stops publication before any push. See [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md).
+
+`npm run acceptance` is the release gate: `format:check`, `npm test`, then `npm run acceptance:independent` (`scripts/independent-acceptance.mjs`). The last step needs a clean, committed checkout after `npm run setup`. It creates a run repository at the checkout's HEAD, records an approved head on top of it and publishes that head to a disposable bare remote (never the checkout's origin) through the real publication path, with the repository's setup and its own pre-push hook running in the publication checkout. A preloaded witness (`coordinator/independent-acceptance-witness.cjs`) records where each `node --test` process of the push ran, so a hook that did not run the project tests there fails the gate. A control candidate whose tree adds a failing test must be rejected by that hook and never reach the remote. The gate also fails if the source repository's refs or configuration changed. It prints JSON evidence (pinned source and approved SHAs, remote head, hook runs, environment, setup and storage cost). `coordinator/independent-acceptance.test.mjs` covers the gate's own logic; only a real `npm run acceptance:independent` pass satisfies it.
+
+## Reviewing an existing factory pull request
+
+`run --review-pr <number> --repo <checkout> --task <file>` starts a run from the pull request's current head, recorded as the starting commit. `cli.mjs` requires a `--task` file (hand-build one from the issue's title and body) and rejects `--issue` together with `--review-pr`; the other flag restrictions are in the `run` option validation in `cli.mjs`.
+
+- The pull request must be open, carry a factory run marker and live on a `factory/` branch.
+- The run executes the checks on that head, then the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch, one review comment and the ready transition. The reviewer receives the current PR title and body with the task and discussion.
+- On edits, the coordinator preserves the original run marker, closing directive and starting commit while updating the footer's `Head`. If a reviewer commit or final-check correction changes the published head, the body is updated even when its model-written text is unchanged.
+- The reviewer compares against the merge-base of that head and the tip of the pull request's own target branch (fetched from `origin` once, the same fetch that supplies `.factory.json`), so its diff and log are the pull request's changes. The starting commit and every publication guard stay on the head. The run records the target branch, its tip, the merge-base and the head in `pullRequestReview`.
+- A pull request whose diff is empty gets a comment saying there was nothing to review, and still goes ready.
+- The run reports to the pull request itself and uses the same writer identity rules. The task id must be new for each such run.
+- A missing update capability is checked before pushing. If GitHub rejects a metadata edit after a successful push, the run fails with the pushed commit retained in `publication` state and does not mark the pull request ready.
+- `--review-pr` runs are not resumable. Rescue a failed review with a fresh run, `--review-pr <number> --branch <new name>`, which reviews the pull request from its current head. Nothing carries over from the failed run: the failed reviewer's commit is part of the new review only if the operator first pushes the saved commit (the `<task branch>-saved-<sha7>` branch from `preserveCommand`) to the pull request's branch, a deliberate step the coordinator never takes.
+
+## Recovery
+
+`--resume-checks` is the recovery path after a checks failure or interruption. It requires the same task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration. It accepts:
+
+- a saved `checks-failed` state with a completed failed check attempt, or
+- a run left `running` by a crash, or `failed` in a later phase, provided its implementation result is recorded, its initialization completed and no unexpected source-git change ended it (`classifyRecovery` in `engine.mjs`).
+
+The engine first checks that the run record is self-consistent (the repository's recorded head equals the run's head), then reopens the recorded run repository and its task workspace (never the source repository, never a guessed location) and verifies ownership, independent objects and the exact recorded head. Only then does it change the saved state and resume, skipping readiness and implementation, with the saved setup and check commands (it does not re-read `.factory.json`). The runner reopens the preserved task workspace at that head; if it holds uncommitted or untracked work, the open stops with that work untouched. A task head that moved ahead of the saved head (a model commit made before the state was saved) is adopted only when it descends from the recorded head, and is recorded as a `head-reconciled` event. Publication records a `publication-started` event before the push.
+
+The resumed run may use the remaining portion of the two-cycle correction limit. `--intervention <note>` records the operator's reason. Human questions and resume actions are recorded in the task event history. Check attempts retain their head, outcome, findings and attempt-specific diagnostic filenames; if a check times out or is cancelled, a bounded stdout tail and an error JSON record the head, attempt and reason (stderr is unavailable, and truncation is marked). Questions still end at `needs-human`; after successful checks the ordinary fresh-context review runs against the exact current head.
+
+Refusals, each leaving the state record untouched and naming the retained repository (nothing is deleted, migrated or repaired):
+
+- An interruption before the implementation result was recorded needs the model again; its work is kept.
+- A state saved before `.factory.json` support (no `setupCommands`), or one with no saved check commands.
+- A missing, unsupported, interrupted-during-initialization or inconsistent repository.
+- `--resume-checks` does not publish. `--review-pr` runs are not resumable.
+- A model-sandbox setup failure (see [target-repos.md](target-repos.md#setup-semantics)).
+
+`--retry-setup` is keyed on a saved run's failed-setup state: a failed readiness attempt proven to have stopped before the model, within the one-retry cap. It does not require `--readiness-only` and cannot be combined with `--resume-checks`. For a saved independent run the engine reopens and verifies the recorded repository (never the source repository), requires it to still be at the run's head, and the CLI takes the commands and readiness mode from the saved run rather than from `.factory.json` or the flags, then retries from readiness. A setup failure after the readiness phase is not marked retryable. A legacy run keeps its source-repository retry, still matched against the same task and configuration flags. Any failure leaves the state record untouched.
+
+The lease serializes all tasks sharing one state directory. A crash leaves `active-task.lock` in place deliberately, so another process cannot silently duplicate work; see [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease) for clearing a stale lease.
