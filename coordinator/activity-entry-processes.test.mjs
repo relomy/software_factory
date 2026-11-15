@@ -24,8 +24,6 @@ const readinessArguments = (fixture, extra = []) => [
   "main",
   "--codex-home",
   fixture.codexHome,
-  "--source-issue",
-  "9",
   ...extra,
 ];
 
