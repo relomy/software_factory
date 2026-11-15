@@ -17,7 +17,7 @@ const good = [
   "feat(coordinator): add run lifecycle",
   "fix: decode git status output",
   "docs(prompts): record upstream template deviations (#31)",
-  "chore(spikes): drop stale workspace (#12) (#34)",
+  "chore(ci): drop stale workspace (#12) (#34)",
   "ci: add manual smoke workflow",
   'Merge branch "main" into chore/x',
   "Merge pull request #5 from relomy/x",

@@ -1408,7 +1408,7 @@ export function nativeSandboxOptions({
       },
       // A child that scrubs its environment (and runs with cwd "/") falls back to Python's default
       // temp search, which probes /tmp itself; a task-scoped subpath does not satisfy it (observed).
-      // Checks sandbox only (`hostTemp`): the model never gets host /tmp. See coordinator/README.md.
+      // Checks sandbox only (`hostTemp`): the model never gets host /tmp. See docs/adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md.
       ...(hostTemp && !readOnly
         ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }]
         : []),

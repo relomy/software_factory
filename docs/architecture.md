@@ -1,0 +1,71 @@
+# Architecture
+
+How a factory run flows through `coordinator/`, and where its seams and guards sit. Terms are defined in [GLOSSARY.md](../GLOSSARY.md); each decision links to the reference doc that holds the detail.
+
+## The pipeline
+
+```
+source repository (--repo)
+        |  pin starting commit
+        v
+run repository ---- task workspace (Sandcastle worktree on the task branch)
+        |
+        v
+  engine.mjs: runTask -- one lease, one state file per task
+        |
+ readiness* -> implementation -> checks -> hook gate -> publish draft PR -> review -> final checks -> ready PR
+                                   ^  |                                         |
+                                   |  +-- baseline re-run labels failures       |
+                                   +------------ correction (shared budget of 2) <-+
+        |
+        v
+end status + ended-run report + JSON summary + exit code      (* readiness only for `run --task`/`readiness`)
+```
+
+- The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
+- A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
+- `run --issue` and `--review-pr` skip readiness. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
+- Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
+- Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps them to exit codes.
+
+## Seams
+
+The engine reaches the outside world through three injected seams, so the whole workflow runs in tests without a model, GitHub or Sandcastle.
+
+| Seam                               | Production adapter                                                                                    | Fake                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `phaseRunner.run(phase, context)`  | `SandcastlePhaseRunner` in `coordinator/sandcastle-runner.mjs`                                        | `FixturePhaseRunner` in `coordinator/fixture-runner.mjs`, scripted outcomes keyed by head |
+| `publication` (`{ git, tracker }`) | `createProductionPublication` in `coordinator/publication.mjs`: a git publisher plus the `gh` tracker | tests pair `createGitPublisher` on a temporary git repository with a fake tracker         |
+| `gh` command runner                | `createGhRunner` in `coordinator/gh.mjs`, which `createGhTracker` and the writers call                | tests inject a fake runner and never touch GitHub                                         |
+
+`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [issue-tracker.md](agents/issue-tracker.md#writer-identity).
+
+## Sandboxes
+
+`coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env:
+
+| Sandbox  | Serves                                                   | Distinct mounts                                                                           |
+| -------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| model    | readiness, implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                     |
+| checks   | one checks attempt, fresh each time                      | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)) |
+| baseline | checks on the starting commit                            | its own throwaway worktree; same options as checks                                        |
+
+Every sandbox mounts the task-owned runtime directory, uv cache and Codex home ([ADR 0003](adr/0003-task-owned-codex-home-for-auth.md)), plus read-only git files. `.factory.json` `setup` runs in each sandbox as it opens ([target-repos.md](coordinator/target-repos.md)). Mount and environment detail is in [sandbox-boundaries.md](coordinator/sandbox-boundaries.md#environment-mounts-and-auth).
+
+## Guards
+
+- Source-git guard (`coordinator/source-git-guard.mjs`): read-only mounts of `HEAD`, `packed-refs` and `description`, plus before-and-after ref snapshots around every model phase and checks phase. Any change beyond the task branch fails the run ([ADR 0005](adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
+- Hook gate (`coordinator/hook-gate.mjs`): re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every model commit before a head is pushed or reviewed. A rejection is corrected within the shared budget ([run-lifecycle.md](coordinator/run-lifecycle.md#hook-gate)).
+- Writer boundary: publication runs on the host. Setup and the repository's pre-push hook also run host-side, outside Seatbelt, with the writer credential removed from setup's environment ([ADR 0001](adr/0001-publication-setup-and-hook-run-host-side.md)).
+- Result contract: a model turn must end in exactly one valid `<factory-result>` block; a missing or invalid one is resumed once, then ends by phase ([run-lifecycle.md](coordinator/run-lifecycle.md#continuation-after-a-missing-result)).
+
+## Where to read next
+
+| To change or learn                    | Read                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                                                      |
+| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)                                             |
+| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)                                           |
+| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md)                                 |
+| Readiness and Explore                 | [coordinator/readiness.md](coordinator/readiness.md), [coordinator/explore.md](coordinator/explore.md) |
+| A recorded decision                   | [docs/adr/](adr/)                                                                                      |

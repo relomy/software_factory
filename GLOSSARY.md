@@ -4,14 +4,28 @@ Coordinates implementation and review work against software repositories and the
 
 ## Language
 
+### Repositories and work
+
 **Source repository**:
-The operator's repository from which a factory run takes its starting point. It remains distinct from the run repository.
+The operator's repository from which a factory run takes its starting point (the local checkout named by `--repo`). It remains distinct from the run repository.
+_Avoid_: target repository, source checkout
 
 **Run repository**:
 A repository owned by one factory run, independent of the source repository and other runs. It holds the run's work and history through execution and recovery. It is pinned to the run's starting commit and never falls back to the source repository, even when its own storage is unusable; a run that cannot reopen it is reported and its storage is retained.
 
+**Legacy run**:
+A run saved before run repositories existed (no `runRepository` in its state). Its task workspace is rooted in the source repository, and it keeps that behavior for recovery.
+
 **Task workspace**:
 The working files used by a factory task's model and checks. It belongs to the run repository.
+_Avoid_: task worktree
+
+**Starting commit**:
+The commit a run is pinned to and measures against (`startingCommit` in run state; `baseCommit` in code and prompt arguments). For `run --issue` it is the `main` tip at run start, for a task file its `input.head`, and for `--review-pr` the pull request's current head. Setup and check commands, the baseline and the hook gate all use it.
+_Avoid_: base commit, base head (`baseCommit` is the code and prompt identifier only)
+
+**Task branch**:
+The branch the run commits its work on. Implementation runs derive it from the task ID as `factory/<task id>`; other runs take it from `--branch`.
 
 **Task ID**:
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
@@ -19,8 +33,62 @@ Identifies a logical unit of coordinator work and its saved state. A task can ha
 **Run ID**:
 Identifies one execution and correlates its diagnostics. A task ID identifies the work; a run ID identifies an execution of that work.
 
+**State directory**:
+The local directory holding saved run state, evidence and the lease (default `~/.local/share/software-factory/coordinator/`). Runs that share one state directory share one lease.
+
+**Lease**:
+The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
+
+**Writer identity**:
+The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITER_TOKEN` credential), `gh-fallback` (the operator's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token.
+
+### Phases and checks
+
+**Phase**:
+One stage of a run, executed through the phase runner: readiness, implementation, checks, review or correction. Checks are deterministic commands from `.factory.json`; the other phases are model calls.
+
+**Readiness**:
+The phase, and the `readiness` command, that assesses whether an issue can be implemented as written. Its verdict is `ready`, `not-ready` with a reason, or a question for a human. It never authorizes implementation by itself.
+
+**Explore**:
+The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits, pull requests or label changes.
+
+**Baseline**:
+The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.
+
+**Attribution**:
+The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason).
+
+**Hook gate**:
+The host-side verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A rejection means a hook was bypassed.
+
+**Correction**:
+The phase in which the model fixes `introduced` and `unknown` check failures, hook-gate rejections and blocking review findings. All correction sites in a run share one budget.
+
+**Source-git guard**:
+The control that keeps model phases from changing the run repository's git data other than the task branch: read-only mounts prevent, ref snapshots detect. A detected change ends the run `failed`.
+
+**Continuation**:
+The one extra model turn, resumed in the same session, that a phase gets when its result block was missing or invalid.
+
 **Standards review**:
 The review stage that checks a change against the repository's documented rules and a baseline of code smells. It is distinct from correctness (does the code work and is it safe) and spec (does it do what was asked).
+
+**Publication**:
+Pushing an approved head to its remote and creating, updating and readying the draft pull request for it, through the writer identity.
+
+**Factory marker**:
+The coordinator-owned text in a pull request body or comment that ties it to one run, so retries find and reuse it instead of duplicating it.
+
+**Run evidence**:
+The files saved under the state directory that back a run's claims (raw model output, diagnostics, source-git diffs). Reports and the CLI summary point to them.
+
+**Ended-run report**:
+The one report written when a run ends: what happened, the verified facts (checks, attribution, hooks, identity) and the phases recorded. It is posted to the issue when writers are on, and kept in run state and printed with `--no-writers`.
+
+### End statuses
+
+Every ended run has one status (the CLI exit code is in [coordinator/README.md](coordinator/README.md#exit-codes)).
 
 **human-review**:
 The success handoff: the factory finished its own steps and a human takes it from here. It is distinct from `needs-human` (the factory stopped before finishing). One `human-review` end is not a ready pull request: when the review result was unreadable and the reviewer committed nothing, the run still ends `human-review` (the factory published the pull request and its checks passed on the head; only the structured verdict is missing), but the pull request stays draft, the raw review is posted on it as a comment (or kept in the run state when there is no pull request), and exit 0 there does not mean the pull request is ready. An unreadable review result with a reviewer commit ends `needs-human` (`invalid-result`) instead.
@@ -32,3 +100,11 @@ The run stopped before the factory finished its own steps, at a point where only
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the reviewer's commit changed the pull request but the title or body it returned was missing or unusable; nothing was published for that commit.
 - `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).
+
+**checks-failed**:
+The deterministic checks fail in a way correction cannot or may not fix: only `pre-existing` or `unknown` failures remain, the correction budget is spent, or setup fails on the starting commit (main is already red). Nothing is published for it unless a draft pull request already exists, which stays draft. The CLI exits 2.
+
+**failed**:
+The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1.
+
+Other end statuses are `readiness-complete` (a readiness-only run found the issue ready) and `triage` (readiness returned `not-ready` with a reason); both exit 0.

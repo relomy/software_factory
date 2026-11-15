@@ -1,25 +1,7 @@
-Fresh checkout or worktree: run `npm run setup` before `npm test`.
-
-## Coding standards
-
-Reviewers and implementers follow `CODING_STANDARDS.md`.
-
-PR titles must use the commit subject format in `CODING_STANDARDS.md`, because squash merges use the PR title as the commit subject on main.
-
-## Agent skills
-
-### Issue tracker
-
-GitHub Issues on this repo's `origin`, via `gh`. Factory tickets live here. Autonomous factory writes use an explicitly supplied scoped credential (`FACTORY_WRITER_TOKEN`) when given, and otherwise fall back to the operator's current `gh` login; the writer identity is always recorded in the run state and ended-run report (operator decision 2026-11-09, while credential provisioning in #1 is deferred). Human operator setup actions may deliberately use the operator's existing `gh` login. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-The five triage roles map to the same named labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. Factory labels such as `needs-human` and `agent:*` are separate. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: root `GLOSSARY.md` and `docs/adr/`, created when needed. See `docs/agents/domain.md`.
-
-## CI
-
-Runner choice (hosted Ubuntu or the self-hosted Mac, variable `CI_RUNNER_MODE`): `docs/ci-runner.md`. Seatbelt tests need macOS. A husky `pre-push` hook now runs `npm test` on every push, so run `npm run setup` once per checkout to install it. Bypassing it (`--no-verify`) is not allowed; see `CODING_STANDARDS.md`.
+Setup: run `npm run setup` once per checkout or worktree, before `npm test`. It installs the husky hooks; pre-push runs `npm test`, so fix the failing check and push again.
+Standards: `CODING_STANDARDS.md` before writing or reviewing code. PR titles use its commit-subject format (squash merges reuse the title).
+Language: `GLOSSARY.md` and `docs/adr/` before naming things or changing run semantics.
+Architecture: `docs/architecture.md`, then `coordinator/README.md` for commands, when touching `coordinator/`.
+Tracker: `docs/agents/issue-tracker.md` before any `gh` call or ticket work.
+Labels: `docs/agents/triage-labels.md` when triaging.
+CI: `docs/ci.md` when touching `.github/workflows/` or `CI_RUNNER_MODE`; Seatbelt tests need macOS.

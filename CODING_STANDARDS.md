@@ -18,13 +18,13 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 Source: https://github.com/relomy/software_factory/pull/17.
 
 - Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first.
-- Flag unformatted files. CI enforces `npm run format:check`.
+- Flag unformatted files. CI runs `npm run format:check` on code changes only (`ci.yml` skips markdown and `docs/`); the commit-time lint-staged hook formats markdown.
 
 ## Commit subjects
 
 Source: operator commit style, derived from `capture_workflow` history (2026-11-10). A husky `commit-msg` hook runs `scripts/check-commit-subject.sh`; run `npm run setup` to install it.
 
-- Flag a subject not shaped `type(scope): lowercase imperative summary`, with an optional ` (#N)` suffix. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`. The scope is optional and any short name (`coordinator`, `prompts`, `docs`, `spikes`). No trailing period.
+- Flag a subject not shaped `type(scope): lowercase imperative summary`, with an optional ` (#N)` suffix. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, `ci`. The scope is optional and any short name (`coordinator`, `prompts`, `docs`, `ci`). No trailing period.
 - Merge, revert and autosquash (`fixup!`, `squash!`, `amend!`) subjects pass the hook.
 
 Examples:
@@ -32,7 +32,7 @@ Examples:
 ```
 feat(coordinator): map end status to exit code (#26)
 docs: add CODING_STANDARDS.md and point AGENTS.md at it (#21)
-chore(spikes): drop stale sandcastle workspace
+chore(ci): drop stale sandcastle workspace
 ```
 
 ## Sandcastle
@@ -47,7 +47,7 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 - Flag issue, PR or comment text reaching shell expansion. Pass it only as prompt arguments.
 - Flag a Sandcastle `!` block that interpolates untrusted text.
 - Flag a GitHub credential inside the model sandbox. GitHub reads and writes happen host-side in the coordinator.
-- Flag a factory write that skips the writer rule: `FACTORY_WRITER_TOKEN` when given, otherwise the operator's `gh` login. Flag a run that omits the writer identity from its record. Source: `AGENTS.md` writer-identity decision (https://github.com/relomy/software_factory/pull/13).
+- Flag a factory write that skips the writer rule, or a run that omits the writer identity from its record. Rule: `docs/agents/issue-tracker.md` (writer identity). Source: https://github.com/relomy/software_factory/pull/13.
 
 ## Tests
 
