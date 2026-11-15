@@ -961,14 +961,27 @@ function isInvalidResultEnd(error) {
   );
 }
 
+/** The operator's recorded decision to abandon a saved execution (see abandon.mjs), if any. */
+export function operatorAbandonment(state) {
+  return Array.isArray(state?.events)
+    ? state.events.find((event) => event?.type === "operator-abandoned")
+    : undefined;
+}
+
 /**
  * Classifies a saved state for `--resume-checks`. Pure: it only reads the state.
  * A run that stopped mid-run is `running` or `failed` with a recorded run repository; it is
  * `interrupted` (resumable at checks) unless `unrecoverable` names why it is not. The reasons are
  * checked in order: initialization incomplete, implementation result missing, source-git change.
- * Anything else (including a legacy run without a run repository) is neither.
+ * An operator-abandoned run is never interrupted. Anything else (including a legacy run without a run
+ * repository) is neither.
  */
 export function classifyRecovery(state) {
+  if (operatorAbandonment(state))
+    return {
+      interrupted: false,
+      unrecoverable: "the execution was abandoned by the operator",
+    };
   const midRun =
     state.runRepository &&
     (state.status === "running" || state.status === "failed");
@@ -1005,6 +1018,12 @@ async function loadOrStartState(
     const retained = state.runRepository
       ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
       : undefined;
+    // An abandoned attempt is refused here, before either resume branch reopens or changes anything.
+    const abandonment = operatorAbandonment(state);
+    if (abandonment)
+      throw new Error(
+        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
+      );
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)

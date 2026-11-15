@@ -45,6 +45,9 @@ The coordinator-owned `agent:in-progress` label on an explicitly associated sour
 **Source association**:
 The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only direct `--issue` input supplies it; a task name, text or report destination never does.
 
+**Operator abandonment**:
+An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. It is not proof that processes or cleanup stopped, and it touches no label or report.
+
 **Writer identity**:
 The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITER_TOKEN` credential), `gh-fallback` (the operator's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token.
 

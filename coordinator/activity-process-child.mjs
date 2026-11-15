@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.mjs";
+import { gitChildEnv } from "./git-env.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -50,7 +51,11 @@ const tracker = {
 };
 
 const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 const deps = {
   fetchIssue: async () => ({ title: "Add it", body: "Please", comments: [] }),
