@@ -267,7 +267,7 @@ export async function resolveActivityScope({
 
 // Explore saves a final-end timestamp only after cleanup and head capture; an early non-null termination is not
 // final cleanup evidence.
-function exploreFinalEnded(record) {
+export function exploreFinalEnded(record) {
   return (
     record.terminationReason != null &&
     typeof record.finalEndedAt === "string" &&
