@@ -43,7 +43,7 @@ The single-active-task lock (`active-task.lock` in the state directory) that let
 The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
 **Source association**:
-The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only direct `--issue` input supplies it; a task name, text or report destination never does.
+The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or the parent's saved association for readiness and resumes); a task name, text, PR number or report destination never does.
 
 **Operator abandonment**:
 An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. It is not proof that processes or cleanup stopped, and it touches no label or report.

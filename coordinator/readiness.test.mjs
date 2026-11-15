@@ -1,6 +1,13 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -824,5 +831,139 @@ test("a needs-human end with no questions is not continued from an answer", asyn
     );
   } finally {
     await fixture.cleanup();
+  }
+});
+
+test("an answer continuation carries the parent's saved association to its child and refuses a changed one before pinning anything", async () => {
+  const fixture = await answerFixture();
+  try {
+    fixture.parent.sourceAssociation = { repo: "owner/project", issue: 7 };
+    await writeFile(
+      join(fixture.directory, `${fixture.taskId}.json`),
+      JSON.stringify(fixture.parent)
+    );
+    const before = await readFile(
+      join(fixture.directory, `${fixture.taskId}.json`),
+      "utf8"
+    );
+    await assert.rejects(
+      continueFromHumanAnswer({
+        ...fixture.args,
+        sourceIssue: { repo: "owner/project", issue: 8 },
+      }),
+      /saved with source issue owner\/project#7 but owner\/project#8 was supplied/u
+    );
+    assert.equal(
+      await readFile(join(fixture.directory, `${fixture.taskId}.json`), "utf8"),
+      before
+    );
+    assert.deepEqual(
+      (await readdir(fixture.directory)).sort(),
+      [
+        `publication-${fixture.taskId}-readiness-1.json`,
+        `${fixture.taskId}.json`,
+        "requests",
+      ].sort()
+    );
+    assert.deepEqual(await readdir(join(fixture.directory, "requests")), [
+      `${fixture.taskId}.json`,
+    ]);
+
+    const first = await continueFromHumanAnswer({
+      ...fixture.args,
+      sourceIssue: { repo: "owner/project", issue: 7 },
+    });
+    assert.deepEqual(first.sourceAssociation, {
+      repo: "owner/project",
+      issue: 7,
+    });
+    // The recoverable duplicate dispatch carries it too, from the saved parent alone.
+    const second = await continueFromHumanAnswer(fixture.args);
+    assert.equal(second.duplicate, true);
+    assert.deepEqual(second.sourceAssociation, first.sourceAssociation);
+    // The answer task keeps its readiness content pin; the association is not read from it.
+    const child = JSON.parse(await readFile(first.taskPath, "utf8"));
+    assert.equal(child.input.sourceIssue.issueNumber, 9);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a legacy parent without an association continues with a validated explicit one or none, never an inference", async () => {
+  const fixture = await answerFixture();
+  try {
+    const explicit = await continueFromHumanAnswer({
+      ...fixture.args,
+      sourceIssue: { repo: "owner/project", issue: 9 },
+    });
+    assert.deepEqual(explicit.sourceAssociation, {
+      repo: "owner/project",
+      issue: 9,
+    });
+  } finally {
+    await fixture.cleanup();
+  }
+  const bare = await answerFixture();
+  try {
+    const result = await continueFromHumanAnswer(bare.args);
+    assert.equal(result.sourceAssociation, undefined);
+  } finally {
+    await bare.cleanup();
+  }
+});
+
+test("publication-only readiness leaves the associated run record and activity untouched", async () => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "readiness-publication-only-")
+  );
+  const state = {
+    ...completedQuestionState("task-associated"),
+    sourceAssociation: { repo: "owner/project", issue: 312 },
+    activity: { label: "agent:in-progress", policy: "enabled", attempt: "a1" },
+  };
+  const calls = [];
+  const comments = [];
+  const github = {
+    async listComments() {
+      return comments;
+    },
+    async createComment(_repo, _number, body) {
+      comments.push({ id: 1, body, created_at: "2026-11-09T00:00:00Z" });
+      return comments[0];
+    },
+    async ensureLabel() {
+      return false;
+    },
+    async getIssue() {
+      return { labels: [{ name: "agent:in-progress" }] };
+    },
+    async addLabel(_repo, _number, name) {
+      calls.push(["add", name]);
+    },
+    async removeLabel(_repo, _number, name) {
+      calls.push(["remove", name]);
+    },
+  };
+  try {
+    const statePath = join(directory, "task-associated.json");
+    await writeFile(statePath, JSON.stringify(state));
+    const before = await readFile(statePath, "utf8");
+    await reconcileReadinessPublication({
+      stateDirectory: directory,
+      taskId: state.taskId,
+      repository: "owner/project",
+      issueNumber: 312,
+      issue: {},
+      state,
+      github,
+    });
+    assert.equal(await readFile(statePath, "utf8"), before);
+    // The readiness result label changed; the activity label was never touched.
+    assert.equal(
+      calls.some(([, name]) => name === "agent:in-progress"),
+      false
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

@@ -375,7 +375,7 @@ Rescue:
 
 `--resume-checks` is the recovery path after a checks failure or interruption.
 
-Requirements, all matching the saved run: task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration.
+Requirements, all matching the saved run: task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration. A supplied source issue that differs from the saved one is refused first, before anything is reopened ([issue-activity.md](issue-activity.md#supported-resumes)); the association is not part of the execution configuration.
 
 It accepts:
 

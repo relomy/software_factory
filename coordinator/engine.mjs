@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { admitActivity } from "./activity.mjs";
+import { admitActivity, assertSourceAssociation } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
@@ -167,7 +167,8 @@ export async function runTask(
       coordinatorIdentity,
       executionConfig,
       intervention,
-      reopenRunRepository
+      reopenRunRepository,
+      activityRequest?.source
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -1005,7 +1006,8 @@ async function loadOrStartState(
   coordinatorIdentity,
   executionConfig,
   intervention,
-  reopenRunRepository
+  reopenRunRepository,
+  suppliedSource
 ) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup)
@@ -1024,6 +1026,14 @@ async function loadOrStartState(
       throw new Error(
         `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
       );
+    // A changed source issue is refused here, before either resume branch reopens or changes anything. It is
+    // separate from the exact execution-configuration comparison and never part of the run's identity.
+    assertSourceAssociation({
+      saved: state.sourceAssociation,
+      supplied: suppliedSource,
+      taskId: task.id,
+      retained,
+    });
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)

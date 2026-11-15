@@ -30,9 +30,97 @@ const SKIP_EXPLANATIONS = {
   "no-writers": "--no-writers makes no GitHub writes",
   fixture: "the fixture runner makes no GitHub writes",
   "missing-association": "no explicit source issue is associated with this run",
-  "association-changed":
-    "the supplied source issue differs from the one saved with this run",
 };
+
+const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+/**
+ * Normalizes one explicit source issue to `{ repo, issue }` (repository lower-cased, issue a positive integer) or
+ * throws. Nothing here infers a source: it validates only what an operator or task author supplied.
+ */
+export function normalizeSourceIssue(value, label = "source issue") {
+  const valid =
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    typeof value.repo === "string" &&
+    REPOSITORY.test(value.repo) &&
+    Number.isSafeInteger(value.issue) &&
+    value.issue > 0;
+  if (!valid)
+    throw new Error(
+      `Invalid ${label}: expected { "repo": "owner/name", "issue": <positive integer> }`
+    );
+  return { repo: value.repo.toLowerCase(), issue: value.issue };
+}
+
+/**
+ * The explicit association a manual task file carries in `input.sourceIssue`, or undefined. The readiness
+ * content pin (`repository`/`issueNumber`, written into answer-continuation tasks) shares that key but is not an
+ * association and is never read as one.
+ */
+export function taskSourceIssue(task) {
+  const value = task?.input?.sourceIssue;
+  if (value === undefined || value === null) return undefined;
+  if (
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    !("repo" in value) &&
+    !("issue" in value) &&
+    "repository" in value &&
+    "issueNumber" in value
+  )
+    return undefined;
+  return normalizeSourceIssue(value, "input.sourceIssue");
+}
+
+/**
+ * Parses `--source-issue`: `<number>` in the default repository (a name, or a function that resolves it only when
+ * the bare form needs it), or `<owner>/<name>#<number>`.
+ */
+export function parseSourceIssueFlag(text, defaultRepo) {
+  const full = /^([^#\s]+)#(\d+)$/.exec(text);
+  const bare = /^(\d+)$/.exec(text);
+  if (!full && !bare)
+    throw new Error(
+      "--source-issue requires <number> or <owner>/<name>#<number>"
+    );
+  const repo = full
+    ? full[1]
+    : typeof defaultRepo === "function"
+      ? defaultRepo()
+      : defaultRepo;
+  if (!repo)
+    throw new Error(
+      "--source-issue <number> needs --repo to name its repository; otherwise use <owner>/<name>#<number>"
+    );
+  return normalizeSourceIssue(
+    { repo, issue: Number(full ? full[2] : bare[1]) },
+    "--source-issue"
+  );
+}
+
+export const describeSourceIssue = (source) => `${source.repo}#${source.issue}`;
+
+/** Whether two normalized associations name the same repository and issue. */
+export function sameSourceIssue(left, right) {
+  return (
+    left.repo.toLowerCase() === right.repo.toLowerCase() &&
+    left.issue === right.issue
+  );
+}
+
+/**
+ * Refuses a supplied association that differs from the one saved with a run. Pure and run before any retained work
+ * is reopened or changed: a changed association is never silently retargeted, whatever the report configuration. A
+ * legacy record with no saved association takes the supplied one (or none); nothing is ever inferred.
+ */
+export function assertSourceAssociation({ saved, supplied, taskId, retained }) {
+  if (!saved || !supplied || sameSourceIssue(saved, supplied)) return;
+  throw new Error(
+    `Task ${taskId} is saved with source issue ${describeSourceIssue(saved)} but ${describeSourceIssue(supplied)} was supplied; a resume never retargets saved work${retained ? `; the ${retained}` : ""}`
+  );
+}
 
 const bounded = (value) => {
   const text = value instanceof Error ? value.message : String(value ?? "");
@@ -327,9 +415,25 @@ export async function admitActivity({
     }
   };
 
+  // `createTracker` returns a tracker, or `{ tracker, identity }` when the transport was built for this run alone
+  // (a task-file run has no report writers); that identity is saved with the run, as the writers' would be.
+  const createTracker = async () => {
+    const made = await activity.createTracker();
+    if (!made || typeof made.readIssueLabels === "function") return made;
+    const { tracker, identity } = made;
+    if (identity && !state.writerIdentity) {
+      state.writerIdentity = {
+        mode: identity.mode,
+        login: identity.login ?? null,
+      };
+      await persist(statePath, state);
+    }
+    return tracker;
+  };
+
   const synchronize = async (want) => {
     const outcome = await synchronizeActivity({
-      createTracker: activity.createTracker,
+      createTracker,
       loadFacts: facts(want),
       record,
       budgetMs,
@@ -346,13 +450,8 @@ export async function admitActivity({
       state = loaded;
       const saved = state.sourceAssociation;
       const supplied = activity.source;
-      let reason = skipReason;
-      if (
-        supplied &&
-        saved &&
-        JSON.stringify(saved) !== JSON.stringify(supplied)
-      )
-        reason ??= "association-changed";
+      // A changed association was refused before the run was reopened; here only a legacy record can be missing it.
+      const reason = skipReason;
       if (state.activity?.attempt) {
         // A resume is a new attempt: earlier end and removal evidence stays history, never current.
         (state.activityHistory ??= []).push(state.activity);

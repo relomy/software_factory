@@ -1,6 +1,14 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, stat, symlink } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
@@ -343,7 +351,7 @@ test("the saved writer identity stays in state and a skipped run's output identi
     assert.deepEqual(saved.writerIdentity, writerIdentity);
   }));
 
-test("a source association different from the saved one is never retargeted", () =>
+test("a source association different from the saved one is refused before the resume changes anything", () =>
   withDirectories(async ({ state }) => {
     const tracker = fakeTracker();
     const first = activityFor(state, tracker);
@@ -352,13 +360,18 @@ test("a source association different from the saved one is never retargeted", ()
       source: { repo: "o/other", issue: 99 },
     });
     const before = tracker.calls.length;
-    await run("human-review", state, {
+    const bytes = await readFile(join(state, "activity-task.json"), "utf8");
+    const { result } = await run("human-review", state, {
       activity: other.activity,
       resumeChecks: true,
     });
-    const saved = await savedState(state, "activity-task");
-    assert.deepEqual(saved.sourceAssociation, SOURCE);
-    assert.equal(saved.activity.skipReason, "association-changed");
+    assert.match(
+      result.error.message,
+      /saved with source issue o\/r#7 but o\/other#99 was supplied/
+    );
+    assert.equal(
+      await readFile(join(state, "activity-task.json"), "utf8"),
+      bytes
+    );
     assert.equal(tracker.calls.length, before);
-    assert.equal(JSON.stringify(saved).includes("o/other"), false);
   }));
