@@ -143,7 +143,6 @@ Exit codes and status:
 `needs-human` ends:
 
 - Every `needs-human` end carries a `reasonKind` in run state, distinct from the free-text `reason`. The report words the end by its kind.
-- How readiness treats these ends: [readiness.md](readiness.md#publish).
 - An implementation that raises a question after edits (committed or not) ends `needs-human`, not `failed`.
 - That state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`). The edits stay in the retained worktree.
 - The report always says whether checks were run.
@@ -230,9 +229,7 @@ Review (decided from git alone):
 - In that case the pull request stays draft and is never marked ready, so exit 0 does not mean the pull request is ready (see [GLOSSARY.md](../../GLOSSARY.md#end-statuses)).
 - The report and the CLI summary's `note` say so, and carry the error, the raw review in a fenced block and the evidence paths.
 
-Readiness:
-
-- It does not handle `invalid-result`; an invalid result still ends `failed` there. See [readiness.md](readiness.md#publish).
+Readiness does not handle `invalid-result`; an invalid result still ends `failed` there.
 
 Ending `failed`:
 

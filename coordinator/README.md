@@ -21,7 +21,7 @@ node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandca
   --model <model> --codex-home <codex-home>
 ```
 
-A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`), readiness (`--issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
+A direct `--issue` run also reports activity on the source issue with the `agent:in-progress` label when it runs in the canonical state directory with writers. Manual tasks (`input.sourceIssue` or `--source-issue`), PR reviews (`--source-issue`) and supported resumes use the same lifecycle when they carry an explicit source issue; every other run prints a visible skip. See [issue-activity.md](../docs/coordinator/issue-activity.md) for what the label does and does not mean.
 
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
@@ -35,13 +35,6 @@ Review an existing factory pull request (needs a `--task` file; see [run-lifecyc
 ```sh
 node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner sandcastle --repo /path/to/project \
   --branch factory/review-45 --model <model> --codex-home <codex-home>
-```
-
-Assess an issue, publish the result, continue from a human answer ([readiness.md](../docs/coordinator/readiness.md)):
-
-```sh
-node coordinator/cli.mjs readiness --repo /path/to/project --issue 247 --branch main \
-  --codex-home <codex-home>
 ```
 
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
@@ -134,7 +127,7 @@ Exit 0 means the label is confirmed absent (`confirmed`) or was already (`unchan
 | ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips readiness and implementation; does not publish.                                                |
 | Readiness failed during setup, before the model                  | the original flags plus `--retry-setup`         | One retry. Not combinable with `--resume-checks`.                                                                                          |
-| Readiness or Explore result not yet on GitHub                    | `readiness publish`, `explore publish`          | Reconciles by marker; never reruns the model.                                                                                              |
+| Explore result not yet on GitHub                                 | `explore publish`                               | Reconciles by marker; never reruns the model.                                                                                              |
 | Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                                                                           |
 | Stale `active-task.lock`                                         | remove by hand, only when safe                  | See above, [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock) and [Abandon](#abandoning-a-stranded-execution). |
 | Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
@@ -150,6 +143,5 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | `.factory.json`, setup and check semantics   | [docs/coordinator/target-repos.md](../docs/coordinator/target-repos.md)             |
 | Phases, correction, end statuses, publishing | [docs/coordinator/run-lifecycle.md](../docs/coordinator/run-lifecycle.md)           |
 | Mounts, guards, hooks, evidence              | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
-| Readiness                                    | [docs/coordinator/readiness.md](../docs/coordinator/readiness.md)                   |
 | Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |

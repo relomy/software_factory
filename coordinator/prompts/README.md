@@ -110,7 +110,7 @@ task sandbox, source Git guard, private evidence capture and bounded continuatio
 The prompt asks for autonomous investigation, competing explanations, qualified findings and a
 self-contained report. It permits disposable experimental edits and forbids delivered changes,
 commits and GitHub actions. The runner rejects recorded commits or a moved HEAD and the coordinator
-discards the experimental worktree. Unlike readiness, Explore does not require a clean worktree
+discards the experimental worktree. Explore does not require a clean worktree
 after the investigation and never changes labels. Full originating issue metadata, body and all
 comments are prompt arguments; none is interpolated into a shell command.
 The `linkedContext` argument adds bounded first-hop GitHub issue/document reads plus explicit

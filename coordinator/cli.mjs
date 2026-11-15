@@ -21,7 +21,6 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
 } from "./run-repository.mjs";
-import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
@@ -44,7 +43,7 @@ import {
 } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
-import { repositorySlug } from "./readiness.mjs";
+import { repositorySlug } from "./host-git.mjs";
 import {
   createProcessDiagnostics,
   installProcessReporters,
@@ -85,10 +84,9 @@ export async function main(
       createPhaseRunner,
       createExploreGithub,
     });
-  if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   const options = parseOptions(args.slice(1));
@@ -704,7 +702,6 @@ if (
 ) {
   main(process.argv.slice(2), { reportProcessLifecycle: true }).then(
     (exitCode) => {
-      // The readiness subcommands set process.exitCode themselves and resolve to nothing.
       if (exitCode !== undefined) process.exitCode = exitCode;
     },
     (error) => {

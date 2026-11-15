@@ -50,22 +50,11 @@ export function normalizeSourceIssue(value, label = "source issue") {
 }
 
 /**
- * The explicit association a manual task file carries in `input.sourceIssue`, or undefined. The readiness
- * content pin (`repository`/`issueNumber`, written into answer-continuation tasks) shares that key but is not an
- * association and is never read as one.
+ * The explicit association a manual task file carries in `input.sourceIssue`, or undefined.
  */
 export function taskSourceIssue(task) {
   const value = task?.input?.sourceIssue;
   if (value === undefined || value === null) return undefined;
-  if (
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !("repo" in value) &&
-    !("issue" in value) &&
-    "repository" in value &&
-    "issueNumber" in value
-  )
-    return undefined;
   return normalizeSourceIssue(value, "input.sourceIssue");
 }
 
@@ -401,17 +390,12 @@ export function exploreResolved(record) {
   return abandonment.present && !abandonment.problem;
 }
 
-// Readiness keeps its own records beside the executions, named for the parent task they concern and carrying its
-// `taskId` (`publication-<task>-readiness-<n>.json`, `answer-<task>-<key>.json`). They are not executions: an
-// execution record is named for its own task id and is engine or Explore shaped. A file under those prefixes whose
-// identity names another task is a side file only while it is not execution-shaped; an execution-shaped record with a
-// borrowed identity stays an ambiguous identity and is refused. Readiness is a legacy mode that must never block the
-// real factory paths, so such a file that is unreadable, corrupt or not an object is skipped too: it is a readiness
-// artifact whatever it holds, and no execution is recorded in it.
-const READINESS_SIDE_FILE = /^(publication|answer)-/;
+// Legacy readiness side files may carry a parent's identity or damaged contents. Execution-shaped records with a
+// borrowed identity remain ambiguous and are refused.
+const LEGACY_SIDE_FILE = /^(publication|answer)-/;
 
-function isReadinessSideFile(name, record) {
-  if (!READINESS_SIDE_FILE.test(name)) return false;
+function isLegacySideFile(name, record) {
+  if (!LEGACY_SIDE_FILE.test(name)) return false;
   return !(
     Array.isArray(record.history) ||
     record.kind === "explore" ||
@@ -443,16 +427,16 @@ export async function assertCanonicalAdmission({
     try {
       record = JSON.parse(await readFile(join(stateDirectory, name), "utf8"));
     } catch {
-      if (READINESS_SIDE_FILE.test(name)) continue;
+      if (LEGACY_SIDE_FILE.test(name)) continue;
       refuse(name, "is corrupt or unreadable");
     }
     if (!record || typeof record !== "object" || Array.isArray(record)) {
-      if (READINESS_SIDE_FILE.test(name)) continue;
+      if (LEGACY_SIDE_FILE.test(name)) continue;
       refuse(name, "is not a recognizable record");
     }
     if (typeof record.taskId !== "string") continue;
     if (record.taskId !== basename(name, ".json")) {
-      if (isReadinessSideFile(name, record)) continue;
+      if (isLegacySideFile(name, record)) continue;
       refuse(name, "has an identity that does not match its filename");
     }
     const abandonment = abandonmentEvidence(record);

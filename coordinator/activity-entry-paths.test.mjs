@@ -208,7 +208,7 @@ test("a manual task without a source issue runs normally with a visible skip and
     { sourceIssue: null }
   ));
 
-test("the readiness content pin under input.sourceIssue is not an association and never inferred from", () =>
+test("a legacy content pin is refused as an invalid source issue", () =>
   withFixture(
     async (fixture) => {
       const tracker = fakeTracker();
@@ -217,11 +217,8 @@ test("the readiness content pin under input.sourceIssue is not an association an
         fixture.args(),
         dependencies({ tracker, built })
       );
-      assert.equal(out.code, 0, out.err.join("\n"));
+      assert.match(String(out.thrown?.message), /sourceIssue/);
       assert.deepEqual(built, []);
-      const saved = await readJson(fixture.statePath());
-      assert.equal(saved.sourceAssociation, undefined);
-      assert.equal(saved.activity.skipReason, "missing-association");
     },
     {
       sourceIssue: {

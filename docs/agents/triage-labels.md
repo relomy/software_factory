@@ -10,4 +10,4 @@ The skills use five canonical triage roles. Their configured labels in this repo
 | `ready-for-human` | `ready-for-human` | Requires human implementation                |
 | `wontfix`         | `wontfix`         | Will not be actioned                         |
 
-Factory labels such as `needs-human` and `agent:*` have separate readiness and task meanings; they are not triage roles. When a skill names a role, use the corresponding label above.
+Factory labels such as `needs-human` and `agent:*` have separate task meanings; they are not triage roles. When a skill names a role, use the corresponding label above.

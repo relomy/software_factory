@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.mjs";
-import { runReadinessCommand } from "./readiness.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { createFileBarrier } from "./file-barrier.mjs";
 
@@ -76,11 +75,7 @@ const deps = {
   },
   createPhaseRunner: async (options) => ({
     async run(phase, context) {
-      if (phase === "readiness") {
-        // A readiness-only child accepts here; an engine run's readiness phase has nothing to pause for.
-        if (options.readinessOnly) await barrier("accepted");
-        return { result: "ready" };
-      }
+      if (phase === "readiness") return { result: "ready" };
       if (phase === "implementation") {
         await barrier("accepted");
         const repository = context.runRepository.repositoryPath;
@@ -103,19 +98,8 @@ const deps = {
   }),
 };
 
-// The readiness command in a real process: preparation and dispatch are the production code, and the dispatch runs
-// the engine child in this process (with a barrier in the gap between the two).
 const argv = process.argv.slice(2);
-const run =
-  argv[0] === "readiness"
-    ? runReadinessCommand(argv.slice(1), {
-        dispatch: async (cliArguments) => {
-          log("dispatch");
-          await barrier("dispatch-gap");
-          return main(cliArguments.slice(1), deps);
-        },
-      }).then(() => process.exitCode ?? 0)
-    : main(argv, deps);
+const run = main(argv, deps);
 
 run.then(
   (code) => {

@@ -8,6 +8,21 @@ import { main } from "./cli.mjs";
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
 
+test("retired readiness commands return the ordinary usage", async () => {
+  for (const args of [
+    ["readiness"],
+    ["readiness", "publish"],
+    ["readiness", "continue"],
+  ]) {
+    await assert.rejects(main(args), (error) => {
+      assert.match(error.message, /^Usage:/);
+      assert.doesNotMatch(error.message, /\breadiness\b/);
+      assert.match(error.message, /\brun --task\b/);
+      return true;
+    });
+  }
+});
+
 test("abandon usage says --expected-run-id is required when status shows a run identity", () => {
   assert.match(
     ABANDON_USAGE,

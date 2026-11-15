@@ -22,6 +22,15 @@ export function createHostGit({ stderr = "capture" } = {}) {
 }
 
 export const hostGit = createHostGit();
+export function repositorySlug(repoPath) {
+  const remote = hostGit(repoPath, "remote", "get-url", "origin");
+  const match = remote.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);
+  if (!match)
+    throw new Error(
+      `Could not infer GitHub owner/repository from origin: ${remote}`
+    );
+  return match[1];
+}
 export const hostGitPassthroughStderr = createHostGit({
   stderr: "passthrough",
 });

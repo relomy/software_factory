@@ -19,7 +19,7 @@ run repository ---- task workspace (Sandcastle worktree on the task branch)
                                    +------------ correction (shared budget of 2) <-+
         |
         v
-end status + ended-run report + JSON summary + exit code      (* readiness only for `run --task`/`readiness`)
+end status + ended-run report + JSON summary + exit code      (* readiness only for `run --task`)
 ```
 
 - The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
@@ -63,11 +63,11 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 
 ## Where to read next
 
-| To change or learn                    | Read                                                                                                   |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                                                      |
-| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)                                             |
-| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)                                           |
-| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md)                                 |
-| Readiness and Explore                 | [coordinator/readiness.md](coordinator/readiness.md), [coordinator/explore.md](coordinator/explore.md) |
-| A recorded decision                   | [docs/adr/](adr/)                                                                                      |
+| To change or learn                    | Read                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                      |
+| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)             |
+| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)           |
+| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md) |
+| Explore                               | [coordinator/explore.md](coordinator/explore.md)                       |
+| A recorded decision                   | [docs/adr/](adr/)                                                      |
