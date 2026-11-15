@@ -122,7 +122,7 @@ async function engine(resumeChecks) {
       },
     });
   // The CLI records the end of its process only after the runner closed and the label was finalized.
-  await recordRunEnd(canonical, taskId, runId);
+  recordRunEnd(canonical, taskId, runId);
 }
 
 const mode = process.argv[2];

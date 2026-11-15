@@ -2,7 +2,6 @@
 // engine executions that end safely while leaving a stale label behind. Not a test file; it holds no assertions.
 import "./test-git-env.mjs";
 import {
-  appendFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -16,6 +15,7 @@ import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.mjs";
 import { runTask } from "./engine.mjs";
+import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import {
   SOURCE,
   coordinatorIdentity,
@@ -97,23 +97,17 @@ export async function endedRun(
       warn: () => {},
     },
   });
-  if (!unfinished) await recordRunEnd(state, id, runId);
+  if (!unfinished) recordRunEnd(state, id, runId);
   return { result, tracker, runId };
 }
 
-export async function recordRunEnd(state, id, runId) {
-  const directory = join(state, "diagnostics", id);
-  await mkdir(directory, { recursive: true });
-  await appendFile(
-    join(directory, "coordinator-lifecycle.jsonl"),
-    `${JSON.stringify({
-      at: new Date().toISOString(),
-      taskId: id,
-      runId,
-      pid: 1,
-      event: "run-ended",
-    })}\n`
-  );
+// Records the run's end through the production diagnostics writer, never a hand-written copy of its format.
+export function recordRunEnd(state, id, runId) {
+  createProcessDiagnostics({
+    diagnosticsDirectory: join(state, "diagnostics", id),
+    taskId: id,
+    runId,
+  }).record("run-ended");
 }
 
 /**
