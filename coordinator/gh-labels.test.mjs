@@ -143,3 +143,24 @@ test("a label failure never carries the credential in its message", async () => 
     (error) => !error.message.includes("secret-token-123")
   );
 });
+
+test("a tracker bound to a mixed-case repository slug serves the lower-cased association, and still refuses another repository", async () => {
+  const gh = fakeGh({ "issues/7/labels": [[{ name: "bug" }]] });
+  const tracker = createGhTracker({
+    repo: "Relomy/Repo",
+    gh,
+    credential: "tok",
+  });
+  assert.deepEqual(
+    await tracker.readIssueLabels({ repo: "relomy/repo", issue: 7 }),
+    ["bug"]
+  );
+  assert.equal(
+    gh.calls[0].args[1],
+    "repos/Relomy/Repo/issues/7/labels?per_page=100"
+  );
+  await assert.rejects(
+    tracker.readIssueLabels({ repo: "relomy/other", issue: 7 }),
+    /writes to Relomy\/Repo, not relomy\/other/
+  );
+});

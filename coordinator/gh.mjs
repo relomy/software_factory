@@ -126,7 +126,8 @@ export function createGhTracker({
   // documents POST .../labels as adding to the existing labels (PUT is the replacing form, never used here) but
   // does not say a missing label is refused, so the label's existence is checked first and it is never created.
   const labelCall = async (repoName, args, input, signal) => {
-    if (repoName !== repo)
+    // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
+    if (String(repoName).toLowerCase() !== repo.toLowerCase())
       throw new Error(`This tracker writes to ${repo}, not ${repoName}`);
     try {
       return await call(args, input, signal);
