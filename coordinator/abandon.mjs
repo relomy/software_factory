@@ -7,12 +7,15 @@ import {
   operatorAbandonment,
   releaseLease,
 } from "./engine.mjs";
-import { executionRun } from "./execution-run.mjs";
+import {
+  OPERATOR_TEXT_LIMIT,
+  TASK_ID,
+  executionRun,
+  recordKind,
+} from "./execution-run.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
 
-const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
-const TEXT_LIMIT = 2000;
 const ATTESTATION =
   "The operator attests that the selected coordinator and its descendant and sandbox work have stopped.";
 
@@ -27,10 +30,10 @@ function requireText(value, name) {
   if (
     typeof value !== "string" ||
     value.trim().length === 0 ||
-    value.length > TEXT_LIMIT
+    value.length > OPERATOR_TEXT_LIMIT
   )
     throw new Error(
-      `Abandonment requires a nonempty ${name} of at most ${TEXT_LIMIT} characters`
+      `Abandonment requires a nonempty ${name} of at most ${OPERATOR_TEXT_LIMIT} characters`
     );
   return value.trim();
 }
@@ -103,13 +106,11 @@ export async function abandonExecution({
       throw new Error(
         `The saved record's task identity does not match task ${taskId}`
       );
-    const kind =
-      state.kind === "explore"
-        ? "explore"
-        : state.kind === undefined && typeof state.status === "string"
-          ? "engine"
-          : undefined;
-    if (!kind)
+    const kind = recordKind(state);
+    if (
+      kind === "engine" &&
+      (state.kind !== undefined || typeof state.status !== "string")
+    )
       throw new Error(
         `The saved record for task ${taskId} is neither an engine nor an Explore execution`
       );

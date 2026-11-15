@@ -8,12 +8,14 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   ACTIVITY_LABEL,
-  TERMINAL_STATUSES,
   abandonmentEvidence,
   assertCanonicalAdmission,
   exploreFinalEnded,
   exploreResolved,
+  isSourceAssociation,
   normalizeCreatedTracker,
+  recordEnded,
+  recordResolved,
   resolveActivityScope,
   synchronizeActivity,
 } from "./activity.mjs";
@@ -22,28 +24,20 @@ import {
   defaultStateDirectory,
   releaseLease,
 } from "./engine.mjs";
-import { executionRun } from "./execution-run.mjs";
+import {
+  OPERATOR_TEXT_LIMIT,
+  TASK_ID,
+  executionRun,
+  recordKind,
+} from "./execution-run.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
 import { createActivityTracker } from "./gh.mjs";
-
-const TEXT_LIMIT = 2000;
-const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
 class RepairRefused extends Error {}
 
 const refuse = (message) => {
   throw new RepairRefused(`Repair refused: ${message}`);
 };
-
-const validSource = (source) =>
-  source !== null &&
-  typeof source === "object" &&
-  !Array.isArray(source) &&
-  Object.keys(source).sort().join() === "issue,repo" &&
-  typeof source.repo === "string" &&
-  REPOSITORY.test(source.repo) &&
-  Number.isSafeInteger(source.issue) &&
-  source.issue > 0;
 
 // The process that saved the end is known to have finished (runner close and final synchronization) only when the
 // diagnostics linked to the execution record its end. Anything else is outstanding stale-owner/cleanup uncertainty.
@@ -119,7 +113,7 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
       refuse(
         `Task ${taskId} is an Explore record without trustworthy final-end evidence`
       );
-  } else if (!TERMINAL_STATUSES.has(state.status)) {
+  } else if (!recordEnded(state)) {
     refuse(
       `Task ${taskId} has not ended (saved status ${JSON.stringify(state.status)}); resolve it first with a supported resume or explicit abandonment`
     );
@@ -128,7 +122,7 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
     refuse(
       `Task ${taskId} has no source association (an unassociated legacy record)`
     );
-  if (!validSource(state.sourceAssociation))
+  if (!isSourceAssociation(state.sourceAssociation))
     refuse(`Task ${taskId} has an invalid source association`);
   const activity = state.activity;
   if (!activity || typeof activity.attempt !== "string" || !activity.attempt)
@@ -151,7 +145,7 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
   // save precedes cleanup, so it needs the correlated process end, the operator's attested abandonment (which says
   // the work was inspected and stopped, and is saved in the repair event) or an explicit acknowledgement.
   const ended =
-    state.kind === "explore"
+    recordKind(state) === "explore"
       ? exploreFinalEnded(state)
       : await processEndRecorded(directory, state, taskId);
   const viaAbandonment = !ended && abandoned;
@@ -184,17 +178,17 @@ export async function repairActivity({
   budgetMs,
   save = saveRecordAtomically,
 }) {
-  if (typeof taskId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/u.test(taskId))
+  if (typeof taskId !== "string" || !TASK_ID.test(taskId))
     throw new RepairRefused("Repair requires a valid --task-id");
   let acknowledgement;
   if (acknowledgeUncertainty !== undefined) {
     if (
       typeof acknowledgeUncertainty !== "string" ||
       acknowledgeUncertainty.trim() === "" ||
-      acknowledgeUncertainty.length > TEXT_LIMIT
+      acknowledgeUncertainty.length > OPERATOR_TEXT_LIMIT
     )
       throw new RepairRefused(
-        `--acknowledge-uncertainty needs a nonempty note of at most ${TEXT_LIMIT} characters`
+        `--acknowledge-uncertainty needs a nonempty note of at most ${OPERATOR_TEXT_LIMIT} characters`
       );
     acknowledgement = acknowledgeUncertainty.trim();
   }
@@ -263,9 +257,7 @@ export async function repairActivity({
         const state = JSON.parse(await readFile(statePath, "utf8"));
         if (
           state.activity?.attempt !== selected.attempt ||
-          !(state.kind === "explore"
-            ? exploreResolved(state)
-            : TERMINAL_STATUSES.has(state.status))
+          !recordResolved(state)
         )
           throw new Error("the record changed since it was selected");
         state.activity.sync = {

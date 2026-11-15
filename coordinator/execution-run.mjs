@@ -1,5 +1,25 @@
-// The execution identity a saved record already carries. A leaf module (no coordinator imports) so both the
-// abandonment command and the activity admission/repair checks can match an operator decision to its execution.
+// The execution identity and shared facts a saved record already carries. A leaf module (no coordinator imports) so
+// the abandonment command, status, the engine and the activity admission/repair checks agree on one definition.
+
+// Every end status a saved engine outcome can carry (what `status` treats as terminal).
+export const TERMINAL_STATUSES = new Set([
+  "failed",
+  "checks-failed",
+  "needs-human",
+  "human-review",
+  "triage",
+  "readiness-complete",
+]);
+
+// The shape of a coordinator task id (also the saved record's file name).
+export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+
+// The longest operator-supplied free text (abandonment reason or evidence, repair acknowledgement) that is saved.
+export const OPERATOR_TEXT_LIMIT = 2000;
+
+/** Which kind of execution a saved record is: an Explore run, or (otherwise) an engine task. */
+export const recordKind = (record) =>
+  record?.kind === "explore" ? "explore" : "engine";
 
 /**
  * The execution a saved record describes, from the identity the record already carries: an engine record's

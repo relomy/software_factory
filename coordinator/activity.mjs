@@ -6,22 +6,16 @@
 import { randomUUID } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { executionRun } from "./execution-run.mjs";
+import {
+  TERMINAL_STATUSES,
+  executionRun,
+  recordKind,
+} from "./execution-run.mjs";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 // One small total budget per synchronization (observe, delta, verify and at most one fresh retry).
 export const SYNC_BUDGET_MS = 10_000;
 const DETAIL_LIMIT = 300;
-
-// Every end status a saved engine outcome can carry (the same set `status` treats as terminal).
-export const TERMINAL_STATUSES = new Set([
-  "failed",
-  "checks-failed",
-  "needs-human",
-  "human-review",
-  "triage",
-  "readiness-complete",
-]);
 
 const SKIP_EXPLANATIONS = {
   "alternate-state-directory":
@@ -99,6 +93,18 @@ export function parseSourceIssueFlag(text, defaultRepo) {
     { repo, issue: Number(full ? full[2] : bare[1]) },
     "--source-issue"
   );
+}
+
+/** Whether a saved association is exactly a normalized-valid `{ repo, issue }` (no other keys). */
+export function isSourceAssociation(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (Object.keys(value).sort().join() !== "issue,repo") return false;
+  try {
+    normalizeSourceIssue(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const describeSourceIssue = (source) => `${source.repo}#${source.issue}`;
@@ -336,7 +342,7 @@ export function abandonmentEvidence(record) {
   const problem = (why) => ({ present: true, problem: why });
   if (events.length > 1) return problem("more than one abandonment is saved");
   const [event] = events;
-  const kind = record.kind === "explore" ? "explore" : "engine";
+  const kind = recordKind(record);
   const execution = event.execution;
   if (!execution || typeof execution !== "object")
     return problem("it names no execution");
@@ -366,6 +372,24 @@ export function abandonmentEvidence(record) {
   if (!ended) return problem("the record does not carry a recorded end");
   return { present: true, event };
 }
+
+/**
+ * Whether a saved record has a recorded end: an engine record's terminal status, or an Explore record's final-end
+ * evidence. An operator abandonment is separate (see `recordResolved`).
+ */
+export const recordEnded = (record) =>
+  recordKind(record) === "explore"
+    ? exploreFinalEnded(record)
+    : TERMINAL_STATUSES.has(record.status);
+
+/**
+ * Whether a saved record is resolved for admission and repair: it has a recorded end, or (for Explore) trustworthy
+ * operator-abandonment evidence. An engine abandonment is saved as a terminal status, so it already counts as ended.
+ */
+export const recordResolved = (record) =>
+  recordKind(record) === "explore"
+    ? exploreResolved(record)
+    : TERMINAL_STATUSES.has(record.status);
 
 /**
  * Whether an Explore record is resolved for admission and repair: it carries final-end evidence, or an operator
@@ -427,7 +451,7 @@ export async function assertCanonicalAdmission({
       refuse(name, "has an identity that does not match its filename");
     }
     const abandonment = abandonmentEvidence(record);
-    if (record.kind === "explore") {
+    if (recordKind(record) === "explore") {
       if (exploreResolved(record)) continue;
       refuse(
         name,
@@ -506,11 +530,9 @@ export async function admitActivity({
     if (saved.activity?.attempt !== attempt) return null;
     if (!saved.sourceAssociation) return null;
     // An Explore record has no engine status: it ends when its final-end evidence is saved.
-    const explore = saved.kind === "explore";
-    const ended = explore
-      ? exploreFinalEnded(saved)
-      : TERMINAL_STATUSES.has(saved.status);
-    const running = explore ? !ended : saved.status === "running";
+    const ended = recordEnded(saved);
+    const running =
+      recordKind(saved) === "explore" ? !ended : saved.status === "running";
     // Presence follows a running execution; absence only follows a saved terminal outcome.
     if (want === "present" ? !running : !ended) return null;
     return { source: saved.sourceAssociation, desired: want };

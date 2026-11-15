@@ -2,17 +2,9 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory, operatorAbandonment } from "./engine.mjs";
 import { contentDigest } from "./abandon.mjs";
-import { executionRun } from "./execution-run.mjs";
+import { TERMINAL_STATUSES, executionRun } from "./execution-run.mjs";
 import { quote } from "./ended-run-text.mjs";
 
-const terminal = new Set([
-  "failed",
-  "checks-failed",
-  "needs-human",
-  "human-review",
-  "triage",
-  "readiness-complete",
-]);
 const human = new Set(["needs-human", "human-review"]);
 
 export async function runStatusCommand(args, dependencies = {}) {
@@ -296,7 +288,7 @@ async function inspect({
   }
   const isTerminal = isExplore
     ? state.terminationReason !== null && state.terminationReason !== undefined
-    : terminal.has(state.status);
+    : TERMINAL_STATUSES.has(state.status);
   const reasons = [];
   if (human.has(state.status))
     reasons.push("Saved outcome requires human action");

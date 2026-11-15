@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { admitActivity, assertSourceAssociation } from "./activity.mjs";
+import { TASK_ID } from "./execution-run.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
@@ -1508,10 +1509,7 @@ async function exists(path) {
 function validateTask(task, { headOptional = false } = {}) {
   if (!task || typeof task !== "object")
     throw new Error("Task must be a JSON object");
-  if (
-    typeof task.id !== "string" ||
-    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(task.id)
-  ) {
+  if (typeof task.id !== "string" || !TASK_ID.test(task.id)) {
     throw new Error(
       "Task id must contain 1–64 lowercase letters, digits, or hyphens"
     );
