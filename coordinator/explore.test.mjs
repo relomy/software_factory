@@ -88,6 +88,57 @@ test("Explore resolves a fresh Codex selection before runner creation", async (t
   });
 });
 
+test("Claude Explore persists requested identity without auth input and replays publication without a model", async (t) => {
+  const f = await exploreFixture(t);
+  const args = [...f.args];
+  args[args.indexOf("--runner") + 1] = "sandcastle";
+  args.push(
+    "--provider",
+    "claude",
+    "--model",
+    "sonnet",
+    "--claude-token-file",
+    "/private/operator-auth/token"
+  );
+  const create = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = (options, ...rest) => {
+    assert.deepEqual(options.modelSelection, {
+      provider: "claude",
+      model: "sonnet",
+    });
+    assert.equal(options.codexHome, undefined);
+    assert.equal(options.claudeTokenFile, "/private/operator-auth/token");
+    return create(options, ...rest);
+  };
+  assert.equal(await main(args, f.dependencies), 0);
+  const state = await f.saved();
+  assert.deepEqual(state.executionConfig.modelSelection, {
+    provider: "claude",
+    model: "sonnet",
+  });
+  assert.equal(state.executionConfig.claudeTokenFile, undefined);
+  f.dependencies.createPhaseRunner = () =>
+    assert.fail("publication must not invoke a model");
+  assert.equal(
+    await main(
+      [
+        "explore",
+        "publish",
+        "--repo",
+        args[args.indexOf("--repo") + 1],
+        "--issue",
+        String(state.issue),
+        "--state-dir",
+        args[args.indexOf("--state-dir") + 1],
+        "--run-id",
+        state.runId,
+      ],
+      f.dependencies
+    ),
+    0
+  );
+});
+
 test("explicit Explore publishes a self-contained resolved finding with full discussion and distinct run identity", async (t) => {
   const f = await exploreFixture(t);
   assert.equal(await main(f.args, f.dependencies), 0);

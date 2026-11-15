@@ -1,0 +1,96 @@
+# Claude subscription execution
+
+Explore accepts `--provider claude --model <explicit model or alias>` with
+`--claude-token-file <absolute private file>`. It uses the shared phase runner
+and native Sandcastle `claudeCode()` helper. Run and standalone PR-review CLI
+wiring remains tracked in #166. Final authenticated acceptance is #167; fixture
+success does not validate account/model availability or real model-issued tools.
+
+## Private provisioning
+
+Outside the factory, run `claude setup-token` using a dedicated subscription
+login. Do not paste its output into chat, a shell command, repository, dotenv,
+prompt or environment export. Keep the generated token private. The factory
+does not discover personal Claude logins or mount personal `.claude` storage.
+
+Create an operator-owned directory outside all repositories, factory runtime,
+cache, diagnostics and host temporary directories. Mode must be 0700; the
+regular token file must be 0600 with no symlink. For example, in a private
+terminal, start `python3` and enter the following Python statements. The token
+itself is entered only at the hidden `getpass` prompt, never in REPL history:
+
+```python
+import getpass, os, pathlib
+directory = pathlib.Path.home() / ".factory-claude-auth"
+directory.mkdir(mode=0o700, exist_ok=True)
+assert not directory.is_symlink()
+assert directory.stat().st_uid == os.getuid()
+os.chmod(directory, 0o700)
+token = getpass.getpass("Subscription setup-token (hidden): ").strip()
+fd = os.open(directory / "token.new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w") as stream:
+    stream.write(token)
+os.replace(directory / "token.new", directory / "token")
+del token
+```
+
+Exit Python, clear the clipboard if used, then run:
+
+```text
+node coordinator/cli.mjs explore --repo /path/to/source --issue 123 --provider claude --model sonnet --claude-token-file /absolute/private/directory/token --deadline-minutes 5
+```
+
+The token is read privately immediately before the first native invocation.
+Sandcastle retains the same agent options for the single same-session result
+repair. Neither the secret nor its input path is saved in Explore configuration.
+Native auth is delivered only in the agent-provider `CLAUDE_CODE_OAUTH_TOKEN` env;
+ordinary exec, setup, checks and baseline providers receive none. The coordinator
+never exports it, so host publication does not inherit it. Ambient/dotenv OAuth,
+API keys, alternate auth and billing endpoints are refused. No provider or model
+fallback occurs. A generic native failure deliberately avoids forwarding raw
+launcher/provider text into reports; inspect owner-only diagnostics locally.
+The pinned parser cannot reliably classify quota/reset/auth/transport errors.
+
+Setup-tokens are long-lived (the setup flow describes their expiry, historically
+one year), not automatically renewed by this runner. Record the issued expiry
+privately, provision a replacement before it, and repeat the hidden-input steps
+to replace the file atomically. Revoke the dedicated authorization through the
+Claude account's connected-app/security controls on expiry, retirement or
+suspected disclosure; deleting the local file or logging out alone must not be
+treated as remote token revocation. Confirm revocation in the account controls
+and provision fresh authorization if continuing. See the official
+[authentication](https://code.claude.com/docs/en/authentication) and
+[environment reference](https://code.claude.com/docs/en/env-vars).
+
+## Sandbox, evidence and residual exposure
+
+The model keeps the existing Seatbelt boundary, with no host `/tmp` grant.
+`CLAUDE_CODE_TMPDIR`, `TMPDIR` and `TMPPREFIX` point at existing task-owned
+temporary storage. Native unattended execution explicitly uses
+`permissionMode: bypassPermissions`; Seatbelt remains the outer boundary.
+Subprocess env scrub is explicitly disabled: enabling it can force default
+permissions and break unattended tools. This is not a universal secrecy claim.
+
+Sandcastle 0.14.0 serializes provider env into launcher shell text: the token can
+appear there. Same-user model code and host observers are not excluded by
+owner-only files. Never dump commands or environments. Use dedicated auth,
+private sessions/evidence, review outgoing artifacts for copied secrets, and
+rotate/revoke after suspected disclosure. Raw sessions and native diagnostics
+are local evidence, never automatic report attachments. Structured model output
+still needs operator artifact review; copied secrets can enter authored files or
+prose. Existing mounted Codex credential hardening is outside #164.
+
+Native Claude host sessions are captured under the task diagnostics directory's
+`claude-sessions/` (0700, files 0600). Native capture/import/resume and
+provider-specific user-message lookup retain both repair turns' prompt/run
+evidence. Requested aliases stay authoritative; resolved assistant-model evidence
+is optional and becomes unknown on missing, malformed or conflicting records.
+Personal sessions are never searched or removed.
+
+The #162 conservative guard remains: Sandcastle close does not establish whole
+descendant termination. Production native execution therefore retains exclusion,
+work, private temporary storage and captured sessions, and Explore does not
+publish after uncertain cleanup. Do not delete session/temp material or clear a
+lease until independently confirming the execution and all descendants stopped.
+Retained evidence must survive later manual cleanup. The upstream lifecycle gap
+and #167's real auth, permissions, repair and cancellation validation remain open.

@@ -90,7 +90,7 @@ export async function main(
     });
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   const options = parseOptions(args.slice(1));
@@ -721,6 +721,7 @@ async function makePhaseRunner(
     model: options.model,
     modelSelection: options.modelSelection,
     codexHome: options.codexHome,
+    claudeTokenFile: options.claudeTokenFile,
     checks,
     setup,
     runId: correlation.runId,

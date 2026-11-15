@@ -4,7 +4,7 @@ Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, re
 
 ## Install
 
-Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt) and a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); the fixture runner is the default.
+Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude Explore uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
 
 ## Commands
 
@@ -178,3 +178,9 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | Mounts, guards, hooks, evidence              | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
 | Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |
+
+## Claude Explore
+
+Claude Explore uses `--provider claude --model <alias> --claude-token-file <private file>`;
+it requires no Codex home. See [private subscription provisioning and limitations](../docs/coordinator/claude.md).
+Native cleanup still retains exclusion under #162; authenticated acceptance is #167.

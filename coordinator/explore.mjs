@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   resolveModelSelection,
-  requireCodexSelection,
+  assertModelSelection,
 } from "./model-selection.mjs";
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
@@ -169,6 +169,7 @@ export async function runExploreCommand(
     "--model": "model",
     "--provider": "provider",
     "--codex-home": "codexHome",
+    "--claude-token-file": "claudeTokenFile",
     "--state-dir": "stateDir",
     "--deadline-minutes": "deadlineMinutes",
     ...(!publishing ? { "--starting-commit": "startingCommit" } : {}),
@@ -199,14 +200,18 @@ export async function runExploreCommand(
   if (
     !publishing &&
     options.runner === "sandcastle" &&
-    (!options.model || !options.codexHome)
+    (!options.model || (options.provider !== "claude" && !options.codexHome))
   )
-    throw new Error("Sandcastle Explore requires --model and --codex-home");
+    throw new Error(
+      options.provider === "claude"
+        ? "Claude Explore requires an explicit --model"
+        : "Sandcastle Explore requires --model and --codex-home"
+    );
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath);
   if (publishing) return publishExploreRun(options, repo, createGithub);
   options.modelSelection = resolveModelSelection(options);
-  if (options.modelSelection) requireCodexSelection(options.modelSelection);
+  if (options.modelSelection) assertModelSelection(options.modelSelection);
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
@@ -254,7 +259,7 @@ export async function runExploreCommand(
       repo,
       issue: options.issue,
       startingCommit: head,
-      executionConfig: options,
+      executionConfig: { ...options, claudeTokenFile: undefined },
       investigationOutcome: null,
       terminationReason: null,
       publication: { status: "not-published" },
@@ -410,6 +415,8 @@ export async function runExploreCommand(
       });
       options.repositoryPath = state.runRepository.repositoryPath;
       options.runRepository = state.runRepository;
+      state.executionConfig.repositoryPath = options.repositoryPath;
+      state.executionConfig.runRepository = options.runRepository;
       save();
       stage = "context-loading";
       github = await bounded(() =>

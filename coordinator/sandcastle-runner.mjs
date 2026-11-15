@@ -18,13 +18,15 @@ import {
 } from "./private-files.mjs";
 import {
   codex,
+  claudeCode,
   createWorktree,
+  findClaudeSessionOnHost,
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import {
   resolveModelSelection,
-  requireCodexSelection,
+  assertModelSelection,
 } from "./model-selection.mjs";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
 import {
@@ -56,6 +58,18 @@ const DISALLOWED_PROVIDER_ENV = [
   "AZURE_OPENAI_API_KEY",
   "OPENAI_BASE_URL",
   "OPENAI_API_BASE",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_FOUNDRY_API_KEY",
+  "ANTHROPIC_FOUNDRY_BASE_URL",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_TMPDIR",
+  "CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB",
 ];
 const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
@@ -79,6 +93,7 @@ export class SandcastlePhaseRunner {
     model,
     modelSelection,
     codexHome,
+    claudeTokenFile,
     checks,
     setup = [],
     diagnosticsDirectory,
@@ -100,7 +115,7 @@ export class SandcastlePhaseRunner {
       !repositoryPath ||
       !branch ||
       (!model && modelSelection !== null) ||
-      !codexHome ||
+      (modelSelection?.provider !== "claude" && !codexHome) ||
       !cacheDirectory
     ) {
       throw new Error(
@@ -145,9 +160,13 @@ export class SandcastlePhaseRunner {
       modelSelection === undefined
         ? resolveModelSelection({ runner: "sandcastle", model })
         : modelSelection;
-    if (this.modelSelection) requireCodexSelection(this.modelSelection);
+    if (this.modelSelection) assertModelSelection(this.modelSelection);
     this.model = this.modelSelection?.model;
-    this.codexHome = resolve(codexHome);
+    this.codexHome =
+      this.modelSelection?.provider === "claude"
+        ? undefined
+        : resolve(codexHome);
+    this.claudeTokenFile = claudeTokenFile;
     this.checks = checks;
     this.setup = setup;
     this.exploration = exploration;
@@ -165,16 +184,27 @@ export class SandcastlePhaseRunner {
     // The agent's CODEX_HOME is mounted at the same path in the sandbox, so its sessions are already on the host.
     // Sandcastle copies and resumes from here instead of the default ~/.codex/sessions.
     this.codexSessionStorage = {
-      hostSessionsDir: join(this.codexHome, "sessions"),
-      sandboxSessionsDir: join(this.codexHome, "sessions"),
+      hostSessionsDir: join(
+        this.codexHome ?? this.runtimeDirectory,
+        "sessions"
+      ),
+      sandboxSessionsDir: join(
+        this.codexHome ?? this.runtimeDirectory,
+        "sessions"
+      ),
     };
     this.findCodexSession = (id) =>
       findCodexSessionOnHost(id, this.codexSessionStorage.hostSessionsDir);
+    this.claudeSessionStorage = {
+      // Host capture must not be beneath a model-writable mount: a model could
+      // otherwise redirect the native host copy through a symlink.
+      hostProjectsDir: join(this.diagnosticsDirectory, "claude-sessions"),
+    };
   }
 
   async run(phase, context) {
     if (phase !== "checks") {
-      requireCodexSelection(this.modelSelection);
+      assertModelSelection(this.modelSelection);
       if (
         context.modelSelection !== undefined &&
         (context.modelSelection?.provider !== this.modelSelection.provider ||
@@ -187,6 +217,8 @@ export class SandcastlePhaseRunner {
     if (this.exploration && phase !== "exploration")
       throw new Error("Explore runner only supports exploration");
     this.adoptRunRepository(context);
+    if (phase !== "checks" && this.modelSelection.provider === "claude")
+      await this.readClaudeToken({ validateOnly: true });
     await this.open(context.signal, context.currentHead, {
       recordSandboxHooks: context.recordSandboxHooks,
       recordSandcastleIgnore: context.recordSandcastleIgnore,
@@ -257,43 +289,57 @@ export class SandcastlePhaseRunner {
       });
     if (!(await stat(this.sourceRepositoryPath)).isDirectory())
       throw new Error("--repo must point to a directory");
-    const codeHomeStat = await stat(this.codexHome);
-    if (!codeHomeStat.isDirectory())
-      throw new Error("--codex-home must point to a directory");
-    this.codexHome = await realpath(this.codexHome);
-    const personalCodexHome = await realpathOrOriginal(
-      resolve(homedir(), ".codex")
-    );
-    const pathFromPersonalHome = relative(personalCodexHome, this.codexHome);
-    if (
-      pathFromPersonalHome === "" ||
-      (!pathFromPersonalHome.startsWith("..") &&
-        !isAbsolute(pathFromPersonalHome))
-    ) {
-      throw new Error(
-        "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
+    if (this.codexHome) {
+      const codeHomeStat = await stat(this.codexHome);
+      if (!codeHomeStat.isDirectory())
+        throw new Error("--codex-home must point to a directory");
+      this.codexHome = await realpath(this.codexHome);
+      const personalCodexHome = await realpathOrOriginal(
+        resolve(homedir(), ".codex")
       );
+      const pathFromPersonalHome = relative(personalCodexHome, this.codexHome);
+      if (
+        pathFromPersonalHome === "" ||
+        (!pathFromPersonalHome.startsWith("..") &&
+          !isAbsolute(pathFromPersonalHome))
+      ) {
+        throw new Error(
+          "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
+        );
+      }
+      const authFile = await lstat(join(this.codexHome, "auth.json"));
+      if (
+        !authFile.isFile() ||
+        authFile.isSymbolicLink() ||
+        (process.getuid && authFile.uid !== process.getuid())
+      ) {
+        throw new Error(
+          "--codex-home must contain the task-owned auth.json file"
+        );
+      }
+      if ((codeHomeStat.mode & 0o077) !== 0 || (authFile.mode & 0o077) !== 0) {
+        throw new Error("--codex-home and auth.json must be owner-only");
+      }
     }
-    const authFile = await lstat(join(this.codexHome, "auth.json"));
-    if (
-      !authFile.isFile() ||
-      authFile.isSymbolicLink() ||
-      (process.getuid && authFile.uid !== process.getuid())
-    ) {
+    const ambient = DISALLOWED_PROVIDER_ENV.filter((key) => process.env[key]);
+    if (this.modelSelection?.provider === "claude" && ambient.length)
       throw new Error(
-        "--codex-home must contain the task-owned auth.json file"
+        `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
       );
-    }
-    if ((codeHomeStat.mode & 0o077) !== 0 || (authFile.mode & 0o077) !== 0) {
-      throw new Error("--codex-home and auth.json must be owner-only");
-    }
     await this.assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
+    if (
+      this.modelSelection?.provider === "claude" &&
+      this.runRepository?.sourcePath
+    )
+      await this.assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
     await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
     await chmod(this.diagnosticsDirectory, 0o700);
     await mkdir(this.cacheDirectory, { recursive: true, mode: 0o700 });
     await chmod(this.cacheDirectory, 0o700);
     await mkdir(this.runtimeDirectory, { recursive: true, mode: 0o700 });
     await chmod(this.runtimeDirectory, 0o700);
+    if (this.modelSelection?.provider === "claude")
+      ensurePrivateDirectory(this.claudeSessionStorage.hostProjectsDir);
 
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = this.resolveGitTool();
@@ -511,6 +557,63 @@ export class SandcastlePhaseRunner {
     }
   }
 
+  async readClaudeToken({ validateOnly = false } = {}) {
+    if (!this.claudeTokenFile)
+      throw new Error(
+        "Claude requires --claude-token-file pointing to privately provisioned subscription setup-token; no API fallback"
+      );
+    const path = await realpath(this.claudeTokenFile);
+    const info = await lstat(this.claudeTokenFile);
+    const parent = await stat(dirname(path));
+    if (
+      !info.isFile() ||
+      info.isSymbolicLink() ||
+      info.mode & 0o077 ||
+      parent.mode & 0o077 ||
+      (process.getuid &&
+        (info.uid !== process.getuid() || parent.uid !== process.getuid()))
+    )
+      throw new Error(
+        "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
+      );
+    for (const root of [
+      "/tmp",
+      "/var/tmp",
+      this.sourceRepositoryPath,
+      this.runRepository?.sourcePath,
+      this.runtimeDirectory,
+      this.cacheDirectory,
+      this.diagnosticsDirectory,
+    ].filter(Boolean)) {
+      if (containsPath(await realpathOrOriginal(root), path))
+        throw new Error(
+          "Claude subscription token must be outside repositories, host temporary directories and sandbox/evidence storage"
+        );
+    }
+    if (validateOnly) return;
+    const token = (await readFile(path, "utf8")).trim();
+    if (!token || /\s|\0/u.test(token))
+      throw new Error(
+        "Claude subscription token file must contain one nonblank token"
+      );
+    return token;
+  }
+
+  async nativeFailure(error, signal, phase, count) {
+    if (this.modelSelection.provider !== "claude") throw error;
+    if (signal?.aborted)
+      throw signal.reason ?? new Error("Claude invocation aborted");
+    await this.writeDiagnostic(
+      `${this.task.id}-${phase}-${count}-native-error.txt`,
+      error instanceof Error ? error.message : String(error)
+    );
+    // Sandcastle can include launcher text and raw provider output in exceptions.
+    // Its parser does not establish auth/quota/reset/transport classifications.
+    throw new Error(
+      "Claude invocation failed; inspect private diagnostics locally, verify subscription token expiry/revocation, requested model availability and connectivity; no provider fallback or additional retry"
+    );
+  }
+
   // Every checks attempt runs in a checks sandbox of its own with the repo's setup run in it first; a baseline
   // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
   // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
@@ -692,32 +795,53 @@ export class SandcastlePhaseRunner {
         `${JSON.stringify(boundary, null, 2)}\n`
       );
       const guard = await this.sourceGitGuard();
+      if (this.nativeExecutionStarted) {
+        writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
+        writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
+      }
       // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
       // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
       result = await guard.around(
         async () => {
-          const first = (turn = await this.sandbox.run({
-            name: `factory-${phase}`,
-            // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-            agent: codex(this.model, {
-              captureSessions: true,
-              sessionStorage: this.codexSessionStorage,
-              ...(agentTempDirectory
-                ? { env: agentTempEnvironment(agentTempDirectory) }
-                : {}),
-            }),
-            promptFile: built.promptFile,
-            promptArgs: built.arguments,
-            maxIterations: 1,
-            // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
-            idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
-            completionTimeoutSeconds: 15,
-            signal: context.signal,
-            logging: {
-              type: "file",
-              path: logPath.replace(/\.log$/, ".raw.log"),
-            },
-          }));
+          const first = (turn = await this.sandbox
+            .run({
+              name: `factory-${phase}`,
+              // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+              agent:
+                this.modelSelection.provider === "claude"
+                  ? claudeCode(this.model, {
+                      captureSessions: true,
+                      sessionStorage: this.claudeSessionStorage,
+                      permissionMode: "bypassPermissions",
+                      env: {
+                        ...agentTempEnvironment(agentTempDirectory),
+                        CLAUDE_CODE_TMPDIR: agentTempDirectory,
+                        CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
+                        CLAUDE_CODE_OAUTH_TOKEN: await this.readClaudeToken(),
+                      },
+                    })
+                  : codex(this.model, {
+                      captureSessions: true,
+                      sessionStorage: this.codexSessionStorage,
+                      ...(agentTempDirectory
+                        ? { env: agentTempEnvironment(agentTempDirectory) }
+                        : {}),
+                    }),
+              promptFile: built.promptFile,
+              promptArgs: built.arguments,
+              maxIterations: 1,
+              // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
+              idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+              completionTimeoutSeconds: 15,
+              signal: context.signal,
+              logging: {
+                type: "file",
+                path: logPath.replace(/\.log$/, ".raw.log"),
+              },
+            })
+            .catch((error) =>
+              this.nativeFailure(error, context.signal, phase, count)
+            ));
           const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
@@ -741,17 +865,21 @@ export class SandcastlePhaseRunner {
           });
           let resumed;
           try {
-            resumed = await first.resume(
-              firstRead.kind === "invalid"
-                ? invalidResultPrompt(firstRead.error)
-                : CONTINUATION_PROMPT,
-              {
-                logging: {
-                  type: "file",
-                  path: continuationLogPath.replace(/\.log$/, ".raw.log"),
-                },
-              }
-            );
+            resumed = await first
+              .resume(
+                firstRead.kind === "invalid"
+                  ? invalidResultPrompt(firstRead.error)
+                  : CONTINUATION_PROMPT,
+                {
+                  logging: {
+                    type: "file",
+                    path: continuationLogPath.replace(/\.log$/, ".raw.log"),
+                  },
+                }
+              )
+              .catch((error) =>
+                this.nativeFailure(error, context.signal, phase, count)
+              );
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
             if (context.signal?.aborted) throw error;
@@ -888,7 +1016,11 @@ export class SandcastlePhaseRunner {
       await chmodIfPresent(logPath);
       await chmodIfPresent(continuationLogPath);
       // Sandcastle copied the session onto the host; it holds the prompt and the model's output.
-      await makeTreePrivate(this.codexSessionStorage.hostSessionsDir);
+      await makeTreePrivate(
+        this.modelSelection.provider === "claude"
+          ? this.claudeSessionStorage.hostProjectsDir
+          : this.codexSessionStorage.hostSessionsDir
+      );
     }
 
     try {
@@ -956,7 +1088,14 @@ export class SandcastlePhaseRunner {
     const promptEvidence = await capturePromptEvidence({
       built,
       sessionId,
-      findSession: this.findCodexSession,
+      findSession:
+        this.modelSelection.provider === "claude"
+          ? (id) =>
+              findClaudeSessionOnHost(
+                id,
+                this.claudeSessionStorage.hostProjectsDir
+              )
+          : this.findCodexSession,
     });
     const resolvedModel = await this.observeResolvedModel(turn, promptEvidence);
     return context.captureEvidence?.({
@@ -984,8 +1123,16 @@ export class SandcastlePhaseRunner {
         .filter((line) => line.trim())
         .map((line) => JSON.parse(line));
       const models = records
-        .filter((item) => item.type === "turn_context")
-        .map((item) => item.payload?.model);
+        .filter((item) =>
+          this.modelSelection.provider === "claude"
+            ? item.type === "assistant"
+            : item.type === "turn_context"
+        )
+        .map((item) =>
+          this.modelSelection.provider === "claude"
+            ? item.message?.model
+            : item.payload?.model
+        );
       if (
         !models.length ||
         models.some(
@@ -1001,7 +1148,10 @@ export class SandcastlePhaseRunner {
         status: "known",
         model: models[0],
         provenance: {
-          source: "codex-native-turn-context",
+          source:
+            this.modelSelection.provider === "claude"
+              ? "claude-native-assistant"
+              : "codex-native-turn-context",
           sessionId: promptEvidence.sessionId,
           sessionPath: promptEvidence.sessionPath,
         },
@@ -1352,11 +1502,11 @@ export function nativeSandboxOptions({
   const options = {
     env: {
       ...sourceGitEnv,
-      CODEX_HOME: codexHome,
+      ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
     },
     mounts: [
-      { hostPath: codexHome, sandboxPath: codexHome },
+      ...(codexHome ? [{ hostPath: codexHome, sandboxPath: codexHome }] : []),
       { hostPath: cacheDirectory, sandboxPath: cacheDirectory },
       {
         hostPath: runtimeDirectory,
