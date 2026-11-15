@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { contentDigest, executionRun } from "./abandon.mjs";
 
 const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)
   .pathname;
@@ -116,6 +117,25 @@ async function withFixture(body) {
       });
     const repair = (name, task, options = {}) =>
       start(name, repairChild, ["repair", "--task-id", task], options);
+    // The operator's explicit local abandonment, naming the digest and run identity `status` would show.
+    const abandon = async (name, task, options = {}) => {
+      const raw = await readFile(join(canonical, `${task}.json`), "utf8");
+      const { runId } = executionRun(JSON.parse(raw), task);
+      return start(
+        name,
+        repairChild,
+        [
+          "abandon",
+          ...["--task-id", task],
+          ...["--reason", "coordinator crashed; inspected and stopped"],
+          ...["--evidence", "operator-notes/2026-11-15"],
+          "--attest-stopped",
+          ...["--expected-digest", contentDigest(raw)],
+          ...(runId ? ["--expected-run-id", runId] : []),
+        ],
+        options
+      );
+    };
     try {
       await body({
         root,
@@ -126,6 +146,7 @@ async function withFixture(body) {
         engine,
         resume,
         repair,
+        abandon,
         labels: async () =>
           JSON.parse(await readFile(join(shared, "labels.json"), "utf8")),
         setLabels: (labels) =>
@@ -315,6 +336,103 @@ test(
 
       // After B is supportedly ended, A's repair converges from current facts.
       assert.equal((await resume("b-resume", "task-b").done).code, 0);
+      const converged = await repair("a-converge", "task-a").done;
+      assert.equal(converged.code, 0, converged.stderr);
+      assert.deepEqual(await labels(), ["bug"]);
+    })
+);
+
+test(
+  "crash, stranded lease, manual clearance, explicit abandonment, then a separately requested repair converges; abandonment never touches the label",
+  { timeout: 120_000 },
+  () =>
+    withFixture(async (fixture) => {
+      const { engine, repair, abandon, labels, canonical, saved } = fixture;
+      const doomed = engine("doomed", "task-k", { barriers: ["checks"] });
+      await doomed.reached("checks");
+      doomed.proc.kill("SIGKILL");
+      await doomed.done;
+      assert.equal((await labels()).includes(LABEL), true);
+
+      // The stranded lease refuses both repair and abandonment, and neither clears it.
+      for (const refused of [
+        await repair("leased-repair", "task-k").done,
+        await (await abandon("leased-abandon", "task-k")).done,
+      ]) {
+        assert.equal(refused.code, 1);
+        assert.match(refused.stderr, /single-active-task lease/);
+      }
+      assert.equal(await exists(join(canonical, "active-task.lock")), true);
+
+      // Manual clearance does not resolve the unresolved record: repair and managed admission still refuse.
+      await rm(join(canonical, "active-task.lock"));
+      assert.match(
+        (await repair("unresolved", "task-k").done).stderr,
+        /has not ended/
+      );
+      assert.match(
+        (await engine("blocked", "task-other").done).stderr,
+        /unresolved running execution/
+      );
+
+      // Explicit local abandonment: the label is untouched and nothing else is admitted or repaired by it.
+      const retired = await (await abandon("retire", "task-k")).done;
+      assert.equal(retired.code, 0, retired.stderr);
+      assert.equal((await labels()).includes(LABEL), true);
+      assert.equal((await saved("task-k")).status, "failed");
+      assert.equal(await exists(join(canonical, "active-task.lock")), false);
+
+      // A repair holding the lease makes a competing managed execution fail promptly, with no phase run.
+      const repairing = repair("fix", "task-k", { barriers: ["remove"] });
+      await repairing.reached("remove");
+      const contender = await engine("compete", "task-other").done;
+      assert.notEqual(contender.code, 0);
+      assert.match(contender.stderr, /single-active-task lease/);
+      await repairing.release("remove");
+      const converged = await repairing.done;
+      assert.equal(converged.code, 0, converged.stderr);
+      assert.equal(JSON.parse(converged.stdout).status, "confirmed");
+      assert.deepEqual(await labels(), ["bug"]);
+      const record = await saved("task-k");
+      assert.equal(record.events.at(-1).basis, "operator-abandonment");
+
+      // Alternate same-issue work and new managed admission both proceed afterwards.
+      assert.equal((await engine("after", "task-other").done).code, 0);
+    })
+);
+
+test(
+  "old abandoned A cannot clear the label while B holds the lease or after B crashes; it converges once B is resolved",
+  { timeout: 120_000 },
+  () =>
+    withFixture(async (fixture) => {
+      const { engine, repair, abandon, labels, canonical } = fixture;
+      const first = engine("a", "task-a", { barriers: ["checks"] });
+      await first.reached("checks");
+      first.proc.kill("SIGKILL");
+      await first.done;
+      await rm(join(canonical, "active-task.lock"));
+      assert.equal((await (await abandon("abandon-a", "task-a")).done).code, 0);
+
+      const newer = engine("b", "task-b", { barriers: ["checks"] });
+      await newer.reached("checks");
+      const leased = await repair("a-leased", "task-a").done;
+      assert.equal(leased.code, 1);
+      assert.match(leased.stderr, /single-active-task lease/);
+
+      newer.proc.kill("SIGKILL");
+      await newer.done;
+      await rm(join(canonical, "active-task.lock"));
+      const blocked = await repair("a-blocked", "task-a").done;
+      assert.equal(blocked.code, 1);
+      assert.match(
+        blocked.stderr,
+        /task-b.json is an unresolved running execution/
+      );
+      assert.equal((await labels()).includes(LABEL), true);
+
+      // Abandoning one record preserves the other: B stays unresolved until it is resolved on its own.
+      assert.equal((await (await abandon("abandon-b", "task-b")).done).code, 0);
       const converged = await repair("a-converge", "task-a").done;
       assert.equal(converged.code, 0, converged.stderr);
       assert.deepEqual(await labels(), ["bug"]);

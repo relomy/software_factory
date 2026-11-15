@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { executionRun } from "./execution-run.mjs";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 // One small total budget per synchronization (observe, delta, verify and at most one fresh retry).
@@ -295,12 +296,77 @@ export function exploreFinalEnded(record) {
   );
 }
 
+const validTime = (value) =>
+  typeof value === "string" && Number.isFinite(Date.parse(value));
+const nonempty = (value) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * The durably saved operator abandonment of one saved record, validated for what it claims: exactly one
+ * `operator-abandoned` event, saved after the latest attempt began, whose execution identity (task, kind, run) matches this record, with a reason, a
+ * readable decision time and the stopped-work attestation with its evidence reference, over a recorded end (a
+ * terminal engine outcome, or an Explore termination with an end time). Pure. Returns `{ present: false }` when the
+ * record carries none, `{ present: true, event }` when it is trustworthy, and `{ present: true, problem }` when it
+ * is present but ambiguous or corrupt, which is never read as an abandonment and never guessed around.
+ *
+ * It is the operator's decision, not cleanup evidence: it says nothing about when processes stopped or whether
+ * cleanup or publication succeeded.
+ */
+export function abandonmentEvidence(record) {
+  const events = Array.isArray(record?.events)
+    ? record.events.filter((event) => event?.type === "operator-abandoned")
+    : [];
+  if (events.length === 0) return { present: false };
+  const problem = (why) => ({ present: true, problem: why });
+  if (events.length > 1) return problem("more than one abandonment is saved");
+  const [event] = events;
+  const kind = record.kind === "explore" ? "explore" : "engine";
+  const execution = event.execution;
+  if (!execution || typeof execution !== "object")
+    return problem("it names no execution");
+  if (execution.taskId !== record.taskId || execution.kind !== kind)
+    return problem("it names a different execution");
+  const { runId } = executionRun(record, record.taskId);
+  if ((execution.runId ?? null) !== runId)
+    return problem("it names a different run");
+  if (!validTime(event.at)) return problem("its decision time is unreadable");
+  if (!nonempty(event.reason)) return problem("it records no reason");
+  if (
+    event.attestation?.stoppedWorkAttested !== true ||
+    !nonempty(event.attestation.evidence)
+  )
+    return problem("it lacks the stopped-work attestation and its evidence");
+  // A later attempt supersedes it: the decision is about the execution as it was, never a later one.
+  if (
+    record.events.findLastIndex((e) => e?.type === "activity-attempt-started") >
+    record.events.indexOf(event)
+  )
+    return problem("it predates the latest attempt");
+  const ended =
+    kind === "engine"
+      ? TERMINAL_STATUSES.has(record.status)
+      : typeof record.terminationReason === "string" &&
+        (validTime(record.finalEndedAt) || validTime(record.endedAt));
+  if (!ended) return problem("the record does not carry a recorded end");
+  return { present: true, event };
+}
+
+/**
+ * Whether an Explore record is resolved for admission and repair: it carries final-end evidence, or an operator
+ * explicitly abandoned it (trustworthy abandonment evidence). Neither proves cleanup beyond what each states.
+ */
+export function exploreResolved(record) {
+  if (exploreFinalEnded(record)) return true;
+  const abandonment = abandonmentEvidence(record);
+  return abandonment.present && !abandonment.problem;
+}
+
 /**
  * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution. Run under the
  * existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
  * directories), and skips the selected task's own record, which has its own supported-recovery guards. A lock that
  * is absent, a saved terminal outcome or a manually cleared stale lock is not proof that descendants stopped, so
- * only a saved terminal engine outcome (or a final-ended Explore record) counts as resolved.
+ * only a saved terminal engine outcome (an operator-abandoned running engine record is saved as one), a
+ * final-ended Explore record or an explicitly abandoned Explore record counts as resolved.
  */
 export async function assertCanonicalAdmission({
   stateDirectory,
@@ -324,15 +390,22 @@ export async function assertCanonicalAdmission({
     if (typeof record.taskId !== "string") continue;
     if (record.taskId !== basename(name, ".json"))
       refuse(name, "has an identity that does not match its filename");
+    const abandonment = abandonmentEvidence(record);
     if (record.kind === "explore") {
-      if (!exploreFinalEnded(record))
-        refuse(
-          name,
-          "is an Explore record without trustworthy final-end evidence"
-        );
-      continue;
+      if (exploreResolved(record)) continue;
+      refuse(
+        name,
+        abandonment.problem
+          ? `is an Explore record whose abandonment evidence cannot be trusted (${abandonment.problem})`
+          : "is an Explore record without trustworthy final-end evidence"
+      );
     }
     if (TERMINAL_STATUSES.has(record.status)) continue;
+    if (abandonment.present)
+      refuse(
+        name,
+        `is not ended and its abandonment evidence cannot be trusted (${abandonment.problem ?? "it is not ended"})`
+      );
     refuse(
       name,
       record.status === "running"

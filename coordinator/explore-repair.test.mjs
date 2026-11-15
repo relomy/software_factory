@@ -124,7 +124,7 @@ test("an Explore record without final-end evidence is refused, whatever its term
     }
   }));
 
-test("legacy and abandoned Explore records are refused, not repaired", () =>
+test("legacy and untrustworthily abandoned Explore records are refused, not repaired", () =>
   withExploreFixture(async (fixture) => {
     const base = {
       kind: "explore",
@@ -152,7 +152,7 @@ test("legacy and abandoned Explore records are refused, not repaired", () =>
           endedAt: "2026-11-15T12:00:00.000Z",
           events: [{ type: "operator-abandoned" }],
         },
-        /abandoned by the operator/u,
+        /abandonment evidence that cannot be trusted/u,
       ],
     ];
     for (const [taskId, record, message] of cases) {

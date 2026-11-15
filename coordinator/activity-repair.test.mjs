@@ -149,7 +149,7 @@ const selectedRefusals = {
     }),
     /Explore record without trustworthy final-end evidence/,
   ],
-  "an operator-abandoned execution (repair after abandonment is separate work)":
+  "an abandonment event that carries no execution evidence (valid abandonments are in activity-abandonment.test.mjs)":
     [
       (state) => ({
         ...state,
@@ -158,7 +158,7 @@ const selectedRefusals = {
           { type: "operator-abandoned", at: "2026-11-15T00:00:00.000Z" },
         ],
       }),
-      /abandoned/,
+      /abandonment evidence that cannot be trusted/,
     ],
   "an unassociated legacy record": [
     (state) => {

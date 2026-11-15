@@ -1,7 +1,8 @@
 // A real coordinator process for the two-process repair tests, paused by deterministic file barriers. Modes:
 // `engine` and `resume` run the production engine with the production activity lifecycle over a fixture phase
-// runner (a stubbed run repository), and `repair` runs the production `repair-activity` command. All three share a
-// file-backed fake label tracker. Not a test.
+// runner (a stubbed run repository), `repair` runs the production `repair-activity` command and `abandon` the
+// production local `abandon` command (which never touches a label). The first three share a file-backed fake label
+// tracker. Not a test.
 import {
   appendFileSync,
   existsSync,
@@ -9,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { runAbandonCommand } from "./abandon.mjs";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { recordRunEnd } from "./activity-repair-fixtures.mjs";
 import { defaultStateDirectory, runTask } from "./engine.mjs";
@@ -125,13 +127,17 @@ async function engine(resumeChecks) {
 
 const mode = process.argv[2];
 const run =
-  mode === "repair"
-    ? runRepairActivityCommand(process.argv.slice(3), {
-        createTracker: () => tracker,
-      }).then((code) => {
+  mode === "abandon"
+    ? runAbandonCommand(process.argv.slice(3)).then((code) => {
         process.exitCode = code;
       })
-    : engine(mode === "resume");
+    : mode === "repair"
+      ? runRepairActivityCommand(process.argv.slice(3), {
+          createTracker: () => tracker,
+        }).then((code) => {
+          process.exitCode = code;
+        })
+      : engine(mode === "resume");
 run.catch((error) => {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

@@ -5,12 +5,15 @@ import {
   appendFile,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   symlink,
+  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { abandonExecution, contentDigest, executionRun } from "./abandon.mjs";
 import { runTask } from "./engine.mjs";
 import {
   SOURCE,
@@ -110,4 +113,65 @@ export async function recordRunEnd(state, id, runId) {
       event: "run-ended",
     })}\n`
   );
+}
+
+/**
+ * Leaves an engine execution exactly as a crash would strand it: the record as saved while its first phase
+ * started (running, activity accepted, label added) and its label removal impossible. No `run-ended` is recorded.
+ */
+export async function crashedRun(
+  state,
+  {
+    id = "task-a",
+    source = SOURCE,
+    tracker = stuckTracker(),
+    canonicalDirectory = state,
+  } = {}
+) {
+  const runId = `run-${id}-${Math.random().toString(16).slice(2)}`;
+  const path = join(state, `${id}.json`);
+  let snapshot;
+  await runTask(
+    taskNamed(id),
+    {
+      async run() {
+        snapshot = await readFile(path, "utf8");
+        throw new Error("simulated crash");
+      },
+    },
+    state,
+    {
+      coordinatorIdentity,
+      diagnosticsRunId: runId,
+      activity: {
+        source,
+        createTracker: () => tracker,
+        canonicalDirectory,
+        warn: () => {},
+      },
+    }
+  ).catch((error) => {
+    if (!/simulated crash/u.test(error?.message)) throw error;
+  });
+  await writeFile(path, snapshot);
+  return { tracker, runId, path, saved: JSON.parse(snapshot) };
+}
+
+/** The operator's explicit local abandonment of one saved record, as the `abandon` command records it. */
+export async function abandonSaved(state, id, extra = {}) {
+  const path = join(state, `${id}.json`);
+  const raw = await readFile(path, "utf8");
+  const record = JSON.parse(raw);
+  return abandonExecution({
+    stateDirectory: state,
+    taskId: id,
+    reason: "coordinator crashed; inspected and stopped",
+    evidence: "operator-notes/2026-11-15",
+    attestStopped: true,
+    expectedDigest: contentDigest(raw),
+    ...(executionRun(record, id).runId
+      ? { expectedRunId: executionRun(record, id).runId }
+      : {}),
+    ...extra,
+  });
 }

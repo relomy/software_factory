@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { contentDigest } from "./abandon.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 
 const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)
@@ -103,6 +104,7 @@ async function withFixture(body) {
       );
       processes.push(proc);
       return {
+        proc,
         done,
         reached: (point) =>
           waitForFile(join(shared, `${name}.${point}.reached`)),
@@ -136,6 +138,24 @@ async function withFixture(body) {
       );
     const repair = (name, taskId) =>
       spawnChild(exploreChild, name, ["repair", "--task-id", taskId], []);
+    // The operator's explicit local abandonment, naming the digest `status` would show and the Explore run id.
+    const abandon = async (name, taskId) => {
+      const raw = await readFile(join(canonical, `${taskId}.json`), "utf8");
+      return spawnChild(
+        exploreChild,
+        name,
+        [
+          "abandon",
+          ...["--task-id", taskId],
+          ...["--reason", "coordinator crashed; inspected and stopped"],
+          ...["--evidence", "operator-notes/2026-11-15"],
+          "--attest-stopped",
+          ...["--expected-digest", contentDigest(raw)],
+          ...["--expected-run-id", taskId],
+        ],
+        []
+      );
+    };
     const engine = (name, issue) =>
       spawnChild(
         engineChild,
@@ -156,6 +176,7 @@ async function withFixture(body) {
         explore,
         publish,
         repair,
+        abandon,
         engine,
         labels: async () =>
           JSON.parse(await readFile(join(shared, "labels.json"), "utf8")),
@@ -285,4 +306,70 @@ test(
       assert.match(finished.stderr, /skipped \(alternate-state-directory/u);
       assert.deepEqual(await labels(), ["bug"]);
     })
+);
+
+test(
+  "a killed accepted Explore strands its lease; clearing it does not resolve it, explicit abandonment does, and a separate repair converges",
+  { timeout: 120_000 },
+  () =>
+    withFixture(
+      async ({
+        canonical,
+        explore,
+        repair,
+        abandon,
+        engine,
+        labels,
+        exploreRecord,
+      }) => {
+        const doomed = explore("doomed", 9, { barriers: ["accepted"] });
+        await doomed.reached("accepted");
+        doomed.proc.kill("SIGKILL");
+        await doomed.done;
+        const taskId = (await exploreRecord()).taskId;
+        assert.equal((await labels()).includes(LABEL), true);
+
+        // The stranded lease refuses repair and abandonment alike, and nothing clears it.
+        for (const refused of [
+          await repair("leased-repair", taskId).done,
+          await (await abandon("leased-abandon", taskId)).done,
+        ]) {
+          assert.equal(refused.code, 1);
+          assert.match(refused.stderr, /single-active-task lease/u);
+        }
+        assert.equal(await exists(join(canonical, "active-task.lock")), true);
+
+        // Manual clearance does not resolve it: repair and managed admission refuse the unresolved record.
+        await rm(join(canonical, "active-task.lock"));
+        assert.match(
+          (await repair("unresolved", taskId).done).stderr,
+          /without trustworthy final-end evidence/u
+        );
+        assert.match(
+          (await engine("blocked", 8).done).stderr,
+          /Explore record without trustworthy final-end evidence/u
+        );
+        assert.equal((await labels()).includes(LABEL), true);
+
+        // Abandonment alone leaves the label; the repair is a separate, later request.
+        const retired = await (await abandon("retire", taskId)).done;
+        assert.equal(retired.code, 0, retired.stderr);
+        assert.equal((await labels()).includes(LABEL), true);
+        const record = await exploreRecord();
+        assert.equal(record.terminationReason, "interrupted");
+        assert.equal(record.finalEndedAt, undefined);
+
+        const converged = await repair("converge", taskId).done;
+        assert.equal(converged.code, 0, converged.stderr);
+        assert.equal(JSON.parse(converged.stdout).status, "confirmed");
+        assert.deepEqual(await labels(), ["bug"]);
+        const after = await exploreRecord();
+        assert.equal(after.events.at(-1).basis, "operator-abandonment");
+        assert.equal(after.finalEndedAt, undefined);
+
+        // New managed work is admitted once the abandoned record is resolved.
+        const next = await explore("next", 9).done;
+        assert.equal(next.code, 0, next.stderr);
+      }
+    )
 );

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   createRepairTracker,
+  repairActivity,
   runRepairActivityCommand,
 } from "./activity-repair.mjs";
 import { main } from "./cli.mjs";
@@ -110,15 +111,15 @@ const gh =
 
 const SAVED = { mode: "gh-fallback", login: "operator" };
 
-test("the production tracker uses the writer token host-side only and the saved identity must match", async () => {
+test("the production tracker uses the writer token host-side only and reports the repair-time identity", async () => {
   const calls = [];
   const token = "ghp_VERY_SECRET";
-  const tracker = await createRepairTracker({
+  const { tracker, identity } = await createRepairTracker({
     source: { repo: "o/r", issue: 7 },
-    writerIdentity: { mode: "explicit-credential", login: "bot" },
     env: { FACTORY_WRITER_TOKEN: token },
     gh: gh(calls, { login: "bot" }),
   });
+  assert.deepEqual(identity, { mode: "explicit-credential", login: "bot" });
   assert.deepEqual(await tracker.readIssueLabels({ repo: "o/r", issue: 7 }), [
     LABEL,
   ]);
@@ -138,39 +139,81 @@ test("the production tracker uses the writer token host-side only and the saved 
   );
 });
 
-for (const [name, saved, env, login, pattern] of [
+for (const [name, env, login, expected] of [
   [
     "a different credential mode",
-    SAVED,
     { FACTORY_WRITER_TOKEN: "t" },
     "operator",
-    /credential mode/,
+    { mode: "explicit-credential", login: "operator" },
   ],
-  ["a different login", SAVED, {}, "someone-else", /login/],
-  ["an unresolvable login when one was saved", SAVED, {}, "", /login/],
+  [
+    "a different login",
+    {},
+    "someone-else",
+    { mode: "gh-fallback", login: "someone-else" },
+  ],
+  ["an unresolvable login", {}, "", { mode: "gh-fallback", login: null }],
 ]) {
-  test(`the production tracker refuses ${name} before any label call`, async () => {
+  test(`the production tracker no longer requires the saved writer identity: ${name} is recorded, not refused`, async () => {
     const calls = [];
-    await assert.rejects(
-      createRepairTracker({
-        source: { repo: "o/r", issue: 7 },
-        writerIdentity: saved,
-        env,
-        gh: gh(calls, { login }),
-      }),
-      pattern
-    );
-    assert.equal(
-      calls.some((call) => call.args.some((a) => String(a).includes("labels"))),
-      false
-    );
+    const { tracker, identity } = await createRepairTracker({
+      source: { repo: "o/r", issue: 7 },
+      env,
+      gh: gh(calls, { login }),
+    });
+    assert.deepEqual(identity, expected);
+    assert.notDeepEqual(identity, SAVED);
+    assert.equal(typeof tracker.removeIssueLabel, "function");
   });
 }
 
+test("repair under a different writer identity succeeds and records the repair-time identity in its diagnostics, leaving the saved identity", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+    const before = JSON.parse(
+      await readFile(join(canonical, "task-a.json"), "utf8")
+    );
+    const repairIdentity = { mode: "explicit-credential", login: "bot" };
+    const tracker = fakeTracker({ labels: [LABEL] });
+    const outcome = await repairActivity({
+      stateDirectory: canonical,
+      canonicalDirectory: canonical,
+      taskId: "task-a",
+      createTracker: async (request) => {
+        // The saved identity is no longer offered as a rule for the tracker to enforce.
+        assert.equal("writerIdentity" in request, false);
+        return { tracker, identity: repairIdentity };
+      },
+    });
+    assert.equal(outcome.status, "confirmed");
+    const after = JSON.parse(
+      await readFile(join(canonical, "task-a.json"), "utf8")
+    );
+    assert.deepEqual(after.writerIdentity, before.writerIdentity);
+    assert.deepEqual(after.activity.sync.writerIdentity, repairIdentity);
+    const event = after.events.at(-1);
+    assert.equal(event.type, "activity-repair");
+    assert.deepEqual(event.writerIdentity, repairIdentity);
+  }));
+
+test("a repair with a plain tracker records no identity", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+    await repairActivity({
+      stateDirectory: canonical,
+      canonicalDirectory: canonical,
+      taskId: "task-a",
+      createTracker: () => fakeTracker({ labels: [LABEL] }),
+    });
+    const after = JSON.parse(
+      await readFile(join(canonical, "task-a.json"), "utf8")
+    );
+    assert.equal(after.activity.sync.writerIdentity, undefined);
+  }));
+
 test("a record with no saved identity is repaired with the current writer identity", async () => {
-  const tracker = await createRepairTracker({
+  const { tracker } = await createRepairTracker({
     source: { repo: "o/r", issue: 7 },
-    writerIdentity: null,
     env: {},
     gh: gh([]),
   });

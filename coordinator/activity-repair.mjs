@@ -9,15 +9,16 @@ import { join, resolve } from "node:path";
 import {
   ACTIVITY_LABEL,
   TERMINAL_STATUSES,
+  abandonmentEvidence,
   assertCanonicalAdmission,
   exploreFinalEnded,
+  exploreResolved,
   resolveActivityScope,
   synchronizeActivity,
 } from "./activity.mjs";
 import {
   acquireLease,
   defaultStateDirectory,
-  operatorAbandonment,
   releaseLease,
 } from "./engine.mjs";
 import { executionRun, saveRecordAtomically } from "./abandon.mjs";
@@ -109,25 +110,23 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
     refuse(`The saved record's identity does not match task ${taskId}`);
   if (state.kind !== undefined && state.kind !== "explore")
     refuse(`Task ${taskId} is a record of an unsupported kind`);
+  // An operator abandonment counts only when its saved evidence is trustworthy for this execution; present but
+  // ambiguous or corrupt evidence is refused, never guessed around.
+  const abandonment = abandonmentEvidence(state);
+  if (abandonment.problem)
+    refuse(
+      `Task ${taskId} has abandonment evidence that cannot be trusted (${abandonment.problem})`
+    );
+  const abandoned = abandonment.present;
   if (state.kind === "explore") {
-    // An abandonment is the operator's decision, not cleanup evidence; repair after it is a separate capability.
-    if (operatorAbandonment(state))
-      refuse(
-        `Task ${taskId} was abandoned by the operator; repair after abandonment is not available here`
-      );
-    if (!exploreFinalEnded(state))
+    if (!exploreResolved(state))
       refuse(
         `Task ${taskId} is an Explore record without trustworthy final-end evidence`
       );
-  } else {
-    if (!TERMINAL_STATUSES.has(state.status))
-      refuse(
-        `Task ${taskId} has not ended (saved status ${JSON.stringify(state.status)}); resolve it first with a supported resume or explicit abandonment`
-      );
-    if (operatorAbandonment(state))
-      refuse(
-        `Task ${taskId} was abandoned by the operator; repair after abandonment is not available here`
-      );
+  } else if (!TERMINAL_STATUSES.has(state.status)) {
+    refuse(
+      `Task ${taskId} has not ended (saved status ${JSON.stringify(state.status)}); resolve it first with a supported resume or explicit abandonment`
+    );
   }
   if (!state.sourceAssociation)
     refuse(
@@ -153,19 +152,22 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
       `Task ${taskId} has activity facts that do not correlate with its current attempt`
     );
   // Explore saves its end fact only after cleanup, so the saved final-end evidence is enough; an engine's terminal
-  // save precedes cleanup, so it needs the correlated process end or an explicit acknowledgement.
+  // save precedes cleanup, so it needs the correlated process end, the operator's attested abandonment (which says
+  // the work was inspected and stopped, and is saved in the repair event) or an explicit acknowledgement.
   const ended =
-    state.kind === "explore" ||
-    (await processEndRecorded(directory, state, taskId));
-  if (!ended && !acknowledgement)
+    state.kind === "explore"
+      ? exploreFinalEnded(state)
+      : await processEndRecorded(directory, state, taskId);
+  const viaAbandonment = !ended && abandoned;
+  if (!ended && !viaAbandonment && !acknowledgement)
     refuse(
       `Task ${taskId} ended, but there is no correlated record that the process ended and finished cleanup; inspect and stop any remaining work, then repeat with --acknowledge-uncertainty "<what you inspected>"`
     );
   return {
     source: { ...state.sourceAssociation },
     attempt: activity.attempt,
-    writerIdentity: state.writerIdentity ?? null,
-    acknowledged: !ended,
+    acknowledged: !ended && !viaAbandonment,
+    basis: viaAbandonment ? "operator-abandonment" : undefined,
   };
 }
 
@@ -220,13 +222,21 @@ export async function repairActivity({
     const selection = JSON.stringify([selected.attempt, selected.source]);
     let reason;
     let mutated = false;
+    // The writer identity this repair ran under (when the transport reports one), saved with its diagnostics.
+    let repairIdentity;
     const outcome = await synchronizeActivity({
       createTracker: async () => {
-        const tracker = await createTracker({
-          source: selected.source,
-          writerIdentity: selected.writerIdentity,
-        });
-        if (!tracker) return tracker;
+        // The saved writer identity is never a rule here: the tracker may be built for the current credential, and
+        // `{ tracker, identity }` reports who that was, which is recorded with the repair diagnostics.
+        const made = await createTracker({ source: selected.source });
+        if (!made) return made;
+        const tracker =
+          typeof made.readIssueLabels === "function" ? made : made.tracker;
+        if (made.identity)
+          repairIdentity = {
+            mode: made.identity.mode,
+            login: made.identity.login ?? null,
+          };
         return {
           readIssueLabels: (request) => tracker.readIssueLabels(request),
           addIssueLabel: (request) => {
@@ -261,7 +271,7 @@ export async function repairActivity({
         if (
           state.activity?.attempt !== selected.attempt ||
           !(state.kind === "explore"
-            ? exploreFinalEnded(state)
+            ? exploreResolved(state)
             : TERMINAL_STATUSES.has(state.status))
         )
           throw new Error("the record changed since it was selected");
@@ -269,6 +279,7 @@ export async function repairActivity({
           ...diagnostic,
           attempt: selected.attempt,
           source: "repair",
+          ...(repairIdentity ? { writerIdentity: repairIdentity } : {}),
         };
         if (diagnostic.status !== "pending")
           (state.events ??= []).push({
@@ -278,6 +289,8 @@ export async function repairActivity({
             status: diagnostic.status,
             at: diagnostic.at,
             ...(diagnostic.detail ? { detail: diagnostic.detail } : {}),
+            ...(repairIdentity ? { writerIdentity: repairIdentity } : {}),
+            ...(selected.basis ? { basis: selected.basis } : {}),
             ...(selected.acknowledged ? { acknowledgement } : {}),
           });
         await save(statePath, `${JSON.stringify(state, null, 2)}\n`);
@@ -308,26 +321,21 @@ export async function repairActivity({
 
 /**
  * The production label tracker for a repair: the same credential rule as a run (`FACTORY_WRITER_TOKEN`, otherwise
- * the operator's `gh` login, never argv or saved state) and the same identity rule as other later writes: the
- * writer identity saved with the execution must match the current one, or nothing is written.
+ * the operator's `gh` login, never argv or saved state). Unlike a later publication, the current credential mode and
+ * login need not match the identity saved with the execution (a token may have changed since): the writer identity
+ * used now is returned as `identity` and recorded in the repair diagnostics, never enforced against the saved one.
  */
 export async function createRepairTracker({
   source,
-  writerIdentity,
   env = process.env,
   gh = createGhRunner(),
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   const identity = await resolveWriterIdentity({ credential, gh });
-  if (writerIdentity?.mode && identity.mode !== writerIdentity.mode)
-    throw new Error(
-      `The writer credential mode (${identity.mode}) differs from the saved one (${writerIdentity.mode}); restore the saved writer identity`
-    );
-  if (writerIdentity?.login && identity.login !== writerIdentity.login)
-    throw new Error(
-      `The current writer login differs from the saved one (${writerIdentity.login}); restore the saved writer identity`
-    );
-  return createGhTracker({ repo: source.repo, credential, gh });
+  return {
+    tracker: createGhTracker({ repo: source.repo, credential, gh }),
+    identity,
+  };
 }
 
 export const REPAIR_USAGE =
