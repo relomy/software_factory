@@ -24,7 +24,20 @@ import {
 import { runReadinessCommand } from "./readiness.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { runStatusCommand } from "./status.mjs";
-import { createGhRunner, createImplementationWriters } from "./gh.mjs";
+import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
+import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.mjs";
+import {
+  createActivityTracker as createProductionActivityTracker,
+  createGhRunner,
+  createImplementationWriters,
+} from "./gh.mjs";
+import {
+  parseSourceIssueFlag,
+  describeSourceIssue,
+  normalizeSourceIssue,
+  sameSourceIssue,
+  taskSourceIssue,
+} from "./activity.mjs";
 import {
   resolveFactoryPullRequest,
   publicationBranch,
@@ -45,6 +58,7 @@ export async function main(
     createWriters = createImplementationWriters,
     createPhaseRunner = makePhaseRunner,
     createExploreGithub,
+    createActivityTracker = createProductionActivityTracker,
     fetchIssue = async (repo, issue) =>
       JSON.parse(
         await createGhRunner()([
@@ -63,6 +77,9 @@ export async function main(
 ) {
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
+  if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
+  if (args[0] === "repair-activity")
+    return runRepairActivityCommand(args.slice(1));
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
@@ -71,7 +88,7 @@ export async function main(
   if (args[0] === "readiness") return runReadinessCommand(args.slice(1));
   if (args[0] !== "run") {
     throw new Error(
-      "Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]"
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | readiness [publish] --repo <checkout> --issue <number> [options] | explore --repo <checkout> --issue <number> --model <model> --codex-home <auth directory> [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   const options = parseOptions(args.slice(1));
@@ -79,6 +96,10 @@ export async function main(
     throw new Error("--task and --issue cannot be combined");
   if (!options.task && options.issue === undefined)
     throw new Error("--task or --issue is required");
+  if (options.issue !== undefined && options.sourceIssue !== undefined)
+    throw new Error(
+      "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
+    );
   if (options.issue !== undefined) options.implementFromMain = true;
   if (options.readinessOnly && options.resumeChecks)
     throw new Error("--readiness-only cannot be combined with --resume-checks");
@@ -146,11 +167,16 @@ export async function main(
   }
   if (options.branch && options.implementFromMain)
     throw new Error("--branch is not supported for implementation runs");
+  // Only direct issue input names a source issue; a task name, text or report destination never does.
+  const resolvedRepository =
+    options.issue !== undefined
+      ? repositorySlug(resolve(options.repositoryPath))
+      : undefined;
   const suppliedTask =
     options.issue !== undefined
       ? await taskFromIssue(
           {
-            repo: repositorySlug(resolve(options.repositoryPath)),
+            repo: resolvedRepository,
             issue: options.issue,
             noWriters: options.noWriters,
           },
@@ -161,6 +187,13 @@ export async function main(
             options.implementFromMain ||
             options.reviewPullRequest !== undefined,
         });
+  // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
+  // must agree). A task name, text, PR number or report destination never supplies it.
+  const sourceIssue = resolveSourceIssue({
+    options,
+    task: suppliedTask,
+    resolvedRepository,
+  });
   if (options.implementFromMain)
     options.branch = publicationBranch(suppliedTask.id);
   let task = suppliedTask;
@@ -372,6 +405,12 @@ export async function main(
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
+      activity: issueActivity({
+        options,
+        writers,
+        sourceIssue,
+        createActivityTracker,
+      }),
     });
   } catch (error) {
     runError = error;
@@ -417,6 +456,75 @@ export async function main(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
+}
+
+function resolveSourceIssue({ options, task, resolvedRepository }) {
+  if (options.issue !== undefined)
+    return normalizeSourceIssue({
+      repo: resolvedRepository,
+      issue: options.issue,
+    });
+  const fromTask = taskSourceIssue(task);
+  if (options.sourceIssue === undefined) return fromTask;
+  const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
+    options.repositoryPath
+      ? repositorySlug(resolve(options.repositoryPath))
+      : undefined
+  );
+  if (fromTask && !sameSourceIssue(fromTask, fromFlag))
+    throw new Error(
+      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`
+    );
+  return fromFlag;
+}
+
+const commandUsage = (usage) =>
+  usage.replace("Usage: node coordinator/cli.mjs ", "");
+
+// The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
+// (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
+// skip. The tracker is built lazily, so a skipped run never looks up a credential for it.
+function issueActivity({
+  options,
+  writers,
+  sourceIssue: source,
+  createActivityTracker,
+}) {
+  const skipReason = options.noWriters
+    ? "no-writers"
+    : options.runner === "fixture"
+      ? "fixture"
+      : undefined;
+  let built;
+  return {
+    ...(source ? { source } : {}),
+    ...(skipReason ? { skipReason } : {}),
+    // One transport serves the add and the removal; a failed construction is never cached.
+    createTracker: async (effective) => {
+      built ??= Promise.resolve(
+        buildTracker(effective?.source ?? source)
+      ).catch((error) => {
+        built = undefined;
+        throw error;
+      });
+      return built;
+    },
+    canonicalDirectory: defaultStateDirectory(),
+    warn: (message) => console.error(message),
+  };
+  function buildTracker(target) {
+    // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
+    if (writers?.tracker && target && options.repositoryPath) {
+      let checkout;
+      try {
+        checkout = repositorySlug(resolve(options.repositoryPath));
+      } catch {
+        checkout = undefined;
+      }
+      if (checkout?.toLowerCase() === target.repo) return writers.tracker;
+    }
+    return createActivityTracker({ repo: target.repo, issue: target.issue });
+  }
 }
 
 // Status observes only process existence and start time; never capture arguments or environment.
@@ -499,6 +607,7 @@ function parseOptions(args) {
     else if (option === "--runner") options.runner = value;
     else if (option === "--repo") options.repositoryPath = value;
     else if (option === "--issue") options.issue = Number(value);
+    else if (option === "--source-issue") options.sourceIssue = value;
     else if (option === "--branch") options.branch = value;
     else if (option === "--model") options.model = value;
     else if (option === "--codex-home") options.codexHome = value;

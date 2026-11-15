@@ -1,0 +1,24 @@
+# Canonical-only activity, admission refusal, and local abandonment
+
+Status: accepted 2026-11-15 (#153, with #154–#159); revisit if the factory gains more than one operator host or a real scheduler.
+
+## Context
+
+An operator cannot see from a source issue whether a factory execution is in progress. A crash leaves a saved `running` record and a stale label, and a saved terminal outcome does not prove that the coordinator's descendants (sandbox, model, checks) stopped. The factory has one or a few runs, not a distributed scheduling problem, so any answer has to stay small, keep retained work, and never turn a successful execution into a failure.
+
+## Decision
+
+- **The label is canonical-only.** `agent:in-progress` describes executions in this account's canonical state directory, identified by device and inode, never by path. Any other `--state-dir`, the fixture runner, `--no-writers` and an execution with no explicit source issue skip it visibly and unchanged. The label never restricts execution, and unmanaged overlap is allowed. Presence may be stale; absence proves nothing.
+- **Admission refuses unresolved records.** Under the existing directory lease, a managed run is refused before anything is saved when another record in the canonical directory is an unresolved `running` engine record, an Explore record with no final-end evidence or trustworthy abandonment, or an unreadable, corrupt or ambiguously named execution record. A missing lock or manually cleared lease resolves nothing. A refused admission exits 1, permanently. Admission accepts a saved terminal engine outcome as resolved, even though it does not prove descendants stopped, because otherwise every earlier run would block all new work; only repair demands more.
+- **Readiness never blocks the real factory.** Readiness is a legacy mode kept for now. Its own `publication-*` and `answer-*` files are not execution records and never refuse admission or repair, even when damaged. A readiness child that actually runs as an engine run is a real execution and counts like any other.
+- **Local abandonment is the only way out of an unresolved record that no supported recovery ends.** `abandon` takes the operator's reason, evidence reference, an explicit attestation that the work stopped, the record's content digest and (when it has one) its run id. It saves one `operator-abandoned` event with the end facts in a single atomic write, never takes over or waits on a lease, and touches no label, report, model or storage. A running engine record becomes the existing `failed`; an Explore record with no termination becomes `interrupted`. No new lifecycle state exists, and an abandoned execution is never restarted.
+- **Label repair is separate and explicit.** `repair-activity` removes a stale label for one ended execution after a fresh reload, with the correlated end of the process or an operator acknowledgement (an abandonment is that attestation). It records the writer identity used at repair time instead of enforcing the saved one.
+- **Activity is best-effort.** Label failures, timeouts and uncertain HTTP effects are recorded as bounded diagnostics and never change an execution's outcome, report or publication.
+
+## Consequences
+
+- One unresolved record in the canonical directory blocks all managed admission until the operator inspects it and abandons or resumes it. A record saved before this feature that lacks final-end evidence needs the one-time `status` then `abandon` cleanup described in [issue-activity.md](../coordinator/issue-activity.md#legacy-explore-records).
+- The operator carries the attestation: the coordinator cannot prove that descendants stopped, and abandonment says so in its saved note.
+- The guard reads only the canonical directory's top-level records, so it costs one directory read per admission and never inspects other directories or hosts.
+- Reversing this means redoing admission, repair, `status` and recovery, which all assume that one canonical directory, one lease and one saved abandonment event.
+- Detail: [issue-activity.md](../coordinator/issue-activity.md), [run-lifecycle.md](../coordinator/run-lifecycle.md#operator-abandonment) and the [abandonment how-to](../../coordinator/README.md#abandoning-a-stranded-execution).

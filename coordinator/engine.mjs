@@ -6,7 +6,6 @@ import {
   readFile,
   readdir,
   readlink,
-  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -15,10 +14,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { admitActivity, assertSourceAssociation } from "./activity.mjs";
+import { TASK_ID } from "./execution-run.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
 import { resultShapeError } from "./result-shape.mjs";
+import { saveRecordAtomically } from "./save-record.mjs";
 import { setupFinding } from "./task-sandboxes.mjs";
 import {
   publishDraftPullRequest,
@@ -96,6 +98,7 @@ export async function runTask(
     initializeRunRepository,
     reopenRunRepository,
     diagnosticsRunId,
+    activity: activityRequest,
   } = options;
   if (startFromMain && (resumeChecks || retrySetup || readinessOnly)) {
     throw new Error(
@@ -134,8 +137,18 @@ export async function runTask(
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
+  let activity;
 
   try {
+    // Issue activity: scope and admission are decided under the lease, before anything is saved or accepted.
+    if (activityRequest)
+      activity = await admitActivity({
+        activity: activityRequest,
+        stateDirectory,
+        taskId: task.id,
+        statePath,
+        persist,
+      });
     let startingCommit;
     if (startFromMain) {
       // A new implementation run starts from the main tip resolved now, never from prior worktrees or edits.
@@ -155,7 +168,8 @@ export async function runTask(
       coordinatorIdentity,
       executionConfig,
       intervention,
-      reopenRunRepository
+      reopenRunRepository,
+      activityRequest?.source
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -734,6 +748,9 @@ export async function runTask(
       });
     };
 
+    // Execution is durably accepted: record the attempt and its source, then add the label (best effort).
+    await activity?.accept(state);
+
     try {
       if (initializeRunRepository && !state.runRepository) {
         state.currentPhase = "repository-initialization";
@@ -917,7 +934,12 @@ export async function runTask(
     try {
       await phaseRunner.close?.();
     } finally {
-      await releaseLease(lock, task.id);
+      try {
+        // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
+        await activity?.finalize();
+      } finally {
+        await releaseLease(lock, task.id);
+      }
     }
   }
 }
@@ -941,14 +963,27 @@ function isInvalidResultEnd(error) {
   );
 }
 
+/** The operator's recorded decision to abandon a saved execution (see abandon.mjs), if any. */
+export function operatorAbandonment(state) {
+  return Array.isArray(state?.events)
+    ? state.events.find((event) => event?.type === "operator-abandoned")
+    : undefined;
+}
+
 /**
  * Classifies a saved state for `--resume-checks`. Pure: it only reads the state.
  * A run that stopped mid-run is `running` or `failed` with a recorded run repository; it is
  * `interrupted` (resumable at checks) unless `unrecoverable` names why it is not. The reasons are
  * checked in order: initialization incomplete, implementation result missing, source-git change.
- * Anything else (including a legacy run without a run repository) is neither.
+ * An operator-abandoned run is never interrupted. Anything else (including a legacy run without a run
+ * repository) is neither.
  */
 export function classifyRecovery(state) {
+  if (operatorAbandonment(state))
+    return {
+      interrupted: false,
+      unrecoverable: "the execution was abandoned by the operator",
+    };
   const midRun =
     state.runRepository &&
     (state.status === "running" || state.status === "failed");
@@ -972,7 +1007,8 @@ async function loadOrStartState(
   coordinatorIdentity,
   executionConfig,
   intervention,
-  reopenRunRepository
+  reopenRunRepository,
+  suppliedSource
 ) {
   if (await exists(statePath)) {
     if (!resumeChecks && !retrySetup)
@@ -985,6 +1021,20 @@ async function loadOrStartState(
     const retained = state.runRepository
       ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
       : undefined;
+    // An abandoned attempt is refused here, before either resume branch reopens or changes anything.
+    const abandonment = operatorAbandonment(state);
+    if (abandonment)
+      throw new Error(
+        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
+      );
+    // A changed source issue is refused here, before either resume branch reopens or changes anything. It is
+    // separate from the exact execution-configuration comparison and never part of the run's identity.
+    assertSourceAssociation({
+      saved: state.sourceAssociation,
+      supplied: suppliedSource,
+      taskId: task.id,
+      retained,
+    });
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
@@ -1350,12 +1400,7 @@ async function persist(path, state) {
   // The recorded repository head follows the run's head, so a saved run can be reopened at it.
   if (state.runRepository && state.currentHead)
     state.runRepository.currentHead = state.currentHead;
-  const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temporaryPath, path);
+  await saveRecordAtomically(path, `${JSON.stringify(state, null, 2)}\n`);
 }
 
 async function writePhaseEvidence(
@@ -1464,10 +1509,7 @@ async function exists(path) {
 function validateTask(task, { headOptional = false } = {}) {
   if (!task || typeof task !== "object")
     throw new Error("Task must be a JSON object");
-  if (
-    typeof task.id !== "string" ||
-    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(task.id)
-  ) {
+  if (typeof task.id !== "string" || !TASK_ID.test(task.id)) {
     throw new Error(
       "Task id must contain 1–64 lowercase letters, digits, or hyphens"
     );

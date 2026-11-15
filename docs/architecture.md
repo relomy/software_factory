@@ -24,19 +24,21 @@ end status + ended-run report + JSON summary + exit code      (* readiness only 
 
 - The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
 - A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
+- Managed executions in the canonical state directory add and remove an `agent:in-progress` label on their source issue, refuse admission while another record there is unresolved, and can be abandoned locally ([issue-activity.md](coordinator/issue-activity.md); [ADR 0007](adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md)).
 - `run --issue` and `--review-pr` skip readiness. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
 - Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
 - Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps them to exit codes.
 
 ## Seams
 
-The engine reaches the outside world through three injected seams, so the whole workflow runs in tests without a model, GitHub or Sandcastle.
+The engine reaches the outside world through injected seams, so the whole workflow runs in tests without a model, GitHub or Sandcastle.
 
-| Seam                               | Production adapter                                                                                    | Fake                                                                                      |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `phaseRunner.run(phase, context)`  | `SandcastlePhaseRunner` in `coordinator/sandcastle-runner.mjs`                                        | `FixturePhaseRunner` in `coordinator/fixture-runner.mjs`, scripted outcomes keyed by head |
-| `publication` (`{ git, tracker }`) | `createProductionPublication` in `coordinator/publication.mjs`: a git publisher plus the `gh` tracker | tests pair `createGitPublisher` on a temporary git repository with a fake tracker         |
-| `gh` command runner                | `createGhRunner` in `coordinator/gh.mjs`, which `createGhTracker` and the writers call                | tests inject a fake runner and never touch GitHub                                         |
+| Seam                               | Production adapter                                                                                                                                   | Fake                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `phaseRunner.run(phase, context)`  | `SandcastlePhaseRunner` in `coordinator/sandcastle-runner.mjs`                                                                                       | `FixturePhaseRunner` in `coordinator/fixture-runner.mjs`, scripted outcomes keyed by head |
+| `publication` (`{ git, tracker }`) | `createProductionPublication` in `coordinator/publication.mjs`: a git publisher plus the `gh` tracker                                                | tests pair `createGitPublisher` on a temporary git repository with a fake tracker         |
+| `gh` command runner                | `createGhRunner` in `coordinator/gh.mjs`, which `createGhTracker` and the writers call                                                               | tests inject a fake runner and never touch GitHub                                         |
+| activity label tracker             | `createGhTracker`'s label operations, used by `synchronizeActivity` in `coordinator/activity.mjs`, also by `repair-activity` (`activity-repair.mjs`) | tests inject a fake tracker ([issue-activity.md](coordinator/issue-activity.md))          |
 
 `CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [issue-tracker.md](agents/issue-tracker.md#writer-identity).
 

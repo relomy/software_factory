@@ -84,10 +84,11 @@ export function createGhTracker({
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const token = credentialToken(credential);
   const env = token ? { GH_TOKEN: token } : undefined;
-  const call = (args, input) =>
+  const call = (args, input, signal) =>
     gh(args, {
       ...(env ? { env } : {}),
       ...(input !== undefined ? { input } : {}),
+      ...(signal ? { signal } : {}),
     });
   const json = async (args) => JSON.parse((await call(args)) || "null");
   const pages = async (path) => {
@@ -121,9 +122,88 @@ export function createGhTracker({
     entry.body.trim() !== "" &&
     !entry.body.includes(FACTORY_MARKER);
 
+  // Issue activity labels: complete observation and one named label added or removed, nothing else. GitHub
+  // documents POST .../labels as adding to the existing labels (PUT is the replacing form, never used here) but
+  // does not say a missing label is refused, so the label's existence is checked first and it is never created.
+  const labelCall = async (repoName, args, input, signal) => {
+    // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
+    if (String(repoName).toLowerCase() !== repo.toLowerCase())
+      throw new Error(`This tracker writes to ${repo}, not ${repoName}`);
+    try {
+      return await call(args, input, signal);
+    } catch (error) {
+      // gh stderr must never carry the credential into a diagnostic.
+      if (token && error instanceof Error && error.message.includes(token))
+        error.message = error.message.replaceAll(token, "[redacted]");
+      throw error;
+    }
+  };
+
   return {
     listComments,
     createComment: async (issue, body) => postComment(issue, body),
+
+    async readIssueLabels({ repo: repoName, issue, signal }) {
+      const out = await labelCall(
+        repoName,
+        [
+          "api",
+          `repos/${repo}/issues/${issue}/labels?per_page=100`,
+          "--paginate",
+          "--slurp",
+        ],
+        undefined,
+        signal
+      );
+      const pagesOfLabels = JSON.parse(out || "null");
+      const labels = Array.isArray(pagesOfLabels) ? pagesOfLabels.flat() : null;
+      if (!labels || labels.some((label) => typeof label?.name !== "string"))
+        throw new Error("GitHub returned an incomplete label list");
+      return labels.map((label) => label.name);
+    },
+
+    async addIssueLabel({ repo: repoName, issue, label, signal }) {
+      try {
+        await labelCall(
+          repoName,
+          ["api", `repos/${repo}/labels/${encodeURIComponent(label)}`],
+          undefined,
+          signal
+        );
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        throw new Error(
+          `Repository label ${label} does not exist or cannot be read; it is not created (${error.message})`
+        );
+      }
+      await labelCall(
+        repoName,
+        [
+          "api",
+          "--method",
+          "POST",
+          `repos/${repo}/issues/${issue}/labels`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ labels: [label] }),
+        signal
+      );
+    },
+
+    async removeIssueLabel({ repo: repoName, issue, label, signal }) {
+      await labelCall(
+        repoName,
+        [
+          "api",
+          "--method",
+          "DELETE",
+          `repos/${repo}/issues/${issue}/labels/${encodeURIComponent(label)}`,
+        ],
+        undefined,
+        signal
+      );
+    },
 
     async findPullRequest({ branch, marker }) {
       // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
@@ -328,6 +408,19 @@ export async function createGhWriters({
 }
 
 export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
+
+// The label transport for a run with no report writers (a task-file run): the same credential rule as the writers
+// (FACTORY_WRITER_TOKEN, otherwise the operator's gh login), bound to the source issue's repository. Built lazily
+// by the caller, so a skipped run never reaches a credential. The identity never contains the token.
+export async function createActivityTracker({
+  repo,
+  env = process.env,
+  gh = createGhRunner(),
+}) {
+  const credential = credentialToken(env[WRITER_TOKEN_ENV]);
+  const identity = await resolveWriterIdentity({ credential, gh });
+  return { tracker: createGhTracker({ repo, gh, credential }), identity };
+}
 
 // Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
 // FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.

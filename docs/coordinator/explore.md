@@ -10,7 +10,7 @@ Explore starts only on explicit invocation. It pins the checkout's current HEAD 
 
 Sandcastle is the default runner and requires `--model` and a task-owned `--codex-home`, under the usual auth-directory rules. `--runner fixture` serves injected coordinator fixtures; an unscripted fixture invocation cannot generate a report.
 
-Explore creates no delivered fix, commits, pushes, pull requests, tickets, deployments or label changes. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
+Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the investigation is durably accepted, removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
 
 ## Deadline and context
 
@@ -28,9 +28,21 @@ The JSON output and the private `<run-id>.json` record expose three fields separ
 - `terminationReason`: `normal`, `deadline`, `interrupted`, `repository-initialization-failure`, `context-loading-failure` or `execution-failure`.
 - `publication.status`: `published`, `not-published`, `publishing`, `conflict` or `failed`.
 
+The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).
+
 Complete and inconclusive results exit 0 only with normal termination and successful publication. All other ends exit 1. Reports include the starting commit and the writer identity: `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
+
+## Abandoning a stranded run
+
+A crash can leave a run with `terminationReason` null and a stale lease. After inspecting and stopping any descendants and clearing the lease by hand only when safe, `node coordinator/cli.mjs abandon` records the operator's decision locally ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). It needs no label, issue association or GitHub credential and runs no model, reporter or publication.
+
+- A null `terminationReason` becomes `interrupted`; every non-null reason (including `normal` saved before a crash during publication or cleanup, `deadline` and each failure) stays unchanged.
+- One `operator-abandoned` event is appended to the record's optional `events` list with the reason, time, run identity, prior outcome, errors and publication status, and the operator's attestation and evidence reference. `endedAt` records that decision time. It is not when processes stopped, and does not claim successful publication or cleanup.
+- Investigation history, the report or draft, publication state, errors, repositories and heads stay as saved. There is no investigation resume: a later investigation is a new run with a new id.
+- A retained report can still be published with `explore publish`. That never restarts investigation or clears the abandonment.
+- `status` shows the abandonment beside the original termination, publication state and the unproven process and cleanup state.
 
 ## Experimental evidence
 

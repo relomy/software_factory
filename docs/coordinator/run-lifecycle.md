@@ -31,6 +31,7 @@ The state directory holds run state and the lease; see [coordinator/README.md](.
 - Issue task ids are sanitized and shortened deterministically when needed.
 - `--no-writers` runs the whole local workflow with no GitHub writes and gives the task a `-dry` id suffix.
 - `--task <path>` runs a local task, adds no GitHub assumption, and cannot be combined with `--issue`.
+- A direct issue run is also the source association for the `agent:in-progress` activity label: [issue-activity.md](issue-activity.md).
 
 The model's view of the request:
 
@@ -374,7 +375,7 @@ Rescue:
 
 `--resume-checks` is the recovery path after a checks failure or interruption.
 
-Requirements, all matching the saved run: task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration.
+Requirements, all matching the saved run: task id, starting commit, task content (title and request), coordinator commit and dirty digest, and execution configuration. A supplied source issue that differs from the saved one is refused first, before anything is reopened; a resume that supplies none inherits the saved one ([issue-activity.md](issue-activity.md#supported-resumes)); the association is not part of the execution configuration.
 
 It accepts:
 
@@ -411,6 +412,17 @@ Refusals leave the state record untouched and name the retained repository. Noth
 
 `--resume-checks` does not publish.
 
+An operator-abandoned run is refused here, before the repository is reopened or the state changes: `loadOrStartState` checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
+
+### Operator abandonment
+
+`coordinator/abandon.mjs` (`abandon` command; how-to in [coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)) lets an operator who has inspected and stopped a stranded run retire it locally. It acquires the same directory lease as `runTask`, so any existing lease (held, stale or malformed) refuses it without waiting, reloads the selected record, and verifies its content digest and recorded run identity (`--expected-run-id` is required whenever the record carries a run identity, and `status` shows it). It does not call `finish`, so no reporter, label or other remote effect runs.
+
+- A `running` record becomes `failed`: `currentPhase` is `finished`, `finishedAt` is the operator's decision time, the prior phase moves to `failedPhase`, and `error` names the operator abandonment. History, including unfinished `started` entries, is untouched and no model result is invented.
+- Records already at an end status keep status, error, finish time, findings and report.
+- One appended `operator-abandoned` event holds the reason, time, execution identity, prior outcome, phase and error, and the operator's stopped-work attestation with its evidence reference. It is saved with the end facts in one atomic write; if that write fails the record is unchanged.
+- The decision time does not say when descendants actually stopped, and no cleanup success is claimed.
+
 ### `--retry-setup`
 
 `--retry-setup` is keyed on a saved run's failed-setup state: a failed readiness attempt proven to have stopped before the model, within the one-retry cap.
@@ -418,6 +430,7 @@ Refusals leave the state record untouched and name the retained repository. Noth
 - It does not require `--readiness-only` and cannot be combined with `--resume-checks`.
 - A setup failure after the readiness phase is not marked retryable.
 - Any failure leaves the state record untouched.
+- An operator-abandoned run is refused before its repository is reopened.
 - For a saved independent run, the engine reopens and verifies the recorded repository (never the source repository) and requires it to still be at the run's head.
 - The CLI takes the commands and readiness mode from the saved run, not from `.factory.json` or the flags, then retries from readiness.
 - A legacy run keeps its source-repository retry, still matched against the same task and configuration flags.
@@ -427,3 +440,4 @@ Refusals leave the state record untouched and name the retained repository. Noth
 - The lease serializes all tasks sharing one state directory.
 - A crash leaves `active-task.lock` in place deliberately, so another process cannot silently duplicate work.
 - Clearing a stale lease: [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work). `repair-activity` takes the same lease once and only removes a stale label of a safely ended execution: [issue-activity.md](issue-activity.md#repair).

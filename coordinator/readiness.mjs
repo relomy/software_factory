@@ -7,6 +7,11 @@ import { fileURLToPath } from "node:url";
 import { acquireLease, releaseLease } from "./engine.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
+import {
+  assertSourceAssociation,
+  describeSourceIssue,
+  normalizeSourceIssue,
+} from "./activity.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const defaultStatePath = () =>
@@ -14,7 +19,40 @@ const defaultStatePath = () =>
 const readinessResultLabel = "needs-human";
 const readinessRequestLabel = "agent:readiness";
 
-export async function runReadinessCommand(args) {
+// Runs the engine for a prepared task and resolves to its exit status. Injectable so preparation and dispatch can be
+// observed without a model.
+function spawnEngine(cliArguments) {
+  const execution = spawnSync(process.execPath, cliArguments, {
+    cwd: root,
+    stdio: "inherit",
+  });
+  if (execution.error) throw execution.error;
+  return execution.status ?? 1;
+}
+
+// Only the executing child accepts execution and reports activity. Preparation and dispatch never touch a label or
+// create an activity attempt; they only carry the one explicit source issue to the child and refuse a changed one
+// before anything is prepared. The readiness `--issue` is that source issue: direct issue execution input. Readiness
+// has no `--source-issue` of its own (it only passes one to the child it dispatches).
+const sourceIssueArguments = (source) =>
+  source ? ["--source-issue", describeSourceIssue(source)] : [];
+
+// The readiness `--issue` is the association: it is always the repository's own issue, and no flag can name another.
+const readinessSourceIssue = (repository, options) =>
+  normalizeSourceIssue({ repo: repository, issue: options.issue });
+
+async function savedAssociation(path) {
+  try {
+    return JSON.parse(await readFile(path, "utf8")).sourceAssociation;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function runReadinessCommand(
+  args,
+  { dispatch = spawnEngine } = {}
+) {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
       "Usage: node coordinator/cli.mjs readiness --repo <checkout> --issue <number> --branch <branch> --codex-home <task-owned auth dir> [options]\n       node coordinator/cli.mjs readiness publish --repo <checkout> --issue <number> --task-id <id> [options]\n       node coordinator/cli.mjs readiness continue --repo <checkout> --issue <number> --task-id <id> --answer-comment-id <id> --branch <branch> --codex-home <task-owned auth dir> [--parent-request <saved request.json>] [--repin-answer] [options]\n"
@@ -35,6 +73,11 @@ export async function runReadinessCommand(args) {
     { fetchIssue: async (...args) => (issue = fetchIssue(...args)) }
   );
   const taskId = options.taskId ?? readinessTaskId(repository, options.issue);
+  // Publication never reports activity, so only run and continue carry a source issue.
+  const suppliedSource =
+    action === "publish"
+      ? undefined
+      : readinessSourceIssue(repository, options);
 
   if (action === "continue") {
     const result = await continueFromHumanAnswer({
@@ -46,6 +89,7 @@ export async function runReadinessCommand(args) {
       answerCommentId: options.answerCommentId,
       repinAnswer: options.repinAnswer,
       parentRequestPath: options.parentRequest,
+      sourceIssue: suppliedSource,
       github: githubClient,
     });
     if (result.duplicate && !result.recoverable) {
@@ -72,13 +116,9 @@ export async function runReadinessCommand(args) {
       "--readiness-only",
       "--deadline-minutes",
       String(options.deadlineMinutes),
+      ...sourceIssueArguments(result.sourceAssociation),
     ];
-    const execution = spawnSync(process.execPath, cli, {
-      cwd: root,
-      stdio: "inherit",
-    });
-    if (execution.error) throw execution.error;
-    process.exitCode = execution.status ?? 1;
+    process.exitCode = await dispatch(cli);
     return;
   }
 
@@ -107,6 +147,8 @@ export async function runReadinessCommand(args) {
     throw new Error(
       `Expected issue #${options.issue} to remain open; found ${issue.state}`
     );
+  const saved = await savedAssociation(join(stateDirectory, `${taskId}.json`));
+  assertSourceAssociation({ saved, supplied: suppliedSource, taskId });
   const issueRevision = run("git", ["hash-object", "--stdin"], {
     input: `${issue.title}\n\n${issue.body}`,
   });
@@ -187,13 +229,9 @@ export async function runReadinessCommand(args) {
           "Explicit retry of a proven pre-model readiness setup failure",
         ]
       : []),
+    ...sourceIssueArguments(suppliedSource),
   ];
-  const result = spawnSync(process.execPath, cli, {
-    cwd: root,
-    stdio: "inherit",
-  });
-  if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  process.exitCode = await dispatch(cli);
 }
 
 export async function reconcileReadinessPublication({
@@ -241,6 +279,7 @@ export async function continueFromHumanAnswer({
   answerCommentId,
   repinAnswer = false,
   parentRequestPath,
+  sourceIssue: suppliedSource,
   github,
 }) {
   if (
@@ -265,6 +304,14 @@ export async function continueFromHumanAnswer({
     ) {
       throw new Error(`Task ${taskId} is not waiting for a human answer`);
     }
+    // The parent's saved association (or a validated explicit one for a legacy parent) goes to the child; a changed
+    // one is refused before the answer is pinned or any child is created.
+    assertSourceAssociation({
+      saved: state.sourceAssociation,
+      supplied: suppliedSource,
+      taskId,
+    });
+    const sourceAssociation = state.sourceAssociation ?? suppliedSource;
     const requestPath =
       parentRequestPath ?? join(stateDirectory, "requests", `${taskId}.json`);
     const pinnedRequest = JSON.parse(await readFile(requestPath, "utf8"));
@@ -437,6 +484,7 @@ export async function continueFromHumanAnswer({
         recoverable: !childState,
         taskId: existing.childTaskId,
         status: childState?.status ?? existing.status,
+        sourceAssociation,
         answer: existing,
         taskPath: join(
           stateDirectory,
@@ -492,6 +540,7 @@ export async function continueFromHumanAnswer({
         recoverable: !childState,
         taskId: duplicateLineageRun.childTaskId,
         status: childState?.status ?? duplicateLineageRun.status,
+        sourceAssociation,
         answer: duplicateLineageRun,
         taskPath: join(
           stateDirectory,
@@ -601,6 +650,7 @@ export async function continueFromHumanAnswer({
       duplicate: false,
       taskId: childTaskId,
       status: "dispatched",
+      sourceAssociation,
       answer: runRecord,
       taskPath,
     };
@@ -796,6 +846,7 @@ githubClient.createComment = async (repo, number, body) => {
     id: comment.id,
     url: comment.html_url ?? comment.url,
     created_at: comment.createdAt ?? comment.created_at,
+    body: comment.body,
   };
 };
 githubClient.getIssue = (repo, number) =>

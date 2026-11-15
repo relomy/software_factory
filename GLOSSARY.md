@@ -39,6 +39,15 @@ The local directory holding saved run state, evidence and the lease (default `~/
 **Lease**:
 The single-active-task lock (`active-task.lock` in the state directory) that lets one task run at a time per state directory. A crash leaves it in place on purpose; an operator clears a stale one.
 
+**Activity label**:
+The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
+
+**Source association**:
+The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or the parent's saved association for readiness and resumes); a task name, text, PR number or report destination never does.
+
+**Operator abandonment**:
+An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. Managed admission and activity repair treat a record with trustworthy abandonment evidence as resolved, while other unresolved records keep blocking. It is not proof that processes or cleanup stopped, and it touches no label or report.
+
 **Writer identity**:
 The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITER_TOKEN` credential), `gh-fallback` (the operator's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token.
 
@@ -51,7 +60,7 @@ One stage of a run, executed through the phase runner: readiness, implementation
 The phase, and the `readiness` command, that assesses whether an issue can be implemented as written. Its verdict is `ready`, `not-ready` with a reason, or a question for a human. It never authorizes implementation by itself.
 
 **Explore**:
-The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits, pull requests or label changes.
+The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
 
 **Baseline**:
 The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.
