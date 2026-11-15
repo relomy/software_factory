@@ -1102,9 +1102,6 @@ async function loadOrStartState(
     correctionCycles: 0,
     reviewedHeads: [],
     checkAttempts: [],
-    ...(task.input.answerLineage
-      ? { answerLineage: task.input.answerLineage }
-      : {}),
     events: [
       { type: "task-started", at: new Date().toISOString() },
       ...(typeof intervention === "string" && intervention.length > 0
