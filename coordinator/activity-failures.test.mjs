@@ -389,3 +389,65 @@ test("a tracker built in time has its writer identity saved with the first recor
       identity
     );
   }));
+
+test("a diagnostic whose save failed is never left in memory where the terminal save would make it a claim", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker();
+    const { activity } = request(state, tracker, {
+      bookkeeping: async () => {
+        throw new Error("disk full");
+      },
+    });
+    const result = await runWith(state, { activity });
+    assert.equal(result.status, "human-review");
+    assert.equal(operations(tracker).includes("add"), false);
+    const saved = await savedState(state, "activity-task");
+    assert.equal(saved.activity.sync, undefined);
+    assert.equal(JSON.stringify(saved).includes('"pending"'), false);
+  }));
+
+// The label follows the saved record, reloaded before every observation: an add needs a running record and a
+// removal needs an ended one.
+const rewriteSaved = async (state, change) => {
+  const { writeFile } = await import("node:fs/promises");
+  const saved = await savedState(state, "activity-task");
+  change(saved);
+  await writeFile(join(state, "activity-task.json"), JSON.stringify(saved));
+};
+
+test("no label is added when the saved record is no longer running at the first reload", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker();
+    const { activity } = request(state, tracker, {
+      createTracker: async () => {
+        await rewriteSaved(state, (saved) => {
+          saved.status = "human-review";
+        });
+        return tracker;
+      },
+    });
+    await runWith(state, { activity });
+    assert.equal(operations(tracker).includes("add"), false);
+    assert.equal(tracker.labels.includes(LABEL), false);
+  }));
+
+test("no label is removed while the saved record is not at an end", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker();
+    let builds = 0;
+    const { activity } = request(state, tracker, {
+      createTracker: async () => {
+        builds += 1;
+        // The second build is the removal after the run ended: the record has been put back to running.
+        if (builds === 2)
+          await rewriteSaved(state, (saved) => {
+            saved.status = "running";
+          });
+        return tracker;
+      },
+    });
+    await runWith(state, { activity });
+    assert.equal(builds, 2);
+    assert.equal(operations(tracker).includes("remove"), false);
+    assert.equal(tracker.labels.includes(LABEL), true);
+  }));

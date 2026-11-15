@@ -511,17 +511,42 @@ test("final-end evidence: a current-format end needs finalEndedAt; legacy record
     exploreFinalEnded(legacy({ error: "publication failed" })),
     true
   );
-  // An operator abandonment is not cleanup evidence, whatever termination it wrote.
+  // An operator abandonment is not cleanup evidence, whatever termination it wrote. Each of its two marks (the
+  // event, and the end time it saved) refuses on its own.
   assert.equal(
     exploreFinalEnded(
       legacy({
         terminationReason: "interrupted",
-        endedAt: "2026-11-15T10:00:00.000Z",
         events: [{ type: "operator-abandoned" }],
       })
     ),
     false
   );
+  assert.equal(
+    exploreFinalEnded(
+      legacy({
+        terminationReason: "interrupted",
+        endedAt: "2026-11-15T10:00:00.000Z",
+      })
+    ),
+    false
+  );
+  // A legacy record with neither mark and an unrelated event is still provable.
+  assert.equal(
+    exploreFinalEnded(
+      legacy({ terminationReason: "interrupted", events: [{ type: "retry" }] })
+    ),
+    true
+  );
+  // A current-format save that carries activity history is never legacy.
+  assert.equal(
+    exploreFinalEnded(
+      legacy({ terminationReason: "interrupted", activityHistory: [] })
+    ),
+    false
+  );
+  // A non-text termination is never evidence.
+  assert.equal(exploreFinalEnded(legacy({ terminationReason: 7 })), false);
   // A record saved by the current format that never reached its final save stays unresolved.
   assert.equal(
     exploreFinalEnded(

@@ -153,6 +153,16 @@ const evidenceRefusals = {
       delete abandonEvent(state).attestation.evidence;
     },
   ],
+  "an abandonment with a blank reason": [
+    (state) => {
+      abandonEvent(state).reason = "   ";
+    },
+  ],
+  "an abandonment with a blank evidence reference": [
+    (state) => {
+      abandonEvent(state).attestation.evidence = " ";
+    },
+  ],
   "an abandonment with an unreadable time": [
     (state) => {
       abandonEvent(state).at = "yesterday";
