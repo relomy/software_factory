@@ -8,6 +8,65 @@ import { buildPhasePrompt } from "./prompts.mjs";
 import { createExploreGithub } from "./explore.mjs";
 
 import { report, exploreFixture } from "./fixtures/explore.mjs";
+import { acquireLease } from "./engine.mjs";
+
+test("uncertain Explore cleanup blocks publication and another acquisition", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      return report;
+    },
+    async close() {
+      throw new Error("children may still run");
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 1);
+  assert.equal(f.published.length, 0);
+  const state = await f.saved();
+  assert.match(state.cleanupError, /children may still run/);
+  await assert.rejects(
+    acquireLease(f.args.at(-1), "next"),
+    /single-active-task lease/
+  );
+  await assert.rejects(
+    main(
+      ["explore", "publish", ...f.args.slice(1), "--run-id", state.runId],
+      f.dependencies
+    ),
+    /single-active-task lease/
+  );
+  assert.equal(f.published.length, 0);
+});
+
+test("deadline abort rejection and unconfirmed close cannot publish a report or release exclusion", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = await exploreFixture(t);
+  let entered;
+  const started = new Promise((yes) => {
+    entered = yes;
+  });
+  f.dependencies.createPhaseRunner = async () => ({
+    run(_phase, { signal }) {
+      entered();
+      return new Promise((_, no) =>
+        signal.addEventListener("abort", () => no(new Error("abort rejected")))
+      );
+    },
+    async close() {
+      throw new Error("kill sent without confirmed exit");
+    },
+  });
+  const running = main(f.args, f.dependencies);
+  await started;
+  t.mock.timers.tick(30 * 60_000);
+  await assert.rejects(running, /kill sent without confirmed exit/);
+  assert.equal(f.published.length, 0);
+  assert.equal((await f.saved()).terminationReason, "deadline");
+  await assert.rejects(
+    acquireLease(f.args.at(-1), "next"),
+    /single-active-task lease/
+  );
+});
 
 test("Explore resolves a fresh Codex selection before runner creation", async (t) => {
   const f = await exploreFixture(t);

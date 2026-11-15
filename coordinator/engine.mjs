@@ -1,3 +1,4 @@
+import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
 import {
   chmod,
   lstat,
@@ -142,6 +143,7 @@ export async function runTask(
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
   let activity;
+  let state;
 
   try {
     // Issue activity: scope and admission are decided under the lease, before anything is saved or accepted.
@@ -164,7 +166,7 @@ export async function runTask(
       }
       task = { ...task, input: { ...task.input, head: startingCommit } };
     }
-    const state = await loadOrStartState(
+    state = await loadOrStartState(
       task,
       statePath,
       resumeChecks,
@@ -919,7 +921,14 @@ export async function runTask(
     }
   } finally {
     try {
-      await phaseRunner.close?.();
+      await closeExecution(phaseRunner);
+    } catch (error) {
+      retainExecutionLease(lock, error);
+      if (state) {
+        state.cleanupError = lock.cleanupError;
+        await persist(statePath, state);
+      }
+      throw error;
     } finally {
       try {
         // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
@@ -1002,6 +1011,10 @@ async function loadOrStartState(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
     const state = JSON.parse(await readFile(statePath, "utf8"));
+    if (state.cleanupError)
+      throw new Error(
+        "Previous execution termination is unconfirmed; retain its work and evidence and start a new run only after verifying the execution and all children stopped"
+      );
     // Nothing below changes the saved run until its recorded repository has been reopened and agrees with the
     // run's own record; a refusal names the storage and leaves it, its work and the state record untouched.
     const retained = state.runRepository
@@ -1265,7 +1278,7 @@ export async function acquireLease(stateDirectory, taskId) {
       let owner = "unknown owner";
       try {
         const current = JSON.parse(await readFile(path, "utf8"));
-        owner = `task ${current.taskId}, pid ${current.pid}`;
+        owner = `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`;
       } catch {
         owner = "an unreadable lease";
       }
@@ -1291,6 +1304,14 @@ export async function releaseLease(lock, taskId) {
   try {
     const owner = JSON.parse(await readFile(lock.path, "utf8"));
     if (owner.taskId === taskId && owner.token === lock.token) {
+      if (lock.cleanupError) {
+        await writeFile(
+          lock.path,
+          JSON.stringify({ ...owner, cleanupError: lock.cleanupError }),
+          { mode: 0o600 }
+        );
+        return;
+      }
       await rm(lock.path);
     }
   } catch (error) {

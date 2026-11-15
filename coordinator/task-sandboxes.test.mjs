@@ -467,7 +467,7 @@ test("close ends a checks sandbox still in use, the model sandbox and then the w
   ]);
 });
 
-test("close without any checks never opens a checks sandbox, and still closes the worktree when a sandbox fails to close", async () => {
+test("failed sandbox cleanup retains the worktree and remains failed on repeated close", async () => {
   const { events, request, worktree } = recorder();
   const create = worktree.createSandbox;
   worktree.createSandbox = async (options) => {
@@ -479,7 +479,8 @@ test("close without any checks never opens a checks sandbox, and still closes th
   };
   const sandboxes = await openTaskSandboxes(request);
   await assert.rejects(sandboxes.close(), /model close failed/);
-  assert.ok(events.includes("close worktree"));
+  assert.ok(!events.includes("close worktree"));
+  await assert.rejects(sandboxes.close(), /model close failed/);
   assert.ok(!events.includes("sandbox checks"));
 });
 

@@ -2506,6 +2506,20 @@ function withoutGuard(runner) {
   return runner;
 }
 
+test("runner cleanup preserves rejection after its sandbox reference would otherwise be cleared", async () => {
+  const runner = makeRunner();
+  runner.sandbox = {};
+  let closes = 0;
+  runner.taskSandboxes = {
+    async close() {
+      if (++closes === 1) throw new Error("native close failed");
+    },
+  };
+  await assert.rejects(runner.close(), /native close failed/);
+  await assert.rejects(runner.close(), /native close failed/);
+  assert.equal(closes, 1);
+});
+
 function makeRunner() {
   return withoutGuard(
     new SandcastlePhaseRunner({

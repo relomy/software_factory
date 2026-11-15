@@ -145,7 +145,11 @@ async function withRunner(setup, body) {
     });
     await body({ runner, source, head });
   } finally {
-    await runner?.close();
+    if (runner)
+      await assert.rejects(
+        runner.close(),
+        /does not confirm native descendant termination/
+      );
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -295,7 +299,7 @@ test(
 );
 
 test(
-  "a failing setup command fails the open with its command and exit code, and leaves nothing open",
+  "a failing setup command preserves the failure and retains the native worktree under uncertainty",
   { skip: skipReason() },
   async () => {
     await withRunner(
@@ -318,12 +322,12 @@ test(
         });
         assert.equal(runner.sandbox, undefined);
         assert.equal(runner.taskSandboxes, undefined);
-        // Only the source checkout is still a worktree: Sandcastle removed the task worktree (setup output is ignored).
+        // Unconfirmed descendants may still use the native task worktree.
         assert.equal(
           git(source, "worktree", "list", "--porcelain")
             .split("\n")
             .filter((line) => line.startsWith("worktree ")).length,
-          1
+          2
         );
       }
     );

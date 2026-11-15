@@ -136,7 +136,7 @@ test("a retry reconciles accepted but unconfirmed writes using the retained iden
   assert.equal(f.published.length, 1);
 });
 
-test("retry timeout remains failed and a later accepted write is reconciled", async (t) => {
+test("publication timeout retains exclusion even after a late accepted write", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = await exploreFixture(t);
   f.github.createComment = async () => {
@@ -164,8 +164,11 @@ test("retry timeout remains failed and a later accepted write is reconciled", as
   assert.equal(await running, 1);
   assert.equal((await f.saved()).publication.status, "failed");
   accept();
-  assert.equal(await main(publishArgs(f, saved), f.dependencies), 0);
-  assert.equal((await f.saved()).publication.comment.id, 501);
+  await assert.rejects(
+    main(publishArgs(f, saved), f.dependencies),
+    /single-active-task lease/
+  );
+  assert.match((await f.saved()).cleanupError, /termination is unconfirmed/);
   assert.equal(f.tasks.length, 1);
 });
 
