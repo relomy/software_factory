@@ -213,6 +213,24 @@ test("a question after uncommitted edits ends needs-human with the question, blo
     assert.match(body, /checks were not run/i);
   }));
 
+test("contradictory model counts remain unverified beside the recorded passing check", () => {
+  const summary = "Sandbox suite reported 3 errors; checks failed.";
+  const body = buildRunReport({
+    taskId: "truthful-report",
+    status: "human-review",
+    implementationReport: { summary },
+    checkAttempts: [{ attempt: 2, result: "passed", head: NEXT }],
+  });
+  assert.ok(
+    body.includes(`Model-reported summary (unverified).\n\n${summary}`)
+  );
+  assert.ok(
+    body.includes(
+      `Checks passed for commit ${NEXT} (coordinator check attempt 2)`
+    )
+  );
+});
+
 test("model prose cannot change the reported check status", () =>
   withState(async (dir) => {
     const client = fakeClient();

@@ -141,6 +141,7 @@ export function buildRunReport(state) {
     "",
     "### Summary",
     "",
+    ...(model.summary ? ["Model-reported summary (unverified).", ""] : []),
     model.summary ??
       (state.reasonKind === "invalid-result"
         ? "No summary is available: the model's result report was unusable."
@@ -229,7 +230,7 @@ export function buildRunReport(state) {
   const check = state.checkAttempts?.at(-1);
   if (check)
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${check.attempt === undefined ? "" : ` (coordinator check attempt ${check.attempt})`}`
     );
   else lines.push("- Checks were not run.");
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.

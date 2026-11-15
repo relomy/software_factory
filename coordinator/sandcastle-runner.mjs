@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  writeFile,
   realpath,
   rm,
   stat,
@@ -746,6 +747,7 @@ export class SandcastlePhaseRunner {
     // phase and `result` is never assigned.
     let turn;
     let read;
+    let accepted = false;
     // The model's parsed result, once the phase has accepted the final turn's output.
     let output;
     // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
@@ -787,7 +789,10 @@ export class SandcastlePhaseRunner {
             idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
             completionTimeoutSeconds: 15,
             signal: context.signal,
-            logging: { type: "file", path: logPath },
+            logging: {
+              type: "file",
+              path: logPath.replace(/\.log$/, ".raw.log"),
+            },
           }));
           const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
@@ -816,7 +821,12 @@ export class SandcastlePhaseRunner {
               firstRead.kind === "invalid"
                 ? invalidResultPrompt(firstRead.error)
                 : CONTINUATION_PROMPT,
-              { logging: { type: "file", path: continuationLogPath } }
+              {
+                logging: {
+                  type: "file",
+                  path: continuationLogPath.replace(/\.log$/, ".raw.log"),
+                },
+              }
             );
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
@@ -867,6 +877,7 @@ export class SandcastlePhaseRunner {
         throw readFailure(read, evidence);
       }
       output = read.output;
+      accepted = true;
     } catch (error) {
       if (error?.sourceGitChanges)
         boundary.sourceGitChanges = error.sourceGitChanges;
@@ -917,6 +928,39 @@ export class SandcastlePhaseRunner {
         preflightPath.split("/").at(-1),
         `${JSON.stringify(boundary, null, 2)}\n`
       );
+      for (const [path, valid] of [
+        [
+          logPath,
+          continuation
+            ? continuation.firstRead.kind === "valid"
+            : read?.kind === "valid",
+        ],
+        [continuationLogPath, continuation?.resumed && read?.kind === "valid"],
+      ]) {
+        const rawPath = path.replace(/\.log$/, ".raw.log");
+        await chmodIfPresent(rawPath);
+        try {
+          const raw = await readFile(rawPath);
+          // Sandcastle FileDisplay appends terminal status after model output, followed only by
+          // context-window lines. Match that suffix once; identical model prose must survive.
+          // Presentation only: retain the native diagnostic bytes in the raw log.
+          const presented =
+            accepted && valid
+              ? Buffer.from(
+                  raw
+                    .toString("latin1")
+                    .replace(
+                      /^Run complete: reached 1 iteration\(s\) without completion signal\.\r?\n(?=(?:Context window: [^\n]*\n)*$(?![\s\S]))/m,
+                      ""
+                    ),
+                  "latin1"
+                )
+              : raw;
+          await writeFile(path, presented, { mode: 0o600 });
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "EACCES") throw error;
+        }
+      }
       await chmodIfPresent(logPath);
       await chmodIfPresent(continuationLogPath);
       // Sandcastle copied the session onto the host; it holds the prompt and the model's output.
