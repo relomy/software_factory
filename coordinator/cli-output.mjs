@@ -69,6 +69,7 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       : null,
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
+    activity: describeActivity(state),
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
     sandboxHooks: {
       ...sandboxHooks,
@@ -82,6 +83,21 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
     currentHead: state.currentHead,
     reviewedHeads: state.reviewedHeads,
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
+  };
+}
+
+// The issue-activity label outcome: whether it applied, why it was skipped, and the latest bounded transport
+// diagnostic. The diagnostic is not a lifecycle state, and absence of the label proves nothing about other runs.
+function describeActivity(state) {
+  if (!state.activity) return null;
+  const { label, policy, skipReason, attempt, sync } = state.activity;
+  return {
+    label,
+    policy,
+    ...(skipReason ? { skipReason } : {}),
+    source: state.sourceAssociation ?? null,
+    attempt,
+    sync: sync ?? null,
   };
 }
 

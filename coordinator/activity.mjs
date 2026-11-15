@@ -248,8 +248,10 @@ export async function admitActivity({
 }) {
   const warn = activity.warn ?? (() => {});
   const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
-  let skipReason = activity.skipReason;
-  if (!skipReason && !activity.source) skipReason = "missing-association";
+  // Without an explicit source issue nothing is inferred, whatever else applies.
+  let skipReason = activity.source
+    ? activity.skipReason
+    : "missing-association";
   if (!skipReason) {
     const scope = await resolveActivityScope({
       stateDirectory,

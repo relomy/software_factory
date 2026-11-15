@@ -146,11 +146,16 @@ export async function main(
   }
   if (options.branch && options.implementFromMain)
     throw new Error("--branch is not supported for implementation runs");
+  // Only direct issue input names a source issue; a task name, text or report destination never does.
+  const resolvedRepository =
+    options.issue !== undefined
+      ? repositorySlug(resolve(options.repositoryPath))
+      : undefined;
   const suppliedTask =
     options.issue !== undefined
       ? await taskFromIssue(
           {
-            repo: repositorySlug(resolve(options.repositoryPath)),
+            repo: resolvedRepository,
             issue: options.issue,
             noWriters: options.noWriters,
           },
@@ -372,6 +377,7 @@ export async function main(
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
+      activity: issueActivity({ options, writers, resolvedRepository }),
     });
   } catch (error) {
     runError = error;
@@ -417,6 +423,28 @@ export async function main(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
+}
+
+// The issue-activity request for the engine. Labels are enabled only for a direct --issue run with writers and a
+// real runner; every other run saves and prints a visible skip. The tracker is built lazily, so a skipped run never
+// looks up a credential for it.
+function issueActivity({ options, writers, resolvedRepository }) {
+  const source =
+    options.issue !== undefined
+      ? { repo: resolvedRepository, issue: options.issue }
+      : undefined;
+  const skipReason = options.noWriters
+    ? "no-writers"
+    : options.runner === "fixture"
+      ? "fixture"
+      : undefined;
+  return {
+    ...(source ? { source } : {}),
+    ...(skipReason ? { skipReason } : {}),
+    createTracker: () => writers?.tracker,
+    canonicalDirectory: defaultStateDirectory(),
+    warn: (message) => console.error(message),
+  };
 }
 
 // Status observes only process existence and start time; never capture arguments or environment.
