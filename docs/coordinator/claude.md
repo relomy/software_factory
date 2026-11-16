@@ -5,6 +5,8 @@ Run (including standalone PR-head review) and Explore accept `--provider claude 
 and native Sandcastle `claudeCode()` helper. One task keeps the selected pair
 through implementation, every correction and review. Final authenticated acceptance is #167; fixture
 success does not validate account/model availability or real model-issued tools.
+See [provider acceptance](provider-acceptance.md) for the opt-in bounded runner
+probe and the remaining real acceptance gates.
 
 ## Private provisioning
 
