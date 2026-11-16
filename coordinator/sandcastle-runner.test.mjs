@@ -1096,6 +1096,7 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
     await assert.rejects(run(undefined), /--claude-token-file/);
     await assert.rejects(run(f.root), /owner-only/);
     await writeFile(file, "fake-canary", { mode: 0o644 });
+    await chmod(file, 0o644);
     await assert.rejects(run(file), /owner-only/);
     await chmod(file, 0o600);
     const link = join(f.root, "token-link");
