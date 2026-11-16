@@ -229,9 +229,12 @@ export class SandcastlePhaseRunner {
     if (phase === "checks") {
       // Checks run model-authored code, so they get the same source-git detection as a model phase.
       const guard = await this.sourceGitGuard();
-      return await guard.around(() => this.runChecks(context), {
-        onInformational: context.recordSourceGitNotes,
-      });
+      const aroundChecks = (work) =>
+        guard.around(work, { onInformational: context.recordSourceGitNotes });
+      // Baseline ref creation/retention belongs to the host, outside the guarded sandbox lifetime.
+      return context.baseline
+        ? await this.runChecks(context, aroundChecks)
+        : await aroundChecks(() => this.runChecks(context));
     }
     if (
       !["implementation", "review", "correction", "exploration"].includes(phase)
@@ -266,10 +269,7 @@ export class SandcastlePhaseRunner {
     this.closing = true;
     this.closeOutcome ??= (async () => {
       await closeExecution(this.taskSandboxes, { discard });
-      if (this.nativeExecutionStarted)
-        throw new Error(
-          "Sandcastle 0.14.0 close does not confirm native descendant termination; execution exclusion must be retained"
-        );
+      if (this.cleanupFailure) throw this.cleanupFailure;
       this.sandbox = undefined;
       this.taskSandboxes = undefined;
     })();
@@ -392,6 +392,9 @@ export class SandcastlePhaseRunner {
         preserveWorktree:
           Boolean(this.runRepository) || this.nativeExecutionStarted,
         preserveBaselineWorktree: this.nativeExecutionStarted,
+        onCleanupFailure: (error) => {
+          this.cleanupFailure ??= error;
+        },
         recordTaskWorkspace: this.recordTaskWorkspace,
         // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
@@ -637,11 +640,15 @@ export class SandcastlePhaseRunner {
   // Every checks attempt runs in a checks sandbox of its own with the repo's setup run in it first; a baseline
   // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
   // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
-  async runChecks(context) {
+  async runChecks(context, aroundBaselineChecks) {
     const run = (sandbox) => this.runChecksIn(context, sandbox);
     try {
       return context.baseline
-        ? await this.taskSandboxes.withBaselineChecks(context.head, run)
+        ? await this.taskSandboxes.withBaselineChecks(
+            context.head,
+            run,
+            aroundBaselineChecks
+          )
         : await this.taskSandboxes.withChecks(run);
     } catch (error) {
       if (!error?.setupFailure) throw error;

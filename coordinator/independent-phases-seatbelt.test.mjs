@@ -120,11 +120,7 @@ async function withNativeRun(body) {
       }));
     await body({ root, source, head, runRepository, makeRunner });
   } finally {
-    if (runner)
-      await assert.rejects(
-        runner.close(),
-        /does not confirm native descendant termination/
-      );
+    if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -219,10 +215,7 @@ test(
         "echo retained > untracked.txt && echo dirty > package.json"
       );
       // Closing after a failure keeps committed, dirty and untracked work in the run repository.
-      await assert.rejects(
-        runner.close({ discard: true }),
-        /does not confirm native descendant termination/
-      );
+      await runner.close({ discard: true });
       const [workspace] = workspaces;
       assert.ok(workspace.startsWith(`${runRepository.repositoryPath}/`));
       assert.equal(
@@ -264,10 +257,7 @@ test(
         ).result,
         "passed"
       );
-      await assert.rejects(
-        first.close(),
-        /does not confirm native descendant termination/
-      );
+      await first.close();
       // What the engine persists after the phase: the saved run's head and workspace.
       const taskHead = git(
         runRepository.repositoryPath,
@@ -291,10 +281,7 @@ test(
       assert.equal(await second.readHead(), taskHead);
       assert.equal(workspaces.at(-1), workspaces[0]);
       await second.sandbox.exec("echo kept > untracked.txt");
-      await assert.rejects(
-        second.close(),
-        /does not confirm native descendant termination/
-      );
+      await second.close();
 
       // Dirty and untracked work stops a later open without being cleaned or discarded.
       const third = makeRunner(["true"]);

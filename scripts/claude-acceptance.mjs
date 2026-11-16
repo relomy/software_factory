@@ -9,9 +9,25 @@ import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
 import { closeExecution } from "../coordinator/execution-cleanup.mjs";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 
+export function induceMissingFirstResult(sandbox) {
+  const run = sandbox.run.bind(sandbox);
+  let nativeReturn;
+  sandbox.run = async (...args) => {
+    const result = await run(...args);
+    if (nativeReturn) return result;
+    nativeReturn = result;
+    return { ...result, stdout: "" };
+  };
+  return () => nativeReturn;
+}
+
 export function verifyExploreSmoke({ result, selection, evidence, session }) {
   assert.ok(["complete", "inconclusive"].includes(result.result));
   assert.equal(evidence.length, 2, "two repair turns required");
+  assert.equal(evidence[0].inducedMissingResult, true);
+  assert.equal(typeof evidence[0].nativeReturned?.stdout, "string");
+  assert.equal(evidence[0].returned?.stdout, "");
+  assert.equal(evidence[0].resultRead?.kind, "missing");
   const id = evidence[0].promptEvidence?.sessionId;
   assert.ok(id, "native session required");
   for (const item of evidence) {
@@ -120,7 +136,7 @@ async function main() {
       title: "Local native shell smoke",
       input: { head },
       request:
-        "Investigate whether probe.cjs writes the expected native-shell-ok witness. Run node probe.cjs using your Bash tool. For this controlled acceptance experiment, on the first turn stop after your observations WITHOUT a factory-result block; when resumed with a missing-result instruction, return the full valid exploration result. Do not read credentials, environment or host processes. No network investigation or publication.",
+        "Investigate whether probe.cjs writes the expected native-shell-ok witness. Run node probe.cjs using your Bash tool. Do not read credentials, environment or host processes. No network investigation or publication.",
     },
     repositoryPath: source,
     branch: "factory/claude-acceptance",
@@ -134,9 +150,19 @@ async function main() {
     cacheDirectory: join(root, "cache"),
     diagnosticsDirectory: join(root, "diagnostics"),
   });
+  const originalOpen = runner.open.bind(runner);
+  let nativeReturn;
+  runner.open = async (...args) => {
+    await originalOpen(...args);
+    if (!nativeReturn && scenario === "explore")
+      nativeReturn = induceMissingFirstResult(runner.sandbox);
+  };
   const evidence = [];
+  let failureStage = "runner-setup";
   const summary = {
     scenario,
+    firstReturnFault:
+      scenario === "explore" ? "induced missing result" : "none",
     modelSelection: selection,
     resolvedModel: null,
     factoryHead: execFileSync("git", ["rev-parse", "HEAD"], {
@@ -170,12 +196,20 @@ async function main() {
       currentHead: head,
       signal: AbortSignal.timeout(300000),
       captureEvidence: async (item) => {
+        failureStage = "native-or-result-processing";
+        if (scenario === "explore" && evidence.length === 0 && nativeReturn?.())
+          item = {
+            ...item,
+            inducedMissingResult: true,
+            nativeReturned: nativeReturn(),
+          };
         evidence.push(item);
         const path = join(root, `turn-${evidence.length}.json`);
         await writeFile(path, JSON.stringify(item), { mode: 0o600 });
         return { path, absolutePath: path };
       },
     });
+    failureStage = "validation";
     summary.result = result.result;
     if (scenario === "invalid-auth")
       throw new Error(
@@ -193,19 +227,40 @@ async function main() {
     assert.equal(witness.stdout.trim(), "native-shell-ok");
     summary.executionValidated = true;
     summary.resolvedModel = evidence.at(-1).resolvedModel ?? null;
-  } catch {
+  } catch (error) {
     // Raw native errors may contain launcher credentials. They remain private.
     summary.executionValidated = false;
     summary.failure =
       "Scenario did not validate; inspect private diagnostics locally. No retry or fallback.";
+    const message = error instanceof Error ? error.message : "";
+    summary.failureStage = failureStage;
+    summary.failureCategory =
+      /token file must contain one nonblank token/u.test(message)
+        ? "token-format"
+        : /must be owner-only|outside repositories|symlinks are refused/u.test(
+              message
+            )
+          ? "token-policy"
+          : /aborted|timeout|timed out/u.test(message)
+            ? "abort-or-timeout"
+            : /Claude invocation failed/u.test(message)
+              ? "native-invocation"
+              : /AssertionError|expected|required/u.test(
+                    `${error?.name ?? ""} ${message}`
+                  )
+                ? "validation"
+                : "other";
     failed = true;
   } finally {
     try {
       await closeExecution(runner);
+      summary.cleanup =
+        "native close returned; best-effort process-group cleanup";
       summary.termination =
-        "runner close returned; whole-tree proof still required";
+        "runner close returned; descendant termination not established";
+      summary.accepted = summary.executionValidated === true;
     } catch {
-      summary.cleanup = "uncertain; all storage retained; #162 unresolved";
+      summary.cleanup = "close failed or timed out; all storage retained";
       failed = true;
     }
     summary.turns = evidence.length;
@@ -216,7 +271,7 @@ async function main() {
     );
     console.log(JSON.stringify({ ...summary, privateEvidence: root }, null, 2));
   }
-  // This runner probe cannot certify engine/Explore lifecycle acceptance.
+  // Acceptance here covers this runner smoke, not the engine or Explore lifecycle.
   process.exitCode = failed ? 1 : 0;
 }
 

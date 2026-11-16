@@ -181,6 +181,7 @@ export async function openTaskSandboxes({
   signal,
   preserveWorktree = false,
   preserveBaselineWorktree = false,
+  onCleanupFailure,
   recordTaskWorkspace,
 }) {
   if (
@@ -210,6 +211,7 @@ export async function openTaskSandboxes({
       await closeExecution(sandbox);
     } catch (error) {
       cleanupFailure ??= error;
+      onCleanupFailure?.(error);
       throw error;
     }
   };
@@ -267,9 +269,10 @@ export async function openTaskSandboxes({
     },
     // A throwaway checks sandbox on its own worktree at `commit` (a branch `<branch>-baseline` created at that
     // commit), for re-running checks against a baseline. The task worktree is never moved, so the model's
-    // commits and files are untouched. The sandbox, worktree and branch are removed when `use` settles;
-    // `discardWorktree` removes what Sandcastle preserves (a dirty worktree, the branch).
-    async withBaselineChecks(commit, use) {
+    // commits and files are untouched. `aroundChecks` covers setup, use and sandbox close, after host ref
+    // creation and before host disposal. Retained baseline refs remain protected during sandbox execution.
+    // Unless preservation is requested, `discardWorktree` removes the worktree and branch after use.
+    async withBaselineChecks(commit, use, aroundChecks = (work) => work()) {
       const baselineBranch = `${branch}-baseline`;
       const baseline = await createWorktree({
         cwd,
@@ -280,12 +283,14 @@ export async function openTaskSandboxes({
         },
       });
       try {
-        const sandbox = await open("checks", baseline);
-        try {
-          return await use(sandbox);
-        } finally {
-          await closeSandbox(sandbox);
-        }
+        return await aroundChecks(async () => {
+          const sandbox = await open("checks", baseline);
+          try {
+            return await use(sandbox);
+          } finally {
+            await closeSandbox(sandbox);
+          }
+        });
       } finally {
         if (!cleanupFailure && !preserveBaselineWorktree) {
           try {

@@ -205,10 +205,7 @@ process.stdin.on('end',()=>{
               : /corrected <factory-result>/
           );
           assert.doesNotMatch(text, /fake-native-canary/);
-          await assert.rejects(
-            runner.close(),
-            /does not confirm native descendant termination/
-          );
+          await runner.close();
           assert.ok(
             (await readdir(join(root, "diagnostics", "claude-sessions"))).length
           );

@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { verifyExploreSmoke } from "./claude-acceptance.mjs";
+import {
+  induceMissingFirstResult,
+  verifyExploreSmoke,
+} from "./claude-acceptance.mjs";
 
 // Validator fixtures only: these do not establish actual Claude execution.
 test("Explore acceptance refuses a structured result without same-session tool and repair evidence", () => {
   const selection = { provider: "claude", model: "sonnet" };
   const turn = {
+    inducedMissingResult: true,
+    nativeReturned: { stdout: "native" },
+    returned: { stdout: "" },
+    resultRead: { kind: "missing" },
     modelSelection: selection,
     promptEvidence: { form: "native-session", sessionId: "one" },
   };
@@ -38,6 +45,9 @@ test("Explore acceptance refuses a structured result without same-session tool a
   assert.doesNotThrow(() => verifyExploreSmoke(input));
   for (const changed of [
     { evidence: [turn] },
+    { evidence: [{ ...turn, inducedMissingResult: false }, turn] },
+    { evidence: [{ ...turn, nativeReturned: undefined }, turn] },
+    { evidence: [{ ...turn, resultRead: { kind: "valid" } }, turn] },
     {
       evidence: [
         turn,
@@ -62,6 +72,10 @@ test("Explore acceptance refuses a structured result without same-session tool a
 
 test("an attempted Bash call without a successful matching tool result cannot pass acceptance", () => {
   const turn = {
+    inducedMissingResult: true,
+    nativeReturned: { stdout: "native" },
+    returned: { stdout: "" },
+    resultRead: { kind: "missing" },
     modelSelection: { provider: "claude", model: "sonnet" },
     promptEvidence: { form: "native-session", sessionId: "one" },
   };
@@ -97,4 +111,17 @@ test("an attempted Bash call without a successful matching tool result cannot pa
   assert.throws(() => verifyExploreSmoke(input));
   session.at(-1).message.content[0].is_error = false;
   assert.doesNotThrow(() => verifyExploreSmoke(input));
+});
+
+test("first return is altered once while native return and resume remain intact", async () => {
+  const resume = async () => ({ stdout: "second" });
+  const original = { stdout: "original", resume, commits: [] };
+  const sandbox = { run: async () => original };
+  const native = induceMissingFirstResult(sandbox);
+  const first = await sandbox.run();
+  assert.equal(first.stdout, "");
+  assert.equal(native(), original);
+  assert.equal(first.resume, resume);
+  assert.equal((await first.resume()).stdout, "second");
+  assert.equal((await sandbox.run()).stdout, "original");
 });

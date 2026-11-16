@@ -484,6 +484,34 @@ test("failed sandbox cleanup retains the worktree and remains failed on repeated
   assert.ok(!events.includes("sandbox checks"));
 });
 
+test("setup cleanup failure is reported even before the sandbox handle is returned", async () => {
+  const { request, worktree, events } = recorder({
+    exec: async () => ({ exitCode: 1, stdout: "", stderr: "setup failed" }),
+  });
+  const create = worktree.createSandbox;
+  worktree.createSandbox = async (options) => {
+    const sandbox = await create(options);
+    sandbox.close = async () => {
+      throw new Error("close failed");
+    };
+    return sandbox;
+  };
+  let cleanupFailure;
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["setup"],
+      setupTimeoutMs: 1000,
+      onCleanupFailure: (error) => {
+        cleanupFailure = error;
+      },
+    }),
+    /close failed/
+  );
+  assert.match(cleanupFailure.message, /close failed/);
+  assert.ok(!events.includes("close worktree"));
+});
+
 test("a baseline checks sandbox is a throwaway worktree at the commit, closed and discarded after use, leaving the task worktree alone", async () => {
   const { events, request } = recorder();
   const discarded = [];

@@ -145,11 +145,7 @@ async function withRunner(setup, body) {
     });
     await body({ runner, source, head });
   } finally {
-    if (runner)
-      await assert.rejects(
-        runner.close(),
-        /does not confirm native descendant termination/
-      );
+    if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
   }
 }

@@ -516,7 +516,7 @@ test("fixture: injected resolver means open() never invokes xcrun", async () => 
   }
 });
 
-test("uncertain execution retains agent and check temporary directories and rejects close", async () => {
+test("native execution retains temporary directories and permits repeated successful close", async () => {
   const fixture = await nativeFixture();
   let agentTemp;
   const sandbox = setupSandbox(fixture);
@@ -547,10 +547,8 @@ test("uncertain execution retains agent and check temporary directories and reje
       /TMPDIR=.* true$/.test(command)
     );
     const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
-    await assert.rejects(
-      runner.close(),
-      /does not confirm native descendant termination/
-    );
+    await runner.close();
+    await runner.close();
     assert.ok((await stat(agentTemp)).isDirectory());
     assert.ok((await stat(checkTemp)).isDirectory());
   } finally {
@@ -1618,6 +1616,43 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
         /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0])
     );
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a model phase cannot delete a retained coordinator baseline ref", async () => {
+  const baselineRef = "refs/heads/factory/native-test-baseline";
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "update-ref",
+      "-d",
+      baselineRef,
+    ]);
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "update-ref",
+      baselineRef,
+      "HEAD",
+    ]);
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges?.some((line) =>
+          line.startsWith(`${baselineRef}: deleted`)
+        )
+    );
   } finally {
     await harness.cleanup();
   }

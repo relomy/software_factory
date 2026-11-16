@@ -79,11 +79,7 @@ async function withOpenRunner(body) {
     await runner.open(undefined, head);
     await body({ runner, source, gitDir: join(source, ".git"), head });
   } finally {
-    if (runner)
-      await assert.rejects(
-        runner.close(),
-        /does not confirm native descendant termination/
-      );
+    if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
   }
 }

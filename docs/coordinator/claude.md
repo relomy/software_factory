@@ -98,10 +98,11 @@ evidence. Requested aliases stay authoritative; resolved assistant-model evidenc
 is optional and becomes unknown on missing, malformed or conflicting records.
 Personal sessions are never searched or removed.
 
-The #162 conservative guard remains: Sandcastle close does not establish whole
-descendant termination. Production native execution therefore retains exclusion,
-work, private temporary storage and captured sessions, and Explore does not
-publish after uncertain cleanup. Do not delete session/temp material or clear a
-lease until independently confirming the execution and all descendants stopped.
-Retained evidence must survive later manual cleanup. The upstream lifecycle gap
-and #167's real auth, permissions, repair and cancellation validation remain open.
+Native close is best-effort process-group cleanup, not proof that every descendant
+stopped. A successful close permits normal completion and lease release. An actual
+close error or timeout retains exclusion and work; Explore does not publish after
+such a failure. Inspect the execution before clearing a retained lease. Captured
+sessions and native temporary material remain private. A detached writer can race
+session capture or deletion, so a captured session is not necessarily a complete
+final snapshot. Personal sessions remain outside this cleanup. See
+[sandbox boundaries](sandbox-boundaries.md) and [ADR 0008](../adr/0008-native-cleanup.md).
