@@ -66,6 +66,13 @@ export function verifyTask(state, calls) {
   assert.equal(state.checkAttempts[0].attribution[0].attribution, "introduced");
 }
 
+export function describeCleanup(outcome) {
+  if (!outcome) return "engine close outcome unobserved";
+  return outcome.cleanupError
+    ? "engine recorded cleanup failure"
+    : "engine close returned under ADR 0008 best effort; descendants unconfirmed";
+}
+
 export function taskConfiguration({ task, source, root, token }) {
   const selection = { provider: "claude", model: "claude-haiku-5-5" };
   const checks = ["git diff --check"];
@@ -283,9 +290,7 @@ async function main() {
         throw error;
       }
     );
-    summary.cleanup = outcome?.cleanupError
-      ? "engine recorded cleanup failure"
-      : "engine close returned under ADR 0008 best effort; descendants unconfirmed";
+    summary.cleanup = describeCleanup(outcome);
     await writeFile(
       join(root, "harness.json"),
       JSON.stringify(

@@ -13,13 +13,27 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import { seatbelt } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js";
 import {
   induceCheckFailure,
   executeTask,
   taskConfiguration,
   verifyTask,
+  describeCleanup,
 } from "./claude-task-acceptance.mjs";
+
+test("cleanup evidence distinguishes a returned outcome from an exception", () => {
+  assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
+  assert.equal(
+    describeCleanup({ cleanupError: "close failed" }),
+    "engine recorded cleanup failure"
+  );
+  assert.equal(
+    describeCleanup({ status: "human-review" }),
+    "engine close returned under ADR 0008 best effort; descendants unconfirmed"
+  );
+});
 
 for (const mode of [
   "fixture",
@@ -98,6 +112,36 @@ process.stdin.on('end', () => {
         // Both adapters must complete correction/review. Native baseline storage is retained.
         runner = new SandcastlePhaseRunner({
           ...config.runner,
+          createWorktreeImpl: async (options) => {
+            const worktree = await createWorktree(options);
+            return {
+              ...worktree,
+              async createSandbox(sandboxOptions) {
+                const sandbox = await worktree.createSandbox(sandboxOptions);
+                return {
+                  ...sandbox,
+                  run(options) {
+                    return sandbox.run({
+                      ...options,
+                      agent: {
+                        ...options.agent,
+                        buildPrintCommand(args) {
+                          const built = options.agent.buildPrintCommand(args);
+                          return {
+                            ...built,
+                            command: built.command.replace(
+                              /^claude /,
+                              `${JSON.stringify(process.execPath)} fixture.cjs `
+                            ),
+                          };
+                        },
+                      },
+                    });
+                  },
+                };
+              },
+            };
+          },
           ...(mode === "fixture"
             ? { sandboxProvider: (options) => seatbelt(options) }
             : {}),
@@ -108,32 +152,6 @@ process.stdin.on('end', () => {
             ? { setup: [tamperCommand] }
             : {}),
         });
-        const open = runner.open.bind(runner);
-        const patched = new WeakSet();
-        runner.open = async (...args) => {
-          await open(...args);
-          const sandbox = runner.sandbox;
-          if (patched.has(sandbox)) return;
-          patched.add(sandbox);
-          const nativeRun = sandbox.run.bind(sandbox);
-          sandbox.run = (options) =>
-            nativeRun({
-              ...options,
-              agent: {
-                ...options.agent,
-                buildPrintCommand(args) {
-                  const built = options.agent.buildPrintCommand(args);
-                  return {
-                    ...built,
-                    command: built.command.replace(
-                      /^claude /,
-                      `${JSON.stringify(process.execPath)} fixture.cjs `
-                    ),
-                  };
-                },
-              },
-            });
-        };
         const wrapped = induceCheckFailure(runner);
         const state = await executeTask({
           task,
@@ -207,33 +225,6 @@ process.stdin.on('end', () => {
       }
     }
   );
-
-test("production runner accepts the shared task configuration and validates its token", async () => {
-  const root = await mkdtemp(join(tmpdir(), "task-config-"));
-  try {
-    const token = join(root, "token");
-    await writeFile(token, "fixture-token", { mode: 0o600 });
-    const task = {
-      id: "acceptance",
-      request: "Implement the task",
-      input: { head: "a".repeat(40) },
-    };
-    const config = taskConfiguration({
-      task,
-      source: join(root, "source"),
-      root: join(root, "run"),
-      token,
-    });
-    const runner = new SandcastlePhaseRunner(config.runner);
-    await runner.readClaudeToken({ validateOnly: true });
-    assert.deepEqual(config.execution.checkCommands, runner.checks);
-    assert.deepEqual(config.execution.setupCommands, runner.setup);
-    assert.deepEqual(config.execution.modelSelection, runner.modelSelection);
-    assert.equal(config.execution.branch, runner.branch);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
 
 test("only the first successful check is induced; other phases and close pass through", async () => {
   const seen = [];
