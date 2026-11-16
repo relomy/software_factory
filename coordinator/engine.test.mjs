@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { selectedTask } from "./model-selection-fixtures.mjs";
 import { runTask, acquireLease, releaseLease } from "./engine.mjs";
 import { buildRunReport } from "./report.mjs";
 
@@ -1437,30 +1438,6 @@ test("a source git change set longer than the preview is stored in full as run e
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
-
-async function selectedTask(provider, task, runner, directory, options) {
-  const modelSelection = { provider, model: "explicit-alias" };
-  return runTask(
-    task,
-    {
-      ...runner,
-      async run(phase, context) {
-        if (phase !== "checks")
-          assert.deepEqual(context.modelSelection, modelSelection);
-        return runner.run(phase, context);
-      },
-    },
-    directory,
-    {
-      ...options,
-      executionConfig: {
-        runner: "sandcastle",
-        model: "explicit-alias",
-        modelSelection,
-      },
-    }
-  );
-}
 
 for (const provider of ["codex", "claude"])
   for (const hookFailed of [false, true])

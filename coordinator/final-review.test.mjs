@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { selectedTask } from "./model-selection-fixtures.mjs";
 import { runTask } from "./engine.mjs";
 import { createGitPublisher } from "./publication.mjs";
 
@@ -769,27 +770,3 @@ for (const provider of ["codex", "claude"])
       );
       assert.equal(git(remote, "rev-parse", `factory/${task.id}`), implemented);
     }));
-
-async function selectedTask(provider, task, runner, directory, options) {
-  const modelSelection = { provider, model: "explicit-alias" };
-  return runTask(
-    task,
-    {
-      ...runner,
-      async run(phase, context) {
-        if (phase !== "checks")
-          assert.deepEqual(context.modelSelection, modelSelection);
-        return runner.run(phase, context);
-      },
-    },
-    directory,
-    {
-      ...options,
-      executionConfig: {
-        runner: "sandcastle",
-        model: "explicit-alias",
-        modelSelection,
-      },
-    }
-  );
-}

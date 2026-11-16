@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { selectedTask } from "./model-selection-fixtures.mjs";
 import { runTask } from "./engine.mjs";
 import { createGhTracker } from "./gh.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
@@ -478,27 +479,3 @@ test("--review-pr requires a repo and a report target or --no-writers", () => {
     /cannot be combined/
   );
 });
-
-async function selectedTask(provider, task, runner, directory, options) {
-  const modelSelection = { provider, model: "explicit-alias" };
-  return runTask(
-    task,
-    {
-      ...runner,
-      async run(phase, context) {
-        if (phase !== "checks")
-          assert.deepEqual(context.modelSelection, modelSelection);
-        return runner.run(phase, context);
-      },
-    },
-    directory,
-    {
-      ...options,
-      executionConfig: {
-        runner: "sandcastle",
-        model: "explicit-alias",
-        modelSelection,
-      },
-    }
-  );
-}

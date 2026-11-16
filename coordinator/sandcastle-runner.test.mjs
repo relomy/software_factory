@@ -2737,18 +2737,51 @@ function withoutGuard(runner) {
   return runner;
 }
 
-test("runner cleanup preserves rejection after its sandbox reference would otherwise be cleared", async () => {
-  const runner = makeRunner();
-  runner.sandbox = {};
-  let closes = 0;
-  runner.taskSandboxes = {
-    async close() {
-      if (++closes === 1) throw new Error("native close failed");
-    },
-  };
-  await assert.rejects(runner.close(), /native close failed/);
-  await assert.rejects(runner.close(), /native close failed/);
-  assert.equal(closes, 1);
+test("runner cleanup keeps rejecting after a worktree close failure", async () => {
+  const fixture = await nativeFixture();
+  try {
+    let failed = false;
+    const runner = runnerWith({
+      task: { ...task, input: { head: fixture.head } },
+      repositoryPath: fixture.source,
+      codexHome: fixture.codexHome,
+      diagnosticsDirectory: join(fixture.root, "diagnostics"),
+      cacheDirectory: join(fixture.root, "cache"),
+      runtimeDirectory: join(fixture.root, "runtime"),
+      resolveGitTool: () =>
+        execFileSync("sh", ["-c", "command -v git"], {
+          encoding: "utf8",
+        }).trim(),
+      sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
+      createWorktreeImpl: async () => ({
+        async createSandbox() {
+          return {
+            async exec(command) {
+              const stdout =
+                command === "git rev-parse HEAD"
+                  ? fixture.head
+                  : command.startsWith("git status")
+                    ? ""
+                    : "[]";
+              return { exitCode: 0, stdout, stderr: "" };
+            },
+            async close() {},
+          };
+        },
+        async close() {
+          if (!failed) {
+            failed = true;
+            throw new Error("native close failed");
+          }
+        },
+      }),
+    })();
+    await runner.open();
+    await assert.rejects(runner.close(), /native close failed/);
+    await assert.rejects(runner.close(), /native close failed/);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 });
 
 function makeRunner() {
