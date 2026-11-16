@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { selectedTask } from "./model-selection-fixtures.mjs";
+import { runTask, acquireLease, releaseLease } from "./engine.mjs";
 import { buildRunReport } from "./report.mjs";
 
 const task = {
@@ -28,6 +29,70 @@ const implemented = (head, extra = {}) => ({
   ...extra,
 });
 
+test("failed cleanup retains enforceable exclusion and its diagnostic", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await assert.rejects(
+    runTask(
+      task,
+      {
+        async run() {
+          return { result: "blocked", blocker: "fixture" };
+        },
+        async close() {
+          throw new Error("termination uncertain");
+        },
+      },
+      directory,
+      { coordinatorIdentity }
+    ),
+    /termination uncertain/
+  );
+  await assert.rejects(
+    acquireLease(directory, "next"),
+    /single-active-task lease/
+  );
+  const lock = JSON.parse(
+    await readFile(join(directory, "active-task.lock"), "utf8")
+  );
+  assert.match(lock.cleanupError, /termination uncertain/);
+  const saved = JSON.parse(
+    await readFile(join(directory, `${task.id}.json`), "utf8")
+  );
+  assert.match(saved.cleanupError, /termination uncertain/);
+});
+
+test("hanging engine cleanup expires with exclusion retained", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const directory = await mkdtemp(join(tmpdir(), "factory-cleanup-bound-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let entered;
+  const closing = new Promise((yes) => {
+    entered = yes;
+  });
+  const running = runTask(
+    task,
+    {
+      async run() {
+        return { result: "blocked", blocker: "fixture" };
+      },
+      close() {
+        entered();
+        return new Promise(() => {});
+      },
+    },
+    directory,
+    { coordinatorIdentity }
+  );
+  await closing;
+  t.mock.timers.tick(30_000);
+  await assert.rejects(running, /termination is unconfirmed/);
+  await assert.rejects(
+    acquireLease(directory, "next"),
+    /single-active-task lease/
+  );
+});
+
 // A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
 // unspent (what --resume-checks continues) comes from an operator abort at the failing check.
 function abortedAtFailingChecks() {
@@ -41,36 +106,107 @@ function abortedAtFailingChecks() {
   };
 }
 
-test("a phase failure records the failing phase and error in the run state", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-failed-phase-test-")
-  );
-  try {
-    await assert.rejects(
-      runTask(
+for (const provider of ["codex", "claude"])
+  test(`${provider}: implementation, check correction, review correction and final review retain one saved requested alias`, async () => {
+    const stateDirectory = await mkdtemp(
+      join(tmpdir(), "factory-selection-test-")
+    );
+    const selection = { provider, model: "current-alias" };
+    const phases = [];
+    let corrections = 0;
+    try {
+      const state = await runTask(
         task,
         {
-          async run(phase) {
-            throw new Error(
-              'Agent sandbox preflight probe "git status" failed'
+          async run(phase, context) {
+            if (phase === "checks")
+              return context.head === "2".repeat(40)
+                ? { result: "failed", findings: ["introduced failure"] }
+                : { result: "passed" };
+            phases.push(phase);
+            assert.deepEqual(context.modelSelection, selection);
+            const saved = JSON.parse(
+              await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
             );
+            assert.deepEqual(saved.executionConfig.modelSelection, selection);
+            if (phase === "implementation") return implemented("2".repeat(40));
+            if (phase === "correction")
+              return implemented(String(3 + corrections++).repeat(40));
+            return context.currentHead === "3".repeat(40)
+              ? {
+                  result: "blocking",
+                  reviewedHead: context.currentHead,
+                  findings: ["review finding"],
+                }
+              : { result: "approved", reviewedHead: context.currentHead };
           },
         },
         stateDirectory,
-        { coordinatorIdentity }
-      ),
-      /preflight probe/
+        {
+          coordinatorIdentity,
+          executionConfig: {
+            runner: "sandcastle",
+            model: "current-alias",
+            modelSelection: selection,
+            checkCommands: ["true"],
+          },
+        }
+      );
+      assert.equal(state.status, "human-review");
+      assert.deepEqual(phases, [
+        "implementation",
+        "correction",
+        "review",
+        "correction",
+        "review",
+      ]);
+      assert.match(
+        buildRunReport(state),
+        new RegExp(`Requested model: ${provider} / current-alias`)
+      );
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true });
+    }
+  });
+
+for (const provider of ["codex", "claude"])
+  test(`${provider}: a phase failure records the failing phase and error in the run state`, async () => {
+    const stateDirectory = await mkdtemp(
+      join(tmpdir(), "factory-failed-phase-test-")
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
-    );
-    assert.equal(saved.status, "failed");
-    assert.equal(saved.failedPhase, "implementation");
-    assert.match(saved.error, /preflight probe "git status" failed/);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
+    try {
+      await assert.rejects(
+        selectedTask(
+          provider,
+          task,
+          {
+            async run(phase) {
+              throw new Error(
+                'Agent sandbox preflight probe "git status" failed'
+              );
+            },
+          },
+          stateDirectory,
+          { coordinatorIdentity }
+        ),
+        /preflight probe/
+      );
+      const saved = JSON.parse(
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      );
+      assert.equal(saved.status, "failed");
+      assert.deepEqual(saved.executionConfig.modelSelection, {
+        provider,
+        model: "explicit-alias",
+      });
+      assert.equal(saved.currentHead, task.input.head);
+      assert.equal(saved.publication, undefined);
+      assert.equal(saved.failedPhase, "implementation");
+      assert.match(saved.error, /preflight probe "git status" failed/);
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true });
+    }
+  });
 
 test("a source git change ends the run failed with the diff in state and report", async () => {
   const stateDirectory = await mkdtemp(
@@ -760,52 +896,54 @@ test("human question is terminal and preserved as an intervention event", async 
   }
 });
 
-test("review correction loop stops at two cycles", async () => {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-cap-test-"));
-  let nextHead = 3;
-  const calls = [];
-  try {
-    const state = await runTask(
-      task,
-      {
-        async run(phase, context) {
-          calls.push(phase);
+for (const provider of ["codex", "claude"])
+  test(`${provider}: review correction loop stops at two cycles`, async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "factory-cap-test-"));
+    let nextHead = 3;
+    const calls = [];
+    try {
+      const state = await selectedTask(
+        provider,
+        task,
+        {
+          async run(phase, context) {
+            calls.push(phase);
 
-          if (phase === "implementation" || phase === "correction") {
-            const head = String(nextHead).repeat(40);
-            nextHead += 1;
-            return implemented(head);
-          }
-          if (phase === "checks") return { result: "passed" };
-          return {
-            result: "blocking",
-            findings: ["unresolved requirement failure"],
-            reviewedHead: context.currentHead,
-          };
+            if (phase === "implementation" || phase === "correction") {
+              const head = String(nextHead).repeat(40);
+              nextHead += 1;
+              return implemented(head);
+            }
+            if (phase === "checks") return { result: "passed" };
+            return {
+              result: "blocking",
+              findings: ["unresolved requirement failure"],
+              reviewedHead: context.currentHead,
+            };
+          },
         },
-      },
-      stateDirectory,
-      { coordinatorIdentity }
-    );
+        stateDirectory,
+        { coordinatorIdentity }
+      );
 
-    assert.equal(state.status, "human-review");
-    assert.equal(state.correctionCycles, 2);
-    assert.equal(calls.filter((phase) => phase === "correction").length, 2);
-    assert.deepEqual(calls, [
-      "implementation",
-      "checks",
-      "review",
-      "correction",
-      "checks",
-      "review",
-      "correction",
-      "checks",
-      "review",
-    ]);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
+      assert.equal(state.status, "human-review");
+      assert.equal(state.correctionCycles, 2);
+      assert.equal(calls.filter((phase) => phase === "correction").length, 2);
+      assert.deepEqual(calls, [
+        "implementation",
+        "checks",
+        "review",
+        "correction",
+        "checks",
+        "review",
+        "correction",
+        "checks",
+        "review",
+      ]);
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true });
+    }
+  });
 
 test("single-active-task lease rejects a concurrent run", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-lease-test-"));
@@ -1182,74 +1320,76 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
   }
 });
 
-test("--no-writers: failing final checks after a reviewer commit follow attribution and correction rules", async () => {
-  const stateDirectory = await mkdtemp(
-    join(tmpdir(), "factory-no-writers-reviewer-fail-test-")
-  );
-  const implementedHead = "3".repeat(40);
-  const reviewerHead = "4".repeat(40);
-  const correctedHead = "5".repeat(40);
-  const phases = [];
-  try {
-    const state = await runTask(
-      task,
-      {
-        async run(phase, context) {
-          if (context.baseline) return { result: "passed" };
-          phases.push(phase);
-
-          if (phase === "implementation") return implemented(implementedHead);
-          if (phase === "checks") {
-            return context.head === reviewerHead
-              ? { result: "failed", findings: ["lint broke after review"] }
-              : { result: "passed" };
-          }
-          if (phase === "correction") {
-            assert.deepEqual(context.findings, [
-              "[introduced] lint broke after review",
-            ]);
-            return implemented(correctedHead);
-          }
-          return {
-            result: "reviewed",
-            reviewedHead: context.currentHead,
-            head: reviewerHead,
-          };
-        },
-      },
-      stateDirectory,
-      {
-        coordinatorIdentity,
-        report: { local: true },
-        writerIdentity: { mode: "none" },
-      }
+for (const provider of ["codex", "claude"])
+  test(`${provider}: --no-writers: failing final checks after a reviewer commit follow attribution and correction rules`, async () => {
+    const stateDirectory = await mkdtemp(
+      join(tmpdir(), "factory-no-writers-reviewer-fail-test-")
     );
+    const implementedHead = "3".repeat(40);
+    const reviewerHead = "4".repeat(40);
+    const correctedHead = "5".repeat(40);
+    const phases = [];
+    try {
+      const state = await selectedTask(
+        provider,
+        task,
+        {
+          async run(phase, context) {
+            if (context.baseline) return { result: "passed" };
+            phases.push(phase);
 
-    assert.deepEqual(phases, [
-      "implementation",
-      "checks",
-      "review",
-      "checks",
-      "correction",
-      "checks",
-    ]);
-    assert.equal(state.status, "human-review");
-    assert.equal(state.currentHead, correctedHead);
-    assert.equal(state.correctionCycles, 1);
-    assert.equal(state.report.status, "not-published");
-    const commits = state.report.body
-      .split("\n")
-      .filter((line) => /^- \w+ commit: /.test(line));
-    assert.deepEqual(commits.slice(1), [
-      `- Implementation commit: ${implementedHead}`,
-      `- Reviewer commit: ${reviewerHead}`,
-      `- Correction commit: ${correctedHead}`,
-      `- Result commit: ${correctedHead}`,
-    ]);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-});
+            if (phase === "implementation") return implemented(implementedHead);
+            if (phase === "checks") {
+              return context.head === reviewerHead
+                ? { result: "failed", findings: ["lint broke after review"] }
+                : { result: "passed" };
+            }
+            if (phase === "correction") {
+              assert.deepEqual(context.findings, [
+                "[introduced] lint broke after review",
+              ]);
+              return implemented(correctedHead);
+            }
+            return {
+              result: "reviewed",
+              reviewedHead: context.currentHead,
+              head: reviewerHead,
+            };
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          report: { local: true },
+          writerIdentity: { mode: "none" },
+        }
+      );
+
+      assert.deepEqual(phases, [
+        "implementation",
+        "checks",
+        "review",
+        "checks",
+        "correction",
+        "checks",
+      ]);
+      assert.equal(state.status, "human-review");
+      assert.equal(state.currentHead, correctedHead);
+      assert.equal(state.correctionCycles, 1);
+      assert.equal(state.report.status, "not-published");
+      const commits = state.report.body
+        .split("\n")
+        .filter((line) => /^- \w+ commit: /.test(line));
+      assert.deepEqual(commits.slice(1), [
+        `- Implementation commit: ${implementedHead}`,
+        `- Reviewer commit: ${reviewerHead}`,
+        `- Correction commit: ${correctedHead}`,
+        `- Result commit: ${correctedHead}`,
+      ]);
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true });
+    }
+  });
 
 test("a source git change set longer than the preview is stored in full as run evidence, and the state and report keep a preview and a pointer", async () => {
   const stateDirectory = await mkdtemp(
@@ -1298,3 +1438,45 @@ test("a source git change set longer than the preview is stored in full as run e
     await rm(stateDirectory, { recursive: true, force: true });
   }
 });
+
+for (const provider of ["codex", "claude"])
+  for (const hookFailed of [false, true])
+    test(`${provider}: unknown checks stop before hook-gate correction (${hookFailed})`, async (t) => {
+      const directory = await mkdtemp(
+        join(tmpdir(), "factory-unknown-selection-")
+      );
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      let corrections = 0;
+      const state = await selectedTask(
+        provider,
+        task,
+        {
+          async run(phase, context) {
+            if (phase === "implementation") return implemented("2".repeat(40));
+            if (phase === "checks") {
+              if (context.baseline) throw new Error("baseline unavailable");
+              return { result: "failed", findings: ["unknown check"] };
+            }
+            assert.equal(phase, "correction");
+            assert.ok(context.findings.includes("[unknown] unknown check"));
+            corrections++;
+            return implemented("3".repeat(40));
+          },
+        },
+        directory,
+        {
+          coordinatorIdentity,
+          hookGate: async () => ({
+            detected: hookFailed,
+            evidence: hookFailed ? ["hook rejection"] : [],
+          }),
+        }
+      );
+      assert.equal(corrections, 0);
+      assert.equal(state.status, "checks-failed");
+      assert.equal(state.hookBypass, undefined);
+      assert.equal(
+        state.checkAttempts.at(-1).attribution[0].attribution,
+        "unknown"
+      );
+    });

@@ -467,7 +467,7 @@ test("close ends a checks sandbox still in use, the model sandbox and then the w
   ]);
 });
 
-test("close without any checks never opens a checks sandbox, and still closes the worktree when a sandbox fails to close", async () => {
+test("failed sandbox cleanup retains the worktree and remains failed on repeated close", async () => {
   const { events, request, worktree } = recorder();
   const create = worktree.createSandbox;
   worktree.createSandbox = async (options) => {
@@ -479,8 +479,37 @@ test("close without any checks never opens a checks sandbox, and still closes th
   };
   const sandboxes = await openTaskSandboxes(request);
   await assert.rejects(sandboxes.close(), /model close failed/);
-  assert.ok(events.includes("close worktree"));
+  assert.ok(!events.includes("close worktree"));
+  await assert.rejects(sandboxes.close(), /model close failed/);
   assert.ok(!events.includes("sandbox checks"));
+});
+
+test("setup cleanup failure is reported even before the sandbox handle is returned", async () => {
+  const { request, worktree, events } = recorder({
+    exec: async () => ({ exitCode: 1, stdout: "", stderr: "setup failed" }),
+  });
+  const create = worktree.createSandbox;
+  worktree.createSandbox = async (options) => {
+    const sandbox = await create(options);
+    sandbox.close = async () => {
+      throw new Error("close failed");
+    };
+    return sandbox;
+  };
+  let cleanupFailure;
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["setup"],
+      setupTimeoutMs: 1000,
+      onCleanupFailure: (error) => {
+        cleanupFailure = error;
+      },
+    }),
+    /close failed/
+  );
+  assert.match(cleanupFailure.message, /close failed/);
+  assert.ok(!events.includes("close worktree"));
 });
 
 test("a baseline checks sandbox is a throwaway worktree at the commit, closed and discarded after use, leaving the task worktree alone", async () => {

@@ -79,7 +79,7 @@ async function withOpenRunner(body) {
     await runner.open(undefined, head);
     await body({ runner, source, gitDir: join(source, ".git"), head });
   } finally {
-    await runner?.close();
+    if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
   }
 }

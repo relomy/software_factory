@@ -41,6 +41,28 @@ test("operator retries a retained report without another investigation or execut
   assert.equal(retried.publication.status, "published");
 });
 
+test("legacy publication needs no model identity and explicit conflicting overrides preserve the saved report", async (t) => {
+  const f = await exploreFixture(t);
+  await main(f.args, f.dependencies);
+  const saved = await f.saved();
+  delete saved.executionConfig;
+  const path = join(f.args[2], "state", `${saved.runId}.json`);
+  await writeFile(path, JSON.stringify(saved));
+  assert.equal(await main(publishArgs(f, saved), f.dependencies), 0);
+  assert.equal(f.tasks.length, 1);
+  saved.executionConfig = {
+    runner: "sandcastle",
+    modelSelection: { provider: "codex", model: "old-alias" },
+  };
+  await writeFile(path, JSON.stringify(saved));
+  await assert.rejects(
+    main([...publishArgs(f, saved), "--model", "replacement"], f.dependencies),
+    /Conflicting --model/
+  );
+  assert.deepEqual(await f.saved(), saved);
+  assert.equal(f.tasks.length, 1);
+});
+
 test("saved publication retry cannot write to an unvalidated issue target", async (t) => {
   const f = await exploreFixture(t);
   const create = f.github.createComment;
@@ -114,7 +136,7 @@ test("a retry reconciles accepted but unconfirmed writes using the retained iden
   assert.equal(f.published.length, 1);
 });
 
-test("retry timeout remains failed and a later accepted write is reconciled", async (t) => {
+test("publication timeout retains exclusion even after a late accepted write", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = await exploreFixture(t);
   f.github.createComment = async () => {
@@ -142,8 +164,11 @@ test("retry timeout remains failed and a later accepted write is reconciled", as
   assert.equal(await running, 1);
   assert.equal((await f.saved()).publication.status, "failed");
   accept();
-  assert.equal(await main(publishArgs(f, saved), f.dependencies), 0);
-  assert.equal((await f.saved()).publication.comment.id, 501);
+  await assert.rejects(
+    main(publishArgs(f, saved), f.dependencies),
+    /single-active-task lease/
+  );
+  assert.match((await f.saved()).cleanupError, /termination is unconfirmed/);
   assert.equal(f.tasks.length, 1);
 });
 

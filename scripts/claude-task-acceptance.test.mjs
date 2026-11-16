@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import "../coordinator/test-git-env.mjs";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
+import { seatbelt } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js";
+import {
+  induceCheckFailure,
+  executeTask,
+  taskConfiguration,
+  verifyTask,
+  describeCleanup,
+} from "./claude-task-acceptance.mjs";
+
+test("cleanup evidence distinguishes a returned outcome from an exception", () => {
+  assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
+  assert.equal(
+    describeCleanup({ cleanupError: "close failed" }),
+    "engine recorded cleanup failure"
+  );
+  assert.equal(
+    describeCleanup({ status: "human-review" }),
+    "engine close returned under ADR 0008 best effort; descendants unconfirmed"
+  );
+});
+
+for (const mode of [
+  "fixture",
+  "native",
+  "baseline-check-tamper",
+  "baseline-setup-tamper",
+])
+  test(
+    `fake CLI production task assembly (${mode})`,
+    { skip: process.platform !== "darwin", timeout: 120000 },
+    async () => {
+      const root = await realpath(
+        await mkdtemp(join(tmpdir(), "task-native-"))
+      );
+      let runner;
+      const git = (cwd, ...args) =>
+        execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+      try {
+        const source = join(root, "source");
+        await mkdir(source);
+        git(source, "init", "--quiet", "--initial-branch=main");
+        await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
+        await writeFile(
+          join(source, "fixture.cjs"),
+          `
+const fs = require('node:fs');
+const path = require('node:path');
+const cp = require('node:child_process');
+let prompt = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', x => prompt += x);
+process.stdin.on('end', () => {
+ if(process.env.CLAUDE_CODE_OAUTH_TOKEN !== 'fixture-token') process.exit(10);
+ const review = prompt.includes('# REVIEW PROCESS');
+ const correction = prompt.includes('## Blocking findings');
+ if (!review) {
+   if(correction && !prompt.includes('[introduced]')) process.exit(11);
+   fs.writeFileSync(correction ? 'correction.txt' : 'greeting.txt', correction ? 'corrected\\n' : 'hello\\n');
+   cp.execFileSync('git', ['add', '.']);
+   cp.execFileSync('git', ['-c','user.name=Test','-c','user.email=test@example.invalid','commit','--quiet','-m',correction ? 'fix: correct fixture' : 'feat: add greeting']);
+ }
+ const dir = path.join(process.env.HOME,'.claude','projects',process.cwd().replace(/[^a-zA-Z0-9]/g,'-'));
+ fs.mkdirSync(dir,{recursive:true});
+ const id = review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
+ fs.writeFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
+ const result = {result:review ? 'reviewed' : 'implemented',summary:'Fixture completed',prTitle:'feat: add greeting',prBody:'Add greeting.'};
+ console.log(JSON.stringify({type:'system',subtype:'init',session_id:id}));
+ console.log(JSON.stringify({type:'result',is_error:false,result:'<factory-result>'+JSON.stringify(result)+'</factory-result>'}));
+});
+`
+        );
+        git(source, "add", ".");
+        git(
+          source,
+          "-c",
+          "user.name=Test",
+          "-c",
+          "user.email=test@example.invalid",
+          "commit",
+          "--quiet",
+          "-m",
+          "test: initialize fixture"
+        );
+        const head = git(source, "rev-parse", "HEAD");
+        const token = join(root, "token");
+        await writeFile(token, "fixture-token", { mode: 0o600 });
+        const task = {
+          id: "claude-task-acceptance",
+          title: "Add greeting",
+          request: "Add greeting.txt containing hello",
+          input: { head },
+        };
+        const config = taskConfiguration({ task, source, root, token });
+        const tamper = mode.includes("tamper");
+        const tamperCommand = `sh -c 'if [ "$(git branch --show-current)" = factory/claude-task-acceptance-baseline ]; then git update-ref -d refs/heads/factory/claude-task-acceptance-baseline; fi'`;
+        // Both adapters must complete correction/review. Native baseline storage is retained.
+        runner = new SandcastlePhaseRunner({
+          ...config.runner,
+          createWorktreeImpl: async (options) => {
+            const worktree = await createWorktree(options);
+            return {
+              ...worktree,
+              async createSandbox(sandboxOptions) {
+                const sandbox = await worktree.createSandbox(sandboxOptions);
+                return {
+                  ...sandbox,
+                  run(options) {
+                    return sandbox.run({
+                      ...options,
+                      agent: {
+                        ...options.agent,
+                        buildPrintCommand(args) {
+                          const built = options.agent.buildPrintCommand(args);
+                          return {
+                            ...built,
+                            command: built.command.replace(
+                              /^claude /,
+                              `${JSON.stringify(process.execPath)} fixture.cjs `
+                            ),
+                          };
+                        },
+                      },
+                    });
+                  },
+                };
+              },
+            };
+          },
+          ...(mode === "fixture"
+            ? { sandboxProvider: (options) => seatbelt(options) }
+            : {}),
+          ...(mode === "baseline-check-tamper"
+            ? { checks: [tamperCommand] }
+            : {}),
+          ...(mode === "baseline-setup-tamper"
+            ? { setup: [tamperCommand] }
+            : {}),
+        });
+        const wrapped = induceCheckFailure(runner);
+        const state = await executeTask({
+          task,
+          runner: wrapped,
+          root,
+          source,
+          execution: config.execution,
+          signal: AbortSignal.timeout(90000),
+        });
+        if (tamper) {
+          assert.equal(state.status, "checks-failed");
+          assert.equal(state.correctionCycles, 0);
+          assert.match(
+            state.baselineChecks.error,
+            /changed the source repository's git data/
+          );
+          assert.equal(
+            state.checkAttempts[0].attribution[0].reason,
+            "baseline-error"
+          );
+          assert.deepEqual(
+            wrapped.calls.map((x) => x.phase),
+            ["implementation", "checks"]
+          );
+        } else {
+          assert.equal(
+            state.status,
+            "human-review",
+            JSON.stringify({ state, calls: wrapped.calls })
+          );
+          verifyTask(state, wrapped.calls);
+          assert.equal(
+            git(
+              state.runRepository.repositoryPath,
+              "show",
+              `${state.currentHead}:correction.txt`
+            ),
+            "corrected"
+          );
+          if (mode === "native") {
+            assert.equal(
+              git(
+                state.runRepository.repositoryPath,
+                "rev-parse",
+                "factory/claude-task-acceptance-baseline"
+              ),
+              head
+            );
+          }
+        }
+        assert.equal(git(source, "rev-parse", "HEAD"), head);
+        assert.equal(git(source, "status", "--porcelain"), "");
+        assert.equal(git(state.runRepository.repositoryPath, "remote"), "");
+        await assert.rejects(access(join(root, "state", "active-task.lock")), {
+          code: "ENOENT",
+        });
+        assert.deepEqual(
+          wrapped.evidence.map((x) => x.phase),
+          tamper
+            ? ["implementation"]
+            : ["implementation", "correction", "review"]
+        );
+        for (const item of wrapped.evidence) {
+          assert.equal(item.resolvedModel.model, "fixture-resolved");
+          assert.equal(item.promptEvidence.form, "native-session");
+          assert.doesNotMatch(item.session, /fixture-token/);
+        }
+      } finally {
+        if (runner) await runner.close();
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  );
+
+test("only the first successful check is induced; other phases and close pass through", async () => {
+  const seen = [];
+  const runner = induceCheckFailure({
+    async run(phase, context) {
+      seen.push([phase, context.head]);
+      return { result: phase === "checks" ? "passed" : "implemented" };
+    },
+    async close() {
+      seen.push("close");
+    },
+  });
+  assert.equal((await runner.run("implementation", {})).result, "implemented");
+  assert.equal((await runner.run("checks", { head: "new" })).result, "failed");
+  assert.equal((await runner.run("checks", { head: "base" })).result, "passed");
+  await runner.close();
+  assert.deepEqual(seen, [
+    ["implementation", undefined],
+    ["checks", "new"],
+    ["checks", "base"],
+    "close",
+  ]);
+  assert.equal(runner.calls[1].actual.result, "passed");
+});
+
+test("validation rejects an absent correction and accepts the complete phase sequence", () => {
+  const calls = [
+    "implementation",
+    "checks",
+    "checks",
+    "correction",
+    "checks",
+    "review",
+  ].map((phase) => ({ phase, actual: { result: "passed" } }));
+  const state = {
+    status: "human-review",
+    correctionCycles: 1,
+    checkAttempts: [{ attribution: [{ attribution: "introduced" }] }],
+  };
+  verifyTask(state, calls);
+  assert.throws(() => verifyTask({ ...state, correctionCycles: 0 }, calls));
+  assert.throws(() => verifyTask(state, calls.slice(0, -1)));
+});

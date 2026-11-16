@@ -120,7 +120,7 @@ async function withNativeRun(body) {
       }));
     await body({ root, source, head, runRepository, makeRunner });
   } finally {
-    await runner?.close();
+    if (runner) await runner.close();
     await rm(root, { recursive: true, force: true });
   }
 }

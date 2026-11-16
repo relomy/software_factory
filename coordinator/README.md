@@ -4,7 +4,7 @@ Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, re
 
 ## Install
 
-Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt) and a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); the fixture runner is the default.
+Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
 
 ## Commands
 
@@ -54,6 +54,39 @@ The overview lists human handoffs and uncertain ownership first, then potentiall
 
 The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner.mjs`.
 
+Model actions accept `--provider codex` (the omitted-provider default) and require
+an explicit `--model`. Aliases pass through unchanged; there is no model catalog,
+model default or fallback. For Claude, use `--provider claude --model <alias>
+--claude-token-file <private file>` in place of Codex auth on any model command,
+including task runs and standalone PR-head reviews. Do not combine Claude auth
+with `--codex-home`; auth input is invocation-local and is never saved as identity.
+See [Claude provisioning and limitations](../docs/coordinator/claude.md). The fixture runner
+is a testing adapter and cannot select a provider.
+
+New run and Explore records save `executionConfig.modelSelection` with the
+requested provider and model before model work. Every phase and the single native
+same-session result repair retain it. A fresh run, Explore or PR-head review
+selects independently. On supported recovery, omitted provider/model flags use
+the saved pair; matching flags are accepted and conflicting flags refuse before
+runner creation. Other recovery identity/configuration gates still apply.
+
+Resolved identity is optional metadata, separate from the requested alias.
+Codex native session turn-context records can supply a model with session/path
+provenance. Missing, unreadable, malformed, conflicting or multiple-model evidence
+is unknown; session IDs, usage and advertised lists do not establish a model.
+Each turn retains its observation, so an alias is never treated as a permanent
+backend pin. Metadata does not affect result validation, repair or verdicts.
+
+Legacy checks and Explore publication replay keep their existing gates without
+requiring new model identity. Before review or correction, legacy model work
+requires a recorded provider/model, or a recorded model plus a clean historical
+coordinator revision whose runner blob is the known Codex-only baseline
+(`bd5b0a8c01b071076765c0398393a7d2a9f75003`). Missing historical git objects,
+unknown revisions, dirty historical code and `runner: sandcastle` alone cannot
+prove a provider. Such work refuses with a new-run instruction; current flags
+cannot supply missing history. No legacy configuration is rewritten, and the
+coordinator revision gate is not relaxed. No crash model restart is added.
+
 ## Exit codes
 
 The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.
@@ -71,7 +104,11 @@ Exit 0 does not always mean a ready pull request: see `human-review` in the glos
 
 State, evidence and the single-active-task lease live in `~/.local/share/software-factory/coordinator/` by default; `--state-dir <path>` selects a separate coordination domain. The lease is the file `active-task.lock` (task id, pid, acquire time) and serializes all tasks sharing one state directory.
 
-A crash leaves the lock in place on purpose, so a second process cannot silently duplicate work. Read the lock owner and check that its process is gone before removing a stale lock by hand. Clearing a lock does not resolve the saved running record it belonged to: a managed `--issue` run in the canonical directory is refused while another unresolved record exists there ([issue-activity.md](../docs/coordinator/issue-activity.md#admission-and-unresolved-work)). Evidence files are owner-only and are never deleted automatically ([sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md#result-evidence)).
+A crash or uncertain cleanup leaves the lock in place on purpose. Verify that the previous execution **and all its children** stopped before manually removing it. Coordinator PID absence, terminal saved status, a kill request and an empty original process group do not establish that fact: descendants can detach. Keep launches and competing recovery quiet during inspection. Retain the run repository, state and evidence. Clearing a lock does not resolve the saved running record it belonged to: a managed `--issue` run in the canonical directory is refused while another unresolved record exists there ([issue-activity.md](../docs/coordinator/issue-activity.md#admission-and-unresolved-work)). Evidence files are owner-only and are never deleted automatically ([sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md#result-evidence)).
+
+Execution cleanup has a separate 30-second bound after success, error or cancellation, reusing Explore's existing cleanup/publication window. Native shutdown requests an immediate kill; this window allows child-close notification and filesystem cleanup without waiting another five-minute command or ten-minute model turn. Expiry retains exclusion; it never establishes termination. Repeated cleanup shares the original outcome, so a later native no-op cannot erase uncertainty. The lock and saved record retain `cleanupError`; saved execution/publication recovery with that error is refused. After independently verifying termination, retain the old evidence and start a new run.
+
+**Native limitation (#162):** Sandcastle 0.14.0 performs best-effort process-group cleanup; a credential-free probe (`node coordinator/termination-seatbelt-probe.mjs`) demonstrates a detached child surviving successful close. Successful close permits normal completion and lease release, but does not prove descendant termination. Task workspaces, baselines and runner-owned temporary material are retained. Sandcastle removes its private sandbox directories inside close, and session capture or deletion can race a surviving writer. The original stronger termination and deletion-order guarantee is not satisfied. Actual close failures and timeouts retain exclusion and prevent Explore publication. See [ADR 0008](../docs/adr/0008-native-cleanup.md).
 
 ## Abandoning a stranded execution
 
@@ -144,3 +181,9 @@ Refusals (an interruption before the implementation result, a model-sandbox setu
 | Mounts, guards, hooks, evidence              | [docs/coordinator/sandbox-boundaries.md](../docs/coordinator/sandbox-boundaries.md) |
 | Explore                                      | [docs/coordinator/explore.md](../docs/coordinator/explore.md)                       |
 | Prompt text and deviations                   | [coordinator/prompts/README.md](prompts/README.md)                                  |
+
+## Claude subscription
+
+Claude uses `--provider claude --model <alias> --claude-token-file <private file>`;
+it requires no Codex home. See [private subscription provisioning and limitations](../docs/coordinator/claude.md).
+Native cleanup retains exclusion on actual failure or timeout; authenticated acceptance is #167.

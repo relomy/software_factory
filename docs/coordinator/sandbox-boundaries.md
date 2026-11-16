@@ -1,5 +1,15 @@
 What the Seatbelt sandboxes mount, which guards protect the repositories around them, and what evidence a run keeps.
 
+Native close performs best-effort process-group cleanup. A detached child can
+survive lease release or coordinator death and retain sandbox grants, including
+network and accessible credentials. Separate state directories do not share a
+lease; checks additionally expose host `/tmp`. Session capture and private
+directory deletion can race a surviving writer, so a copy is not proof of a
+complete final snapshot. The observed counterexample established survival, not
+prevalence or subsequent harm. Actual close errors and timeouts retain the lease,
+work and evidence; inspect the execution before manual recovery. See
+[ADR 0008](../adr/0008-native-cleanup.md).
+
 ## Repositories and sandboxes
 
 Every new `run` with the Sandcastle runner creates an independent run repository through the engine before the first phase, pinned to the run's starting commit (the task's `input.head` for a task file). Implementation, checks, baselines, review, correction, git guards, the hook gate, dependencies and sandbox mounts all use it; the source repository receives no sandbox write grant, and a run never falls back to it. A legacy run (saved before run repositories) keeps its source-repository behavior.
@@ -50,7 +60,9 @@ Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the che
 - Informational: changes under `refs/remotes/*` (for example from a `git fetch`) never fail the run; they are recorded in `sourceGitInformational` and listed in the report. `packed-refs` is compared as a parsed ref set, not bytes, so a fetch that rewrites it for remote refs only passes, while a changed `refs/heads/*` or `refs/tags/*` line, or any unparseable line, still fails.
 - Refs cannot be made read-only (the task branch ref lives in `refs/heads`), so detection is the control for another branch or a tag.
 
-Tests: `coordinator/source-git-guard.test.mjs` (throwaway repositories) and `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt).
+For baseline checks, the host creates the baseline worktree and branch before the guard snapshots refs. The guarded region includes sandbox opening, repository setup, checks and sandbox close; host worktree disposal follows it. Native execution retains the baseline worktree and branch under the cleanup policy above. The baseline ref has no exemption: setup, checks and later model phases still cannot change it without detection.
+
+Tests: `coordinator/source-git-guard.test.mjs` (throwaway repositories), `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt), and `scripts/claude-task-acceptance.test.mjs` (production task orchestration with fake native CLI, including baseline setup/check ref tampering).
 
 ## Git hooks in the model sandbox
 

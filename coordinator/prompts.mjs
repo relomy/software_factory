@@ -80,8 +80,13 @@ function nativeUserInputs(jsonl) {
     } catch {
       continue;
     }
-    const payload = entry?.payload ?? entry;
-    if (payload?.role !== "user" || !Array.isArray(payload.content)) continue;
+    const payload = entry?.message ?? entry?.payload ?? entry;
+    if (payload?.role !== "user") continue;
+    if (typeof payload.content === "string") {
+      texts.push(payload.content);
+      continue;
+    }
+    if (!Array.isArray(payload.content)) continue;
     for (const part of payload.content)
       if (typeof part?.text === "string") texts.push(part.text);
   }

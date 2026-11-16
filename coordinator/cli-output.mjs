@@ -69,6 +69,10 @@ export function describeEndedRun({ state, stateDirectory, options = {} }) {
       : null,
     cleanupCommand: cleanup?.cleanupCommand ?? null,
     writerIdentity: state.writerIdentity ?? null,
+    modelSelection: state.executionConfig?.modelSelection ?? null,
+    modelObservations: (state.history ?? []).flatMap(
+      (entry) => entry.modelObservations ?? []
+    ),
     activity: describeActivity(state),
     // A run whose sandbox never opened recorded nothing; say so rather than leave a silent null.
     sandboxHooks: {

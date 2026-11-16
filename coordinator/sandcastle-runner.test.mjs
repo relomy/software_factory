@@ -10,6 +10,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,6 +34,22 @@ const task = {
   request: "Run the configured check.",
   input: { head: "1".repeat(40) },
 };
+
+test("missing runner arguments describe provider-specific authentication", () => {
+  const options = {
+    task,
+    modelSelection: { provider: "claude", model: "sonnet" },
+  };
+  assert.throws(
+    () => new SandcastlePhaseRunner(options),
+    (error) => {
+      assert.match(error.message, /--repo/);
+      assert.match(error.message, /Codex.*--codex-home/);
+      assert.match(error.message, /Claude.*--claude-token-file/);
+      return true;
+    }
+  );
+});
 
 test("an Explore runner refuses implementation phases before opening a sandbox", async () => {
   const runner = new SandcastlePhaseRunner({
@@ -499,6 +516,64 @@ test("fixture: injected resolver means open() never invokes xcrun", async () => 
   }
 });
 
+test("native execution retains temporary directories and permits repeated successful close", async () => {
+  const fixture = await nativeFixture();
+  let agentTemp;
+  const sandbox = setupSandbox(fixture);
+  const exec = sandbox.exec;
+  sandbox.exec = async (command) =>
+    command.includes("heredoc-probe")
+      ? { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" }
+      : exec(command);
+  sandbox.run = async ({ agent }) => {
+    agentTemp = agent.env.TMPDIR;
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  };
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    requiresTerminationConfirmation: () => true,
+  });
+  try {
+    await runner.run("implementation", {
+      currentHead: fixture.head,
+      phaseAttempt: 1,
+    });
+    await runner.run("checks", { currentHead: fixture.head });
+    const checkCommand = sandbox.commands.find((command) =>
+      /TMPDIR=.* true$/.test(command)
+    );
+    const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
+    await runner.close();
+    await runner.close();
+    assert.ok((await stat(agentTemp)).isDirectory());
+    assert.ok((await stat(checkTemp)).isDirectory());
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture execution removes check temporary directories and closes", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const runner = nativeRunner(fixture, async () => sandbox);
+  try {
+    await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
+    await runner.run("checks", { currentHead: fixture.head });
+    const command = sandbox.commands.find((value) =>
+      /TMPDIR=.* true$/.test(value)
+    );
+    const directory = command.match(/^TMPDIR='([^']+)'/)[1];
+    await assert.rejects(stat(directory), { code: "ENOENT" });
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test("fixture: implementation opens Sandcastle's native named-branch worktree in the source checkout without an external clone", async () => {
   const fixture = await nativeFixture();
   try {
@@ -792,7 +867,7 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
 
-async function agentPhaseHarness(runResult) {
+async function agentPhaseHarness(runResult, extra = {}) {
   const repositoryPath = await mkdtemp(
     join(tmpdir(), "factory-evidence-test-")
   );
@@ -829,9 +904,10 @@ async function agentPhaseHarness(runResult) {
     model: "gpt-6-luna",
     codexHome: "/task/codex-home",
     checks: ["npm test"],
-    diagnosticsDirectory: "/task/diagnostics",
+    diagnosticsDirectory: join(runtimeDirectory, "diagnostics"),
     cacheDirectory: "/task/cache",
     runtimeDirectory,
+    ...extra,
   });
   runner.gitToolPath = "git";
   runner.open = async () => {};
@@ -872,6 +948,200 @@ async function agentPhaseHarness(runResult) {
     },
   };
 }
+
+test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
+  const fixture = await nativeFixture();
+  const tokenFile = join(fixture.root, "subscription-token");
+  await writeFile(tokenFile, "fake-subscription-canary", { mode: 0o600 });
+  const harness = await agentPhaseHarness(
+    async (options) => {
+      assert.equal(
+        options.agent.env.CLAUDE_CODE_OAUTH_TOKEN,
+        "fake-subscription-canary"
+      );
+      assert.equal(
+        options.agent.env.CLAUDE_CODE_TMPDIR,
+        options.agent.env.TMPDIR
+      );
+      assert.equal(
+        options.agent.env.CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB,
+        "0"
+      );
+      assert.equal(options.agent.name, "claude-code");
+      return {
+        stdout: `<factory-result>${JSON.stringify({ result: "complete", summary: "done", ...Object.fromEntries(["question", "reproduction", "findings", "competingExplanations", "solutions", "nextAction", "limitations", "conclusion", "baseline", "missingEvidence"].map((key) => [key, "fixture"])), experiments: [] })}</factory-result>`,
+        commits: [],
+      };
+    },
+    {
+      modelSelection: { provider: "claude", model: "sonnet" },
+      codexHome: undefined,
+      claudeTokenFile: tokenFile,
+      exploration: true,
+      checks: [],
+    }
+  );
+  try {
+    const result = await harness.runner.run("exploration", harness.context);
+    assert.equal(result.summary, "done");
+    const options = nativeSandboxOptions({
+      cacheDirectory: "/cache",
+      runtimeDirectory: "/runtime",
+    });
+    assert.equal(Object.hasOwn(options.env, "CODEX_HOME"), false);
+    assert.equal(
+      options.mounts.some(
+        (mount) => !mount.hostPath || mount.hostPath === "/tmp"
+      ),
+      false
+    );
+  } finally {
+    await harness.cleanup();
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+for (const phase of ["implementation", "review", "correction"])
+  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
+    const fixture = await nativeFixture();
+    const tokenFile = join(fixture.root, "token");
+    await writeFile(tokenFile, "fake-error-canary", { mode: 0o600 });
+    const harness = await agentPhaseHarness(
+      async () => {
+        throw new Error(
+          "invalid auth fake-error-canary reset at invented time"
+        );
+      },
+      {
+        modelSelection: { provider: "claude", model: "sonnet" },
+        codexHome: undefined,
+        claudeTokenFile: tokenFile,
+      }
+    );
+    try {
+      await assert.rejects(
+        harness.runner.run(phase, harness.context),
+        (error) => {
+          assert.doesNotMatch(error.message, /fake-error-canary|reset at/);
+          assert.match(error.message, /Claude invocation failed/);
+          return true;
+        }
+      );
+    } finally {
+      await harness.cleanup();
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+
+test("Claude refuses ambient and dotenv subscription/auth routes before opening a sandbox", async () => {
+  const f = await nativeFixture();
+  const runner = () =>
+    nativeRunner(
+      f,
+      () => assert.fail("must refuse before sandbox creation"),
+      [],
+      { modelSelection: { provider: "claude", model: "sonnet" } }
+    );
+  const previous = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  try {
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "fake-ambient-canary";
+    await assert.rejects(
+      runner().open(undefined, f.head),
+      /Remove ambient provider/
+    );
+    delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    await mkdir(join(f.source, ".sandcastle"));
+    for (const key of [
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_BASE_URL",
+      "CLAUDE_CONFIG_DIR",
+      "CLAUDE_CODE_USE_VERTEX",
+      "ANTHROPIC_CUSTOM_HEADERS",
+      "ANTHROPIC_FOUNDRY_API_KEY",
+      "ANTHROPIC_FOUNDRY_BASE_URL",
+    ]) {
+      await writeFile(
+        join(f.source, ".sandcastle", ".env"),
+        `${key}=fake-canary\n`
+      );
+      await assert.rejects(
+        runner().open(undefined, f.head),
+        /Remove provider credentials\/overrides/
+      );
+    }
+  } finally {
+    if (previous === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = previous;
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("Claude refuses missing, shared, symlinked and repository token input before setup", async () => {
+  const f = await nativeFixture();
+  try {
+    const file = join(f.root, "token");
+    const run = (claudeTokenFile) =>
+      nativeRunner(
+        f,
+        () => assert.fail("private auth input must be validated before setup"),
+        [],
+        {
+          modelSelection: { provider: "claude", model: "sonnet" },
+          claudeTokenFile,
+        }
+      ).run("implementation", { currentHead: f.head });
+    await assert.rejects(run(undefined), /--claude-token-file/);
+    await assert.rejects(run(f.root), /owner-only/);
+    await writeFile(file, "fake-canary", { mode: 0o644 });
+    await chmod(file, 0o644);
+    await assert.rejects(run(file), /owner-only/);
+    await chmod(file, 0o600);
+    const link = join(f.root, "token-link");
+    await symlink(file, link);
+    await assert.rejects(run(link), /symlinks are refused/);
+    await chmod(f.source, 0o700);
+    const inRepo = join(f.source, "token");
+    await writeFile(inRepo, "fake-canary", { mode: 0o600 });
+    await assert.rejects(run(inRepo), /outside repositories/);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("Codex preserves its sandbox preflight without requiring unrelated host provider exports to be removed", async () => {
+  const f = await nativeFixture();
+  const previous = process.env.ANTHROPIC_API_KEY;
+  const runner = nativeRunner(f, async () => setupSandbox(f));
+  try {
+    process.env.ANTHROPIC_API_KEY = "fake-unrelated-host-canary";
+    await runner.open(undefined, f.head);
+  } finally {
+    if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = previous;
+    await runner.close();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("model invocation refuses a phase selection different from its requested identity", async () => {
+  let invoked = false;
+  const { runner, context, cleanup } = await agentPhaseHarness(async () => {
+    invoked = true;
+  });
+  try {
+    await assert.rejects(
+      runner.run("implementation", {
+        ...context,
+        modelSelection: { provider: "codex", model: "replacement" },
+      }),
+      /selection.*match/i
+    );
+    assert.equal(invoked, false);
+  } finally {
+    await cleanup();
+  }
+});
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
@@ -931,6 +1201,73 @@ test("a completed attempt references the native session record when it holds the
   }
 });
 
+test("resolved identity is attributable optional metadata and never changes a successful verdict", async (t) => {
+  for (const [name, records, expected] of [
+    [
+      "known",
+      [{ type: "turn_context", payload: { model: "backend-2026" } }],
+      "backend-2026",
+    ],
+    ["missing", [{ type: "usage", model: "advertised" }], null],
+    [
+      "conflicting",
+      [
+        { type: "turn_context", payload: { model: "one" } },
+        { type: "turn_context", payload: { model: "two" } },
+      ],
+      null,
+    ],
+    ["malformed", [{ type: "turn_context", payload: { model: 4 } }], null],
+    ["extractor failure", null, null],
+  ])
+    await t.test(name, async () => {
+      const { runner, context, evidence, runtimeDirectory, cleanup } =
+        await agentPhaseHarness(async () => ({
+          stdout:
+            '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+          commits: [],
+          iterations: [{ sessionId: "sess-identity" }],
+        }));
+      const sessionPath = join(runtimeDirectory, "session.jsonl");
+      runner.findCodexSession = async () => ({ path: sessionPath });
+      if (records)
+        await writeFile(
+          sessionPath,
+          [
+            {
+              payload: {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: task.request }],
+              },
+            },
+            ...records,
+          ]
+            .map(JSON.stringify)
+            .join("\n")
+        );
+      try {
+        assert.equal(
+          (await runner.run("implementation", context)).result,
+          "question"
+        );
+        const item = evidence.find(
+          (item) => item.returnedState === "available"
+        );
+        assert.deepEqual(item.modelSelection, {
+          provider: "codex",
+          model: "gpt-6-luna",
+        });
+        assert.equal(item.resolvedModel.model, expected);
+        assert.equal(item.resolvedModel.status, expected ? "known" : "unknown");
+        if (expected)
+          assert.equal(item.resolvedModel.provenance.sessionPath, sessionPath);
+      } finally {
+        await cleanup();
+      }
+    });
+});
+
 test("an abrupt model failure reports prompt evidence as unavailable", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
     async () => {
@@ -948,6 +1285,62 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
   } finally {
     await cleanup();
   }
+});
+
+test("Claude metadata stays unknown for missing, ambiguous or malformed native identity without repairing valid output", async (t) => {
+  for (const models of [[], ["one", "two"], [7]])
+    await t.test(JSON.stringify(models), async () => {
+      const f = await nativeFixture();
+      const tokenFile = join(f.root, "token");
+      await writeFile(tokenFile, "fake-canary", { mode: 0o600 });
+      let calls = 0;
+      const harness = await agentPhaseHarness(
+        async () => {
+          calls++;
+          return {
+            stdout:
+              '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
+            commits: [],
+            iterations: [{ sessionId: "metadata" }],
+            resume: () => assert.fail("metadata must never cause repair"),
+          };
+        },
+        {
+          modelSelection: { provider: "claude", model: "sonnet" },
+          claudeTokenFile: tokenFile,
+          codexHome: undefined,
+        }
+      );
+      try {
+        const directory = harness.runner.claudeSessionStorage.hostProjectsDir;
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+        await writeFile(
+          join(directory, "metadata.jsonl"),
+          [
+            { type: "user", message: { role: "user", content: task.request } },
+            ...models.map((model) => ({
+              type: "assistant",
+              message: { model },
+            })),
+          ]
+            .map(JSON.stringify)
+            .join("\n")
+        );
+        assert.equal(
+          (await harness.runner.run("implementation", harness.context)).result,
+          "question"
+        );
+        assert.equal(calls, 1);
+        assert.equal(harness.evidence[0].resolvedModel.status, "unknown");
+        assert.deepEqual(harness.evidence[0].modelSelection, {
+          provider: "claude",
+          model: "sonnet",
+        });
+      } finally {
+        await harness.cleanup();
+        await rm(f.root, { recursive: true, force: true });
+      }
+    });
 });
 
 test("implementation passes summary, choices and blocker through, and a question may follow edits", async () => {
@@ -1223,6 +1616,43 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
         /^refs\/tags\/planted: created at /.test(error.sourceGitChanges[0])
     );
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a model phase cannot delete a retained coordinator baseline ref", async () => {
+  const baselineRef = "refs/heads/factory/native-test-baseline";
+  const harness = await agentPhaseHarness(async () => {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "update-ref",
+      "-d",
+      baselineRef,
+    ]);
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  try {
+    execFileSync("git", [
+      "-C",
+      harness.runner.sourceRepositoryPath,
+      "update-ref",
+      baselineRef,
+      "HEAD",
+    ]);
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) =>
+        error.sourceGitChanges?.some((line) =>
+          line.startsWith(`${baselineRef}: deleted`)
+        )
+    );
   } finally {
     await harness.cleanup();
   }
@@ -1960,6 +2390,21 @@ test("the model session is captured, one iteration is requested and the resumed 
     await harness.runner.run("implementation", harness.context);
     const [run, resume] = harness.calls;
     assert.equal(run.options.agent.captureSessions, true);
+    assert.ok(
+      run.options.agent.buildInteractiveArgs({}).includes("gpt-6-luna")
+    );
+    assert.equal(
+      harness.evidence.filter((item) => item.returnedState === "available")
+        .length,
+      2
+    );
+    for (const item of harness.evidence.filter(
+      (item) => item.returnedState === "available"
+    ))
+      assert.deepEqual(item.modelSelection, {
+        provider: "codex",
+        model: "gpt-6-luna",
+      });
     assert.equal(run.options.maxIterations, 1);
     // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
     assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);
@@ -2290,6 +2735,7 @@ test("a review whose result is unreadable after the model committed ends needs-h
       },
       executionConfig: {
         runner: "sandcastle",
+        model: "gpt-6-luna",
         branch: "factory/issue-44",
         checkCommands: [],
       },
@@ -2354,6 +2800,7 @@ test("issue 78's review with no block, resumed with still no block, fails the re
         },
         executionConfig: {
           runner: "sandcastle",
+          model: "gpt-6-luna",
           branch: "factory/issue-78",
           checkCommands: [],
         },
@@ -2402,6 +2849,53 @@ function withoutGuard(runner) {
   runner.guard = { around: (work) => work() };
   return runner;
 }
+
+test("runner cleanup keeps rejecting after a worktree close failure", async () => {
+  const fixture = await nativeFixture();
+  try {
+    let failed = false;
+    const runner = runnerWith({
+      task: { ...task, input: { head: fixture.head } },
+      repositoryPath: fixture.source,
+      codexHome: fixture.codexHome,
+      diagnosticsDirectory: join(fixture.root, "diagnostics"),
+      cacheDirectory: join(fixture.root, "cache"),
+      runtimeDirectory: join(fixture.root, "runtime"),
+      resolveGitTool: () =>
+        execFileSync("sh", ["-c", "command -v git"], {
+          encoding: "utf8",
+        }).trim(),
+      sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
+      createWorktreeImpl: async () => ({
+        async createSandbox() {
+          return {
+            async exec(command) {
+              const stdout =
+                command === "git rev-parse HEAD"
+                  ? fixture.head
+                  : command.startsWith("git status")
+                    ? ""
+                    : "[]";
+              return { exitCode: 0, stdout, stderr: "" };
+            },
+            async close() {},
+          };
+        },
+        async close() {
+          if (!failed) {
+            failed = true;
+            throw new Error("native close failed");
+          }
+        },
+      }),
+    })();
+    await runner.open();
+    await assert.rejects(runner.close(), /native close failed/);
+    await assert.rejects(runner.close(), /native close failed/);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
 function makeRunner() {
   return withoutGuard(
@@ -2951,7 +3445,11 @@ async function runWithRealRunner(phaseUnderTest, reply) {
           "--issue",
           "9",
           "--runner",
-          "fixture",
+          "sandcastle",
+          "--model",
+          "gpt-6-luna",
+          "--codex-home",
+          "/task/auth",
           "--state-dir",
           stateDirectory,
         ],
@@ -3165,6 +3663,7 @@ for (const [name, stdout, accepted] of [
       if (accepted) await result;
       else await assert.rejects(result);
       assert.equal(await readFile(rawPath, "utf8"), raw);
+      assert.equal((await stat(rawPath)).mode & 0o777, 0o600);
       assert.equal(
         await readFile(rawPath.replace(/\.raw\.log$/, ".log"), "utf8"),
         accepted ? raw.slice(0, -warning.length) : raw

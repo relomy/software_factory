@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
+import {
+  resolveModelSelection,
+  assertModelSelection,
+} from "./model-selection.mjs";
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
+import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
 import {
   acquireLease,
   releaseLease,
@@ -162,7 +167,9 @@ export async function runExploreCommand(
     "--issue": "issue",
     "--runner": "runner",
     "--model": "model",
+    "--provider": "provider",
     "--codex-home": "codexHome",
+    "--claude-token-file": "claudeTokenFile",
     "--state-dir": "stateDir",
     "--deadline-minutes": "deadlineMinutes",
     ...(!publishing ? { "--starting-commit": "startingCommit" } : {}),
@@ -193,12 +200,18 @@ export async function runExploreCommand(
   if (
     !publishing &&
     options.runner === "sandcastle" &&
-    (!options.model || !options.codexHome)
+    (!options.model || (options.provider !== "claude" && !options.codexHome))
   )
-    throw new Error("Sandcastle Explore requires --model and --codex-home");
+    throw new Error(
+      options.provider === "claude"
+        ? "Claude Explore requires an explicit --model"
+        : "Sandcastle Explore requires --model and --codex-home"
+    );
   options.repositoryPath = resolve(options.repositoryPath);
   const repo = repositorySlug(options.repositoryPath);
   if (publishing) return publishExploreRun(options, repo, createGithub);
+  options.modelSelection = resolveModelSelection(options);
+  if (options.modelSelection) assertModelSelection(options.modelSelection);
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
@@ -246,7 +259,7 @@ export async function runExploreCommand(
       repo,
       issue: options.issue,
       startingCommit: head,
-      executionConfig: options,
+      executionConfig: { ...options, claudeTokenFile: undefined },
       investigationOutcome: null,
       terminationReason: null,
       publication: { status: "not-published" },
@@ -330,6 +343,9 @@ export async function runExploreCommand(
     };
     const renderReport = (output, heading) =>
       `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
+      (options.modelSelection
+        ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
+        : "") +
       Object.entries(EXPLORE_SECTIONS)
         .map(
           ([key, title]) =>
@@ -399,6 +415,8 @@ export async function runExploreCommand(
       });
       options.repositoryPath = state.runRepository.repositoryPath;
       options.runRepository = state.runRepository;
+      state.executionConfig.repositoryPath = options.repositoryPath;
+      state.executionConfig.runRepository = options.runRepository;
       save();
       stage = "context-loading";
       github = await bounded(() =>
@@ -455,9 +473,12 @@ export async function runExploreCommand(
           evidenceDirectory,
           task,
           currentHead: head,
+          modelSelection: options.modelSelection,
           startingCommit: head,
           signal: controller.signal,
           captureEvidence: async (evidence) => {
+            if (evidence.resolvedModel)
+              (state.modelObservations ??= []).push(evidence.resolvedModel);
             const path = join(
               "evidence",
               id,
@@ -487,6 +508,7 @@ export async function runExploreCommand(
       state.history.push({ phase: "exploration", result: output });
       state.report = renderReport(output, output.result);
       save();
+      await closeExecution(runner, { discard: !state.runRepository });
       stage = "publication";
       if (state.report.length > 60_000)
         throw new Error(
@@ -517,6 +539,13 @@ export async function runExploreCommand(
       else state.terminationReason = `${stage}-failure`;
       if (controller.signal.aborted)
         state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
+      if (controller.signal.aborted && stage === "publication") {
+        retainExecutionLease(
+          lease,
+          new Error("Publication aborted; termination is unconfirmed")
+        );
+        state.cleanupError = lease.cleanupError;
+      }
       if (deadlineExpired && stage !== "publication") {
         let deadlineDraft;
         try {
@@ -552,11 +581,12 @@ export async function runExploreCommand(
         state.report = renderDeadlineReport(deadlineDraft);
         save();
         try {
-          await runner?.close?.({ discard: !state.runRepository });
+          await closeExecution(runner, { discard: !state.runRepository });
         } catch (error) {
           state.cleanupError = String(error);
+          retainExecutionLease(lease, error);
+          throw error;
         }
-        runner = undefined;
         // The investigation signal is expired. Give only the host-side publication
         // a separate, bounded cleanup window; never start another investigation.
         const publicationController = new AbortController();
@@ -604,6 +634,15 @@ export async function runExploreCommand(
             comment,
           };
         } catch (error) {
+          if (publicationController.signal.aborted) {
+            retainExecutionLease(
+              lease,
+              new Error(
+                "Deadline publication aborted; termination is unconfirmed"
+              )
+            );
+            state.cleanupError = lease.cleanupError;
+          }
           state.publication = {
             ...state.publication,
             status: "failed",
@@ -619,9 +658,10 @@ export async function runExploreCommand(
       process.off("SIGINT", onInterrupt);
       process.off("SIGTERM", onInterrupt);
       try {
-        await runner?.close?.({ discard: !state.runRepository });
+        await closeExecution(runner, { discard: !state.runRepository });
       } catch (error) {
         state.cleanupError = String(error);
+        retainExecutionLease(lease, error);
         if (state.terminationReason === "normal")
           state.terminationReason = "execution-failure";
       }
@@ -699,6 +739,17 @@ async function publishExploreRun(options, repo, createGithub) {
   let abort;
   try {
     state = JSON.parse(readFileSync(statePath, "utf8"));
+    if (state.cleanupError)
+      throw new Error(
+        "Previous execution termination is unconfirmed; verify all children stopped before publication recovery"
+      );
+    resolveModelSelection(
+      { ...options, runner: state.executionConfig?.runner ?? "sandcastle" },
+      {
+        saved: state.executionConfig,
+        recovery: true,
+      }
+    );
     if (
       state.kind !== "explore" ||
       state.runId !== options.runId ||
@@ -805,6 +856,13 @@ async function publishExploreRun(options, repo, createGithub) {
         }),
       ]);
     } catch (error) {
+      if (controller.signal.aborted) {
+        retainExecutionLease(
+          lease,
+          new Error("Publication aborted; termination is unconfirmed")
+        );
+        state.cleanupError = lease.cleanupError;
+      }
       state.publication = {
         ...state.publication,
         status:

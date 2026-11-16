@@ -162,7 +162,7 @@ test(
       assert.match(session, /first turn/);
     } finally {
       process.env.PATH = originalPath;
-      await runner?.close();
+      if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
   }

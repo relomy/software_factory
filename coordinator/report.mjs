@@ -77,6 +77,13 @@ export function buildRunReport(state) {
     "",
     `## Factory run ${state.taskId}: ${state.status}`,
     "",
+    ...(state.executionConfig?.modelSelection
+      ? [
+          `Requested model: ${state.executionConfig.modelSelection.provider} / ${state.executionConfig.modelSelection.model}`,
+          `Resolved model observations: ${JSON.stringify((state.history ?? []).some((entry) => entry.modelObservations?.length) ? state.history.flatMap((entry) => entry.modelObservations ?? []) : "unknown")}`,
+          "",
+        ]
+      : []),
   ];
 
   if (state.hookBypass?.detected) {

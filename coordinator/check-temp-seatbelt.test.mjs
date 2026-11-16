@@ -115,7 +115,7 @@ test(
         code: "ENOENT",
       });
     } finally {
-      await runner?.close();
+      if (runner) await runner.close();
       await rm(root, { recursive: true, force: true });
     }
   }
