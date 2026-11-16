@@ -43,6 +43,10 @@ node coordinator/cli.mjs explore --repo /path/to/source --issue 123 --provider c
 ```
 
 The token is read privately immediately before the first native invocation.
+The reader checks and reads the same open file descriptor, without following a
+final-component symlink. Path containment and parent checks assume trusted
+private directories and a trusted same-user environment; they do not prevent
+concurrent ancestor replacement.
 Sandcastle retains the same agent options for the single same-session result
 repair. Neither the secret nor its input path is saved in execution configuration.
 For supported task recovery, supply the private token file again; the saved
@@ -73,8 +77,10 @@ The model keeps the existing Seatbelt boundary, with no host `/tmp` grant.
 `CLAUDE_CODE_TMPDIR`, `TMPDIR` and `TMPPREFIX` point at existing task-owned
 temporary storage. Native unattended execution explicitly uses
 `permissionMode: bypassPermissions`; Seatbelt remains the outer boundary.
-Subprocess env scrub is explicitly disabled: enabling it can force default
-permissions and break unattended tools. This is not a universal secrecy claim.
+The runner passes `CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB=0`; its effect is
+not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
+default permissions and break unattended tools. Do not rely on subprocess
+scrubbing to protect the token.
 
 Sandcastle 0.14.0 serializes provider env into launcher shell text: the token can
 appear there. Same-user model code and host observers are not excluded by

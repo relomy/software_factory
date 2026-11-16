@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   writeFile,
   realpath,
@@ -48,7 +49,7 @@ import { gitChildEnv } from "./git-env.mjs";
 import { hostGitPassthroughStderr } from "./host-git.mjs";
 import { resultShapeError } from "./result-shape.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
-import { realpathSync, existsSync } from "node:fs";
+import { realpathSync, existsSync, constants } from "node:fs";
 import { closeExecution } from "./execution-cleanup.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
@@ -107,6 +108,7 @@ export class SandcastlePhaseRunner {
     createWorktreeImpl = createWorktree,
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
+    requiresTerminationConfirmation = () => false,
   }) {
     if (typeof task.request !== "string" || task.request.trim().length === 0) {
       throw new Error("Sandcastle execution requires a non-empty task.request");
@@ -119,7 +121,7 @@ export class SandcastlePhaseRunner {
       !cacheDirectory
     ) {
       throw new Error(
-        "Sandcastle execution requires --repo, --branch, --model, --codex-home, and task cache directory"
+        "Sandcastle execution requires --repo, --branch, --model, and task cache directory; Codex requires --codex-home; Claude requires --claude-token-file before execution"
       );
     }
     if (!runtimeDirectory)
@@ -155,6 +157,7 @@ export class SandcastlePhaseRunner {
     this.createWorktree = createWorktreeImpl;
     this.resolveGitTool = resolveGitTool;
     this.sandboxProvider = sandboxProvider;
+    this.requiresTerminationConfirmation = requiresTerminationConfirmation;
     this.branch = branch;
     this.modelSelection =
       modelSelection === undefined
@@ -367,7 +370,9 @@ export class SandcastlePhaseRunner {
       )[0];
       // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
       // Model phases and checks get separate sandboxes on it: only checks see the host /tmp (see the README).
-      this.nativeExecutionStarted = this.sandboxProvider === seatbelt;
+      this.nativeExecutionStarted =
+        this.sandboxProvider === seatbelt ||
+        this.requiresTerminationConfirmation(this.sandboxProvider);
       this.taskSandboxes = await openTaskSandboxes({
         createWorktree: this.createWorktree,
         worktree: {
@@ -563,15 +568,13 @@ export class SandcastlePhaseRunner {
         "Claude requires --claude-token-file pointing to privately provisioned subscription setup-token; no API fallback"
       );
     const path = await realpath(this.claudeTokenFile);
-    const info = await lstat(this.claudeTokenFile);
+    const entry = await lstat(this.claudeTokenFile);
     const parent = await stat(dirname(path));
     if (
-      !info.isFile() ||
-      info.isSymbolicLink() ||
-      info.mode & 0o077 ||
+      !entry.isFile() ||
+      entry.isSymbolicLink() ||
       parent.mode & 0o077 ||
-      (process.getuid &&
-        (info.uid !== process.getuid() || parent.uid !== process.getuid()))
+      (process.getuid && parent.uid !== process.getuid())
     )
       throw new Error(
         "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
@@ -590,13 +593,30 @@ export class SandcastlePhaseRunner {
           "Claude subscription token must be outside repositories, host temporary directories and sandbox/evidence storage"
         );
     }
-    if (validateOnly) return;
-    const token = (await readFile(path, "utf8")).trim();
-    if (!token || /\s|\0/u.test(token))
-      throw new Error(
-        "Claude subscription token file must contain one nonblank token"
-      );
-    return token;
+    const file = await open(
+      this.claudeTokenFile,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    try {
+      const info = await file.stat();
+      if (
+        !info.isFile() ||
+        info.mode & 0o077 ||
+        (process.getuid && info.uid !== process.getuid())
+      )
+        throw new Error(
+          "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
+        );
+      if (validateOnly) return;
+      const token = (await file.readFile("utf8")).trim();
+      if (!token || /\s|\0/u.test(token))
+        throw new Error(
+          "Claude subscription token file must contain one nonblank token"
+        );
+      return token;
+    } finally {
+      await file.close();
+    }
   }
 
   async nativeFailure(error, signal, phase, count) {

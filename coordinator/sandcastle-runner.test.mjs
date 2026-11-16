@@ -35,6 +35,22 @@ const task = {
   input: { head: "1".repeat(40) },
 };
 
+test("missing runner arguments describe provider-specific authentication", () => {
+  const options = {
+    task,
+    modelSelection: { provider: "claude", model: "sonnet" },
+  };
+  assert.throws(
+    () => new SandcastlePhaseRunner(options),
+    (error) => {
+      assert.match(error.message, /--repo/);
+      assert.match(error.message, /Codex.*--codex-home/);
+      assert.match(error.message, /Claude.*--claude-token-file/);
+      return true;
+    }
+  );
+});
+
 test("an Explore runner refuses implementation phases before opening a sandbox", async () => {
   const runner = new SandcastlePhaseRunner({
     task,
@@ -495,6 +511,66 @@ test("fixture: injected resolver means open() never invokes xcrun", async () => 
     await assert.rejects(runner.open(), /stop/);
     assert.ok(!runner.gitToolPath.includes("xcrun"));
     assert.notEqual(runner.resolveGitTool, resolveCommandLineToolsGit);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("uncertain execution retains agent and check temporary directories and rejects close", async () => {
+  const fixture = await nativeFixture();
+  let agentTemp;
+  const sandbox = setupSandbox(fixture);
+  const exec = sandbox.exec;
+  sandbox.exec = async (command) =>
+    command.includes("heredoc-probe")
+      ? { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" }
+      : exec(command);
+  sandbox.run = async ({ agent }) => {
+    agentTemp = agent.env.TMPDIR;
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  };
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    requiresTerminationConfirmation: () => true,
+  });
+  try {
+    await runner.run("implementation", {
+      currentHead: fixture.head,
+      phaseAttempt: 1,
+    });
+    await runner.run("checks", { currentHead: fixture.head });
+    const checkCommand = sandbox.commands.find((command) =>
+      /TMPDIR=.* true$/.test(command)
+    );
+    const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
+    await assert.rejects(
+      runner.close(),
+      /does not confirm native descendant termination/
+    );
+    assert.ok((await stat(agentTemp)).isDirectory());
+    assert.ok((await stat(checkTemp)).isDirectory());
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture execution removes check temporary directories and closes", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const runner = nativeRunner(fixture, async () => sandbox);
+  try {
+    await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
+    await runner.run("checks", { currentHead: fixture.head });
+    const command = sandbox.commands.find((value) =>
+      /TMPDIR=.* true$/.test(value)
+    );
+    const directory = command.match(/^TMPDIR='([^']+)'/)[1];
+    await assert.rejects(stat(directory), { code: "ENOENT" });
+    await runner.close();
   } finally {
     await rm(fixture.root, { recursive: true, force: true });
   }
@@ -1018,6 +1094,7 @@ test("Claude refuses missing, shared, symlinked and repository token input befor
         }
       ).run("implementation", { currentHead: f.head });
     await assert.rejects(run(undefined), /--claude-token-file/);
+    await assert.rejects(run(f.root), /owner-only/);
     await writeFile(file, "fake-canary", { mode: 0o644 });
     await assert.rejects(run(file), /owner-only/);
     await chmod(file, 0o600);
@@ -3550,6 +3627,7 @@ for (const [name, stdout, accepted] of [
       if (accepted) await result;
       else await assert.rejects(result);
       assert.equal(await readFile(rawPath, "utf8"), raw);
+      assert.equal((await stat(rawPath)).mode & 0o777, 0o600);
       assert.equal(
         await readFile(rawPath.replace(/\.raw\.log$/, ".log"), "utf8"),
         accepted ? raw.slice(0, -warning.length) : raw
