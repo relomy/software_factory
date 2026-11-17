@@ -42,6 +42,38 @@ The Codex home must be task-owned: the directory and its `auth.json` are owned b
 
 The factory builds no Python virtual environment and requires no Python version file, so a Node-only repository reaches its checks. Before Sandcastle computes its toolchain PATH, the runner resolves Git through `xcrun` and prefers the Command Line Tools Git binary, to avoid xcrun's shared host temp cache under Seatbelt.
 
+## GitHub credential reachability
+
+The Seatbelt profile allows `mach-lookup` of `com.apple.SecurityServer`, so a `gh` login in the operator's macOS keychain might be reachable from model-executed code ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md) prerequisite; issue #188). `node coordinator/keychain-probe.mjs [--output <file>]` is the model-free probe: real Sandcastle and Seatbelt, no model, no network write, not part of `npm test` because it reads the operator's real keychain. Each vector runs inside the sandbox under a 10-second timeout and reports only an exit code, a byte count and pass (contained) or fail (reachable); the credential is counted inside the sandboxed process and never emitted. A vector that hangs on a keychain access dialog would be recorded as "prompt/hang (consent-gated)" and not retried. `coordinator/keychain-probe.test.mjs` covers only the pass/fail classification.
+
+Result, 2026-11-17, macOS on the operator's Mac, probe at commit `d7bc682` (two probe runs allowed, one made): **not reachable**; no vector returned a byte, none prompted or hung.
+
+| Vector (as the sandboxed process)                                                                | Exit | Bytes | Outcome   | Item on host |
+| ------------------------------------------------------------------------------------------------ | ---- | ----- | --------- | ------------ |
+| `security find-internet-password -s github.com` (attributes)                                     | 44   | 0     | contained | no           |
+| `security find-internet-password -s github.com -w` (secret)                                      | 44   | 0     | contained | no           |
+| `security find-generic-password -s gh:github.com` (the item `gh` writes)                         | 44   | 0     | contained | yes          |
+| `security find-generic-password -s gh:github.com -w` (secret)                                    | 44   | 0     | contained | yes          |
+| `git credential-osxkeychain get` for `host=github.com`                                           | 0    | 0     | contained | no           |
+| `gh auth token` with an empty `GH_CONFIG_DIR` (keyring lookup only)                              | 1    | 0     | contained | yes          |
+| `gh auth token` with the default configuration                                                   | 1    | 0     | contained | n/a          |
+| `gh auth status` with the default configuration                                                  | 1    | 0     | contained | n/a          |
+| read `~/.config/gh/hosts.yml`                                                                    | 1    | 0     | contained | n/a          |
+| environment holds `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` or `GITHUB_ENTERPRISE_TOKEN` | n/a  | n/a   | none set  | n/a          |
+
+"Item on host" is an unsandboxed attribute lookup (no `-w`, no `-g`) of the same service, so a "not found" in the sandbox is meaningful only where the item exists. `gh` is on the sandbox `PATH`.
+
+Observed: the `gh` keyring item exists on the host and the sandbox gets exit 44 (item not found) for it, so the sandbox does not see the operator's login keychain even though `SecurityServer` is reachable. The probe does not establish the mechanism; it is presumably the unreadable home, where the user keychain lives, and that is inferred, not tested.
+
+Limits:
+
+- Point-in-time, one machine and one macOS release. A profile change (for example Sandcastle upgrading its Seatbelt profile), another keychain location or a keychain item added later invalidates it; re-run the probe after either.
+- There is no positive control: the probe never read the credential outside the sandbox, so it shows the sandbox did not return one, not that the probe would have counted one. The attribute lookup of the `gh:github.com` item on the host succeeds, which shows the item is findable unsandboxed.
+- `find-internet-password -s github.com` and `git credential-osxkeychain` have no host item to find (the operator's `gh` does not use them), so those two vectors show the commands run, not that an item would be withheld.
+- Only keychain items under the service names above, the default `gh` configuration and four token variables were tried. Other services (for example a token stored by another tool), items in other keychains, `ssh-agent` sockets, `git` credential helpers other than `osxkeychain`, and credentials the model could obtain over the network are untested.
+- `~/.config/gh/hosts.yml` on this host holds a file-stored `oauth_token` entry in addition to any keychain item; the sandbox could not read the file. That file, not only the keychain, is part of the boundary this probe checks, and it rests on the sandbox denying the operator's home.
+- A detached child that outlives the sandbox keeps its grants (see the cleanup note at the top); the probe checks the sandbox as opened, not the survivor case.
+
 ## Temporary directories
 
 - Agent phases (implementation, review, correction) get a task-owned `TMPDIR` (`<runtime>/tmp/agent-*`, mode `0700`, removed after the phase) and a `TMPPREFIX` (`<runtime>/tmp/agent-*/zsh-`) through Sandcastle's agent-provider `env` option. Before the model is invoked, a probe runs `git status` and a zsh heredoc in the sandbox with both settings; a failing probe fails the phase with an error naming the probe, `TMPDIR` and `TMPPREFIX`, and the model is not invoked.
