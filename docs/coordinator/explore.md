@@ -10,7 +10,7 @@ Explore starts only on explicit invocation. It pins the checkout's current HEAD 
 
 Sandcastle is the default runner and requires `--model` and a task-owned `--codex-home`, under the usual auth-directory rules. `--runner fixture` serves injected coordinator fixtures; an unscripted fixture invocation cannot generate a report.
 
-Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the investigation is durably accepted, removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
+Explore creates no delivered fix, commits, pushes, pull requests, tickets or deployments. Its only label effect is the coordinator-owned `agent:in-progress` activity label on its source issue ([issue-activity.md](issue-activity.md#explore)): added once the agent can start real work (after context loading, the preflight and the sandbox probe, just before its first model turn), removed after cleanup and the final-end save, never affecting the investigation, report or exit code. It investigates with disposable experimental edits; the runner rejects recorded commits or a moved HEAD, and the coordinator discards the experimental worktree.
 
 ## Deadline and context
 

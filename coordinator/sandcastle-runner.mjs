@@ -87,6 +87,10 @@ function invalidResultPrompt(error) {
 }
 
 export class SandcastlePhaseRunner {
+  // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
+  // has passed and before the first turn, so the coordinator accepts an execution only then.
+  reportsReadiness = true;
+
   constructor({
     task,
     repositoryPath,
@@ -229,6 +233,7 @@ export class SandcastlePhaseRunner {
     if (phase === "checks") {
       // Checks run model-authored code, so they get the same source-git detection as a model phase.
       const guard = await this.sourceGitGuard();
+      await context.readyForFirstTurn?.();
       const aroundChecks = (work) =>
         guard.around(work, { onInformational: context.recordSourceGitNotes });
       // Baseline ref creation/retention belongs to the host, outside the guarded sandbox lifetime.
@@ -817,6 +822,7 @@ export class SandcastlePhaseRunner {
       boundary.agentTempDirectory = agentTempDirectory;
       await this.probeAgentSandbox(agentTempDirectory);
       boundary.modelInvoked = true;
+      await context.readyForFirstTurn?.();
       await this.writeDiagnostic(
         preflightPath.split("/").at(-1),
         `${JSON.stringify(boundary, null, 2)}\n`

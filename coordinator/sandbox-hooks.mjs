@@ -22,7 +22,8 @@ import { resolveHooksDirectory } from "./hook-gate.mjs";
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }
 //  | { outcome: "none" }
-//  | { outcome: "unavailable", directory?, reason }
+//  | { outcome: "unavailable", directory?, reason, generated?: false }
+//    (`generated: false`: the configured hooks directory was never generated in the source checkout)
 // (`describeSandboxHooks` also takes { outcome: "not-run" }, which the run summary reports when the sandbox never
 // opened and so nothing was provisioned.)
 // `git` is `(cwd, ...args) => trimmed stdout`, throwing on a non-zero exit.
@@ -61,10 +62,13 @@ async function copyHooksIfNeeded({ sourcePath, worktreePath, git }) {
     return { outcome: "present", directory: trackedPath, location: "worktree" };
   const files = await listFiles(directory);
   if (!existsSync(directory))
-    return unavailable(
-      trackedPath,
-      "it does not exist in the source checkout (the hooks manager never generated it there, for example husky never ran on the host)"
-    );
+    return {
+      ...unavailable(
+        trackedPath,
+        "it does not exist in the source checkout (the hooks manager never generated it there, for example husky never ran on the host)"
+      ),
+      generated: false,
+    };
   if (files.length === 0) return unavailable(trackedPath, "it is empty");
   const link = await firstSymlink(directory);
   if (link)
