@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { sandboxExecAvailable } from "../coordinator/test-capabilities.mjs";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import { seatbelt } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js";
 import {
@@ -43,7 +44,10 @@ for (const mode of [
 ])
   test(
     `fake CLI production task assembly (${mode})`,
-    { skip: process.platform !== "darwin", timeout: 120000 },
+    {
+      skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+      timeout: 120000,
+    },
     async () => {
       const root = await realpath(
         await mkdtemp(join(tmpdir(), "task-native-"))

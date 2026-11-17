@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync(
@@ -54,7 +55,10 @@ for (const phase of ["exploration", "implementation", "review", "correction"])
   for (const firstTurn of ["missing", "invalid"])
     test(
       `native Claude ${phase} fixture repairs ${firstTurn} result in the same captured session and keeps auth out of deterministic sandboxes`,
-      { skip: process.platform !== "darwin", timeout: 60000 },
+      {
+        skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+        timeout: 60000,
+      },
       async () => {
         const root = await realpath(
           await mkdtemp(join(tmpdir(), "factory-claude-native-"))

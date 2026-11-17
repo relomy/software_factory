@@ -18,6 +18,7 @@ import { main } from "./cli.mjs";
 import { exploreFixture, report } from "./fixtures/explore.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -83,7 +84,9 @@ test("Explore executes from durable independent storage pinned before source mov
 
 test(
   "native independent Explore denies source writes, guards runtime refs and retains failed work for reopen",
-  { skip: process.platform !== "darwin" },
+  {
+    skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+  },
   async (t) => {
     const f = await exploreFixture(t);
     const source = await realpath(f.args[2]);
