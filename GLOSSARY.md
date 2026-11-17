@@ -56,6 +56,15 @@ The GitHub identity a run writes with: `explicit-credential` (the `FACTORY_WRITE
 **Phase**:
 One stage of a run, executed through the phase runner: implementation, checks, review or correction. Checks are deterministic commands from `.factory.json`; the other phases are model calls.
 
+**Phase attempt**:
+One recorded execution of a phase within a run. A continuation to repair its result remains part of that attempt; recovery is a distinct invocation of the same run.
+
+**Observer**:
+An optional, best-effort recipient of a run's lifecycle facts, independent of its execution outcome.
+
+**Observation**:
+A partial diagnostic view of a run or phase attempt. It is never authoritative run evidence.
+
 **Explore**:
 The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
 

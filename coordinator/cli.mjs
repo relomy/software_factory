@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitChildEnv } from "./git-env.mjs";
+import { createLangfuseObserver } from "./observation.mjs";
 import { hostGit } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
@@ -402,6 +403,9 @@ export async function main(
         deadlineMinutes: options.deadlineMinutes,
       },
       diagnosticsRunId: lifecycle.runId,
+      observer: createLangfuseObserver({
+        diagnostic: (message) => console.error(message),
+      }),
       modelSelection: options.modelSelection,
       activity: issueActivity({
         options,

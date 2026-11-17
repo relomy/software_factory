@@ -79,6 +79,40 @@ test("a commit the repo's hooks accept is not a bypass", async () => {
   });
 });
 
+test("the hook gate keeps host Langfuse configuration out of repository hooks", async () => {
+  await withRepo(async (root, base) => {
+    const head = await commitFile(root, "a.txt", "feat: add a");
+    // Install after committing so only the public gate executes this hook.
+    await installHook(
+      root,
+      "commit-msg",
+      'if env | grep -q "^LANGFUSE_"; then echo "telemetry environment exposed"; exit 1; fi'
+    );
+    const configuration = {
+      LANGFUSE_ENABLED: "1",
+      LANGFUSE_BASE_URL: "https://telemetry.example.invalid",
+      LANGFUSE_PUBLIC_KEY: "synthetic-public-key",
+      LANGFUSE_SECRET_KEY: "synthetic-secret-sentinel",
+      LANGFUSE_EXTRA_SENTINEL: "synthetic-extra-value",
+    };
+    const previous = Object.fromEntries(
+      Object.keys(configuration).map((key) => [key, process.env[key]])
+    );
+    try {
+      Object.assign(process.env, configuration);
+      assert.deepEqual(
+        await checkCommitHooks({ repositoryPath: root, base, head }),
+        { detected: false, evidence: [], hookChanges: [] }
+      );
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
+
 test("a commit the commit-msg hook rejects is a bypass with evidence", async () => {
   await withRepo(async (root, base) => {
     await installHook(root, "commit-msg", subjectHook);

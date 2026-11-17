@@ -31,6 +31,8 @@ end status + ended-run report + JSON summary + exit code
 
 ## Seams
 
+The engine also accepts an optional host `observer` (`attempt`, `run`, `flush`), defaulting to no observation. The Langfuse adapter and network-free recording transports use only closed lifecycle facts; delivery happens after execution settles. See [observations](coordinator/observations.md) for opt-in, privacy and bounds.
+
 The engine reaches the outside world through injected seams, so the whole workflow runs in tests without a model, GitHub or Sandcastle.
 
 | Seam                               | Production adapter                                                                                                                                   | Fake                                                                                      |

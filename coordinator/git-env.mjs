@@ -15,7 +15,9 @@ export const REPOSITORY_ENV_VARS = Object.freeze([
 // Environment for a git child process, without inherited repository locators.
 export function gitChildEnv(env = process.env) {
   const childEnv = { ...env };
-  for (const name of REPOSITORY_ENV_VARS) delete childEnv[name];
+  for (const name of Object.keys(childEnv))
+    if (REPOSITORY_ENV_VARS.includes(name) || name.startsWith("LANGFUSE_"))
+      delete childEnv[name];
   return childEnv;
 }
 
