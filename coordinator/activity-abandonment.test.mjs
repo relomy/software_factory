@@ -148,11 +148,6 @@ const evidenceRefusals = {
       abandonEvent(state).attestation.stoppedWorkAttested = false;
     },
   ],
-  "an abandonment without an evidence reference": [
-    (state) => {
-      delete abandonEvent(state).attestation.evidence;
-    },
-  ],
   "an abandonment with a blank reason": [
     (state) => {
       abandonEvent(state).reason = "   ";

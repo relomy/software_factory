@@ -315,7 +315,7 @@ const nonempty = (value) => typeof value === "string" && value.trim() !== "";
 /**
  * The durably saved operator abandonment of one saved record, validated for what it claims: exactly one
  * `operator-abandoned` event, saved after the latest attempt began, whose execution identity (task, kind, run) matches this record, with a reason, a
- * readable decision time and the stopped-work attestation with its evidence reference, over a recorded end (a
+ * readable decision time and the stopped-work attestation with any supplied evidence reference, over a recorded end (a
  * terminal engine outcome, or an Explore termination with an end time). Pure. Returns `{ present: false }` when the
  * record carries none, `{ present: true, event }` when it is trustworthy, and `{ present: true, problem }` when it
  * is present but ambiguous or corrupt, which is never read as an abandonment and never guessed around.
@@ -342,11 +342,13 @@ export function abandonmentEvidence(record) {
     return problem("it names a different run");
   if (!validTime(event.at)) return problem("its decision time is unreadable");
   if (!nonempty(event.reason)) return problem("it records no reason");
+  if (event.attestation?.stoppedWorkAttested !== true)
+    return problem("it lacks the stopped-work attestation");
   if (
-    event.attestation?.stoppedWorkAttested !== true ||
+    event.attestation.evidence !== undefined &&
     !nonempty(event.attestation.evidence)
   )
-    return problem("it lacks the stopped-work attestation and its evidence");
+    return problem("its supplied evidence reference is invalid");
   // A later attempt supersedes it: the decision is about the execution as it was, never a later one.
   if (
     record.events.findLastIndex((e) => e?.type === "activity-attempt-started") >

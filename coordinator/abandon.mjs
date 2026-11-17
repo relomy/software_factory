@@ -11,6 +11,7 @@ import {
   OPERATOR_TEXT_LIMIT,
   TASK_ID,
   executionRun,
+  ambiguousExecutionRun,
   recordKind,
 } from "./execution-run.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
@@ -18,9 +19,10 @@ import { saveRecordAtomically } from "./save-record.mjs";
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ATTESTATION =
   "The operator attests that the selected coordinator and its descendant and sandbox work have stopped.";
+export const REASON_PLACEHOLDER = "<why this execution is stranded>";
 
 export const ABANDON_USAGE =
-  "Usage: node coordinator/cli.mjs abandon --task-id <id> --reason <text> --evidence <reference> --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
+  "Usage: node coordinator/cli.mjs abandon --task-id <id> --reason <text> [--evidence <reference>] --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
 
 export function contentDigest(text) {
   return createHash("sha256").update(text).digest("hex");
@@ -59,7 +61,10 @@ export async function abandonExecution({
   if (typeof taskId !== "string" || !TASK_ID.test(taskId))
     throw new Error("Abandonment requires a valid --task-id");
   const operatorReason = requireText(reason, "reason");
-  const evidenceReference = requireText(evidence, "evidence reference");
+  if (operatorReason === REASON_PLACEHOLDER)
+    throw new Error("Replace the reason placeholder");
+  if (evidence !== undefined) requireText(evidence, "evidence reference");
+  const evidenceReference = evidence;
   if (attestStopped !== true)
     throw new Error(
       "Abandonment requires the explicit attestation that the selected coordinator and its descendant and sandbox work stopped"
@@ -123,6 +128,8 @@ export async function abandonExecution({
       throw new Error(
         `The saved Explore record for task ${taskId} has an unrecognized run identity or termination`
       );
+    if (ambiguousExecutionRun(state, taskId))
+      throw new Error("The saved record's execution identity is ambiguous");
     const { runId } = executionRun(state, taskId);
     if (runId !== (expectedRunId ?? null))
       throw new Error(
@@ -161,7 +168,9 @@ export async function abandonExecution({
       attestation: {
         stoppedWorkAttested: true,
         statement: ATTESTATION,
-        evidence: evidenceReference,
+        ...(evidenceReference === undefined
+          ? {}
+          : { evidence: evidenceReference }),
       },
     };
     state.events = [

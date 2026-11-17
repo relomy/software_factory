@@ -365,6 +365,43 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
     );
   }));
 
+test("the abandon command refuses a manually supplied ambiguous engine identity", () =>
+  withEnvironment(async (environment) => {
+    const { path } = await strandedRunningRun(environment);
+    const state = JSON.parse(await readFile(path, "utf8"));
+    state.diagnosticsRunIds = ["run-1"];
+    state.events.push({ type: "diagnostics-linked", runId: "run-2" });
+    const raw = JSON.stringify(state);
+    await writeFile(path, raw);
+    const errors = [];
+    const original = console.error;
+    console.error = (line) => errors.push(line);
+    try {
+      assert.equal(
+        await main([
+          "abandon",
+          "--state-dir",
+          environment.stateDirectory,
+          "--task-id",
+          task.id,
+          "--reason",
+          "stranded",
+          "--attest-stopped",
+          "--expected-digest",
+          contentDigest(raw),
+          "--expected-run-id",
+          "run-1",
+        ]),
+        1
+      );
+    } finally {
+      console.error = original;
+    }
+    assert.match(errors.join("\n"), /execution identity is ambiguous/u);
+    assert.equal(await readFile(path, "utf8"), raw);
+    assert.equal(await exists(lockPathOf(environment.stateDirectory)), false);
+  }));
+
 test("a failed atomic save reports failure, keeps the prior record, and releases the lease", () =>
   withEnvironment(async (environment) => {
     const { path } = await strandedRunningRun(environment);

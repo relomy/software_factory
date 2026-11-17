@@ -22,3 +22,7 @@ An operator cannot see from a source issue whether a factory execution is in pro
 - The guard reads only the canonical directory's top-level records, so it costs one directory read per admission and never inspects other directories or hosts.
 - Reversing this means redoing admission, repair, `status` and recovery, which all assume that one canonical directory, one lease and one saved abandonment event.
 - Detail: [issue-activity.md](../coordinator/issue-activity.md), [run-lifecycle.md](../coordinator/run-lifecycle.md#operator-abandonment) and the [abandonment how-to](../../coordinator/README.md#abandoning-a-stranded-execution).
+
+## Superseding decision 2026-11-16 (#168)
+
+The evidence reference is optional. When supplied it is preserved in the abandonment event; when omitted it is absent. The reason, stopped-work attestation, digest and applicable run ID remain required.

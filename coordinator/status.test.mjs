@@ -7,6 +7,123 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { main } from "./cli.mjs";
 
+test("status suggestion can retire a stranded execution without invented evidence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory status ' quote-"));
+  try {
+    const path = join(directory, "task.json");
+    await writeFile(
+      path,
+      JSON.stringify({ taskId: "task", status: "running" })
+    );
+    const run = (args) =>
+      spawnSync(process.execPath, ["coordinator/cli.mjs", ...args], {
+        encoding: "utf8",
+      });
+    const status = JSON.parse(
+      run(["status", "--state-dir", directory, "--json"]).stdout
+    );
+    const args = status.tasks[0].suggestedAbandon.args;
+    assert.equal(run(args).status, 1);
+    args[args.indexOf("--reason") + 1] = "work stopped";
+    assert.equal(run(args).status, 0);
+    const event = JSON.parse(await readFile(path, "utf8")).events.at(-1);
+    assert.equal(event.reason, "work stopped");
+    assert.equal(Object.hasOwn(event.attestation, "evidence"), false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("printed command survives shell parsing and preserves supplied evidence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory status ' quote-"));
+  try {
+    const path = join(directory, "task.json");
+    await writeFile(
+      path,
+      JSON.stringify({ taskId: "task", status: "running" })
+    );
+    const status = spawnSync(
+      process.execPath,
+      ["coordinator/cli.mjs", "status", "--state-dir", directory],
+      { encoding: "utf8" }
+    );
+    const command = status.stdout
+      .match(/    Abandon: (.*)/)[1]
+      .replace("<why this execution is stranded>", "work stopped");
+    const result = spawnSync(
+      "sh",
+      ["-c", `${command} --evidence ' log reference: operator’s note '`],
+      { encoding: "utf8" }
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const event = JSON.parse(await readFile(path, "utf8")).events.at(-1);
+    assert.equal(
+      event.attestation.evidence,
+      " log reference: operator’s note "
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("suggestions bind the selected record and exclude resolved or corrupt records", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    const records = {
+      running: {
+        taskId: "running",
+        status: "running",
+        diagnosticsRunIds: ["run-1"],
+        events: [{ type: "diagnostics-linked", runId: "run-1" }],
+      },
+      explore: {
+        taskId: "explore",
+        kind: "explore",
+        runId: "explore",
+        terminationReason: null,
+      },
+      resolved: { taskId: "resolved", status: "failed" },
+      conflicting: {
+        taskId: "conflicting",
+        status: "running",
+        diagnosticsRunIds: ["one"],
+        events: [{ type: "diagnostics-linked", runId: "two" }],
+      },
+      corrupt: {
+        taskId: "corrupt",
+        kind: "explore",
+        runId: "other",
+        terminationReason: null,
+      },
+    };
+    for (const [id, state] of Object.entries(records))
+      await writeFile(join(directory, `${id}.json`), JSON.stringify(state));
+    const run = (args) =>
+      spawnSync(process.execPath, ["coordinator/cli.mjs", ...args], {
+        encoding: "utf8",
+      });
+    const tasks = JSON.parse(
+      run(["status", "--state-dir", directory, "--json"]).stdout
+    ).tasks;
+    const get = (id) =>
+      tasks.find((task) => task.taskId === id).suggestedAbandon;
+    assert.equal(get("running").args.at(-1), "run-1");
+    assert.equal(get("explore").args.at(-1), "explore");
+    assert.equal(get("resolved"), undefined);
+    assert.equal(get("corrupt"), undefined);
+    assert.equal(get("conflicting"), undefined);
+    const args = get("running").args;
+    args[args.indexOf("--reason") + 1] = "stopped";
+    await writeFile(
+      join(directory, "running.json"),
+      JSON.stringify({ ...records.running, changed: true })
+    );
+    assert.match(run(args).stderr, /changed since it was inspected/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("status reports saved outcomes, attention, filtering and incomplete inspection without writing state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
   try {
@@ -286,7 +403,8 @@ test("completed Explore state retains its explicit run and saved outcome", async
     assert.equal(task.runId, taskId);
     assert.equal(task.saved.outcome, "complete");
     assert.equal(task.saved.terminationReason, "normal");
-    assert.equal(task.group, "Recent outcomes");
+    assert.equal(task.group, "Needs attention");
+    assert.ok(task.suggestedAbandon);
     assert.equal(task.activity.at, "2026-01-01T00:00:01Z");
   } finally {
     await rm(directory, { recursive: true, force: true });
