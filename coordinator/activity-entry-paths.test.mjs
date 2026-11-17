@@ -121,11 +121,13 @@ async function runCli(args, deps) {
 }
 
 // A phase runner recording the phases it ran; `handlers` override a phase's result.
-function runners(handlers = {}) {
+// `reportsReadiness` makes it announce readiness itself, as the production runner does after its own pre-work.
+function runners(handlers = {}, { reportsReadiness = false } = {}) {
   const phases = [];
   return {
     phases,
     createPhaseRunner: () => ({
+      ...(reportsReadiness ? { reportsReadiness: true } : {}),
       async run(phase, context) {
         phases.push(phase);
         if (handlers[phase]) return handlers[phase](context);
@@ -207,6 +209,114 @@ test("a manual task without a source issue runs normally with a visible skip and
     },
     { sourceIssue: null }
   ));
+
+test("a runner that reports readiness is accepted once, when it announces the first turn, not at the start of the run", () =>
+  withFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seen = [];
+    const phaseRunner = runners(
+      {
+        async implementation(context) {
+          seen.push(["before", operations(tracker)]);
+          await context.readyForFirstTurn();
+          await context.readyForFirstTurn();
+          seen.push(["after", operations(tracker)]);
+          return { result: "implemented", head: context.currentHead };
+        },
+        async checks(context) {
+          await context.readyForFirstTurn();
+          return { result: "passed" };
+        },
+      },
+      { reportsReadiness: true }
+    );
+    const out = await runCli(
+      fixture.args(),
+      dependencies({ tracker, phaseRunner })
+    );
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.deepEqual(seen[0], ["before", []]);
+    assert.deepEqual(seen[1], ["after", ["read", "add", "read"]]);
+    assert.equal(operations(tracker).filter((x) => x === "add").length, 1);
+    assert.equal(operations(tracker).filter((x) => x === "remove").length, 1);
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));
+
+const ENGINE_PRE_WORK_FAILURES = [
+  [
+    "missing generated hooks",
+    /npm run setup/u,
+    {
+      prepare: (fixture) =>
+        git(fixture.source, "config", "core.hooksPath", ".husky/_"),
+    },
+  ],
+  [
+    "another repository-initialization failure",
+    /repository-relative hooks/u,
+    {
+      prepare: (fixture) =>
+        git(fixture.source, "config", "core.hooksPath", "/nonexistent-hooks"),
+    },
+  ],
+  [
+    "a sandbox probe or API-key preflight failure",
+    /preflight rejected/u,
+    {
+      phaseRunner: () =>
+        runners(
+          {
+            async implementation() {
+              throw new Error("preflight rejected");
+            },
+          },
+          { reportsReadiness: true }
+        ),
+    },
+  ],
+];
+
+for (const [name, message, script] of ENGINE_PRE_WORK_FAILURES) {
+  test(`${name} before the first turn adds and removes no label and still ends failed`, () =>
+    withFixture(async (fixture) => {
+      await script.prepare?.(fixture);
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const out = await runCli(
+        fixture.args(),
+        dependencies({ tracker, phaseRunner: script.phaseRunner?.() })
+      );
+      assert.equal(out.code, 1, "the run fails");
+      assert.deepEqual(tracker.calls, []);
+      const saved = await readJson(fixture.statePath());
+      assert.equal(saved.status, "failed");
+      assert.match(saved.error, message);
+      assert.equal(saved.activity, undefined);
+    }));
+}
+
+test("a runner creation failure adds and removes no label", () =>
+  withFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const out = await runCli(fixture.args(), {
+      ...dependencies({ tracker }),
+      createPhaseRunner: async () => {
+        throw new Error("runner unavailable");
+      },
+    });
+    assert.match(out.thrown?.message ?? "", /runner unavailable/u);
+    assert.deepEqual(tracker.calls, []);
+  }));
+
+test("the missing-hooks error names the fix and the source checkout", () =>
+  withFixture(async (fixture) => {
+    git(fixture.source, "config", "core.hooksPath", ".husky/_");
+    await runCli(fixture.args(), dependencies({ tracker: fakeTracker() }));
+    const saved = await readJson(fixture.statePath());
+    assert.ok(
+      saved.error.includes(`npm run setup\` in ${fixture.source}`),
+      saved.error
+    );
+  }));
 
 test("a legacy content pin is refused as an invalid source issue", () =>
   withFixture(

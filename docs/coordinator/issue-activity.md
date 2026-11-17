@@ -1,6 +1,6 @@
 # Issue activity label
 
-A direct `run --issue` execution, a manual task, an explicitly associated PR review, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the execution is durably accepted, and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
+A direct `run --issue` execution, a manual task, an explicitly associated PR review, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the agent can start real work (the execution is accepted after all pre-work and just before its first model turn), and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
 
@@ -41,10 +41,11 @@ An absent canonical directory is not created just to skip an alternate run.
 ## Lifecycle
 
 1. Under the lease, scope and admission are decided (below).
-2. The run is accepted and saved with its `sourceAssociation`, `activity.policy` and a fresh `activity.attempt`.
-3. Only then is the label added, within a fixed 10-second budget.
-4. At every saved terminal outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`) the existing terminal save and report happen first. The runner then closes, and the label is removed from the saved outcome, all still under the lease; the lease is released in a `finally`.
-5. If the terminal outcome could not be saved, nothing is removed: the saved record still says `running`.
+2. Pre-work runs first: run repository initialization (including the hooks reproducibility check), issue and discussion loading, reference loading, runner creation, workspace setup, the API-key preflight and the sandbox probe. A run that fails here is never accepted: it saves its ordinary failed outcome and report, adds and removes no label and records no activity facts. A missing generated hooks directory fails here with the fix, `npm run setup` in the source checkout; hooks are never regenerated.
+3. The runner then announces it is ready for its first turn (where `boundary.modelInvoked` is set), and the run is accepted and saved with its `sourceAssociation`, `activity.policy` and a fresh `activity.attempt`. A runner with no pre-work of its own (the fixture runner) is accepted just before it runs.
+4. Only then is the label added, within a fixed 10-second budget.
+5. At every saved terminal outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`) the existing terminal save and report happen first. The runner then closes, and the label is removed from the saved outcome, all still under the lease; the lease is released in a `finally`.
+6. If the terminal outcome could not be saved, nothing is removed: the saved record still says `running`.
 
 An accepted engine resume (`--resume-checks`) is a fresh attempt: its correlation is new, `activity.sync` starts empty, and the earlier attempt's activity (with its end and removal evidence) moves to `activityHistory` and the events. An old terminal or confirmed-removal checkpoint therefore never counts for the resumed attempt.
 
@@ -106,7 +107,7 @@ This release has no automatic abandonment, saved-state editing, registry, second
 
 `node coordinator/cli.mjs explore` reports activity for the same label, under the same rules, using Explore's own saved repository and issue as its explicit `sourceAssociation`. It uses `synchronizeActivity` and the same admission, scope and skip rules; there is no second lock, registry or lifecycle state. Investigation, publication and cleanup stay separate facts, and publishing a saved report with `explore publish` never starts an investigation, adds activity or takes a new attempt (it keeps its own existing lease behavior).
 
-1. Under the lease, scope and admission are decided before anything is saved. The Explore record is then saved with its `sourceAssociation`, `activity` and attempt event, and only then is the label added.
+1. Under the lease, scope and admission are decided before anything is saved. Context and reference loading, runner creation, the preflight and the sandbox probe follow. Only when the runner is ready for its first turn is the Explore record saved with its `sourceAssociation`, `activity` and attempt event, and only then is the label added; a failure earlier ends the run failed with no label change.
 2. The investigation, report and publication run as before. A normal checkpoint, a deadline and every other early or non-null `terminationReason` are investigation facts, not cleanup evidence; none of them removes the label.
 3. The runner then closes, the retained run head is captured and the final outcome is saved atomically together with `finalEndedAt`. Only after that save is the label removed. If the save fails nothing is removed, the lease is released and the error propagates. The lease is held from acquisition through the final label attempt, and is released in a `finally` that also covers fallible setup (diagnostics, directories, state) before the main execution.
 

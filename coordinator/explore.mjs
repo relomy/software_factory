@@ -397,8 +397,6 @@ export async function runExploreCommand(
       }
     };
     try {
-      // Durable acceptance (lifecycle, association, attempt, policy) precedes any label addition.
-      await activity.accept(state);
       stage = "repository-initialization";
       await initializeRunRepository({
         sourcePath: options.repositoryPath,
@@ -458,6 +456,10 @@ export async function runExploreCommand(
         JSON.stringify(task, null, 2)
       );
       stage = "execution";
+      // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
+      // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
+      let accepted;
+      const acceptOnce = () => (accepted ??= activity.accept(state));
       runner = await bounded(() =>
         createPhaseRunner(options, task, directory, [], [], {
           runId: id,
@@ -467,8 +469,10 @@ export async function runExploreCommand(
           },
         })
       );
+      if (!runner.reportsReadiness) await acceptOnce();
       const output = await bounded(() =>
         runner.run("exploration", {
+          readyForFirstTurn: acceptOnce,
           draftDirectory,
           evidenceDirectory,
           task,

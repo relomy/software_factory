@@ -1544,6 +1544,82 @@ test("a failing probe stops the run before the model with an error naming the pr
   }
 });
 
+test("the runner announces readiness for the first turn after the probe and before the model", async () => {
+  const order = [];
+  const harness = await agentPhaseHarness(async () => {
+    order.push("model");
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  const probe = harness.state.probeResult;
+  harness.state.probeResult = (command) => {
+    order.push("probe");
+    return probe(command);
+  };
+  try {
+    assert.equal(harness.runner.reportsReadiness, true);
+    await harness.runner.run("implementation", {
+      ...harness.context,
+      readyForFirstTurn: async () => order.push("ready"),
+    });
+    assert.deepEqual(order, ["probe", "probe", "ready", "model"]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a failing probe never announces readiness", async () => {
+  let announced = 0;
+  const harness = await agentPhaseHarness(async () => {
+    throw new Error("the model must not run");
+  });
+  harness.state.probeResult = () => ({
+    exitCode: 1,
+    stdout: "",
+    stderr: "denied",
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", {
+        ...harness.context,
+        readyForFirstTurn: async () => (announced += 1),
+      }),
+      /preflight probe/
+    );
+    assert.equal(announced, 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("an API-key preflight rejection never announces readiness", async () => {
+  let announced = 0;
+  const harness = await agentPhaseHarness(async () => {
+    throw new Error("the model must not run");
+  });
+  harness.runner.open = async () => {
+    throw new Error(
+      "Sandbox environment contains disallowed provider configuration"
+    );
+  };
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", {
+        ...harness.context,
+        readyForFirstTurn: async () => (announced += 1),
+      }),
+      /disallowed provider configuration/
+    );
+    assert.equal(announced, 0);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("fixture: both sandboxes mount the source HEAD, packed-refs and description read-only", async () => {
   const fixture = await nativeFixture();
   try {
