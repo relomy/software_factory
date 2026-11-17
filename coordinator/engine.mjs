@@ -995,7 +995,8 @@ export async function runTask(
               Promise.resolve().then(() => options.observer?.flush?.()),
               new Promise((resolve) => {
                 timer = setTimeout(resolve, 1950);
-                timer.unref();
+                // Keep this bounded wait alive until the caller can finalize
+                // its result and exit code, even after the run deadline fired.
               }),
             ]);
           } catch {

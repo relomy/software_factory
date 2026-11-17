@@ -9,6 +9,41 @@ import { gitChildEnv } from "./git-env.mjs";
 import { spawnSync } from "node:child_process";
 import { nativeSandboxOptions } from "./sandcastle-runner.mjs";
 
+test("a failed run preserves its exit status while shutdown delivery stalls with no other live handles", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-observer-exit-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+    import { runTask } from './coordinator/engine.mjs';
+    async function main() { try {
+      await runTask(
+        { id: 'failed-exit', input: { head: '1'.repeat(40) } },
+        { async run() { throw new Error('deadline exhausted'); }, async close() {} },
+        ${JSON.stringify(directory)},
+        { observer: { flush: () => new Promise(() => {}) } }
+      );
+    } catch {
+      console.log('result-settled');
+      process.exitCode = 1;
+    } }
+    main();
+  `,
+    ],
+    { encoding: "utf8", timeout: 10000 }
+  );
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 1);
+  assert.match(child.stdout, /result-settled/);
+  const saved = JSON.parse(
+    await readFile(join(directory, "failed-exit.json"), "utf8")
+  );
+  assert.equal(saved.status, "failed");
+});
+
 test("unfinished engine attempts stay invisible and shutdown flush cannot delay the settled result past two seconds", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const directory = await mkdtemp(join(tmpdir(), "factory-observer-deadline-"));
