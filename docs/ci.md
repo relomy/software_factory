@@ -20,6 +20,10 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`.
 
 Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first.
 
+## Pipelines in workflow steps
+
+A `run:` step without an explicit `shell:` runs as `bash -e`, without `pipefail`: in `cmd | tee log`, a failing `cmd` leaves the step green. Any pipeline whose command's exit status matters must preserve it, either with `shell: bash` (which adds `-o pipefail`; set it under `defaults.run` for the whole workflow) or by handling the status explicitly (for example `"${PIPESTATUS[0]}"`). `|| true` is only for output that is genuinely optional.
+
 ## Workflows on the Mac runner
 
 All four run on `software-factory-ci` as the `cirunner` account. Read the workflow file for the current pins, inputs and gates; this section states what each one proves and where its trust ends.
@@ -101,7 +105,7 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Deadline:** the job timeout is 60 minutes, above the longest coordinator deadline (Explore defaults to 30) plus cleanup. The coordinator's deadline, not the job timeout, should end runs.
 - **Refusals:** a coordinator refusal, such as Implement on an issue that already has a record, or either operation on a pull request number, fails the job and shows the message in the summary. A refused request is not retried; fix the cause at the host and dispatch again.
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
-- **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue"' .github/workflows/factory.yml` until actionlint supports it.
+- **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
 ### Cancellation
 
