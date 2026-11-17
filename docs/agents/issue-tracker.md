@@ -25,7 +25,7 @@ This section is the single source for writer identity; other docs point here.
 
 ## Pull requests as a triage surface
 
-**PRs as a request surface: no.**
+**PRs as a request surface: no.** PRs are not triage inputs. The one exception is operational, not triage: the `agent:review` request label on an open factory PR requests a factory review ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).
 
 ### Review dispositions
 

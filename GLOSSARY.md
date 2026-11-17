@@ -42,6 +42,10 @@ The single-active-task lock (`active-task.lock` in the state directory) that let
 **Activity label**:
 The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
+**Request label**:
+An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on a factory pull request. It is a request, not state: the factory consumes it when it starts handling the request, and saved run state decides whether the operation may run, under that operation's own repeat rules. It never re-runs, resumes or answers an existing execution. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
+_Avoid_: trigger label, queue label
+
 **Source association**:
 The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does.
 

@@ -1,0 +1,32 @@
+# GitHub requests Implement, Explore and Review; the coordinator decides
+
+Status: accepted 2026-11-17 as design; not yet implemented. Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
+
+## Context
+
+The operator wants to request factory work from GitHub (a phone), first by manual dispatch and later by labeling an issue or factory pull request. The factory is one operator's private repository on one Mac. The coordinator already owns admission, the lease, task identity, cleanup, publication and reporting, and its label writes are best-effort projections of saved state ([ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md)). [ADR 0002](0002-sandcastle-is-the-execution-layer.md) already keeps triggers as adapters around the coordinator.
+
+## Decision
+
+- **GitHub offers three operations and nothing else:** Implement and Explore on an issue, Review on a factory pull request. Manual dispatch and the request labels (`agent:implement`, `agent:explore`, `agent:review`) feed the same handlers. Coordinator internals (re-run, checks resumption, status, abandonment, label repair) stay CLI operations at the host.
+- **GitHub Actions is transport and display, not an orchestrator.** One workflow runs on the operator-account self-hosted runner, which already holds the factory's model auth and canonical state directory, and calls the existing coordinator commands. It never uses the credential-free `cirunner` CI runner, never executes on GitHub-hosted runners, and never checks out pull request code into the job: pull request labels are handled from the default branch.
+- **Saved run state is the only authority** on whether an operation may run. A label, event payload or workflow state is never proof that a start is safe; every request reaches the coordinator's ordinary admission and identity rules, so each operation keeps its own repeat semantics (a repeated Implement is refused by its task identity; Explore and Review produce a new execution each time).
+- **Request handling is at-most-once with visible failures, not guaranteed execution.** The workflow validates the request and prepares its checkout first, then, immediately before invoking the coordinator, confirms with a fresh read that the request label is still present and removes it; if it cannot be removed, the job stops without invoking the coordinator. Duplicate deliveries therefore collapse, and no label state can start work twice. A request that fails or is refused after removal is reported in the failed run and must be requested again; no reconciliation or retry exists to close this gap.
+- **The workflow handles requests; the coordinator admits work.** The workflow checks only the request's shape (operation, issue versus pull request) and never reads saved state. Every operation takes the lease and goes through managed admission with an explicit source issue. Review takes its source issue from the factory's saved state for the pull request's run, never from pull request text.
+- **Nothing is retried, resumed or chosen on the operator's behalf.** Every outcome, including refusal, is reported with an explanation; follow-ups are deliberate operator actions.
+- **Delivery uses GitHub's native concurrency queue.** No sweep, poller or reconciliation store. A request that expires in the queue while the host is offline was never started, so its label remains and the operator re-adds it.
+
+## Considered options
+
+- Consuming the label at coordinator acceptance: keeps a refused request labeled, but needs a coordinator change per operation and an exit code that separates refusal from failure; a red, explained run is an equally visible reminder.
+- Handing jobs from `cirunner` into the operator account: reverses the deliberately credential-free CI boundary.
+- A host poller or scheduled sweep: a daemon to watch, or an unreliable schedule, plus rules to tell a stale label from a fresh request.
+- Exposing re-run, checks resumption and status through Actions: turns the workflow into a remote administration surface for coordinator internals.
+- A GitHub App writer identity: not worth operating for one person; a fine-grained token suffices.
+
+## Consequences
+
+- A request refused because work is already running or unresolved must be re-requested after the operator resolves it at the host.
+- Outages longer than GitHub's queue limit require manual re-requests. Add automated reconciliation only if this becomes a real inconvenience.
+- Workflow code from the default branch runs with the operator account's full access; this rests on the single trusted writer.
+- Unattended label-triggered writes require [#1](https://github.com/relomy/software_factory/issues/1): they fail closed without the designated writer credential.
