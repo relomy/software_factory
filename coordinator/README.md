@@ -46,6 +46,8 @@ node coordinator/cli.mjs explore --repo /path/to/project --issue 133 --model <mo
   --codex-home <codex-home>
 ```
 
+Start Implement or Explore from GitHub instead of a terminal with the **Factory dispatch** workflow; it runs these same commands on the operator's runner. See [docs/ci.md](../docs/ci.md#factory-dispatch), including how to recover after cancelling a run from Actions.
+
 Inspect local state (read-only: no lease, no GitHub, no recovery):
 
 ```sh

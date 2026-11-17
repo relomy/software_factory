@@ -72,7 +72,7 @@ export async function main(
           "--repo",
           repo,
           "--json",
-          "title,body,comments",
+          "title,body,comments,url",
         ])
       ),
     reportProcessLifecycle = false,

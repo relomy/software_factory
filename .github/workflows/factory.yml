@@ -1,0 +1,101 @@
+name: Factory dispatch
+
+# Requests one factory operation on an issue. Transport and display only: the
+# coordinator owns admission, the lease, cleanup, publication and reporting
+# (docs/ci.md "Factory dispatch", ADR 0009). Runs on the operator-account
+# runner, never on the credential-free CI runner.
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Factory operation to request
+        type: choice
+        required: true
+        options:
+          - implement
+          - explore
+      number:
+        description: Issue number (a positive integer; not a pull request)
+        type: string
+        required: true
+
+# No GH_TOKEN or GITHUB_TOKEN at any level: the coordinator's writer identity is
+# the operator's own gh login, and the checkout credential is not persisted.
+permissions:
+  contents: read
+
+concurrency:
+  group: factory
+  queue: max
+
+jobs:
+  factory:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: [self-hosted, macOS, ARM64, software-factory]
+    # The coordinator's own deadline (Explore defaults to 30 minutes) ends runs;
+    # this only backstops a stuck job beyond that plus cleanup.
+    timeout-minutes: 60
+    steps:
+      - name: Validate the request
+        env:
+          OPERATION: ${{ inputs.operation }}
+          NUMBER: ${{ inputs.number }}
+        run: |
+          case "$OPERATION" in
+            implement | explore) ;;
+            *) echo "Unknown operation: $OPERATION" >&2; exit 1 ;;
+          esac
+          case "$NUMBER" in
+            '' | *[!0-9]* | 0*) echo "Issue number must be a positive integer" >&2; exit 1 ;;
+          esac
+          if [ "${#NUMBER}" -gt 9 ]; then
+            echo "Issue number is too long" >&2
+            exit 1
+          fi
+      - name: Check out main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install dependencies
+        run: npm run setup
+      - name: Run the coordinator
+        # Provider, model, runner and auth are constants; changing them is a
+        # reviewed commit. Inputs reach the shell only through env.
+        env:
+          OPERATION: ${{ inputs.operation }}
+          NUMBER: ${{ inputs.number }}
+          FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
+        run: |
+          case "$OPERATION" in
+            implement) command=run ;;
+            explore) command=explore ;;
+          esac
+          node coordinator/cli.mjs "$command" --issue "$NUMBER" --repo "$GITHUB_WORKSPACE" \
+            --runner sandcastle --provider codex --model gpt-6-luna \
+            --codex-home "$HOME/.local/share/software-factory/codex-home" 2>&1 | tee "$FACTORY_OUTPUT"
+      - name: Summarize the outcome
+        # Display only: it never decides the job result, which is the coordinator
+        # step's own exit status.
+        if: always()
+        continue-on-error: true
+        env:
+          OPERATION: ${{ inputs.operation }}
+          NUMBER: ${{ inputs.number }}
+          FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
+        run: |
+          {
+            echo "## Factory $OPERATION #$NUMBER"
+            if [ -f "$FACTORY_OUTPUT" ]; then
+              echo
+              grep -E '"(runId|taskId)"' "$FACTORY_OUTPUT" | head -n 2 || true
+              echo
+              echo '```'
+              tail -n 60 "$FACTORY_OUTPUT"
+              echo '```'
+            else
+              echo
+              echo "The coordinator produced no output."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

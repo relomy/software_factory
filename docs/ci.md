@@ -82,3 +82,27 @@ Workflow: `.github/workflows/automatic-product-smoke.yml`. Its selection job is 
 - The product job runs the reviewed head with the same temporary-workspace supervisor and independent cleanup verifier as manual CI. The control job has no status-write permission; the product job receives a read-only checkout token, scrubbed before product commands.
 - Trusted PR code and dependencies run on the host. The scope is the exact reviewed SHA and the trusted writer population, not a claim that runner labels enforce workflow access: same-repository writers can request accessible runners independently of this workflow. Reassess if that trust changes. Linux protected validation is out of scope for the Mac MVP.
 - Runner loss and descendants escaping the process group stay outside the demonstrated cleanup guarantee. The smoke is not equivalent to Linux protected validation.
+
+## Factory dispatch
+
+Workflow: `.github/workflows/factory.yml`. Dispatch **Factory dispatch** on `main` to request one factory operation on an issue from GitHub, with the outcome visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). It is transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
+
+```sh
+gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=implement -f number=123
+gh workflow run factory.yml --repo relomy/software_factory --ref main -f operation=explore -f number=123
+```
+
+- **Inputs:** `operation` (`implement` or `explore`) and `number` (a positive integer, validated in shell before anything else). There are no provider, model or runner inputs.
+- **What it runs:** `node coordinator/cli.mjs run --issue N` or `explore --issue N` against a checkout of `main` with `--runner sandcastle`, Codex, `--model gpt-6-luna` and the persistent `--codex-home` (`~/.local/share/software-factory/codex-home`). Provider, model, runner and auth are constants in the workflow; changing them is a reviewed commit. The job summary shows the coordinator's final output and run identifiers; the coordinator step's own exit status decides success or failure, and the summary step cannot change it.
+- **Runner and account:** the self-hosted runner `software-factory-mac-mini` (labels `self-hosted, macOS, ARM64, software-factory`), which runs as the operator account and already holds the factory's model auth and canonical state directory. Never the credential-free `software-factory-ci` runner, never GitHub-hosted runners. The job runs only on `refs/heads/main` and only for the repository owner.
+- **Trust:** workflow code on the default branch runs with the operator account's full access. This rests on the single trusted writer; reassess it if the repository gains another writer.
+- **Token scoping:** the workflow sets no `GH_TOKEN` or `GITHUB_TOKEN` at any level, and the checkout does not persist its credential. `gh` honors those variables and a persisted credential would let git push as the Actions token, so the coordinator's writer identity stays the operator's own `gh` login (`gh-fallback`, see [issue-tracker.md](agents/issue-tracker.md#writer-identity)). Publications are authored by the operator account, not `github-actions[bot]`.
+- **Queueing:** `concurrency: { group: factory, queue: max }` queues dispatches first-in-first-out instead of replacing a pending one (up to 100 pending runs). The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
+- **Deadline:** the job timeout is 60 minutes, above the longest coordinator deadline (Explore defaults to 30) plus cleanup. The coordinator's deadline, not the job timeout, should end runs.
+- **Refusals:** a coordinator refusal, such as Implement on an issue that already has a record, or either operation on a pull request number, fails the job and shows the message in the summary. A refused request is not retried; fix the cause at the host and dispatch again.
+- **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
+- **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue"' .github/workflows/factory.yml` until actionlint supports it.
+
+### Cancellation
+
+Prefer letting the coordinator's deadline end a run. Cancelling from Actions may stop the coordinator before its cleanup finishes: the runner escalates signals within seconds, while the native close can take up to 30 seconds. A cancelled run can leave a stale lease, a `running` record and the `agent:in-progress` label on the issue. Recover locally with the operations in [coordinator/README.md](../coordinator/README.md): `status` to find the record, inspect it, clear the lease if its owner is gone, `abandon` to retire the record, then `repair-activity` to remove the label. Each of those is a deliberate operator action; the workflow never does them.
