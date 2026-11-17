@@ -28,6 +28,12 @@ concurrency:
   group: factory
   queue: max
 
+# Explicit bash adds pipefail (the implicit default is `bash -e` only), so the
+# coordinator's exit status survives the pipe into tee and decides the job.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   factory:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
