@@ -5,6 +5,8 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writerAccess } from "./writer-access.mjs";
+import { createExploreGithub as productionExploreGithub } from "./explore.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { createLangfuseObserver } from "./observation.mjs";
 import { hostGit } from "./host-git.mjs";
@@ -69,9 +71,10 @@ export async function main(
     createPhaseRunner = makePhaseRunner,
     createExploreGithub,
     createActivityTracker = createProductionActivityTracker,
+    gh = createGhRunner(),
     fetchIssue = async (repo, issue) =>
       JSON.parse(
-        await createGhRunner()([
+        await gh([
           "issue",
           "view",
           String(issue),
@@ -85,6 +88,37 @@ export async function main(
     observeProcess = observeStatusProcess,
   } = {}
 ) {
+  const session = await writerAccess(args, {
+    gh,
+    stateDirectory: defaultStateDirectory(),
+  });
+  args = session.args;
+  const hostAccess = session.access;
+  if (session.gh) {
+    const bind = (factory) => (options) =>
+      factory({
+        ...options,
+        env: session.env,
+        gh: session.gh,
+        strictIdentity: session.strictIdentity,
+        access: hostAccess,
+      });
+    createWriters = bind(createWriters);
+    createActivityTracker = bind(createActivityTracker);
+    createExploreGithub = bind(createExploreGithub ?? productionExploreGithub);
+    fetchIssue = async (repo, issue) =>
+      JSON.parse(
+        await session.gh([
+          "issue",
+          "view",
+          String(issue),
+          "--repo",
+          repo,
+          "--json",
+          "title,body,comments,url",
+        ])
+      );
+  }
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
@@ -94,6 +128,7 @@ export async function main(
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
       createExploreGithub,
+      hostAccess,
     });
   if (args[0] === "review") {
     const prepared = await prepareReview(args.slice(1), { createWriters });
@@ -103,6 +138,7 @@ export async function main(
       createActivityTracker,
       fetchIssue,
       reportProcessLifecycle,
+      hostAccess,
     });
   }
   if (args[0] !== "run") {
@@ -116,6 +152,7 @@ export async function main(
     createActivityTracker,
     fetchIssue,
     reportProcessLifecycle,
+    hostAccess,
   });
 }
 
@@ -163,6 +200,7 @@ async function runWithOptions(
     createActivityTracker,
     fetchIssue,
     reportProcessLifecycle,
+    hostAccess,
   }
 ) {
   if (!request) {
@@ -310,7 +348,8 @@ async function runWithOptions(
       ensureCommitAvailable(
         resolve(options.repositoryPath),
         task.input.head,
-        "Task head"
+        "Task head",
+        hostAccess
       );
     commands = await loadConfig(task.input.head);
   }
@@ -339,7 +378,8 @@ async function runWithOptions(
     ensureCommitAvailable(
       resolve(options.repositoryPath),
       reviewPullRequest.head,
-      "Pull request head"
+      "Pull request head",
+      hostAccess
     );
     task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
     // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still
@@ -348,6 +388,7 @@ async function runWithOptions(
       repositoryPath: resolve(options.repositoryPath),
       head: reviewPullRequest.head,
       baseBranch: reviewPullRequest.baseBranch,
+      access: hostAccess,
     });
     reviewPullRequest = { ...reviewPullRequest, comparison };
     commands = await loadConfig(comparison.targetTip);
@@ -405,7 +446,9 @@ async function runWithOptions(
   let runError;
   try {
     state = await runTask(task, phaseRunner, stateDirectory, {
-      signal: controller.signal,
+      signal: hostAccess
+        ? AbortSignal.any([controller.signal, hostAccess.signal])
+        : controller.signal,
       resumeChecks: options.resumeChecks,
       startFromMain: startingCommit
         ? { repositoryPath: resolve(options.repositoryPath) }
@@ -770,7 +813,12 @@ async function savedCommands(stateDirectory, taskId) {
 
 // The commit is in the source checkout, fetched from origin when it is not; otherwise a clear error, not a raw
 // git failure from whatever reads it first.
-function ensureCommitAvailable(repositoryPath, commit, label = "Commit") {
+function ensureCommitAvailable(
+  repositoryPath,
+  commit,
+  label = "Commit",
+  access
+) {
   try {
     execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
       cwd: repositoryPath,
@@ -779,12 +827,14 @@ function ensureCommitAvailable(repositoryPath, commit, label = "Commit") {
     });
   } catch {
     try {
+      access?.assertActive();
       execFileSync("git", ["fetch", "origin", commit], {
         cwd: repositoryPath,
-        env: gitChildEnv(),
+        env: gitChildEnv({ ...process.env, ...access?.env }),
         stdio: "ignore",
       });
     } catch {
+      if (access) throw access.reject();
       throw new Error(
         `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
       );

@@ -6,7 +6,12 @@ import { gitChildEnv } from "./git-env.mjs";
 // the PR's own target branch, fetched from origin now. A three-dot diff from that merge-base shows only the
 // PR's changes, even when the target branch moved on after the branch point.
 //   -> { targetBranch, targetTip, mergeBase, head, diffEmpty }
-export function resolveReviewComparison({ repositoryPath, head, baseBranch }) {
+export function resolveReviewComparison({
+  repositoryPath,
+  head,
+  baseBranch,
+  access,
+}) {
   if (!baseBranch)
     throw new Error(
       "The pull request record has no base branch to review against"
@@ -14,11 +19,17 @@ export function resolveReviewComparison({ repositoryPath, head, baseBranch }) {
   const git = (args) =>
     execFileSync("git", args, {
       cwd: repositoryPath,
-      env: gitChildEnv(),
+      env: gitChildEnv({ ...process.env, ...access?.env }),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-  git(["fetch", "origin", `refs/heads/${baseBranch}`]);
+  access?.assertActive();
+  try {
+    git(["fetch", "origin", `refs/heads/${baseBranch}`]);
+  } catch (error) {
+    if (access) throw access.reject();
+    throw error;
+  }
   const targetTip = git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]);
   let mergeBase;
   try {
