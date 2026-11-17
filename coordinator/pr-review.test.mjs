@@ -423,6 +423,7 @@ test("only an open factory pull request can be reviewed, resolved at its current
     headRefName: "factory/x",
     headRefOid: head,
     baseRefName: "release/1",
+    isCrossRepository: false,
     title: "feat: review me",
     body: `${runMarker("x")}\nbody`,
   };
@@ -438,9 +439,14 @@ test("only an open factory pull request can be reviewed, resolved at its current
     branch: "factory/x",
     head,
     baseBranch: "release/1",
+    crossRepository: false,
     title: "feat: review me",
     body: `${runMarker("x")}\nbody`,
   });
+  assert.equal(
+    (await resolve({ ...factoryPr, isCrossRepository: true })).crossRepository,
+    true
+  );
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);
   await assert.rejects(

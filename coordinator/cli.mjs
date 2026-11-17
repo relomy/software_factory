@@ -43,6 +43,12 @@ import {
   publicationBranch,
 } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
+import {
+  REVIEW_USAGE,
+  parseReviewArguments,
+  prepareReviewRequest,
+  reviewTask,
+} from "./review-request.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
 import { repositorySlug } from "./host-git.mjs";
 import {
@@ -89,16 +95,82 @@ export async function main(
       createPhaseRunner,
       createExploreGithub,
     });
+  if (args[0] === "review") {
+    const prepared = await prepareReview(args.slice(1), { createWriters });
+    return runWithOptions(prepared.options, prepared.request, {
+      createWriters,
+      createPhaseRunner,
+      createActivityTracker,
+      fetchIssue,
+      reportProcessLifecycle,
+    });
+  }
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
-  const options = parseOptions(args.slice(1));
-  if (options.task && options.issue !== undefined)
-    throw new Error("--task and --issue cannot be combined");
-  if (!options.task && options.issue === undefined)
-    throw new Error("--task or --issue is required");
+  return runWithOptions(parseOptions(args.slice(1)), undefined, {
+    createWriters,
+    createPhaseRunner,
+    createActivityTracker,
+    fetchIssue,
+    reportProcessLifecycle,
+  });
+}
+
+// `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
+// with the saved association as its source issue. Everything here is a read; a refusal throws before any lease.
+async function prepareReview(args, { createWriters }) {
+  const { pullRequest, runArguments } = parseReviewArguments(args);
+  const options = parseOptions([
+    ...runArguments,
+    "--review-pr",
+    String(pullRequest),
+  ]);
+  if (!options.repositoryPath) throw new Error("review requires --repo");
+  const repositoryPath = resolve(options.repositoryPath);
+  const stateDirectory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  const writers = await createWriters({
+    repositoryPath,
+    issue: pullRequest,
+    closesIssue: undefined,
+  });
+  const { taskId, source, branch } = await prepareReviewRequest({
+    pullRequest,
+    tracker: writers.tracker,
+    repository: repositorySlug(repositoryPath),
+    stateDirectory,
+  });
+  options.branch = branch;
+  options.sourceIssue = describeSourceIssue(source);
+  return {
+    options,
+    request: { task: reviewTask({ taskId, pullRequest }), writers },
+  };
+}
+
+// The run path shared by `run` and `review`. `request` is a review request's pre-built task and writers; it replaces
+// only the task input and the writer construction, so the review path itself is unchanged.
+async function runWithOptions(
+  options,
+  request,
+  {
+    createWriters,
+    createPhaseRunner,
+    createActivityTracker,
+    fetchIssue,
+    reportProcessLifecycle,
+  }
+) {
+  if (!request) {
+    if (options.task && options.issue !== undefined)
+      throw new Error("--task and --issue cannot be combined");
+    if (!options.task && options.issue === undefined)
+      throw new Error("--task or --issue is required");
+  }
   if (options.issue !== undefined && options.sourceIssue !== undefined)
     throw new Error(
       "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
@@ -166,8 +238,9 @@ export async function main(
     options.issue !== undefined
       ? repositorySlug(resolve(options.repositoryPath))
       : undefined;
-  const suppliedTask =
-    options.issue !== undefined
+  const suppliedTask = request
+    ? request.task
+    : options.issue !== undefined
       ? await taskFromIssue(
           {
             repo: resolvedRepository,
@@ -245,9 +318,10 @@ export async function main(
   // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
   // A PR-head run reports to the pull request itself.
   const reportIssue = options.reviewPullRequest ?? options.issue;
-  const writers =
-    (options.implementFromMain || options.reviewPullRequest !== undefined) &&
-    !options.noWriters
+  const writers = request
+    ? request.writers
+    : (options.implementFromMain || options.reviewPullRequest !== undefined) &&
+        !options.noWriters
       ? await createWriters({
           repositoryPath: resolve(options.repositoryPath),
           issue: reportIssue,

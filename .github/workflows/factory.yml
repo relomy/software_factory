@@ -1,9 +1,10 @@
 name: Factory dispatch
 
-# Requests one factory operation on an issue. Transport and display only: the
-# coordinator owns admission, the lease, cleanup, publication and reporting
-# (docs/ci.md "Factory dispatch", ADR 0009). Runs on the operator-account
-# runner, never on the credential-free CI runner.
+# Requests one factory operation: Implement or Explore on an issue, Review on a
+# factory pull request. Transport and display only: the coordinator owns
+# admission, the lease, cleanup, publication and reporting (docs/ci.md "Factory
+# dispatch", ADR 0009). Runs on the operator-account runner, never on the
+# credential-free CI runner.
 on:
   workflow_dispatch:
     inputs:
@@ -14,8 +15,9 @@ on:
         options:
           - implement
           - explore
+          - review
       number:
-        description: Issue number (a positive integer; not a pull request)
+        description: Issue number for implement or explore, pull request number for review (a positive integer)
         type: string
         required: true
 
@@ -48,14 +50,14 @@ jobs:
           NUMBER: ${{ inputs.number }}
         run: |
           case "$OPERATION" in
-            implement | explore) ;;
+            implement | explore | review) ;;
             *) echo "Unknown operation: $OPERATION" >&2; exit 1 ;;
           esac
           case "$NUMBER" in
-            '' | *[!0-9]* | 0*) echo "Issue number must be a positive integer" >&2; exit 1 ;;
+            '' | *[!0-9]* | 0*) echo "Number must be a positive integer" >&2; exit 1 ;;
           esac
           if [ "${#NUMBER}" -gt 9 ]; then
-            echo "Issue number is too long" >&2
+            echo "Number is too long" >&2
             exit 1
           fi
       - name: Check out main
@@ -75,10 +77,11 @@ jobs:
           FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
         run: |
           case "$OPERATION" in
-            implement) command=run ;;
-            explore) command=explore ;;
+            implement) command=run; target=--issue ;;
+            explore) command=explore; target=--issue ;;
+            review) command=review; target=--pr ;;
           esac
-          node coordinator/cli.mjs "$command" --issue "$NUMBER" --repo "$GITHUB_WORKSPACE" \
+          node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model gpt-6-luna \
             --codex-home "$HOME/.local/share/software-factory/codex-home" 2>&1 | tee "$FACTORY_OUTPUT"
       - name: Summarize the outcome
