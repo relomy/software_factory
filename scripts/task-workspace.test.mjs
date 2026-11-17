@@ -12,8 +12,14 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { psAvailable } from "../coordinator/test-capabilities.mjs";
 
 const runner = resolve("scripts/task-workspace.mjs");
+
+// The workspace supervisor reads process state with /bin/ps, which a Seatbelt
+// profile can deny; skip only when that exec is genuinely refused.
+const psTest = (name, fn) =>
+  test(name, { skip: !psAvailable() && "/bin/ps execution unavailable" }, fn);
 
 // Inject a signal at shell statement boundaries that cannot be reached reliably
 // by waiting for a child to announce it has already started.
@@ -134,7 +140,7 @@ test("unknown clone state retains the workspace and cannot verify cleanup", () =
   }
 });
 
-test("workflow hands checkout credentials to clone only", () => {
+psTest("workflow hands checkout credentials to clone only", () => {
   const root = mkdtempSync(join(tmpdir(), "credential-test-"));
   const bin = join(root, "bin");
   mkdirSync(bin);
@@ -392,67 +398,76 @@ test("Actions shell cancellation cleans the task workspace", async () => {
   }
 });
 
-test("opt-in product hold is signalled and independently verified after cleanup", async () => {
-  const root = mkdtempSync(join(tmpdir(), "hold-test-"));
-  const bin = join(root, "bin");
-  mkdirSync(bin);
-  for (const [name, body] of [
-    ["git", '[ "$1" != clone ] || mkdir "$4"'],
-    ["npm", ":"],
-    ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
-  ]) {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  }
-  const record = join(root, "record.json");
-  const child = spawn("sh", [resolve("scripts/prepare-product-ci.sh"), "pin"], {
-    env: {
-      ...process.env,
-      RUNNER_TEMP: root,
-      GITHUB_WORKSPACE: process.cwd(),
-      TASK_RECORD: record,
-      GITHUB_RUN_ID: "123",
-      GITHUB_RUN_ATTEMPT: "1",
-      CANCELLATION_HOLD: "true",
-      CREDENTIAL_PROBE: "true",
-      PRODUCT_CHECKOUT_TOKEN: "fixture",
-      GITHUB_SERVER_URL: "https://example.test",
-      GITHUB_REPOSITORY: "owner/repo",
-      PATH: `${bin}:${process.env.PATH}`,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let diagnostics = "";
-  child.stderr.on("data", (data) => {
-    diagnostics += data;
-  });
-  try {
-    await new Promise((resolve, reject) => {
-      child.stdout.on("data", (data) => {
-        if (data.toString().includes("phase cancellation-hold")) resolve();
-      });
-      child.once("close", () => reject(new Error("hold not reached")));
-    });
-    const ended = new Promise((resolve) => child.once("close", resolve));
-    child.kill("SIGTERM");
-    assert.equal(await ended, 143, diagnostics);
-    const verified = spawnSync(
-      process.execPath,
-      [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
-      { encoding: "utf8" }
-    );
-    assert.equal(verified.status, 0, verified.stderr);
-    for (const identity of [undefined, "456.1"]) {
-      const args = [resolve("scripts/verify-workspace.mjs"), record];
-      if (identity) args.push(identity);
-      const rejected = spawnSync(process.execPath, args, { encoding: "utf8" });
-      assert.equal(rejected.status, 1);
-      assert.match(rejected.stderr, /invalid record/);
+psTest(
+  "opt-in product hold is signalled and independently verified after cleanup",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "hold-test-"));
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    for (const [name, body] of [
+      ["git", '[ "$1" != clone ] || mkdir "$4"'],
+      ["npm", ":"],
+      ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
+    ]) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     }
-  } finally {
-    child.kill("SIGKILL");
-    rmSync(root, { recursive: true, force: true });
+    const record = join(root, "record.json");
+    const child = spawn(
+      "sh",
+      [resolve("scripts/prepare-product-ci.sh"), "pin"],
+      {
+        env: {
+          ...process.env,
+          RUNNER_TEMP: root,
+          GITHUB_WORKSPACE: process.cwd(),
+          TASK_RECORD: record,
+          GITHUB_RUN_ID: "123",
+          GITHUB_RUN_ATTEMPT: "1",
+          CANCELLATION_HOLD: "true",
+          CREDENTIAL_PROBE: "true",
+          PRODUCT_CHECKOUT_TOKEN: "fixture",
+          GITHUB_SERVER_URL: "https://example.test",
+          GITHUB_REPOSITORY: "owner/repo",
+          PATH: `${bin}:${process.env.PATH}`,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      }
+    );
+    let diagnostics = "";
+    child.stderr.on("data", (data) => {
+      diagnostics += data;
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        child.stdout.on("data", (data) => {
+          if (data.toString().includes("phase cancellation-hold")) resolve();
+        });
+        child.once("close", () => reject(new Error("hold not reached")));
+      });
+      const ended = new Promise((resolve) => child.once("close", resolve));
+      child.kill("SIGTERM");
+      assert.equal(await ended, 143, diagnostics);
+      const verified = spawnSync(
+        process.execPath,
+        [resolve("scripts/verify-workspace.mjs"), record, "123.1"],
+        { encoding: "utf8" }
+      );
+      assert.equal(verified.status, 0, verified.stderr);
+      for (const identity of [undefined, "456.1"]) {
+        const args = [resolve("scripts/verify-workspace.mjs"), record];
+        if (identity) args.push(identity);
+        const rejected = spawnSync(process.execPath, args, {
+          encoding: "utf8",
+        });
+        assert.equal(rejected.status, 1);
+        assert.match(rejected.stderr, /invalid record/);
+      }
+    } finally {
+      child.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
   }
-});
+);
 
 // Integration fixtures exercise real processes and a task-owned filesystem.
 

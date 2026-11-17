@@ -6,119 +6,142 @@ import { join, resolve } from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { probeLaunch } from "./credential-probe.mjs";
+import { psAvailable } from "../coordinator/test-capabilities.mjs";
+
+// These tests read real process state with /bin/ps. Under a Seatbelt profile
+// that denies it, the probe cannot tell a leak from an unreadable process, so
+// even the rejection cases would pass for the wrong reason.
+const psTest = (name, fn) =>
+  test(name, { skip: !psAvailable() && "/bin/ps execution unavailable" }, fn);
 
 // Real preparation, exec boundary, supervisor and product shells; only git,
 // npm and the product's test command are fixture runners.
 for (const leak of [undefined, "raw", "basic"]) {
-  test(`live launch probe ${leak ? `rejects ${leak} alias leak` : "passes clean handoff"}`, () => {
-    const root = mkdtempSync(join(tmpdir(), "credential-probe-"));
-    const bin = join(root, "bin");
-    mkdirSync(bin);
-    for (const [name, body] of [
-      ["git", '[ "$1" != clone ] || mkdir "$4"'],
-      ["npm", ":"],
-      ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
-    ])
-      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-    const token = "fixture-disposable-token-926417";
-    try {
-      const result = spawnSync(
-        "sh",
-        [resolve("scripts/prepare-product-ci.sh"), "pin"],
-        {
-          env: {
-            ...process.env,
-            PATH: `${bin}:${process.env.PATH}`,
-            RUNNER_TEMP: root,
-            GITHUB_WORKSPACE: process.cwd(),
-            GITHUB_SERVER_URL: "https://example.test",
-            GITHUB_REPOSITORY: "owner/repo",
-            PRODUCT_CHECKOUT_TOKEN: token,
-            CREDENTIAL_PROBE: "true",
-            ...(leak
-              ? {
-                  UNRELATED_ALIAS:
-                    leak === "raw"
-                      ? token
-                      : Buffer.from(`x-access-token:${token}`).toString(
-                          "base64"
-                        ),
-                }
-              : {}),
-          },
-          encoding: "utf8",
-          timeout: 15000,
-        }
-      );
-      assert.equal(result.status, leak ? 1 : 0, result.stdout + result.stderr);
-      assert.equal(
-        result.stdout,
-        `supervisor ${leak ? "fail" : "pass"}\nproduct ${leak ? "fail" : "pass"}\n`
-      );
-      assert.ok(!result.stdout.includes(token));
-      assert.ok(!result.stderr.includes(token));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
+  psTest(
+    `live launch probe ${leak ? `rejects ${leak} alias leak` : "passes clean handoff"}`,
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "credential-probe-"));
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      for (const [name, body] of [
+        ["git", '[ "$1" != clone ] || mkdir "$4"'],
+        ["npm", ":"],
+        ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
+      ])
+        writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      const token = "fixture-disposable-token-926417";
+      try {
+        const result = spawnSync(
+          "sh",
+          [resolve("scripts/prepare-product-ci.sh"), "pin"],
+          {
+            env: {
+              ...process.env,
+              PATH: `${bin}:${process.env.PATH}`,
+              RUNNER_TEMP: root,
+              GITHUB_WORKSPACE: process.cwd(),
+              GITHUB_SERVER_URL: "https://example.test",
+              GITHUB_REPOSITORY: "owner/repo",
+              PRODUCT_CHECKOUT_TOKEN: token,
+              CREDENTIAL_PROBE: "true",
+              ...(leak
+                ? {
+                    UNRELATED_ALIAS:
+                      leak === "raw"
+                        ? token
+                        : Buffer.from(`x-access-token:${token}`).toString(
+                            "base64"
+                          ),
+                  }
+                : {}),
+            },
+            encoding: "utf8",
+            timeout: 15000,
+          }
+        );
+        assert.equal(
+          result.status,
+          leak ? 1 : 0,
+          result.stdout + result.stderr
+        );
+        assert.equal(
+          result.stdout,
+          `supervisor ${leak ? "fail" : "pass"}\nproduct ${leak ? "fail" : "pass"}\n`
+        );
+        assert.ok(!result.stdout.includes(token));
+        assert.ok(!result.stderr.includes(token));
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
-  });
+  );
 }
 
-test("real process inspection fails closed on absent env, identity, process or inspection", async () => {
-  const marker = "a".repeat(64);
-  const auth = ["fixture-token", "fixture-basic"].map((value) => ({
-    length: Buffer.byteLength(value),
-    hash: createHash("sha256").update(value).digest("hex"),
-  }));
-  for (const environment of [
-    { CREDENTIAL_PROBE_MARKER: marker },
-    {},
-    { CREDENTIAL_PROBE_MARKER: marker, PRODUCT_CHECKOUT_TOKEN: "" },
-  ]) {
-    const child = spawn(
-      process.execPath,
-      [
-        "-e",
-        'console.log("ready");setInterval(()=>{},1000)',
-        "fixture-script",
-        "argument",
-      ],
-      {
-        env: environment,
-        stdio: ["ignore", "pipe", "ignore"],
-      }
-    );
-    try {
-      await new Promise((done) => child.stdout.once("data", done));
-      const options = {
-        pid: child.pid,
-        parent: process.pid,
-        script: "fixture-script",
-        marker,
-        proof: { marker, auth },
-        ps: (args) =>
-          execFileSync("/bin/ps", args, {
-            encoding: "utf8",
-            stdio: ["ignore", "pipe", "pipe"],
-          }),
-      };
-      assert.equal(probeLaunch(options), Object.keys(environment).length === 1);
-      assert.equal(probeLaunch({ ...options, script: "wrong-process" }), false);
-      assert.equal(probeLaunch({ ...options, parent: 1 }), false);
-      assert.equal(
-        probeLaunch({
-          ...options,
-          ps: () => {
-            throw new Error("uninspectable");
-          },
-        }),
-        false
+psTest(
+  "real process inspection fails closed on absent env, identity, process or inspection",
+  async () => {
+    const marker = "a".repeat(64);
+    const auth = ["fixture-token", "fixture-basic"].map((value) => ({
+      length: Buffer.byteLength(value),
+      hash: createHash("sha256").update(value).digest("hex"),
+    }));
+    for (const environment of [
+      { CREDENTIAL_PROBE_MARKER: marker },
+      {},
+      { CREDENTIAL_PROBE_MARKER: marker, PRODUCT_CHECKOUT_TOKEN: "" },
+    ]) {
+      const child = spawn(
+        process.execPath,
+        [
+          "-e",
+          'console.log("ready");setInterval(()=>{},1000)',
+          "fixture-script",
+          "argument",
+        ],
+        {
+          env: environment,
+          stdio: ["ignore", "pipe", "ignore"],
+        }
       );
-      const ended = new Promise((done) => child.once("close", done));
-      child.kill();
-      await ended;
-      assert.equal(probeLaunch(options), false);
-    } finally {
-      child.kill();
+      try {
+        await new Promise((done) => child.stdout.once("data", done));
+        const options = {
+          pid: child.pid,
+          parent: process.pid,
+          script: "fixture-script",
+          marker,
+          proof: { marker, auth },
+          ps: (args) =>
+            execFileSync("/bin/ps", args, {
+              encoding: "utf8",
+              stdio: ["ignore", "pipe", "pipe"],
+            }),
+        };
+        assert.equal(
+          probeLaunch(options),
+          Object.keys(environment).length === 1
+        );
+        assert.equal(
+          probeLaunch({ ...options, script: "wrong-process" }),
+          false
+        );
+        assert.equal(probeLaunch({ ...options, parent: 1 }), false);
+        assert.equal(
+          probeLaunch({
+            ...options,
+            ps: () => {
+              throw new Error("uninspectable");
+            },
+          }),
+          false
+        );
+        const ended = new Promise((done) => child.once("close", done));
+        child.kill();
+        await ended;
+        assert.equal(probeLaunch(options), false);
+      } finally {
+        child.kill();
+      }
     }
   }
-});
+);
