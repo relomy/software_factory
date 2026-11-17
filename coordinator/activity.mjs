@@ -342,12 +342,13 @@ export function abandonmentEvidence(record) {
     return problem("it names a different run");
   if (!validTime(event.at)) return problem("its decision time is unreadable");
   if (!nonempty(event.reason)) return problem("it records no reason");
+  if (event.attestation?.stoppedWorkAttested !== true)
+    return problem("it lacks the stopped-work attestation");
   if (
-    event.attestation?.stoppedWorkAttested !== true ||
-    (event.attestation.evidence !== undefined &&
-      !nonempty(event.attestation.evidence))
+    event.attestation.evidence !== undefined &&
+    !nonempty(event.attestation.evidence)
   )
-    return problem("it lacks the stopped-work attestation and its evidence");
+    return problem("its supplied evidence reference is invalid");
   // A later attempt supersedes it: the decision is about the execution as it was, never a later one.
   if (
     record.events.findLastIndex((e) => e?.type === "activity-attempt-started") >
