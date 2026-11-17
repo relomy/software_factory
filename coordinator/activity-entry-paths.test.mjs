@@ -495,8 +495,9 @@ test("a resume that supplies a different source issue is refused before the reta
       fixture.args("--resume-checks"),
       dependencies({ tracker, phaseRunner })
     );
-    assert.notEqual(out.code, 0);
-    assert.match(out.err.join("\n"), /source issue o\/r#7.*o\/r#8/);
+    // A refusal names the error and never reprints the saved execution's outcome as this attempt's result.
+    assert.match(out.thrown?.message ?? "", /source issue o\/r#7.*o\/r#8/);
+    assert.deepEqual(out.out, []);
     assert.deepEqual(phaseRunner.phases, []);
     assert.deepEqual(tracker.calls, []);
     assert.equal(await readFile(fixture.statePath(), "utf8"), before);
@@ -669,11 +670,11 @@ test("a supported resume is still refused when a different canonical execution i
       fixture.args("--resume-checks"),
       dependencies({ tracker, phaseRunner })
     );
-    assert.notEqual(out.code, 0);
     assert.match(
-      out.err.join("\n"),
+      out.thrown?.message ?? "",
       /Managed activity refused: other-task\.json/
     );
+    assert.deepEqual(out.out, []);
     assert.deepEqual(phaseRunner.phases, []);
     assert.deepEqual(tracker.calls, []);
     assert.equal(await readFile(fixture.statePath(), "utf8"), before);

@@ -420,8 +420,14 @@ export async function main(
       name: error instanceof Error ? error.name : "Error",
       message: error instanceof Error ? error.message : String(error),
     });
-    // The engine persists a failed state before rethrowing; without one (for example a lease conflict) only the error is printed.
-    state = await readSavedState(stateDirectory, task.id);
+    // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
+    // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
+    // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
+    // a record for this execution (a lease conflict, a refusal) only the error is printed.
+    const saved = await readSavedState(stateDirectory, task.id);
+    state = saved?.diagnosticsRunIds?.includes(lifecycle.runId)
+      ? saved
+      : undefined;
     if (!state) {
       lifecycle.record("cli-error", {
         name: error instanceof Error ? error.name : "Error",
