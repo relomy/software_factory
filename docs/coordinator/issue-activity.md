@@ -1,5 +1,7 @@
 # Issue activity label
 
+For a stranded execution, inspect and stop the work, copy the `status` suggestion, replace its reason placeholder and run it. An evidence reference is optional; see the [operator procedure](../../coordinator/README.md#abandoning-a-stranded-execution).
+
 A direct `run --issue` execution, a manual task, an explicitly associated PR review, a supported engine resume and an `explore` investigation each add the coordinator-owned `agent:in-progress` label to their explicit source issue once the execution is durably accepted, and remove it during finalization from saved end facts (a saved terminal outcome, or an Explore record's final-end evidence). This page is the reference for what that label does and does not mean; [ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md) records why it is canonical-only, why admission refuses unresolved records and why abandonment is local. Terms are in [GLOSSARY.md](../../GLOSSARY.md); the lease is in [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
 
 ## What the label means
@@ -158,7 +160,7 @@ Crash resolution that supported recovery cannot or should not provide ends in an
 
 Repair accepts an abandoned record only when its saved evidence is trustworthy for that very execution and attempt, validated afresh under the lease and again before every retry:
 
-- exactly one `operator-abandoned` event, saved after the latest `activity-attempt-started` event, naming this task, its kind (engine or Explore) and its recorded run, with a reason, a readable decision time and the stopped-work attestation with its evidence reference;
+- exactly one `operator-abandoned` event, saved after the latest `activity-attempt-started` event, naming this task, its kind (engine or Explore) and its recorded run, with a reason, a readable decision time and the stopped-work attestation; any evidence reference supplied must be nonempty;
 - a recorded end: a terminal engine status (a running record is saved as `failed` by `abandon`), or an Explore `terminationReason` with an end time (`endedAt`, the operator's decision time; never rewritten into `finalEndedAt`);
 - the usual source association, enabled policy and attempt correlation; a failed abandonment save is never authority because only a saved event counts.
 

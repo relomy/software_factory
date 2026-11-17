@@ -413,11 +413,13 @@ Saved execution configurations with legacy `readinessOnly: false` still support 
 
 ### Operator abandonment
 
+Inspect and stop the coordinator, its descendants and sandbox work, then copy the command suggested by `status`, replace its reason placeholder and run it. An evidence reference is optional.
+
 `coordinator/abandon.mjs` (`abandon` command; how-to in [coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)) lets an operator who has inspected and stopped a stranded run retire it locally. It acquires the same directory lease as `runTask`, so any existing lease (held, stale or malformed) refuses it without waiting, reloads the selected record, and verifies its content digest and recorded run identity (`--expected-run-id` is required whenever the record carries a run identity, and `status` shows it). It does not call `finish`, so no reporter, label or other remote effect runs.
 
 - A `running` record becomes `failed`: `currentPhase` is `finished`, `finishedAt` is the operator's decision time, the prior phase moves to `failedPhase`, and `error` names the operator abandonment. History, including unfinished `started` entries, is untouched and no model result is invented.
 - Records already at an end status keep status, error, finish time, findings and report.
-- One appended `operator-abandoned` event holds the reason, time, execution identity, prior outcome, phase and error, and the operator's stopped-work attestation with its evidence reference. It is saved with the end facts in one atomic write; if that write fails the record is unchanged.
+- One appended `operator-abandoned` event holds the reason, time, execution identity, prior outcome, phase and error, the operator's stopped-work attestation, and any supplied evidence reference. It is saved with the end facts in one atomic write; if that write fails the record is unchanged.
 - The decision time does not say when descendants actually stopped, and no cleanup success is claimed.
 
 ### Lease

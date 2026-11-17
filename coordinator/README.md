@@ -120,12 +120,12 @@ Execution cleanup has a separate 30-second bound after success, error or cancell
 2. Stop the descendants yourself and keep launches and any competing recovery quiet.
 3. If `active-task.lock` is left over, read its owner and remove it by hand only when you are sure nothing holds it. `abandon` never removes, takes over or waits on a lease: any existing lease, including a stale or malformed one, refuses it immediately.
 4. Choose: supported recovery (`--resume-checks`) where it applies, otherwise abandon. `explore publish` only publishes a retained Explore report; it never resolves a stranded execution.
-5. Abandon, naming the evidence you used:
+5. Copy the suggested command from `status`, replace its reason placeholder, and run it. Optionally supply `--evidence <reference>`; JSON status exposes the command and argument list as `suggestedAbandon`.
 
 ```sh
 node coordinator/cli.mjs abandon --state-dir <path> --task-id <id> \
   --reason "<why this execution is being retired>" \
-  --evidence "<where you recorded the inspection>" \
+  [--evidence "<where you recorded the inspection>"] \
   --attest-stopped --expected-digest <Content digest from status> \
   [--expected-run-id <run id from status, required when status shows one>]
 ```
@@ -134,7 +134,7 @@ node coordinator/cli.mjs abandon --state-dir <path> --task-id <id> \
 
 What it records and preserves:
 
-- One `operator-abandoned` event in the record's `events`: reason, time, execution identity, prior outcome and phase, prior errors, and your attestation and evidence reference. It is the authoritative operator decision, not a new status.
+- One `operator-abandoned` event in the record's `events`: reason, time, execution identity, prior outcome and phase, prior errors, your attestation and any supplied evidence reference. It is the authoritative operator decision, not a new status.
 - A `running` engine record becomes the existing `failed` (finished phase and time set, the prior phase kept as `failedPhase`, an error naming the operator abandonment). Every other engine outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, ...) keeps its status, error, finish time, findings and report.
 - An Explore record with no `terminationReason` becomes `interrupted`; every non-null reason is unchanged. `endedAt` records your decision time, set only if absent.
 - All phase history (including unfinished started entries), repositories, heads, work, reports, publication facts and diagnostics stay. The recorded end time is the decision time, not when processes stopped, and no cleanup or publication success is implied.

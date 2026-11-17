@@ -17,6 +17,18 @@ export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 // The longest operator-supplied free text (abandonment reason or evidence, repair acknowledgement) that is saved.
 export const OPERATOR_TEXT_LIMIT = 2000;
 
+export function ambiguousExecutionRun(state, taskId) {
+  if (executionRun(state, taskId).runId) return false;
+  return (
+    (state.diagnosticsRunIds !== undefined &&
+      (!Array.isArray(state.diagnosticsRunIds) ||
+        state.diagnosticsRunIds.length > 0)) ||
+    (Array.isArray(state.events) &&
+      state.events.some((event) => event?.type === "diagnostics-linked")) ||
+    (state.kind === "explore" && state.runId !== undefined)
+  );
+}
+
 /** Which kind of execution a saved record is: an Explore run, or (otherwise) an engine task. */
 export const recordKind = (record) =>
   record?.kind === "explore" ? "explore" : "engine";

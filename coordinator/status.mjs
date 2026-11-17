@@ -1,8 +1,14 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory, operatorAbandonment } from "./engine.mjs";
-import { contentDigest } from "./abandon.mjs";
-import { TERMINAL_STATUSES, executionRun } from "./execution-run.mjs";
+import { contentDigest, REASON_PLACEHOLDER } from "./abandon.mjs";
+import {
+  TERMINAL_STATUSES,
+  executionRun,
+  ambiguousExecutionRun,
+  TASK_ID,
+} from "./execution-run.mjs";
+import { recordResolved } from "./activity.mjs";
 import { quote } from "./ended-run-text.mjs";
 
 const human = new Set(["needs-human", "human-review"]);
@@ -292,7 +298,10 @@ async function inspect({
   const reasons = [];
   if (human.has(state.status))
     reasons.push("Saved outcome requires human action");
-  if (!isTerminal && confidence !== "corroborated")
+  if (
+    (!isTerminal || (isExplore && !recordResolved(state))) &&
+    confidence !== "corroborated"
+  )
     reasons.push("Nonterminal ownership is uncertain or contradictory");
   if (isTerminal && confidence === "contradictory")
     reasons.push("Recorded process identity is contradictory");
@@ -305,6 +314,31 @@ async function inspect({
       : "Recent outcomes";
   const timestamp =
     start?.at ?? (ids.length <= 1 ? state.startedAt : null) ?? null;
+  const eligible =
+    group === "Needs attention" &&
+    TASK_ID.test(taskId) &&
+    !ambiguousExecutionRun(state, taskId) &&
+    !recordResolved(state) &&
+    !operatorAbandonment(state) &&
+    !state.events?.some?.((event) => event?.type === "operator-abandoned") &&
+    (isExplore
+      ? state.runId === taskId &&
+        (state.terminationReason === null ||
+          typeof state.terminationReason === "string")
+      : state.kind === undefined && state.status === "running");
+  const args = [
+    "abandon",
+    "--state-dir",
+    directory,
+    "--task-id",
+    taskId,
+    "--reason",
+    REASON_PLACEHOLDER,
+    "--attest-stopped",
+    "--expected-digest",
+    digest,
+    ...(runId ? ["--expected-run-id", runId] : []),
+  ];
   const present = (condition, limitation) => ({
     assessment: condition ? "present" : "missing",
     path,
@@ -355,6 +389,14 @@ async function inspect({
     runId,
     runProvenance: provenance,
     contentDigest: digest ?? null,
+    ...(eligible
+      ? {
+          suggestedAbandon: {
+            args,
+            command: `node coordinator/cli.mjs ${args.map(quote).join(" ")}`,
+          },
+        }
+      : {}),
     operatorAbandonment: abandonmentView(state),
     saved: {
       outcome: state.status ?? state.investigationOutcome ?? null,
@@ -440,6 +482,10 @@ function printHuman(result) {
       console.log(
         `    State: ${task.statePath}\n    Inspect: ${task.drilldown}`
       );
+      if (task.suggestedAbandon)
+        console.log(
+          `    Inspect and stop the coordinator, its descendants and sandbox work first.\n    Abandon: ${task.suggestedAbandon.command}`
+        );
       if (task.operatorAbandonment) {
         const decision = task.operatorAbandonment;
         console.log(
