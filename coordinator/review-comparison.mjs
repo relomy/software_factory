@@ -23,7 +23,7 @@ export function resolveReviewComparison({
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-  access?.assertActive();
+  access?.assertActive(repositoryPath);
   try {
     git(["fetch", "origin", `refs/heads/${baseBranch}`]);
   } catch (error) {

@@ -356,7 +356,7 @@ export function createGitPublisher({
   const run = async (args, cwd = repositoryPath) => {
     const network = ["push", "ls-remote"].includes(args[0]);
     if (network) {
-      access?.assertActive();
+      access?.assertActive(cwd);
       if (access) {
         const destination = args[0] === "ls-remote" ? args[1] : args.at(-2);
         const url =

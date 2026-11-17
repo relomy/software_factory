@@ -1,7 +1,57 @@
 import { constants } from "node:fs";
-import { lstat, open, realpath, stat } from "node:fs/promises";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
 import { hostGit } from "./host-git.mjs";
+
+function assertGitAuth(repositoryPath) {
+  // A URL path-specific header wins over the injected host-wide Authorization header.
+  // Reject every URL-specific header, including included/worktree config, without reading
+  // or reporting its value. Repeat for the actual transport repository (legacy runs too).
+  const keys = hostGit(repositoryPath, "config", "--name-only", "--list");
+  if (keys.split("\n").some((key) => /^http\..+\.extraheader$/iu.test(key)))
+    throw new Error("Unattended git refuses URL-specific HTTP headers");
+}
+
+// Sandcastle 0.14's Seatbelt system roots and host PATH discovery grant reads independently
+// of Unix ownership. Include symlinked tool installations (including node_modules packages),
+// conservatively covering their containing installation rather than only an executable.
+async function sandboxReadRoots() {
+  const roots = [
+    "/bin",
+    "/sbin",
+    "/usr",
+    "/System",
+    "/Library",
+    "/opt",
+    "/private/etc",
+    "/private/var/db",
+    "/private/var/select",
+    "/dev",
+    tmpdir(),
+  ];
+  const developer = await realpath("/var/db/xcode_select_link").catch(
+    () => null
+  );
+  if (developer) roots.push(developer);
+  for (const entry of (process.env.PATH ?? "").split(":")) {
+    if (!entry.startsWith("/")) continue;
+    const directory = await realpath(entry).catch(() => null);
+    if (!directory) continue;
+    roots.push(directory);
+    for (const name of await readdir(directory).catch(() => [])) {
+      const path = resolve(directory, name);
+      if (!(await lstat(path)).isSymbolicLink()) continue;
+      const target = await realpath(path).catch(() => null);
+      if (!target) continue;
+      let installation = dirname(target);
+      while (installation.split(sep).includes("node_modules"))
+        installation = dirname(installation);
+      roots.push(installation);
+    }
+  }
+  return roots;
+}
 
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables.
@@ -24,6 +74,16 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     );
   if (unattended && !file)
     throw new Error("--unattended requires --writer-token-file");
+  for (const flag of [
+    "--repo",
+    "--state-dir",
+    "--codex-home",
+    "--writer-token-file",
+  ])
+    if (args.filter((arg) => arg === flag).length > 1)
+      throw new Error(
+        `Duplicate ${flag} is not allowed with a writer token file`
+      );
   const path = await realpath(file);
   const entry = await lstat(file);
   const parent = await stat(dirname(path));
@@ -35,6 +95,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     );
   const value = (flag) => args[args.indexOf(flag) + 1];
   for (const root of [
+    ...(await sandboxReadRoots()),
     "/tmp",
     "/var/tmp",
     stateDirectory,
@@ -43,9 +104,13 @@ export async function writerAccess(args, { gh, stateDirectory }) {
       .map(value),
   ].filter(Boolean)) {
     const canonical = await realpath(resolve(root)).catch(() => resolve(root));
-    if (path === canonical || path.startsWith(canonical + sep))
+    if (
+      canonical === sep ||
+      path === canonical ||
+      path.startsWith(canonical + sep)
+    )
       throw new Error(
-        "Writer token must be outside repositories, temporary directories and sandbox/evidence storage"
+        "Writer token must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
       );
   }
   const handle = await open(
@@ -66,6 +131,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     await handle.close();
   }
   if (unattended && args.includes("--repo")) {
+    assertGitAuth(resolve(value("--repo")));
     const url = hostGit(
       resolve(value("--repo")),
       "remote",
@@ -79,11 +145,20 @@ export async function writerAccess(args, { gh, stateDirectory }) {
   }
   let stopped = false;
   const controller = new AbortController();
-  const assertActive = () => {
+  const assertActive = (repositoryPath) => {
     if (stopped)
       throw new Error(
         "Unattended GitHub access stopped after credential rejection"
       );
+    if (repositoryPath) {
+      try {
+        assertGitAuth(repositoryPath);
+      } catch (error) {
+        stopped = true;
+        controller.abort(error);
+        throw error;
+      }
+    }
   };
   const reject = () => {
     stopped = true;

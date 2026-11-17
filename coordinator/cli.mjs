@@ -827,7 +827,7 @@ function ensureCommitAvailable(
     });
   } catch {
     try {
-      access?.assertActive();
+      access?.assertActive(repositoryPath);
       execFileSync("git", ["fetch", "origin", commit], {
         cwd: repositoryPath,
         env: gitChildEnv({ ...process.env, ...access?.env }),

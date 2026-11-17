@@ -17,11 +17,14 @@ import { join } from "node:path";
 import { createImplementationWriters } from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { writerAccess } from "./writer-access.mjs";
+import { createGitPublisher } from "./publication.mjs";
+import { resolveReviewComparison } from "./review-comparison.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-async function fixture(body) {
-  const root = await mkdtemp(join(homedir(), ".factory-writer-test-"));
+async function fixture(body, parent = homedir()) {
+  const root = await mkdtemp(join(parent, ".factory-writer-test-"));
   try {
     const repo = join(root, "source");
     git(root, "init", "-q", "-b", "main", repo);
@@ -76,6 +79,180 @@ test("unattended refuses a missing credential before initial issue access", asyn
   );
   assert.equal(calls, 0);
 });
+
+test("duplicate sandbox path options refuse before any GitHub access", () =>
+  fixture(async ({ args, root }) => {
+    for (const flag of ["--repo", "--state-dir", "--codex-home"]) {
+      let calls = 0;
+      const argv = [...args];
+      if (!argv.includes(flag)) argv.push(flag, join(root, "unused"));
+      argv.push(flag, root);
+      await assert.rejects(
+        main(argv, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected GitHub access");
+          },
+        }),
+        /Duplicate/
+      );
+      assert.equal(calls, 0);
+    }
+  }));
+
+test("writer files under sandbox toolchain read roots refuse before GitHub access", () =>
+  fixture(async ({ args, root }) => {
+    const previous = process.env.PATH;
+    process.env.PATH = `${root}:${previous}`;
+    let calls = 0;
+    try {
+      await assert.rejects(
+        main(args, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected GitHub access");
+          },
+        }),
+        /sandbox.*read/i
+      );
+      assert.equal(calls, 0);
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
+
+test(
+  "owner-only writer files in a system read root refuse before GitHub access",
+  {
+    skip: process.platform !== "darwin",
+  },
+  async (t) => {
+    // Homebrew's prefix is a same-user writable system read root on the acceptance host.
+    // Other hosts still exercise dynamically discovered toolchain roots above.
+    const { access } = await import("node:fs/promises");
+    try {
+      await access("/opt/homebrew", 2);
+    } catch {
+      t.skip("no writable Homebrew system read fixture location");
+      return;
+    }
+    await fixture(async ({ args }) => {
+      let calls = 0;
+      await assert.rejects(
+        main(args, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected access");
+          },
+        }),
+        /sandbox.*read/i
+      );
+      assert.equal(calls, 0);
+    }, "/opt/homebrew");
+  }
+);
+
+test("URL-specific ambient authorization refuses before initial GitHub access", () =>
+  fixture(async ({ args, repo }) => {
+    git(
+      repo,
+      "config",
+      "http.https://github.com/example/.extraHeader",
+      "Authorization: synthetic-ambient"
+    );
+    let calls = 0;
+    await assert.rejects(
+      main(args, {
+        gh: async () => {
+          calls++;
+          throw new Error("unexpected access");
+        },
+      }),
+      /URL-specific/
+    );
+    assert.equal(calls, 0);
+  }));
+
+for (const transport of ["fetch", "ls-remote", "push"])
+  test(`URL-specific ambient authorization cannot reach git ${transport} in a legacy repository`, () =>
+    fixture(async ({ args, repo, root, state }) => {
+      const session = await writerAccess(args, {
+        gh: async () => "fixture",
+        stateDirectory: state,
+      });
+      git(
+        repo,
+        "config",
+        "http.https://github.com/example/.extraHeader",
+        "Authorization: synthetic-ambient"
+      );
+      // Exercise Git's URL matcher, rather than inspecting the injected environment alone.
+      assert.equal(
+        execFileSync(
+          "git",
+          [
+            "config",
+            "--get-urlmatch",
+            "http.extraHeader",
+            "https://github.com/example/fixture.git",
+          ],
+          {
+            cwd: repo,
+            env: { ...process.env, ...session.access.env },
+            encoding: "utf8",
+          }
+        ).trim(),
+        "Authorization: synthetic-ambient"
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      const marker = join(root, "network-attempt");
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (['fetch', 'ls-remote', 'push'].includes(args[0])) { fs.writeFileSync(${JSON.stringify(marker)}, 'unexpected network'); process.exit(42); }
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      try {
+        const publisher = createGitPublisher({
+          repositoryPath: repo,
+          access: session.access,
+        });
+        const head = git(repo, "rev-parse", "HEAD");
+        if (transport === "fetch")
+          assert.throws(
+            () =>
+              resolveReviewComparison({
+                repositoryPath: repo,
+                head,
+                baseBranch: "main",
+                access: session.access,
+              }),
+            /URL-specific/
+          );
+        else
+          await assert.rejects(
+            transport === "push"
+              ? publisher.publishBranch({
+                  branch: "factory/test",
+                  commit: head,
+                  startingCommit: head,
+                })
+              : publisher.remoteBranchSha({ branch: "factory/test" }),
+            /URL-specific/
+          );
+        await assert.rejects(readFile(marker), { code: "ENOENT" });
+      } finally {
+        process.env.PATH = previous;
+      }
+    }));
 
 test("invalid token files cause zero GitHub accesses for all execution commands", () =>
   fixture(async ({ root, file, args }) => {
@@ -338,7 +515,8 @@ const args = process.argv.slice(2);
 if (args[0] === ${JSON.stringify(transport)}) {
   const env = process.env;
   const expected = 'Authorization: Basic ' + Buffer.from('x-access-token:synthetic-writer-canary').toString('base64');
-  fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({credential: env.GIT_CONFIG_VALUE_2 === expected, helper: env.GIT_CONFIG_VALUE_0, prompt: env.GIT_TERMINAL_PROMPT}));
+  const selected = spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
+  fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({credential: selected.status === 0 && selected.stdout.trim() === expected, helper: env.GIT_CONFIG_VALUE_0, prompt: env.GIT_TERMINAL_PROMPT}));
   process.exit(42);
 }
 const result = spawnSync('/usr/bin/git', args, {stdio:'inherit'});
