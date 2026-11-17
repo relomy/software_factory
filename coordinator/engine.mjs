@@ -808,8 +808,8 @@ export async function runTask(
     // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
     // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
     // that fails earlier (repository initialization, workspace setup, preflight, probe) is never accepted.
-    let accepted;
-    const acceptOnce = () => (accepted ??= activity?.accept(state));
+    let acceptance;
+    const acceptOnce = () => (acceptance ??= activity?.accept(state));
 
     try {
       if (initializeRunRepository && !state.runRepository) {

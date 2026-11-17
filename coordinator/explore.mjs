@@ -458,8 +458,8 @@ export async function runExploreCommand(
       stage = "execution";
       // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
       // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
-      let accepted;
-      const acceptOnce = () => (accepted ??= activity.accept(state));
+      let acceptance;
+      const acceptOnce = () => (acceptance ??= activity.accept(state));
       runner = await bounded(() =>
         createPhaseRunner(options, task, directory, [], [], {
           runId: id,
