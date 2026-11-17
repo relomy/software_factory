@@ -348,3 +348,48 @@ test("a direct run on a pull request number is refused before any state, writer 
     );
     await assert.rejects(readdir(fixture.canonical), { code: "ENOENT" });
   }));
+
+test("a duplicate issue run refused for an existing record prints no ended-run summary, no runId, and leaves the record untouched", () =>
+  withFixture(async (fixture) => {
+    const args = [
+      "run",
+      "--issue",
+      "7",
+      "--no-writers",
+      "--repo",
+      fixture.source,
+      ...sandcastle(fixture),
+    ];
+    const deps = {
+      fetchIssue: issue,
+      createPhaseRunner: phaseRunnerFactory(),
+    };
+    const first = await runCli(args, deps);
+    assert.equal(first.code, 0);
+    assert.equal(JSON.parse(first.out[0]).status, "human-review");
+    const recordPath = join(fixture.canonical, "github-o-r-issue-7-dry.json");
+    const before = await readFile(recordPath);
+
+    const seen = [];
+    const lines = { out: [], err: [] };
+    const { log, error } = console;
+    console.log = (...parts) => lines.out.push(parts.join(" "));
+    console.error = (...parts) => lines.err.push(parts.join(" "));
+    try {
+      lines.code = await main(args, {
+        ...deps,
+        createPhaseRunner: phaseRunnerFactory(seen),
+      });
+    } catch (thrown) {
+      lines.thrown = thrown;
+    } finally {
+      console.log = log;
+      console.error = error;
+    }
+    // The refusal is an explained error (exit 1 in the CLI entry point), never the earlier execution's outcome.
+    assert.match(lines.thrown?.message ?? "", /already has a state record/u);
+    assert.deepEqual(lines.out, []);
+    assert.doesNotMatch(lines.out.join("\n"), /runId/u);
+    assert.deepEqual(seen, []);
+    assert.deepEqual(await readFile(recordPath), before);
+  }));

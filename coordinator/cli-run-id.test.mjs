@@ -224,3 +224,34 @@ test("explore prints the runId of its execution, matching its saved state and di
       true
     );
   }));
+
+test("a run that fails after its record is linked still prints that execution's saved outcome with its own runId", () =>
+  withSource(async ({ stateDir, args }) => {
+    const throwing = {
+      createPhaseRunner: () => ({
+        async run() {
+          throw new Error("model exploded");
+        },
+      }),
+    };
+    const out = await capture(args(), throwing);
+    assert.equal(out.code, 1);
+    const printed = JSON.parse(out.out[0]);
+    const state = JSON.parse(
+      await readFile(join(stateDir, "task-one.json"), "utf8")
+    );
+    assert.equal(printed.status, "failed");
+    assert.match(printed.error, /model exploded/u);
+    assert.deepEqual(state.diagnosticsRunIds, [printed.runId]);
+  }));
+
+test("a duplicate run of a task with a saved record is refused with no summary, no runId and the record untouched", () =>
+  withSource(async ({ stateDir, args }) => {
+    const first = await capture(args(), approving);
+    assert.equal(first.code, 0, first.err.join("\n"));
+    const before = await readFile(join(stateDir, "task-one.json"));
+    const second = await capture(args(), approving);
+    assert.match(second.thrown.message, /already has a state record/u);
+    assert.deepEqual(second.out, []);
+    assert.deepEqual(await readFile(join(stateDir, "task-one.json")), before);
+  }));
