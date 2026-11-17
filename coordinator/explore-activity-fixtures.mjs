@@ -85,7 +85,17 @@ export async function withExploreFixture(body) {
       head: git(source, "rev-parse", "HEAD"),
       git,
       // Builds the injected seams. `tracker` is the fake label tracker; `published` collects report comments.
-      seams({ tracker = fakeTracker(), createComment, run, close } = {}) {
+      // `reportsReadiness` makes the scripted runner announce readiness itself (as the production runner does);
+      // `githubOverrides` replace issue-side calls; `runnerFailure` makes runner creation fail.
+      seams({
+        tracker = fakeTracker(),
+        createComment,
+        run,
+        close,
+        reportsReadiness = false,
+        githubOverrides = {},
+        runnerFailure,
+      } = {}) {
         const published = [];
         const comments = [];
         const github = {
@@ -111,6 +121,7 @@ export async function withExploreFixture(body) {
             comments.push(comment);
             return structuredClone(comment);
           },
+          ...githubOverrides,
         };
         const phaseRunners = [];
         return {
@@ -121,8 +132,10 @@ export async function withExploreFixture(body) {
           dependencies: {
             createExploreGithub: async () => github,
             createPhaseRunner: async () => {
+              if (runnerFailure) throw runnerFailure;
               phaseRunners.push(true);
               return {
+                ...(reportsReadiness ? { reportsReadiness: true } : {}),
                 run: (phase, context) =>
                   (run ?? (async () => report))(phase, context),
                 ...(close ? { close } : {}),

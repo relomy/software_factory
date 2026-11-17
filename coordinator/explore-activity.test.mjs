@@ -15,6 +15,7 @@ import {
   LABEL,
   withExploreFixture,
 } from "./explore-activity-fixtures.mjs";
+import { report } from "./fixtures/explore.mjs";
 
 const readRecord = async (directory) => {
   const name = (await readdir(directory)).find((item) =>
@@ -84,15 +85,6 @@ test("an accepted canonical investigation adds the label after durable acceptanc
 
 const TERMINATIONS = [
   [
-    "a context-loading failure",
-    "context-loading-failure",
-    {
-      getIssue: async () => {
-        throw new Error("issue unreadable");
-      },
-    },
-  ],
-  [
     "an investigation failure",
     "execution-failure",
     {
@@ -147,6 +139,165 @@ for (const [name, termination, script] of TERMINATIONS) {
       if (script.close) assert.match(state.cleanupError, /close failed/u);
     }));
 }
+
+test("a runner that reports readiness is accepted only when it announces the first turn, and once", () =>
+  withExploreFixture(async (fixture) => {
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const seen = {};
+    const seams = fixture.seams({
+      tracker,
+      reportsReadiness: true,
+      githubOverrides: {
+        async getReference() {
+          seen.atReference = tracker.calls.length;
+          return { title: "linked" };
+        },
+      },
+      run: async (_phase, context) => {
+        seen.beforeReady = tracker.calls.length;
+        seen.recordBeforeReady = await fixture.savedExplore();
+        await context.readyForFirstTurn();
+        await context.readyForFirstTurn();
+        seen.afterReady = operations(tracker);
+        return report;
+      },
+    });
+    seams.github.getIssue = async () => ({
+      number: 9,
+      title: "Parser",
+      body: "See https://github.com/owner/project/issues/3",
+      comments: 0,
+    });
+    const out = await fixture.run(fixture.args(), seams.dependencies);
+    assert.equal(out.code, 0, out.err.join("\n"));
+    assert.equal(seen.atReference, 0);
+    assert.equal(seen.beforeReady, 0);
+    assert.equal(seen.recordBeforeReady.activity, undefined);
+    assert.deepEqual(seen.afterReady, ["read", "add", "read"]);
+    assert.equal(operations(tracker).filter((x) => x === "add").length, 1);
+    assert.equal(operations(tracker).filter((x) => x === "remove").length, 1);
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));
+
+const gitConfig = (fixture, ...args) => fixture.git(fixture.source, ...args);
+const PRE_WORK_FAILURES = [
+  [
+    "missing generated hooks",
+    "repository-initialization-failure",
+    /npm run setup/u,
+    {
+      prepare: (fixture) =>
+        gitConfig(fixture, "config", "core.hooksPath", ".husky/_"),
+    },
+  ],
+  [
+    "another repository-initialization failure",
+    "repository-initialization-failure",
+    /repository-relative hooks/u,
+    {
+      prepare: (fixture) =>
+        gitConfig(fixture, "config", "core.hooksPath", "/nonexistent-hooks"),
+    },
+  ],
+  [
+    "an issue fetch failure",
+    "context-loading-failure",
+    /issue unreadable/u,
+    {
+      githubOverrides: {
+        getIssue: async () => {
+          throw new Error("issue unreadable");
+        },
+      },
+    },
+  ],
+  [
+    "a comment fetch failure",
+    "context-loading-failure",
+    /comments unreadable/u,
+    {
+      githubOverrides: {
+        listComments: async () => {
+          throw new Error("comments unreadable");
+        },
+      },
+    },
+  ],
+  [
+    "an incomplete discussion",
+    "context-loading-failure",
+    /Complete originating discussion could not be loaded/u,
+    {
+      githubOverrides: {
+        getIssue: async () => ({
+          number: 9,
+          title: "Parser",
+          body: "Question",
+          comments: 2,
+        }),
+      },
+    },
+  ],
+  [
+    "an oversized context",
+    "context-loading-failure",
+    /exceeds Explore's/u,
+    {
+      githubOverrides: {
+        getIssue: async () => ({
+          number: 9,
+          title: "Parser",
+          body: "x".repeat(1024 * 1024),
+          comments: 0,
+        }),
+      },
+    },
+  ],
+  [
+    "runner creation",
+    "execution-failure",
+    /runner unavailable/u,
+    { runnerFailure: new Error("runner unavailable") },
+  ],
+  [
+    "a sandbox probe or API-key preflight failure",
+    "execution-failure",
+    /preflight rejected/u,
+    {
+      reportsReadiness: true,
+      run: async () => {
+        throw new Error("preflight rejected");
+      },
+    },
+  ],
+];
+
+for (const [name, termination, message, script] of PRE_WORK_FAILURES) {
+  test(`${name} before the first turn adds and removes no label and still ends failed`, () =>
+    withExploreFixture(async (fixture) => {
+      await script.prepare?.(fixture);
+      const tracker = fakeTracker({ labels: ["bug"] });
+      const { prepare: _prepare, ...seamOptions } = script;
+      const seams = fixture.seams({ tracker, ...seamOptions });
+      const out = await fixture.run(fixture.args(), seams.dependencies);
+      assert.equal(out.code, 1, out.err.join("\n"));
+      assert.deepEqual(tracker.calls, []);
+      const state = await fixture.savedExplore();
+      assert.equal(state.terminationReason, termination);
+      assert.match(JSON.stringify(state.errors ?? state.error ?? ""), message);
+      assert.equal(state.activity, undefined);
+      assert.equal(exploreFinalEnded(state), true);
+    }));
+}
+
+test("the missing-hooks error names the fix and the source checkout", () =>
+  withExploreFixture(async (fixture) => {
+    gitConfig(fixture, "config", "core.hooksPath", ".husky/_");
+    const out = await fixture.run(fixture.args(), fixture.seams().dependencies);
+    assert.equal(out.code, 1);
+    const text = JSON.stringify(await fixture.savedExplore());
+    assert.ok(text.includes(`npm run setup\` in ${fixture.source}`), text);
+  }));
 
 test("the deadline path ends with final-end evidence before the label is removed", () =>
   withExploreFixture(async (fixture) => {
@@ -291,7 +442,8 @@ test("a tracker construction failure and an unsaved acceptance each leave the in
         ...seams.dependencies,
         createExploreGithub: async () => {
           builds += 1;
-          if (builds === 1) throw new Error("credential lookup failed");
+          // The first build serves context loading; the second is the label transport built at acceptance.
+          if (builds === 2) throw new Error("credential lookup failed");
           return seams.github;
         },
       };

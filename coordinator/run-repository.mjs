@@ -106,6 +106,10 @@ export async function initializeRunRepository({
     git,
   });
   metadata.hookPreparation = hookPreparation;
+  if (hookPreparation.generated === false)
+    throw new Error(
+      `Independent run hooks cannot be reproduced: ${hooks.trackedPath} was never generated in the source checkout; run \`npm run setup\` in ${sourcePath} (storage retained)`
+    );
   if (
     hookPreparation.outcome === "unavailable" ||
     (!hooks.configured && hookPreparation.outcome !== "none")
