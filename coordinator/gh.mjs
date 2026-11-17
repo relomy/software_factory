@@ -238,7 +238,7 @@ export function createGhTracker({
         "--repo",
         repo,
         "--json",
-        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,title,body",
+        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,isCrossRepository,title,body",
       ]);
       return {
         number: pr.number,
@@ -248,6 +248,7 @@ export function createGhTracker({
         branch: pr.headRefName,
         head: pr.headRefOid,
         baseBranch: pr.baseRefName,
+        crossRepository: pr.isCrossRepository,
         title: pr.title,
         body: pr.body ?? "",
       };

@@ -39,6 +39,21 @@ node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner s
   --branch factory/review-45 --model <model> --codex-home <codex-home>
 ```
 
+### Review a factory pull request
+
+Review an open factory pull request without a task file ([run-lifecycle.md](../docs/coordinator/run-lifecycle.md#reviewing-an-existing-factory-pull-request)):
+
+```sh
+node coordinator/cli.mjs review --pr 45 --repo /path/to/project --runner sandcastle \
+  --model <model> --codex-home <codex-home>
+```
+
+`review` takes the same `--repo`, `--runner`, provider, model, auth, `--state-dir` and `--deadline-minutes` options as `run`; it takes no `--task`, `--source-issue`, `--branch`, `--no-writers` or resume option. It is a thin wrapper: it validates the request, then runs the existing `--review-pr` path unchanged (lease, managed admission, activity label, the reviewer never pushing, the run repository pinned at the pull request head, checks from the target branch tip). Review runs against the pull request's current base branch.
+
+- **Identity comes from the saved run record, never from pull request text.** The pull request must be open, carry the factory marker (`software-factory-run:<task id>`) and have its head in the same repository (not a fork). The record for that task id in the state directory must hold a source association and saved publication facts: `publication.pullRequest.number` and `url` must name pull request 45 in the `--repo` origin, and `publication.branch` must equal both `factory/<task id>` and the pull request's current head branch. The saved head commit and base branch are not compared. The saved association becomes the review's source issue (`Closes #N` and other text are never read).
+- **Refusals** (a closed or merged pull request, no factory marker, no record, no association, missing or mismatched publication facts, a fork, a branch mismatch) name the reason and happen before the lease or any record exists: no `runId`, no ended-run summary ([Ended-run output](#ended-run-output)).
+- **Each request is a new review.** It mints a fresh task id (`review-<pr>-<8 hex>`) and branch `factory/<that id>`, and never modifies the saved run's record, report or retained work. A review that ends unresolved is refused by managed admission like any other run until it is resolved.
+
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
 
 ```sh
@@ -46,7 +61,7 @@ node coordinator/cli.mjs explore --repo /path/to/project --issue 133 --model <mo
   --codex-home <codex-home>
 ```
 
-Start Implement or Explore from GitHub instead of a terminal with the **Factory dispatch** workflow; it runs these same commands on the operator's runner. See [docs/ci.md](../docs/ci.md#factory-dispatch), including how to recover after cancelling a run from Actions.
+Start Implement, Explore or Review from GitHub instead of a terminal with the **Factory dispatch** workflow; it runs these same commands on the operator's runner. See [docs/ci.md](../docs/ci.md#factory-dispatch), including how to recover after cancelling a run from Actions.
 
 Inspect local state (read-only: no lease, no GitHub, no recovery):
 
@@ -93,7 +108,7 @@ coordinator revision gate is not relaxed. No crash model restart is added.
 
 ## Ended-run output
 
-`run` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts (a lease conflict, or a task that already has a saved record) prints only the error, no summary and no `runId`: a saved record that does not name the invocation's run id belongs to another execution and is never printed as this one's result. The factory workflow's Actions summary greps the output for these two keys.
+`run`, `review` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts (a lease conflict, a task that already has a saved record, or a `review` request that fails validation) prints only the error, no summary and no `runId`: a saved record that does not name the invocation's run id belongs to another execution and is never printed as this one's result. The factory workflow's Actions summary greps the output for these two keys.
 
 ## Exit codes
 

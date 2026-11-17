@@ -1,0 +1,192 @@
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { normalizeSourceIssue } from "./activity.mjs";
+import { TASK_ID } from "./execution-run.mjs";
+import {
+  publicationBranch,
+  resolveFactoryPullRequest,
+} from "./publication.mjs";
+
+export const REVIEW_USAGE =
+  "Usage: node coordinator/cli.mjs review --pr <number> --repo <checkout> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
+
+// The options a review request takes: the same repository, runner, provider, model, auth and state options as `run`.
+// Anything that would supply identity or change the review path (a task file, a source issue, a branch, writer or
+// resume options) is not accepted: the saved run record supplies identity and the review path stays unchanged.
+const VALUE_OPTIONS = new Set([
+  "--repo",
+  "--state-dir",
+  "--runner",
+  "--model",
+  "--provider",
+  "--codex-home",
+  "--claude-token-file",
+  "--deadline-minutes",
+]);
+
+/**
+ * Splits `review` arguments into the requested pull request number and the remaining `run` options.
+ *   -> { pullRequest, runArguments }
+ */
+export function parseReviewArguments(args) {
+  let pullRequest;
+  const runArguments = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const option = args[index];
+    if (option !== "--pr" && !VALUE_OPTIONS.has(option)) {
+      throw new Error(
+        option.startsWith("--")
+          ? `${option} is not accepted by review; the saved run record supplies identity and the review path is otherwise unchanged. ${REVIEW_USAGE}`
+          : `Unexpected argument: ${option}. ${REVIEW_USAGE}`
+      );
+    }
+    const value = args[index + 1];
+    if (!value || value.startsWith("--"))
+      throw new Error(
+        option === "--pr"
+          ? "--pr requires a pull request number"
+          : `${option} requires a value`
+      );
+    index += 1;
+    if (option === "--pr") {
+      if (!/^[1-9][0-9]{0,8}$/u.test(value))
+        throw new Error("--pr requires a pull request number");
+      pullRequest = Number(value);
+    } else runArguments.push(option, value);
+  }
+  if (pullRequest === undefined)
+    throw new Error(`--pr is required. ${REVIEW_USAGE}`);
+  return { pullRequest, runArguments };
+}
+
+const RUN_MARKER = /<!--[ \t]*software-factory-run:([^\s>]*)[ \t]*-->/giu;
+const SAVED_PULL_REQUEST_URL =
+  /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)\/?$/u;
+
+/**
+ * Validates a review request against the saved run record and returns what the review path needs. Reads only; every
+ * refusal throws before any lease-protected work. Identity comes from the saved record and its saved publication
+ * facts, never from pull request text: the pull request supplies only the task id marker that locates the record,
+ * which the record's own facts must then confirm.
+ *   tracker.getPullRequest({ number }) -> { number, state, branch, head, crossRepository, body, ... }
+ *   -> { taskId, source, branch }   (`taskId` is a fresh review task id; `source` the saved association)
+ */
+export async function prepareReviewRequest({
+  pullRequest: number,
+  tracker,
+  repository,
+  stateDirectory,
+}) {
+  const pr = await resolveFactoryPullRequest({ tracker, number });
+  const savedTaskId = markedTaskId(pr.body, number);
+  const saved = await readSavedRecord(stateDirectory, savedTaskId);
+  const prefix = `Saved run ${savedTaskId}`;
+
+  let source;
+  try {
+    if (saved.sourceAssociation === undefined) throw new Error("missing");
+    source = normalizeSourceIssue(
+      saved.sourceAssociation,
+      "saved source issue"
+    );
+  } catch {
+    throw new Error(
+      `${prefix} has no saved source issue (sourceAssociation); a review needs the run's recorded source issue`
+    );
+  }
+  const publication = saved.publication;
+  if (!publication || typeof publication !== "object")
+    throw new Error(
+      `${prefix} has no saved publication; only a published factory run's pull request can be reviewed`
+    );
+  const savedPullRequest = publication.pullRequest;
+  if (!Number.isSafeInteger(savedPullRequest?.number))
+    throw new Error(`${prefix} has no saved publication.pullRequest.number`);
+  if (typeof savedPullRequest.url !== "string" || !savedPullRequest.url)
+    throw new Error(`${prefix} has no saved publication.pullRequest.url`);
+  if (typeof publication.branch !== "string" || !publication.branch)
+    throw new Error(`${prefix} has no saved publication.branch`);
+
+  if (savedPullRequest.number !== number)
+    throw new Error(
+      `${prefix}: publication.pullRequest.number is ${savedPullRequest.number}, not #${number}`
+    );
+  const url = SAVED_PULL_REQUEST_URL.exec(savedPullRequest.url);
+  if (!url)
+    throw new Error(
+      `${prefix}: publication.pullRequest.url ${savedPullRequest.url} is not a GitHub pull request URL`
+    );
+  if (Number(url[2]) !== savedPullRequest.number)
+    throw new Error(
+      `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`
+    );
+  if (url[1].toLowerCase() !== repository.toLowerCase())
+    throw new Error(
+      `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`
+    );
+  if (pr.crossRepository !== false)
+    throw new Error(
+      `Pull request #${number} head is in a different repository (a fork) or its repository could not be confirmed; only a same-repository factory branch can be reviewed`
+    );
+  if (publication.branch !== publicationBranch(savedTaskId))
+    throw new Error(
+      `${prefix}: publication.branch ${publication.branch} is not ${publicationBranch(savedTaskId)}`
+    );
+  if (pr.branch !== publication.branch)
+    throw new Error(
+      `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`
+    );
+
+  const taskId = `review-${number}-${randomBytes(4).toString("hex")}`;
+  return { taskId, source, branch: publicationBranch(taskId) };
+}
+
+// The factory run marker names the saved run. Several different markers are ambiguous; a marker that is not a valid
+// task id never reaches a path.
+function markedTaskId(body, number) {
+  const ids = [
+    ...new Set([...(body ?? "").matchAll(RUN_MARKER)].map((match) => match[1])),
+  ];
+  if (ids.length > 1)
+    throw new Error(
+      `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`
+    );
+  if (!ids[0] || !TASK_ID.test(ids[0]))
+    throw new Error(
+      `Pull request #${number} carries an invalid task id in its factory run marker`
+    );
+  return ids[0];
+}
+
+async function readSavedRecord(stateDirectory, taskId) {
+  let saved;
+  try {
+    saved = JSON.parse(
+      await readFile(join(stateDirectory, `${taskId}.json`), "utf8")
+    );
+  } catch (error) {
+    if (error?.code === "ENOENT")
+      throw new Error(
+        `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`
+      );
+    throw new Error(
+      `The saved run record for task ${taskId} cannot be read: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (saved?.taskId !== taskId)
+    throw new Error(
+      `The saved run record file for task ${taskId} names task ${saved?.taskId ?? "none"}`
+    );
+  return saved;
+}
+
+/** The task the existing review path runs: a fresh review task, never the saved run's. */
+export function reviewTask({ taskId, pullRequest }) {
+  return {
+    id: taskId,
+    title: `Review pull request #${pullRequest}`,
+    request: `Review factory pull request #${pullRequest}.`,
+    input: {},
+  };
+}
