@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -314,4 +315,36 @@ test("the fixture runner skips labels visibly without using the tracker", () =>
     assert.equal(saved.activity.skipReason, "fixture");
     assert.equal(operations(tracker).length, 0);
     assert.equal(LABEL, "agent:in-progress");
+  }));
+
+test("a direct run on a pull request number is refused before any state, writer or runner exists", () =>
+  withFixture(async (fixture) => {
+    await assert.rejects(
+      runCli(
+        [
+          "run",
+          "--issue",
+          "9",
+          "--repo",
+          fixture.source,
+          ...sandcastle(fixture),
+        ],
+        {
+          fetchIssue: async () => ({
+            title: "A pull request",
+            body: "Not an issue",
+            comments: [],
+            url: "https://github.com/o/r/pull/9",
+          }),
+          createPhaseRunner: () => {
+            throw new Error("no phase runner");
+          },
+          createWriters: async () => {
+            throw new Error("no writers");
+          },
+        }
+      ),
+      /#9 is a pull request, not an issue/
+    );
+    await assert.rejects(readdir(fixture.canonical), { code: "ENOENT" });
   }));
