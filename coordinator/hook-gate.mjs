@@ -207,7 +207,9 @@ function existsAt(cwd, commit, path) {
 // Ambient GIT_DIR / GIT_INDEX_FILE (for example when run inside another hook) would point the hook at the wrong repo.
 function hookEnvironment() {
   return Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))
+    Object.entries(process.env).filter(
+      ([key]) => !key.startsWith("GIT_") && !key.startsWith("LANGFUSE_")
+    )
   );
 }
 

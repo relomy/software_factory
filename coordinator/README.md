@@ -1,5 +1,7 @@
 # Coordinator
 
+Optional host telemetry is disabled by default. See [Langfuse observations](../docs/coordinator/observations.md) for configuration, delivery bounds and synthetic manual verification.
+
 Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, recover a run. Flags and their combinations live in the usage text and option validation of `cli.mjs`; this file does not restate them. For how a run flows, read [docs/architecture.md](../docs/architecture.md). Terms (source repository, run repository, task workspace, starting commit, end statuses) are in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Install

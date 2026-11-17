@@ -1,4 +1,79 @@
 import { createHash } from "node:crypto";
+import { request } from "node:https";
+
+const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
+
+// No shared agent, retries, redirects, response capture or automatic instrumentation.
+function sendHttp(endpoint, headers, body, signal) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const req = request(
+      endpoint,
+      {
+        method: "POST",
+        agent: false,
+        signal,
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(payload),
+        },
+      },
+      (response) => {
+        response.destroy();
+        if (response.statusCode >= 200 && response.statusCode < 300) resolve();
+        else reject(new Error("delivery"));
+      }
+    );
+    req.on("socket", (socket) => socket.unref());
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+export function createLangfuseObserver({
+  env = process.env,
+  transport = sendHttp,
+  diagnostic = () => {},
+} = {}) {
+  if (env.LANGFUSE_ENABLED !== "1") return noop;
+  let reported = false;
+  const report = (category) => {
+    if (reported) return;
+    reported = true;
+    try {
+      diagnostic(`Observations disabled: ${category}`);
+    } catch {}
+  };
+  let base;
+  try {
+    base = new URL(env.LANGFUSE_BASE_URL);
+    if (
+      base.protocol !== "https:" ||
+      base.username ||
+      base.password ||
+      base.search ||
+      base.hash ||
+      base.pathname !== "/"
+    )
+      throw new Error();
+    for (const key of [env.LANGFUSE_PUBLIC_KEY, env.LANGFUSE_SECRET_KEY])
+      if (typeof key !== "string" || !/^[A-Za-z0-9_-]{1,256}$/.test(key))
+        throw new Error();
+  } catch {
+    report("configuration");
+    return noop;
+  }
+  const endpoint = `${base.origin}/api/public/otel/v1/traces`;
+  const headers = {
+    authorization: `Basic ${Buffer.from(`${env.LANGFUSE_PUBLIC_KEY}:${env.LANGFUSE_SECRET_KEY}`).toString("base64")}`,
+    "x-langfuse-ingestion-version": "4",
+  };
+  return createObserver({
+    send: (body, signal) => transport(endpoint, headers, body, signal),
+    diagnostic: () => report("delivery"),
+  });
+}
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const phases = new Set(["implementation", "checks", "review", "correction"]);
@@ -24,8 +99,16 @@ const attr = (key, value) => ({
 });
 
 // This adapter only accepts structured facts; it never serializes the supplied object.
-export function createObserver({ send, limit = 128 } = {}) {
+export function createObserver({
+  send,
+  limit = 128,
+  diagnostic = () => {},
+} = {}) {
   const queue = [];
+  const capacity = Number.isInteger(limit)
+    ? Math.max(0, Math.min(limit, 128))
+    : 128;
+  let flushing;
   function observe(kind, facts) {
     if (!uuid.test(facts.runId ?? "") || !uuid.test(facts.invocationId ?? ""))
       return;
@@ -103,41 +186,50 @@ export function createObserver({ send, limit = 128 } = {}) {
         ? { status: { code: 2 } }
         : {}),
     };
-    if (queue.length < limit) queue.push(span);
+    if (queue.length < capacity) queue.push(span);
   }
   return {
     run: (facts) => observe("run", facts),
     attempt: (facts) => observe("attempt", facts),
-    async flush() {
-      if (!queue.length || typeof send !== "function") return;
-      const body = {
-        resourceSpans: [
-          {
-            resource: {
-              attributes: [attr("service.name", "software-factory")],
-            },
-            scopeSpans: [{ spans: queue.splice(0) }],
-          },
-        ],
-      };
-      const controller = new AbortController();
-      let timer;
-      try {
-        await Promise.race([
-          Promise.resolve().then(() => send(body, controller.signal)),
-          new Promise((resolve) => {
-            timer = setTimeout(() => {
-              controller.abort();
-              resolve();
-            }, 1900);
-            timer.unref();
-          }),
-        ]);
-      } catch {
-        /* Observations never decide a run's outcome. */
-      } finally {
-        clearTimeout(timer);
-      }
+    flush() {
+      flushing ??= deliver();
+      return flushing;
     },
   };
+  async function deliver() {
+    if (!queue.length || typeof send !== "function") return;
+    const body = {
+      resourceSpans: [
+        {
+          resource: {
+            attributes: [attr("service.name", "software-factory")],
+          },
+          scopeSpans: [{ spans: queue.splice(0) }],
+        },
+      ],
+    };
+    const controller = new AbortController();
+    let timer;
+    try {
+      await Promise.race([
+        Promise.resolve().then(() => {
+          if (Buffer.byteLength(JSON.stringify(body)) > 256 * 1024) return;
+          return send(body, controller.signal);
+        }),
+        new Promise((resolve) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            resolve();
+          }, 1800);
+          timer.unref();
+        }),
+      ]);
+    } catch {
+      try {
+        diagnostic();
+      } catch {}
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }

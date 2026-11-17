@@ -144,6 +144,26 @@ export async function runTask(
   const statePath = join(stateDirectory, `${task.id}.json`);
   let activity;
   let state;
+  // Observers receive only closed lifecycle facts and never decide execution.
+  const observe = (kind, facts) => {
+    try {
+      Promise.resolve(options.observer?.[kind]?.(facts)).catch(() => {});
+    } catch {}
+  };
+  const observationIdentity = () => ({
+    runId: (Array.isArray(state?.diagnosticsRunIds)
+      ? state.diagnosticsRunIds
+      : []
+    ).find(
+      (id) =>
+        typeof id === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id
+        )
+    ),
+    invocationId: diagnosticsRunId,
+    invocationKind: resumeChecks ? "recovery" : "initial",
+  });
 
   try {
     // Issue activity: scope and admission are decided under the lease, before anything is saved or accepted.
@@ -388,6 +408,20 @@ export async function runTask(
           });
         }
         await persist(statePath, state);
+        observe("attempt", {
+          ...observationIdentity(),
+          phase: name,
+          attempt: historyEntry.attempt,
+          start: historyEntry.at,
+          end: historyEntry.completedAt,
+          outcome: result.result === "failed" ? "failed" : "completed",
+          repair:
+            historyEntry.continuation?.resumed === true
+              ? "observed"
+              : historyEntry.continuation
+                ? "unknown"
+                : "not-observed",
+        });
         return result;
       } catch (error) {
         const evidenceRef = await writePhaseEvidence(
@@ -449,6 +483,18 @@ export async function runTask(
           });
         }
         await persist(statePath, state);
+        observe("attempt", {
+          ...observationIdentity(),
+          phase: name,
+          attempt: historyEntry.attempt,
+          start: historyEntry.at,
+          end: historyEntry.completedAt,
+          outcome: "failed",
+          repair:
+            historyEntry.continuation?.resumed === true
+              ? "observed"
+              : "unknown",
+        });
         throw error;
       }
     };
@@ -934,7 +980,29 @@ export async function runTask(
         // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
         await activity?.finalize();
       } finally {
-        await releaseLease(lock, task.id);
+        try {
+          await releaseLease(lock, task.id);
+        } finally {
+          if (state && terminalObservations.has(state))
+            observe("run", {
+              ...observationIdentity(),
+              ...terminalObservations.get(state),
+            });
+          // One overall shutdown deadline, including arbitrary observer failures.
+          let timer;
+          try {
+            await Promise.race([
+              Promise.resolve().then(() => options.observer?.flush?.()),
+              new Promise((resolve) => {
+                timer = setTimeout(resolve, 1950);
+                timer.unref();
+              }),
+            ]);
+          } catch {
+          } finally {
+            clearTimeout(timer);
+          }
+        }
       }
     }
   }
@@ -1256,6 +1324,11 @@ async function finish(statePath, state, status, details = {}) {
   state.finishedAt = new Date().toISOString();
   Object.assign(state, details);
   await persist(statePath, state);
+  terminalObservations.set(state, {
+    start: state.startedAt,
+    end: state.finishedAt,
+    outcome: state.status,
+  });
   const report = reportTargets.get(state);
   if (report && !state.report) {
     // One report per ended run; failures are recorded without changing the run outcome.
@@ -1266,6 +1339,8 @@ async function finish(statePath, state, status, details = {}) {
 }
 
 const reportTargets = new WeakMap();
+// Invocation-local facts only: never reconstruct a root from a recovered record.
+const terminalObservations = new WeakMap();
 
 export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");
