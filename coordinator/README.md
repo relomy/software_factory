@@ -91,6 +91,10 @@ prove a provider. Such work refuses with a new-run instruction; current flags
 cannot supply missing history. No legacy configuration is rewritten, and the
 coordinator revision gate is not relaxed. No crash model restart is added.
 
+## Ended-run output
+
+`run` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts prints no summary and so no `runId`. The factory workflow's Actions summary greps the output for these two keys.
+
 ## Exit codes
 
 The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.

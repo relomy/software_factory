@@ -437,7 +437,12 @@ export async function main(
   }
   console.log(
     JSON.stringify(
-      describeEndedRun({ state, stateDirectory, options }),
+      describeEndedRun({
+        state,
+        stateDirectory,
+        options,
+        runId: lifecycle.runId,
+      }),
       null,
       2
     )
