@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.mjs";
 import "./test-git-env.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.mjs";
 import { createServer } from "node:http";
 import {
   mkdtemp,
@@ -484,6 +485,58 @@ async function fixture(body, parent = homedir()) {
   }
 }
 
+for (const count of [undefined, "0"])
+  test(`husky removes orphan indexed config with count ${count ?? "absent"}`, () =>
+    fixture(async ({ root, repo }) => {
+      const hooks = join(repo, ".hooks");
+      const bin = join(repo, "node_modules", ".bin");
+      await mkdir(hooks);
+      await mkdir(bin, { recursive: true });
+      for (const name of ["pre-push", "h"])
+        await writeFile(
+          join(hooks, name),
+          await readFile(new URL(`../.husky/_/${name}`, import.meta.url)),
+          { mode: 0o700 }
+        );
+      await writeFile(
+        join(repo, "pre-push"),
+        await readFile(new URL("../.husky/pre-push", import.meta.url))
+      );
+      await writeFile(
+        join(bin, "npm"),
+        `#!${process.execPath}
+const assert = require('node:assert/strict');
+assert.deepEqual(process.argv.slice(2), ['test']);
+assert.equal(Object.keys(process.env).some(name => /^GIT_CONFIG_(KEY|VALUE)_[0-9]+$/.test(name)), false);
+assert.equal(process.env.GIT_CONFIG_COUNT, undefined);
+assert.equal(process.env.GIT_CONFIG_KEY_1suffix, 'preserved');
+`,
+        { mode: 0o700 }
+      );
+      const env = gitChildEnv();
+      for (const name of Object.keys(env))
+        if (
+          /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_[0-9]+|VALUE_[0-9]+)$/.test(name)
+        )
+          delete env[name];
+      Object.assign(env, {
+        HOME: root,
+        XDG_CONFIG_HOME: root,
+        GIT_CONFIG_KEY_00042: "fixture.harmless",
+        GIT_CONFIG_VALUE_987654: "harmless-orphan-sentinel",
+        GIT_CONFIG_KEY_1suffix: "preserved",
+      });
+      if (count !== undefined) env.GIT_CONFIG_COUNT = count;
+      const before = { ...env };
+      const result = spawnSync(join(hooks, "pre-push"), [], {
+        cwd: repo,
+        env,
+        encoding: "utf8",
+      });
+      assert.equal(result.status, 0, "orphan config reached hook descendants");
+      assert.deepEqual(env, before);
+    }));
+
 for (const scenario of [
   "success",
   "hook-failure",
@@ -581,6 +634,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 assert.deepEqual(process.argv.slice(2), ['test']);
 assert.equal(process.env.GIT_CONFIG_COUNT, undefined);
+assert.equal(Object.keys(process.env).some(name => /^GIT_CONFIG_(KEY|VALUE)_[0-9]+$/.test(name)), false);
 assert.throws(() => fs.writeSync(3, 'entered\\nexit=99\\n'));
 const nested = require('node:child_process').spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
 assert.equal(nested.status, 1);
@@ -603,6 +657,12 @@ function credential() {
   if (selected.status !== 0 || selected.stdout.trim() !== expected) process.exit(91);
 }
 credential();
+if (${JSON.stringify(scenario)} === 'husky') {
+  process.env.GIT_CONFIG_KEY_123 = 'fixture.harmless';
+  process.env.GIT_CONFIG_VALUE_987654 = 'orphan-sentinel';
+  process.env.GIT_CONFIG_KEY_00042 = 'fixture.harmless';
+}
+const parentConfig = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_/.test(name)));
 console.error('Authorization: synthetic-writer-canary /Users/private/operator');
 if (${JSON.stringify(scenario)} === 'before-hook') process.exit(1);
 if (${JSON.stringify(scenario)} === 'invalid-metadata') { fs.writeSync(3, 'Authorization: synthetic-writer-canary /Users/private/operator'); process.exit(1); }
@@ -611,6 +671,7 @@ if (args[args.length - 2] !== 'https://github.com/example/fixture.git') process.
 args[args.length - 2] = ${JSON.stringify(remote)};
 const result = spawnSync('/usr/bin/git', args, {stdio:process.env.GIT_CONFIG_KEY_4 === 'core.hooksPath' ? [0,1,2,3] : 'inherit'});
 credential();
+require('node:assert/strict').deepEqual(Object.fromEntries(Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_/.test(name))), parentConfig);
 process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?? 1));
 `,
         { mode: 0o700 }
