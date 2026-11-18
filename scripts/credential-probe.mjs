@@ -8,15 +8,32 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 // ps output stays in memory, including on errors. Never propagate its errors,
 // which can carry captured stdout/stderr. The caller supplies the process reader.
-export function probeLaunch({ pid, script, parent, marker, proof, ps }) {
+// A failing check is reported to onFailure by fixed name only, never by value,
+// so a CI log shows which proof failed without exposing launch environments.
+export function probeLaunch({
+  pid,
+  script,
+  parent,
+  marker,
+  proof,
+  ps,
+  onFailure,
+}) {
+  const fail = (check) => {
+    try {
+      onFailure?.(check);
+    } catch {}
+    return false;
+  };
   try {
     if (
       !Number.isSafeInteger(pid) ||
       pid <= 1 ||
       !/^[a-f0-9]{64}$/.test(marker)
     )
-      return false;
-    if (proof.marker !== marker || proof.auth.length !== 2) return false;
+      return fail("input");
+    if (proof.marker !== marker || proof.auth.length !== 2)
+      return fail("proof-marker");
     for (const entry of proof.auth) {
       if (
         !Number.isSafeInteger(entry.length) ||
@@ -24,7 +41,7 @@ export function probeLaunch({ pid, script, parent, marker, proof, ps }) {
         entry.length > 4096 ||
         !/^[a-f0-9]{64}$/.test(entry.hash)
       )
-        return false;
+        return fail("proof-shape");
     }
     const before = ps([
       "-ww",
@@ -40,8 +57,8 @@ export function probeLaunch({ pid, script, parent, marker, proof, ps }) {
       Number(identity[3]) !== process.getuid() ||
       (parent && Number(identity[2]) !== parent)
     )
-      return false;
-    if (!before.includes(` ${script} `)) return false;
+      return fail("process-identity");
+    if (!before.includes(` ${script} `)) return fail("script-path");
     // -E on macOS exposes the launch environment: exactly the exec boundary
     // under test. Linux e is used only for portable fixture coverage.
     const launch = ps([
@@ -52,32 +69,31 @@ export function probeLaunch({ pid, script, parent, marker, proof, ps }) {
       "-o",
       "command=",
     ]);
+    if (!launch.includes(` CREDENTIAL_PROBE_MARKER=${marker}`))
+      return fail("marker");
     if (
-      !launch.includes(` CREDENTIAL_PROBE_MARKER=${marker}`) ||
       /\b(?:PRODUCT_CHECKOUT_TOKEN|GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+))=/.test(
         launch
       )
     )
-      return false;
+      return fail("credential-variable");
     const bytes = Buffer.from(launch);
-    for (const { length, hash } of proof.auth) {
+    for (const [index, { length, hash }] of proof.auth.entries()) {
       for (let offset = 0; offset + length <= bytes.length; offset++) {
         if (digest(bytes.subarray(offset, offset + length)) === hash)
-          return false;
+          return fail(index === 0 ? "token-fingerprint" : "basic-fingerprint");
       }
     }
-    return (
-      before ===
-      ps([
-        "-ww",
-        "-p",
-        String(pid),
-        "-o",
-        "pid=,ppid=,uid=,lstart=,command=",
-      ]).trim()
-    );
+    const after = ps([
+      "-ww",
+      "-p",
+      String(pid),
+      "-o",
+      "pid=,ppid=,uid=,lstart=,command=",
+    ]).trim();
+    return before === after || fail("unstable-identity");
   } catch {
-    return false;
+    return fail("inspection-error");
   }
 }
 
@@ -123,8 +139,11 @@ if (
       const pid = process.pid;
       const parent = Number(ps(["-p", String(pid), "-o", "ppid="]).trim());
       const common = { marker: process.env.CREDENTIAL_PROBE_MARKER, proof, ps };
+      const report = (role) => (check) =>
+        console.error(`${role} check failed: ${check}`);
       supervisor = probeLaunch({
         ...common,
+        onFailure: report("supervisor"),
         pid: parent,
         script: resolve(
           process.env.GITHUB_WORKSPACE,
@@ -133,6 +152,7 @@ if (
       });
       product = probeLaunch({
         ...common,
+        onFailure: report("product"),
         pid,
         parent,
         script: resolve(
@@ -140,7 +160,9 @@ if (
           "scripts/credential-probe.mjs"
         ),
       });
-    } catch {}
+    } catch {
+      console.error("probe check failed: setup");
+    }
     console.log(
       `supervisor ${supervisor ? "pass" : "fail"}\nproduct ${product ? "pass" : "fail"}`
     );

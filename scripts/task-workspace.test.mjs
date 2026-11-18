@@ -425,7 +425,11 @@ psTest(
           GITHUB_RUN_ATTEMPT: "1",
           CANCELLATION_HOLD: "true",
           CREDENTIAL_PROBE: "true",
-          PRODUCT_CHECKOUT_TOKEN: "fixture",
+          // A runner-like ref that echoes a common word ("fixtures"). The probe
+          // fingerprints the token against every window of the launch env, so a
+          // short dictionary-word token would match the ref and fail the probe.
+          GITHUB_HEAD_REF: "fix/unattended-hook-and-longpath-fixtures",
+          PRODUCT_CHECKOUT_TOKEN: "disposable-token-640192-a7c3e5",
           GITHUB_SERVER_URL: "https://example.test",
           GITHUB_REPOSITORY: "owner/repo",
           PATH: `${bin}:${process.env.PATH}`,
@@ -437,12 +441,20 @@ psTest(
     child.stderr.on("data", (data) => {
       diagnostics += data;
     });
+    let output = "";
     try {
       await new Promise((resolve, reject) => {
         child.stdout.on("data", (data) => {
+          output += data;
           if (data.toString().includes("phase cancellation-hold")) resolve();
         });
-        child.once("close", () => reject(new Error("hold not reached")));
+        child.once("close", (code, signal) =>
+          reject(
+            new Error(
+              `hold not reached (code ${code}, signal ${signal}); stdout: ${output}; stderr: ${diagnostics}`
+            )
+          )
+        );
       });
       const ended = new Promise((resolve) => child.once("close", resolve));
       child.kill("SIGTERM");
@@ -529,7 +541,7 @@ test("cancellation terminates descendants and removes only the task workspace", 
       runner,
       process.execPath,
       "-e",
-      `const {spawn}=require('node:child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'}); console.log(c.pid); setInterval(()=>{},1000)`,
+      `const {spawn}=require('node:child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'}); process.stdout.write(c.pid + '\\nfixture ready\\n'); setInterval(()=>{},1000)`,
     ],
     {
       env: { ...process.env, RUNNER_TEMP: root },
@@ -537,11 +549,48 @@ test("cancellation terminates descendants and removes only the task workspace", 
     }
   );
   try {
-    const pid = Number(
-      await new Promise((resolve) =>
-        child.stdout.once("data", (data) => resolve(data.toString().trim()))
-      )
-    );
+    const pid = await new Promise((resolve, reject) => {
+      let output = "";
+      const finish = (error, pid) => {
+        clearTimeout(timer);
+        child.stdout.off("data", onData);
+        child.off("error", onError);
+        child.off("close", onClose);
+        if (error) reject(error);
+        else resolve(pid);
+      };
+      const fail = (reason) =>
+        finish(
+          new Error(
+            `Descendant PID handshake ${reason}; expected a positive integer followed by a newline; fixture stdout prefix: ${JSON.stringify(output.slice(0, 160))}`
+          )
+        );
+      const onData = (data) => {
+        output += data.toString();
+        const newline = output.indexOf("\n");
+        if (newline === -1) {
+          if (output.length > 160)
+            fail("exceeded 160 characters without a line");
+          return;
+        }
+        const line = output.slice(0, newline).trim();
+        const pid = Number(line);
+        if (!/^[1-9]\d*$/.test(line) || !Number.isSafeInteger(pid)) {
+          fail("received an invalid PID line");
+          return;
+        }
+        finish(null, pid);
+      };
+      const onError = (error) => fail(`could not start (${error.code})`);
+      const onClose = (code, signal) =>
+        fail(
+          `closed before a complete PID line (code ${code}, signal ${signal})`
+        );
+      const timer = setTimeout(() => fail("timed out after 5 seconds"), 5000);
+      child.stdout.on("data", onData);
+      child.once("error", onError);
+      child.once("close", onClose);
+    });
     const ended = new Promise((resolve) => child.once("close", resolve));
     child.kill("SIGTERM");
     assert.equal(await ended, 143);

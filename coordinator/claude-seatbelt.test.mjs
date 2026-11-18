@@ -1,3 +1,4 @@
+import { encodeClaudeProjectPath } from "./test-claude-project-path.mjs";
 // Native Sandcastle/Seatbelt and a fake CLI: no real model, credential or network.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
@@ -60,9 +61,13 @@ for (const phase of ["exploration", "implementation", "review", "correction"])
         timeout: 60000,
       },
       async () => {
-        const root = await realpath(
+        const temporaryRoot = await realpath(
           await mkdtemp(join(tmpdir(), "factory-claude-native-"))
         );
+        // Exercise native capture/resume above the project-directory hash boundary.
+        const root = join(temporaryRoot, "long-project-path-".repeat(10));
+        await mkdir(root, { mode: 0o700 });
+        assert.ok(root.length > 200);
         let runner;
         try {
           const source = join(root, "source");
@@ -73,13 +78,14 @@ for (const phase of ["exploration", "implementation", "review", "correction"])
           await writeFile(
             join(source, "fixture.cjs"),
             `
+${encodeClaudeProjectPath.toString()}
 const fs = require('node:fs'); const path = require('node:path');
 let prompt=''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x=>prompt+=x);
 process.stdin.on('end',()=>{
  if(process.env.CLAUDE_CODE_OAUTH_TOKEN !== 'fake-native-canary') process.exit(10);
  if(process.env.CLAUDE_CODE_TMPDIR !== process.env.TMPDIR) process.exit(11);
  const resumed=process.argv.includes('--resume');
- const dir=path.join(process.env.HOME,'.claude','projects',process.cwd().replace(/[^a-zA-Z0-9]/g,'-'));
+ const dir=path.join(process.env.HOME,'.claude','projects',encodeClaudeProjectPath(process.cwd()));
  fs.mkdirSync(dir,{recursive:true}); const file=path.join(dir,'native-fixture-session.jsonl');
  if(resumed && !fs.readFileSync(file,'utf8').includes('Investigate native fixture')) process.exit(12);
  const records=[{type:'user',message:{role:'user',content:prompt}},{type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}}];
@@ -216,7 +222,7 @@ process.stdin.on('end',()=>{
         } finally {
           if (runner) await runner.close().catch(() => {});
           // Fixture has no descendants and both native command invocations have exited.
-          await rm(root, { recursive: true, force: true });
+          await rm(temporaryRoot, { recursive: true, force: true });
         }
       }
     );

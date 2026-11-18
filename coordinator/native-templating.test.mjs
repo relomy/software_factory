@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createSandbox } from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
@@ -33,6 +34,8 @@ async function runNative(template, promptArgs) {
     const promptFile = join(dir, "prompt.md");
     await writeFile(promptFile, template);
     const received = join(dir, "received.txt");
+    const globalConfig = join(dir, "global.gitconfig");
+    await writeFile(globalConfig, "", { mode: 0o600 });
     const agent = {
       name: "fake",
       env: {},
@@ -46,7 +49,9 @@ async function runNative(template, promptArgs) {
     const sandbox = await createSandbox({
       branch: "native-test",
       cwd: repo,
-      sandbox: noSandbox(),
+      // Sandcastle's readiness hook writes safe.directory globally. Keep that
+      // write inside this fixture, even when the caller disables global config.
+      sandbox: noSandbox({ env: { GIT_CONFIG_GLOBAL: globalConfig } }),
     });
     try {
       await sandbox.run({ agent, promptFile, promptArgs, maxIterations: 1 });
@@ -101,4 +106,30 @@ test("promptArgs fill {{name}} placeholders once and are never expanded or execu
 
 test("a placeholder with no matching argument fails instead of rendering empty", async () => {
   await assert.rejects(runNative("{{missing}}", { present: "x" }), /missing/u);
+});
+
+test("native templating works with unattended global Git configuration", () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const output = execFileSync(
+    process.execPath,
+    [
+      "--test",
+      "--test-reporter=tap",
+      "--test-name-pattern=^promptArgs fill",
+      fileURLToPath(import.meta.url),
+    ],
+    {
+      env: {
+        ...env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_ASKPASS: "/usr/bin/false",
+      },
+      stdio: "pipe",
+      encoding: "utf8",
+    }
+  );
+  assert.match(output, /^# pass 1$/mu);
 });
