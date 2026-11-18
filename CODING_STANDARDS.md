@@ -51,6 +51,7 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 
 ## Tests
 
+- Use Node APIs for platform-dependent test commands. The [test portability rule](scripts/test-portability.mjs) runs in repository lint and pre-commit.
 - Flag a behaviour change without a test written first.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.

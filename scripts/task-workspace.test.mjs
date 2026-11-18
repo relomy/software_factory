@@ -339,7 +339,7 @@ test("Actions shell cancellation cleans the task workspace", async () => {
   ]) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   }
-  const child = spawn("/bin/bash", ["-e", shellFile], {
+  const child = spawn("sh", ["-e", shellFile], {
     env: {
       ...process.env,
       RUNNER_TEMP: root,
