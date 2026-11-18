@@ -13,7 +13,14 @@
   "plugins": ["eslint", "typescript", "import", "node"],
   // ESLint core rules cover shared JavaScript checks. TypeScript rules below are
   // its recommended syntax-only checks; type-aware rules remain disabled.
+  "jsPlugins": [
+    {
+      "name": "test-portability",
+      "specifier": "./scripts/test-portability.mjs"
+    }
+  ],
   "rules": {
+    "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
     "typescript/no-duplicate-enum-values": "error",

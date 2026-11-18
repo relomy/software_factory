@@ -74,6 +74,7 @@ async function sourceWithHuskyOnHost(root) {
     "package-lock.json",
     ".lintstagedrc",
     ".oxlintrc.json",
+    "scripts/test-portability.mjs",
     ".prettierrc",
     ".husky/commit-msg",
     ".husky/pre-commit",
