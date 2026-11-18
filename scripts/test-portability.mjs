@@ -1,4 +1,7 @@
 import { basename } from "node:path";
+import { parse, ParseError, walk } from "sh-syntax/sync";
+
+const dynamicOperand = "${__operand}";
 
 const argumentAPIs = new Set([
   "execFile",
@@ -30,39 +33,30 @@ function literal(node) {
 
 function shellSource(node) {
   if (node?.type === "TemplateLiteral") {
-    return node.quasis.map((part) => part.value.cooked).join("$__operand");
+    return node.quasis.map((part) => part.value.cooked).join(dynamicOperand);
   }
   return literal(node);
 }
 
-// Read words and command separators in a literal shell command. Quoted and
-// escaped separators stay inside words. Expansions are never evaluated.
-function* shellCommands(source) {
-  const tokens =
-    /\r?\n|[^\S\n]+|#[^\n]*|\d*(?:>>?|<<?|>&|<&)|[;&|()]|(?:'[^']*'|"(?:\\.|[^"\\])*"|\\[^\n]|[^\s'";&|()<>\\])+/g;
-  let words = [];
-  let redirect = false;
-  for (const [token] of source.matchAll(tokens)) {
-    if (/^[\t ]|^#/.test(token)) continue;
-    if (/^[\r\n;&|()]$/.test(token) || token === "\r\n") {
-      yield words;
-      words = [];
-      redirect = false;
-    } else if (/^\d*[<>]/.test(token)) {
-      redirect = true;
-    } else if (redirect) {
-      redirect = false;
+function shellWord(parts, { quoted = false, allowDynamic = false } = {}) {
+  let value = "";
+  for (const part of parts) {
+    if (part.type === "Lit") {
+      const escapes = quoted ? /\\(["\\$`])/g : /\\(.)/gs;
+      value += part.value.replace(escapes, "$1");
+    } else if (part.type === "SglQuoted" && !part.dollar) {
+      value += part.value;
+    } else if (part.type === "DblQuoted" && !part.dollar) {
+      const inner = shellWord(part.parts, { quoted: true, allowDynamic });
+      if (inner === undefined) return undefined;
+      value += inner;
+    } else if (quoted && allowDynamic) {
+      value += dynamicOperand;
     } else {
-      words.push(
-        token.replace(
-          /'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g,
-          (_, single, double, escaped) =>
-            single ?? double?.replace(/\\(["\\$`])/g, "$1") ?? escaped
-        )
-      );
+      return undefined;
     }
   }
-  yield words;
+  return value;
 }
 
 function hasFlag(args, flag, long, optionsWithValues = "") {
@@ -87,9 +81,12 @@ function hasFlag(args, flag, long, optionsWithValues = "") {
 }
 
 function shellCommandIndex(args) {
-  for (const [index, arg] of args.entries()) {
-    if (!/^-[a-z]+$/i.test(arg ?? "")) return -1;
-    if (arg.includes("c")) return index + 1;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--") continue;
+    if (!/^[+-][a-z]+$/i.test(arg ?? "")) return -1;
+    if (arg.startsWith("-") && arg.includes("c")) return index + 1;
+    if (arg.includes("o") || arg.includes("O")) index++;
   }
   return -1;
 }
@@ -108,15 +105,53 @@ function* invocations(executable, args, sources = args) {
   }
 }
 
-function* shellInvocations(source) {
-  for (const words of shellCommands(source)) {
-    const index = words.findIndex(
-      (word) =>
-        !/^[a-z_][a-z\d_]*=/i.test(word) &&
-        !["exec", "command", "then", "do", "else", "if", "!"].includes(word)
-    );
-    if (index >= 0) yield* invocations(words[index], words.slice(index + 1));
+function shellInvocationIndex(words) {
+  if (words[0] === "command") {
+    if (words[1] === "-v" || words[1] === "-V") return -1;
+    return words[1] === "-p" || words[1] === "--" ? 2 : 1;
   }
+  if (words[0] === "exec") return words[1] === "--" ? 2 : 1;
+  return 0;
+}
+
+function shellInvocations(source) {
+  let script;
+  try {
+    script = parse(source);
+  } catch (error) {
+    if (error instanceof ParseError) return [];
+    throw error;
+  }
+
+  const violations = [];
+  walk(script, (node) => {
+    if (node.type !== "CallExpr") return;
+    const words = node.args.map((word) => shellWord(word.parts));
+    const index = shellInvocationIndex(words);
+    if (index < 0) return;
+    const sources = node.args
+      .slice(index + 1)
+      .map((word) => shellWord(word.parts, { allowDynamic: true }));
+    for (const violation of invocations(
+      words[index],
+      words.slice(index + 1),
+      sources
+    )) {
+      violations.push(violation);
+    }
+  });
+  return violations;
+}
+
+function usesShell(settings) {
+  if (settings?.type !== "ObjectExpression") return false;
+  const shell = settings.properties.findLast(
+    (property) =>
+      property.type === "Property" &&
+      ((!property.computed && property.key.name === "shell") ||
+        literal(property.key) === "shell")
+  );
+  return shell?.value.value === true || Boolean(literal(shell?.value));
 }
 
 function* processInvocations(name, [command, argv, options]) {
@@ -127,18 +162,10 @@ function* processInvocations(name, [command, argv, options]) {
   if (!argumentAPIs.has(name)) return;
 
   const elements = argv?.type === "ArrayExpression" ? argv.elements : [];
-  const settings = argv?.type === "ArrayExpression" ? options : argv;
-  const shell =
-    settings?.type === "ObjectExpression" &&
-    settings.properties.some(
-      (property) =>
-        property.type === "Property" &&
-        (property.key.name === "shell" || literal(property.key) === "shell") &&
-        (property.value.value === true || literal(property.value))
-    );
-  if (shell) {
+  const settings = options ?? argv;
+  if (usesShell(settings)) {
     const source = [command, ...elements]
-      .map((argument) => shellSource(argument) ?? "$__operand")
+      .map((argument) => shellSource(argument) ?? dynamicOperand)
       .join(" ");
     yield* shellInvocations(source);
   } else {
@@ -155,7 +182,8 @@ export default {
     "portable-test-commands": {
       create(context) {
         if (!context.filename.endsWith(".test.mjs")) return {};
-        const bindings = new Map();
+        const namedImports = new Map();
+        const moduleImports = new Set();
         return {
           Program(program) {
             for (const node of program.body) {
@@ -167,15 +195,18 @@ export default {
               )
                 continue;
               for (const specifier of node.specifiers) {
-                const name =
-                  specifier.type === "ImportSpecifier"
-                    ? specifier.imported.name
-                    : null;
-                for (const variable of context.sourceCode.getDeclaredVariables(
-                  specifier
-                )) {
-                  for (const reference of variable.references) {
-                    bindings.set(reference.identifier, name);
+                const variables =
+                  context.sourceCode.getDeclaredVariables(specifier);
+                for (const variable of variables) {
+                  for (const { identifier } of variable.references) {
+                    if (specifier.type === "ImportSpecifier") {
+                      namedImports.set(
+                        identifier,
+                        specifier.imported.name ?? literal(specifier.imported)
+                      );
+                    } else {
+                      moduleImports.add(identifier);
+                    }
                   }
                 }
               }
@@ -183,14 +214,15 @@ export default {
           },
           CallExpression(node) {
             const { callee } = node;
-            const name =
-              bindings.get(callee) ??
-              (callee.type === "MemberExpression" &&
-              bindings.get(callee.object) === null
-                ? callee.computed
-                  ? literal(callee.property)
-                  : callee.property.name
-                : undefined);
+            let name = namedImports.get(callee);
+            if (
+              callee.type === "MemberExpression" &&
+              moduleImports.has(callee.object)
+            ) {
+              name = callee.computed
+                ? literal(callee.property)
+                : callee.property.name;
+            }
             for (const violation of new Set(
               processInvocations(name, node.arguments)
             )) {

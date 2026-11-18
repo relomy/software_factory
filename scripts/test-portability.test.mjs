@@ -26,6 +26,13 @@ execFileSync("git", ["status"]);
 start("sh", [".husky/pre-commit"]);
 start("/usr/bin/sandbox-exec", ["-p", "(version 1)", "/usr/bin/true"]);
 exec("echo 'stat; date' && git status");
+exec("cat <<'EOF'\\ndate\\nEOF");
+exec("command -v stat");
+exec("for utility in date stat; do echo \\"$utility\\"; done");
+export function dynamic(command, shell) {
+  exec(command);
+  start("printf; date", { [shell]: true });
+}
 export function inspect(spawn) { return spawn("stat"); }
 export const text = "stat; sed -i; readlink -f; date; mktemp; base64";
 `;
@@ -40,6 +47,13 @@ export function launch(file) {
   execSync("git status && date +%s");
   exec(\`mktemp "\${file}"\`);
   child.spawnSync("sed -i s/a/b/", [file], { shell: true });
+  exec('echo "$(date)"');
+  exec("readlink 2>&1 -f file");
+  exec("{ mktemp; }");
+  exec("if true; then :; elif stat file; then :; fi");
+  exec("command -p date");
+  exec("sh -o errexit -c 'stat file'");
+  exec("date; date");
   runFile("sh", ["-ec", \`readlink -f "\${file}"\`]);
 }
 `;
@@ -89,20 +103,24 @@ test("npm run lint allows portable commands and blocks test utility launches", (
   const fail = run("npm", "run", "lint");
   assert.equal(fail.status, 1, fail.stdout + fail.stderr);
   const output = fail.stdout + fail.stderr;
-  assert.equal(
-    [...output.matchAll(/Avoid (?:sed -i|readlink -f) in tests/g)].length,
-    4,
-    output
-  );
-  for (const replacement of [
-    /fs\.statSync.*0o777/,
-    /fs\.readFileSync.*fs\.writeFileSync/,
-    /fs\.realpathSync/,
-    /Buffer\.from.*base64/,
-    /Date arithmetic/,
-    /fs\.mkdtempSync.*os\.tmpdir/,
+  for (const [diagnostic, count] of [
+    [/Avoid stat in tests\. Use fs\.statSync.*0o777/g, 3],
+    [
+      /Avoid sed -i in tests\. Read, replace, and write with fs\.readFileSync and fs\.writeFileSync/g,
+      2,
+    ],
+    [/Avoid readlink -f in tests\. Resolve the path with fs\.realpathSync/g, 3],
+    [
+      /Avoid base64 in tests\. Decode with Buffer\.from using the base64 encoding/g,
+      1,
+    ],
+    [/Avoid date in tests\. Use Date arithmetic/g, 4],
+    [
+      /Avoid mktemp in tests\. Use fs\.mkdtempSync with a prefix under os\.tmpdir/g,
+      2,
+    ],
   ]) {
-    assert.match(output, replacement);
+    assert.equal([...output.matchAll(diagnostic)].length, count, output);
   }
 });
 
@@ -118,12 +136,15 @@ test("pre-commit rejects a staged violation obscured by an unstaged edit", (t) =
     "-qm",
     "fixture"
   );
-  write(banned);
+  const staged =
+    'import { execFileSync } from "node:child_process";\nexecFileSync("stat", ["file"]);\n';
+  const unstaged = staged.replace('"stat"', '"git"');
+  write(staged);
   git("add", "fixture.test.mjs");
-  write(allowed);
+  write(unstaged);
   const result = run("sh", join(root, ".husky/pre-commit"));
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, /fs\.statSync/);
-  assert.equal(git("show", ":fixture.test.mjs"), banned);
-  assert.equal(readFileSync(join(cwd, "fixture.test.mjs"), "utf8"), allowed);
+  assert.equal(git("show", ":fixture.test.mjs"), staged);
+  assert.equal(readFileSync(join(cwd, "fixture.test.mjs"), "utf8"), unstaged);
 });
