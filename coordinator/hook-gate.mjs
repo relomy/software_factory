@@ -76,6 +76,7 @@ export async function checkCommitHooks({ repositoryPath, base, head }) {
     const evidence = [];
     for (const commit of commits) {
       for (const name of hooks) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
         const rejection = await runHook({
           repositoryPath,
           base,
@@ -155,6 +156,7 @@ async function runHook({
     git(checkout, "read-tree", "-u", "--reset", commit);
     // Hook config the hook reads from the tree is the starting commit's, not the model's.
     for (const path of configPaths) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
       await rm(join(checkout, path), { recursive: true, force: true });
       if (existsAt(checkout, base, path))
         git(checkout, "checkout", base, "--", path);

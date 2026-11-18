@@ -69,6 +69,7 @@ test("only the enabled exact current same-repository PR is selected", async () =
   ]) {
     const f = fixture();
     mutate(f);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(selectSmoke(apiFor(f), request, config));
   }
   assert.equal(await selectSmoke({}, request, { enabled: false }), null);

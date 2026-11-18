@@ -577,6 +577,7 @@ async function runSetup(commands, cwd) {
       env[name] = value;
   for (const command of commands) {
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Publication setup commands must complete in declaration order.
       await execFileAsync("/bin/sh", ["-c", command], {
         cwd,
         env,
@@ -584,6 +585,7 @@ async function runSetup(commands, cwd) {
       });
     } catch (error) {
       const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
+      // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the bounded setup summary; a raw subprocess cause would retain additional output.
       throw new Error(
         `Publication setup ${
           error.killed

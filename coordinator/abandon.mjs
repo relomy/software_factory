@@ -81,7 +81,9 @@ export async function abandonExecution({
     lock = await acquireLease(directory, owner);
   } catch (error) {
     if (error?.code === "ENOENT")
-      throw new Error(`State directory ${directory} does not exist`);
+      throw new Error(`State directory ${directory} does not exist`, {
+        cause: error,
+      });
     throw error;
   }
   try {
@@ -91,7 +93,9 @@ export async function abandonExecution({
       raw = await readFile(statePath, "utf8");
     } catch (error) {
       if (error?.code === "ENOENT")
-        throw new Error(`No saved state record exists for task ${taskId}`);
+        throw new Error(`No saved state record exists for task ${taskId}`, {
+          cause: error,
+        });
       throw error;
     }
     const digest = contentDigest(raw);

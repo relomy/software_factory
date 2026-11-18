@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,7 +23,9 @@ async function sourceWith(t, files = {}) {
   git(source, "config", "user.name", "Factory Test");
   await writeFile(join(source, "f.txt"), "one\n");
   for (const [path, content] of Object.entries(files)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(join(source, path), content);
   }
   git(source, "add", ".");

@@ -16,6 +16,7 @@ const context = { currentHead: "3".repeat(40), findings: ["fix {{request}}"] };
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
   for (const phase of ["implementation", "correction", "review"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const built = await buildPhasePrompt(phase, task, context, ["npm test"]);
     assert.ok(isAbsolute(built.promptFile), phase);
     assert.ok(built.template.length > 0, phase);
@@ -110,6 +111,7 @@ test("implementation prompt follows the target repo's commit conventions without
 
 test("implementation and review prompts include the pinned PR template", async () => {
   for (const phase of ["implementation", "review"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const { template, arguments: args } = await buildPhasePrompt(
       phase,
       task,
@@ -136,6 +138,7 @@ test("implementation and review prompts include the pinned PR template", async (
 
 test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
   for (const phase of ["implementation", "correction"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const { template } = await buildPhasePrompt(phase, task, context, []);
     assert.match(template, /--no-verify/u, phase);
     assert.match(template, /core\.hooksPath/u, phase);
@@ -145,6 +148,7 @@ test("implementation and correction prompts forbid bypassing hooks and say what 
 
 test("implementation and correction prompts say setup already ran and a husky config-write denial is expected", async () => {
   for (const phase of ["implementation", "correction"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const { template } = await buildPhasePrompt(phase, task, context, []);
     assert.match(template, /setup[^.]*already ran/iu, phase);
     assert.match(template, /do not re-run/iu, phase);
@@ -254,6 +258,7 @@ test("review prompt keeps correctness apart from standards, in both review modes
     },
   };
   for (const [mode, modeContext] of Object.entries(modes)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const { template } = await buildPhasePrompt(
       "review",
       task,
@@ -333,6 +338,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     },
   };
   for (const [mode, modeContext] of Object.entries(modes)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const { template } = await buildPhasePrompt(
       "review",
       task,

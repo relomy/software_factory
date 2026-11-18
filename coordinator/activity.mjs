@@ -195,19 +195,23 @@ export async function synchronizeActivity({
     const tracker = await within(signal, () => createTracker({ signal }));
     if (!tracker) return { status: "skipped", detail: "no tracker available" };
     for (let pass = 0; pass < 2; pass += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const facts = await loadFacts();
       if (!facts) return { status: "skipped", detail: "no safe local facts" };
       const { source } = facts;
       const want = facts.desired === "present";
       operation = want ? "add" : "remove";
       const request = { repo: source.repo, issue: source.issue, signal };
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const current = await within(signal, () =>
         tracker.readIssueLabels(request)
       );
       if (current.includes(ACTIVITY_LABEL) === want) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         await save({ operation, status: "unchanged" });
         return { status: "unchanged" };
       }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       if (!(await save({ operation, status: "pending" })))
         return {
           status: "failed",
@@ -216,6 +220,7 @@ export async function synchronizeActivity({
       let mutationError;
       uncertain = true;
       try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         await within(signal, () =>
           want
             ? tracker.addIssueLabel({ ...request, label: ACTIVITY_LABEL })
@@ -226,11 +231,13 @@ export async function synchronizeActivity({
         mutationError = error;
         if (signal.aborted) throw error;
       }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       const verified = await within(signal, () =>
         tracker.readIssueLabels(request)
       );
       uncertain = false;
       if (verified.includes(ACTIVITY_LABEL) === want) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         return (await save({ operation, status: "confirmed" }))
           ? { status: "confirmed" }
           : {
@@ -427,6 +434,7 @@ export async function assertCanonicalAdmission({
     if (!name.endsWith(".json") || name === `${selectedTaskId}.json`) continue;
     let record;
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
       record = JSON.parse(await readFile(join(stateDirectory, name), "utf8"));
     } catch {
       if (LEGACY_SIDE_FILE.test(name)) continue;

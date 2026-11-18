@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -217,6 +218,7 @@ test("saved publication retry preserves linked omissions and does not read conte
 
 test("incomplete linked issue discussion and binary documents are never presented as fully read", async () => {
   for (const mode of ["discussion", "binary", "truncated"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const github = await createExploreGithub({
       repo: "owner/project",
       env: {},
@@ -240,6 +242,7 @@ test("incomplete linked issue discussion and binary documents are never presente
         });
       },
     });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       github.getReference(
         mode === "discussion"

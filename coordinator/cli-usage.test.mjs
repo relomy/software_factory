@@ -10,13 +10,16 @@ const commandUsage = (usage) =>
 
 test("retired run options are unknown", async () => {
   for (const option of ["--readiness-only", "--retry-setup"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(main(["run", option]), /Unknown option/);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(main(["run", option, "value"]), /Unknown option/);
   }
 });
 
 test("run option errors preserve recognition and missing-value ordering", async () => {
   for (const option of ["--unknown", "constructor", "__proto__"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(main(["run", option]), {
       message: `Unknown option: ${option}`,
     });
@@ -28,6 +31,7 @@ test("run option errors preserve recognition and missing-value ordering", async 
     ["--intervention", "--intervention requires a short operator note"],
   ]) {
     for (const tail of [[], ["--unknown"]]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(main(["run", option, ...tail]), { message });
     }
   }
@@ -39,6 +43,7 @@ test("retired readiness commands return the ordinary usage", async () => {
     ["readiness", "publish"],
     ["readiness", "continue"],
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(main(args), (error) => {
       assert.match(error.message, /^Usage:/);
       assert.doesNotMatch(error.message, /\breadiness\b/);

@@ -1,6 +1,7 @@
 // Shared fixtures for Explore activity tests: a temporary Git repository, a canonical state directory derived from a
 // fixture home, an injected Explore GitHub seam that also carries a fake label tracker, and a scripted phase runner.
 // Not a test file; it holds no assertions.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -114,10 +115,10 @@ export async function withExploreFixture(body) {
           async listComments() {
             return structuredClone(comments);
           },
-          async createComment(issue, body) {
-            if (createComment) await createComment(issue, body);
-            published.push(body);
-            const comment = { id: 100 + published.length, body };
+          async createComment(issue, commentBody) {
+            if (createComment) await createComment(issue, commentBody);
+            published.push(commentBody);
+            const comment = { id: 100 + published.length, body: commentBody };
             comments.push(comment);
             return structuredClone(comment);
           },

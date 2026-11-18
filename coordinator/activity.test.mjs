@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import {
@@ -221,8 +222,11 @@ test("default, absolute, relative, parent-traversal and ancestor-symlink aliases
       const { activity } = activityFor(stateDirectory, tracker, {
         canonicalDirectory,
       });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await rm(join(real, "activity-task.json"), { force: true });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await run("human-review", stateDirectory, { activity });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const saved = await savedState(real, "activity-task");
       assert.equal(saved.activity.policy, "enabled", name);
       assert.equal(operations(tracker).includes("add"), true, name);

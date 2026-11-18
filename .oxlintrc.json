@@ -1,0 +1,41 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    // Reject code that is wrong or useless.
+    "correctness": "error",
+    // Diagnose likely mistakes; --deny-warnings makes these block every gate.
+    "suspicious": "warn",
+    // Diagnose inefficient patterns; --deny-warnings makes these block every gate.
+    "perf": "warn"
+  },
+  // ESLint supplies core JS rules, TypeScript supplies syntax checks, import checks
+  // ESM relationships, and node checks correct use of Node built-ins.
+  "plugins": ["eslint", "typescript", "import", "node"],
+  // ESLint core rules cover shared JavaScript checks. TypeScript rules below are
+  // its recommended syntax-only checks; type-aware rules remain disabled.
+  "rules": {
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-array-delete": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-var-requires": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error"
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    "coordinator/node_modules/**",
+    "coordinator/fixtures/**",
+    "coordinator/diagnostics/**",
+    "spikes/**",
+    "package-lock.json",
+    "coordinator/package-lock.json"
+  ]
+}

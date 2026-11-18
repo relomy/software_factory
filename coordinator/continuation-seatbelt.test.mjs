@@ -2,6 +2,7 @@
 // session Sandcastle captures under the factory's own CODEX_HOME can be resumed, which fixture sandboxes cannot.
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
 import assert from "node:assert/strict";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
 import {

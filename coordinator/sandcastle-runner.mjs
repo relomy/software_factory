@@ -10,7 +10,7 @@ import {
   rm,
   stat,
 } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, dirname } from "node:path";
 import {
   appendPrivate,
   ensurePrivateDirectory,
@@ -43,7 +43,7 @@ import {
 } from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGitPassthroughStderr } from "./host-git.mjs";
@@ -612,6 +612,7 @@ export class SandcastlePhaseRunner {
       this.cacheDirectory,
       this.diagnosticsDirectory,
     ].filter(Boolean)) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       if (containsPath(await realpathOrOriginal(root), path))
         throw new Error(
           "Claude subscription token must be outside repositories, host temporary directories and sandbox/evidence storage"
@@ -690,13 +691,16 @@ export class SandcastlePhaseRunner {
     for (const [index, command] of this.checks.entries()) {
       context.signal?.throwIfAborted();
       const name = `check-${String(index + 1).padStart(2, "0")}`;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       const checkTempDirectory = await mkdtemp(join(checkTempRoot, "check-"));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       await chmod(checkTempDirectory, 0o700);
       try {
         const stdout = `${attemptPrefix}-${name}.stdout`;
         const stderr = `${attemptPrefix}-${name}.stderr`;
         let result;
         try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
           result = await this.execWithDeadline(
             `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
             this.commandTimeoutMs,
@@ -712,6 +716,7 @@ export class SandcastlePhaseRunner {
               ? failure.partialStdout
               : "";
           if (failure.partialStdoutAvailable) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
             await this.writeDiagnostic(stdout, partialStdout);
             diagnostics.push(stdout);
           }
@@ -729,6 +734,7 @@ export class SandcastlePhaseRunner {
               stdoutTruncated: Boolean(failure.partialStdoutTruncated),
             },
           };
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
           await this.writeDiagnostic(
             metadataName,
             `${JSON.stringify(diagnostic, null, 2)}\n`
@@ -738,7 +744,9 @@ export class SandcastlePhaseRunner {
           failure.checkDiagnostic = diagnostic;
           throw failure;
         }
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         await this.writeDiagnostic(stdout, result.stdout);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         await this.writeDiagnostic(stderr, result.stderr);
         diagnostics.push(stdout, stderr);
         if (result.exitCode !== 0) {
@@ -749,6 +757,7 @@ export class SandcastlePhaseRunner {
         }
       } finally {
         if (!this.nativeExecutionStarted)
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
           await rm(checkTempDirectory, { recursive: true, force: true });
       }
     }
@@ -1039,8 +1048,10 @@ export class SandcastlePhaseRunner {
         [continuationLogPath, continuation?.resumed && read?.kind === "valid"],
       ]) {
         const rawPath = path.replace(/\.log$/, ".raw.log");
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
         await chmodIfPresent(rawPath);
         try {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
           const raw = await readFile(rawPath);
           // Sandcastle FileDisplay appends terminal status after model output, followed only by
           // context-window lines. Match that suffix once; identical model prose must survive.
@@ -1057,8 +1068,10 @@ export class SandcastlePhaseRunner {
                   "latin1"
                 )
               : raw;
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
           await writeFile(path, presented, { mode: 0o600 });
         } catch (error) {
+          // oxlint-disable-next-line eslint/no-unsafe-finally -- An unexpected diagnostic-write failure must fail the phase instead of returning an accepted result.
           if (error.code !== "ENOENT" && error.code !== "EACCES") throw error;
         }
       }
@@ -1340,6 +1353,7 @@ export class SandcastlePhaseRunner {
       },
     ];
     for (const probe of probes) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       const result = await this.sandbox.exec(probe.command);
       if (result.exitCode !== 0 || !probe.ok(result)) {
         throw new Error(
@@ -1350,11 +1364,11 @@ export class SandcastlePhaseRunner {
   }
 
   async summarizeUncommittedChanges(status) {
-    const stat = (await this.exec("git diff --stat HEAD")).stdout.trim();
+    const diffStat = (await this.exec("git diff --stat HEAD")).stdout.trim();
     const untracked = status
       .split("\n")
       .filter((line) => line.startsWith("??"));
-    return [stat, ...untracked].filter(Boolean).join("\n");
+    return [diffStat, ...untracked].filter(Boolean).join("\n");
   }
 
   async exec(command, sandbox = this.sandbox) {
@@ -1526,6 +1540,7 @@ async function existingFiles(directory, names) {
   for (const name of names) {
     const path = join(directory, name);
     if (
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
       await stat(path).then(
         (entry) => entry.isFile(),
         () => false

@@ -67,6 +67,7 @@ test("physical canonical aliases are accepted and an already-correct label is a 
     await endedRun(canonical, { tracker: stuckTracker(["bug"]) });
     for (const alias of aliases) {
       const tracker = fakeTracker({ labels: ["bug"] });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const outcome = await repair(canonical, {
         stateDirectory: alias,
         tracker,
@@ -353,7 +354,7 @@ test("a later same-task attempt is distinguished: repair uses only the current a
 
 const stateWithout = (state) => {
   const { activity, events, ...rest } = state;
-  const { sync, ...activityRest } = activity;
+  const { sync: _sync, ...activityRest } = activity;
   return {
     rest,
     activityRest,

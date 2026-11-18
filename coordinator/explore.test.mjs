@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
@@ -310,9 +311,10 @@ test("deadline ignores unusable drafts and publishes an explicit absence of find
 
 test("deadline publication failures retain the report and deadline reason without reinvestigating", async (t) => {
   for (const mode of ["rejected", "unconfirmed", "hung"]) {
-    await t.test(mode, async (t) => {
-      t.mock.timers.enable({ apis: ["setTimeout"] });
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(mode, async (subtest) => {
+      subtest.mock.timers.enable({ apis: ["setTimeout"] });
+      const f = await exploreFixture(subtest);
       let entered;
       const started = new Promise((resolve) => {
         entered = resolve;
@@ -353,9 +355,9 @@ test("deadline publication failures retain the report and deadline reason withou
       };
       const running = main(f.args, f.dependencies);
       await started;
-      t.mock.timers.tick(30 * 60_000);
+      subtest.mock.timers.tick(30 * 60_000);
       await publicationStarted;
-      if (mode === "hung") t.mock.timers.tick(30_000);
+      if (mode === "hung") subtest.mock.timers.tick(30_000);
       assert.equal(await running, 1);
       const state = await f.saved();
       assert.equal(state.terminationReason, "deadline");
@@ -393,8 +395,9 @@ test("context failures stop before investigation or publication without silently
     "pull-request",
     "missing",
   ]) {
-    await t.test(mode, async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(mode, async (subtest) => {
+      const f = await exploreFixture(subtest);
       if (mode === "unreadable")
         f.github.listComments = async () => {
           throw new Error("Cannot read page 2");
@@ -422,8 +425,9 @@ test("context failures stop before investigation or publication without silently
 
 test("execution and publication failures preserve truthful separate statuses and useful saved report", async (t) => {
   for (const mode of ["execution", "malformed", "publication"]) {
-    await t.test(mode, async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(mode, async (subtest) => {
+      const f = await exploreFixture(subtest);
       if (mode === "execution")
         f.dependencies.createPhaseRunner = async () => ({
           async run() {
@@ -470,6 +474,7 @@ test("Explore rejects implementation and triage options before any external acti
     "--review-pr",
     "--resume-checks",
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       main([...f.args, option, "x"], f.dependencies),
       /Unknown Explore option/
@@ -547,13 +552,13 @@ test("a transient writer lookup failure still publishes an attributed report", a
     createExploreGithub({
       ...options,
       env: {},
-      gh: async (args, options) => {
+      gh: async (args, callOptions) => {
         if (args[1] === "user") {
           if (++lookups === 1) throw new Error("Temporary identity failure");
           return "actual-writer";
         }
         if (args.includes("POST")) {
-          f.published.push(JSON.parse(options.input).body);
+          f.published.push(JSON.parse(callOptions.input).body);
           return JSON.stringify({ id: 123, user: { login: "actual-writer" } });
         }
         if (args.includes("--paginate")) return "[[]]";
@@ -597,9 +602,10 @@ test("an unavailable writer identity prevents unattributed publication", async (
 
 test("deadline during target lookup validates with the fresh publisher before writing", async (t) => {
   for (const target of ["pull-request", "missing", "unreadable", "issue"]) {
-    await t.test(target, async (t) => {
-      t.mock.timers.enable({ apis: ["setTimeout"] });
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(target, async (subtest) => {
+      subtest.mock.timers.enable({ apis: ["setTimeout"] });
+      const f = await exploreFixture(subtest);
       let entered;
       const started = new Promise((resolve) => {
         entered = resolve;
@@ -631,7 +637,7 @@ test("deadline during target lookup validates with the fresh publisher before wr
       };
       const running = main(f.args, f.dependencies);
       await started;
-      t.mock.timers.tick(30 * 60_000);
+      subtest.mock.timers.tick(30 * 60_000);
       assert.equal(await running, 1);
       assert.equal(f.tasks.length, 0);
       assert.equal(f.published.length, target === "issue" ? 1 : 0);

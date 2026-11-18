@@ -1,6 +1,7 @@
 // Shared fixture for the two-process activity tests: a source checkout, a fixture HOME whose canonical directory is
 // the fixture's, a file-backed fake label tracker and real coordinator child processes paused by
 // file barriers. Not a test file; it holds no assertions.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import {

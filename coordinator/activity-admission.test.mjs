@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
@@ -139,6 +140,7 @@ test("saved terminal outcomes and final-ended Explore records do not block admis
       "triage",
       "readiness-complete",
     ])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await seed(
         state,
         `done-${status}`,
@@ -228,6 +230,7 @@ test("readiness publication and answer-pin side files carrying a parent's taskId
   withState(async ({ state }) => {
     await seed(state, "parent", engineRecord("parent", "needs-human"));
     for (const [name, record] of Object.entries(readinessSideFiles("parent")))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(join(state, name), JSON.stringify(record));
     const { result, tracker } = await attempt(state);
     assert.equal(result.status, "human-review");

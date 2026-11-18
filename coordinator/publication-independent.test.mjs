@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -12,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { inspect } from "node:util";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { createGitPublisher, publishDraftPullRequest } from "./publication.mjs";
 
@@ -205,6 +207,33 @@ test("a failing setup command blocks publication and names the command", async (
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
+});
+
+test("a setup failure exposes only its bounded summary, without the raw subprocess cause", async (t) => {
+  const f = await fixture(t);
+  const canary = "synthetic-setup-output-canary";
+  await writeFile(
+    join(f.repo, "setup-failure.mjs"),
+    `process.stdout.write(${JSON.stringify(canary)} + "x".repeat(5000)); process.exit(3);\n`
+  );
+  git(f.repo, "add", "setup-failure.mjs");
+  const head = await f.commitInRun("two\n");
+  await assert.rejects(
+    f.publisher.publishBranch({
+      branch: "factory/issue-8",
+      commit: head,
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+      setupCommands: ["node setup-failure.mjs"],
+    }),
+    (error) => {
+      assert.match(error.message, /Publication setup exited with code 3/);
+      assert.equal(error.cause, undefined);
+      assert.equal(inspect(error, { depth: null }).includes(canary), false);
+      return true;
+    }
+  );
+  assert.throws(() => git(f.remote, "rev-parse", ref));
 });
 
 test("publishDraftPullRequest hands the run's recorded setup commands to the publisher", async (t) => {

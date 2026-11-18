@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -294,6 +295,7 @@ test("tracker discussion: issue body+comments and PR comments/reviews, factory m
 test("createGhWriters: explicit credential vs gh fallback produce usable writers and identity", async () => {
   for (const credential of ["tok", undefined]) {
     const gh = fakeGh({ "api user": "who\n" });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const writers = await createGhWriters({
       repo: "o/r",
       issue: 7,
@@ -347,6 +349,7 @@ test("implementation wiring: token from env, repo inferred from origin, PR base 
       [{}, "gh-fallback"],
     ]) {
       const gh = fakeGh({ "api user": "u\n" });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const writers = await createImplementationWriters({
         repositoryPath: dir,
         issue: 5,

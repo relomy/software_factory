@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -36,7 +37,9 @@ async function fixture({ ignore = "", files = {}, hooksPath } = {}) {
   run(source, "init", "--quiet", "--initial-branch=main");
   await writeFile(join(source, ".gitignore"), ignore);
   for (const [path, contents] of Object.entries(files)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(join(source, path), contents, { mode: 0o755 });
   }
   run(source, "add", ".");
@@ -59,7 +62,9 @@ async function fixture({ ignore = "", files = {}, hooksPath } = {}) {
 
 async function generatedHooks(source, directory, files) {
   for (const [name, contents] of Object.entries(files)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, directory), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(join(source, directory, name), contents, { mode: 0o755 });
   }
 }

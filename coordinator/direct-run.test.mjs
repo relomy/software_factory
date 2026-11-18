@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -151,7 +152,11 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository },
       }),
-      /Cannot resolve main/
+      (error) => {
+        assert.match(error.message, /Cannot resolve main/);
+        assert.equal(error.cause, undefined);
+        return true;
+      }
     );
     assert.deepEqual(calls, []);
     await assert.rejects(readFile(join(stateDirectory, "direct-task.json")), {
@@ -177,6 +182,7 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
 test("direct run cannot be combined with resume modes", () =>
   withEnvironment(async ({ stateDirectory }) => {
     for (const extra of [{ resumeChecks: true }]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         runTask(directTask, directRunner([]), stateDirectory, {
           coordinatorIdentity,

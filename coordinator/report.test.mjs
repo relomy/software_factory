@@ -1034,7 +1034,7 @@ test("an implementation invalid-result report says the result report was unusabl
 });
 
 test("an invalid-result report with no head move says there is nothing to check or preserve", () => {
-  const { raw, error, ...state } = invalidResultState();
+  const { raw, error: _error, ...state } = invalidResultState();
   const body = buildRunReport(state);
   assert.match(body, /nothing to check or preserve/i);
   assert.doesNotMatch(body, /branch .*-saved-|push origin/);
@@ -1044,7 +1044,11 @@ test("an invalid-result report with no head move says there is nothing to check 
 
 test("an invalid-result report for a head the remote already holds prints neither command", () => {
   const head = "3".repeat(40);
-  const { raw, error, ...state } = invalidResultState({
+  const {
+    raw: _raw,
+    error: _error,
+    ...state
+  } = invalidResultState({
     head,
     published: true,
   });
@@ -1158,7 +1162,11 @@ test("a human-review end with an unreadable review says so, that the PR was left
 });
 
 test("an unreadable review with no PR says there is none and keeps the raw review in the report", () => {
-  const { raw, error, ...state } = unreadableReviewState({
+  const {
+    raw,
+    error: _error,
+    ...state
+  } = unreadableReviewState({
     pullRequest: false,
     comment: { status: "skipped" },
   });
@@ -1171,7 +1179,11 @@ test("an unreadable review with no PR says there is none and keeps the raw revie
 });
 
 test("an unreadable review whose comment could not be written says so and does not claim it was posted", () => {
-  const { raw, error, ...state } = unreadableReviewState({
+  const {
+    raw: _raw,
+    error: _error,
+    ...state
+  } = unreadableReviewState({
     comment: { status: "failed", error: "comment write refused" },
   });
   const body = buildRunReport(state);
@@ -1182,7 +1194,7 @@ test("an unreadable review whose comment could not be written says so and does n
 });
 
 test("an unreadable review on a PR that is not draft says it was left as it was", () => {
-  const { raw, error, ...state } = unreadableReviewState();
+  const { raw: _raw, error: _error, ...state } = unreadableReviewState();
   state.publication.pullRequest.draft = false;
   const body = buildRunReport(state);
   assert.match(
@@ -1234,7 +1246,11 @@ test("a needs-human unreadable review with a reviewer commit reports the commit,
 
 test("a needs-human unreadable review with no PR says no comment was posted", () => {
   const head = "5".repeat(40);
-  const { raw, error, ...state } = unreadableReviewState({
+  const {
+    raw,
+    error: _error,
+    ...state
+  } = unreadableReviewState({
     head,
     pullRequest: false,
     comment: { status: "skipped" },
@@ -1261,7 +1277,7 @@ test("a raw block or error holding any factory marker reaches the report with no
     ["an implementation", invalidResultState],
     ["a review", unreadableReviewState],
   ]) {
-    const { raw, error, ...state } = build();
+    const { raw: _raw, error: _error, ...state } = build();
     const entry = state.history[0];
     entry.invalidResult.blocks = [planted];
     entry.invalidResult.error = planted;
@@ -1282,7 +1298,7 @@ test("a raw block or error holding any factory marker reaches the report with no
 
 test("an invalid-result report whose checks could not complete says so and keeps the preserve and push commands", () => {
   const head = "3".repeat(40);
-  const { raw, error, ...state } = invalidResultState({ head });
+  const { raw: _raw, error: _error, ...state } = invalidResultState({ head });
   state.checkAttempts = [
     { attempt: 1, head, result: "error", error: "checks sandbox crashed" },
   ];
@@ -1306,7 +1322,7 @@ test("an invalid-result report whose checks could not complete says so and keeps
 test("an invalid-result report lists every commit the phase made, in order", () => {
   const head = "3".repeat(40);
   const first = "2".repeat(40);
-  const { raw, error, ...state } = invalidResultState({ head });
+  const { raw: _raw, error: _error, ...state } = invalidResultState({ head });
   state.history[0].commits = [{ sha: first }, { sha: head }];
   const body = buildRunReport(state);
   assert.match(
@@ -1315,7 +1331,7 @@ test("an invalid-result report lists every commit the phase made, in order", () 
   );
   const single = invalidResultState({ head });
   single.history[0].commits = [{ sha: head }];
-  const { raw: _raw, error: _error, ...singleState } = single;
+  const { raw: _singleRaw, error: _singleError, ...singleState } = single;
   assert.match(
     buildRunReport(singleState),
     new RegExp(`The implementation phase made 1 commit: ${head}\\.`)

@@ -6,10 +6,13 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
-import { createExploreGithub as productionExploreGithub } from "./explore.mjs";
+import {
+  createExploreGithub as productionExploreGithub,
+  runExploreCommand,
+} from "./explore.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { createLangfuseObserver } from "./observation.mjs";
-import { hostGit } from "./host-git.mjs";
+import { hostGit, repositorySlug } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
@@ -24,7 +27,7 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
 } from "./run-repository.mjs";
-import { runExploreCommand } from "./explore.mjs";
+
 import { runStatusCommand } from "./status.mjs";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
 import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.mjs";
@@ -52,7 +55,7 @@ import {
   reviewTask,
 } from "./review-request.mjs";
 import { taskFromIssue } from "./issue-task.mjs";
-import { repositorySlug } from "./host-git.mjs";
+
 import {
   resolveModelSelection,
   assertModelSelection,

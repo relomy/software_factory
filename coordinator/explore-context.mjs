@@ -69,6 +69,7 @@ export async function loadExploreReferences({
     }
     attempts++;
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Respect the shared reference-fetch budget before starting another request.
       const content = await bounded(() => github.getReference(url));
       if (!content || typeof content !== "object")
         throw new Error("Unreadable reference");

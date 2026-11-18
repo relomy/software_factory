@@ -16,8 +16,12 @@ import {
   writePrivate,
   makeTreePrivate,
 } from "./private-files.mjs";
-import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
-import { repositorySlug } from "./host-git.mjs";
+import {
+  hostGit,
+  hostGitPassthroughStderr,
+  repositorySlug,
+} from "./host-git.mjs";
+
 import {
   createGhRunner,
   createGhTracker,
@@ -565,11 +569,12 @@ export async function runExploreCommand(
         let deadlineDraft;
         try {
           if (!lstatSync(draftDirectory).isDirectory())
+            // oxlint-disable-next-line eslint/preserve-caught-error -- This is a new draft-validation failure, independent of the outer investigation error.
             throw new Error("Draft directory is not a directory");
-          const names = readdirSync(draftDirectory)
+          const draftNames = readdirSync(draftDirectory)
             .filter((name) => /^\d{4,}\.json$/u.test(name))
             .sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)));
-          for (const name of names) {
+          for (const name of draftNames) {
             const path = join(draftDirectory, name);
             try {
               const stat = lstatSync(path);
@@ -590,17 +595,17 @@ export async function runExploreCommand(
               // A write interrupted before its atomic rename is not a usable draft.
             }
           }
-        } catch (error) {
-          state.draftError = String(error);
+        } catch (caughtError) {
+          state.draftError = String(caughtError);
         }
         state.report = renderDeadlineReport(deadlineDraft);
         save();
         try {
           await closeExecution(runner, { discard: !state.runRepository });
-        } catch (error) {
-          state.cleanupError = String(error);
-          retainExecutionLease(lease, error);
-          throw error;
+        } catch (caughtError) {
+          state.cleanupError = String(caughtError);
+          retainExecutionLease(lease, caughtError);
+          throw caughtError;
         }
         // The investigation signal is expired. Give only the host-side publication
         // a separate, bounded cleanup window; never start another investigation.
@@ -640,6 +645,7 @@ export async function runExploreCommand(
             interrupted,
           ]);
           if (!comment?.id)
+            // oxlint-disable-next-line eslint/preserve-caught-error -- Missing publication identity is a new failure, independent of the outer investigation error.
             throw new Error(
               "GitHub publication returned no comment identity; publication is unconfirmed"
             );
@@ -648,7 +654,7 @@ export async function runExploreCommand(
             status: "published",
             comment,
           };
-        } catch (error) {
+        } catch (caughtError) {
           if (publicationController.signal.aborted) {
             retainExecutionLease(
               lease,
@@ -661,7 +667,7 @@ export async function runExploreCommand(
           state.publication = {
             ...state.publication,
             status: "failed",
-            error: String(error),
+            error: String(caughtError),
           };
         } finally {
           clearTimeout(publicationTimer);
@@ -706,6 +712,7 @@ export async function runExploreCommand(
       } catch (error) {
         // An unsaved end fact must not be left where a later save could make it a claim.
         delete state.finalEndedAt;
+        // oxlint-disable-next-line eslint/no-unsafe-finally -- A failed final-state save must override success and prevent activity-label removal.
         throw error;
       }
       // Still under the lease: end the label from the saved final-end evidence (contained; never throws).

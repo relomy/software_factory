@@ -48,6 +48,7 @@ test("supervisor captures full child output and the real child exit code", async
       record.eventsPath,
       join(logDirectory, "coordinator-exit-fixture.exit.json"),
     ])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal((await stat(path)).mode & 0o777, 0o600);
   } finally {
     await rm(root, { recursive: true, force: true });

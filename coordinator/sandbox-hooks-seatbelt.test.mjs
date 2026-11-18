@@ -1,7 +1,8 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
-// The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, the commit subject
+// The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, oxlint, the commit subject
 // check); the sandbox's setup is `npm ci`, which needs the network and the npm cache.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -72,12 +73,15 @@ async function sourceWithHuskyOnHost(root) {
     "package.json",
     "package-lock.json",
     ".lintstagedrc",
+    ".oxlintrc.json",
     ".prettierrc",
     ".husky/commit-msg",
     ".husky/pre-commit",
     "scripts/check-commit-subject.sh",
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await cp(join(repositoryRoot, path), join(source, path));
   }
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
@@ -129,12 +133,22 @@ test(
       assert.equal(recorded[0].directory, ".husky/_");
 
       const sandbox = runner.sandbox;
-      await sandbox.exec(`printf 'const   a  =  {b:1}\\n' > probe.js`);
+      await sandbox.exec(`printf 'debugger;\\n' > probe.js`);
       await sandbox.exec("git add probe.js");
       const commit = (subject) =>
         sandbox.exec(
           `git -c user.name=T -c user.email=t@example.com commit -m '${subject}'`
         );
+
+      const lintRejected = await commit("feat: add probe file");
+      assert.notEqual(lintRejected.exitCode, 0);
+      assert.match(
+        `${lintRejected.stdout}${lintRejected.stderr}`,
+        /no-debugger/
+      );
+
+      await sandbox.exec(`printf 'export const   a  =  {b:1}\\n' > probe.js`);
+      await sandbox.exec("git add probe.js");
 
       const rejected = await commit("bad subject here");
       assert.notEqual(rejected.exitCode, 0, rejected.stdout);
@@ -152,7 +166,7 @@ test(
       // lint-staged ran prettier on the staged file before the commit was made.
       assert.equal(
         (await sandbox.exec("git show HEAD:probe.js")).stdout,
-        "const a = { b: 1 };\n"
+        "export const a = { b: 1 };\n"
       );
       // The host-side copy is ignored, so it did not dirty the worktree, and the source's config is untouched.
       assert.equal((await sandbox.exec("git status --porcelain")).stdout, "");

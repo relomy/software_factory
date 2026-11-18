@@ -1,6 +1,7 @@
 // `review --pr`: a thin request for the existing PR review path. Identity comes only from the saved run record and
 // its saved publication facts, never from pull request text. Fixture tests at the CLI entry with injected writers and
 // phase runner over temporary Git repositories; HOME points at the fixture so the canonical directory is the fixture's.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -41,11 +42,14 @@ async function snapshot(directory, prefix = "") {
   for (const name of (await readdir(directory)).sort()) {
     const path = join(directory, name);
     const key = `${prefix}${name}`;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     if ((await stat(path)).isDirectory()) {
       entries[`${key}/`] = "dir";
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       Object.assign(entries, await snapshot(path, `${key}/`));
     } else
       entries[key] = createHash("sha256")
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         .update(await readFile(path))
         .digest("hex");
   }
@@ -115,6 +119,7 @@ async function withReviewRequest(
         JSON.stringify(record(prHead))
       );
     for (const [name, contents] of Object.entries(extraRecords))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(join(canonical, name), JSON.stringify(contents));
     // Retained work and a report of the saved run: a review request must leave both untouched.
     await mkdir(join(canonical, "runtime", SAVED_ID), { recursive: true });
@@ -397,6 +402,7 @@ test("review --pr rejects options that would supply identity or change the revie
       ["--no-writers"],
       ["--issue", "3"],
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const out = await runCli(args(...extra), deps);
       assert.match(
         out.thrown?.message ?? "",
@@ -422,7 +428,7 @@ test("a review request passes the saved association to the review path, so admis
     assert.deepEqual(created, []);
     const writes = tracker.calls
       .filter((call) => call.operation !== "read")
-      .map(({ signal, ...call }) => call);
+      .map(({ signal: _signal, ...call }) => call);
     assert.deepEqual(writes, [
       { operation: "add", repo: "o/r", issue: 12, label: "agent:in-progress" },
       {

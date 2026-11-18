@@ -146,6 +146,7 @@ test("CLI malformed opt-in preserves the disabled exit code and saved outcome", 
     assert.equal(child.error, undefined);
     assert.equal(child.status, 3, child.stderr);
     const saved = JSON.parse(
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await readFile(join(stateDirectory, "cli-observation.json"), "utf8")
     );
     assert.equal(saved.status, "needs-human");
@@ -204,7 +205,9 @@ test("disabled and malformed host configurations are no-ops with at most one fix
     });
     observer.run(facts);
     observer.attempt(facts);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await observer.flush();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await observer.flush();
     assert.deepEqual(
       diagnostics,
@@ -326,11 +329,13 @@ test("observer failures leave persisted execution and cleanup unchanged", async 
       },
     }),
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const directory = await mkdtemp(
       join(tmpdir(), "factory-observer-failure-")
     );
     t.after(() => rm(directory, { recursive: true, force: true }));
     let closed = false;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       runTask(
         { id: "failure", input: { head: "1".repeat(40) } },
@@ -352,12 +357,14 @@ test("observer failures leave persisted execution and cleanup unchanged", async 
       /runner failure/
     );
     const saved = JSON.parse(
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await readFile(join(directory, "failure.json"), "utf8")
     );
     assert.equal(saved.status, "failed");
     assert.equal(saved.error, "runner failure");
     assert.equal(saved.history[0].status, "failed");
     assert.equal(closed, true);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(access(join(directory, "active-task.lock")));
     assert.ok(!JSON.stringify(saved).includes("PRIVATE"));
   }
@@ -466,7 +473,9 @@ test("queue overflow, transport throw and rejection are bounded", async () => {
       diagnostic: () => diagnostics.push("delivery"),
     });
     observer.run(facts);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await observer.flush();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await observer.flush();
     assert.deepEqual(diagnostics, ["delivery"]);
   }

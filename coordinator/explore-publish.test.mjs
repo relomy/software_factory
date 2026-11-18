@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -91,8 +92,9 @@ test("retry fails closed on unreadable discussion, duplicate markers and removed
     "removed",
     "ambiguous-edited",
   ]) {
-    await t.test(mode, async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(mode, async (subtest) => {
+      const f = await exploreFixture(subtest);
       const create = f.github.createComment;
       if (mode === "ambiguous-edited")
         f.github.createComment = async (...args) => {
@@ -220,8 +222,9 @@ test("publish rejects wrong targets, missing reports and unsafe run paths before
 
 test("retry requires a usable saved report, publication status and writer identity", async (t) => {
   for (const field of ["report", "publication", "writerIdentity"]) {
-    await t.test(field, async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(field, async (subtest) => {
+      const f = await exploreFixture(subtest);
       await main(f.args, f.dependencies);
       const saved = await f.saved();
       const damaged = { ...saved, [field]: field === "report" ? "" : {} };
@@ -285,8 +288,9 @@ test("a retry retains writer identity and refuses a new write using a different 
 
 test("edited published comments conflict even if their marker was removed, while independent runs publish", async (t) => {
   for (const removeMarker of [false, true]) {
-    await t.test(String(removeMarker), async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(String(removeMarker), async (subtest) => {
+      const f = await exploreFixture(subtest);
       assert.equal(await main(f.args, f.dependencies), 0);
       const saved = await f.saved();
       const comment = f.comments.at(-1);

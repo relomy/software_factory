@@ -124,6 +124,7 @@ async function destinationProblem(worktreePath, destination) {
     current = join(current, part);
     let entry;
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Resolve each parent before checking the next directory.
       entry = await lstat(current);
     } catch (error) {
       if (error?.code === "ENOENT") break;

@@ -85,7 +85,7 @@ export function observeWorktrees(create, onEvent, trustedProbe) {
     worktree.createSandbox = async (...options) => {
       const sandbox = await open(...options);
       const run = sandbox.run.bind(sandbox);
-      sandbox.run = (options) => {
+      sandbox.run = (callOptions) => {
         // Explore intentionally ignores commands in issue data. Supply the
         // operator's experiment as trusted task text using native prompt files,
         // retaining the complete production template and its argument binding.
@@ -97,18 +97,18 @@ export function observeWorktrees(create, onEvent, trustedProbe) {
           );
           writeFileSync(
             promptFile,
-            `${trustedProbe.preamble}\n\n${readFileSync(options.promptFile, "utf8")}`,
+            `${trustedProbe.preamble}\n\n${readFileSync(callOptions.promptFile, "utf8")}`,
             { mode: 0o600, flag: "wx" }
           );
           prompt = { promptFile };
         }
         return run({
-          ...options,
+          ...callOptions,
           ...prompt,
           logging: {
-            ...options.logging,
+            ...callOptions.logging,
             onAgentStreamEvent(event) {
-              options.logging?.onAgentStreamEvent?.(event);
+              callOptions.logging?.onAgentStreamEvent?.(event);
               onEvent(event);
             },
           },
@@ -305,10 +305,10 @@ export async function runFailureScenario({
           executionSignal.removeEventListener("abort", aborted);
         }
       },
-      async close(options) {
+      async close(callOptions) {
         result.close = "pending";
         try {
-          await native.close(options);
+          await native.close(callOptions);
           result.close = "returned";
         } catch (error) {
           result.close = "failed";

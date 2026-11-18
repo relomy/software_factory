@@ -103,6 +103,7 @@ test("a baseline run that cannot complete labels every failure unknown", async (
       [head]: failed("check-01 exited with code 1"),
       [base]: baseline,
     });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const checks = await runChecksAndAttribute(
       { head, baseCommit: base },
       { runner }

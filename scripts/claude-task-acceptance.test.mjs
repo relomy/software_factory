@@ -1,5 +1,6 @@
 import { encodeClaudeProjectPath } from "../coordinator/test-claude-project-path.mjs";
 import assert from "node:assert/strict";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.mjs";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
@@ -130,13 +131,14 @@ process.stdin.on('end', () => {
                 const sandbox = await worktree.createSandbox(sandboxOptions);
                 return {
                   ...sandbox,
-                  run(options) {
+                  run(callOptions) {
                     return sandbox.run({
-                      ...options,
+                      ...callOptions,
                       agent: {
-                        ...options.agent,
+                        ...callOptions.agent,
                         buildPrintCommand(args) {
-                          const built = options.agent.buildPrintCommand(args);
+                          const built =
+                            callOptions.agent.buildPrintCommand(args);
                           return {
                             ...built,
                             command: built.command.replace(

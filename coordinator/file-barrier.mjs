@@ -18,11 +18,13 @@ export async function waitForFile(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll after each delay until the previous filesystem observation changes.
       await access(path);
       return;
     } catch {
       if (Date.now() >= deadline)
         throw new Error(`Timed out after ${timeoutMs} ms waiting for ${path}`);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll after each delay until the previous filesystem observation changes.
       await pause();
     }
   }
@@ -51,6 +53,7 @@ export function createFileBarrier({
         throw new Error(
           `Timed out after ${timeoutMs} ms waiting for ${release}`
         );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll after each delay until the previous filesystem observation changes.
       await pause();
     }
   };

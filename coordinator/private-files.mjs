@@ -31,7 +31,9 @@ export async function makeTreePrivate(root) {
   await chmod(root, 0o700);
   for (const entry of entries) {
     const path = join(root, entry.name);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: finish each evidence subtree before visiting its next sibling.
     if (entry.isDirectory()) await makeTreePrivate(path);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: finish each evidence subtree before visiting its next sibling.
     else if (entry.isFile()) await chmod(path, 0o600);
   }
 }

@@ -54,6 +54,7 @@ while (signalGroup(0)) {
     // Do not let the caller remove a workspace with active writers.
     process.exit(125);
   }
+  // oxlint-disable-next-line eslint/no-await-in-loop -- Wait for the current clone process to settle before checking again.
   await new Promise((resolve) => setTimeout(resolve, 25));
 }
 clearTimeout(escalation);

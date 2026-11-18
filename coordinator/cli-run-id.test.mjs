@@ -1,6 +1,7 @@
 // The coordinator run id printed in the ended-run output (the line the factory workflow's Actions summary greps)
 // identifies the execution that just ended: the same id recorded for it in the saved state and in its lifecycle
 // diagnostics, never a lookup through mutable status.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

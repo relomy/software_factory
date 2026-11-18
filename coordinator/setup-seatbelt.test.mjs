@@ -3,6 +3,7 @@
 // visible to later execs on the shared worktree, and a failing command failing the open with nothing left open.
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without Command Line Tools Git.
 import assert from "node:assert/strict";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -202,15 +203,13 @@ test(
           (await stat(runner.diagnosticsDirectory)).mode & 0o777,
           0o700
         );
-        for (const extension of ["events.jsonl", "stdout", "stderr", "json"])
-          assert.equal(
-            (
-              await stat(
-                join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`)
-              )
-            ).mode & 0o777,
-            0o600
+        for (const extension of ["events.jsonl", "stdout", "stderr", "json"]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: inspect one fixture artifact at a time.
+          const info = await stat(
+            join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`)
           );
+          assert.equal(info.mode & 0o777, 0o600);
+        }
         const order = await runner.sandbox.exec("cat order.log");
         assert.equal(order.stdout, "first\nsecond\n");
         const marker = await runner.sandbox.exec("cat setup.marker");
@@ -282,6 +281,7 @@ test(
       for (let attempt = 0; attempt < 20 && running; attempt += 1) {
         try {
           execFileSync("pgrep", ["-f", marker], { stdio: "ignore" });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await new Promise((resolve) => setTimeout(resolve, 250));
         } catch {
           running = false;

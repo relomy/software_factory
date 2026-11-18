@@ -179,6 +179,7 @@ export function createGhTracker({
         );
       } catch (error) {
         if (signal?.aborted) throw error;
+        // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the label failure summary without retaining raw transport fields or nested causes.
         throw new Error(
           `Repository label ${label} does not exist or cannot be read; it is not created (${error.message})`
         );

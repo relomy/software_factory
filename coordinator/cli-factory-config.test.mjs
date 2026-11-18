@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -139,6 +140,7 @@ test("model commands reject unknown providers, omitted models and fixture provid
         /requires.*codex/,
       ],
     ])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         runCli(
           [
@@ -857,11 +859,13 @@ for (const provider of ["codex", "claude"])
         ["--provider", provider === "codex" ? "claude" : "codex"],
         ["--model", "replacement"],
       ]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           runCli([...recovery, ...override], { createPhaseRunner }),
           /Conflicting/
         );
         assert.equal(created, false);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         assert.equal(await readFile(statePath, "utf8"), before);
       }
       assert.equal(await runCli(recovery, { createPhaseRunner }), 2);

@@ -54,11 +54,13 @@ export async function runObservedPush({ args, cwd, env }) {
       directory = await mkdtemp(join(homedir(), ".factory-push-hooks-"));
       for (const name of await readdir(hooks)) {
         const original = join(hooks, name);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: inspect and write one hook proxy at a time.
         if (!(await executable(original))) continue;
         const command =
           name === "pre-push"
             ? `${quote(process.execPath)} ${quote(supervisor)} ${quote(original)} "$@"`
             : `${quote(original)} "$@" 3>&-`;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: inspect and write one hook proxy at a time.
         await writeFile(join(directory, name), `#!/bin/sh\nexec ${command}\n`, {
           mode: 0o700,
           flag: "wx",

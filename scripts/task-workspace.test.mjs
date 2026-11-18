@@ -61,12 +61,12 @@ for (const [stage, needle] of [
     );
     writeFileSync(
       join(bin, "git"),
-      `#!/bin/sh\n[ \"$1\" != clone ] || { mkdir \"$4\"; sleep 1; }\n`,
+      `#!/bin/sh\n[ "$1" != clone ] || { mkdir "$4"; sleep 1; }\n`,
       { mode: 0o755 }
     );
     writeFileSync(
       join(bin, "npm"),
-      `#!/bin/sh\ntouch \"$RUNNER_TEMP/product-started\"\n`,
+      `#!/bin/sh\ntouch "$RUNNER_TEMP/product-started"\n`,
       { mode: 0o755 }
     );
     try {
@@ -304,11 +304,11 @@ test("cancellation during clone removes the allocated workspace", async () => {
     stdio: ["ignore", "pipe", "pipe"],
   });
   try {
-    await new Promise((resolve, reject) => {
-      child.stdout.once("data", resolve);
+    await new Promise((fulfill, reject) => {
+      child.stdout.once("data", fulfill);
       child.once("exit", () => reject(new Error("clone did not start")));
     });
-    const ended = new Promise((resolve) => child.once("close", resolve));
+    const ended = new Promise((fulfill) => child.once("close", fulfill));
     child.kill("SIGTERM");
     assert.equal(await ended, 143);
     assert.deepEqual(readdirSync(root), ["bin"]);
@@ -360,15 +360,15 @@ test("Actions shell cancellation cleans the task workspace", async () => {
     diagnostics += data;
   });
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise((fulfill, reject) => {
       child.stdout.on("data", (data) => {
-        if (data.toString().includes("phase cancellation-hold")) resolve();
+        if (data.toString().includes("phase cancellation-hold")) fulfill();
       });
       child.once("close", () =>
         reject(new Error("hold not reached: " + diagnostics))
       );
     });
-    const ended = new Promise((resolve) => child.once("exit", resolve));
+    const ended = new Promise((fulfill) => child.once("exit", fulfill));
     child.kill("SIGINT");
     let timeout;
     try {
@@ -444,10 +444,10 @@ psTest(
     });
     let output = "";
     try {
-      await new Promise((resolve, reject) => {
+      await new Promise((fulfill, reject) => {
         child.stdout.on("data", (data) => {
           output += data;
-          if (data.toString().includes("phase cancellation-hold")) resolve();
+          if (data.toString().includes("phase cancellation-hold")) fulfill();
         });
         child.once("close", (code, signal) =>
           reject(
@@ -457,7 +457,7 @@ psTest(
           )
         );
       });
-      const ended = new Promise((resolve) => child.once("close", resolve));
+      const ended = new Promise((fulfill) => child.once("close", fulfill));
       child.kill("SIGTERM");
       assert.equal(await ended, 143, diagnostics);
       const verified = spawnSync(
@@ -534,8 +534,8 @@ for (const code of [0, 7]) {
 test("cancellation terminates descendants and removes only the task workspace", async () => {
   const root = mkdtempSync(join(tmpdir(), "task-test-"));
   const marker = join(root, "unrelated");
-  const { writeFileSync } = await import("node:fs");
-  writeFileSync(marker, "keep");
+  const { writeFileSync: writeMarker } = await import("node:fs");
+  writeMarker(marker, "keep");
   const child = spawn(
     process.execPath,
     [
@@ -550,15 +550,15 @@ test("cancellation terminates descendants and removes only the task workspace", 
     }
   );
   try {
-    const pid = await new Promise((resolve, reject) => {
+    const pid = await new Promise((fulfill, reject) => {
       let output = "";
-      const finish = (error, pid) => {
+      const finish = (error, reportedPid) => {
         clearTimeout(timer);
         child.stdout.off("data", onData);
         child.off("error", onError);
         child.off("close", onClose);
         if (error) reject(error);
-        else resolve(pid);
+        else fulfill(reportedPid);
       };
       const fail = (reason) =>
         finish(
@@ -575,12 +575,12 @@ test("cancellation terminates descendants and removes only the task workspace", 
           return;
         }
         const line = output.slice(0, newline).trim();
-        const pid = Number(line);
-        if (!/^[1-9]\d*$/.test(line) || !Number.isSafeInteger(pid)) {
+        const reportedPid = Number(line);
+        if (!/^[1-9]\d*$/.test(line) || !Number.isSafeInteger(reportedPid)) {
           fail("received an invalid PID line");
           return;
         }
-        finish(null, pid);
+        finish(null, reportedPid);
       };
       const onError = (error) => fail(`could not start (${error.code})`);
       const onClose = (code, signal) =>
@@ -592,7 +592,7 @@ test("cancellation terminates descendants and removes only the task workspace", 
       child.once("error", onError);
       child.once("close", onClose);
     });
-    const ended = new Promise((resolve) => child.once("close", resolve));
+    const ended = new Promise((fulfill) => child.once("close", fulfill));
     child.kill("SIGTERM");
     assert.equal(await ended, 143);
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });

@@ -1,6 +1,8 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inspect } from "node:util";
 import { createGhTracker } from "./gh.mjs";
 
 // Fake gh: a command runner `(args, { env, input, signal }) -> stdout`. No real gh, no network.
@@ -54,6 +56,7 @@ test("an observation that is not a complete label list is an error, never an emp
       repo: "o/r",
       gh: fakeGh({ "issues/7/labels": reply }),
     });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       tracker.readIssueLabels({ repo: "o/r", issue: 7 }),
       /label/
@@ -102,6 +105,31 @@ test("a missing repository label is reported and never created", async () => {
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     /does not exist.*not created/s
+  );
+  assert.equal(gh.calls.length, 1);
+});
+
+test("a label lookup failure drops raw transport fields and nested causes", async () => {
+  const canary = "synthetic-label-transport-canary";
+  const transportError = Object.assign(new Error("lookup failed"), {
+    stderr: canary,
+    stdout: canary,
+    spawnargs: [canary],
+    cause: new Error(canary),
+  });
+  const gh = fakeGh({ [`repos/o/r/labels/${encoded}`]: transportError });
+  const tracker = createGhTracker({ repo: "o/r", gh, credential: canary });
+  await assert.rejects(
+    tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
+    (error) => {
+      assert.match(
+        error.message,
+        /does not exist.*not created.*lookup failed/s
+      );
+      assert.equal(error.cause, undefined);
+      assert.equal(inspect(error, { depth: null }).includes(canary), false);
+      return true;
+    }
   );
   assert.equal(gh.calls.length, 1);
 });

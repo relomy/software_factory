@@ -312,6 +312,7 @@ test("an abandoned execution is never resumed: both resume paths refuse, and new
     await abandonSaved(canonical, "task-a");
     const before = await readFile(join(canonical, "task-a.json"), "utf8");
     for (const options of [{ resumeChecks: true }]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         runTask(taskNamed("task-a"), scenario("human-review"), canonical, {
           coordinatorIdentity,

@@ -168,10 +168,12 @@ async function readSavedRecord(stateDirectory, taskId) {
   } catch (error) {
     if (error?.code === "ENOENT")
       throw new Error(
-        `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`
+        `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`,
+        { cause: error }
       );
     throw new Error(
-      `The saved run record for task ${taskId} cannot be read: ${error instanceof Error ? error.message : String(error)}`
+      `The saved run record for task ${taskId} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
     );
   }
   if (saved?.taskId !== taskId)

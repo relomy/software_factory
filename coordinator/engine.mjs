@@ -74,6 +74,7 @@ export function resolveMainTip({ repositoryPath }) {
       "main tip"
     );
   } catch (error) {
+    // oxlint-disable-next-line eslint/preserve-caught-error -- Retain the existing Git failure summary without attaching raw subprocess output.
     throw new Error(
       `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`
     );
@@ -447,12 +448,14 @@ export async function runTask(
             kind: error.kind,
             error: error.resultError,
             blocks: error.blocks,
-            turns: error.turns.map(({ kind, error, blocks, evidence }) => ({
-              kind,
-              error,
-              blocks,
-              ...(evidence ? { evidence: evidence.path } : {}),
-            })),
+            turns: error.turns.map(
+              ({ kind, error: caughtError, blocks, evidence }) => ({
+                kind,
+                error: caughtError,
+                blocks,
+                ...(evidence ? { evidence: evidence.path } : {}),
+              })
+            ),
           };
         }
         // The model finished before the phase failed (the source git guard fires after it): keep what it did.
@@ -635,20 +638,24 @@ export async function runTask(
       while (true) {
         let checks;
         if (!covered) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           checks = await attributedChecks(state.currentHead);
           if (checks.result === "question") {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
             return await finish(statePath, state, "needs-human", {
               reasonKind: "question",
               questions: checks.questions,
             });
           }
         }
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const step = await correctIfNeeded(checks, {
           failedStage: "final-checks",
         });
         if (!step) return undefined;
         if (step.ended) {
           // Best effort: a failed notice is recorded and never changes the outcome.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           const notice = await notifyFinalChecksFailed({
             publication,
             task,
@@ -661,6 +668,7 @@ export async function runTask(
               error: notice.error,
               at: new Date().toISOString(),
             });
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
             await persist(statePath, state);
           }
           return step.ended;
@@ -850,13 +858,16 @@ export async function runTask(
       }
 
       while (true) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const checks = await attributedChecks(state.currentHead);
         if (checks.result === "question") {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finish(statePath, state, "needs-human", {
             reasonKind: "question",
             questions: checks.questions,
           });
         }
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const step = await correctIfNeeded(checks);
         if (step?.ended) return step.ended;
         if (step) continue;
@@ -868,7 +879,9 @@ export async function runTask(
             commit: state.currentHead,
             at: new Date().toISOString(),
           });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           await persist(statePath, state);
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           state.publication = await publishDraftPullRequest({
             publication,
             task,
@@ -879,15 +892,19 @@ export async function runTask(
             ...state.publication,
             at: new Date().toISOString(),
           });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           await persist(statePath, state);
         }
 
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         if (publication) return await finalReview();
 
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const review = await phase("review", { head: state.currentHead });
         if (review.reviewedHead !== state.currentHead)
           throw new Error("Review identity does not match the current head");
         if (review.result === "reviewed") {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finalReview({
             review,
             publishedHead: state.currentHead,
@@ -895,9 +912,11 @@ export async function runTask(
           });
         }
         state.reviewedHeads.push({ head: review.reviewedHead });
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         await persist(statePath, state);
 
         if (review.result === "question") {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finish(statePath, state, "needs-human", {
             reasonKind: "question",
             questions: review.questions,
@@ -905,6 +924,7 @@ export async function runTask(
           });
         }
         if (review.result === "approved") {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finish(statePath, state, "human-review", {
             findings: [],
           });
@@ -913,11 +933,13 @@ export async function runTask(
           throw new Error(`Unsupported review result: ${review.result}`);
         }
         if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
           return await finish(statePath, state, "human-review", {
             findings: review.findings ?? [],
           });
         }
 
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const ended = await correct(review.findings ?? []);
         if (ended) return ended;
       }
@@ -979,6 +1001,7 @@ export async function runTask(
         state.cleanupError = lock.cleanupError;
         await persist(statePath, state);
       }
+      // oxlint-disable-next-line eslint/no-unsafe-finally -- Unconfirmed cleanup must override the run result and retain exclusion.
       throw error;
     } finally {
       try {
@@ -998,8 +1021,8 @@ export async function runTask(
           try {
             await Promise.race([
               Promise.resolve().then(() => options.observer?.flush?.()),
-              new Promise((resolve) => {
-                timer = setTimeout(resolve, 1950);
+              new Promise((fulfill) => {
+                timer = setTimeout(fulfill, 1950);
                 // Keep this bounded wait alive until the caller can finalize
                 // its result and exit code, even after the run deadline fired.
               }),
@@ -1232,7 +1255,7 @@ async function loadOrStartState(
 
 function resumeExecutionConfig(saved) {
   if (saved?.readinessOnly !== false) return saved;
-  const { readinessOnly, ...configuration } = saved;
+  const { readinessOnly: _readinessOnly, ...configuration } = saved;
   return configuration;
 }
 
@@ -1270,6 +1293,7 @@ export async function captureCoordinatorIdentity() {
     "-z",
   ]).toString("utf8");
   for (const path of untracked.split("\0").filter(Boolean)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Hash paths in order because each update mutates the same digest.
     await addPathToDigest(digest, repositoryRoot, path);
   }
   return {
@@ -1294,6 +1318,7 @@ async function addPathToDigest(digest, repositoryRoot, path) {
   if (info.isDirectory()) {
     for (const name of (await readdir(entryPath)).sort()) {
       if (name === ".git") continue;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Hash sorted descendants in order to keep coordinator identity deterministic.
       await addPathToDigest(digest, repositoryRoot, join(path, name));
     }
     return;
@@ -1364,7 +1389,8 @@ export async function acquireLease(stateDirectory, taskId) {
         owner = "an unreadable lease";
       }
       throw new Error(
-        `Another task holds the single-active-task lease (${owner})`
+        `Another task holds the single-active-task lease (${owner})`,
+        { cause: error }
       );
     }
     throw error;

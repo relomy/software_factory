@@ -1,6 +1,7 @@
 // Repair lease contention across two actual coordinator processes, paused by deterministic file barriers (never a
 // timing sleep as proof): repair against execution, against publication, a killed accepted execution with a
 // stranded lease, and old ended A against crashed B. No live model, GitHub or the real home directory.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -227,7 +228,7 @@ test(
   { timeout: 120_000 },
   () =>
     withFixture(async (fixture) => {
-      const { start, repair, labels, source, codexHome, root } = fixture;
+      const { start, repair, labels, source, root } = fixture;
       await staleEnded(fixture, "task-a");
       const publishing = start(
         "publish",

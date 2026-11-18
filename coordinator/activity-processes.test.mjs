@@ -24,6 +24,7 @@ for (const point of [
 
         for (const [index, alias] of [undefined, ...aliases].entries()) {
           const second = start(`b${index}`, 8 + index, { stateDir: alias });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           const result = await second.done;
           assert.notEqual(result.code, 0);
           assert.match(result.stderr, /single-active-task lease/);
