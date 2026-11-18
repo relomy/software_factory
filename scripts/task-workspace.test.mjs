@@ -529,7 +529,7 @@ test("cancellation terminates descendants and removes only the task workspace", 
       runner,
       process.execPath,
       "-e",
-      `const {spawn}=require('node:child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'}); console.log(c.pid); setInterval(()=>{},1000)`,
+      `const {spawn}=require('node:child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'}); process.stdout.write(c.pid + '\\nfixture ready\\n'); setInterval(()=>{},1000)`,
     ],
     {
       env: { ...process.env, RUNNER_TEMP: root },
@@ -537,11 +537,48 @@ test("cancellation terminates descendants and removes only the task workspace", 
     }
   );
   try {
-    const pid = Number(
-      await new Promise((resolve) =>
-        child.stdout.once("data", (data) => resolve(data.toString().trim()))
-      )
-    );
+    const pid = await new Promise((resolve, reject) => {
+      let output = "";
+      const finish = (error, pid) => {
+        clearTimeout(timer);
+        child.stdout.off("data", onData);
+        child.off("error", onError);
+        child.off("close", onClose);
+        if (error) reject(error);
+        else resolve(pid);
+      };
+      const fail = (reason) =>
+        finish(
+          new Error(
+            `Descendant PID handshake ${reason}; expected a positive integer followed by a newline; fixture stdout prefix: ${JSON.stringify(output.slice(0, 160))}`
+          )
+        );
+      const onData = (data) => {
+        output += data.toString();
+        const newline = output.indexOf("\n");
+        if (newline === -1) {
+          if (output.length > 160)
+            fail("exceeded 160 characters without a line");
+          return;
+        }
+        const line = output.slice(0, newline).trim();
+        const pid = Number(line);
+        if (!/^[1-9]\d*$/.test(line) || !Number.isSafeInteger(pid)) {
+          fail("received an invalid PID line");
+          return;
+        }
+        finish(null, pid);
+      };
+      const onError = (error) => fail(`could not start (${error.code})`);
+      const onClose = (code, signal) =>
+        fail(
+          `closed before a complete PID line (code ${code}, signal ${signal})`
+        );
+      const timer = setTimeout(() => fail("timed out after 5 seconds"), 5000);
+      child.stdout.on("data", onData);
+      child.once("error", onError);
+      child.once("close", onClose);
+    });
     const ended = new Promise((resolve) => child.once("close", resolve));
     child.kill("SIGTERM");
     assert.equal(await ended, 143);
