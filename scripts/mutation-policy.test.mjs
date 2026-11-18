@@ -231,6 +231,7 @@ test("summary names the commit, base, files, counts and the first twenty survivo
   const undetected = Array.from({ length: 25 }, (_, id) => ({ id }));
   const text = summaryMarkdown({
     status: "failed",
+    mode: "diff",
     assessedCommit: "HEADSHA",
     comparisonBase: "BASESHA",
     snapshotDigest: "DIGEST",
@@ -248,6 +249,7 @@ test("summary names the commit, base, files, counts and the first twenty survivo
   });
   for (const expected of [
     "Mutation gate: failed",
+    "Mode: diff",
     "Assessed commit: HEADSHA",
     "Comparison base: BASESHA",
     "Snapshot SHA-256: DIGEST",
@@ -261,6 +263,17 @@ test("summary names the commit, base, files, counts and the first twenty survivo
     JSON.parse(text.split("```json\n")[1].split("\n```")[0]).length,
     20
   );
+  const explicit = summaryMarkdown({
+    status: "passed",
+    mode: "paths",
+    comparisonBase: null,
+    paths: ["scripts/a.mjs"],
+    files: ["scripts/a.mjs"],
+  });
+  assert.ok(explicit.includes("Mode: paths"));
+  assert.ok(explicit.includes("Comparison base: none"));
+  assert.ok(explicit.includes('Explicit paths: ["scripts/a.mjs"]'));
+  assert.ok(!text.includes("Explicit paths:"));
   const none = summaryMarkdown({
     status: "no-targets",
     message: "No production mutation targets were selected",

@@ -1,4 +1,4 @@
-# Changed-file mutation gate
+# Mutation gate
 
 Mutation checks whether tests detect deliberate changes to submitted production
 code. It supplements formatting, lint, typechecking and runtime tests. None of
@@ -33,6 +33,25 @@ IDs before reading files. A missing or invalid commit fails with a Git diagnosti
 it never silently widens the selection. Diff mode needs full history; local shallow
 repositories fail with `--unshallow` guidance rather than guessing a merge base, and
 the workflow fetches full history. The selector never fetches or changes source refs.
+
+Paths mode runs a baseline on existing code, module by module, with no diff:
+
+```sh
+npm run mutation:paths -- coordinator/credential.mjs [more files...]
+```
+
+It snapshots HEAD exactly as diff mode does (`--head COMMIT` may name another commit)
+and then runs the same install, baseline, coverage, policy, reports and
+`--budget-minutes`. The named files, not a diff, are the targets. Paths are relative
+to the working directory (absolute paths inside the repository work too) and must
+each pass the eligibility and exclusion rules below. Nothing is dropped silently: one
+error names every path that is a glob (`*?[]{}`), outside the repository, ineligible,
+missing at HEAD or not a regular file at HEAD. Directories are ineligible; name files.
+Duplicates are merged. Uncommitted edits are not read. `--base` and `--comparison`
+are rejected, since no comparison exists. `summary.json` and `summary.md` record
+`mode: "paths"`, the normalized `paths`, and `comparisonBase: null` (`none`). The
+manual workflow's `paths` input (space- or newline-separated) selects this mode
+instead of `base`; giving both fails.
 
 Staged mode compares HEAD to the Git index. It reads every staged blob by object
 ID, including staged tests, configuration and lockfiles. Partial staging is
