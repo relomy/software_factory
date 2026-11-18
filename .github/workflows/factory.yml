@@ -8,6 +8,8 @@ name: Factory dispatch
 on:
   issues:
     types: [labeled]
+  pull_request_target:
+    types: [labeled]
   workflow_dispatch:
     inputs:
       operation:
@@ -40,13 +42,21 @@ jobs:
       github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
-      (github.event.label.name == 'agent:implement' || github.event.label.name == 'agent:explore')))
+      (github.event.label.name == 'agent:implement' || github.event.label.name == 'agent:explore')) ||
+      (github.event_name == 'pull_request_target' && github.event.label.name == 'agent:review'))
     permissions:
       contents: read
       issues: write
+      pull-requests: write
     env:
-      OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'agent:implement' && 'implement' || 'explore') || inputs.operation }}
-      NUMBER: ${{ github.event_name == 'issues' && github.event.issue.number || inputs.number }}
+      OPERATION: >-
+        ${{ github.event_name == 'pull_request_target' && 'review' ||
+        github.event_name == 'issues' && (github.event.label.name == 'agent:implement' && 'implement' || 'explore') ||
+        inputs.operation }}
+      NUMBER: >-
+        ${{ github.event_name == 'pull_request_target' && github.event.pull_request.number ||
+        github.event_name == 'issues' && github.event.issue.number ||
+        inputs.number }}
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The coordinator's own deadline (Explore defaults to 30 minutes) ends runs;
     # this only backstops a stuck job beyond that plus cleanup.
@@ -66,6 +76,7 @@ jobs:
             exit 1
           fi
       - name: Check out main
+        # The PR event selects a request only. Always run the workflow and setup from main.
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           ref: main
@@ -73,20 +84,21 @@ jobs:
           persist-credentials: false
       - name: Install dependencies
         run: npm run setup
-      - name: Consume the issue request label
+      - name: Consume the request label
         id: consume
-        if: github.event_name == 'issues'
+        if: github.event_name != 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           label="agent:$OPERATION"
-          issue="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
-          labels=$(gh api "$issue" --jq '.labels[].name')
+          # GitHub's issue labels API also handles pull requests.
+          target="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
+          labels=$(gh api "$target" --jq '.labels[].name')
           if ! grep -Fxq -- "$label" <<< "$labels"; then
-            echo "$label is absent on issue #$NUMBER. Skipping the request."
+            echo "$label is absent on #$NUMBER. Skipping the request."
             exit 0
           fi
-          gh api --method DELETE "$issue/labels/$label"
+          gh api --method DELETE "$target/labels/$label"
           echo "consumed=true" >> "$GITHUB_OUTPUT"
       - name: Run the coordinator
         if: github.event_name == 'workflow_dispatch' || steps.consume.outputs.consumed == 'true'
@@ -102,7 +114,7 @@ jobs:
             review) command=review; target=--pr ;;
           esac
           writer_args=()
-          if [ "$GITHUB_EVENT_NAME" = issues ]; then
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
           fi
           node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
