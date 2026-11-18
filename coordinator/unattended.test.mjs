@@ -199,7 +199,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         await assert.rejects(invoke(), (error) => {
           assert.equal(
             error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}); no further GitHub calls permitted`
+            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? "; pre-push=absent; hook-exit=unknown; hook-signal=unknown" : ""}); no further GitHub calls permitted`
           );
           assert.equal(session.access.signal.reason, error);
           assert.equal(error.cause, undefined);
@@ -483,6 +483,222 @@ async function fixture(body, parent = homedir()) {
     await rm(root, { recursive: true, force: true });
   }
 }
+
+for (const scenario of [
+  "success",
+  "hook-failure",
+  "hook-signal",
+  "incomplete",
+  "before-hook",
+  "after-hook",
+  "absent",
+  "non-executable",
+  "invalid-metadata",
+  "oversized-metadata",
+  "remote-rejection",
+  "up-to-date",
+  "husky",
+])
+  test(`independent unattended push distinguishes ${scenario} without raw diagnostics`, () =>
+    fixture(async ({ args, root, repo, state }) => {
+      const hooks = join(repo, ".hooks");
+      const reached = join(root, "hook-reached");
+      const remote = join(root, "remote.git");
+      await mkdir(hooks);
+      await writeFile(join(hooks, "fixture-note"), "tracked directory\n");
+      await writeFile(
+        join(hooks, "pre-push"),
+        `#!${process.execPath}
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+assert.equal(process.argv[1], require('node:path').join(process.cwd(), '.hooks/pre-push'));
+assert.equal(process.argv[2], ${JSON.stringify(remote)});
+assert.equal(process.argv[3], ${JSON.stringify(remote)});
+const input = fs.readFileSync(0, 'utf8');
+${scenario === "up-to-date" ? "assert.equal(input, '');" : "assert.ok(input.includes('refs/heads/factory/diagnostic'));"}
+// The original hook receives no writable telemetry descriptor.
+assert.throws(() => fs.writeSync(3, 'entered\\nexit=0\\n'));
+fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
+// Deliberately imitate telemetry on ordinary output; it must never be parsed.
+console.log('entered\\nexit=99\\nAuthorization: synthetic-writer-canary /Users/private/operator');
+console.error(process.env.GIT_CONFIG_VALUE_2 + ' private stderr');
+${scenario === "incomplete" ? "process.kill(process.ppid, 'SIGKILL');" : ""}
+${scenario === "hook-signal" ? "process.kill(process.pid, 'SIGTERM');" : ""}
+process.exit(${scenario === "hook-failure" ? 7 : 0});
+`,
+        { mode: scenario === "non-executable" ? 0o600 : 0o700 }
+      );
+      if (scenario === "husky") {
+        // The real dispatcher resolves its tracked body above the original
+        // hook directory. Invoking a copied dispatcher would resolve it wrong.
+        for (const name of ["pre-push", "h"])
+          await writeFile(
+            join(hooks, name),
+            await readFile(new URL(`../.husky/_/${name}`, import.meta.url)),
+            { mode: 0o700 }
+          );
+        await writeFile(
+          join(repo, "pre-push"),
+          await readFile(new URL("../.husky/pre-push", import.meta.url))
+        );
+      }
+      if (scenario === "absent") await rm(join(hooks, "pre-push"));
+      git(repo, "config", "core.hooksPath", ".hooks");
+      git(repo, "add", ".");
+      git(repo, "commit", "--allow-empty", "-qm", "fixture hook");
+      const commit = git(repo, "rev-parse", "HEAD");
+      git(root, "init", "-q", "--bare", remote);
+      const home = join(root, "run");
+      git(root, "clone", "-q", "--no-hardlinks", repo, home);
+      git(home, "remote", "remove", "origin");
+      git(home, "config", "core.hooksPath", ".hooks");
+      if (scenario === "remote-rejection")
+        await writeFile(
+          join(remote, "hooks", "pre-receive"),
+          `#!/bin/sh\nexit 1\n`,
+          { mode: 0o700 }
+        );
+      if (scenario === "up-to-date") {
+        git(remote, "fetch", "-q", home, commit);
+        git(remote, "update-ref", "refs/heads/factory/diagnostic", commit);
+      }
+      let ghCalls = 0;
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          ghCalls++;
+          return "fixture";
+        },
+      });
+      const bin = join(root, "bin");
+      const attempts = join(root, "attempts");
+      await mkdir(bin);
+      if (scenario === "husky")
+        await writeFile(
+          join(bin, "npm"),
+          `#!${process.execPath}
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+assert.deepEqual(process.argv.slice(2), ['test']);
+assert.equal(process.env.GIT_CONFIG_COUNT, undefined);
+assert.throws(() => fs.writeSync(3, 'entered\\nexit=99\\n'));
+const nested = require('node:child_process').spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
+assert.equal(nested.status, 1);
+assert.ok(fs.readFileSync(0,'utf8').includes('refs/heads/factory/diagnostic'));
+fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
+`,
+          { mode: 0o700 }
+        );
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] !== 'push') process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+fs.appendFileSync(${JSON.stringify(attempts)}, 'attempt\\n');
+const expected = 'Authorization: Basic ' + Buffer.from('x-access-token:synthetic-writer-canary').toString('base64');
+function credential() {
+  const selected = spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
+  if (selected.status !== 0 || selected.stdout.trim() !== expected) process.exit(91);
+}
+credential();
+console.error('Authorization: synthetic-writer-canary /Users/private/operator');
+if (${JSON.stringify(scenario)} === 'before-hook') process.exit(1);
+if (${JSON.stringify(scenario)} === 'invalid-metadata') { fs.writeSync(3, 'Authorization: synthetic-writer-canary /Users/private/operator'); process.exit(1); }
+if (${JSON.stringify(scenario)} === 'oversized-metadata') { fs.writeSync(3, 'x'.repeat(1024)); process.exit(1); }
+if (args[args.length - 2] !== 'https://github.com/example/fixture.git') process.exit(92);
+args[args.length - 2] = ${JSON.stringify(remote)};
+const result = spawnSync('/usr/bin/git', args, {stdio:process.env.GIT_CONFIG_KEY_4 === 'core.hooksPath' ? [0,1,2,3] : 'inherit'});
+credential();
+process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?? 1));
+`,
+        { mode: 0o700 }
+      );
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      const runRepository = { repositoryPath: home, sourcePath: repo };
+      const publisher = createGitPublisher({
+        repositoryPath: repo,
+        access: session.access,
+      });
+      const invoke = () =>
+        publisher.publishBranch({
+          branch: "factory/diagnostic",
+          commit,
+          startingCommit: commit,
+          runRepository,
+          expectedRemoteSha:
+            scenario === "up-to-date" ? commit : "0".repeat(40),
+        });
+      const success = [
+        "success",
+        "absent",
+        "non-executable",
+        "up-to-date",
+        "husky",
+      ].includes(scenario);
+      const observation = {
+        success: "completed; hook-exit=0; hook-signal=none",
+        "hook-failure": "completed; hook-exit=7; hook-signal=none",
+        "hook-signal": "completed; hook-exit=unknown; hook-signal=terminated",
+        incomplete: "entered; hook-exit=unknown; hook-signal=unknown",
+        "before-hook": "not-entered; hook-exit=unknown; hook-signal=unknown",
+        "after-hook": "completed; hook-exit=0; hook-signal=none",
+        absent: "absent; hook-exit=unknown; hook-signal=unknown",
+        "non-executable": "absent; hook-exit=unknown; hook-signal=unknown",
+        "invalid-metadata": "unknown; hook-exit=unknown; hook-signal=unknown",
+        "oversized-metadata": "unknown; hook-exit=unknown; hook-signal=unknown",
+        "remote-rejection": "completed; hook-exit=0; hook-signal=none",
+        "up-to-date": "completed; hook-exit=0; hook-signal=none",
+        husky: "completed; hook-exit=0; hook-signal=none",
+      }[scenario];
+      try {
+        if (success) assert.equal((await invoke()).prePush, observation);
+        else {
+          await assert.rejects(invoke(), (error) => {
+            assert.match(error.message, new RegExp(`pre-push=${observation}`));
+            assert.equal(error.cause, undefined);
+            assert.equal(session.access.signal.reason, error);
+            assert.doesNotMatch(
+              error.stack + JSON.stringify(error),
+              /synthetic|Authorization|Basic|private|stderr|stdout/
+            );
+            return true;
+          });
+          await assert.rejects(session.gh(["api", "user"]), /stopped/);
+          await assert.rejects(invoke(), /stopped/);
+          assert.equal(ghCalls, 0);
+        }
+        assert.equal(await readFile(attempts, "utf8"), "attempt\n");
+        const invoked = ![
+          "before-hook",
+          "absent",
+          "non-executable",
+          "invalid-metadata",
+          "oversized-metadata",
+        ].includes(scenario);
+        if (invoked) assert.equal(await readFile(reached, "utf8"), "reached");
+        else await assert.rejects(readFile(reached), { code: "ENOENT" });
+        if (success || scenario === "after-hook")
+          assert.equal(
+            git(remote, "rev-parse", "refs/heads/factory/diagnostic"),
+            commit
+          );
+        else
+          assert.equal(
+            git(
+              remote,
+              "for-each-ref",
+              "--format=%(objectname)",
+              "refs/heads/factory/diagnostic"
+            ),
+            ""
+          );
+      } finally {
+        process.env.PATH = previous;
+      }
+    }));
 
 test("legacy unattended publication refuses multiple push destinations before transport", () =>
   fixture(async ({ args, root, repo, state }) => {
@@ -1123,6 +1339,14 @@ test(
   },
   () =>
     fixture(async ({ root, repo, file }) => {
+      const privateProxies = await mkdtemp(
+        join(homedir(), ".factory-push-hooks-")
+      );
+      const proxy = join(privateProxies, "pre-push");
+      await writeFile(proxy, "#!/bin/sh\nexit 0\n", {
+        mode: 0o700,
+        flag: "wx",
+      });
       const codexHome = join(root, "codex");
       await mkdir(codexHome, { mode: 0o700 });
       await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
@@ -1138,7 +1362,7 @@ test(
         cacheDirectory: join(root, "cache"),
         diagnosticsDirectory: join(root, "diagnostics"),
       });
-      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); try { fs.readFileSync(${JSON.stringify(file)}); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); }'`;
+      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); for(const path of [${JSON.stringify(file)},${JSON.stringify(proxy)}]) { try { fs.readFileSync(path); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); } } try { fs.writeFileSync(${JSON.stringify(proxy)}, "spoof"); process.exit(13); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(14); }'`;
       try {
         await runner.open(undefined, head);
         assert.equal((await runner.sandbox.exec(probe)).exitCode, 0);
@@ -1150,6 +1374,7 @@ test(
         );
       } finally {
         await runner.close();
+        await rm(privateProxies, { recursive: true, force: true });
       }
     })
 );

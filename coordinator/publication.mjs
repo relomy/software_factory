@@ -7,6 +7,7 @@ import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { runObservedPush } from "./push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -381,6 +382,17 @@ export function createGitPublisher({
       }
     }
     try {
+      if (args[0] === "push" && access)
+        return await runObservedPush({
+          args,
+          cwd,
+          env: gitChildEnv({
+            ...process.env,
+            GIT_TERMINAL_PROMPT: "0",
+            ...env,
+            ...access.env,
+          }),
+        });
       return await execFileAsync("git", args, {
         cwd,
         env: gitChildEnv({
@@ -408,7 +420,7 @@ export function createGitPublisher({
           }[error?.code] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
         throw access.reject(
-          `git ${args[0]}; category=${category}; exit=${exit}`
+          `git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}`
         );
       }
       throw error;
@@ -483,8 +495,12 @@ export function createGitPublisher({
         ? `--force-with-lease=${ref}:${expectedRemoteSha}`
         : "--force";
       if (!runRepository) {
-        await run(["push", mode, remote, `${commit}:${ref}`]);
-        return { branch, commit };
+        const result = await run(["push", mode, remote, `${commit}:${ref}`]);
+        return {
+          branch,
+          commit,
+          ...(result.prePush ? { prePush: result.prePush } : {}),
+        };
       }
       const destination = await intended(runRepository);
       const checkout = await mkdtemp(join(dirname(home), "publication-"));
@@ -513,14 +529,21 @@ export function createGitPublisher({
         // The hook runs the target's tests in this checkout, so install its dependencies here first.
         await runSetup(setupCommands, checkout);
         // The target repository's own pre-push hook dispatches here, against the approved tree.
-        await run(["push", mode, destination, `${commit}:${ref}`], checkout);
+        const result = await run(
+          ["push", mode, destination, `${commit}:${ref}`],
+          checkout
+        );
+        return {
+          branch,
+          commit,
+          ...(result.prePush ? { prePush: result.prePush } : {}),
+        };
       } finally {
         await run(["worktree", "remove", "--force", checkout], home).catch(
           () => {}
         );
         await rm(checkout, { recursive: true, force: true });
       }
-      return { branch, commit };
     },
   };
 }

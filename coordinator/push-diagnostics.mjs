@@ -1,0 +1,140 @@
+import { spawn, execFile } from "node:child_process";
+import { constants } from "node:fs";
+import {
+  access,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gitChildEnv } from "./git-env.mjs";
+
+const execFileAsync = promisify(execFile);
+const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+const supervisor = fileURLToPath(
+  new URL("./push-hook-supervisor.mjs", import.meta.url)
+);
+const unknown = "hook-exit=unknown; hook-signal=unknown";
+
+// Only unattended pushes use this adapter. No raw push output is collected. The
+// private pipe contains a bounded protocol, never Git trace or hook stdout/stderr.
+export async function runObservedPush({ args, cwd, env }) {
+  let directory;
+  let prePush = `unknown; ${unknown}`;
+  try {
+    const { stdout } = await execFileAsync(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
+      { cwd, env: gitChildEnv(env) }
+    );
+    const hooks = resolve(cwd, stdout.trim());
+    const executable = async (path) => {
+      try {
+        await access(path, constants.X_OK);
+        return (await stat(path)).isFile();
+      } catch (error) {
+        if (["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) return false;
+        throw error;
+      }
+    };
+    const present = await executable(join(hooks, "pre-push"));
+    prePush = `${present ? "not-entered" : "absent"}; ${unknown}`;
+    let childEnv = env;
+    if (present) {
+      // mkdtemp creates a private directory; exclusive file creation never follows
+      // pre-existing links. This stores only executable proxies, no credentials or
+      // diagnostic files, and is never added to sandbox mounts or options.
+      // Host /tmp is writable by checks sandboxes. Use a private home sibling,
+      // outside the run/runtime/cache/Codex grants; do not mount it for any phase.
+      directory = await mkdtemp(join(homedir(), ".factory-push-hooks-"));
+      for (const name of await readdir(hooks)) {
+        const original = join(hooks, name);
+        if (!(await executable(original))) continue;
+        const command =
+          name === "pre-push"
+            ? `${quote(process.execPath)} ${quote(supervisor)} ${quote(original)} "$@"`
+            : `${quote(original)} "$@" 3>&-`;
+        await writeFile(join(directory, name), `#!/bin/sh\nexec ${command}\n`, {
+          mode: 0o700,
+          flag: "wx",
+        });
+      }
+      // Add only hooksPath to the existing command-scope configuration; all auth
+      // settings remain selected exactly as before. No repository config is edited.
+      const count = Number(env.GIT_CONFIG_COUNT);
+      if (!Number.isInteger(count) || count < 0 || count > 100)
+        throw new Error("Invalid diagnostic configuration");
+      childEnv = {
+        ...env,
+        GIT_CONFIG_COUNT: String(count + 1),
+        [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath",
+        [`GIT_CONFIG_VALUE_${count}`]: directory,
+      };
+    }
+    let wire = "";
+    let oversized = false;
+    const result = await new Promise((resolveResult) => {
+      const child = spawn("git", args, {
+        cwd,
+        env: gitChildEnv(childEnv),
+        stdio: ["ignore", "ignore", "ignore", "pipe"],
+      });
+      child.stdio[3].on("data", (chunk) => {
+        if (oversized) return;
+        if (wire.length + chunk.length > 128) {
+          oversized = true;
+          wire = "";
+          return;
+        }
+        wire += chunk.toString("ascii");
+      });
+      child.on("error", (error) => resolveResult({ code: error.code }));
+      child.on("close", (code, signal) => resolveResult({ code, signal }));
+    });
+    if (present) {
+      if (!oversized && wire === "entered\n") prePush = `entered; ${unknown}`;
+      else if (
+        !oversized &&
+        /^entered\nexit=(?:0|[1-9]\d{0,2})\n$/u.test(wire) &&
+        Number(wire.slice(13)) <= 255
+      )
+        prePush = `completed; hook-exit=${Number(wire.slice(13))}; hook-signal=none`;
+      else if (
+        !oversized &&
+        /^entered\nsignal=(?:terminated|killed|interrupted|other)\n$/u.test(
+          wire
+        )
+      )
+        prePush = `completed; hook-exit=unknown; hook-signal=${wire.slice(15).trim()}`;
+      else if (oversized || wire !== "") prePush = `unknown; ${unknown}`;
+    }
+    if (result.code !== 0 || result.signal) {
+      throw Object.assign(new Error("Git push failed"), {
+        code: result.code,
+        signal: result.signal,
+        prePush,
+      });
+    }
+    return { prePush };
+  } catch (error) {
+    // Never retain command errors, arguments, paths, output or a raw cause.
+    const code =
+      Number.isInteger(error.code) && error.code >= 0 && error.code <= 255
+        ? error.code
+        : ["ENOENT", "EACCES"].includes(error.code)
+          ? error.code
+          : undefined;
+    throw Object.assign(new Error("Git push diagnostics failed"), {
+      code,
+      prePush,
+    });
+  } finally {
+    if (directory)
+      await rm(directory, { recursive: true, force: true }).catch(() => {});
+  }
+}
