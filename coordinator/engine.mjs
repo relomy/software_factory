@@ -74,9 +74,9 @@ export function resolveMainTip({ repositoryPath }) {
       "main tip"
     );
   } catch (error) {
+    // oxlint-disable-next-line eslint/preserve-caught-error -- Retain the existing Git failure summary without attaching raw subprocess output.
     throw new Error(
-      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`,
-      { cause: error }
+      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`
     );
   }
 }

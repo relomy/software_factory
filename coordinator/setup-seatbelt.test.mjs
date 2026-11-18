@@ -204,7 +204,7 @@ test(
           0o700
         );
         for (const extension of ["events.jsonl", "stdout", "stderr", "json"]) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect fixture permissions serially with bounded filesystem concurrency.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: inspect one fixture artifact at a time.
           const info = await stat(
             join(runner.diagnosticsDirectory, `${setupPrefix}.${extension}`)
           );

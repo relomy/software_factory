@@ -152,7 +152,11 @@ test("direct run fails before invoking a runner when main cannot be resolved", (
         coordinatorIdentity,
         startFromMain: { repositoryPath: repository },
       }),
-      /Cannot resolve main/
+      (error) => {
+        assert.match(error.message, /Cannot resolve main/);
+        assert.equal(error.cause, undefined);
+        return true;
+      }
     );
     assert.deepEqual(calls, []);
     await assert.rejects(readFile(join(stateDirectory, "direct-task.json")), {

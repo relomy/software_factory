@@ -51,20 +51,20 @@ async function sandboxReadRoots() {
   if (developer) roots.push(developer);
   for (const entry of (process.env.PATH ?? "").split(":")) {
     if (!entry.startsWith("/")) continue;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
     const directory = await realpath(entry).catch(() => null);
     if (!directory) continue;
     roots.push(directory);
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
     for (const name of await readdir(directory).catch(() => [])) {
       const path = resolve(directory, name);
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
       const directoryEntry = await fs.lstat(path).catch((error) => {
         if (error.code === "ENOENT") return null;
         throw error;
       });
       if (!directoryEntry?.isSymbolicLink()) continue;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
       const target = await realpath(path).catch(() => null);
       if (!target) continue;
       let installation = dirname(target);
@@ -126,7 +126,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
       .filter((flag) => args.includes(flag))
       .map(value),
   ].filter(Boolean)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
     const canonical = await realpath(resolve(root)).catch(() => resolve(root));
     if (
       canonical === sep ||

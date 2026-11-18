@@ -585,13 +585,13 @@ async function runSetup(commands, cwd) {
       });
     } catch (error) {
       const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
+      // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the bounded setup summary; a raw subprocess cause would retain additional output.
       throw new Error(
         `Publication setup ${
           error.killed
             ? `timed out after ${SETUP_TIMEOUT_MS}ms`
             : `exited with code ${error.code}`
-        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`,
-        { cause: error }
+        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
       );
     }
   }
