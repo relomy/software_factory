@@ -1,3 +1,4 @@
+import { encodeClaudeProjectPath } from "../coordinator/test-claude-project-path.mjs";
 import assert from "node:assert/strict";
 import "../coordinator/test-git-env.mjs";
 import { execFileSync } from "node:child_process";
@@ -49,9 +50,13 @@ for (const mode of [
       timeout: 120000,
     },
     async () => {
-      const root = await realpath(
+      const temporaryRoot = await realpath(
         await mkdtemp(join(tmpdir(), "task-native-"))
       );
+      // Exercise native capture/resume above the project-directory hash boundary.
+      const root = join(temporaryRoot, "long-project-path-".repeat(10));
+      await mkdir(root, { mode: 0o700 });
+      assert.ok(root.length > 200);
       let runner;
       const git = (cwd, ...args) =>
         execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -63,6 +68,7 @@ for (const mode of [
         await writeFile(
           join(source, "fixture.cjs"),
           `
+${encodeClaudeProjectPath.toString()}
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
@@ -79,7 +85,7 @@ process.stdin.on('end', () => {
    cp.execFileSync('git', ['add', '.']);
    cp.execFileSync('git', ['-c','user.name=Test','-c','user.email=test@example.invalid','commit','--quiet','-m',correction ? 'fix: correct fixture' : 'feat: add greeting']);
  }
- const dir = path.join(process.env.HOME,'.claude','projects',process.cwd().replace(/[^a-zA-Z0-9]/g,'-'));
+ const dir = path.join(process.env.HOME,'.claude','projects',encodeClaudeProjectPath(process.cwd()));
  fs.mkdirSync(dir,{recursive:true});
  const id = review ? 'fixture-review' : correction ? 'fixture-correction' : 'fixture-implementation';
  fs.writeFileSync(path.join(dir,id+'.jsonl'), [ {type:'user',message:{role:'user',content:prompt}}, {type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}} ].map(x=>JSON.stringify(x)).join('\\n')+'\\n');
@@ -225,7 +231,7 @@ process.stdin.on('end', () => {
         }
       } finally {
         if (runner) await runner.close();
-        await rm(root, { recursive: true, force: true });
+        await rm(temporaryRoot, { recursive: true, force: true });
       }
     }
   );
