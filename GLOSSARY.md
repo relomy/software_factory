@@ -72,6 +72,9 @@ A partial diagnostic view of a run or phase attempt. It is never authoritative r
 **Explore**:
 The `explore` command: an investigation of an existing issue that posts an evidence-backed report as an issue comment. Its experimental edits are disposable; it delivers no commits or pull requests. Its only label effect is the coordinator-owned activity label on its source issue, ended from the saved `finalEndedAt` end fact (saved after cleanup and head capture; not proof the processes stopped).
 
+**Out-of-scope reference**:
+A linked reference in an Explore discussion whose repository differs from the run's own (compared case-insensitively). It is never fetched, because the writer credential is scoped to the run's own repository and an unattended read failure stops all GitHub access. It is recorded with status `out-of-scope`, distinct from `read` (loaded in full) and `inaccessible` (a fetch failed), and appears in the report's limitations.
+
 **Baseline**:
 The checks re-run on the starting commit, in a throwaway worktree, when a check fails. Its results label each failure.
 

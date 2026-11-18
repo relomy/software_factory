@@ -78,6 +78,10 @@ async function sandboxReadRoots() {
 
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables.
+// Constant labels a call site may attach to an `api` call so a failure names its operation.
+// Only these exact strings are reported; anything else falls back to `api request`.
+const API_OPERATION_LABELS = ["explore issue read", "explore reference read"];
+
 export async function writerAccess(args, { gh, stateDirectory }) {
   let unattended = false;
   let file;
@@ -223,7 +227,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     env: { FACTORY_WRITER_TOKEN: token },
     access,
     strictIdentity: unattended,
-    gh: async (commandArgs, options = {}) => {
+    gh: async (commandArgs, { operation: label, ...options } = {}) => {
       if (unattended) assertActive();
       try {
         const result = await gh(commandArgs, {
@@ -261,7 +265,9 @@ export async function writerAccess(args, { gh, stateDirectory }) {
           ].includes(`${commandArgs[0]} ${commandArgs[1]}`)
             ? `${commandArgs[0]} ${commandArgs[1]}`
             : commandArgs[0] === "api"
-              ? "api request"
+              ? // A call site's constant label, never the endpoint or any runtime input.
+                (API_OPERATION_LABELS.find((known) => known === label) ??
+                "api request")
               : "command";
           const exit =
             Number.isInteger(error?.exitCode) &&

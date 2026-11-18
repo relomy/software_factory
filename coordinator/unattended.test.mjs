@@ -23,6 +23,8 @@ import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
+import { createExploreGithub } from "./explore.mjs";
+import { loadExploreReferences } from "./explore-context.mjs";
 
 for (const code of ["ENOENT", "EACCES"])
   test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
@@ -103,6 +105,40 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
     assert.throws(() => session.access.assertActive(), /stopped/);
     assert.equal(calls, 1);
   }));
+
+for (const [label, expected] of [
+  ["explore reference read", "explore reference read"],
+  ["explore issue read", "explore issue read"],
+  ["relomy/secret-repo issues/9", "api request"],
+  ["api user", "api request"],
+  [undefined, "api request"],
+])
+  test(`unattended failure of an api call labelled ${JSON.stringify(label)} reports ${expected} and never the endpoint`, () =>
+    fixture(async ({ args, state }) => {
+      const seen = [];
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async (_argv, options) => {
+          seen.push(options);
+          throw Object.assign(new Error("Not Found"), { exitCode: 1 });
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/relomy/secret-repo/issues/9"], {
+          operation: label,
+        }),
+        (error) => {
+          assert.equal(
+            error.message,
+            `Unattended GitHub access failed (gh ${expected}; category=process-exit; exit=1); no further GitHub calls permitted`
+          );
+          assert.doesNotMatch(error.message, /secret-repo|issues\/9/);
+          return true;
+        }
+      );
+      // The label is a host-side diagnostic and never reaches the gh runner.
+      assert.equal(seen[0].operation, undefined);
+    }));
 
 for (const [failure, category] of [
   [{ code: "ENOENT" }, "unavailable"],
@@ -446,6 +482,48 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         await new Promise((resolve) => server.close(resolve));
       }
     }));
+test("an unattended Explore reference to another repository issues no gh call and leaves access active (#232)", () =>
+  fixture(async ({ args, state }) => {
+    const calls = [];
+    const session = await writerAccess(args, {
+      stateDirectory: state,
+      gh: async (argv) => {
+        calls.push(argv[1]);
+        if (argv[1] === "user") return "fixture-writer";
+        // The unattended token is scoped to this repository only.
+        if (!argv[1].toLowerCase().startsWith("repos/example/fixture/"))
+          throw Object.assign(new Error("Not Found"), { exitCode: 1 });
+        return argv.includes("--paginate")
+          ? JSON.stringify([[]])
+          : JSON.stringify({ number: 7, title: "Own", body: "x", comments: 0 });
+      },
+    });
+    const github = await createExploreGithub({
+      repo: "example/fixture",
+      env: session.env,
+      gh: session.gh,
+      strictIdentity: true,
+    });
+    const context = { references: [], additionalOmissions: 0 };
+    await loadExploreReferences({
+      repo: "example/fixture",
+      head: "abc",
+      issue: { number: 1, body: "See relomy/other#217 and Example/Fixture#7." },
+      comments: [],
+      github,
+      bounded: (read) => read(),
+      context,
+    });
+    assert.deepEqual(
+      context.references.map((reference) => reference.status),
+      ["out-of-scope", "read"]
+    );
+    assert.ok(calls.every((endpoint) => !endpoint.includes("relomy/other")));
+    // A cross-repository reference must not trip the credential-rejection stop.
+    session.access.assertActive();
+    assert.equal(await session.gh(["api", "user"]), "fixture-writer");
+  }));
+
 async function fixture(body, parent = homedir()) {
   const root = await mkdtemp(join(parent, ".factory-writer-test-"));
   try {

@@ -95,10 +95,10 @@ export async function createExploreGithub({
   return {
     identity,
     getIssue: (issue) =>
-      boundedGh(
-        ["api", `repos/${repo}/issues/${issue}`],
-        credential ? { env: { GH_TOKEN: credential } } : {}
-      ).then(JSON.parse),
+      boundedGh(["api", `repos/${repo}/issues/${issue}`], {
+        operation: "explore issue read",
+        ...(credential ? { env: { GH_TOKEN: credential } } : {}),
+      }).then(JSON.parse),
     listComments: tracker.listComments,
     async getReference(url) {
       const match =
@@ -108,10 +108,10 @@ export async function createExploreGithub({
       if (!match) throw new Error("Unsupported linked reference");
       const [, target, number, ref, path] = match;
       const read = (endpoint) =>
-        boundedGh(
-          ["api", endpoint],
-          credential ? { env: { GH_TOKEN: credential } } : {}
-        ).then(JSON.parse);
+        boundedGh(["api", endpoint], {
+          operation: "explore reference read",
+          ...(credential ? { env: { GH_TOKEN: credential } } : {}),
+        }).then(JSON.parse);
       if (number) {
         const issue = await read(`repos/${target}/issues/${number}`);
         if (
