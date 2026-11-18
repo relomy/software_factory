@@ -21,7 +21,7 @@ jobs:
   # runner (label software-factory-ci). Switch with:
   #   gh variable set CI_RUNNER_MODE --body self-hosted
   test:
-    name: Prettier check and coordinator tests
+    name: Format, lint and coordinator tests
     runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     steps:
@@ -40,6 +40,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
         run: npm run format:check
+      - name: Lint the whole tree
+        run: npm run lint
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests

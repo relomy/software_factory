@@ -22,6 +22,8 @@ Nothing in the workflows stops a fork PR from running on the Mac. The protection
 
 ## Pipelines in workflow steps
 
+The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
+
 A `run:` step without an explicit `shell:` runs as `bash -e`, without `pipefail`: in `cmd | tee log`, a failing `cmd` leaves the step green. Any pipeline whose command's exit status matters must preserve it, either with `shell: bash` (which adds `-o pipefail`; set it under `defaults.run` for the whole workflow) or by handling the status explicitly (for example `"${PIPESTATUS[0]}"`). `|| true` is only for output that is genuinely optional.
 
 ## Workflows on the Mac runner

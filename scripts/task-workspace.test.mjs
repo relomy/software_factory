@@ -61,12 +61,12 @@ for (const [stage, needle] of [
     );
     writeFileSync(
       join(bin, "git"),
-      `#!/bin/sh\n[ \"$1\" != clone ] || { mkdir \"$4\"; sleep 1; }\n`,
+      `#!/bin/sh\n[ "$1" != clone ] || { mkdir "$4"; sleep 1; }\n`,
       { mode: 0o755 }
     );
     writeFileSync(
       join(bin, "npm"),
-      `#!/bin/sh\ntouch \"$RUNNER_TEMP/product-started\"\n`,
+      `#!/bin/sh\ntouch "$RUNNER_TEMP/product-started"\n`,
       { mode: 0o755 }
     );
     try {
