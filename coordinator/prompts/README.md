@@ -17,6 +17,7 @@ conditional prose.
   content list (task completed, key decisions, files changed, blockers) stays as guidance that yields to the repo's format.
 - Added a rule forbidding hook bypass (`--no-verify`, `core.hooksPath` override, or any other way of disabling hooks) and saying
   to fix the commit, or report a blocker, when a hook rejects it. `correction.md` (no Sandcastle counterpart) carries the same rule.
+- Added a rule that the repository's setup already ran in the workspace, so the model must not re-run it, and that a husky or Git config-write denial in setup output is expected sandbox behavior (Git config is read-only, the coordinator installed the hooks). Hooks are verified through `core.hooksPath` and the hooks directory, and the model commits normally; the no-bypass rule is unchanged. Without it a model read the harmless denial as "hooks unconfigured" and stopped before committing (#209; see #1). The text is generic, with no repository- or run-specific content. `correction.md` carries the same rule.
 - Dropped the "Open issues" `!` block, the "Recent RALPH commits" `!` block, and the priority order (it only
   makes sense when choosing among issues; one task is given); context is the task args (`taskId`, `title`, `baseCommit`, `currentCommit`,
   `request`, `discussion`). `baseCommit` is the run's starting commit, except in the `review` phase of a `--review-pr` run, where

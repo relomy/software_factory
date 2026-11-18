@@ -143,6 +143,20 @@ test("implementation and correction prompts forbid bypassing hooks and say what 
   }
 });
 
+test("implementation and correction prompts say setup already ran and a husky config-write denial is expected", async () => {
+  for (const phase of ["implementation", "correction"]) {
+    const { template } = await buildPhasePrompt(phase, task, context, []);
+    assert.match(template, /setup[^.]*already ran/iu, phase);
+    assert.match(template, /do not re-run/iu, phase);
+    assert.match(template, /husky/iu, phase);
+    assert.match(template, /config[- ]write/iu, phase);
+    assert.match(template, /expected/iu, phase);
+    assert.match(template, /core\.hooksPath/u, phase);
+    assert.match(template, /commit normally/iu, phase);
+    assert.match(template, /--no-verify/u, phase);
+  }
+});
+
 test("unknown phases are rejected", async () => {
   await assert.rejects(
     buildPhasePrompt("nope", task, context, []),
