@@ -437,12 +437,20 @@ psTest(
     child.stderr.on("data", (data) => {
       diagnostics += data;
     });
+    let output = "";
     try {
       await new Promise((resolve, reject) => {
         child.stdout.on("data", (data) => {
+          output += data;
           if (data.toString().includes("phase cancellation-hold")) resolve();
         });
-        child.once("close", () => reject(new Error("hold not reached")));
+        child.once("close", (code, signal) =>
+          reject(
+            new Error(
+              `hold not reached (code ${code}, signal ${signal}); stdout: ${output}; stderr: ${diagnostics}`
+            )
+          )
+        );
       });
       const ended = new Promise((resolve) => child.once("close", resolve));
       child.kill("SIGTERM");
