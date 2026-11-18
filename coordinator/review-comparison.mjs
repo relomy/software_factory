@@ -25,7 +25,12 @@ export function resolveReviewComparison({
     }).trim();
   access?.assertActive(repositoryPath);
   try {
-    git(["fetch", "origin", `refs/heads/${baseBranch}`]);
+    git([
+      "fetch",
+      ...(access ? ["--no-recurse-submodules"] : []),
+      "origin",
+      `refs/heads/${baseBranch}`,
+    ]);
   } catch (error) {
     if (access) throw access.reject();
     throw error;

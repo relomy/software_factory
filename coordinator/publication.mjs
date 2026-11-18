@@ -376,6 +376,8 @@ export function createGitPublisher({
         // configured pushurl, even though `get-url` without --all shows only one.
         args = [...args];
         args[destinationIndex] = url;
+        // Submodule remotes have not been validated or bound to this credential.
+        if (args[0] === "push") args.splice(1, 0, "--recurse-submodules=no");
       }
     }
     try {

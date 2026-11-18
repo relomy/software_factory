@@ -828,11 +828,20 @@ function ensureCommitAvailable(
   } catch {
     try {
       access?.assertActive(repositoryPath);
-      execFileSync("git", ["fetch", "origin", commit], {
-        cwd: repositoryPath,
-        env: gitChildEnv({ ...process.env, ...access?.env }),
-        stdio: "ignore",
-      });
+      execFileSync(
+        "git",
+        [
+          "fetch",
+          ...(access ? ["--no-recurse-submodules"] : []),
+          "origin",
+          commit,
+        ],
+        {
+          cwd: repositoryPath,
+          env: gitChildEnv({ ...process.env, ...access?.env }),
+          stdio: "ignore",
+        }
+      );
     } catch {
       if (access) throw access.reject();
       throw new Error(
