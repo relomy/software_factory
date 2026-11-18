@@ -1,3 +1,7 @@
 {
-  "*": "prettier --ignore-unknown --write"
+  "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
+    "prettier --write",
+    "oxlint --deny-warnings"
+  ],
+  "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": "prettier --ignore-unknown --write"
 }

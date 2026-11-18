@@ -6,6 +6,8 @@ The CI workflow checks formatting and Oxlint on code changes (pull requests and 
 
 CI runs lint once as its own step, then `npm run test:unit`. Locally, `npm test` runs lint and the unit suite; pre-push uses that same command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
 
+Pre-commit uses `lint-staged` to format staged files and then lint staged JavaScript/TypeScript with `oxlint --deny-warnings`. Formatting finishes before lint on each code batch; other file types are only formatted. Partially staged files are checked with their unstaged changes hidden. Full-tree lint remains in CI and pre-push, including import-graph coverage beyond the staged selection. Small commits target a pre-commit time under three seconds; large formatting batches can take longer.
+
 Oxlint is pinned in the lockfile. `npm run lint` uses `--deny-warnings`, so both warnings and errors fail the gate. The root config enables JavaScript correctness, suspicious and performance checks, syntax-only TypeScript checks, import cycles and duplicate imports, and Node rules. Type-aware linting remains deferred until a TypeScript project needs it. Scoped inline exceptions explain intentional sequential operations, Git test-environment side effects, CommonJS preloading, credential-error redaction and cleanup failures that must override a successful result; there are no file-wide or repo-wide disables.
 
 ## Runner selection
