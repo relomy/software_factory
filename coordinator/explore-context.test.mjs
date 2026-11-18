@@ -253,3 +253,51 @@ test("incomplete linked issue discussion and binary documents are never presente
     );
   }
 });
+
+test("Explore never fetches references outside its own repository and reports them as out-of-scope", async (t) => {
+  const f = await exploreFixture(t);
+  f.comments.push({
+    body:
+      "Prior art: https://github.com/other/repo/issues/5, other/repo#6, " +
+      "[doc](https://github.com/other/repo/blob/main/docs/a.md), " +
+      "Owner/Project#7 and https://github.com/OWNER/PROJECT/issues/8.",
+  });
+  const reads = [];
+  f.github.getReference = async (url) => {
+    reads.push(url);
+    return { content: "Known evidence" };
+  };
+  assert.equal(await main(f.args, f.dependencies), 0);
+  // The comparison is case-insensitive, so only the run's own repository is read.
+  assert.deepEqual(reads, [
+    "https://github.com/Owner/Project/issues/7",
+    "https://github.com/OWNER/PROJECT/issues/8",
+  ]);
+  const refs = (await f.saved()).linkedContext.references;
+  assert.deepEqual(
+    refs.map((ref) => ref.status),
+    ["out-of-scope", "out-of-scope", "out-of-scope", "read", "read"]
+  );
+  assert.match(f.published[0], /other\/repo\/issues\/5: out-of-scope — /);
+  assert.match(
+    f.published[0],
+    /other\/repo\/blob\/main\/docs\/a.md: out-of-scope/
+  );
+});
+
+test("out-of-scope references do not consume the linked-reference attempt budget", async (t) => {
+  const f = await exploreFixture(t);
+  f.comments.push({
+    body:
+      Array.from({ length: 6 }, (_, i) => `other/repo#${i + 1}`).join(" ") +
+      " " +
+      Array.from({ length: 5 }, (_, i) => `#${i + 20}`).join(" "),
+  });
+  let reads = 0;
+  f.github.getReference = async () => {
+    reads++;
+    return { content: "Known evidence" };
+  };
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(reads, 5);
+});

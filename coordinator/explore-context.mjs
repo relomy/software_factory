@@ -63,6 +63,17 @@ export async function loadExploreReferences({
       )
     )
       continue;
+    // The writer credential is scoped to the run's own repository. A read elsewhere fails, and an
+    // unattended failure stops all further GitHub access, so such references are never fetched.
+    const [, owner, name] = url.match(
+      /^https:\/\/github\.com\/([^/]+)\/([^/]+)\//u
+    );
+    if (`${owner}/${name}`.toLowerCase() !== repo.toLowerCase()) {
+      reference.status = "out-of-scope";
+      reference.reason =
+        "Repository is outside the run's own repository and the token's scope; not fetched";
+      continue;
+    }
     if (attempts >= MAX_REFERENCES || bytes >= MAX_BYTES) {
       reference.reason = "Linked-reference count or byte budget exhausted";
       continue;
