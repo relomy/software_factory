@@ -106,6 +106,40 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
     assert.equal(calls, 1);
   }));
 
+for (const [label, expected] of [
+  ["explore reference read", "explore reference read"],
+  ["explore issue read", "explore issue read"],
+  ["relomy/secret-repo issues/9", "api request"],
+  ["api user", "api request"],
+  [undefined, "api request"],
+])
+  test(`unattended failure of an api call labelled ${JSON.stringify(label)} reports ${expected} and never the endpoint`, () =>
+    fixture(async ({ args, state }) => {
+      const seen = [];
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async (_argv, options) => {
+          seen.push(options);
+          throw Object.assign(new Error("Not Found"), { exitCode: 1 });
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/relomy/secret-repo/issues/9"], {
+          operation: label,
+        }),
+        (error) => {
+          assert.equal(
+            error.message,
+            `Unattended GitHub access failed (gh ${expected}; category=process-exit; exit=1); no further GitHub calls permitted`
+          );
+          assert.doesNotMatch(error.message, /secret-repo|issues\/9/);
+          return true;
+        }
+      );
+      // The label is a host-side diagnostic and never reaches the gh runner.
+      assert.equal(seen[0].operation, undefined);
+    }));
+
 for (const [failure, category] of [
   [{ code: "ENOENT" }, "unavailable"],
   [{ code: "ETIMEDOUT" }, "timeout"],
