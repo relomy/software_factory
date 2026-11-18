@@ -8,14 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: Comparison base ref (branch, tag or SHA)
-        required: true
-        default: origin/main
+        description: Diff mode, comparison base ref (branch, tag or SHA); defaults to origin/main unless paths is given
+        required: false
+      paths:
+        description: Paths mode, production files to mutate at the head (space- or newline-separated, no globs); give this or base, not both
+        required: false
       head:
         description: Assessed head ref (branch, tag or SHA); defaults to the dispatched ref
         required: false
       comparison:
-        description: merge-base (PR semantics) or direct (before/after)
+        description: Diff mode, merge-base (PR semantics) or direct (before/after); ignored in paths mode
         type: choice
         options: [merge-base, direct]
         default: merge-base
@@ -50,25 +52,44 @@ jobs:
           cache: npm
       - name: Install mutation runner
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Assess the pinned diff
+      - name: Assess the pinned selection
         env:
           BASE_REF: ${{ inputs.base }}
+          PATHS: ${{ inputs.paths }}
           HEAD_REF: ${{ inputs.head }}
           COMPARISON_MODE: ${{ inputs.comparison }}
           BUDGET_MINUTES: ${{ inputs.budget-minutes }}
         run: |
-          # Resolve both refs to commit SHAs once, so the report pins them.
+          # Resolve refs to commit SHAs once, so the report pins them.
           resolve() {
             git rev-parse --verify "$1^{commit}" 2>/dev/null || git rev-parse --verify "origin/$1^{commit}"
           }
           head_sha="$(resolve "${HEAD_REF:-HEAD}")"
-          base_sha="$(resolve "$BASE_REF")"
-          echo "Assessing $head_sha against $base_sha ($COMPARISON_MODE)"
-          npm run mutation:diff -- \
-            --head "$head_sha" --base "$base_sha" \
-            --comparison "$COMPARISON_MODE" \
-            --budget-minutes "$BUDGET_MINUTES" \
-            --output "$RUNNER_TEMP/mutation-report"
+          if [[ -n "${PATHS//[[:space:]]/}" ]]; then
+            if [[ -n "$BASE_REF" ]]; then
+              echo '::error::Give either paths (paths mode) or base (diff mode), not both'
+              exit 1
+            fi
+            # Split on whitespace without expanding globs; the script rejects glob characters.
+            set -f
+            # shellcheck disable=SC2206
+            path_args=($PATHS)
+            set +f
+            echo "Assessing ${path_args[*]} at $head_sha (paths)"
+            npm run mutation:paths -- \
+              --head "$head_sha" \
+              --budget-minutes "$BUDGET_MINUTES" \
+              --output "$RUNNER_TEMP/mutation-report" \
+              "${path_args[@]}"
+          else
+            base_sha="$(resolve "${BASE_REF:-origin/main}")"
+            echo "Assessing $head_sha against $base_sha ($COMPARISON_MODE)"
+            npm run mutation:diff -- \
+              --head "$head_sha" --base "$base_sha" \
+              --comparison "$COMPARISON_MODE" \
+              --budget-minutes "$BUDGET_MINUTES" \
+              --output "$RUNNER_TEMP/mutation-report"
+          fi
       - name: Summarize mutation evidence
         if: always()
         run: |

@@ -127,11 +127,12 @@ Prefer letting the coordinator's deadline end a run. Cancelling from Actions may
 
 `mutation.yml` is `workflow_dispatch` only. It is not part of `ci.yml`, so PRs and
 pushes never queue behind it. Inputs: base ref, head ref (default: the dispatched
-ref), comparison mode (`merge-base` or `direct`) and a runtime budget in minutes
-(default 30). Both refs are resolved to commit SHAs before the run, and the report
+ref), comparison mode (`merge-base` or `direct`), explicit `paths` (space- or
+newline-separated; give either `paths` or `base`, never both) and a runtime budget in
+minutes (default 30). Refs are resolved to commit SHAs before the run, and the report
 records them. The job uses the same runner selection as `ci.yml`, so with
 `CI_RUNNER_MODE=self-hosted` it occupies the single `software-factory-ci` runner for
 its whole duration and blocks normal CI there. Dispatch it off-hours.
-`npm run mutation:staged` and `npm run mutation:diff` are the main local routes. See
+`npm run mutation:staged`, `npm run mutation:diff` and `npm run mutation:paths` are the main local routes. See
 [mutation testing](mutation-testing.md) for the score policy, selectors, reports,
 runtime estimates and platform limits.

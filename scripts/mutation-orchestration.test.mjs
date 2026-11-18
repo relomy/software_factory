@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -556,5 +557,178 @@ test(
     assert.match(result.message, /Clean test baseline failed/);
     assert.equal(existsSync(join(output, "install.log")), true);
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
+  }
+);
+
+function pathsRepository(t) {
+  const fixture = repository(t);
+  const { root, git } = fixture;
+  mkdirSync(join(root, "coordinator/fixtures"), { recursive: true });
+  for (const path of [
+    "coordinator/b.mjs",
+    "scripts/a.test.mjs",
+    "scripts/n.txt",
+    "coordinator/fixtures/f.mjs",
+    "scripts/[x].mjs",
+  ])
+    writeFileSync(join(root, path), "export {};\n");
+  git("add", ".");
+  git("commit", "-qm", "more");
+  return fixture;
+}
+
+test("paths mode selects the named files from HEAD, sorted and de-duplicated", (t) => {
+  const { root, git } = pathsRepository(t);
+  const selected = selectSnapshot(root, {
+    mode: "paths",
+    paths: [
+      "scripts/value.mjs",
+      "coordinator/b.mjs",
+      "./scripts/value.mjs",
+      "coordinator/../coordinator/b.mjs",
+    ],
+  });
+  assert.deepEqual(selected.files, ["coordinator/b.mjs", "scripts/value.mjs"]);
+  assert.deepEqual(selected.paths, selected.files);
+  assert.equal(selected.mode, "paths");
+  assert.equal(selected.comparison, "none");
+  assert.equal(selected.comparisonBase, null);
+  assert.equal(selected.assessedCommit, git("rev-parse", "HEAD").trim());
+  const committed = git("ls-tree", "-r", "HEAD").split("\n").filter(Boolean);
+  assert.equal(selected.entries.length, committed.length);
+});
+
+test("paths mode reads HEAD, not the index or the working tree", (t) => {
+  const { root, git } = pathsRepository(t);
+  writeFileSync(join(root, "scripts/new.mjs"), "export {};\n");
+  git("add", ".");
+  assert.throws(
+    () => selectSnapshot(root, { mode: "paths", paths: ["scripts/new.mjs"] }),
+    /missing at HEAD/
+  );
+  git("rm", "-q", "--cached", "scripts/value.mjs");
+  assert.deepEqual(
+    selectSnapshot(root, { mode: "paths", paths: ["scripts/value.mjs"] }).files,
+    ["scripts/value.mjs"]
+  );
+});
+
+test("paths mode resolves paths against the working directory", (t) => {
+  const { root } = pathsRepository(t);
+  const options = { mode: "paths", cwd: join(root, "scripts") };
+  assert.deepEqual(
+    selectSnapshot(root, {
+      ...options,
+      paths: ["value.mjs", "../coordinator/b.mjs"],
+    }).files,
+    ["coordinator/b.mjs", "scripts/value.mjs"]
+  );
+  assert.deepEqual(
+    selectSnapshot(root, {
+      ...options,
+      paths: [join(root, "scripts/value.mjs")],
+    }).files,
+    ["scripts/value.mjs"]
+  );
+});
+
+test("paths mode rejects every unusable path, naming each and dropping none", (t) => {
+  const { root } = pathsRepository(t);
+  const reject = (paths, pattern) =>
+    assert.throws(
+      () => selectSnapshot(root, { mode: "paths", paths }),
+      pattern,
+      paths.join(" ")
+    );
+  reject([], /at least one path/);
+  reject(["scripts/*.mjs"], /glob.*scripts\/\*\.mjs/s);
+  reject(["scripts/[x].mjs"], /glob/);
+  reject(["scripts/{a,b}.mjs"], /glob/);
+  reject(["scripts/v?lue.mjs"], /glob/);
+  reject(["../outside.mjs"], /outside the repository.*\.\.\/outside\.mjs/s);
+  reject(["/etc/hosts"], /outside the repository/);
+  reject(["scripts/gone.mjs"], /missing at HEAD.*scripts\/gone\.mjs/s);
+  reject(["scripts"], /ineligible/);
+  reject(["scripts/sub.mjs"], /missing at HEAD/);
+  reject(["scripts/nodir/value.mjs"], /missing at HEAD.*nodir/s);
+  reject(["scripts/a.test.mjs"], /ineligible.*scripts\/a\.test\.mjs/s);
+  reject(["scripts/n.txt"], /ineligible/);
+  reject(["coordinator/fixtures/f.mjs"], /ineligible/);
+  reject(["scripts/mutation-node-runner.mjs"], /ineligible/);
+  reject(["scripts/value.mjs", "scripts/n.txt"], /scripts\/n\.txt/);
+  assert.throws(
+    () =>
+      selectSnapshot(root, {
+        mode: "paths",
+        paths: ["scripts/n.txt", "scripts/gone.mjs", "../x.mjs"],
+      }),
+    (error) =>
+      /scripts\/n\.txt/.test(error.message) &&
+      /scripts\/gone\.mjs/.test(error.message) &&
+      /\.\.\/x\.mjs/.test(error.message)
+  );
+});
+
+test("paths mode refuses diff-only options and non-regular tracked entries", (t) => {
+  const { root, git } = pathsRepository(t);
+  const paths = ["scripts/value.mjs"];
+  assert.throws(
+    () => selectSnapshot(root, { mode: "paths", paths, base: "HEAD" }),
+    /--base/
+  );
+  assert.throws(
+    () => selectSnapshot(root, { mode: "paths", paths, comparison: "direct" }),
+    /--comparison/
+  );
+  symlinkSync("value.mjs", join(root, "scripts/link.mjs"));
+  git("add", ".");
+  git("commit", "-qm", "link");
+  assert.throws(
+    () => selectSnapshot(root, { mode: "paths", paths: ["scripts/link.mjs"] }),
+    /not a regular file/
+  );
+  assert.deepEqual(
+    selectSnapshot(root, { mode: "paths", paths, head: "HEAD~1" }).files,
+    paths
+  );
+});
+
+test(
+  "main records the paths mode and explicit paths in both summaries",
+  quick,
+  async (t) => {
+    const { root } = pathsRepository(t);
+    const report = join(directory(t), "report");
+    // No package.json in the fixture: the baseline fails after selection.
+    assert.equal(
+      await main(
+        [
+          "paths",
+          "--output",
+          report,
+          "--budget-minutes",
+          "5",
+          "scripts/value.mjs",
+        ],
+        { cwd: root, log: () => {} }
+      ),
+      1
+    );
+    const summary = JSON.parse(
+      readFileSync(join(report, "summary.json"), "utf8")
+    );
+    assert.equal(summary.mode, "paths");
+    assert.deepEqual(summary.paths, ["scripts/value.mjs"]);
+    assert.equal(summary.budgetMinutes, 5);
+    const text = readFileSync(join(report, "summary.md"), "utf8");
+    assert.ok(text.includes("Mode: paths"));
+    assert.ok(text.includes('Explicit paths: ["scripts/value.mjs"]'));
+    await assert.rejects(
+      main(["paths", "--output", join(report, "x"), "scripts/*.mjs"], {
+        cwd: root,
+        log: () => {},
+      }),
+      /glob/
+    );
   }
 );

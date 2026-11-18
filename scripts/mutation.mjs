@@ -86,10 +86,62 @@ export function assertIndexUnchanged(before, after) {
     throw new Error("Index changed during selection; retry mutation testing");
 }
 
+function snapshotDigest(snapshotEntries) {
+  return createHash("sha256")
+    .update(JSON.stringify(snapshotEntries))
+    .digest("hex");
+}
+
+const globCharacters = /[*?[\]{}]/;
+
+// Explicit paths are validated, never filtered: every rejected path is named.
+function explicitFiles(root, cwd, paths, snapshotEntries) {
+  if (!paths?.length)
+    throw new Error("paths mode requires at least one path argument");
+  const realRoot = realpathSync(root);
+  const realCwd = realpathSync(cwd);
+  const byPath = new Map(snapshotEntries.map((entry) => [entry.path, entry]));
+  const problems = [];
+  const files = new Set();
+  for (const given of paths) {
+    const absolute = resolve(realCwd, given);
+    // Resolve symlinks in the directories only: a tracked symlink must stay visible.
+    const ancestor = existingAncestor(dirname(absolute));
+    const normalized = relative(
+      realRoot,
+      join(realpathSync(ancestor), relative(ancestor, absolute))
+    );
+    const reject = (reason) => problems.push(`${reason}: ${given}`);
+    if (globCharacters.test(given))
+      reject("glob patterns are not supported, name each file");
+    else if (
+      !normalized ||
+      normalized.startsWith("../") ||
+      normalized === ".." ||
+      isAbsolute(normalized)
+    )
+      reject("outside the repository");
+    else if (!eligible(normalized)) reject("ineligible, not a mutation target");
+    else if (!byPath.has(normalized)) reject("missing at HEAD");
+    else if (!["100644", "100755"].includes(byPath.get(normalized).mode))
+      reject("not a regular file at HEAD");
+    else files.add(normalized);
+  }
+  if (problems.length)
+    throw new Error(`Cannot mutate the given paths:\n${problems.join("\n")}`);
+  return [...files].sort();
+}
+
 export function selectSnapshot(
   root,
-  { mode, base, head, comparison = "merge-base" }
+  { mode, base, head, comparison, paths, cwd = root }
 ) {
+  if (mode !== "paths" && paths?.length)
+    throw new Error("Only paths mode accepts path arguments");
+  if (mode === "paths" && base)
+    throw new Error("paths mode does not accept --base");
+  if (mode === "paths" && comparison)
+    throw new Error("paths mode does not accept --comparison");
   if (
     mode === "diff" &&
     git(root, "rev-parse", "--is-shallow-repository").toString().trim() ===
@@ -98,8 +150,8 @@ export function selectSnapshot(
     throw new Error(
       "Diff mutation testing requires full history; fetch with --unshallow first"
     );
-  if (!["staged", "diff"].includes(mode))
-    throw new Error("Choose staged or diff mode explicitly");
+  if (!["staged", "diff", "paths"].includes(mode))
+    throw new Error("Choose staged, diff or paths mode explicitly");
   const assessedCommit = git(
     root,
     "rev-parse",
@@ -108,7 +160,8 @@ export function selectSnapshot(
   )
     .toString()
     .trim();
-  let comparisonBase = assessedCommit;
+  let comparisonBase = mode === "paths" ? null : assessedCommit;
+  comparison ??= "merge-base";
   if (mode === "diff") {
     if (!base || !head)
       throw new Error("diff requires explicit --base and --head commits");
@@ -126,8 +179,21 @@ export function selectSnapshot(
   }
   const snapshotEntries = entries(
     root,
-    mode === "diff" ? assessedCommit : undefined
+    mode === "staged" ? undefined : assessedCommit
   );
+  if (mode === "paths") {
+    const files = explicitFiles(root, cwd, paths, snapshotEntries);
+    return {
+      mode,
+      assessedCommit,
+      comparisonBase,
+      comparison: "none",
+      snapshotDigest: snapshotDigest(snapshotEntries),
+      paths: files,
+      files,
+      entries: snapshotEntries,
+    };
+  }
   const changed = git(
     root,
     "diff",
@@ -151,9 +217,7 @@ export function selectSnapshot(
     assessedCommit,
     comparisonBase,
     comparison: mode === "staged" ? "index" : comparison,
-    snapshotDigest: createHash("sha256")
-      .update(JSON.stringify(snapshotEntries))
-      .digest("hex"),
+    snapshotDigest: snapshotDigest(snapshotEntries),
     files,
     entries: snapshotEntries,
   };
@@ -386,7 +450,11 @@ export function summaryMarkdown(result) {
   const outcome =
     result.message ??
     `Score: ${result.score?.toFixed(2)}%; killed ${result.killed}, survived ${result.survived}, uncovered ${result.uncovered}, invalid ${result.invalid}, timed out ${result.timedOut}, infrastructure ${result.infrastructure}.`;
-  return `Mutation gate: ${result.status}\n\nAssessed commit: ${result.assessedCommit}\nComparison base: ${result.comparisonBase}\nSnapshot SHA-256: ${result.snapshotDigest}\n\nSelected files: ${JSON.stringify(result.files)}\n\n${outcome}\n\nCoverage: ${result.coverage}\nElapsed: ${result.elapsedMs}ms\n\nSurviving/uncovered mutations (first 20; full detail in mutations.json):\n\n\`\`\`json\n${JSON.stringify(result.undetected?.slice(0, 20) ?? [], null, 2)}\n\`\`\`\n`;
+  const mode = result.mode ? `Mode: ${result.mode}\n` : "";
+  const paths = result.paths
+    ? `Explicit paths: ${JSON.stringify(result.paths)}\n`
+    : "";
+  return `Mutation gate: ${result.status}\n\n${mode}Assessed commit: ${result.assessedCommit}\nComparison base: ${result.comparisonBase ?? "none"}\nSnapshot SHA-256: ${result.snapshotDigest}\n${paths}\nSelected files: ${JSON.stringify(result.files)}\n\n${outcome}\n\nCoverage: ${result.coverage}\nElapsed: ${result.elapsedMs}ms\n\nSurviving/uncovered mutations (first 20; full detail in mutations.json):\n\n\`\`\`json\n${JSON.stringify(result.undetected?.slice(0, 20) ?? [], null, 2)}\n\`\`\`\n`;
 }
 
 export function existingAncestor(path) {
@@ -552,7 +620,12 @@ export async function main(
     return 0;
   }
   const root = git(cwd, "rev-parse", "--show-toplevel").toString().trim();
-  const selection = selectSnapshot(root, { mode: positionals[0], ...values });
+  const selection = selectSnapshot(root, {
+    mode: positionals[0],
+    paths: positionals.slice(1),
+    cwd,
+    ...values,
+  });
   const output =
     values.output ?? mkdtempSync(join(tmpdir(), "mutation-report-"));
   const result = await runMutation({

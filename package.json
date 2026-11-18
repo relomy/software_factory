@@ -11,7 +11,8 @@
     "test": "npm run lint && npm run test:unit",
     "test:unit": "node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=./scripts/test-summary-reporter.mjs --test-reporter-destination=stdout coordinator/*.test.mjs scripts/*.test.mjs",
     "mutation:staged": "node scripts/mutation.mjs staged",
-    "mutation:diff": "node scripts/mutation.mjs diff"
+    "mutation:diff": "node scripts/mutation.mjs diff",
+    "mutation:paths": "node scripts/mutation.mjs paths"
   },
   "devDependencies": {
     "@stryker-mutator/api": "10.1.1",
