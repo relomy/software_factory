@@ -122,3 +122,16 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 ### Cancellation
 
 Prefer letting the coordinator's deadline end a run. Cancelling from Actions may stop the coordinator before its cleanup finishes: the runner escalates signals within seconds, while the native close can take up to 30 seconds. A cancelled run can leave a stale lease, a `running` record and the `agent:in-progress` label on the issue. Recover locally with the operations in [coordinator/README.md](../coordinator/README.md): `status` to find the record, inspect it, clear the lease if its owner is gone, `abandon` to retire the record, then `repair-activity` to remove the label. Each of those is a deliberate operator action; the workflow never does them.
+
+## Changed production mutation run (manual)
+
+`mutation.yml` is `workflow_dispatch` only. It is not part of `ci.yml`, so PRs and
+pushes never queue behind it. Inputs: base ref, head ref (default: the dispatched
+ref), comparison mode (`merge-base` or `direct`) and a runtime budget in minutes
+(default 30). Both refs are resolved to commit SHAs before the run, and the report
+records them. The job uses the same runner selection as `ci.yml`, so with
+`CI_RUNNER_MODE=self-hosted` it occupies the single `software-factory-ci` runner for
+its whole duration and blocks normal CI there. Dispatch it off-hours.
+`npm run mutation:staged` and `npm run mutation:diff` are the main local routes. See
+[mutation testing](mutation-testing.md) for the score policy, selectors, reports,
+runtime estimates and platform limits.
