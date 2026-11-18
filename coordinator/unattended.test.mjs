@@ -142,6 +142,83 @@ for (const [failure, category] of [
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
+for (const [operation, termination, category, exit] of [
+  ["ls-remote", "process.exit(7)", "process-exit", 7],
+  ["push", "process.exit(7)", "process-exit", 7],
+  [
+    "push",
+    "process.kill(process.pid, 'SIGTERM')",
+    "command-failure",
+    "unknown",
+  ],
+])
+  test(`unattended git ${operation} ${category} retains safe failure metadata and stops later access`, () =>
+    fixture(async ({ args, root, repo, state }) => {
+      let calls = 0;
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          calls++;
+          return "fixture";
+        },
+      });
+      const commit = git(repo, "rev-parse", "HEAD");
+      const bin = join(root, "bin");
+      const marker = join(root, "transport-count");
+      await mkdir(bin);
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'ls-remote'].includes(args[0])) {
+  require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called\\n');
+  console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/private /Users/private/operator');
+  console.log(process.env.GIT_CONFIG_VALUE_2 + ' private stdout');
+  ${termination};
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      try {
+        const publisher = createGitPublisher({
+          repositoryPath: repo,
+          access: session.access,
+        });
+        const invoke = () =>
+          operation === "push"
+            ? publisher.publishBranch({
+                branch: "factory/private-branch",
+                commit,
+                startingCommit: commit,
+              })
+            : publisher.remoteBranchSha({ branch: "factory/private-branch" });
+        await assert.rejects(invoke(), (error) => {
+          assert.equal(
+            error.message,
+            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}); no further GitHub calls permitted`
+          );
+          assert.equal(session.access.signal.reason, error);
+          assert.equal(error.cause, undefined);
+          assert.deepEqual(Object.keys(error), []);
+          assert.doesNotMatch(
+            error.stack + JSON.stringify(error),
+            /synthetic|Authorization|Bearer|password|private|Basic/
+          );
+          return true;
+        });
+        await assert.rejects(session.gh(["api", "user"]), /stopped/);
+        await assert.rejects(invoke(), /stopped/);
+        assert.equal(calls, 0);
+        assert.equal(await readFile(marker, "utf8"), "called\n");
+      } finally {
+        process.env.PATH = previous;
+      }
+    }));
+
 for (const transport of ["push", "fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
     fixture(async ({ args, root, repo, state }) => {

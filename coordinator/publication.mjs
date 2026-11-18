@@ -391,7 +391,26 @@ export function createGitPublisher({
         }),
       });
     } catch (error) {
-      if (network && access) throw access.reject();
+      if (network && access) {
+        // execFile errors include arguments and raw output. Retain only closed
+        // process metadata, never the original error (including as a cause).
+        const exit =
+          Number.isInteger(error?.code) && error.code >= 0 && error.code <= 255
+            ? error.code
+            : "unknown";
+        const category =
+          {
+            __proto__: null,
+            ENOENT: "unavailable",
+            EACCES: "unavailable",
+            ETIMEDOUT: "timeout",
+            ABORT_ERR: "aborted",
+          }[error?.code] ??
+          (exit !== "unknown" ? "process-exit" : "command-failure");
+        throw access.reject(
+          `git ${args[0]}; category=${category}; exit=${exit}`
+        );
+      }
       throw error;
     }
   };
