@@ -42,7 +42,7 @@ The engine reaches the outside world through injected seams, so the whole workfl
 | `gh` command runner                | `createGhRunner` in `coordinator/gh.mjs`, which `createGhTracker` and the writers call                                                               | tests inject a fake runner and never touch GitHub                                         |
 | activity label tracker             | `createGhTracker`'s label operations, used by `synchronizeActivity` in `coordinator/activity.mjs`, also by `repair-activity` (`activity-repair.mjs`) | tests inject a fake tracker ([issue-activity.md](coordinator/issue-activity.md))          |
 
-`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [issue-tracker.md](agents/issue-tracker.md#writer-identity).
+`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [writer-identity.md](coordinator/writer-identity.md).
 
 ## Sandboxes
 
@@ -72,4 +72,5 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 | Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)           |
 | Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md) |
 | Explore                               | [coordinator/explore.md](coordinator/explore.md)                       |
+| Writer identity                       | [coordinator/writer-identity.md](coordinator/writer-identity.md)       |
 | A recorded decision                   | [docs/adr/](adr/)                                                      |

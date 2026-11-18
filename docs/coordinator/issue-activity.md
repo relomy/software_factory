@@ -22,7 +22,7 @@ node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandca
 
 The normalized source repository and issue (`sourceAssociation` in run state) come only from `--issue`; task names, titles, text, report destinations and pull request numbers never supply it. It is saved independently of where reports go, so a different report destination does not change which issue is labeled.
 
-Writers follow the established rule ([docs/agents/issue-tracker.md](../agents/issue-tracker.md#writer-identity)): `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
+Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
 
 The GitHub operations are: list the issue's labels (all pages), check that the repository label exists, add the named label (`POST .../issues/{n}/labels` with `{"labels":["agent:in-progress"]}`, which appends) and remove it (`DELETE .../issues/{n}/labels/agent%3Ain-progress`). The token needs Issues (or Pull requests) write access to the repository. GitHub's reference does not say what a missing label does on add, so the coordinator checks first rather than relying on it.
 
