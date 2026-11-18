@@ -82,6 +82,8 @@ conditional prose.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
+- Review emission guidance adds a complete serialized envelope example and JSON serialization/validation instructions without changing acceptance rules.
+
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
 The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON or is the wrong shape for the phase, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
@@ -90,11 +92,10 @@ template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
 
-An **invalid** result gets a second prompt, because the first one would be false for a block that was present. It quotes the actual error text (the `JSON.parse` message, the validation message from `coordinator/result-shape.mjs`, or how many blocks were found):
+An **invalid** result gets actionable serialization guidance and a complete illustrative review envelope. It explains that `summary` is a JSON string key, forbids an extra summary closing tag or other content after the JSON object inside the envelope, and asks for `JSON.stringify` plus validation of the exact serialization. The phase instructions still govern required fields and allowed results. The continuation preserves report content, verdict, questions and PR fields and forbids repeating task work or making new changes.
 
-> A <factory-result> block was present but could not be used: <error text>. Emit exactly one corrected <factory-result> block, with no other change to the task.
+The prompt retains safe JSON trailing-content offsets and static validation feedback. Parser errors that may quote output and unsupported model-supplied result values are replaced by bounded generic feedback in the instruction only. Exact original errors remain in `continuation.reason` and phase evidence (`resultRead`), along with full raw output. No suffix is normalized, no malformed result is accepted, and the one-turn limit is unchanged. Native Sandcastle output-helper integration is a separate follow-up: its extraction and retry semantics differ from this reader and must not delay this feedback improvement.
 
-The error text is also stored as `continuation.reason` and in the phase evidence (`resultRead`). Both apply to every agent phase, add no other arguments, and carry no new rules; the phase prompt's result format still governs.
 The turn is recorded in run state (see "Continuation after a missing result" in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result)). End statuses (`needs-human` and its reason kinds, `human-review`, `failed`) are defined in [GLOSSARY.md](../../GLOSSARY.md).
 
 What happens when a result is still invalid after the resume (implementation, correction and review each end differently, and nothing from the damaged block is used) is in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result).

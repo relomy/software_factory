@@ -103,3 +103,11 @@ Once complete, output exactly one JSON object inside <factory-result> tags. A co
 - Simplification: the findings and the changes made, or "none" and what you checked.
 
 Under each section, list every finding with `file:line`, whether or not it was fixed, as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. Name the check commands you ran and their result.
+
+Serialize the entire result object with `JSON.stringify` or an available equivalent, validate that exact JSON with `JSON.parse` or an equivalent, and return the serialization unchanged inside the tags. This includes multiline report prose and any required `prTitle` and `prBody`. `summary` is a JSON string key, not an XML element: never add a `</summary>` tag. Apart from whitespace, only the JSON object belongs inside the envelope.
+
+Complete valid envelope example (illustrative content only; preserve your actual report, findings, verdict, questions and PR text):
+
+```text
+<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prTitle":"fix: describe the change","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>
+```
