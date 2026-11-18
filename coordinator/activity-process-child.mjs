@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { createFileBarrier } from "./file-barrier.mjs";
 
@@ -53,6 +54,7 @@ const createActivityTracker = async () => {
 };
 
 const deps = {
+  coordinatorIdentity,
   createActivityTracker,
   fetchIssue: async () => ({ title: "Add it", body: "Please", comments: [] }),
   createWriters: async () => {

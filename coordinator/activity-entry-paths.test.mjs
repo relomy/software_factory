@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { fakeTracker, operations, outcomeOf } from "./activity-fixtures.mjs";
 
 const LABEL = "agent:in-progress";
@@ -110,7 +111,7 @@ async function runCli(args, deps) {
   console.log = (...parts) => lines.out.push(parts.join(" "));
   console.error = (...parts) => lines.err.push(parts.join(" "));
   try {
-    lines.code = await main(args, deps);
+    lines.code = await main(args, { coordinatorIdentity, ...deps });
   } catch (caught) {
     lines.thrown = caught;
   } finally {

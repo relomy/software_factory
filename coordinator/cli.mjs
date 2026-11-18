@@ -64,6 +64,7 @@ import {
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
+// Workflow fixtures may pin `coordinatorIdentity`; omission retains the engine's real checkout capture.
 export async function main(
   args,
   {
@@ -86,6 +87,7 @@ export async function main(
       ),
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
+    coordinatorIdentity,
   } = {}
 ) {
   const session = await writerAccess(args, {
@@ -136,6 +138,7 @@ export async function main(
       createWriters,
       createPhaseRunner,
       createActivityTracker,
+      coordinatorIdentity,
       fetchIssue,
       reportProcessLifecycle,
       hostAccess,
@@ -150,6 +153,7 @@ export async function main(
     createWriters,
     createPhaseRunner,
     createActivityTracker,
+    coordinatorIdentity,
     fetchIssue,
     reportProcessLifecycle,
     hostAccess,
@@ -198,6 +202,7 @@ async function runWithOptions(
     createWriters,
     createPhaseRunner,
     createActivityTracker,
+    coordinatorIdentity,
     fetchIssue,
     reportProcessLifecycle,
     hostAccess,
@@ -446,6 +451,7 @@ async function runWithOptions(
   let runError;
   try {
     state = await runTask(task, phaseRunner, stateDirectory, {
+      coordinatorIdentity,
       signal: hostAccess
         ? AbortSignal.any([controller.signal, hostAccess.signal])
         : controller.signal,
