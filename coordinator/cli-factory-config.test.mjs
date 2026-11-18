@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { runMarker } from "./publication.mjs";
 
 const cli = new URL("./cli.mjs", import.meta.url).pathname;
@@ -52,7 +53,7 @@ async function runCli(args, deps) {
   console.log = () => {};
   console.error = () => {};
   try {
-    return await main(args, deps);
+    return await main(args, { coordinatorIdentity, ...deps });
   } finally {
     console.log = log;
     console.error = error;
@@ -924,6 +925,7 @@ test("--resume-checks on a saved independent run reopens its recorded repository
     let code;
     try {
       code = await main([...args, "--resume-checks"], {
+        coordinatorIdentity,
         createPhaseRunner: resumed.createPhaseRunner,
       });
     } catch (error) {

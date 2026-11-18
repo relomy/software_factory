@@ -100,6 +100,10 @@ The turn is recorded in run state (see "Continuation after a missing result" in 
 
 What happens when a result is still invalid after the resume (implementation, correction and review each end differently, and nothing from the damaged block is used) is in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result).
 
+## Check output paths (all model phases)
+
+Implementation, correction and review direct temporary logs and redirected check output to the existing task-owned `$TMPDIR`, outside the repository. A growing in-tree `acceptance.log` changed the ambient coordinator identity during #212 recovery fixtures. The fixtures now supply a stable identity; production identity capture still includes untracked files. This guidance also keeps check output from changing the tree under inspection. No mount or prompt argument is added.
+
 ## correction.md
 
 Correction wraps findings in `<findings>` as data and shares the

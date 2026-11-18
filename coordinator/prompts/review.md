@@ -89,6 +89,8 @@ Configured checks:
 
 # EXECUTION
 
+Save redirected check output and temporary logs under the existing `$TMPDIR`, outside the repository. A growing in-tree log changes the repository contents while checks run.
+
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
 Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. Ask a focused question instead, using the `question` result below, and list the unresolved findings in it.
