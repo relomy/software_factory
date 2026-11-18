@@ -65,12 +65,13 @@ for (const code of ["ENOENT", "EACCES"])
       }
     }));
 
+// Distinctive diagnostic canaries must not collide with macOS's ordinary /private stack paths.
 test("unattended diagnostics retain safe operation, exit status and stop reason without secrets", () =>
   fixture(async ({ args, state, root }) => {
     const script = join(root, "failed-gh");
     await writeFile(
       script,
-      `#!${process.execPath}\nconsole.error('Authorization: Bearer synthetic-writer-canary /Users/private/operator');\nconsole.log('private stdout');\nprocess.exit(7);\n`,
+      `#!${process.execPath}\nconsole.error('Authorization: Bearer synthetic-writer-canary /Users/diagnostic-canary/operator');\nconsole.log('diagnostic-canary stdout');\nprocess.exit(7);\n`,
       { mode: 0o700 }
     );
     const runner = createGhRunner({ command: script });
@@ -83,7 +84,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
       },
     });
     await assert.rejects(
-      session.gh(["issue", "view", "private-argument"]),
+      session.gh(["issue", "view", "diagnostic-canary-argument"]),
       (error) => {
         assert.match(
           error.message,
@@ -93,7 +94,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
         assert.equal(error.cause, undefined);
         assert.doesNotMatch(
           error.stack + JSON.stringify(error),
-          /synthetic|Authorization|private|Bearer/
+          /synthetic|Authorization|diagnostic-canary|Bearer/
         );
         return true;
       }
@@ -173,8 +174,8 @@ const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 if (['push', 'ls-remote'].includes(args[0])) {
   require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called\\n');
-  console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/private /Users/private/operator');
-  console.log(process.env.GIT_CONFIG_VALUE_2 + ' private stdout');
+  console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
+  console.log(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stdout');
   ${termination};
 }
 process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
@@ -191,11 +192,13 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         const invoke = () =>
           operation === "push"
             ? publisher.publishBranch({
-                branch: "factory/private-branch",
+                branch: "factory/diagnostic-canary-branch",
                 commit,
                 startingCommit: commit,
               })
-            : publisher.remoteBranchSha({ branch: "factory/private-branch" });
+            : publisher.remoteBranchSha({
+                branch: "factory/diagnostic-canary-branch",
+              });
         await assert.rejects(invoke(), (error) => {
           assert.equal(
             error.message,
@@ -206,7 +209,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           assert.deepEqual(Object.keys(error), []);
           assert.doesNotMatch(
             error.stack + JSON.stringify(error),
-            /synthetic|Authorization|Bearer|password|private|Basic/
+            /synthetic|Authorization|Bearer|password|diagnostic-canary|Basic/
           );
           return true;
         });
@@ -593,8 +596,8 @@ ${scenario === "up-to-date" ? "assert.equal(input, '');" : "assert.ok(input.incl
 assert.throws(() => fs.writeSync(3, 'entered\\nexit=0\\n'));
 fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
 // Deliberately imitate telemetry on ordinary output; it must never be parsed.
-console.log('entered\\nexit=99\\nAuthorization: synthetic-writer-canary /Users/private/operator');
-console.error(process.env.GIT_CONFIG_VALUE_2 + ' private stderr');
+console.log('entered\\nexit=99\\nAuthorization: synthetic-writer-canary /Users/diagnostic-canary/operator');
+console.error(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stderr');
 ${scenario === "incomplete" ? "process.kill(process.ppid, 'SIGKILL');" : ""}
 ${scenario === "hook-signal" ? "process.kill(process.pid, 'SIGTERM');" : ""}
 process.exit(${scenario === "hook-failure" ? 7 : 0});
@@ -685,9 +688,9 @@ if (${JSON.stringify(scenario)} === 'husky') {
   process.env.GIT_CONFIG_KEY_00042 = 'fixture.harmless';
 }
 const parentConfig = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_/.test(name)));
-console.error('Authorization: synthetic-writer-canary /Users/private/operator');
+console.error('Authorization: synthetic-writer-canary /Users/diagnostic-canary/operator');
 if (${JSON.stringify(scenario)} === 'before-hook') process.exit(1);
-if (${JSON.stringify(scenario)} === 'invalid-metadata') { fs.writeSync(3, 'Authorization: synthetic-writer-canary /Users/private/operator'); process.exit(1); }
+if (${JSON.stringify(scenario)} === 'invalid-metadata') { fs.writeSync(3, 'Authorization: synthetic-writer-canary /Users/diagnostic-canary/operator'); process.exit(1); }
 if (${JSON.stringify(scenario)} === 'oversized-metadata') { fs.writeSync(3, 'x'.repeat(1024)); process.exit(1); }
 if (args[args.length - 2] !== 'https://github.com/example/fixture.git') process.exit(92);
 args[args.length - 2] = ${JSON.stringify(remote)};
@@ -745,7 +748,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
             assert.equal(session.access.signal.reason, error);
             assert.doesNotMatch(
               error.stack + JSON.stringify(error),
-              /synthetic|Authorization|Basic|private|stderr|stdout/
+              /synthetic|Authorization|Basic|diagnostic-canary|stderr|stdout/
             );
             return true;
           });
