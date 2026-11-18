@@ -5,12 +5,27 @@ import { tmpdir } from "node:os";
 import { hostGit } from "./host-git.mjs";
 
 function assertGitAuth(repositoryPath) {
+  // GIT_CONFIG redirects `git config` itself, hiding the transport repository's config.
+  if (process.env.GIT_CONFIG)
+    throw new Error("Unattended git refuses inherited GIT_CONFIG");
   // A URL path-specific header wins over the injected host-wide Authorization header.
   // Reject every URL-specific header, including included/worktree config, without reading
   // or reporting its value. Repeat for the actual transport repository (legacy runs too).
   const keys = hostGit(repositoryPath, "config", "--name-only", "--list");
   if (keys.split("\n").some((key) => /^http\..+\.extraheader$/iu.test(key)))
     throw new Error("Unattended git refuses URL-specific HTTP headers");
+  if (
+    keys
+      .split("\n")
+      .some((key) =>
+        /^(?:url\..+\.(?:insteadof|pushinsteadof)|http(?:\..+)?\.cookiefile|http\..+\.followredirects)$/iu.test(
+          key
+        )
+      )
+  )
+    throw new Error(
+      "Unattended git refuses URL rewrites, cookies or redirects"
+    );
 }
 
 // Sandcastle 0.14's Seatbelt system roots and host PATH discovery grant reads independently
@@ -178,13 +193,18 @@ export async function writerAccess(args, { gh, stateDirectory }) {
           GIT_CONFIG_GLOBAL: "/dev/null",
           GIT_TERMINAL_PROMPT: "0",
           GIT_ASKPASS: "/usr/bin/false",
-          GIT_CONFIG_COUNT: "3",
+          // Git applies this legacy command-scope string after GIT_CONFIG_COUNT.
+          // It must not re-enable helpers or replace our credential/configuration.
+          GIT_CONFIG_PARAMETERS: "",
+          GIT_CONFIG_COUNT: "4",
           GIT_CONFIG_KEY_0: "credential.helper",
           GIT_CONFIG_VALUE_0: "",
           GIT_CONFIG_KEY_1: "http.extraHeader",
           GIT_CONFIG_VALUE_1: "",
           GIT_CONFIG_KEY_2: "http.https://github.com/.extraHeader",
           GIT_CONFIG_VALUE_2: `Authorization: Basic ${basic}`,
+          GIT_CONFIG_KEY_3: "http.followRedirects",
+          GIT_CONFIG_VALUE_3: "false",
         },
       }
     : undefined;

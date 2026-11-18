@@ -358,19 +358,24 @@ export function createGitPublisher({
     if (network) {
       access?.assertActive(cwd);
       if (access) {
-        const destination = args[0] === "ls-remote" ? args[1] : args.at(-2);
+        const destinationIndex = args[0] === "ls-remote" ? 1 : args.length - 2;
+        const destination = args[destinationIndex];
         const url =
           destination === remote
             ? (
                 await execFileAsync(
                   "git",
-                  ["remote", "get-url", "--push", remote],
+                  ["remote", "get-url", "--push", "--all", remote],
                   { cwd: repositoryPath, env: gitChildEnv() }
                 )
               ).stdout.trim()
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
           throw access.reject();
+        // Use exactly the URL just validated. A named remote can push to every
+        // configured pushurl, even though `get-url` without --all shows only one.
+        args = [...args];
+        args[destinationIndex] = url;
       }
     }
     try {

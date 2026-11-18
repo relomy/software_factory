@@ -3,6 +3,7 @@ import test from "node:test";
 import { main } from "./cli.mjs";
 import "./test-git-env.mjs";
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
 import {
   mkdtemp,
   writeFile,
@@ -23,6 +24,88 @@ import { resolveReviewComparison } from "./review-comparison.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+for (const status of [401, 302])
+  test(`real HTTP ${status} never invokes an inherited helper or retries`, () =>
+    fixture(async ({ args, root, repo, state }) => {
+      const requests = [];
+      const server = createServer((request, response) => {
+        requests.push(request.headers.authorization);
+        response.writeHead(
+          status,
+          status === 401
+            ? { "WWW-Authenticate": 'Basic realm="fixture"' }
+            : { Location: `${local}redirected` }
+        );
+        response.end();
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const local = `http://127.0.0.1:${server.address().port}/`;
+      const helper = join(root, "helper");
+      const marker = join(root, "helper-used");
+      await writeFile(
+        helper,
+        `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called');\nprocess.stdout.write('username=ambient\\npassword=synthetic-ambient\\n');\n`,
+        { mode: 0o700 }
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      // Translate only the approved destination and its header scope to loopback. Git's
+      // HTTP transport, config precedence, helper invocation and 401 handling remain real.
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'ls-remote'].includes(args[0])) {
+  for (let i = 0; i < args.length; i++) if (args[i] === 'origin') args[i] = 'https://github.com/example/fixture.git';
+  for (let i = 0; i < args.length; i++) args[i] = args[i].replace('https://github.com/', ${JSON.stringify(local)});
+  process.env.GIT_CONFIG_KEY_2 = 'http.' + ${JSON.stringify(local)} + '.extraHeader';
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = {
+        PATH: process.env.PATH,
+        GIT_CONFIG_PARAMETERS: process.env.GIT_CONFIG_PARAMETERS,
+      };
+      try {
+        const session = await writerAccess(args, {
+          gh: async () => "fixture",
+          stateDirectory: state,
+        });
+        process.env.PATH = `${bin}:${previous.PATH}`;
+        process.env.GIT_CONFIG_PARAMETERS = `'credential.helper=${helper}'`;
+        const publisher = createGitPublisher({
+          repositoryPath: repo,
+          access: session.access,
+        });
+        await assert.rejects(
+          publisher.remoteBranchSha({ branch: "factory/test" }),
+          /GitHub access failed/
+        );
+        assert.deepEqual(requests, [
+          "Basic " +
+            Buffer.from("x-access-token:synthetic-writer-canary").toString(
+              "base64"
+            ),
+        ]);
+        await assert.rejects(readFile(marker), { code: "ENOENT" });
+        await assert.rejects(session.gh(["api", "user"]), /stopped/);
+        await assert.rejects(
+          publisher.remoteBranchSha({ branch: "factory/test" }),
+          /stopped/
+        );
+        assert.equal(requests.length, 1);
+      } finally {
+        for (const [key, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        await new Promise((resolve) => server.close(resolve));
+      }
+    }));
 async function fixture(body, parent = homedir()) {
   const root = await mkdtemp(join(parent, ".factory-writer-test-"));
   try {
@@ -63,6 +146,65 @@ async function fixture(body, parent = homedir()) {
     await rm(root, { recursive: true, force: true });
   }
 }
+
+test("legacy unattended publication refuses multiple push destinations before transport", () =>
+  fixture(async ({ args, root, repo, state }) => {
+    const session = await writerAccess(args, {
+      gh: async () => "fixture",
+      stateDirectory: state,
+    });
+    git(
+      repo,
+      "config",
+      "--add",
+      "remote.origin.pushurl",
+      "https://github.com/example/fixture.git"
+    );
+    git(
+      repo,
+      "config",
+      "--add",
+      "remote.origin.pushurl",
+      "ssh://git@example.invalid/fixture.git"
+    );
+    const head = git(repo, "rev-parse", "HEAD");
+    const bin = join(root, "bin");
+    const marker = join(root, "network-attempt");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'ls-remote'].includes(args[0])) {
+  require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected network');
+  process.exit(42);
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+      { mode: 0o700 }
+    );
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous}`;
+    try {
+      const publisher = createGitPublisher({
+        repositoryPath: repo,
+        access: session.access,
+      });
+      await assert.rejects(
+        publisher.publishBranch({
+          branch: "factory/test",
+          commit: head,
+          startingCommit: head,
+        }),
+        /GitHub access failed/
+      );
+      await assert.rejects(readFile(marker), { code: "ENOENT" });
+      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
 
 test("unattended refuses a missing credential before initial issue access", async () => {
   let calls = 0;
@@ -171,6 +313,66 @@ test("URL-specific ambient authorization refuses before initial GitHub access", 
       /URL-specific/
     );
     assert.equal(calls, 0);
+  }));
+
+for (const key of [
+  "url.ssh://git@example.invalid/.insteadOf",
+  "url.ssh://git@example.invalid/.pushInsteadOf",
+  "http.cookieFile",
+  "http.https://github.com/.cookieFile",
+  "http.https://github.com/example/.followRedirects",
+])
+  test(`unattended refuses inherited ${key} before GitHub and at transport`, () =>
+    fixture(async ({ args, repo, state }) => {
+      const session = await writerAccess(args, {
+        gh: async () => {
+          throw new Error("unexpected GitHub call");
+        },
+        stateDirectory: state,
+      });
+      git(repo, "config", key, "synthetic-conflict");
+      let calls = 0;
+      await assert.rejects(
+        writerAccess(args, {
+          gh: async () => {
+            calls++;
+          },
+          stateDirectory: state,
+        }),
+        /rewrites, cookies or redirects/
+      );
+      assert.equal(calls, 0);
+      const publisher = createGitPublisher({
+        repositoryPath: repo,
+        access: session.access,
+      });
+      await assert.rejects(
+        publisher.remoteBranchSha({ branch: "factory/test" }),
+        /rewrites, cookies or redirects/
+      );
+      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    }));
+
+test("GIT_CONFIG cannot hide repository authentication from unattended preflight", () =>
+  fixture(async ({ args, state }) => {
+    const previous = process.env.GIT_CONFIG;
+    process.env.GIT_CONFIG = "/dev/null";
+    let calls = 0;
+    try {
+      await assert.rejects(
+        writerAccess(args, {
+          gh: async () => {
+            calls++;
+          },
+          stateDirectory: state,
+        }),
+        /inherited GIT_CONFIG/
+      );
+      assert.equal(calls, 0);
+    } finally {
+      if (previous === undefined) delete process.env.GIT_CONFIG;
+      else process.env.GIT_CONFIG = previous;
+    }
   }));
 
 for (const transport of ["fetch", "ls-remote", "push"])
@@ -513,6 +715,7 @@ const {spawnSync} = require('node:child_process');
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args[0] === ${JSON.stringify(transport)}) {
+  if (args[args[0] === 'ls-remote' ? 1 : args.length - 2] !== 'https://github.com/example/fixture.git') process.exit(43);
   const env = process.env;
   const expected = 'Authorization: Basic ' + Buffer.from('x-access-token:synthetic-writer-canary').toString('base64');
   const selected = spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
