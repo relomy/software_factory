@@ -405,7 +405,7 @@ Refusals leave the state record untouched and name the retained repository. Noth
 - A `--review-pr` run (not resumable).
 - A model-sandbox setup failure (see [target-repos.md](target-repos.md#setup-semantics)).
 
-`--resume-checks` does not publish.
+When a checks-only recovery ends, the coordinator reconciles its ended-run report: it updates the existing task-marked issue comment, or creates one through the normal publication path when none exists. An update failure is recorded in the report state without changing the run outcome or replacing the old comment. With `--no-writers`, no GitHub write is made and the report stays local.
 
 An operator-abandoned run is refused here, before the repository is reopened or the state changes: `loadOrStartState` checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
 
