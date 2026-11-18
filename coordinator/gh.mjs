@@ -123,6 +123,23 @@ export function createGhTracker({
     return { id: created?.id ?? null };
   }
 
+  async function updateComment(issue, id, body) {
+    const updated = JSON.parse(
+      (await call(
+        [
+          "api",
+          "--method",
+          "PATCH",
+          `repos/${repo}/issues/comments/${id}`,
+          "--input",
+          "-",
+        ],
+        JSON.stringify({ body })
+      )) || "null"
+    );
+    return { id: updated?.id ?? id };
+  }
+
   const who = (entry) => entry.user?.login ?? "unknown";
   const visible = (entry) =>
     typeof entry.body === "string" &&
@@ -149,6 +166,7 @@ export function createGhTracker({
   return {
     listComments,
     createComment: async (issue, body) => postComment(issue, body),
+    updateComment: async (issue, id, body) => updateComment(issue, id, body),
 
     async readIssueLabels({ repo: repoName, issue, signal }) {
       const out = await labelCall(

@@ -1213,6 +1213,7 @@ async function loadOrStartState(
           : null,
       at: new Date().toISOString(),
     });
+    reportRecoveries.add(state);
     delete state.finishedAt;
     delete state.findings;
     delete state.error;
@@ -1361,8 +1362,12 @@ async function finish(statePath, state, status, details = {}) {
     outcome: state.status,
   });
   const report = reportTargets.get(state);
-  if (report && !state.report) {
-    // One report per ended run; failures are recorded without changing the run outcome.
+  if (report && (!state.report || reportRecoveries.has(state))) {
+    if (state.report && reportRecoveries.has(state)) {
+      state.reportHistory ??= [];
+      state.reportHistory.push(state.report);
+    }
+    // Reports are reconciled after supported recovery; failures never change the run outcome.
     state.report = await reportRun({ report, state });
     await persist(statePath, state);
   }
@@ -1370,6 +1375,7 @@ async function finish(statePath, state, status, details = {}) {
 }
 
 const reportTargets = new WeakMap();
+const reportRecoveries = new WeakSet();
 // Invocation-local facts only: never reconstruct a root from a recovered record.
 const terminalObservations = new WeakMap();
 

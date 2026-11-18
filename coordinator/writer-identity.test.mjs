@@ -33,6 +33,11 @@ const client = () => {
       comments.push({ id: comments.length + 1, body });
       return { id: comments.length };
     },
+    async updateComment(_issue, id, body) {
+      const comment = comments.find((entry) => entry.id === id);
+      comment.body = body;
+      return { id };
+    },
   };
 };
 

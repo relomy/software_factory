@@ -78,13 +78,14 @@ test("writer identity: unresolvable login is null, not an error", async () => {
   );
 });
 
-test("tracker comments: list flattens pages, create posts the body on stdin", async () => {
+test("tracker comments: list, create and update use the issue comment API", async () => {
   const gh = fakeGh({
     "repos/o/r/issues/7/comments --paginate": [
       [{ id: 1, body: "a" }],
       [{ id: 2, body: "b" }],
     ],
     "--method POST repos/o/r/issues/7/comments": { id: 9 },
+    "--method PATCH repos/o/r/issues/comments/9": { id: 9 },
   });
   const tracker = createGhTracker({ repo: "o/r", gh });
   assert.deepEqual(
@@ -93,6 +94,8 @@ test("tracker comments: list flattens pages, create posts the body on stdin", as
   );
   assert.deepEqual(await tracker.createComment(7, "hello"), { id: 9 });
   assert.deepEqual(JSON.parse(gh.calls.at(-1).input), { body: "hello" });
+  assert.deepEqual(await tracker.updateComment(7, 9, "refreshed"), { id: 9 });
+  assert.deepEqual(JSON.parse(gh.calls.at(-1).input), { body: "refreshed" });
 });
 
 test("tracker PRs: create draft, find by marker, comment deduped by marker, mark ready", async () => {

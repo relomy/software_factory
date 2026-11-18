@@ -55,6 +55,13 @@ function fakeClient(existing = []) {
       comments.push(comment);
       return comment;
     },
+    async updateComment(issue, id, body) {
+      calls.push(["update", issue, id]);
+      const comment = comments.find((item) => item.id === id);
+      if (!comment) throw new Error("comment not found");
+      comment.body = body;
+      return comment;
+    },
   };
 }
 
@@ -366,8 +373,108 @@ test("publication detects an existing report and does not duplicate it", () =>
     ]);
     const state = await runTask(task, runner(), dir, reportOptions(client));
     assert.equal(client.comments.length, 1);
-    assert.equal(state.report.status, "already-published");
+    assert.equal(state.report.status, "updated");
     assert.equal(state.report.commentId, 99);
+    assert.match(
+      client.comments[0].body,
+      /Factory run report-task: human-review/
+    );
+  }));
+
+test("a current marked report is left alone and unrelated comments are untouched", async () => {
+  const unrelated = { id: 1, body: "unrelated" };
+  const current = { id: 2, body: `current ${reportMarker("report-task")}` };
+  const client = fakeClient([unrelated, current]);
+  const reporter = createIssueReporter({
+    credential: "scoped-test-credential",
+    client,
+  });
+  const result = await reporter.publish({
+    issue: target,
+    taskId: "report-task",
+    body: current.body,
+  });
+  assert.equal(result.status, "already-current");
+  assert.equal(
+    client.calls.some(([kind]) => kind === "update"),
+    false
+  );
+  assert.deepEqual(client.comments, [unrelated, current]);
+});
+
+test("checks-only recovery updates its marked report and retains earlier execution evidence", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    const failed = await runTask(
+      task,
+      runner({
+        checks: () => ({
+          result: "failed",
+          findings: ["first failure"],
+        }),
+      }),
+      dir,
+      reportOptions(client)
+    );
+    assert.equal(failed.status, "checks-failed");
+    const commentId = client.comments[0].id;
+    const completed = await runTask(
+      task,
+      runner({ checks: () => ({ result: "passed" }) }),
+      dir,
+      { ...reportOptions(client), resumeChecks: true }
+    );
+    assert.equal(completed.status, "human-review");
+    assert.equal(client.comments.length, 1);
+    assert.equal(client.comments[0].id, commentId);
+    assert.match(
+      client.comments[0].body,
+      /Factory run report-task: human-review/
+    );
+    assert.equal(client.calls.filter(([kind]) => kind === "create").length, 1);
+    assert.equal(client.calls.filter(([kind]) => kind === "update").length, 1);
+    assert.deepEqual(
+      completed.checkAttempts.map(({ result }) => result),
+      ["failed", "passed"]
+    );
+    assert.equal(completed.reportHistory[0].status, "published");
+  }));
+
+test("a failed recovery report update preserves the old comment and records failure without changing outcome", () =>
+  withState(async (dir) => {
+    const client = fakeClient();
+    const failed = await runTask(
+      task,
+      runner({
+        checks: () => ({
+          result: "failed",
+          findings: ["first failure"],
+        }),
+      }),
+      dir,
+      reportOptions(client)
+    );
+    const oldBody = client.comments[0].body;
+    client.updateComment = async () => {
+      throw new Error("tracker update failed");
+    };
+    const completed = await runTask(
+      task,
+      runner({ checks: () => ({ result: "passed" }) }),
+      dir,
+      { ...reportOptions(client), resumeChecks: true }
+    );
+    assert.equal(completed.status, "human-review");
+    assert.equal(completed.report.status, "failed");
+    assert.match(completed.report.error, /tracker update failed/);
+    assert.equal(client.comments.length, 1);
+    assert.equal(client.comments[0].body, oldBody);
+    assert.equal(completed.reportHistory[0].status, "published");
+    assert.deepEqual(
+      completed.checkAttempts.map(({ result }) => result),
+      ["failed", "passed"]
+    );
+    assert.notEqual(failed.status, completed.status);
   }));
 
 test("a report failure is recorded and does not change the run outcome", () =>
