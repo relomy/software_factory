@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+const MIN_TOKEN_BYTES = 16;
+
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 // ps output stays in memory, including on errors. Never propagate its errors,
@@ -107,6 +109,13 @@ if (
       const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
       if (!token || !process.env.GIT_CONFIG_VALUE_0?.includes(basic))
         throw new Error();
+      // The probe matches the token against every byte window of the launch
+      // environment, so a short token can match ambient values by chance.
+      if (Buffer.byteLength(token) < MIN_TOKEN_BYTES) {
+        for (const role of ["supervisor", "product"])
+          console.error(`${role} check failed: token-too-short`);
+        throw new Error();
+      }
       const marker = randomBytes(32).toString("hex");
       writeFileSync(
         join(process.argv[3], ".credential-proof"),

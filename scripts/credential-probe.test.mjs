@@ -1,11 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { probeLaunch } from "./credential-probe.mjs";
+import { fakeToken } from "./test-support/fake-token.mjs";
 import { psAvailable } from "../coordinator/test-capabilities.mjs";
 
 // These tests read real process state with /bin/ps. Under a Seatbelt profile
@@ -29,7 +36,7 @@ for (const leak of [undefined, "raw", "basic"]) {
         ["node", `[ "$1" = --test ] && exit 0\nexec ${process.execPath} "$@"`],
       ])
         writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-      const token = "fixture-disposable-token-926417";
+      const token = fakeToken();
       try {
         const result = spawnSync(
           "sh",
@@ -83,11 +90,50 @@ for (const leak of [undefined, "raw", "basic"]) {
   );
 }
 
+for (const [label, token, accepted] of [
+  ["15-byte", "a".repeat(15), false],
+  ["16-byte", "a".repeat(16), true],
+  ["long random", fakeToken(), true],
+]) {
+  test(`proof capture ${accepted ? "accepts" : "refuses"} a ${label} token`, () => {
+    const root = mkdtempSync(join(tmpdir(), "credential-capture-"));
+    try {
+      const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+      const result = spawnSync(
+        process.execPath,
+        [resolve("scripts/credential-probe.mjs"), "--capture", root],
+        {
+          env: {
+            PRODUCT_CHECKOUT_TOKEN: token,
+            GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+          },
+          encoding: "utf8",
+        }
+      );
+      const proof = join(root, ".credential-proof");
+      assert.equal(result.status, accepted ? 0 : 1, result.stderr);
+      assert.equal(existsSync(proof), accepted);
+      if (!accepted) {
+        // The diagnostic names the failed check, never a value.
+        for (const role of ["supervisor", "product"])
+          assert.ok(
+            result.stderr.includes(`${role} check failed: token-too-short`)
+          );
+        assert.equal(result.stdout, "supervisor fail\nproduct fail\n");
+      }
+      for (const value of [token, basic])
+        assert.ok(!(result.stdout + result.stderr).includes(value));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 psTest(
   "real process inspection fails closed on absent env, identity, process or inspection",
   async () => {
     const marker = "a".repeat(64);
-    const auth = ["fixture-token", "fixture-basic"].map((value) => ({
+    const auth = [fakeToken(), fakeToken()].map((value) => ({
       length: Buffer.byteLength(value),
       hash: createHash("sha256").update(value).digest("hex"),
     }));

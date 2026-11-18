@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { psAvailable } from "../coordinator/test-capabilities.mjs";
+import { fakeToken } from "./test-support/fake-token.mjs";
 
 const runner = resolve("scripts/task-workspace.mjs");
 
@@ -429,7 +430,7 @@ psTest(
           // fingerprints the token against every window of the launch env, so a
           // short dictionary-word token would match the ref and fail the probe.
           GITHUB_HEAD_REF: "fix/unattended-hook-and-longpath-fixtures",
-          PRODUCT_CHECKOUT_TOKEN: "disposable-token-640192-a7c3e5",
+          PRODUCT_CHECKOUT_TOKEN: fakeToken(),
           GITHUB_SERVER_URL: "https://example.test",
           GITHUB_REPOSITORY: "owner/repo",
           PATH: `${bin}:${process.env.PATH}`,
