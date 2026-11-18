@@ -499,7 +499,7 @@ async function huskyDispatcher(root, name) {
     [
       "--input-type=module",
       "-e",
-      `import husky from ${JSON.stringify(new URL("../node_modules/husky/index.js", import.meta.url).href)}; const failure = husky(".husky"); if (failure) { console.error(failure); process.exit(1); }`,
+      `import husky from ${JSON.stringify(import.meta.resolve("husky"))}; const failure = husky(".husky"); if (failure) { console.error(failure); process.exit(1); }`,
     ],
     { cwd: scratch, env: gitChildEnv(env), encoding: "utf8" }
   );
