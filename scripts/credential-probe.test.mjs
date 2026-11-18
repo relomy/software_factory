@@ -68,6 +68,12 @@ for (const leak of [undefined, "raw", "basic"]) {
           result.stdout,
           `supervisor ${leak ? "fail" : "pass"}\nproduct ${leak ? "fail" : "pass"}\n`
         );
+        // The diagnostic names the failed check, never a value.
+        const failed = leak === "raw" ? "token" : "basic";
+        for (const role of ["supervisor", "product"]) {
+          const line = `${role} check failed: ${failed}-fingerprint`;
+          assert.equal(result.stderr.includes(line), Boolean(leak));
+        }
         assert.ok(!result.stdout.includes(token));
         assert.ok(!result.stderr.includes(token));
       } finally {

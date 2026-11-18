@@ -425,7 +425,11 @@ psTest(
           GITHUB_RUN_ATTEMPT: "1",
           CANCELLATION_HOLD: "true",
           CREDENTIAL_PROBE: "true",
-          PRODUCT_CHECKOUT_TOKEN: "fixture",
+          // A runner-like ref that echoes a common word ("fixtures"). The probe
+          // fingerprints the token against every window of the launch env, so a
+          // short dictionary-word token would match the ref and fail the probe.
+          GITHUB_HEAD_REF: "fix/unattended-hook-and-longpath-fixtures",
+          PRODUCT_CHECKOUT_TOKEN: "disposable-token-640192-a7c3e5",
           GITHUB_SERVER_URL: "https://example.test",
           GITHUB_REPOSITORY: "owner/repo",
           PATH: `${bin}:${process.env.PATH}`,
