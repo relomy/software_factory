@@ -3,6 +3,7 @@
 // The tracker transport is an injected `client` seam, already bound to its repository and credential:
 //   client.listComments(issue) -> [{ id, body }]
 //   client.createComment(issue, body) -> { id }
+//   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
 // `gh` and never reads ambient credentials.
 import { requireWriterCredential } from "./credential.mjs";
@@ -39,8 +40,16 @@ export function createIssueReporter({
         await client.listComments(issue),
         reportMarker(taskId)
       );
-      if (existing)
-        return { status: "already-published", commentId: existing.id };
+      if (existing) {
+        if (existing.body === body)
+          return { status: "already-current", commentId: existing.id };
+        if (typeof client.updateComment !== "function")
+          throw new Error(
+            "Issue reporting requires tracker comment updates to reconcile an existing report"
+          );
+        const updated = await client.updateComment(issue, existing.id, body);
+        return { status: "updated", commentId: updated?.id ?? existing.id };
+      }
       const created = await client.createComment(issue, body);
       return { status: "published", commentId: created?.id ?? null };
     },
