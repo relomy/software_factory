@@ -54,3 +54,4 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 - Flag a behaviour change without a test written first.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.
+- Flag a test that depends on untracked or generated checkout files (`.husky/_`, `.env`) or on CI-only environment variables (`GITHUB_HEAD_REF`). It must pass in a clean `npm ci --ignore-scripts` checkout.
