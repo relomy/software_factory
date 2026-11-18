@@ -1,6 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable. The fixture source is this repository's own hook setup (husky, lint-staged,
-// prettier, the commit subject check) and the sandbox's setup is `npm ci`, which needs the npm cache or network.
+// prettier, oxlint, the commit subject check) and the sandbox's setup is `npm ci`, which needs the npm cache or network.
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
@@ -60,6 +60,7 @@ async function sourceWithHuskyOnHost(root) {
     "package.json",
     "package-lock.json",
     ".lintstagedrc",
+    ".oxlintrc.json",
     ".prettierrc",
     ".husky/commit-msg",
     ".husky/pre-commit",
@@ -140,7 +141,7 @@ test(
       const sourceConfig = git(source, "config", "--list", "--local");
       const runner = makeRunner([
         `touch '${source}/forbidden' && exit 1 || true`,
-        "printf 'const   a  =  {b:1}\\n' > probe.js && git add probe.js",
+        "printf 'export const   a  =  {b:1}\\n' > probe.js && git add probe.js",
         `${commit("bad subject here")} && exit 1 || true`,
         commit("feat: add probe file"),
         'test -z "$(git status --porcelain)"',
@@ -165,7 +166,7 @@ test(
       assert.notEqual(taskHead, head);
       assert.equal(
         git(runRepository.repositoryPath, "show", `${taskHead}:probe.js`),
-        "const a = { b: 1 };"
+        "export const a = { b: 1 };"
       );
       assert.throws(() =>
         git(source, "cat-file", "-e", `${taskHead}^{commit}`)
