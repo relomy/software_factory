@@ -3,9 +3,11 @@ name: Factory dispatch
 # Requests one factory operation: Implement or Explore on an issue, Review on a
 # factory pull request. Transport and display only: the coordinator owns
 # admission, the lease, cleanup, publication and reporting (docs/ci.md "Factory
-# dispatch", ADR 0009). Runs on the operator-account runner, never on the
+# requests", ADR 0009). Runs on the operator-account runner, never on the
 # credential-free CI runner.
 on:
+  issues:
+    types: [labeled]
   workflow_dispatch:
     inputs:
       operation:
@@ -21,11 +23,6 @@ on:
         type: string
         required: true
 
-# No GH_TOKEN or GITHUB_TOKEN at any level: the coordinator's writer identity is
-# the operator's own gh login, and the checkout credential is not persisted.
-permissions:
-  contents: read
-
 concurrency:
   group: factory
   queue: max
@@ -38,16 +35,24 @@ defaults:
 
 jobs:
   factory:
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    # The activity label can be written by the same actor as the request labels.
+    if: >-
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+      (github.event.label.name == 'agent:implement' || github.event.label.name == 'agent:explore')))
+    permissions:
+      contents: read
+      issues: write
+    env:
+      OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'agent:implement' && 'implement' || 'explore') || inputs.operation }}
+      NUMBER: ${{ github.event_name == 'issues' && github.event.issue.number || inputs.number }}
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The coordinator's own deadline (Explore defaults to 30 minutes) ends runs;
     # this only backstops a stuck job beyond that plus cleanup.
     timeout-minutes: 60
     steps:
       - name: Validate the request
-        env:
-          OPERATION: ${{ inputs.operation }}
-          NUMBER: ${{ inputs.number }}
         run: |
           case "$OPERATION" in
             implement | explore | review) ;;
@@ -68,12 +73,27 @@ jobs:
           persist-credentials: false
       - name: Install dependencies
         run: npm run setup
+      - name: Consume the issue request label
+        id: consume
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          label="agent:$OPERATION"
+          issue="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
+          labels=$(gh api "$issue" --jq '.labels[].name')
+          if ! grep -Fxq -- "$label" <<< "$labels"; then
+            echo "$label is absent on issue #$NUMBER. Skipping the request."
+            exit 0
+          fi
+          gh api --method DELETE "$issue/labels/$label"
+          echo "consumed=true" >> "$GITHUB_OUTPUT"
       - name: Run the coordinator
+        if: github.event_name == 'workflow_dispatch' || steps.consume.outputs.consumed == 'true'
         # Provider, model, runner and auth are constants; changing them is a
         # reviewed commit. Inputs reach the shell only through env.
         env:
-          OPERATION: ${{ inputs.operation }}
-          NUMBER: ${{ inputs.number }}
+          WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
           FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
         run: |
           case "$OPERATION" in
@@ -81,17 +101,20 @@ jobs:
             explore) command=explore; target=--issue ;;
             review) command=review; target=--pr ;;
           esac
+          writer_args=()
+          if [ "$GITHUB_EVENT_NAME" = issues ]; then
+            writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
+          fi
           node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model gpt-6-luna \
-            --codex-home "$HOME/.local/share/software-factory/codex-home" 2>&1 | tee "$FACTORY_OUTPUT"
+            --codex-home "$HOME/.local/share/software-factory/codex-home" \
+            "${writer_args[@]}" 2>&1 | tee "$FACTORY_OUTPUT"
       - name: Summarize the outcome
         # Display only: it never decides the job result, which is the coordinator
         # step's own exit status.
         if: always()
         continue-on-error: true
         env:
-          OPERATION: ${{ inputs.operation }}
-          NUMBER: ${{ inputs.number }}
           FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
         run: |
           {
