@@ -1,0 +1,1 @@
+Unattended writer smoke verified.
