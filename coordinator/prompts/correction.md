@@ -38,6 +38,7 @@ Address only the blocking findings above on the current task branch.
 
 ## Rules
 
+- Save redirected check output and temporary logs under the existing `$TMPDIR`, outside the repository. A growing in-tree log changes the repository contents while checks run.
 - Never bypass git hooks: no `--no-verify`, no `core.hooksPath` override, and no disabling hooks by any other means. If a hook rejects the commit, fix the commit; if it cannot be fixed, report a blocker.
 - The repository's setup commands already ran successfully in this workspace before this call. Do not re-run them, even if the repository's instructions say to run setup. A husky or Git config-write denial ("could not write config file ... Operation not permitted") in setup output is expected in this sandbox: Git config is read-only by design and the coordinator installed the hooks. Verify hooks with `git config --get core.hooksPath` and by listing that hooks directory, then commit normally. This does not relax the no-bypass rule above.
 - Do not push, merge, close the issue, or comment on it.
