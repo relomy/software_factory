@@ -2278,9 +2278,7 @@ test("synthetic: a review block with result approved is invalid, resumed once, a
     const resumes = resumePrompts(harness);
     assert.equal(resumes.length, 1);
     assert.match(resumes[0].prompt, BLOCK_PRESENT_PROMPT);
-    assert.ok(
-      resumes[0].prompt.includes("Unsupported review result: approved")
-    );
+    assert.ok(resumes[0].prompt.includes("Unsupported phase result"));
     assert.equal(harness.continuations[0].kind, "invalid");
     assert.equal(
       harness.continuations[0].reason,
@@ -3637,7 +3635,9 @@ test("every phase prompt's result example is accepted through the real runner an
         );
       const { state } = await runWithRealRunner(phase, () => ({
         result: filled,
-        commit: filled.result === "implemented",
+        commit:
+          filled.result === "implemented" ||
+          (phase === "review" && filled.prTitle !== undefined),
       }));
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
@@ -3790,6 +3790,110 @@ for (const resumed of [false, true]) {
       }
     } finally {
       await h.cleanup();
+    }
+  });
+}
+
+for (const malformed of [
+  `<factory-result>{"result":"reviewed","summary":"report"}</summary></factory-result>`,
+  `<factory-result>{"result":"${"private-marker".repeat(2000)}"}</factory-result>`,
+  `<factory-result>private-marker</factory-result>`,
+]) {
+  test(
+    "invalid result feedback is bounded, actionable and excludes arbitrary output: " +
+      malformed.slice(0, 60),
+    async () => {
+      const corrected = {
+        result: "reviewed",
+        summary: "original report",
+        prTitle: "fix: retain title",
+        prBody: "original body",
+      };
+      const stdout = `<factory-result>${JSON.stringify(corrected)}</factory-result>`;
+      const harness = await continuationHarness({
+        first: () => ({ stdout: malformed }),
+        resumed: () => ({ stdout }),
+      });
+      try {
+        const result = await harness.runner.run("review", harness.context);
+        assert.equal(result.summary, corrected.summary);
+        assert.equal(result.prTitle, corrected.prTitle);
+        assert.equal(result.prBody, corrected.prBody);
+        const [resume] = resumePrompts(harness);
+        assert.equal(resumePrompts(harness).length, 1);
+        assert.ok(resume.prompt.length < 2400);
+        assert.doesNotMatch(resume.prompt, /private-marker/);
+        assert.match(resume.prompt, /JSON.stringify/);
+        assert.match(resume.prompt, /summary.*JSON string/);
+        assert.match(resume.prompt, /Do not repeat/);
+        assert.match(resume.prompt, /prTitle.*prBody/);
+        const example = resume.prompt.slice(
+          resume.prompt.lastIndexOf("<factory-result>") +
+            "<factory-result>".length,
+          resume.prompt.lastIndexOf("</factory-result>")
+        );
+        assert.equal(JSON.parse(example).result, "reviewed");
+        assert.equal(harness.evidence[0].returned.stdout, malformed);
+        assert.equal(harness.evidence[1].returned.stdout, stdout);
+        assert.equal(harness.evidence[0].resultRead.kind, "invalid");
+      } finally {
+        await harness.cleanup();
+      }
+    }
+  );
+}
+
+for (const repeated of [false, true]) {
+  test(`saved PR 215 review remains strict and retains both turns (repeated: ${repeated})`, async () => {
+    const first = await fixture("pr-215-review-stray-summary.txt");
+    const corrected = first.replace(
+      "}</summary></factory-result>",
+      "}</factory-result>"
+    );
+    const final = repeated ? first : corrected;
+    const harness = await continuationHarness({
+      first: () => ({ stdout: first }),
+      resumed: () => ({ stdout: final }),
+    });
+    try {
+      if (repeated) {
+        await assert.rejects(
+          harness.runner.run("review", harness.context),
+          (error) => {
+            assert.ok(error instanceof InvalidResultError);
+            assert.equal(error.turns.length, 2);
+            assert.deepEqual(error.commits, []);
+            assert.equal(error.head, undefined);
+            for (const turn of error.turns) {
+              assert.match(turn.error, /after JSON/);
+              assert.ok(turn.evidence.path);
+              assert.ok(turn.blocks[0].endsWith("</summary>"));
+            }
+            return true;
+          }
+        );
+      } else {
+        const result = await harness.runner.run("review", harness.context);
+        assert.equal(
+          result.summary,
+          JSON.parse(
+            corrected.slice(
+              "<factory-result>".length,
+              corrected.indexOf("</factory-result>")
+            )
+          ).summary
+        );
+      }
+      assert.equal(resumePrompts(harness).length, 1);
+      assert.equal(harness.evidence[0].returned.stdout, first);
+      assert.equal(harness.evidence[1].returned.stdout, final);
+      assert.equal(harness.evidence[0].resultRead.kind, "invalid");
+      assert.equal(
+        harness.evidence[1].resultRead.kind,
+        repeated ? "invalid" : "valid"
+      );
+    } finally {
+      await harness.cleanup();
     }
   });
 }
