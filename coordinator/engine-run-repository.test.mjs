@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -332,6 +333,7 @@ test("an interrupted initialization or a non-resumable independent run is refuse
       const before = await readFile(path, "utf8");
       const resumeTask = { ...task, input: { head: startingCommit } };
       for (const extra of [{ resumeChecks: true }])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           runTask(
             resumeTask,
@@ -523,8 +525,11 @@ test("interrupted runs that cannot be recovered without guessing are refused and
       ],
     ];
     for (const [message, edit, reopen] of cases) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const { path } = await interruptedRun(environment, edit);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const before = await readFile(path, "utf8");
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         resumeInterrupted(
           environment,
@@ -533,7 +538,9 @@ test("interrupted runs that cannot be recovered without guessing are refused and
         ),
         new RegExp(message, "u")
       );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(path, "utf8"), before);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await rm(path);
     }
   }));

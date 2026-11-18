@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -130,11 +131,11 @@ test("the git adapter reports a commit without the file as missing", () =>
     await writeFile(join(repository, "other.txt"), "x");
     git(repository, "add", ".");
     git(repository, "commit", "-q", "-m", "one");
-    const commit = git(repository, "rev-parse", "HEAD");
+    const savedCommit = git(repository, "rev-parse", "HEAD");
     await writeFile(join(repository, ".factory.json"), '{"checks":["a"]}');
     await assert.rejects(
       loadFactoryConfig(
-        { commit },
+        { commit: savedCommit },
         { readFileAtCommit: gitFileReader({ repositoryPath: repository }) }
       ),
       /\.factory\.json at .{7}: file is missing/

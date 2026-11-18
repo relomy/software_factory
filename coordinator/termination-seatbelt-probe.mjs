@@ -92,6 +92,7 @@ try {
     try {
       process.kill(child, "SIGKILL");
     } catch (error) {
+      // oxlint-disable-next-line eslint/no-unsafe-finally -- Failure to terminate the probe child must fail the probe even after successful observations.
       if (error.code !== "ESRCH") throw error;
     }
   }

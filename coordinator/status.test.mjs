@@ -1,10 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+  mkdir,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+
 import { main } from "./cli.mjs";
 
 test("status suggestion can retire a stranded execution without invented evidence", async () => {
@@ -97,6 +104,7 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
       },
     };
     for (const [id, state] of Object.entries(records))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(join(directory, `${id}.json`), JSON.stringify(state));
     const run = (args) =>
       spawnSync(process.execPath, ["coordinator/cli.mjs", ...args], {
@@ -415,6 +423,7 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
   try {
     for (let i = 0; i < 12; i++)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(directory, `task-${String(i).padStart(2, "0")}.json`),
         JSON.stringify({
@@ -453,6 +462,7 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
   try {
     for (const status of ["human-review", "failed", "checks-failed"])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(directory, `${status}.json`),
         JSON.stringify({ taskId: status, status, currentPhase: "finished" })

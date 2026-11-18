@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.mjs";
-import { runTask, acquireLease, releaseLease } from "./engine.mjs";
+import { runTask, acquireLease } from "./engine.mjs";
 import { buildRunReport } from "./report.mjs";
 
 const task = {
@@ -180,7 +180,7 @@ for (const provider of ["codex", "claude"])
           provider,
           task,
           {
-            async run(phase) {
+            async run() {
               throw new Error(
                 'Agent sandbox preflight probe "git status" failed'
               );
@@ -218,7 +218,7 @@ test("a source git change ends the run failed with the diff in state and report"
       runTask(
         task,
         {
-          async run(phase) {
+          async run() {
             throw Object.assign(new Error("source git data changed"), {
               sourceGitChanges: changes,
             });
@@ -1404,7 +1404,7 @@ test("a source git change set longer than the preview is stored in full as run e
       runTask(
         task,
         {
-          async run(phase) {
+          async run() {
             throw Object.assign(new Error("source git data changed"), {
               sourceGitChanges: changes,
             });

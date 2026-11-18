@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -237,8 +238,11 @@ test("every existing terminal engine outcome keeps its status, error, finish tim
         findings: [`${status} finding`],
         report: { status: "posted", url: "https://example.invalid/report" },
       };
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(path, JSON.stringify(saved));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await abandon(environment.stateDirectory);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const after = JSON.parse(await readFile(path, "utf8"));
       assert.deepEqual(withoutEvents(after), withoutEvents(saved), status);
       const event = after.events.at(-1);
@@ -264,6 +268,7 @@ test("refuses without a reason, attestation, evidence reference or expected dige
       ["missing task id", { taskId: undefined }],
       ["unsafe task id", { taskId: "../elsewhere" }],
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         abandonExecution({
           stateDirectory: environment.stateDirectory,
@@ -328,12 +333,15 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
       ],
     ]) {
       const edited = JSON.stringify(edit(JSON.parse(before)));
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(path, edited);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         attempt({ expectedDigest: contentDigest(edited) }),
         pattern,
         name
       );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(path, "utf8"), edited, name);
     }
     await writeFile(path, before);
@@ -430,13 +438,18 @@ test("any existing lease refuses promptly and is left untouched", () =>
       JSON.stringify({ taskId: "old-task", pid: 999999, token: "retained" }),
       JSON.stringify({ taskId: task.id, pid: 999999, token: "its-own" }),
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(lock, contents);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         abandon(environment.stateDirectory),
         /single-active-task lease/u
       );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(lock, "utf8"), contents);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal(await readFile(path, "utf8"), before);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await rm(lock);
     }
   }));
@@ -692,8 +705,11 @@ test("every existing non-null Explore termination stays unchanged, with its erro
       publication: { status: "failed", attempts: 1, error: "GitHub down" },
       history: [{ phase: "exploration", result: { result: "complete" } }],
     };
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(stranded.path, JSON.stringify(saved));
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await abandonExplore(stranded);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const after = JSON.parse(await readFile(stranded.path, "utf8"));
     assert.equal(after.terminationReason, terminationReason);
     assert.deepEqual(

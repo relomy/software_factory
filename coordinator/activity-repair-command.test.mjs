@@ -87,6 +87,7 @@ test("a confirmed repair prints a bounded summary and exits 0; refusal and failu
       ["--task-id", "a", "--task-id", "b"],
       ["--task-id", "a", "--bogus"],
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const usage = await command(canonical, bad, { createTracker });
       assert.equal(usage.code, 2);
       assert.match(usage.err.join("\n"), /Usage: .*repair-activity/);

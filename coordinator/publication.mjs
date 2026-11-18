@@ -577,6 +577,7 @@ async function runSetup(commands, cwd) {
       env[name] = value;
   for (const command of commands) {
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Publication setup commands must complete in declaration order.
       await execFileAsync("/bin/sh", ["-c", command], {
         cwd,
         env,
@@ -589,7 +590,8 @@ async function runSetup(commands, cwd) {
           error.killed
             ? `timed out after ${SETUP_TIMEOUT_MS}ms`
             : `exited with code ${error.code}`
-        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
+        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`,
+        { cause: error }
       );
     }
   }

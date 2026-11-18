@@ -3,6 +3,7 @@
 // prettier, the commit subject check) and the sandbox's setup is `npm ci`, which needs the npm cache or network.
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -64,7 +65,9 @@ async function sourceWithHuskyOnHost(root) {
     ".husky/pre-commit",
     "scripts/check-commit-subject.sh",
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await cp(join(repositoryRoot, path), join(source, path));
   }
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
@@ -202,6 +205,7 @@ test(
         "refs/stash",
         "refs/heads/forged",
       ])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           guard.around(async () => {
             const result = await runner.sandbox.exec(

@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -57,6 +58,7 @@ function startHolder(t, mode, configuration) {
     async untilReady() {
       const seen = [];
       for (;;) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         const value = await this.line();
         if (value === undefined)
           assert.fail(`holder ended before its barrier: ${seen.join(" | ")}`);
@@ -180,12 +182,16 @@ test("malformed and stale leases refuse through a real process and are left in p
     "",
     JSON.stringify({ taskId, pid: 2 ** 22 + 1, token: "stale" }),
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(lock(directory), contents);
     const refused = abandonCommand(directory, taskId, saved);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /single-active-task lease/u);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     assert.equal(await readFile(lock(directory), "utf8"), contents);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     assert.equal(await readFile(record(directory), "utf8"), saved);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await rm(lock(directory));
   }
 });

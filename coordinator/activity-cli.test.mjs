@@ -1,5 +1,6 @@
 // Direct issue execution activity through the CLI seam: injected writers, phase runner and issue fetch over real
 // temporary Git repositories. Never a model, GitHub or the real home directory.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

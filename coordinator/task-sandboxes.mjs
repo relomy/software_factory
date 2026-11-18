@@ -223,6 +223,7 @@ export async function openTaskSandboxes({
     const attempt = ++setupAttempt;
     try {
       for (const [index, command] of setupCommands.entries())
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Setup commands depend on the preceding command completing.
         await runSetupCommand(sandbox, command, {
           scope,
           attempt,

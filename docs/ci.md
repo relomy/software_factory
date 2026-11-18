@@ -1,5 +1,13 @@
 # CI
 
+## Automatic CI
+
+The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
+
+CI runs lint once as its own step, then `npm run test:unit`. Locally, `npm test` runs lint and the unit suite; pre-push uses that same command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
+
+Oxlint is pinned in the lockfile. `npm run lint` uses `--deny-warnings`, so both warnings and errors fail the gate. The root config enables JavaScript correctness, suspicious and performance checks, syntax-only TypeScript checks, import cycles and duplicate imports, and Node rules. Type-aware linting remains deferred until a TypeScript project needs it. Scoped inline exceptions explain intentional sequential operations, Git test-environment side effects, CommonJS preloading, credential-error redaction and cleanup failures that must override a successful result; there are no file-wide or repo-wide disables.
+
 ## Runner selection
 
 `ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
@@ -21,8 +29,6 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`.
 Nothing in the workflows stops a fork PR from running on the Mac. The protection is repository settings: the repository is private and fork PR workflows are disabled (`run_workflows_from_fork_pull_requests: false`). If either changes, for example the repository goes public, set `CI_RUNNER_MODE` to `hosted` or delete it first.
 
 ## Pipelines in workflow steps
-
-The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
 
 A `run:` step without an explicit `shell:` runs as `bash -e`, without `pipefail`: in `cmd | tee log`, a failing `cmd` leaves the step green. Any pipeline whose command's exit status matters must preserve it, either with `shell: bash` (which adds `-o pipefail`; set it under `defaults.run` for the whole workflow) or by handling the status explicitly (for example `"${PIPESTATUS[0]}"`). `|| true` is only for output that is genuinely optional.
 

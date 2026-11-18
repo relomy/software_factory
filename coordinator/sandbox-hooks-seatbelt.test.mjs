@@ -2,6 +2,7 @@
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
 // The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, the commit subject
 // check); the sandbox's setup is `npm ci`, which needs the network and the npm cache.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -77,7 +78,9 @@ async function sourceWithHuskyOnHost(root) {
     ".husky/pre-commit",
     "scripts/check-commit-subject.sh",
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await cp(join(repositoryRoot, path), join(source, path));
   }
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");

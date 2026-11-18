@@ -55,11 +55,11 @@ test("capability probes preserve success and surface unrelated failures", () => 
     true
   );
   assert.equal(
-    sandboxExecAvailable((command) => deniedSandbox),
+    sandboxExecAvailable(() => deniedSandbox),
     false
   );
   assert.equal(
-    psAvailable((command) => deniedPs),
+    psAvailable(() => deniedPs),
     false
   );
   assert.throws(

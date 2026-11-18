@@ -1,6 +1,7 @@
 // Lease and activity behavior across two actual coordinator processes for Explore, paused by deterministic file
 // barriers at accepted investigation, the early outcome save, runner close, the final-end save and final label
 // synchronization. Engine, Explore, publication and repair contenders. No live model, GitHub or sleeps.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -233,6 +234,7 @@ for (const point of [
             engine("b4", 8),
           ];
           for (const contender of contenders) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             const result = await contender.done;
             assert.notEqual(result.code, 0);
             assert.match(result.stderr, /single-active-task lease/u);
@@ -263,6 +265,7 @@ for (const point of [
             () => repair("c1", runId),
             () => explore("c2", 9),
           ]) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             const result = await start().done;
             assert.equal(result.code, 0, result.stderr);
           }

@@ -1,6 +1,7 @@
 // Issue activity through the engine entry paths (manual task files, explicit --source-issue, both supported
 // resumes) at the CLI seam: injected phase runner and label transport over real temporary Git repositories.
 // Never a model, GitHub or the real home directory.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -689,7 +690,7 @@ const failures = {
       throw new Error("no credential");
     },
   }),
-  "label observation": (tracker) =>
+  "label observation": () =>
     dependencies({
       tracker: fakeTracker({
         hooks: {

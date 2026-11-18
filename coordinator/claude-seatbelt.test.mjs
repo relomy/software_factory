@@ -1,5 +1,6 @@
 import { encodeClaudeProjectPath } from "./test-claude-project-path.mjs";
 // Native Sandcastle/Seatbelt and a fake CLI: no real model, credential or network.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -199,6 +200,7 @@ process.stdin.on('end',()=>{
               model: "sonnet",
             });
             assert.equal(
+              // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
               (await stat(item.promptEvidence.sessionPath)).mode & 0o777,
               0o600
             );

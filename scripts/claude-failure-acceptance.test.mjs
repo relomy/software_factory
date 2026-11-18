@@ -138,8 +138,8 @@ async function fixture(
     closeCalls: () => closeCalls,
     signal: () => executionSignal,
     async state() {
-      const name = (await readdir(join(root, "state"))).find((name) =>
-        name.endsWith(".json")
+      const name = (await readdir(join(root, "state"))).find((candidateName) =>
+        candidateName.endsWith(".json")
       );
       return JSON.parse(await readFile(join(root, "state", name), "utf8"));
     },
@@ -168,7 +168,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
   };
   const create = observeWorktrees(
     async () => ({ createSandbox: async () => sandbox }),
-    (event) => observed.push(event)
+    (streamEvent) => observed.push(streamEvent)
   );
   const actual = await (await create()).createSandbox();
   assert.equal(
@@ -178,7 +178,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
       logging: {
         type: "file",
         path: "/private/log",
-        onAgentStreamEvent: (event) => original.push(event),
+        onAgentStreamEvent: (streamEvent) => original.push(streamEvent),
       },
     }),
     returned

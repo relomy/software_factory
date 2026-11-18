@@ -45,4 +45,4 @@ jobs:
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
-        run: npm test
+        run: npm run test:unit

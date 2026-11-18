@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -193,7 +194,7 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     const events = [];
     let reviewed;
     const runner = {
-      async run(phase, context) {
+      async run(phase) {
         if (phase === "implementation")
           return { result: "implemented", head: implemented, ...prText };
         if (phase === "checks") return { result: "passed" };

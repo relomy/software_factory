@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -168,6 +169,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
       },
     ].entries()) {
       const calls = [];
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const state = await runTask(
         { ...task, id: `${task.id}-${invalidIndex}` },
         {
@@ -202,7 +204,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
 
 test("no-writers implementation does not require PR text", () =>
   environment(async ({ work, stateDirectory }) => {
-    const main = git(work, "rev-parse", "main");
+    git(work, "rev-parse", "main");
     git(work, "checkout", "-q", "-b", "impl");
     const head = await commitChange(work, "two\n");
     const state = await runTask(
@@ -568,6 +570,7 @@ test("a closed or merged pull request ends in a visible failure and never gets a
         draft: false,
         state,
       });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         publishDraftPullRequest({
           publication: {
@@ -635,6 +638,7 @@ test("the final-checks notice is skipped without a publication, a pull request, 
   };
   for (const [name, [publication, state]] of Object.entries(cases)) {
     const calls = [];
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const outcome = await notifyFinalChecksFailed({
       publication: publication && { tracker: fakeTracker(calls) },
       task: { id: "issue-8" },
@@ -799,6 +803,7 @@ test("the fence is longer than any backtick run in the raw text", async () => {
     "no backticks",
   ]) {
     const comments = [];
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await postUnparsedReview(unparsedArgs(comments, { raw }));
     const lines = comments[0].body.split("\n");
     const open = lines.findIndex((line) => /^`{3,}[^`]*$/u.test(line));
@@ -822,6 +827,7 @@ test("an unparsed review is skipped without a publication or a pull request", as
     { state: { status: "needs-human", publication: {} } },
   ]) {
     const comments = [];
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const outcome = await postUnparsedReview(unparsedArgs(comments, overrides));
     assert.equal(outcome.status, "skipped");
     assert.deepEqual(comments, []);

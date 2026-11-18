@@ -50,6 +50,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     )
     .sort()) {
     const path = join(directory, name);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect saved records with bounded filesystem concurrency.
     const state = await readJson(path, errors, "task state", digests);
     if (!state) continue;
     const taskId = name.slice(0, -5);
@@ -62,6 +63,7 @@ export async function runStatusCommand(args, dependencies = {}) {
       continue;
     }
     tasks.push(
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect saved records with bounded filesystem concurrency.
       await inspect({
         state,
         taskId,
@@ -172,7 +174,9 @@ async function inspect({
   try {
     const content = await readFile(lifecyclePath, "utf8");
     lifecycleExists = true;
-    for (const line of content.split("\n").filter((line) => line.trim())) {
+    for (const line of content
+      .split("\n")
+      .filter((recordLine) => recordLine.trim())) {
       try {
         records.push(JSON.parse(line));
       } catch {
@@ -220,6 +224,7 @@ async function inspect({
       const candidate = resolve(directory, item.path);
       if (!candidate.startsWith(`${directory}/`)) continue;
       try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect saved records with bounded filesystem concurrency.
         await stat(candidate);
         evidencePaths.push({
           path: candidate,

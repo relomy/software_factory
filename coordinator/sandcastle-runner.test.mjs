@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -14,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { runExploreCommand } from "./explore.mjs";
@@ -1061,10 +1062,12 @@ test("Claude refuses ambient and dotenv subscription/auth routes before opening 
       "ANTHROPIC_FOUNDRY_API_KEY",
       "ANTHROPIC_FOUNDRY_BASE_URL",
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(f.source, ".sandcastle", ".env"),
         `${key}=fake-canary\n`
       );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         runner().open(undefined, f.head),
         /Remove provider credentials\/overrides/
@@ -1220,6 +1223,7 @@ test("resolved identity is attributable optional metadata and never changes a su
     ["malformed", [{ type: "turn_context", payload: { model: 4 } }], null],
     ["extractor failure", null, null],
   ])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(name, async () => {
       const { runner, context, evidence, runtimeDirectory, cleanup } =
         await agentPhaseHarness(async () => ({
@@ -1252,7 +1256,7 @@ test("resolved identity is attributable optional metadata and never changes a su
           "question"
         );
         const item = evidence.find(
-          (item) => item.returnedState === "available"
+          (candidateItem) => candidateItem.returnedState === "available"
         );
         assert.deepEqual(item.modelSelection, {
           provider: "codex",
@@ -1289,6 +1293,7 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
 
 test("Claude metadata stays unknown for missing, ambiguous or malformed native identity without repairing valid output", async (t) => {
   for (const models of [[], ["one", "two"], [7]])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(JSON.stringify(models), async () => {
       const f = await nativeFixture();
       const tokenFile = join(f.root, "token");
@@ -2298,11 +2303,13 @@ test("synthetic: a question block without questions, with an empty array and wit
     ',"questions":[""]',
     ',"questions":"Which one?"',
   ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const harness = await continuationHarness({
       first: () => ({ stdout: block(`{"result":"question"${questions}}`) }),
       resumed: RESUMED_FOR.implementation,
     });
     try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await harness.runner.run("implementation", harness.context);
       const resumes = resumePrompts(harness);
       assert.equal(resumes.length, 1);
@@ -2311,6 +2318,7 @@ test("synthetic: a question block without questions, with an empty array and wit
       assert.equal(harness.continuations[0].kind, "invalid");
       prompts.push(resumes[0].prompt);
     } finally {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await harness.cleanup();
     }
   }
@@ -2321,11 +2329,13 @@ test("synthetic: a question block without questions, with an empty array and wit
 for (const phase of ["implementation", "review", "correction"]) {
   test(`synthetic: non-object JSON ([], "x", null) is invalid for the ${phase} phase and resumed once each`, async () => {
     for (const json of ["[]", '"x"', "null"]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const harness = await continuationHarness({
         first: () => ({ stdout: block(json) }),
         resumed: RESUMED_FOR[phase],
       });
       try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await harness.runner.run(phase, harness.context);
         assert.equal(resumePrompts(harness).length, 1, json);
         assert.equal(harness.continuations[0].kind, "invalid", json);
@@ -2335,6 +2345,7 @@ for (const phase of ["implementation", "review", "correction"]) {
           json
         );
       } finally {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await harness.cleanup();
       }
     }
@@ -2473,7 +2484,7 @@ test("the model session is captured, one iteration is requested and the resumed 
       2
     );
     for (const item of harness.evidence.filter(
-      (item) => item.returnedState === "available"
+      (candidateItem) => candidateItem.returnedState === "available"
     ))
       assert.deepEqual(item.modelSelection, {
         provider: "codex",
@@ -2670,6 +2681,7 @@ test("the captured sessions tree is made owner-only after the phase", async () =
   try {
     await harness.runner.run("implementation", harness.context);
     for (const directory of [sessions, join(sessions, "2026"), nested])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
     assert.equal(
       (await stat(join(nested, "rollout.jsonl"))).mode & 0o777,
@@ -2925,16 +2937,16 @@ function withoutGuard(runner) {
 }
 
 test("runner cleanup keeps rejecting after a worktree close failure", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
     let failed = false;
     const runner = runnerWith({
-      task: { ...task, input: { head: fixture.head } },
-      repositoryPath: fixture.source,
-      codexHome: fixture.codexHome,
-      diagnosticsDirectory: join(fixture.root, "diagnostics"),
-      cacheDirectory: join(fixture.root, "cache"),
-      runtimeDirectory: join(fixture.root, "runtime"),
+      task: { ...task, input: { head: testFixture.head } },
+      repositoryPath: testFixture.source,
+      codexHome: testFixture.codexHome,
+      diagnosticsDirectory: join(testFixture.root, "diagnostics"),
+      cacheDirectory: join(testFixture.root, "cache"),
+      runtimeDirectory: join(testFixture.root, "runtime"),
       resolveGitTool: () =>
         execFileSync("sh", ["-c", "command -v git"], {
           encoding: "utf8",
@@ -2946,7 +2958,7 @@ test("runner cleanup keeps rejecting after a worktree close failure", async () =
             async exec(command) {
               const stdout =
                 command === "git rev-parse HEAD"
-                  ? fixture.head
+                  ? testFixture.head
                   : command.startsWith("git status")
                     ? ""
                     : "[]";
@@ -2967,7 +2979,7 @@ test("runner cleanup keeps rejecting after a worktree close failure", async () =
     await assert.rejects(runner.close(), /native close failed/);
     await assert.rejects(runner.close(), /native close failed/);
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
@@ -3014,14 +3026,14 @@ test("setup commands must be non-blank strings", () => {
 });
 
 // A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
-function checksSetupSandbox(fixture) {
+function checksSetupSandbox(testFixture) {
   const sandbox = {
     commands: [],
     setupExit: 0,
     setupStdout: "",
     async exec(command) {
       if (command === "git rev-parse HEAD")
-        return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        return { exitCode: 0, stdout: `${testFixture.head}\n`, stderr: "" };
       if (command.startsWith("git status"))
         return { exitCode: 0, stdout: "", stderr: "" };
       if (command.startsWith("node -e"))
@@ -3040,8 +3052,8 @@ function checksSetupSandbox(fixture) {
   return sandbox;
 }
 
-async function setupRunner(fixture, sandbox, { commandTimeoutMs } = {}) {
-  const runner = nativeRunner(fixture, async () => sandbox, [], {
+async function setupRunner(testFixture, sandbox, { commandTimeoutMs } = {}) {
+  const runner = nativeRunner(testFixture, async () => sandbox, [], {
     setup: ["npm ci"],
   });
   if (commandTimeoutMs) runner.commandTimeoutMs = commandTimeoutMs;
@@ -3053,11 +3065,11 @@ async function setupRunner(fixture, sandbox, { commandTimeoutMs } = {}) {
 }
 
 test("fixture: a checks attempt re-runs setup in its own sandbox first, so a correction's new head is set up again", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
-    const sandbox = checksSetupSandbox(fixture);
-    const runner = await setupRunner(fixture, sandbox);
-    const context = { currentHead: fixture.head };
+    const sandbox = checksSetupSandbox(testFixture);
+    const runner = await setupRunner(testFixture, sandbox);
+    const context = { currentHead: testFixture.head };
     assert.equal(
       (await runner.run("checks", { ...context, checkAttempt: 1 })).result,
       "passed"
@@ -3072,19 +3084,19 @@ test("fixture: a checks attempt re-runs setup in its own sandbox first, so a cor
     );
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("fixture: a failing setup at head is a failed checks result with a `setup` finding and no check command run", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
-    const sandbox = checksSetupSandbox(fixture);
-    const runner = await setupRunner(fixture, sandbox);
+    const sandbox = checksSetupSandbox(testFixture);
+    const runner = await setupRunner(testFixture, sandbox);
     sandbox.setupExit = 5;
     sandbox.setupStdout = "lockfile out of date";
     const result = await runner.run("checks", {
-      currentHead: fixture.head,
+      currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
@@ -3095,21 +3107,21 @@ test("fixture: a failing setup at head is a failed checks result with a `setup` 
     // The next attempt (after a correction) sets up again, and passes.
     sandbox.setupExit = 0;
     const retry = await runner.run("checks", {
-      currentHead: fixture.head,
+      currentHead: testFixture.head,
       checkAttempt: 2,
     });
     assert.equal(retry.result, "passed");
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("fixture: a setup that times out in the checks sandbox is a `setup` finding that says whether any output was captured", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
-    const sandbox = checksSetupSandbox(fixture);
-    const runner = await setupRunner(fixture, sandbox, {
+    const sandbox = checksSetupSandbox(testFixture);
+    const runner = await setupRunner(testFixture, sandbox, {
       commandTimeoutMs: 5,
     });
     const exec = sandbox.exec;
@@ -3119,7 +3131,7 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
       return new Promise(() => {});
     };
     const result = await runner.run("checks", {
-      currentHead: fixture.head,
+      currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
@@ -3131,22 +3143,22 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
     assert.equal(result.setupFailure.timeoutMs, 5);
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("fixture: a setup that times out before printing anything says no output was captured", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
-    const sandbox = checksSetupSandbox(fixture);
-    const runner = await setupRunner(fixture, sandbox, {
+    const sandbox = checksSetupSandbox(testFixture);
+    const runner = await setupRunner(testFixture, sandbox, {
       commandTimeoutMs: 5,
     });
     const exec = sandbox.exec;
     sandbox.exec = (command, options) =>
       command === "npm ci" ? new Promise(() => {}) : exec(command, options);
     const result = await runner.run("checks", {
-      currentHead: fixture.head,
+      currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
@@ -3155,20 +3167,20 @@ test("fixture: a setup that times out before printing anything says no output wa
     ]);
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("fixture: a failing setup in the baseline sandbox is a `setup` finding too", async () => {
-  const fixture = await nativeFixture();
+  const testFixture = await nativeFixture();
   try {
-    const sandbox = checksSetupSandbox(fixture);
-    const runner = await setupRunner(fixture, sandbox);
+    const sandbox = checksSetupSandbox(testFixture);
+    const runner = await setupRunner(testFixture, sandbox);
     sandbox.setupExit = 1;
     const result = await runner.run("checks", {
       baseline: true,
-      head: fixture.head,
-      currentHead: fixture.head,
+      head: testFixture.head,
+      currentHead: testFixture.head,
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
@@ -3179,15 +3191,15 @@ test("fixture: a failing setup in the baseline sandbox is a `setup` finding too"
     assert.ok(sandbox.commands.every((command) => command === "npm ci"));
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 // A real git worktree and a sandbox that really runs commands in it, so what setup leaves behind is real.
 // Like Sandcastle, closing leaves the worktree (and its branch) in place.
 async function realGitRunner({ setup }) {
-  const fixture = await nativeFixture();
-  const worktreePath = join(fixture.root, "worktree");
+  const testFixture = await nativeFixture();
+  const worktreePath = join(testFixture.root, "worktree");
   const sandbox = {
     async exec(command) {
       const result = spawnSync("sh", ["-c", command], {
@@ -3202,13 +3214,13 @@ async function realGitRunner({ setup }) {
     },
     async close() {},
   };
-  const runner = nativeRunner(fixture, async () => sandbox, [], { setup });
+  const runner = nativeRunner(testFixture, async () => sandbox, [], { setup });
   runner.createWorktree = async () => {
     execFileSync(
       "git",
       [
         "-C",
-        fixture.source,
+        testFixture.source,
         "worktree",
         "add",
         worktreePath,
@@ -3223,12 +3235,19 @@ async function realGitRunner({ setup }) {
     };
   };
   const sourceGit = (...args) =>
-    execFileSync("git", ["-C", fixture.source, ...args], { encoding: "utf8" });
-  return { fixture, runner, worktreePath, sourceGit };
+    execFileSync("git", ["-C", testFixture.source, ...args], {
+      encoding: "utf8",
+    });
+  return { fixture: testFixture, runner, worktreePath, sourceGit };
 }
 
 test("a setup that leaves unignored changes is refused as a non-retryable failure and its worktree and branch are discarded", async () => {
-  const { fixture, runner, worktreePath, sourceGit } = await realGitRunner({
+  const {
+    fixture: testFixture,
+    runner,
+    worktreePath,
+    sourceGit,
+  } = await realGitRunner({
     setup: ["touch setup.marker"],
   });
   try {
@@ -3241,12 +3260,17 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
     assert.equal(sourceGit("branch", "--list", "factory/native-test"), "");
     assert.doesNotMatch(sourceGit("worktree", "list"), /worktree/);
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("a setup whose output is gitignored leaves the worktree and branch in place", async () => {
-  const { fixture, runner, worktreePath, sourceGit } = await realGitRunner({
+  const {
+    fixture: testFixture,
+    runner,
+    worktreePath,
+    sourceGit,
+  } = await realGitRunner({
     setup: [
       'touch ignored.marker && echo ignored.marker >> "$(git rev-parse --git-path info/exclude)"',
     ],
@@ -3261,20 +3285,26 @@ test("a setup whose output is gitignored leaves the worktree and branch in place
     );
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 // The source's hooks directory is generated and ignored, as husky's is: only the host run of husky created it.
-async function sourceWithGeneratedHooks(fixture) {
+async function sourceWithGeneratedHooks(testFixture) {
   const sourceGit = (...args) =>
-    execFileSync("git", ["-C", fixture.source, ...args], { encoding: "utf8" });
-  await mkdir(join(fixture.source, ".husky/_"), { recursive: true });
-  await writeFile(join(fixture.source, ".husky/_/pre-commit"), "#!/bin/sh\n", {
-    mode: 0o755,
-  });
+    execFileSync("git", ["-C", testFixture.source, ...args], {
+      encoding: "utf8",
+    });
+  await mkdir(join(testFixture.source, ".husky/_"), { recursive: true });
   await writeFile(
-    join(fixture.source, ".git/info/exclude"),
+    join(testFixture.source, ".husky/_/pre-commit"),
+    "#!/bin/sh\n",
+    {
+      mode: 0o755,
+    }
+  );
+  await writeFile(
+    join(testFixture.source, ".git/info/exclude"),
     ".husky/_\n",
     "utf8"
   );
@@ -3283,14 +3313,18 @@ async function sourceWithGeneratedHooks(fixture) {
 
 test("the generated hooks reach the task worktree before setup runs, and the outcome is recorded and handed to the run, with no warning", async (t) => {
   const warn = t.mock.method(console, "error", () => {});
-  const { fixture, runner, worktreePath } = await realGitRunner({
+  const {
+    fixture: testFixture,
+    runner,
+    worktreePath,
+  } = await realGitRunner({
     // Fails unless the host copied the hooks before setup.
     setup: ["test -x .husky/_/pre-commit"],
   });
   try {
-    await sourceWithGeneratedHooks(fixture);
+    await sourceWithGeneratedHooks(testFixture);
     const outcomes = [];
-    await runner.open(undefined, fixture.head, {
+    await runner.open(undefined, testFixture.head, {
       recordSandboxHooks: async (outcome) => outcomes.push(outcome),
     });
     const expected = {
@@ -3307,24 +3341,27 @@ test("the generated hooks reach the task worktree before setup runs, and the out
     );
     assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile());
     const [diagnostic] = (
-      await readdir(join(fixture.root, "diagnostics"))
+      await readdir(join(testFixture.root, "diagnostics"))
     ).filter((name) => name.includes("sandbox-hooks"));
     assert.deepEqual(
       JSON.parse(
-        await readFile(join(fixture.root, "diagnostics", diagnostic), "utf8")
+        await readFile(
+          join(testFixture.root, "diagnostics", diagnostic),
+          "utf8"
+        )
       ),
       { taskId: task.id, ...expected }
     );
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the first worktree, and the outcome is recorded and diagnosed", async () => {
-  const { fixture, runner } = await realGitRunner({ setup: [] });
+  const { fixture: testFixture, runner } = await realGitRunner({ setup: [] });
   try {
-    const ignoreFile = join(fixture.source, ".sandcastle", ".gitignore");
+    const ignoreFile = join(testFixture.source, ".sandcastle", ".gitignore");
     const createWorktree = runner.createWorktree;
     let existedAtWorktree;
     runner.createWorktree = async (...args) => {
@@ -3335,7 +3372,7 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
       return createWorktree(...args);
     };
     const outcomes = [];
-    await runner.open(undefined, fixture.head, {
+    await runner.open(undefined, testFixture.head, {
       recordSandcastleIgnore: async (outcome) => outcomes.push(outcome),
     });
     assert.equal(existedAtWorktree, true);
@@ -3345,31 +3382,34 @@ test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the
       ".gitignore\n.env\nlogs/\nworktrees/\n"
     );
     const [diagnostic] = (
-      await readdir(join(fixture.root, "diagnostics"))
+      await readdir(join(testFixture.root, "diagnostics"))
     ).filter((name) => name.includes("sandcastle-ignore"));
     assert.deepEqual(
       JSON.parse(
-        await readFile(join(fixture.root, "diagnostics", diagnostic), "utf8")
+        await readFile(
+          join(testFixture.root, "diagnostics", diagnostic),
+          "utf8"
+        )
       ),
       { taskId: task.id, outcome: "created" }
     );
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
 test("hooks that are configured but absent from the source are recorded as unavailable and warned about on stderr, and the run still opens", async (t) => {
   const warn = t.mock.method(console, "error", () => {});
-  const { fixture, runner } = await realGitRunner({ setup: [] });
+  const { fixture: testFixture, runner } = await realGitRunner({ setup: [] });
   try {
     execFileSync(
       "git",
-      ["-C", fixture.source, "config", "core.hooksPath", ".husky/_"],
+      ["-C", testFixture.source, "config", "core.hooksPath", ".husky/_"],
       { stdio: "ignore" }
     );
     const outcomes = [];
-    await runner.open(undefined, fixture.head, {
+    await runner.open(undefined, testFixture.head, {
       recordSandboxHooks: async (outcome) => outcomes.push(outcome),
     });
     assert.equal(outcomes[0].outcome, "unavailable");
@@ -3380,7 +3420,7 @@ test("hooks that are configured but absent from the source are recorded as unava
     assert.deepEqual(warnings, [describeSandboxHooks(outcomes[0])]);
     await runner.close();
   } finally {
-    await rm(fixture.root, { recursive: true, force: true });
+    await rm(testFixture.root, { recursive: true, force: true });
   }
 });
 
@@ -3547,8 +3587,8 @@ async function runWithRealRunner(phaseUnderTest, reply) {
           },
         }
       );
-      const file = (await readdir(stateDirectory)).find((file) =>
-        file.endsWith(".json")
+      const file = (await readdir(stateDirectory)).find((candidateFile) =>
+        candidateFile.endsWith(".json")
       );
       return {
         state: JSON.parse(await readFile(join(stateDirectory, file), "utf8")),
@@ -3579,6 +3619,7 @@ test("every phase prompt's result example is accepted through the real runner an
   for (const file of await readdir(promptDirectory)) {
     if (!file.endsWith(".md") || file === "README.md") continue;
     if (
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       (await readFile(join(promptDirectory, file), "utf8")).includes(
         "<factory-result>"
       )
@@ -3608,6 +3649,7 @@ test("every phase prompt's result example is accepted through the real runner an
   );
 
   for (const { phase, name, context: variantContext } of variants) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const built = await buildPhasePrompt(
       phase,
       { ...task, input: { head: "1".repeat(40) } },
@@ -3616,7 +3658,7 @@ test("every phase prompt's result example is accepted through the real runner an
     );
     const rendered = built.template.replace(
       /\{\{\s*(\w+)\s*\}\}/gu,
-      (_, name) => built.arguments[name] ?? ""
+      (_, candidateName) => built.arguments[candidateName] ?? ""
     );
     const examples = resultExamples(rendered);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
@@ -3633,6 +3675,7 @@ test("every phase prompt's result example is accepted through the real runner an
           !("prTitle" in example) && !("prBody" in example),
           `${label} carries no PR text`
         );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const { state } = await runWithRealRunner(phase, () => ({
         result: filled,
         commit:
@@ -3761,9 +3804,9 @@ for (const resumed of [false, true]) {
         stdout: resumed ? "no block" : IMPLEMENTED,
         commits: [],
         iterations: [],
-        resume: async (_prompt, options) => {
-          paths.push(options.logging.path);
-          await writeFile(options.logging.path, raw);
+        resume: async (_prompt, callOptions) => {
+          paths.push(callOptions.logging.path);
+          await writeFile(callOptions.logging.path, raw);
           return { stdout: IMPLEMENTED, commits: [], iterations: [] };
         },
       };
@@ -3782,8 +3825,10 @@ for (const resumed of [false, true]) {
       );
       assert.equal(paths.length, resumed ? 2 : 1);
       for (const path of paths) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         assert.equal(await readFile(path, "utf8"), raw, "raw");
         assert.equal(
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await readFile(path.replace(/\.raw\.log$/, ".log"), "utf8"),
           raw
         );

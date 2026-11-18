@@ -3,9 +3,9 @@
   "categories": {
     // Reject code that is wrong or useless.
     "correctness": "error",
-    // Surface likely mistakes without blocking on the current baseline.
+    // Diagnose likely mistakes; --deny-warnings makes these block every gate.
     "suspicious": "warn",
-    // Surface inefficient patterns without blocking on the current baseline.
+    // Diagnose inefficient patterns; --deny-warnings makes these block every gate.
     "perf": "warn"
   },
   // ESLint supplies core JS rules, TypeScript supplies syntax checks, import checks
@@ -25,9 +25,9 @@
     "typescript/no-this-alias": "error",
     "typescript/no-unnecessary-type-constraint": "error",
     "typescript/no-unsafe-declaration-merging": "error",
-    "eslint/no-unused-vars": "warn",
-    "eslint/no-unsafe-finally": "warn",
-    "typescript/no-var-requires": "warn"
+    "typescript/no-var-requires": "error",
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error"
   },
   "ignorePatterns": [
     "node_modules/**",

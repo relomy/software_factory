@@ -252,6 +252,7 @@ test("a real run keeps both turns' evidence paths on the entry, and the ended-ru
     // The runner captures each turn's evidence through the context as it goes, then throws the typed error.
     const turns = [];
     for (const turn of [1, 2])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       turns.push(await context.captureEvidence({ turn }));
     const error = invalidResult("implementation", modelHead);
     error.turns.forEach((item, index) => {

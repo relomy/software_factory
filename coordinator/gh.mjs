@@ -180,7 +180,8 @@ export function createGhTracker({
       } catch (error) {
         if (signal?.aborted) throw error;
         throw new Error(
-          `Repository label ${label} does not exist or cannot be read; it is not created (${error.message})`
+          `Repository label ${label} does not exist or cannot be read; it is not created (${error.message})`,
+          { cause: error }
         );
       }
       await labelCall(

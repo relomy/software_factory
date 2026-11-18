@@ -1,5 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without Command Line Tools Git.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -105,16 +106,19 @@ test(
     withOpenRunner(async ({ runner, gitDir }) => {
       const before = {};
       for (const name of ["HEAD", "packed-refs", "description"]) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         before[name] = await readFile(join(gitDir, name), "utf8");
         for (const command of [
           `echo '# probe' >> '${join(gitDir, name)}'`,
           `rm -f '${join(gitDir, name)}'`,
           `mv '${join(gitDir, name)}' '${join(gitDir, `${name}.moved`)}'`,
         ]) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           const result = await runner.sandbox.exec(command);
           assert.notEqual(result.exitCode, 0, command);
           assert.match(result.stderr, /Operation not permitted/, command);
         }
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         assert.equal(await readFile(join(gitDir, name), "utf8"), before[name]);
       }
       // git itself is denied the same way, and the source stays readable for the host afterwards.

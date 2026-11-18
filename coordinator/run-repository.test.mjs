@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -160,6 +161,7 @@ test(
             "refs/stash",
             "refs/heads/forged",
           ]) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             await assert.rejects(
               guard.around(async () => {
                 const result = await runner.sandbox.exec(
@@ -176,7 +178,7 @@ test(
           assert.equal(result.exitCode, 0, result.stderr);
           throw new Error("intentional native failure");
         },
-        close: (options) => runner.close(options),
+        close: (callOptions) => runner.close(callOptions),
       };
     };
     assert.equal(await main(f.args, f.dependencies), 1);

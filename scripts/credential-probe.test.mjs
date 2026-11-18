@@ -156,6 +156,7 @@ psTest(
         }
       );
       try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await new Promise((done) => child.stdout.once("data", done));
         const options = {
           pid: child.pid,
@@ -189,6 +190,7 @@ psTest(
         );
         const ended = new Promise((done) => child.once("close", done));
         child.kill();
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await ended;
         assert.equal(probeLaunch(options), false);
       } finally {

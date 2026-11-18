@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.mjs";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { createServer } from "node:http";
-import {
+import fs, {
   mkdtemp,
   writeFile,
   rm,
@@ -16,14 +17,12 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createImplementationWriters } from "./gh.mjs";
+import { createImplementationWriters, createGhRunner } from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
-import { createGhRunner } from "./gh.mjs";
-import fs from "node:fs/promises";
 
 for (const code of ["ENOENT", "EACCES"])
   test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
@@ -515,6 +514,7 @@ for (const count of [undefined, "0"])
       await mkdir(hooks);
       await mkdir(bin, { recursive: true });
       for (const name of ["pre-push", "h"])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await writeFile(join(hooks, name), await huskyDispatcher(root, name), {
           mode: 0o700,
         });
@@ -605,8 +605,10 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
         // The real dispatcher resolves its tracked body above the original
         // hook directory. Invoking a copied dispatcher would resolve it wrong.
         for (const name of ["pre-push", "h"])
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
           await writeFile(
             join(hooks, name),
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             await huskyDispatcher(root, name),
             { mode: 0o700 }
           );
@@ -863,6 +865,7 @@ test("duplicate sandbox path options refuse before any GitHub access", () =>
       const argv = [...args];
       if (!argv.includes(flag)) argv.push(flag, join(root, "unused"));
       argv.push(flag, root);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         main(argv, {
           gh: async () => {
@@ -1107,7 +1110,9 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
       [file, "test", 0o000],
     ]) {
       if (contents !== undefined) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await writeFile(file, contents);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await chmod(file, mode);
       }
       for (const command of ["run", "explore", "review"]) {
@@ -1115,6 +1120,7 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
         const argv = [...args];
         argv[0] = command;
         argv[argv.indexOf("--writer-token-file") + 1] = path;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           main(argv, {
             gh: async () => {
@@ -1125,6 +1131,7 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
         );
         assert.equal(calls, 0);
       }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await chmod(file, 0o600);
     }
   }));
@@ -1133,6 +1140,7 @@ test("initial read and identity rejection stop before any further GitHub access"
   fixture(async ({ args }) => {
     for (const rejectAt of [1, 2]) {
       let calls = 0;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         main(args, {
           gh: async (_args, options) => {

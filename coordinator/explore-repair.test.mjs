@@ -1,5 +1,6 @@
 // Explicit repair of a stale activity label for safely ended Explore records, at the coordinator command seam: real
 // Explore executions over temporary Git repositories, injected tracker. Never a model, GitHub or the real home.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -110,11 +111,13 @@ test("an Explore record without final-end evidence is refused, whatever its term
       "interrupted",
     ]) {
       const { finalEndedAt: _ended, ...unresolved } = saved;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         path,
         JSON.stringify({ ...unresolved, terminationReason })
       );
       const tracker = fakeTracker({ labels: [LABEL] });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         repair(fixture, taskId, { tracker }),
         /without trustworthy final-end evidence/u,
@@ -156,13 +159,16 @@ test("legacy and untrustworthily abandoned Explore records are refused, not repa
       ],
     ];
     for (const [taskId, record, message] of cases) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(fixture.canonical, `${taskId}.json`),
         JSON.stringify({ ...record, taskId, runId: taskId })
       );
       const tracker = fakeTracker({ labels: [LABEL] });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(repair(fixture, taskId, { tracker }), message);
       assert.deepEqual(tracker.calls, []);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await rm(join(fixture.canonical, `${taskId}.json`));
     }
   }));
@@ -186,17 +192,20 @@ test("an old selection cannot clear a newer unresolved execution of either kind"
         },
       ],
     ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(
         join(fixture.canonical, `${name}.json`),
         JSON.stringify(newer)
       );
       const tracker = fakeTracker({ labels: [LABEL] });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         repair(fixture, taskId, { tracker }),
         /unresolved running execution|Explore record without trustworthy final-end evidence/u,
         name
       );
       assert.deepEqual(tracker.calls, []);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await rm(join(fixture.canonical, `${name}.json`));
     }
   }));

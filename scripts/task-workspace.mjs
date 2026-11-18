@@ -121,6 +121,7 @@ export async function runWorkspace(
         temporary = undefined;
         return 1;
       }
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll the existing process group until it exits or reaches the deadline.
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     console.error(

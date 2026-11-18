@@ -1,6 +1,7 @@
 // Explore activity at the coordinator lifecycle/command seam: the production CLI over real temporary Git
 // repositories with an injected GitHub seam, fake label tracker and scripted phase runner. Never a model, GitHub or
 // the real home directory.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -376,11 +377,13 @@ test("the fixture runner and an alternate directory save a visible skip and stil
       const tracker = fakeTracker({ labels: ["bug"] });
       const seams = fixture.seams({ tracker });
       const args = fixture.args().concat(extra);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const out = await fixture.run(args, seams.dependencies);
       assert.equal(out.code, 0, out.err.join("\n"));
       assert.deepEqual(tracker.calls, []);
       assert.match(out.err.join("\n"), new RegExp(`skipped \\(${reason}`, "u"));
       assert.equal(seams.published.length, 1);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const state = await fixture.savedExplore(directory);
       assert.equal(state.activity.policy, "skipped");
       assert.equal(state.activity.skipReason, reason);
@@ -549,15 +552,18 @@ test("managed admission refuses an unresolved legacy Explore record, a running e
       ],
     ];
     for (const [name, record] of records) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await seedRecord(fixture.canonical, record);
       const tracker = fakeTracker({ labels: ["bug"] });
       const seams = fixture.seams({ tracker });
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const out = await fixture.run(fixture.args(), seams.dependencies, {
         rejects: true,
       });
       assert.match(out.thrown.message, /Managed activity refused/u, name);
       assert.deepEqual(tracker.calls, []);
       assert.equal(seams.phaseRunners.length, 0);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await import("node:fs/promises").then((fs) =>
         fs.rm(join(fixture.canonical, `${record.taskId}.json`))
       );

@@ -216,6 +216,7 @@ export async function runProbe() {
     evidence.ghOnSandboxPath = ghOnPath.exit === 0;
     await sandbox.exec(`mkdir -p ${shellQuote(emptyGhConfig)}`);
     for (const { name, spec, hostItem, successIsExit } of vectors) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run credential probe vectors serially in the shared sandbox.
       const result = await inSandbox(sandbox, {
         timeout: VECTOR_TIMEOUT_SECONDS,
         ...spec,

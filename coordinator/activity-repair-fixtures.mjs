@@ -1,5 +1,6 @@
 // Shared fixtures for the explicit activity-repair tests: a canonical state directory (with physical aliases) and
 // engine executions that end safely while leaving a stale label behind. Not a test file; it holds no assertions.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import {
   mkdir,

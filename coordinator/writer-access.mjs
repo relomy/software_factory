@@ -51,16 +51,20 @@ async function sandboxReadRoots() {
   if (developer) roots.push(developer);
   for (const entry of (process.env.PATH ?? "").split(":")) {
     if (!entry.startsWith("/")) continue;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
     const directory = await realpath(entry).catch(() => null);
     if (!directory) continue;
     roots.push(directory);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
     for (const name of await readdir(directory).catch(() => [])) {
       const path = resolve(directory, name);
-      const entry = await fs.lstat(path).catch((error) => {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
+      const directoryEntry = await fs.lstat(path).catch((error) => {
         if (error.code === "ENOENT") return null;
         throw error;
       });
-      if (!entry?.isSymbolicLink()) continue;
+      if (!directoryEntry?.isSymbolicLink()) continue;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
       const target = await realpath(path).catch(() => null);
       if (!target) continue;
       let installation = dirname(target);
@@ -122,6 +126,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
       .filter((flag) => args.includes(flag))
       .map(value),
   ].filter(Boolean)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Validate credential exclusion roots with bounded filesystem concurrency.
     const canonical = await realpath(resolve(root)).catch(() => resolve(root));
     if (
       canonical === sep ||
@@ -218,10 +223,10 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     env: { FACTORY_WRITER_TOKEN: token },
     access,
     strictIdentity: unattended,
-    gh: async (args, options = {}) => {
+    gh: async (commandArgs, options = {}) => {
       if (unattended) assertActive();
       try {
-        const result = await gh(args, {
+        const result = await gh(commandArgs, {
           ...options,
           env: {
             ...options.env,
@@ -233,8 +238,8 @@ export async function writerAccess(args, { gh, stateDirectory }) {
         });
         if (
           unattended &&
-          args[0] === "api" &&
-          args[1] === "user" &&
+          commandArgs[0] === "api" &&
+          commandArgs[1] === "user" &&
           !result.trim()
         )
           throw Object.assign(new Error("Missing writer login"), {
@@ -253,9 +258,9 @@ export async function writerAccess(args, { gh, stateDirectory }) {
             "pr edit",
             "pr ready",
             "api user",
-          ].includes(`${args[0]} ${args[1]}`)
-            ? `${args[0]} ${args[1]}`
-            : args[0] === "api"
+          ].includes(`${commandArgs[0]} ${commandArgs[1]}`)
+            ? `${commandArgs[0]} ${commandArgs[1]}`
+            : commandArgs[0] === "api"
               ? "api request"
               : "command";
           const exit =
@@ -276,6 +281,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
             (exit !== "unknown" ? "process-exit" : "command-failure");
           throw reject(`gh ${operation}; category=${category}; exit=${exit}`);
         }
+        // oxlint-disable-next-line eslint/preserve-caught-error -- The original command error can contain credentials; this boundary deliberately discards it.
         throw new Error("GitHub access with writer token failed");
       }
     },

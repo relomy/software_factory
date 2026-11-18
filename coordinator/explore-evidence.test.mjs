@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import {
@@ -107,8 +108,9 @@ test("Explore rejects reports that omit baseline, experiment conditions or mater
     "observed",
     "artifacts",
   ]) {
-    await t.test(field, async (t) => {
-      const f = await exploreFixture(t);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await t.test(field, async (subtest) => {
+      const f = await exploreFixture(subtest);
       const output = { ...report, experiments: [{ ...experiment }] };
       if (["observed", "artifacts"].includes(field))
         delete output.experiments[0][field];

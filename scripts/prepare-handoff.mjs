@@ -8,6 +8,7 @@ export async function awaitRelease(workspace, interrupted) {
   while (!existsSync(join(workspace, ".handoff-release"))) {
     if (interrupted() || existsSync(join(workspace, ".handoff-cancel")))
       return false;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Poll cancellation between delays before handing off the workspace.
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   return !interrupted() && !existsSync(join(workspace, ".handoff-cancel"));

@@ -243,15 +243,15 @@ export function buildRunReport(state) {
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {
-      check,
+      check: checkResult,
       attribution,
       reason,
       evidence,
     } of attempt.attribution ?? [])
       lines.push(
         attribution === "unknown"
-          ? `- Failing check ${check}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${check}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
+          ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
+          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
       );
   const review = [...(state.history ?? [])]
     .reverse()

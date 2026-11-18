@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -54,6 +55,7 @@ test("an observation that is not a complete label list is an error, never an emp
       repo: "o/r",
       gh: fakeGh({ "issues/7/labels": reply }),
     });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(
       tracker.readIssueLabels({ repo: "o/r", issue: 7 }),
       /label/
