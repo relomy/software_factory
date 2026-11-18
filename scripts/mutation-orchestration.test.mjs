@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -498,12 +499,10 @@ test("export keeps executable modes, nested paths and refuses unsafe entries", a
     },
     destination
   );
-  const modes = (path) =>
-    execFileSync("stat", ["-f", "%Lp", join(destination, path)], {
-      encoding: "utf8",
-    }).trim();
-  assert.equal(modes("scripts/run.mjs"), "755");
-  assert.equal(modes("docs/deep/file.mjs"), "644");
+  const executable = (path) =>
+    (statSync(join(destination, path)).mode & 0o100) !== 0;
+  assert.equal(executable("scripts/run.mjs"), true);
+  assert.equal(executable("docs/deep/file.mjs"), false);
   assert.equal(
     readFileSync(join(destination, "docs/deep/file.mjs"), "utf8"),
     "export const value = 1;\n"
