@@ -43,8 +43,11 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
         if (code === 0) resolve(stdout);
         else
           reject(
-            new Error(
-              `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
+            Object.assign(
+              new Error(
+                `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
+              ),
+              { exitCode: code }
             )
           );
       });
@@ -56,6 +59,7 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
 // Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
 export async function resolveWriterIdentity({
   credential,
+  strictIdentity = false,
   gh = createGhRunner(),
 } = {}) {
   const token = credentialToken(credential);
@@ -68,7 +72,10 @@ export async function resolveWriterIdentity({
       )
     ).trim();
     login = out || null;
-  } catch {
+    if (strictIdentity && !login)
+      throw new Error("GitHub returned no writer login");
+  } catch (error) {
+    if (strictIdentity) throw error;
     login = null;
   }
   return { mode: token ? "explicit-credential" : "gh-fallback", login };
@@ -372,10 +379,16 @@ export async function createGhWriters({
   repositoryPath,
   remote,
   base = "main",
+  strictIdentity = false,
+  access,
   gh = createGhRunner(),
 }) {
   const token = credentialToken(credential);
-  const identity = await resolveWriterIdentity({ credential: token, gh });
+  const identity = await resolveWriterIdentity({
+    credential: token,
+    gh,
+    strictIdentity,
+  });
   const tracker = createGhTracker({ repo, gh, credential: token });
   const allowGhFallback = !token;
   const reporter = createIssueReporter({
@@ -395,6 +408,7 @@ export async function createGhWriters({
     base,
     allowGhFallback,
     closes,
+    access,
   });
   const discussionReader = ({ pullRequest } = {}) =>
     tracker.readDiscussion({ issue, pullRequest });
@@ -416,10 +430,15 @@ export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 export async function createActivityTracker({
   repo,
   env = process.env,
+  strictIdentity = false,
   gh = createGhRunner(),
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
-  const identity = await resolveWriterIdentity({ credential, gh });
+  const identity = await resolveWriterIdentity({
+    credential,
+    gh,
+    strictIdentity,
+  });
   return { tracker: createGhTracker({ repo, gh, credential }), identity };
 }
 
@@ -431,6 +450,8 @@ export async function createImplementationWriters({
   closesIssue,
   closesRepo,
   env = process.env,
+  strictIdentity = false,
+  access,
   gh,
   repo,
   base = "main",
@@ -442,6 +463,8 @@ export async function createImplementationWriters({
     closesIssue,
     closesRepo,
     credential: env[WRITER_TOKEN_ENV],
+    strictIdentity,
+    access,
     repositoryPath,
     base,
     ...(gh ? { gh } : {}),

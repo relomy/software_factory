@@ -64,18 +64,27 @@ export async function createExploreGithub({
   env = process.env,
   gh = createGhRunner(),
   signal,
+  strictIdentity = false,
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   // A caller-supplied signal (a label synchronization's own budget) wins over the investigation's.
   const boundedGh = (args, options) =>
     gh(args, { ...options, signal: options?.signal ?? signal });
   const tracker = createGhTracker({ repo, credential, gh: boundedGh });
-  let identity = await resolveWriterIdentity({ credential, gh: boundedGh });
+  let identity = await resolveWriterIdentity({
+    credential,
+    gh: boundedGh,
+    strictIdentity,
+  });
   // A transient lookup failure must not leave a successfully posted report
   // unattributed. Resolve before rendering so saved and posted bodies agree.
-  if (!identity.login) {
+  if (!identity.login && !strictIdentity) {
     signal?.throwIfAborted();
-    identity = await resolveWriterIdentity({ credential, gh: boundedGh });
+    identity = await resolveWriterIdentity({
+      credential,
+      gh: boundedGh,
+      strictIdentity,
+    });
   }
   if (!identity.login)
     throw new Error("Explore requires an attributable writer identity");
@@ -153,6 +162,7 @@ export async function runExploreCommand(
   args,
   {
     createPhaseRunner,
+    hostAccess,
     createExploreGithub: createGithub = createExploreGithub,
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
@@ -371,6 +381,9 @@ export async function runExploreCommand(
     let github;
     let stage = "context-loading";
     const controller = new AbortController();
+    const signal = hostAccess
+      ? AbortSignal.any([controller.signal, hostAccess.signal])
+      : controller.signal;
     let deadlineExpired = false;
     const deadline = setTimeout(() => {
       deadlineExpired = true;
@@ -381,11 +394,11 @@ export async function runExploreCommand(
     process.once("SIGINT", onInterrupt);
     process.once("SIGTERM", onInterrupt);
     const bounded = async (operation) => {
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       let abort;
       const interrupted = new Promise((_, reject) => {
-        abort = () => reject(controller.signal.reason);
-        controller.signal.addEventListener("abort", abort, { once: true });
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
       });
       try {
         return await Promise.race([
@@ -393,7 +406,7 @@ export async function runExploreCommand(
           interrupted,
         ]);
       } finally {
-        controller.signal.removeEventListener("abort", abort);
+        signal.removeEventListener("abort", abort);
       }
     };
     try {
@@ -417,9 +430,7 @@ export async function runExploreCommand(
       state.executionConfig.runRepository = options.runRepository;
       save();
       stage = "context-loading";
-      github = await bounded(() =>
-        createGithub({ repo, signal: controller.signal })
-      );
+      github = await bounded(() => createGithub({ repo, signal: signal }));
       state.writerIdentity = github.identity;
       const issue = await bounded(() => github.getIssue(options.issue));
       validateExploreTarget(issue, options.issue);
@@ -479,7 +490,7 @@ export async function runExploreCommand(
           currentHead: head,
           modelSelection: options.modelSelection,
           startingCommit: head,
-          signal: controller.signal,
+          signal: signal,
           captureEvidence: async (evidence) => {
             if (evidence.resolvedModel)
               (state.modelObservations ??= []).push(evidence.resolvedModel);
@@ -541,9 +552,9 @@ export async function runExploreCommand(
           error: state.error,
         };
       else state.terminationReason = `${stage}-failure`;
-      if (controller.signal.aborted)
+      if (signal.aborted)
         state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
-      if (controller.signal.aborted && stage === "publication") {
+      if (signal.aborted && stage === "publication") {
         retainExecutionLease(
           lease,
           new Error("Publication aborted; termination is unconfirmed")

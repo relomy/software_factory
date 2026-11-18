@@ -1,0 +1,1078 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { main } from "./cli.mjs";
+import "./test-git-env.mjs";
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import {
+  mkdtemp,
+  writeFile,
+  rm,
+  chmod,
+  mkdir,
+  symlink,
+  readFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createImplementationWriters } from "./gh.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { writerAccess } from "./writer-access.mjs";
+import { createGitPublisher } from "./publication.mjs";
+import { resolveReviewComparison } from "./review-comparison.mjs";
+import { createGhRunner } from "./gh.mjs";
+import fs from "node:fs/promises";
+
+for (const code of ["ENOENT", "EACCES"])
+  test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
+    fixture(async ({ args, root, state }) => {
+      const bin = join(root, "tools");
+      await mkdir(bin);
+      const listed = join(bin, "vanishing");
+      await writeFile(listed, "fixture");
+      const original = fs.lstat;
+      let observed = false;
+      const mock = t.mock.method(fs, "lstat", async (path, ...options) => {
+        if (path === listed) {
+          observed = true;
+          if (code === "ENOENT") await rm(listed);
+          else
+            throw Object.assign(new Error("unexpected filesystem failure"), {
+              code,
+            });
+        }
+        return original(path, ...options);
+      });
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:/usr/bin`;
+      let calls = 0;
+      try {
+        const session = writerAccess(args, {
+          stateDirectory: state,
+          gh: async () => {
+            calls++;
+            return "fixture";
+          },
+        });
+        if (code === "ENOENT") await (await session).gh(["api", "user"]);
+        else await assert.rejects(session, { code: "EACCES" });
+        assert.equal(observed, true);
+        assert.equal(calls, code === "ENOENT" ? 1 : 0);
+      } finally {
+        process.env.PATH = previous;
+        mock.mock.restore();
+      }
+    }));
+
+test("unattended diagnostics retain safe operation, exit status and stop reason without secrets", () =>
+  fixture(async ({ args, state, root }) => {
+    const script = join(root, "failed-gh");
+    await writeFile(
+      script,
+      `#!${process.execPath}\nconsole.error('Authorization: Bearer synthetic-writer-canary /Users/private/operator');\nconsole.log('private stdout');\nprocess.exit(7);\n`,
+      { mode: 0o700 }
+    );
+    const runner = createGhRunner({ command: script });
+    let calls = 0;
+    const session = await writerAccess(args, {
+      stateDirectory: state,
+      gh: (...input) => {
+        calls++;
+        return runner(...input);
+      },
+    });
+    await assert.rejects(
+      session.gh(["issue", "view", "private-argument"]),
+      (error) => {
+        assert.match(
+          error.message,
+          /gh issue view; category=process-exit; exit=7/
+        );
+        assert.equal(session.access.signal.reason, error);
+        assert.equal(error.cause, undefined);
+        assert.doesNotMatch(
+          error.stack + JSON.stringify(error),
+          /synthetic|Authorization|private|Bearer/
+        );
+        return true;
+      }
+    );
+    await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    assert.throws(() => session.access.assertActive(), /stopped/);
+    assert.equal(calls, 1);
+  }));
+
+for (const [failure, category] of [
+  [{ code: "ENOENT" }, "unavailable"],
+  [{ code: "ETIMEDOUT" }, "timeout"],
+  [{ code: "ABORT_ERR" }, "aborted"],
+  [{ code: "secret-code", status: "secret-status" }, "command-failure"],
+  [{ code: "toString", exitCode: "secret-exit" }, "command-failure"],
+  [null, "missing-login"],
+])
+  test(`unattended ${category} diagnostics stop all later access`, () =>
+    fixture(async ({ args, state }) => {
+      let calls = 0;
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          calls++;
+          if (failure)
+            throw Object.assign(new Error("secret-cause"), failure, {
+              stderr: "secret-stderr",
+              stdout: "secret-stdout",
+            });
+          return " ";
+        },
+      });
+      await assert.rejects(session.gh(["api", "user"]), (error) => {
+        assert.match(
+          error.message,
+          new RegExp(`gh api user; category=${category}; exit=unknown`)
+        );
+        assert.equal(session.access.signal.reason, error);
+        assert.doesNotMatch(error.stack + JSON.stringify(error), /secret/);
+        return true;
+      });
+      await assert.rejects(session.gh(["pr", "create"]), /stopped/);
+      assert.equal(calls, 1);
+    }));
+
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+for (const transport of ["push", "fetch", "missing-commit fetch"])
+  test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
+    fixture(async ({ args, root, repo, state }) => {
+      const subSource = join(root, "sub-source");
+      git(root, "init", "-q", "-b", "main", subSource);
+      git(subSource, "config", "user.email", "test@example.invalid");
+      git(subSource, "config", "user.name", "Test");
+      git(subSource, "commit", "--allow-empty", "-qm", "seed");
+      git(
+        repo,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        subSource,
+        "sub"
+      );
+      git(repo, "commit", "-qam", "add submodule");
+      const remote = join(root, "parent.git");
+      git(root, "clone", "-q", "--bare", repo, remote);
+      const sub = join(repo, "sub");
+      git(sub, "config", "user.email", "test@example.invalid");
+      git(sub, "config", "user.name", "Test");
+      git(sub, "commit", "--allow-empty", "-qm", "unpushed submodule commit");
+      git(
+        sub,
+        "remote",
+        "set-url",
+        "origin",
+        "ssh://git@example.invalid/sub.git"
+      );
+      git(repo, "commit", "-qam", "advance submodule");
+      const head = git(repo, "rev-parse", "HEAD");
+      if (transport !== "push")
+        git(repo, "push", "--recurse-submodules=no", remote, "HEAD:main");
+      let missingHead;
+      const taskFile = join(root, "task.json");
+      if (transport === "missing-commit fetch") {
+        const author = join(root, "author");
+        git(root, "clone", "-q", remote, author);
+        git(author, "config", "user.email", "test@example.invalid");
+        git(author, "config", "user.name", "Test");
+        git(author, "commit", "--allow-empty", "-qm", "remote-only commit");
+        missingHead = git(author, "rev-parse", "HEAD");
+        git(author, "push", "-q", "origin", "HEAD:main");
+        await writeFile(
+          taskFile,
+          JSON.stringify({
+            id: "recursion-test",
+            request: "Fixture",
+            input: { head: missingHead },
+          })
+        );
+      }
+      git(repo, "config", "push.recurseSubmodules", "only");
+      git(repo, "config", "fetch.recurseSubmodules", "true");
+      git(repo, "config", "submodule.recurse", "true");
+      git(repo, "config", "submodule.sub.fetchRecurseSubmodules", "true");
+      const session = await writerAccess(args, {
+        gh: async () => "fixture",
+        stateDirectory: state,
+      });
+      const marker = join(root, "ssh-used");
+      const ssh = join(root, "ssh-sentinel");
+      await writeFile(
+        ssh,
+        `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'SSH invoked\\n');\nprocess.exit(42);\n`,
+        { mode: 0o700 }
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      // Only the approved parent destination is translated to a disposable local
+      // remote. Real Git handles recursion; any submodule SSH call hits the sentinel.
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'fetch'].includes(args[0])) {
+  for (let i = 1; i < args.length; i++)
+    if (['origin', 'https://github.com/example/fixture.git'].includes(args[i])) args[i] = ${JSON.stringify(remote)};
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = {
+        PATH: process.env.PATH,
+        GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND,
+        GIT_SSH_VARIANT: process.env.GIT_SSH_VARIANT,
+      };
+      process.env.PATH = `${bin}:${previous.PATH}`;
+      process.env.GIT_SSH_COMMAND = ssh;
+      process.env.GIT_SSH_VARIANT = "ssh";
+      let failure;
+      try {
+        if (transport === "push")
+          await createGitPublisher({
+            repositoryPath: repo,
+            access: session.access,
+          }).publishBranch({
+            branch: "factory/test",
+            commit: head,
+            startingCommit: head,
+          });
+        else if (transport === "fetch")
+          assert.equal(
+            resolveReviewComparison({
+              repositoryPath: repo,
+              head,
+              baseBranch: "main",
+              access: session.access,
+            }).targetTip,
+            head
+          );
+        else {
+          const taskArgs = [...args];
+          taskArgs.splice(taskArgs.indexOf("--issue"), 2, "--task", taskFile);
+          await assert.rejects(
+            main(taskArgs, {
+              gh: async () => "fixture",
+              createPhaseRunner: () => {
+                throw new Error("fetch completed before runner");
+              },
+            }),
+            /fetch completed before runner/
+          );
+          assert.equal(git(repo, "rev-parse", "FETCH_HEAD"), missingHead);
+        }
+      } catch (error) {
+        failure = error;
+      } finally {
+        for (const [key, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
+      await assert.rejects(readFile(marker), { code: "ENOENT" });
+      if (failure) throw failure;
+      if (transport === "push")
+        assert.equal(git(remote, "rev-parse", "refs/heads/factory/test"), head);
+    }));
+
+for (const status of [401, 302])
+  test(`real HTTP ${status} never invokes an inherited helper or retries`, () =>
+    fixture(async ({ args, root, repo, state }) => {
+      const requests = [];
+      const server = createServer((request, response) => {
+        requests.push(request.headers.authorization);
+        response.writeHead(
+          status,
+          status === 401
+            ? { "WWW-Authenticate": 'Basic realm="fixture"' }
+            : { Location: `${local}redirected` }
+        );
+        response.end();
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const local = `http://127.0.0.1:${server.address().port}/`;
+      const helper = join(root, "helper");
+      const marker = join(root, "helper-used");
+      await writeFile(
+        helper,
+        `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called');\nprocess.stdout.write('username=ambient\\npassword=synthetic-ambient\\n');\n`,
+        { mode: 0o700 }
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      // Translate only the approved destination and its header scope to loopback. Git's
+      // HTTP transport, config precedence, helper invocation and 401 handling remain real.
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'ls-remote'].includes(args[0])) {
+  for (let i = 0; i < args.length; i++) if (args[i] === 'origin') args[i] = 'https://github.com/example/fixture.git';
+  for (let i = 0; i < args.length; i++) args[i] = args[i].replace('https://github.com/', ${JSON.stringify(local)});
+  process.env.GIT_CONFIG_KEY_2 = 'http.' + ${JSON.stringify(local)} + '.extraHeader';
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = {
+        PATH: process.env.PATH,
+        GIT_CONFIG_PARAMETERS: process.env.GIT_CONFIG_PARAMETERS,
+      };
+      try {
+        const session = await writerAccess(args, {
+          gh: async () => "fixture",
+          stateDirectory: state,
+        });
+        process.env.PATH = `${bin}:${previous.PATH}`;
+        process.env.GIT_CONFIG_PARAMETERS = `'credential.helper=${helper}'`;
+        const publisher = createGitPublisher({
+          repositoryPath: repo,
+          access: session.access,
+        });
+        await assert.rejects(
+          publisher.remoteBranchSha({ branch: "factory/test" }),
+          /GitHub access failed/
+        );
+        assert.deepEqual(requests, [
+          "Basic " +
+            Buffer.from("x-access-token:synthetic-writer-canary").toString(
+              "base64"
+            ),
+        ]);
+        await assert.rejects(readFile(marker), { code: "ENOENT" });
+        await assert.rejects(session.gh(["api", "user"]), /stopped/);
+        await assert.rejects(
+          publisher.remoteBranchSha({ branch: "factory/test" }),
+          /stopped/
+        );
+        assert.equal(requests.length, 1);
+      } finally {
+        for (const [key, value] of Object.entries(previous)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        await new Promise((resolve) => server.close(resolve));
+      }
+    }));
+async function fixture(body, parent = homedir()) {
+  const root = await mkdtemp(join(parent, ".factory-writer-test-"));
+  try {
+    const repo = join(root, "source");
+    git(root, "init", "-q", "-b", "main", repo);
+    git(repo, "config", "user.email", "test@example.invalid");
+    git(repo, "config", "user.name", "Test");
+    git(
+      repo,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/example/fixture.git"
+    );
+    await writeFile(
+      join(repo, ".factory.json"),
+      JSON.stringify({ checks: ["true"] })
+    );
+    git(repo, "add", ".");
+    git(repo, "commit", "-qm", "seed");
+    const file = join(root, "writer");
+    await writeFile(file, "synthetic-writer-canary\n", { mode: 0o600 });
+    const state = join(root, "state");
+    const args = [
+      "run",
+      "--repo",
+      repo,
+      "--issue",
+      "1",
+      "--state-dir",
+      state,
+      "--unattended",
+      "--writer-token-file",
+      file,
+    ];
+    await body({ root, repo, file, state, args });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("legacy unattended publication refuses multiple push destinations before transport", () =>
+  fixture(async ({ args, root, repo, state }) => {
+    const session = await writerAccess(args, {
+      gh: async () => "fixture",
+      stateDirectory: state,
+    });
+    git(
+      repo,
+      "config",
+      "--add",
+      "remote.origin.pushurl",
+      "https://github.com/example/fixture.git"
+    );
+    git(
+      repo,
+      "config",
+      "--add",
+      "remote.origin.pushurl",
+      "ssh://git@example.invalid/fixture.git"
+    );
+    const head = git(repo, "rev-parse", "HEAD");
+    const bin = join(root, "bin");
+    const marker = join(root, "network-attempt");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (['push', 'ls-remote'].includes(args[0])) {
+  require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'unexpected network');
+  process.exit(42);
+}
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+      { mode: 0o700 }
+    );
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous}`;
+    try {
+      const publisher = createGitPublisher({
+        repositoryPath: repo,
+        access: session.access,
+      });
+      await assert.rejects(
+        publisher.publishBranch({
+          branch: "factory/test",
+          commit: head,
+          startingCommit: head,
+        }),
+        /GitHub access failed/
+      );
+      await assert.rejects(readFile(marker), { code: "ENOENT" });
+      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
+
+test("unattended refuses a missing credential before initial issue access", async () => {
+  let calls = 0;
+  await assert.rejects(
+    main(["run", "--issue", "1", "--repo", ".", "--unattended"], {
+      fetchIssue: async () => {
+        calls++;
+      },
+      createWriters: async () => {
+        calls++;
+      },
+    }),
+    /--writer-token-file/
+  );
+  assert.equal(calls, 0);
+});
+
+test("duplicate sandbox path options refuse before any GitHub access", () =>
+  fixture(async ({ args, root }) => {
+    for (const flag of ["--repo", "--state-dir", "--codex-home"]) {
+      let calls = 0;
+      const argv = [...args];
+      if (!argv.includes(flag)) argv.push(flag, join(root, "unused"));
+      argv.push(flag, root);
+      await assert.rejects(
+        main(argv, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected GitHub access");
+          },
+        }),
+        /Duplicate/
+      );
+      assert.equal(calls, 0);
+    }
+  }));
+
+test("writer files under sandbox toolchain read roots refuse before GitHub access", () =>
+  fixture(async ({ args, root }) => {
+    const previous = process.env.PATH;
+    process.env.PATH = `${root}:${previous}`;
+    let calls = 0;
+    try {
+      await assert.rejects(
+        main(args, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected GitHub access");
+          },
+        }),
+        /sandbox.*read/i
+      );
+      assert.equal(calls, 0);
+    } finally {
+      process.env.PATH = previous;
+    }
+  }));
+
+test(
+  "owner-only writer files in a system read root refuse before GitHub access",
+  {
+    skip: process.platform !== "darwin",
+  },
+  async (t) => {
+    // Homebrew's prefix is a same-user writable system read root on the acceptance host.
+    // Other hosts still exercise dynamically discovered toolchain roots above.
+    const { access } = await import("node:fs/promises");
+    try {
+      await access("/opt/homebrew", 2);
+    } catch {
+      t.skip("no writable Homebrew system read fixture location");
+      return;
+    }
+    await fixture(async ({ args }) => {
+      let calls = 0;
+      await assert.rejects(
+        main(args, {
+          gh: async () => {
+            calls++;
+            throw new Error("unexpected access");
+          },
+        }),
+        /sandbox.*read/i
+      );
+      assert.equal(calls, 0);
+    }, "/opt/homebrew");
+  }
+);
+
+test("URL-specific ambient authorization refuses before initial GitHub access", () =>
+  fixture(async ({ args, repo }) => {
+    git(
+      repo,
+      "config",
+      "http.https://github.com/example/.extraHeader",
+      "Authorization: synthetic-ambient"
+    );
+    let calls = 0;
+    await assert.rejects(
+      main(args, {
+        gh: async () => {
+          calls++;
+          throw new Error("unexpected access");
+        },
+      }),
+      /URL-specific/
+    );
+    assert.equal(calls, 0);
+  }));
+
+for (const key of [
+  "url.ssh://git@example.invalid/.insteadOf",
+  "url.ssh://git@example.invalid/.pushInsteadOf",
+  "http.cookieFile",
+  "http.https://github.com/.cookieFile",
+  "http.https://github.com/example/.followRedirects",
+])
+  test(`unattended refuses inherited ${key} before GitHub and at transport`, () =>
+    fixture(async ({ args, repo, state }) => {
+      const session = await writerAccess(args, {
+        gh: async () => {
+          throw new Error("unexpected GitHub call");
+        },
+        stateDirectory: state,
+      });
+      git(repo, "config", key, "synthetic-conflict");
+      let calls = 0;
+      await assert.rejects(
+        writerAccess(args, {
+          gh: async () => {
+            calls++;
+          },
+          stateDirectory: state,
+        }),
+        /rewrites, cookies or redirects/
+      );
+      assert.equal(calls, 0);
+      const publisher = createGitPublisher({
+        repositoryPath: repo,
+        access: session.access,
+      });
+      await assert.rejects(
+        publisher.remoteBranchSha({ branch: "factory/test" }),
+        /rewrites, cookies or redirects/
+      );
+      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    }));
+
+test("GIT_CONFIG cannot hide repository authentication from unattended preflight", () =>
+  fixture(async ({ args, state }) => {
+    const previous = process.env.GIT_CONFIG;
+    process.env.GIT_CONFIG = "/dev/null";
+    let calls = 0;
+    try {
+      await assert.rejects(
+        writerAccess(args, {
+          gh: async () => {
+            calls++;
+          },
+          stateDirectory: state,
+        }),
+        /inherited GIT_CONFIG/
+      );
+      assert.equal(calls, 0);
+    } finally {
+      if (previous === undefined) delete process.env.GIT_CONFIG;
+      else process.env.GIT_CONFIG = previous;
+    }
+  }));
+
+for (const transport of ["fetch", "ls-remote", "push"])
+  test(`URL-specific ambient authorization cannot reach git ${transport} in a legacy repository`, () =>
+    fixture(async ({ args, repo, root, state }) => {
+      const session = await writerAccess(args, {
+        gh: async () => "fixture",
+        stateDirectory: state,
+      });
+      git(
+        repo,
+        "config",
+        "http.https://github.com/example/.extraHeader",
+        "Authorization: synthetic-ambient"
+      );
+      // Exercise Git's URL matcher, rather than inspecting the injected environment alone.
+      assert.equal(
+        execFileSync(
+          "git",
+          [
+            "config",
+            "--get-urlmatch",
+            "http.extraHeader",
+            "https://github.com/example/fixture.git",
+          ],
+          {
+            cwd: repo,
+            env: { ...process.env, ...session.access.env },
+            encoding: "utf8",
+          }
+        ).trim(),
+        "Authorization: synthetic-ambient"
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      const marker = join(root, "network-attempt");
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (['fetch', 'ls-remote', 'push'].includes(args[0])) { fs.writeFileSync(${JSON.stringify(marker)}, 'unexpected network'); process.exit(42); }
+process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      try {
+        const publisher = createGitPublisher({
+          repositoryPath: repo,
+          access: session.access,
+        });
+        const head = git(repo, "rev-parse", "HEAD");
+        if (transport === "fetch")
+          assert.throws(
+            () =>
+              resolveReviewComparison({
+                repositoryPath: repo,
+                head,
+                baseBranch: "main",
+                access: session.access,
+              }),
+            /URL-specific/
+          );
+        else
+          await assert.rejects(
+            transport === "push"
+              ? publisher.publishBranch({
+                  branch: "factory/test",
+                  commit: head,
+                  startingCommit: head,
+                })
+              : publisher.remoteBranchSha({ branch: "factory/test" }),
+            /URL-specific/
+          );
+        await assert.rejects(readFile(marker), { code: "ENOENT" });
+      } finally {
+        process.env.PATH = previous;
+      }
+    }));
+
+test("invalid token files cause zero GitHub accesses for all execution commands", () =>
+  fixture(async ({ root, file, args }) => {
+    const absent = join(root, "absent");
+    const link = join(root, "link");
+    await symlink(file, link);
+    const directory = join(root, "directory");
+    await mkdir(directory, { mode: 0o700 });
+    for (const [path, contents, mode] of [
+      [absent],
+      [link],
+      [directory],
+      [file, "", 0o600],
+      [file, "a b", 0o600],
+      [file, "test", 0o644],
+      [file, "test", 0o000],
+    ]) {
+      if (contents !== undefined) {
+        await writeFile(file, contents);
+        await chmod(file, mode);
+      }
+      for (const command of ["run", "explore", "review"]) {
+        let calls = 0;
+        const argv = [...args];
+        argv[0] = command;
+        argv[argv.indexOf("--writer-token-file") + 1] = path;
+        await assert.rejects(
+          main(argv, {
+            gh: async () => {
+              calls++;
+              throw new Error("must not call");
+            },
+          })
+        );
+        assert.equal(calls, 0);
+      }
+      await chmod(file, 0o600);
+    }
+  }));
+
+test("initial read and identity rejection stop before any further GitHub access", () =>
+  fixture(async ({ args }) => {
+    for (const rejectAt of [1, 2]) {
+      let calls = 0;
+      await assert.rejects(
+        main(args, {
+          gh: async (_args, options) => {
+            assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
+            assert.equal(options.env.GITHUB_TOKEN, "");
+            if (++calls === rejectAt)
+              throw new Error("rejected synthetic-writer-canary");
+            return JSON.stringify({
+              title: "Fixture",
+              body: "Work",
+              comments: [],
+            });
+          },
+        }),
+        /GitHub access failed/
+      );
+      assert.equal(calls, rejectAt);
+    }
+  }));
+
+test("unattended records explicit identity and blocks report calls after a discussion rejection", () =>
+  fixture(async ({ args, state }) => {
+    const calls = [];
+    const output = [];
+    const original = console.log;
+    console.log = (line) => output.push(line);
+    try {
+      const code = await main(args, {
+        gh: async (argv, options) => {
+          assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
+          calls.push(argv);
+          if (argv[0] === "issue")
+            return JSON.stringify({
+              title: "Fixture",
+              body: "Work",
+              comments: [],
+            });
+          if (argv[1] === "user") return "fixture-writer";
+          throw new Error("rejected");
+        },
+        createPhaseRunner: (options) => {
+          assert.ok(
+            !JSON.stringify(options).includes("synthetic-writer-canary")
+          );
+          assert.equal(options.writerTokenFile, undefined);
+          return {
+            async run() {
+              throw new Error("stop before publication");
+            },
+          };
+        },
+      });
+      assert.equal(code, 1);
+      const saved = JSON.parse(
+        await readFile(
+          join(state, "github-example-fixture-issue-1.json"),
+          "utf8"
+        )
+      );
+      assert.deepEqual(saved.writerIdentity, {
+        mode: "explicit-credential",
+        login: "fixture-writer",
+      });
+      assert.equal(calls.length, 3); // report comment-list rejected; no POST or cleanup GitHub calls
+      assert.ok(!JSON.stringify(saved).includes("synthetic-writer-canary"));
+      assert.ok(!output.join("").includes("synthetic-writer-canary"));
+    } finally {
+      console.log = original;
+    }
+  }));
+
+for (const operation of ["discussion", "labels", "PR", "report"])
+  test(`a rejected ${operation} blocks every subsequent transport including push`, () =>
+    fixture(async ({ args }) => {
+      let calls = 0;
+      await assert.rejects(
+        main(args, {
+          gh: async (argv, options) => {
+            calls++;
+            assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
+            if (argv[0] === "issue")
+              return JSON.stringify({
+                title: "Fixture",
+                body: "Work",
+                comments: [],
+              });
+            if (argv[1] === "user") return "fixture-writer";
+            throw new Error("rejected");
+          },
+          createWriters: async (options) => {
+            const writers = await createImplementationWriters(options);
+            const attempt = {
+              discussion: () => writers.discussionReader(),
+              labels: () =>
+                writers.tracker.readIssueLabels({
+                  repo: "example/fixture",
+                  issue: 1,
+                }),
+              PR: () => writers.tracker.getPullRequest({ number: 1 }),
+              report: () => writers.tracker.createComment(1, "report"),
+            }[operation];
+            await assert.rejects(attempt(), /GitHub access failed/);
+            const stoppedAt = calls;
+            await assert.rejects(
+              writers.tracker.createComment(1, "later report"),
+              /stopped/
+            );
+            await assert.rejects(
+              writers.tracker.removeIssueLabel({
+                repo: "example/fixture",
+                issue: 1,
+                label: "agent:in-progress",
+              }),
+              /stopped/
+            );
+            await assert.rejects(
+              writers.publication.git.remoteBranchSha({
+                branch: "factory/test",
+              }),
+              /stopped/
+            );
+            await assert.rejects(
+              writers.publication.git.publishBranch({
+                branch: "factory/test",
+                commit: "x",
+                startingCommit: "x",
+              })
+            );
+            assert.equal(calls, stoppedAt);
+            throw new Error("verified stop");
+          },
+        }),
+        /verified stop/
+      );
+      assert.equal(calls, 3);
+    }));
+
+test("unattended treats a blank writer login as rejection without retry", () =>
+  fixture(async ({ args }) => {
+    let calls = 0;
+    await assert.rejects(
+      main(args, {
+        gh: async (argv) => {
+          calls++;
+          return argv[0] === "issue"
+            ? JSON.stringify({ title: "Fixture", body: "Work", comments: [] })
+            : "";
+        },
+      }),
+      /GitHub access failed/
+    );
+    assert.equal(calls, 2);
+  }));
+
+test("an unattended question records and reports only the designated writer despite ambient credentials", () =>
+  fixture(async ({ args, state }) => {
+    const previous = process.env.FACTORY_WRITER_TOKEN;
+    const log = console.log;
+    const output = [];
+    process.env.FACTORY_WRITER_TOKEN = "synthetic-ambient-canary";
+    console.log = (line) => output.push(line);
+    try {
+      const code = await main(args, {
+        gh: async (argv, options) => {
+          assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
+          if (argv[0] === "issue")
+            return JSON.stringify({
+              title: "Fixture",
+              body: "Work",
+              comments: [],
+            });
+          if (argv[1] === "user") return "fixture-writer";
+          if (argv.includes("POST")) {
+            assert.match(JSON.parse(options.input).body, /explicit-credential/);
+            return JSON.stringify({ id: 1 });
+          }
+          return "[[]]";
+        },
+        createPhaseRunner: () => ({
+          async run() {
+            return { result: "question", questions: ["Fixture question"] };
+          },
+        }),
+      });
+      assert.equal(code, 3);
+      const saved = JSON.parse(
+        await readFile(
+          join(state, "github-example-fixture-issue-1.json"),
+          "utf8"
+        )
+      );
+      assert.deepEqual(saved.writerIdentity, {
+        mode: "explicit-credential",
+        login: "fixture-writer",
+      });
+      assert.ok(!output.join("").includes("synthetic-writer-canary"));
+    } finally {
+      console.log = log;
+      if (previous === undefined) delete process.env.FACTORY_WRITER_TOKEN;
+      else process.env.FACTORY_WRITER_TOKEN = previous;
+    }
+  }));
+
+for (const transport of ["ls-remote", "push"])
+  test(`rejected git ${transport} uses the designated credential and stops subsequent GitHub calls`, () =>
+    fixture(async ({ args, root, repo }) => {
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      const marker = join(root, "git-rejection");
+      await writeFile(
+        join(bin, "git"),
+        `#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === ${JSON.stringify(transport)}) {
+  if (args[args[0] === 'ls-remote' ? 1 : args.length - 2] !== 'https://github.com/example/fixture.git') process.exit(43);
+  const env = process.env;
+  const expected = 'Authorization: Basic ' + Buffer.from('x-access-token:synthetic-writer-canary').toString('base64');
+  const selected = spawnSync('/usr/bin/git', ['config', '--get-urlmatch', 'http.extraHeader', 'https://github.com/example/fixture.git'], {encoding:'utf8'});
+  fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({credential: selected.status === 0 && selected.stdout.trim() === expected, helper: env.GIT_CONFIG_VALUE_0, prompt: env.GIT_TERMINAL_PROMPT}));
+  process.exit(42);
+}
+const result = spawnSync('/usr/bin/git', args, {stdio:'inherit'});
+process.exit(result.status ?? 1);
+`,
+        { mode: 0o700 }
+      );
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      try {
+        let calls = 0;
+        await assert.rejects(
+          main(args, {
+            gh: async (argv) => {
+              calls++;
+              return argv[0] === "issue"
+                ? JSON.stringify({
+                    title: "Fixture",
+                    body: "Work",
+                    comments: [],
+                  })
+                : "fixture-writer";
+            },
+            createWriters: async (options) => {
+              const writers = await createImplementationWriters(options);
+              const head = git(repo, "rev-parse", "HEAD");
+              await assert.rejects(
+                transport === "push"
+                  ? writers.publication.git.publishBranch({
+                      branch: "factory/test",
+                      commit: head,
+                      startingCommit: head,
+                    })
+                  : writers.publication.git.remoteBranchSha({
+                      branch: "factory/test",
+                    }),
+                /GitHub access failed/
+              );
+              assert.deepEqual(JSON.parse(await readFile(marker, "utf8")), {
+                credential: true,
+                helper: "",
+                prompt: "0",
+              });
+              await assert.rejects(
+                writers.tracker.createComment(1, "later report"),
+                /stopped/
+              );
+              assert.equal(calls, 2);
+              throw new Error("verified git stop");
+            },
+          }),
+          /verified git stop/
+        );
+      } finally {
+        process.env.PATH = previous;
+      }
+    }));
+
+test(
+  "writer file and credential are inaccessible in real agent, checks and baseline sandboxes",
+  {
+    skip: process.platform !== "darwin" || !sandboxExecAvailable(),
+    timeout: 60000,
+  },
+  () =>
+    fixture(async ({ root, repo, file }) => {
+      const codexHome = join(root, "codex");
+      await mkdir(codexHome, { mode: 0o700 });
+      await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+      const head = git(repo, "rev-parse", "HEAD");
+      const runner = new SandcastlePhaseRunner({
+        task: { id: "writer-boundary", request: "Fixture", input: { head } },
+        repositoryPath: repo,
+        branch: "factory/writer-boundary",
+        model: "fixture",
+        codexHome,
+        checks: ["true"],
+        runtimeDirectory: join(root, "runtime"),
+        cacheDirectory: join(root, "cache"),
+        diagnosticsDirectory: join(root, "diagnostics"),
+      });
+      const probe = `node -e 'const fs=require("node:fs"); if (["GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","FACTORY_WRITER_TOKEN"].some(k=>process.env[k])) process.exit(10); try { fs.readFileSync(${JSON.stringify(file)}); process.exit(11); } catch(e) { if(!["EACCES","EPERM"].includes(e.code)) process.exit(12); }'`;
+      try {
+        await runner.open(undefined, head);
+        assert.equal((await runner.sandbox.exec(probe)).exitCode, 0);
+        await runner.taskSandboxes.withChecks(async (sandbox) =>
+          assert.equal((await sandbox.exec(probe)).exitCode, 0)
+        );
+        await runner.taskSandboxes.withBaselineChecks(head, async (sandbox) =>
+          assert.equal((await sandbox.exec(probe)).exitCode, 0)
+        );
+      } finally {
+        await runner.close();
+      }
+    })
+);

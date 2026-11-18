@@ -351,12 +351,50 @@ export function createGitPublisher({
   repositoryPath,
   remote = "origin",
   env = {},
+  access,
 }) {
-  const run = (args, cwd = repositoryPath) =>
-    execFileAsync("git", args, {
-      cwd,
-      env: gitChildEnv({ ...process.env, GIT_TERMINAL_PROMPT: "0", ...env }),
-    });
+  const run = async (args, cwd = repositoryPath) => {
+    const network = ["push", "ls-remote"].includes(args[0]);
+    if (network) {
+      access?.assertActive(cwd);
+      if (access) {
+        const destinationIndex = args[0] === "ls-remote" ? 1 : args.length - 2;
+        const destination = args[destinationIndex];
+        const url =
+          destination === remote
+            ? (
+                await execFileAsync(
+                  "git",
+                  ["remote", "get-url", "--push", "--all", remote],
+                  { cwd: repositoryPath, env: gitChildEnv() }
+                )
+              ).stdout.trim()
+            : destination;
+        if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
+          throw access.reject();
+        // Use exactly the URL just validated. A named remote can push to every
+        // configured pushurl, even though `get-url` without --all shows only one.
+        args = [...args];
+        args[destinationIndex] = url;
+        // Submodule remotes have not been validated or bound to this credential.
+        if (args[0] === "push") args.splice(1, 0, "--recurse-submodules=no");
+      }
+    }
+    try {
+      return await execFileAsync("git", args, {
+        cwd,
+        env: gitChildEnv({
+          ...process.env,
+          GIT_TERMINAL_PROMPT: "0",
+          ...env,
+          ...access?.env,
+        }),
+      });
+    } catch (error) {
+      if (network && access) throw access.reject();
+      throw error;
+    }
+  };
   const intended = async (runRepository) => {
     // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
     // guard checks the URL that is actually pushed to.
@@ -534,6 +572,7 @@ export function createProductionPublication({
   base,
   allowGhFallback = false,
   closes,
+  access,
 }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker)
@@ -544,6 +583,7 @@ export function createProductionPublication({
   const git = createGitPublisher({
     repositoryPath,
     remote,
+    access,
     env: !token
       ? {}
       : {
