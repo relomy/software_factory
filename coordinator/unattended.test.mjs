@@ -21,6 +21,123 @@ import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
+import { createGhRunner } from "./gh.mjs";
+import fs from "node:fs/promises";
+
+for (const code of ["ENOENT", "EACCES"])
+  test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
+    fixture(async ({ args, root, state }) => {
+      const bin = join(root, "tools");
+      await mkdir(bin);
+      const listed = join(bin, "vanishing");
+      await writeFile(listed, "fixture");
+      const original = fs.lstat;
+      let observed = false;
+      const mock = t.mock.method(fs, "lstat", async (path, ...options) => {
+        if (path === listed) {
+          observed = true;
+          if (code === "ENOENT") await rm(listed);
+          else
+            throw Object.assign(new Error("unexpected filesystem failure"), {
+              code,
+            });
+        }
+        return original(path, ...options);
+      });
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:/usr/bin`;
+      let calls = 0;
+      try {
+        const session = writerAccess(args, {
+          stateDirectory: state,
+          gh: async () => {
+            calls++;
+            return "fixture";
+          },
+        });
+        if (code === "ENOENT") await (await session).gh(["api", "user"]);
+        else await assert.rejects(session, { code: "EACCES" });
+        assert.equal(observed, true);
+        assert.equal(calls, code === "ENOENT" ? 1 : 0);
+      } finally {
+        process.env.PATH = previous;
+        mock.mock.restore();
+      }
+    }));
+
+test("unattended diagnostics retain safe operation, exit status and stop reason without secrets", () =>
+  fixture(async ({ args, state, root }) => {
+    const script = join(root, "failed-gh");
+    await writeFile(
+      script,
+      `#!${process.execPath}\nconsole.error('Authorization: Bearer synthetic-writer-canary /Users/private/operator');\nconsole.log('private stdout');\nprocess.exit(7);\n`,
+      { mode: 0o700 }
+    );
+    const runner = createGhRunner({ command: script });
+    let calls = 0;
+    const session = await writerAccess(args, {
+      stateDirectory: state,
+      gh: (...input) => {
+        calls++;
+        return runner(...input);
+      },
+    });
+    await assert.rejects(
+      session.gh(["issue", "view", "private-argument"]),
+      (error) => {
+        assert.match(
+          error.message,
+          /gh issue view; category=process-exit; exit=7/
+        );
+        assert.equal(session.access.signal.reason, error);
+        assert.equal(error.cause, undefined);
+        assert.doesNotMatch(
+          error.stack + JSON.stringify(error),
+          /synthetic|Authorization|private|Bearer/
+        );
+        return true;
+      }
+    );
+    await assert.rejects(session.gh(["api", "user"]), /stopped/);
+    assert.throws(() => session.access.assertActive(), /stopped/);
+    assert.equal(calls, 1);
+  }));
+
+for (const [failure, category] of [
+  [{ code: "ENOENT" }, "unavailable"],
+  [{ code: "ETIMEDOUT" }, "timeout"],
+  [{ code: "ABORT_ERR" }, "aborted"],
+  [{ code: "secret-code", status: "secret-status" }, "command-failure"],
+  [{ code: "toString", exitCode: "secret-exit" }, "command-failure"],
+  [null, "missing-login"],
+])
+  test(`unattended ${category} diagnostics stop all later access`, () =>
+    fixture(async ({ args, state }) => {
+      let calls = 0;
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          calls++;
+          if (failure)
+            throw Object.assign(new Error("secret-cause"), failure, {
+              stderr: "secret-stderr",
+              stdout: "secret-stdout",
+            });
+          return " ";
+        },
+      });
+      await assert.rejects(session.gh(["api", "user"]), (error) => {
+        assert.match(
+          error.message,
+          new RegExp(`gh api user; category=${category}; exit=unknown`)
+        );
+        assert.equal(session.access.signal.reason, error);
+        assert.doesNotMatch(error.stack + JSON.stringify(error), /secret/);
+        return true;
+      });
+      await assert.rejects(session.gh(["pr", "create"]), /stopped/);
+      assert.equal(calls, 1);
+    }));
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();

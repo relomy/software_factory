@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
+import fs, { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { hostGit } from "./host-git.mjs";
@@ -56,7 +56,11 @@ async function sandboxReadRoots() {
     roots.push(directory);
     for (const name of await readdir(directory).catch(() => [])) {
       const path = resolve(directory, name);
-      if (!(await lstat(path)).isSymbolicLink()) continue;
+      const entry = await fs.lstat(path).catch((error) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (!entry?.isSymbolicLink()) continue;
       const target = await realpath(path).catch(() => null);
       if (!target) continue;
       let installation = dirname(target);
@@ -175,12 +179,13 @@ export async function writerAccess(args, { gh, stateDirectory }) {
       }
     }
   };
-  const reject = () => {
+  const reject = (detail) => {
     stopped = true;
-    controller.abort(new Error("Unattended GitHub access failed"));
-    return new Error(
-      "Unattended GitHub access failed; no further GitHub calls permitted"
+    const error = new Error(
+      `Unattended GitHub access failed${detail ? ` (${detail})` : ""}; no further GitHub calls permitted`
     );
+    controller.abort(error);
+    return error;
   };
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
   const access = unattended
@@ -232,10 +237,45 @@ export async function writerAccess(args, { gh, stateDirectory }) {
           args[1] === "user" &&
           !result.trim()
         )
-          throw new Error("Missing writer login");
+          throw Object.assign(new Error("Missing writer login"), {
+            code: "MISSING_LOGIN",
+          });
         return result;
-      } catch {
-        if (unattended) throw reject();
+      } catch (error) {
+        if (unattended) {
+          // Only allowlisted metadata crosses this boundary: no raw error, output,
+          // endpoint, argument, credential or path is retained, even as a cause.
+          const operation = [
+            "issue view",
+            "pr view",
+            "pr list",
+            "pr create",
+            "pr edit",
+            "pr ready",
+            "api user",
+          ].includes(`${args[0]} ${args[1]}`)
+            ? `${args[0]} ${args[1]}`
+            : args[0] === "api"
+              ? "api request"
+              : "command";
+          const exit =
+            Number.isInteger(error?.exitCode) &&
+            error.exitCode >= 0 &&
+            error.exitCode <= 255
+              ? error.exitCode
+              : "unknown";
+          const category =
+            {
+              __proto__: null,
+              ENOENT: "unavailable",
+              EACCES: "unavailable",
+              ETIMEDOUT: "timeout",
+              ABORT_ERR: "aborted",
+              MISSING_LOGIN: "missing-login",
+            }[error?.code] ??
+            (exit !== "unknown" ? "process-exit" : "command-failure");
+          throw reject(`gh ${operation}; category=${category}; exit=${exit}`);
+        }
         throw new Error("GitHub access with writer token failed");
       }
     },

@@ -43,8 +43,11 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
         if (code === 0) resolve(stdout);
         else
           reject(
-            new Error(
-              `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
+            Object.assign(
+              new Error(
+                `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
+              ),
+              { exitCode: code }
             )
           );
       });
