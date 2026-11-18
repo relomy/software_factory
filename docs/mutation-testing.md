@@ -1,0 +1,194 @@
+# Changed-file mutation gate
+
+Mutation checks whether tests detect deliberate changes to submitted production
+code. It supplements formatting, lint, typechecking and runtime tests. None of
+those gates is replaced. Mutation testing is an explicit local command and a
+manually dispatched workflow, not a commit hook and not an automatic PR gate: whole
+files are mutated, and runtimes (see below) are too long for every PR.
+
+## Reproduce a run
+
+After the usual `npm run setup`, stage production changes **and their tests**:
+
+```sh
+npm run mutation:staged
+```
+
+The command prints the report directory under `$TMPDIR`. To retain reports at a
+chosen location, pass `-- --output /absolute/path/outside/repository`. The directory
+must be empty. Reports never belong in the source repository.
+
+To reproduce a dispatched run, use the assessed commit and comparison base from `summary.json`:
+
+```sh
+npm run mutation:diff -- --base BASE_SHA --head HEAD_SHA --comparison merge-base
+```
+
+`--budget-minutes N` (whole minutes, default 30) sets the run budget.
+
+The `merge-base` comparison uses `merge-base(base, head)` as the comparison base, the
+semantics of a PR diff (not GitHub's synthetic merge commit); `direct` compares base
+to head, as a main-push before/after check would. Both inputs are resolved to commit
+IDs before reading files. A missing or invalid commit fails with a Git diagnostic;
+it never silently widens the selection. Diff mode needs full history; local shallow
+repositories fail with `--unshallow` guidance rather than guessing a merge base, and
+the workflow fetches full history. The selector never fetches or changes source refs.
+
+Staged mode compares HEAD to the Git index. It reads every staged blob by object
+ID, including staged tests, configuration and lockfiles. Partial staging is
+preserved. Unstaged and untracked files are not copied. The snapshot digest records
+the ordered paths, modes and blob IDs; staged runs also record HEAD. Reproduction
+of a staged run requires the same index contents, not merely the same HEAD. The
+index is checked again after selection to detect concurrent staging.
+
+## Targets and tests
+
+Only added/modified `.mjs` production files under `coordinator/` and `scripts/`
+are mutation targets. Git's NUL-delimited paths are passed as arguments, never
+expanded by a shell. Rename detection is disabled: a rename selects its added
+destination; a deletion has no executable destination and is excluded. Stryker's
+glob metacharacters in selected paths are escaped, and its resulting target set is
+checked against the selection.
+
+Excluded targets:
+
+- `*.test.mjs`, `*.spec.mjs`, `test`, `tests`, `__tests__`, fixtures and
+  `test-support`: test machinery must remain an independent detector.
+- `scripts/mutation-node-runner.mjs`, `scripts/mutation-node-preload.mjs` and
+  `scripts/mutation-node-reporter.mjs`: the Stryker test-runner plugin. They run only
+  inside test runs, as test machinery, and are excluded by exact path (no glob).
+  `scripts/mutation.mjs` itself remains a target; its selection, policy and scoring
+  logic is covered by direct unit tests in `scripts/mutation-policy.test.mjs`.
+- `diagnostics`: operator probes are not the submitted runtime product.
+- `generated`, `dist`, `build`, `coverage`, `reports`, `node_modules`: derived
+  output and third-party code should be changed through their sources.
+- Other extensions: this gate instruments the repository's ESM JavaScript;
+  shell scripts, documents and configuration retain their existing checks.
+
+These exclusions affect mutation targets only. All tracked files remain in the
+snapshot. Tests are the same top-level `coordinator/*.test.mjs` and
+`scripts/*.test.mjs` files used by `test:unit`. First the gate runs a clean
+`npm run test:unit` baseline. A failed, empty or unrecognized test summary stops
+mutation testing with a baseline diagnostic. Lint and formatting never evaluate
+mutants.
+
+Stryker core and API are pinned to `10.1.1`. Stryker's TAP adapter was rejected:
+its preload intercepts the synthetic SIGTERM used by an existing CLI test and
+hangs the baseline. `scripts/mutation-node-runner.mjs` is a small Stryker test
+runner plugin over Node's native test runner instead. It runs every test file in
+its own `node --test` process, reads actual pass/fail summaries through
+`scripts/mutation-node-reporter.mjs`, and records coverage per **test file** from
+the instrumented baseline (`scripts/mutation-node-preload.mjs`; only native test
+workers record, so no signal handlers are installed). Each mutant is evaluated by
+the covering test files only, fastest first, stopping at the first failing file.
+Each native run is its own process group; disposing the runner kills the whole
+group. If Stryker SIGKILLs the runner, test processes notice the dead runner (about
+every half second) and exit themselves, so a cancelled or timed-out run does not
+leave mutant tests burning CPU. A test stuck in a synchronous loop cannot run that
+check; only group disposal covers that case. Relationships are never inferred from import names. A run with zero tests, cancelled
+tests, a signal or inconsistent exit code/summary is an infrastructure error, not a
+kill. Coverage cannot observe production code executed only in a separately spawned
+process: such mutations may be uncovered and fail the gate. Add direct unit coverage
+or investigate that limit; do not count subprocess execution as a kill without
+evidence.
+
+## Policy and reports
+
+The gate requires **at least 80% killed / all generated mutants**. Every generated
+mutant stays in the denominator, including uncovered and invalid mutants. A
+selection that generates no mutants fails closed rather than claiming test
+coverage. A selection with no eligible production files succeeds explicitly as
+`no-targets`; documentation/test-only changes produce that same report in CI.
+
+Outcomes remain separate:
+
+| Outcome              | Treatment                                                |
+| -------------------- | -------------------------------------------------------- |
+| Killed               | A test failed; contributes to the kill numerator.        |
+| Survived             | Covering tests passed; lowers score.                     |
+| NoCoverage           | No test-file coverage was recorded; lowers score.        |
+| CompileError         | Invalid mutant; lowers score and always fails.           |
+| Timeout              | Lowers score and always fails; never credited as a kill. |
+| RuntimeError/unknown | Infrastructure outcome; lowers score and always fails.   |
+
+The runner distinguishes a failed test from a crashed process with no failed
+tests. Runner failures, dependency-install failures, incomplete runs and budget
+exhaustion fail the gate. Stryker's console score can count timeouts differently;
+**`summary.json` is the authoritative policy score**.
+
+CI publishes `summary.md` in the job summary and uploads `summary.json`, the full
+Stryker `mutations.json` (including source, locations and replacements), baseline
+and mutation logs, and install logs. Summaries include the assessed commit,
+comparison base, snapshot digest, selected files, outcome counts and the first 20
+surviving/uncovered mutations. The JSON report contains all mutations.
+
+## Storage, platform and runtime
+
+Each run exports tracked blobs into an independent disposable Git repository
+under `$TMPDIR`, installs that snapshot's lockfiles with lifecycle scripts disabled,
+and mutates only that disposable repository. Stryker's in-place option refers to
+this temporary snapshot; it never instruments the source repository. The source
+working files, index and refs are only read. Dependencies are independently
+installed rather than symlinked from the source repository. Tracked symlinks, backslash filenames and
+submodules are rejected explicitly rather than allowing snapshot paths to escape.
+This is storage isolation, not a security boundary for untrusted tests.
+
+The workflow is manual and separate from `ci.yml`, with the same hosted-Linux or
+self-hosted-Mac runner selection. On the self-hosted runner it ties up the single
+`software-factory-ci` runner for its whole duration, blocking normal CI there: dispatch
+it off-hours. Node 24 is used in CI. Seatbelt tests only run
+where macOS and Seatbelt are available; Linux skips remain visible in baseline
+logs. Windows is unsupported because process-group cleanup uses POSIX signals.
+
+The run budget defaults to thirty minutes (`--budget-minutes`, or the workflow's
+`budget-minutes` input) and includes snapshot setup, installs, the clean baseline and
+mutations. The clean baseline has a two-minute ceiling and the instrumented coverage
+run a ten-minute ceiling within the overall budget. A mutant's allowance is 1.5 times
+the covering tests' baseline duration plus five seconds. Concurrency is half the
+available cores, at most four, so that tests that spawn their own processes are not
+starved (`concurrency` and `budgetMinutes` are recorded in `summary.json`). The
+deadline and cancellation kill the active command's process group and remove
+disposable storage. Detached descendants can escape process groups; this is the same
+best-effort cleanup limit as other repository checks.
+
+Mutating `scripts/mutation.mjs` itself (617 mutants) takes about 10.5 minutes at four
+workers with 89.5% killed (551 killed, 49 survived, 16 uncovered, none invalid, timed out
+or infrastructure), using fast in-process unit tests (`scripts/mutation-policy.test.mjs`,
+`scripts/mutation-orchestration.test.mjs`). Hanging mutants must fail an assertion
+quickly in those tests; a hang that ends as a timeout or cancelled test is never a
+kill and fails the gate.
+
+Measured on a 12-core macOS host (2026-11-18), with `coordinator/credential.mjs`
+and `coordinator/result-shape.mjs` changed: 177 mutants, 86.4% killed, 0 timeouts.
+Clean `test:unit` baseline about 60 s, instrumented coverage run about 60 s; the
+whole run took 15.2 min with two workers and 10.3 min with four. Running every
+covering test file per mutant without stopping at the first failure was roughly six
+times slower and could not finish. Budget roughly 3.5 s per mutant plus about three
+minutes of fixed cost: the thirty-minute budget fits on the order of 450 mutants
+(a few hundred lines of changed production code). Mutating files that the slowest
+tests cover, such as `scripts/mutation.mjs` (covered by Stryker-in-Stryker tests),
+costs much more per mutant.
+
+Large diffs may exceed the budget and fail (status `error`). No mutant sampling,
+silent truncation, empty-index success, or repository-wide fallback is used. Reduce the
+submitted production scope or raise the budget; a partial result is not passing
+evidence.
+
+### Why it is not an automatic PR gate
+
+An estimate over the 40 most recent first-parent commits on main (2026-11-11 to
+2026-11-18) counted exact default-Stryker mutants per target file and applied the
+measured per-mutant cost above (central 2.8 s at four workers, plus about three
+minutes fixed):
+
+- 25% of commits touch no production targets; the rest mutate whole files.
+- Median about 33 minutes; 53% of commits (21 of 40) would exceed the 30-minute
+  budget. Optimistic and pessimistic per-mutant costs give 25% and 53% over budget.
+- The 30-minute budget fits roughly 460 to 1800 mutants. Large files alone exceed it:
+  `engine.mjs` about 1700 mutants, `sandcastle-runner.mjs` about 1450, `readiness.mjs`
+  about 1000, `cli.mjs` about 700.
+- Per-mutant cost is the dominant uncertainty (a threefold spread); medium-low
+  confidence on minutes, high on mutant counts.
+
+A job of that length on the single shared runner would delay every other check, so it
+runs on demand.
