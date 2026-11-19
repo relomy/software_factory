@@ -4,7 +4,14 @@
 
 The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
 
-A separate workflow, `pr-issue-references.yml`, checks issue references in pull request bodies on `opened`, `edited` and `synchronize`. It has no path filter, so docs-only PRs are checked, and it picks its runner from `CI_RUNNER_MODE` like `ci.yml`. See `scripts/pr-issue-references.mjs`. It checks `#N` references only; the `GH-N` form is not checked.
+**Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one.
+
+The last step of the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It runs on `pull_request` events even when earlier steps failed, so the test result and the body result both show. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
+
+Two accepted gaps:
+
+- `ci.yml` has no `edited` trigger, so a body-only edit is checked at the next push or a manual re-run of the job.
+- Docs-only pull requests are not checked, because `paths-ignore` skips `ci.yml` for them.
 
 CI runs lint once as its own step, then the scoped ratchet typecheck (`npm run typecheck:ratchet`), then `npm run test:unit`. Locally, `npm test` runs lint, the ratchet typecheck and the unit suite; pre-push uses that same command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
 
@@ -14,7 +21,7 @@ Oxlint is pinned in the lockfile; see the [ratchet rollout procedure](ratchet-ro
 
 ## Runner selection
 
-`ci.yml` and `pr-issue-references.yml` pick their runner from the repository variable `CI_RUNNER_MODE`.
+`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
 
 | `CI_RUNNER_MODE`              | Runner                                                                                     | Seatbelt tests |
 | ----------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
