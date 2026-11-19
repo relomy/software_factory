@@ -40,6 +40,6 @@ export function readBaseAllowance(options: {
   return parsed as Allowance;
 }
 
-export function allowancePath(root: string): string {
+function allowancePath(root: string): string {
   return join(root, "scripts", "ratchet-allowance.json");
 }

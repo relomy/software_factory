@@ -82,9 +82,7 @@ function main(argv: string[]): number {
     console.error(`${file}:${line}:${column}: ${rule}: ${message}`);
   }
   if (!ok) {
-    console.error(
-      `ratchet: ${failures.length} violation(s) not covered by the allowance`
-    );
+    console.error(`ratchet: ${failures.length} check failure(s)`);
   }
   return ok ? 0 : 1;
 }

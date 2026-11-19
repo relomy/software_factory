@@ -41,7 +41,7 @@ test("reads the allowance from the configured ref merge-base", (t) => {
   execFileSync("git", ["update-ref", "refs/remotes/origin/main", base], {
     cwd: root,
   });
-  assert.deepEqual(readBaseAllowance({ root, baseRef: "origin/main" }), {
+  assert.deepEqual(readBaseAllowance({ root, baseRef: "target" }), {
     "a.ts": { rule: 1 },
   });
 });
@@ -61,4 +61,16 @@ test("falls back to the starting commit when there is no remote", (t) => {
   assert.deepEqual(readBaseAllowance({ root, startingCommit: base }), {
     "a.ts": { rule: 1 },
   });
+});
+
+test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ratchet-base-empty-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-b", "main"], { cwd: root });
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":2}}\n'
+  );
+  assert.deepEqual(readBaseAllowance({ root }), { "a.ts": { rule: 2 } });
 });
