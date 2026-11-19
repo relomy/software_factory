@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -90,6 +90,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     "status",
   ]);
   assert.equal(state.retryOf.status, "needs-human");
+  assert.deepEqual(state.sourceAssociation, old.sourceAssociation);
   assert.equal(state.retryOf.reasonKind, "question");
   assert.equal(state.runNumber, 2);
   assert.equal(
@@ -97,6 +98,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     createHash("sha256").update(archive).digest("hex")
   );
   assert.equal(state.retryOf.archivePath.startsWith("/"), false);
+  assert.equal((await stat(join(directory, "archive"))).mode & 0o777, 0o700);
   assert.ok(
     state.events.some(
       (event) =>
@@ -111,6 +113,46 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
       .status,
     "needs-human"
   );
+});
+
+test("an ineligible retry preserves the live record and creates no archive", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "engine-retry-refusal-"));
+  const source = await mkdtemp(join(tmpdir(), "engine-retry-refusal-source-"));
+  t.after(async () => {
+    await rm(directory, { recursive: true, force: true });
+    await rm(source, { recursive: true, force: true });
+  });
+  git(source, "init", "-q", "-b", "main");
+  git(source, "config", "user.email", "factory@example.invalid");
+  git(source, "config", "user.name", "Factory Test");
+  await writeFile(join(source, "file"), "main\n");
+  git(source, "add", ".");
+  git(source, "commit", "-q", "-m", "main");
+  const old = {
+    taskId: task.id,
+    status: "needs-human",
+    reasonKind: "correction-exhausted",
+    sourceAssociation: { repository: "owner/repo", issue: 286 },
+    runRepository: { status: "initialized" },
+    diagnosticsRunIds: [runId],
+    events: [{ type: "diagnostics-linked", runId }],
+    history: [],
+  };
+  const bytes = `${JSON.stringify(old, null, 2)}\n`;
+  const statePath = join(directory, `${task.id}.json`);
+  await writeFile(statePath, bytes, { mode: 0o600 });
+  await assert.rejects(
+    runTask(task, {}, directory, {
+      coordinatorIdentity: identity,
+      startFromMain: { repositoryPath: source },
+      retryEnded: true,
+    }),
+    /not retryable/
+  );
+  assert.equal(await readFile(statePath, "utf8"), bytes);
+  await assert.rejects(readFile(join(directory, "archive")), {
+    code: "ENOENT",
+  });
 });
 
 test("retryEnded option guards run before acquiring a lease", async (t) => {

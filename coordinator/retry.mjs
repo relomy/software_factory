@@ -6,6 +6,7 @@ import {
   publicationIntent,
 } from "./recovery-classification.mjs";
 import { executionRun, TASK_ID } from "./execution-run.mjs";
+import { assertSourceAssociation } from "./activity.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const REFUSALS = new Set([
@@ -88,6 +89,41 @@ export function retryProblem(state) {
     "not-retryable",
     `Saved status ${status ?? "unknown"} is not retryable`
   );
+}
+
+export async function archiveRetryCandidate({
+  statePath,
+  stateDirectory,
+  taskId,
+  suppliedSource,
+}) {
+  const text = await readFile(statePath, "utf8");
+  const saved = JSON.parse(text);
+  assertSourceAssociation({
+    saved: saved.sourceAssociation,
+    supplied: suppliedSource,
+    taskId,
+  });
+  const eligibility = retryProblem(saved);
+  if (eligibility.refusal) throw new Error(eligibility.message);
+  const archived = await archiveEndedRecord({ stateDirectory, taskId, text });
+  return {
+    sourceAssociation: saved.sourceAssociation,
+    retryOf: {
+      runId: archived.runId,
+      archivePath: archived.archivePath,
+      digest: archived.digest,
+      status: saved.status,
+      reasonKind: saved.reasonKind ?? null,
+    },
+    runNumber: (saved.runNumber ?? 1) + 1,
+    event: {
+      type: "retry",
+      fromRunId: archived.runId,
+      basis: eligibility.basis,
+      at: new Date().toISOString(),
+    },
+  };
 }
 
 export async function archiveEndedRecord({ stateDirectory, taskId, text }) {

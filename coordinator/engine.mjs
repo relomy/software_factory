@@ -11,7 +11,7 @@ import {
   taskContentIdentity,
 } from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
-import { archiveEndedRecord, retryProblem } from "./retry.mjs";
+import { archiveRetryCandidate } from "./retry.mjs";
 import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
@@ -1173,36 +1173,12 @@ async function loadOrStartState(
   let retryMetadata;
   const hasSavedState = await exists(statePath);
   if (hasSavedState && retryEnded) {
-    const text = await readFile(statePath, "utf8");
-    const saved = JSON.parse(text);
-    assertSourceAssociation({
-      saved: saved.sourceAssociation,
-      supplied: suppliedSource,
-      taskId: task.id,
-    });
-    const eligibility = retryProblem(saved);
-    if (eligibility.refusal) throw new Error(eligibility.message);
-    const archived = await archiveEndedRecord({
+    retryMetadata = await archiveRetryCandidate({
+      statePath,
       stateDirectory,
       taskId: task.id,
-      text,
+      suppliedSource,
     });
-    retryMetadata = {
-      retryOf: {
-        runId: archived.runId,
-        archivePath: archived.archivePath,
-        digest: archived.digest,
-        status: saved.status,
-        reasonKind: saved.reasonKind ?? null,
-      },
-      runNumber: (saved.runNumber ?? 1) + 1,
-      event: {
-        type: "retry",
-        fromRunId: archived.runId,
-        basis: eligibility.basis,
-        at: new Date().toISOString(),
-      },
-    };
   }
   if (hasSavedState && !retryEnded) {
     if (!resumeChecks && !resumePublication)
@@ -1411,6 +1387,9 @@ async function loadOrStartState(
         : []),
     ],
     history: [],
+    ...(retryMetadata?.sourceAssociation
+      ? { sourceAssociation: retryMetadata.sourceAssociation }
+      : {}),
     ...(retryMetadata
       ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
       : {}),
