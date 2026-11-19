@@ -327,9 +327,10 @@ function rawResultLines({ error, blocks, turns }) {
     "",
     "Evidence (relative to the state directory):",
     ...turns
-      .filter((turn) => turn.evidence)
+      .map((turn, index) => ({ turn, index }))
+      .filter(({ turn }) => turn.evidence)
       .map(
-        (turn, index) =>
+        ({ turn, index }) =>
           `- ${turns.length > 1 ? (index === 0 ? "first turn" : "resumed turn") : "turn"}: ${turn.evidence}`
       ),
     ""
