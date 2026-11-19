@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -92,12 +89,18 @@ test("ignores references in HTML comments, including multi-line ones", () => {
   assert.deepEqual(numbers("<!--\nsee #9\n-->\n#2"), [2]);
 });
 
-async function withApi(status, run) {
+// Loopback stand-in for the REST API: `/pulls/N` returns the PR's current body,
+// `/issues/N` answers the issue lookup with `issueStatus`.
+async function withApi(
+  { body = "", pullStatus = 200, issueStatus = 200 },
+  run
+) {
   const requests = [];
   const server = createServer((request, response) => {
     requests.push(request.url);
-    response.statusCode = status;
-    response.end(JSON.stringify({}));
+    const isPull = request.url.includes("/pulls/");
+    response.statusCode = isPull ? pullStatus : issueStatus;
+    response.end(JSON.stringify(isPull ? { body } : {}));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
@@ -107,56 +110,89 @@ async function withApi(status, run) {
   }
 }
 
-async function runScript(body, apiUrl) {
-  const directory = await mkdtemp(join(tmpdir(), "pr-refs-"));
-  try {
-    const eventPath = join(directory, "event.json");
-    await writeFile(eventPath, JSON.stringify({ pull_request: { body } }));
-    return await new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url))],
-        {
-          env: {
-            PATH: process.env.PATH,
-            GITHUB_EVENT_PATH: eventPath,
-            GITHUB_REPOSITORY: "o/r",
-            GITHUB_TOKEN: "t",
-            GITHUB_API_URL: apiUrl,
-          },
-        },
-        (error, _stdout, stderr) =>
-          resolve({ code: error ? error.code : 0, stderr })
-      );
-    });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+const apiEnv = (apiUrl) => ({
+  GITHUB_REPOSITORY: "o/r",
+  GITHUB_TOKEN: "t",
+  GITHUB_API_URL: apiUrl,
+  PR_NUMBER: "7",
+});
+
+function runScript(apiUrl) {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      [fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url))],
+      { env: { PATH: process.env.PATH, ...apiEnv(apiUrl) } },
+      (error, _stdout, stderr) =>
+        resolve({ code: error ? error.code : 0, stderr })
+    );
+  });
 }
 
-test("main returns 1 and names the references that need a marker", async () => {
-  await withApi(200, async (apiUrl) => {
+test("main reads the current body from the API and names references that need a marker", async () => {
+  await withApi({ body: "Related work: #212" }, async (apiUrl, requests) => {
     const errors = [];
     const code = await main({
-      env: {
-        GITHUB_REPOSITORY: "o/r",
-        GITHUB_TOKEN: "t",
-        GITHUB_API_URL: apiUrl,
-      },
-      readEvent: async () => ({ pull_request: { body: "Related work: #212" } }),
+      env: apiEnv(apiUrl),
       error: (message) => errors.push(message),
     });
     assert.equal(code, 1);
     assert.match(errors.join("\n"), /#212 must use a closing keyword/);
+    assert.deepEqual(requests, ["/repos/o/r/pulls/7", "/repos/o/r/issues/212"]);
   });
 });
 
-test("main explains how to fix a reference that cannot be resolved", async () => {
-  await withApi(404, async (apiUrl) => {
+test("main passes on a marked body and on an empty one", async () => {
+  await withApi({ body: "Fixes #212" }, async (apiUrl) => {
+    assert.equal(await main({ env: apiEnv(apiUrl), error: () => {} }), 0);
+  });
+  await withApi({ body: null }, async (apiUrl, requests) => {
+    assert.equal(await main({ env: apiEnv(apiUrl), error: () => {} }), 0);
+    assert.deepEqual(requests, ["/repos/o/r/pulls/7"]);
+  });
+});
+
+test("main sends the token and uses an injected fetch", async () => {
+  const calls = [];
+  const code = await main({
+    env: apiEnv("https://api.example"),
+    fetchJson: async (url, options) => {
+      calls.push([url, options.headers.authorization]);
+      return { ok: true, json: async () => ({ body: "Closes #3" }) };
+    },
+    error: () => {},
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(calls, [
+    ["https://api.example/repos/o/r/pulls/7", "Bearer t"],
+  ]);
+});
+
+test("main fails closed when the body cannot be fetched", async () => {
+  await withApi({ pullStatus: 404 }, async (apiUrl) => {
     const errors = [];
     const code = await main({
-      env: { GITHUB_API_URL: apiUrl, GITHUB_REPOSITORY: "o/r" },
-      readEvent: async () => ({ pull_request: { body: "color #123" } }),
+      env: apiEnv(apiUrl),
+      error: (message) => errors.push(message),
+    });
+    assert.equal(code, 1);
+    assert.match(errors.join("\n"), /Could not read pull request #7.*404/);
+  });
+});
+
+test("main fails closed without a pull request number", async () => {
+  const errors = [];
+  const env = { ...apiEnv("http://127.0.0.1:9"), PR_NUMBER: "" };
+  const code = await main({ env, error: (message) => errors.push(message) });
+  assert.equal(code, 1);
+  assert.match(errors.join("\n"), /PR_NUMBER/);
+});
+
+test("main explains how to fix a reference that cannot be resolved", async () => {
+  await withApi({ body: "color #123", issueStatus: 404 }, async (apiUrl) => {
+    const errors = [];
+    const code = await main({
+      env: apiEnv(apiUrl),
       error: (message) => errors.push(message),
     });
     assert.equal(code, 1);
@@ -165,15 +201,16 @@ test("main explains how to fix a reference that cannot be resolved", async () =>
 });
 
 test("running the script as a process fails on a bad body", async () => {
-  await withApi(200, async (apiUrl, requests) => {
-    const result = await runScript("Related work: #212", apiUrl);
+  await withApi({ body: "Related work: #212" }, async (apiUrl, requests) => {
+    const result = await runScript(apiUrl);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /#212 must use a closing keyword/);
-    assert.deepEqual(requests, ["/repos/o/r/issues/212"]);
+    assert.deepEqual(requests, ["/repos/o/r/pulls/7", "/repos/o/r/issues/212"]);
   });
 });
 
 test("running the script as a process passes on a marked body", async () => {
-  const result = await runScript("Fixes #212", "http://127.0.0.1:9");
-  assert.equal(result.code, 0);
+  await withApi({ body: "Fixes #212" }, async (apiUrl) => {
+    assert.equal((await runScript(apiUrl)).code, 0);
+  });
 });

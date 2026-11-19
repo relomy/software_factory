@@ -2,7 +2,6 @@
 // keyword or an explicit non-closing marker (see issue #235).
 //
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
-import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 // How far back from a reference to look for its keyword or marker.
@@ -87,25 +86,29 @@ export async function checkIssueReferences(body, isPullRequest) {
 
 export async function main({
   env = process.env,
-  readEvent = async () =>
-    JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8")),
   fetchJson = fetch,
   error = console.error,
 } = {}) {
+  const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
+  const get = (path) =>
+    fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${env.GITHUB_TOKEN}`,
+      },
+    });
   try {
-    const event = await readEvent();
-    const body = event.pull_request?.body ?? "";
-    const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
-    const invalid = await checkIssueReferences(body, async (number) => {
-      const response = await fetchJson(
-        `${apiUrl}/repos/${env.GITHUB_REPOSITORY}/issues/${number}`,
-        {
-          headers: {
-            accept: "application/vnd.github+json",
-            authorization: `Bearer ${env.GITHUB_TOKEN}`,
-          },
-        }
+    if (!/^\d+$/.test(env.PR_NUMBER ?? ""))
+      throw new Error("PR_NUMBER must be the pull request number.");
+    // The current body, not the event payload, so a re-run sees later edits.
+    const pullResponse = await get(`pulls/${env.PR_NUMBER}`);
+    if (!pullResponse.ok)
+      throw new Error(
+        `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`
       );
+    const body = (await pullResponse.json()).body ?? "";
+    const invalid = await checkIssueReferences(body, async (number) => {
+      const response = await get(`issues/${number}`);
       if (!response.ok)
         throw new Error(
           `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
