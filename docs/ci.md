@@ -88,15 +88,6 @@ gh run view RUN_ID --repo relomy/software_factory --log
 
 A cancelled conclusion alone does not prove cleanup. Confirm the printed child process is gone and, as `cirunner`, the printed fixture path is absent. Run success mode again to check for leftover fixture state. Inspect a remaining fixture without deleting it automatically; remove only state positively identified as disposable smoke state, never a parent directory or a path outside the printed fixture.
 
-### Automatic smoke (disabled by design)
-
-Workflow: `.github/workflows/automatic-product-smoke.yml`. Its selection job is gated by `if: ${{ false }}` and its allowlist (PR number and 40-character SHA) is invalid, so it never runs. Activation needs a reviewed change to both, selecting one open same-repository PR and its exact reviewed head. Revert that change after the bounded run to restore the disabled state.
-
-- Mechanics: a completed `CI` run triggers selection. The selector checks the source run through the API, requires exactly one matching PR association (falling back to GitHub's commit-to-PR lookup when the run has none), and rechecks that the PR is open at the allowlisted head. A missing or ambiguous association fails closed. It deliberately does not require CI success, so a run whose hosted jobs failed early can still trigger it. A rerun or another completed CI run can trigger another smoke.
-- The product job runs the reviewed head with the same temporary-workspace supervisor and independent cleanup verifier as manual CI. The control job has no status-write permission; the product job receives a read-only checkout token, scrubbed before product commands.
-- Trusted PR code and dependencies run on the host. The scope is the exact reviewed SHA and the trusted writer population, not a claim that runner labels enforce workflow access: same-repository writers can request accessible runners independently of this workflow. Reassess if that trust changes. Linux protected validation is out of scope for the Mac MVP.
-- Runner loss and descendants escaping the process group stay outside the demonstrated cleanup guarantee. The smoke is not equivalent to Linux protected validation.
-
 ## Factory requests
 
 Workflow: `.github/workflows/factory.yml`. Dispatch **Factory dispatch** on `main` or apply the matching request label to an issue or factory pull request. The outcome is visible in Actions ([ADR 0009](adr/0009-github-requests-operations-coordinator-decides.md)). It is transport and display: the coordinator still owns admission, the lease, cleanup, publication and reporting.
