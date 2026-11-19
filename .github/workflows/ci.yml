@@ -24,6 +24,12 @@ jobs:
     name: Format, lint and coordinator tests
     runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
+    # Read-only. The issue-reference step reads the pull request body
+    # (pull-requests) and looks up each referenced issue (issues).
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
@@ -50,3 +56,12 @@ jobs:
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
         run: npm run test:unit
+      - name: Check issue references in the pull request body
+        # Last, so the test result and this result both show. Reads the body
+        # from the API, so re-running the job sees later body edits.
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-issue-references.mjs

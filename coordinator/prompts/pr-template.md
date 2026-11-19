@@ -1,11 +1,16 @@
 <!-- Source: ~/.claude/skills/pr/SKILL.md; copied 2026-11-10.
 SHA-256: ab63f1cf78647389edcd386c9427c5dfca27ed2836930c24773ffee834c19bcd
 Credit: https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md
-Update by hand when the skill changes. -->
+Update by hand when the skill changes.
+Local divergence: this copy no longer matches the digest above. It adds the
+issue-reference paragraph under Summary (#235). The external skill is not
+edited; carry that paragraph over when re-syncing. -->
 
 ## Summary
 
 <diagram, diff-sketch, or tree>
+
+When mentioning an issue, use `Fixes #N`, `Closes #N` or `Resolves #N` if this pull request completes it. Use `Refs #N` or `Part of #N` for a non-closing reference. Pull requests without issue references are fine.
 
 ## Evidence
 
