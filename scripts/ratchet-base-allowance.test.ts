@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   BaseAllowanceError,
   readBaseAllowance,
+  readRenames,
 } from "./ratchet-base-allowance.ts";
 
 function repository(): string {
@@ -64,6 +65,26 @@ test("falls back to the starting commit when there is no remote", (t) => {
   assert.deepEqual(readBaseAllowance({ root, startingCommit: base }), {
     "a.ts": { rule: 1 },
   });
+});
+
+test("detects a committed rename from the starting commit", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  execFileSync(
+    "git",
+    ["mv", "scripts/ratchet-allowance.json", "scripts/moved.json"],
+    {
+      cwd: root,
+    }
+  );
+  execFileSync("git", ["commit", "-am", "move allowance"], { cwd: root });
+  assert.deepEqual(readRenames({ root, startingCommit: base }), [
+    { from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" },
+  ]);
 });
 
 test("uses the checked-in allowance when HEAD does not exist yet", (t) => {

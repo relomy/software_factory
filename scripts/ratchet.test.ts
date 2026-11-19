@@ -205,6 +205,15 @@ test("shrink lowers counts, drops fixed entries, and preserves unlisted files", 
   });
 });
 
+test("shrink never raises counts or adds files or rules", () => {
+  const result = runRatchet({
+    mode: "shrink",
+    sources: [fakeSource([v("a.mjs"), v("new.mjs", "new-rule")])],
+    allowance: { "a.mjs": { [rule]: 1 }, "b.mjs": { [rule]: 2 } },
+  });
+  assert.deepEqual(result.nextAllowance, { "a.mjs": { [rule]: 1 } });
+});
+
 test("transfer clamps to target live counts and report groups violations per rule", () => {
   const sources = [
     fakeSource([v("new.mjs"), v("new.mjs"), v("other.mjs", "other")]),
@@ -250,4 +259,38 @@ test("rename guard accepts only a paired move with a removed source entry", () =
       .ok,
     false
   );
+});
+
+test("rename guard matches each rule and rejects unrelated or insufficient sources", () => {
+  const input = {
+    mode: "check" as const,
+    sources: [fakeSource([])],
+    allowance: { "new.mjs": { [rule]: 1, other: 1 } },
+    baseAllowance: { "old.mjs": { [rule]: 2, other: 0 } },
+    renames: [{ from: "old.mjs", to: "new.mjs" }],
+  };
+  const result = runRatchet(input);
+  assert.equal(result.ok, false);
+  assert.deepEqual(
+    result.failures.map(({ rule: failedRule }) => failedRule),
+    ["other"]
+  );
+  assert.equal(
+    runRatchet({
+      ...input,
+      baseAllowance: { "old.mjs": { [rule]: 0, other: 0 } },
+    }).ok,
+    false
+  );
+});
+
+test("transfer fails when the target has no live carried violations", () => {
+  const result = runRatchet({
+    mode: "transfer",
+    sources: [fakeSource([])],
+    allowance: { "old.mjs": { [rule]: 2 } },
+    transfer: { from: "old.mjs", to: "new.mjs" },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.nextAllowance, undefined);
 });

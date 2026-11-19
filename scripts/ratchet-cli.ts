@@ -95,12 +95,7 @@ function main(argv: string[]): number {
     const allowance = readAllowance();
     const result = runRatchet({
       mode: mode.slice(2) as "shrink" | "report" | "transfer",
-      files:
-        mode === "--shrink" && files.length
-          ? files.map((file) =>
-              isAbsolute(file) ? relative(root, file) : file
-            )
-          : undefined,
+      files: mode === "--shrink" ? scope : undefined,
       sources,
       allowance,
       transfer:
