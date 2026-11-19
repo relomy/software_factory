@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { formatRatchetFailures } from "./ratchet-hints.ts";
-import { v } from "./ratchet-fakes.ts";
+import { runRatchet } from "./ratchet.ts";
+import { fakeSource, v } from "./ratchet-fakes.ts";
 
 test("failure output places one hint after failures and summary", () => {
   const output = formatRatchetFailures([
@@ -48,6 +49,28 @@ test("non max-lines rules use the rollout fallback and hint kinds deduplicate", 
   ]);
   assert.equal(output.match(/ratchet hint:/g)?.length, 2);
   assert.match(output, /docs\/ratchet-rollout\.md/);
+  assert.ok(output.length < 1000);
+});
+
+test("full and file-list scopes format both failure kinds identically", () => {
+  const violations = [v("src/new.ts"), v("src/other.ts", "made-up/rule")];
+  const sources = [fakeSource(violations)];
+  const full = runRatchet({
+    mode: "check",
+    sources,
+    allowance: { "src/new.ts": { "eslint(max-lines)": 2 } },
+    baseAllowance: { "src/new.ts": { "eslint(max-lines)": 1 } },
+  });
+  const scoped = runRatchet({
+    mode: "check",
+    files: ["src/new.ts", "src/other.ts"],
+    sources,
+    allowance: { "src/new.ts": { "eslint(max-lines)": 2 } },
+    baseAllowance: { "src/new.ts": { "eslint(max-lines)": 1 } },
+  });
+  const output = formatRatchetFailures(full.failures);
+  assert.equal(formatRatchetFailures(scoped.failures), output);
+  assert.equal(output.match(/ratchet hint:/g)?.length, 2);
   assert.ok(output.length < 1000);
 });
 
