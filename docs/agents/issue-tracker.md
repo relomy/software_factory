@@ -1,47 +1,50 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for tracker operations.
+Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
 ## Conventions
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`.
+- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments` with appropriate `--label` and `--state` filters.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`.
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`.
-- **Close**: explain the outcome in a comment, then close the issue.
+- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
+- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
+- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
+- **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
+- **Comment on an issue**: `gh issue comment <number> --body "..."`
+- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
+- **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-Infer the tracker repo from `origin`; verify the target before creating issues. File factory tickets in this repo.
+Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-## Writer identity
-
-This section is the single source for writer identity; other docs point here.
-
-- Attended production factory writers (issue report, draft PR, review comment, ready transition, branch push) use `FACTORY_WRITER_TOKEN` when it is supplied, otherwise the operator's current `gh` login (and ambient git credentials for push). Attended CLI and manual Actions dispatch retain this behavior.
-- Unattended requests pass `--unattended --writer-token-file <private file>` to `run`, `explore` (including `explore publish`) or `review`. Every host GitHub call, including the initial issue read, identity resolution, discussion, labels, reports, PR operations and git publication, uses that file's credential. It overrides ambient token variables. Unattended git access requires an HTTPS `github.com` origin without embedded credentials; publication also refuses other destinations.
-- Unattended git refuses URL-specific HTTP extra headers before initial GitHub access and checks again in each transport repository, including legacy publication checkouts. Such headers can override the designated credential. Explicit token-file commands reject duplicate `--repo`, `--state-dir`, `--codex-home` and `--writer-token-file` options before GitHub access.
-- Unattended git clears inherited `GIT_CONFIG_PARAMETERS`, disables credential helpers and HTTP redirects, and refuses inherited `GIT_CONFIG`, URL rewrites, cookie files and URL-specific redirect settings. Publication refuses multiple push destinations and passes the validated HTTPS URL directly to Git, including for legacy runs. These restrictions prevent ambient authentication and destination overrides; attended fallback retains its existing behavior.
-- Unattended push and fetch explicitly disable submodule recursion, overriding repository recursion settings. Submodule destinations are not validated or authorized by the parent repository's credential checks. Attended transport keeps its existing recursion behavior.
-- Unattended mode refuses a missing, unreadable, empty or invalid file before any GitHub access. The file must be regular, nonsymlinked, operator-owned and owner-only, with an operator-owned, owner-only parent. It must contain one nonblank token and live outside repositories, host temporary directories, state/evidence storage and sandbox mounts (including the Codex home). A GitHub command failure stops subsequent GitHub calls, including attempted cleanup/report writes; there is no alternate-identity retry. An unresolved writer login is fatal. Saved identity is always `explicit-credential`.
-- An unattended `gh api` failure names its operation as `api request`, unless the call site passes one of a fixed allowlist of constant labels (`explore issue read`, `explore reference read`). The label is never derived from the endpoint, arguments or any runtime input; the endpoint, stderr and arguments stay discarded and the stop policy is unchanged.
-- Unattended Git publication command failures retain only `git push` or `git ls-remote`, an exit code from 0 through 255 (otherwise `unknown`), and a closed category: `unavailable` (ENOENT/EACCES), `timeout` (ETIMEDOUT), `aborted` (ABORT_ERR), `process-exit` (numeric exit), or `command-failure` (otherwise). No original error, cause, command arguments, output or environment is retained. `process-exit` does not distinguish a pre-push hook failure, transport failure or credential rejection; output is deliberately not parsed to guess. This diagnostic does not change the stop policy.
-- Unattended pushes additionally observe the original pre-push executable through a host supervisor: `absent` (missing or non-executable), `not-entered` (executable found, no entry observed), `entered` (entry observed without completion), `completed` (child termination observed), or `unknown` (observation unavailable or invalid). Completion carries only `hook-exit=0..255` or `unknown` and `hook-signal=none`, `terminated`, `killed`, `interrupted`, `other`, or `unknown`. A nonzero hook exit or signal identifies hook rejection/termination; hook exit 0 with failed Git locates the failure outside that hook, without distinguishing transport, authentication or remote rejection. Exit 0 does not prove tests ran (the repository hook can deliberately skip them). Missing/incomplete metadata makes no stronger claim.
-- Hook observation uses a bounded anonymous pipe, closed before spawning repository hook code. Push stdout/stderr are discarded, never parsed or retained. An exclusively created private directory under the operator home contains only executable proxies, outside host temporary directories (checks can write `/tmp`) and the run/runtime/cache/Codex grants. No new mount is added. The original hook path, arguments, stdin, cwd and exit/signal behavior are preserved, including Husky dispatch. Only a command-scope hooks-path setting is added; credential selection and stop-on-failure remain unchanged. Proxy files are removed after the push. This separates ordinary hook output from telemetry; it is not an integrity guarantee against malicious same-user host code or operator configurations that grant the whole home. Setup and hooks still run host-side under [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md).
-- `--writer-token-file` is also available for attended execution; it selects the explicit credential instead of `FACTORY_WRITER_TOKEN`. The path and token stay in host authentication wiring, outside runner options and saved execution configuration. Neither is passed or mounted into the sandbox. Workflow steps pass only the path as an argument, never the token through their environment.
-- File location validation also excludes Sandcastle's system read roots (including `/opt`, `/usr` and `/Library`), the selected developer tools directory, and host PATH directories and symlinked tool installations. Owner-only permissions do not keep a same-user sandbox from reading these paths. These conservative exclusions track Sandcastle 0.14's native Seatbelt read grants and must be revisited when that dependency changes.
-- The fallback is never silent: the writer identity (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable) is recorded in the run state and in the ended-run report.
-- Low-level writer factories fail closed without a credential unless the caller explicitly opts into the fallback.
-- Human operator setup actions may deliberately use the operator's existing `gh` login.
-- Human-only provisioning: create a fine-grained PAT scoped to the intended repository with contents, issues and pull requests write permissions, then write it privately on the host with the file/directory permissions above. Provisioning is outside repository setup; agents do not create or validate live credentials. Keep credential values and personal paths out of commits and workflow files. See issue #1.
+File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
 ## Pull requests as a triage surface
 
-**PRs as a request surface: no.** PRs are not triage inputs. The one exception is operational, not triage: the `agent:review` request label on an open factory PR requests a factory review ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)).
+**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
 
-### Review dispositions
+When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
 
-After triaging and addressing review findings, the orchestrator posts one PR comment covering every finding: mark each as fixed with its commit SHA, or declined with the reason. Verify the published comment; the review round is complete once it is verified. Use a normal PR comment, not a formal approval or request-changes review from the operator account.
+- **Read a PR**: `gh pr view <number>`, then `gh pr view <number> --comments` (off a TTY, `--comments` prints only the comments, not the body), and `gh pr diff <number>` for the diff.
+- **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
+- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
 
-## When a skill says “publish to the issue tracker”
+GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
-Create a GitHub issue. When a skill says “fetch the relevant ticket,” read it with `gh issue view`.
+## When a skill says "publish to the issue tracker"
+
+Create a GitHub issue.
+
+## When a skill says "fetch the relevant ticket"
+
+Read it as in **Read an issue** above.
+
+## Wayfinding operations
+
+Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+
+- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
+- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
+- **Blocking**: see **Blocking** under Conventions.
+- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (see **Count open blockers**, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
+- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
+- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.

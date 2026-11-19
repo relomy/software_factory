@@ -268,7 +268,7 @@ After every agent phase, the captured sessions tree (`<codex-home>/sessions`, wh
 
 ## Writer identity
 
-Policy lives in [docs/agents/issue-tracker.md](../agents/issue-tracker.md). Mechanics:
+Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 
 - Writers use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is never passed on the command line; it serves as `GH_TOKEN` for `gh` and as a git auth header for push.
 - Without it, writers fall back to the operator's current `gh` login and ambient git credentials.

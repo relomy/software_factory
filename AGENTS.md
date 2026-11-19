@@ -3,5 +3,6 @@ Standards: `CODING_STANDARDS.md` before writing or reviewing code. PR titles use
 Language: `GLOSSARY.md` and `docs/adr/` before naming things or changing run semantics.
 Architecture: `docs/architecture.md`, then `coordinator/README.md` for commands, when touching `coordinator/`.
 Tracker: `docs/agents/issue-tracker.md` before any `gh` call or ticket work.
+Reviews: `docs/agents/review-dispositions.md` after addressing PR review findings.
 Labels: `docs/agents/triage-labels.md` when triaging.
 CI: `docs/ci.md` when touching `.github/workflows/` or `CI_RUNNER_MODE`; Seatbelt tests need macOS.

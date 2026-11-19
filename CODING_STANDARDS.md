@@ -47,7 +47,7 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 - Flag issue, PR or comment text reaching shell expansion. Pass it only as prompt arguments.
 - Flag a Sandcastle `!` block that interpolates untrusted text.
 - Flag a GitHub credential inside the model sandbox. GitHub reads and writes happen host-side in the coordinator.
-- Flag a factory write that skips the writer rule, or a run that omits the writer identity from its record. Rule: `docs/agents/issue-tracker.md` (writer identity). Source: https://github.com/relomy/software_factory/pull/13.
+- Flag a factory write that skips the writer rule, or a run that omits the writer identity from its record. Rule: `docs/coordinator/writer-identity.md`. Source: https://github.com/relomy/software_factory/pull/13.
 
 ## Tests
 
