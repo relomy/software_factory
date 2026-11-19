@@ -134,12 +134,6 @@
   "coordinator/setup-seatbelt.test.mjs": {
     "eslint(max-lines)": 1
   },
-  "coordinator/status.mjs": {
-    "eslint(max-lines)": 1
-  },
-  "coordinator/status.test.mjs": {
-    "eslint(max-lines)": 1
-  },
   "coordinator/unattended.test.mjs": {
     "eslint(max-lines)": 1
   },
