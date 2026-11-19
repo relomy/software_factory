@@ -5,11 +5,12 @@
     "prepare": "husky",
     "setup": "npm ci && npm ci --prefix coordinator",
     "format:check": "prettier --ignore-unknown --check .",
-    "lint": "oxlint --deny-warnings .",
+    "lint": "oxlint --deny-warnings . && node scripts/ratchet-cli.ts",
+    "typecheck:ratchet": "tsc --noEmit -p tsconfig.ratchet.json",
     "acceptance:independent": "node scripts/independent-acceptance.mjs",
     "acceptance": "npm run format:check && npm test && npm run acceptance:independent",
-    "test": "npm run lint && npm run test:unit",
-    "test:unit": "node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=./scripts/test-summary-reporter.mjs --test-reporter-destination=stdout coordinator/*.test.mjs scripts/*.test.mjs",
+    "test": "npm run lint && npm run typecheck:ratchet && npm run test:unit",
+    "test:unit": "node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=./scripts/test-summary-reporter.mjs --test-reporter-destination=stdout coordinator/*.test.mjs scripts/*.test.mjs scripts/*.test.ts",
     "mutation:staged": "node scripts/mutation.mjs staged",
     "mutation:diff": "node scripts/mutation.mjs diff",
     "mutation:paths": "node scripts/mutation.mjs paths"
@@ -17,10 +18,12 @@
   "devDependencies": {
     "@stryker-mutator/api": "10.1.1",
     "@stryker-mutator/core": "10.1.1",
+    "@types/node": "24.19.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
     "oxlint": "1.94.0",
     "prettier": "^3.9.10",
-    "sh-syntax": "0.8.7"
+    "sh-syntax": "0.8.7",
+    "typescript": "7.0.2"
   }
 }

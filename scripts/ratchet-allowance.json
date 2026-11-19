@@ -1,0 +1,173 @@
+{
+  "coordinator/abandon-processes.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/abandon.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-abandonment.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-cli.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-entry-paths.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-failures.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-repair-processes.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-repair.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity-repair.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/activity.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/check-attribution.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/check-correction.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/cli-factory-config.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/cli-output.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/cli.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/engine-run-repository.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/engine.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/engine.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore-activity-processes.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore-activity.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore-context.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore-publish.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/explore.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/final-review.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/gh.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/gh.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/independent-phases-seatbelt.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/observation.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/pr-review.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/prompts.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/publication-independent.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/publication.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/publication.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/report.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/report.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/review-request.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/run-repository-phases.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/sandbox-hooks.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/sandcastle-runner.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/sandcastle-runner.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/setup-seatbelt.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/status.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/status.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/task-sandboxes.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/task-sandboxes.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/unattended.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "coordinator/unreadable-review.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/claude-failure-acceptance.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/claude-failure-acceptance.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/claude-task-acceptance.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/mutation-orchestration.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/mutation-policy.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/mutation.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/mutation.test.mjs": {
+    "eslint(max-lines)": 1
+  },
+  "scripts/task-workspace.test.mjs": {
+    "eslint(max-lines)": 1
+  }
+}
