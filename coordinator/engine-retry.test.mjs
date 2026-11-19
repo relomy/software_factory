@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -23,7 +32,7 @@ const task = {
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-test("retryEnded archives the old record and creates a fresh run", async (t) => {
+test("retryEnded replays interrupted staging and replaces the live record without observed absence", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "engine-retry-"));
   const source = await mkdtemp(join(tmpdir(), "engine-retry-source-"));
   t.after(async () => {
@@ -51,38 +60,63 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
   };
   old.events.push({ type: "task-ended" });
   const bytes = `${JSON.stringify(old, null, 2)}\n`;
-  await writeFile(join(directory, `${task.id}.json`), bytes, { mode: 0o600 });
-  assert.equal(
-    await readFile(join(directory, `${task.id}.json`), "utf8"),
-    bytes
+  const statePath = join(directory, `${task.id}.json`);
+  await writeFile(statePath, bytes, { mode: 0o600 });
+  const archiveDirectory = join(directory, "archive", task.id);
+  await mkdir(archiveDirectory, { recursive: true, mode: 0o700 });
+  const archivePath = join(archiveDirectory, `${runId}.json`);
+  const stagingPath = join(
+    archiveDirectory,
+    ".123e4567-e89b-42d3-a456-426614174000.tmp"
   );
-  const state = await runTask(
-    task,
-    {
-      async run(phase) {
-        if (phase === "implementation") {
-          const live = JSON.parse(
-            await readFile(join(directory, `${task.id}.json`), "utf8")
-          );
-          assert.equal(live.status, "running");
-          assert.equal(executionRun(live, task.id).runId, newRunId);
-          assert.equal(live.startingCommit, git(source, "rev-parse", "main"));
-        }
-        return { result: "question", questions: ["Need a decision"] };
-      },
-    },
-    directory,
-    {
-      coordinatorIdentity: identity,
-      startFromMain: { repositoryPath: source },
-      retryEnded: true,
-      diagnosticsRunId: newRunId,
+  // The normal archive publication interrupted after linking, before cleanup.
+  await writeFile(stagingPath, bytes, { mode: 0o600, flag: "wx" });
+  await link(stagingPath, archivePath);
+
+  let finished = false;
+  const readThroughReplacement = async () => {
+    for (;;) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Sample the same pathname throughout the first replacement.
+      const sample = await readFile(statePath, "utf8");
+      if (sample !== bytes) return JSON.parse(sample);
+      if (finished) return undefined;
     }
-  );
-  const archive = await readFile(
-    join(directory, "archive", task.id, `${runId}.json`),
-    "utf8"
-  );
+  };
+  const reader = readThroughReplacement();
+  const [state, firstReplacement] = await Promise.all([
+    runTask(
+      task,
+      {
+        async run(phase) {
+          if (phase === "implementation") {
+            const live = JSON.parse(
+              await readFile(join(directory, `${task.id}.json`), "utf8")
+            );
+            assert.equal(live.status, "running");
+            assert.equal(executionRun(live, task.id).runId, newRunId);
+            assert.equal(live.startingCommit, git(source, "rev-parse", "main"));
+            await reader;
+          }
+          return { result: "question", questions: ["Need a decision"] };
+        },
+      },
+      directory,
+      {
+        coordinatorIdentity: identity,
+        startFromMain: { repositoryPath: source },
+        retryEnded: true,
+        diagnosticsRunId: newRunId,
+      }
+    ).finally(() => {
+      finished = true;
+    }),
+    reader,
+  ]);
+  assert.equal(firstReplacement.status, "running");
+  assert.equal(executionRun(firstReplacement, task.id).runId, newRunId);
+  assert.deepEqual(await readdir(archiveDirectory), [`${runId}.json`]);
+  assert.equal((await stat(archivePath)).nlink, 1);
+  const archive = await readFile(archivePath, "utf8");
   assert.equal(archive, bytes);
   assert.deepEqual(state.diagnosticsRunIds, [newRunId]);
   assert.notEqual(state.diagnosticsRunIds?.at(-1), runId);

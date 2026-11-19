@@ -1,24 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import {
-  link,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rm,
-} from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import * as fs from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   operatorAbandonment,
   publicationIntent,
 } from "./recovery-classification.mjs";
 import { executionRun, TASK_ID } from "./execution-run.mjs";
 import { assertSourceAssociation, isSourceAssociation } from "./activity.mjs";
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;
+const STAGING =
+  /^\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/u;
 function refusal(code, message) {
   return { refusal: code, message };
 }
@@ -141,57 +134,74 @@ function usedRunId(state, runId) {
 }
 
 async function privateArchiveDirectory(path, create) {
-  if (create) await mkdir(path, { recursive: true, mode: 0o700 });
-  const info = await lstat(path).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+  if (create) await fs.mkdir(path, { recursive: true, mode: 0o700 });
+  const info = await fs.lstat(path).catch(ignoreMissing);
   if (!info && !create) return false;
-  if (
-    !info?.isDirectory() ||
-    info.uid !== process.getuid() ||
-    (info.mode & 0o7777) !== 0o700
-  )
+  const owned = info?.isDirectory() && info.uid === process.getuid();
+  if (!owned || (info.mode & 0o7777) !== 0o700)
     throw new Error(
       "Archive directory must be private and owned by the current user"
     );
   return true;
 }
 
-async function readArchive(path) {
-  const file = await open(
-    path,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-  );
-  try {
-    const info = await file.stat();
-    if (
-      !info.isFile() ||
-      info.nlink !== 1 ||
-      info.uid !== process.getuid() ||
-      (info.mode & 0o7777) !== 0o600
-    )
-      throw new Error(
-        "Archive evidence must be a private regular file with one link"
-      );
-    return await file.readFile();
-  } finally {
-    await file.close();
+function ignoreMissing(error) {
+  if (error.code !== "ENOENT") throw error;
+}
+
+async function finishStaging(path, info) {
+  const directory = dirname(path);
+  for (const name of await fs.readdir(directory)) {
+    if (!STAGING.test(name)) continue;
+    const stage = join(directory, name);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Find the sole staging entry for this inode.
+    const entry = await fs.lstat(stage, { bigint: true }).catch(ignoreMissing);
+    const sameFile = entry?.dev === info.dev && entry.ino === info.ino;
+    if (sameFile && entry.nlink === 2n) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Remove only the matched staging entry.
+      await fs.rm(stage, { force: true });
+      return;
+    }
   }
 }
 
-async function archivedRunIdExists(stateDirectory, taskId, runId) {
+async function readArchive(path, expected) {
+  await using file = await fs.open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  const info = await file.stat({ bigint: true });
+  const unsafe =
+    !info.isFile() ||
+    info.uid !== BigInt(process.getuid()) ||
+    (info.mode & 0o7777n) !== 0o600n;
+  const evidenceError =
+    "Archive evidence must be a private regular file with one link";
+  if (unsafe || (info.nlink !== 1n && !(expected && info.nlink === 2n)))
+    throw new Error(evidenceError);
+  const bytes = await file.readFile();
+  if (info.nlink === 2n) {
+    if (!expected.equals(bytes)) throw new Error(evidenceError);
+    await finishStaging(path, info);
+    if ((await file.stat({ bigint: true })).nlink !== 1n)
+      throw new Error(evidenceError);
+  }
+  return bytes;
+}
+
+async function archivedRunIdExists(stateDirectory, saved, runId) {
+  const { taskId } = saved;
+  const currentId = executionRun(saved, taskId).runId;
   const root = join(stateDirectory, "archive");
   const directory = join(root, taskId);
-  if (
-    !(await privateArchiveDirectory(root, false)) ||
-    !(await privateArchiveDirectory(directory, false))
-  )
-    return false;
-
-  for (const name of await readdir(directory)) {
+  if (!(await privateArchiveDirectory(root, false))) return false;
+  if (!(await privateArchiveDirectory(directory, false))) return false;
+  for (const name of await fs.readdir(directory)) {
     const archivedId = name.slice(0, -5);
     if (!name.endsWith(".json") || !UUID.test(archivedId)) continue;
     if (archivedId.toLowerCase() === runId) return true;
+    // Publication replay validates the current run against the live bytes.
+    if (archivedId === currentId) continue;
     // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
     const archived = JSON.parse(await readArchive(join(directory, name)));
     if (
@@ -211,7 +221,7 @@ export async function archiveRetryCandidate({
   suppliedSource,
   diagnosticsRunId,
 }) {
-  const text = await readFile(statePath);
+  const text = await fs.readFile(statePath);
   const saved = JSON.parse(text);
   const eligibility = retryProblem(saved);
   if (eligibility.refusal) throw new Error(eligibility.message);
@@ -225,11 +235,10 @@ export async function archiveRetryCandidate({
   if (saved.taskId !== taskId)
     throw new Error("Saved record does not match the retry task id");
   const runId = diagnosticsRunId.toLowerCase();
-  if (
+  const reused =
     usedRunId(saved, runId) ||
-    (await archivedRunIdExists(stateDirectory, taskId, runId))
-  )
-    throw new Error("Retry requires a distinct diagnostics run id");
+    (await archivedRunIdExists(stateDirectory, saved, runId));
+  if (reused) throw new Error("Retry requires a distinct diagnostics run id");
   const archived = await archiveEndedRecord({ stateDirectory, taskId, text });
   return {
     sourceAssociation: saved.sourceAssociation,
@@ -253,20 +262,18 @@ export async function archiveRetryCandidate({
 export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
   const state = JSON.parse(text);
   const runId = executionRun(state, taskId).runId;
-  if (
-    !TASK_ID.test(taskId) ||
-    state.taskId !== taskId ||
-    !UUID.test(runId ?? "")
-  )
+  const validTask = TASK_ID.test(taskId) && state.taskId === taskId;
+  if (!validTask || !UUID.test(runId ?? ""))
     throw new Error("Cannot archive a record without a valid task and run id");
   const digest = createHash("sha256").update(text).digest("hex");
-  const archiveRoot = join(resolve(stateDirectory), "archive");
+  const archiveRoot = join(stateDirectory, "archive");
   const directory = join(archiveRoot, taskId);
-  const path = join(directory, `${runId}.json`);
+  const archivePath = join("archive", taskId, `${runId}.json`);
+  const path = join(stateDirectory, archivePath);
   await privateArchiveDirectory(archiveRoot, true);
   await privateArchiveDirectory(directory, true);
   const temporaryPath = join(directory, `.${randomUUID()}.tmp`);
-  const file = await open(temporaryPath, "wx", 0o600);
+  const file = await fs.open(temporaryPath, "wx", 0o600);
   try {
     try {
       await file.chmod(0o600);
@@ -276,25 +283,18 @@ export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
     }
     try {
       // A hard link publishes the completed file in one operation and refuses an existing destination.
-      await link(temporaryPath, path);
+      await fs.link(temporaryPath, path);
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      if (
-        createHash("sha256")
-          .update(await readArchive(path))
-          .digest("hex") !== digest
-      )
+      const expected = Buffer.from(text);
+      if (!expected.equals(await readArchive(path, expected)))
         throw new Error(
-          `Archive already exists with different content: ${relative(resolve(stateDirectory), path)}`,
+          `Archive already exists with different content: ${archivePath}`,
           { cause: error }
         );
     }
   } finally {
-    await rm(temporaryPath, { force: true });
+    await fs.rm(temporaryPath, { force: true });
   }
-  return {
-    runId,
-    archivePath: relative(resolve(stateDirectory), path),
-    digest,
-  };
+  return { runId, archivePath, digest };
 }
