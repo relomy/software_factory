@@ -140,12 +140,6 @@
   "coordinator/status.test.mjs": {
     "eslint(max-lines)": 1
   },
-  "coordinator/task-sandboxes.mjs": {
-    "eslint(max-lines)": 1
-  },
-  "coordinator/task-sandboxes.test.mjs": {
-    "eslint(max-lines)": 1
-  },
   "coordinator/unattended.test.mjs": {
     "eslint(max-lines)": 1
   },
