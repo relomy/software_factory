@@ -39,3 +39,11 @@ reruns the required checks on the exact retained commit and reconciles the
 branch, pull request, and outcome report. Otherwise it refuses the saved
 request. Actions still acts as transport and display. Its summary supplies
 bounded recovery instructions and a manual repair command when applicable.
+
+## Superseding decision (retry of an ended run)
+
+Reapplying `agent:implement` remains the only request for Implement, whether by label or by a manual `workflow_dispatch` of `implement`; both route by saved state in the same way. The coordinator routes it from saved state alone: with no saved record it starts the first run; with an unfinished publication it recovers the publication (see the `#236` decision); with a run that ended before publication with a retryable status it archives that run's record and starts a retry, a new run of the same task from the current `main` tip; with a running, human-review, published, abandoned or unconfirmed-cleanup record, or when the task has reached its run cap, it refuses with an explanation. The retryable statuses are `needs-human` with a question, and `checks-failed` whose failures are all pre-existing or whose setup failed on the starting commit. Other ended statuses, including `checks-failed` with `unknown` attribution, stay refused until a later decision.
+
+A retry is refused when nothing changed that could change the outcome: no new issue comment since the run ended and, for a `checks-failed` whose failures were all pre-existing, an unmoved `main` tip. The refusal message names the escape hatch: post a comment on the issue, then reapply the label. This rule applies only to the retry path. Publication recovery is unchanged and is never subject to it.
+
+No new label is added. The reapplied label is the deliberate operator action the decision "Nothing is retried, resumed or chosen on the operator's behalf" requires: no event, schedule or workflow state starts a retry, and the choice among routes follows from saved state, never from model output. A retry resumes nothing from the ended run. The earlier decision that "a repeated Implement is refused by its task identity" no longer holds; it was already stale after `#236`. Actions remains transport and display and reads no saved state; the route is decided by the coordinator and reported in the run report and the job summary.

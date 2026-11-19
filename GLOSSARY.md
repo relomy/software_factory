@@ -30,8 +30,15 @@ The branch the run commits its work on. Implementation runs derive it from the t
 **Task ID**:
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
 
+**Retry**:
+A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
+_Avoid_: re-run, new attempt
+
 **Run ID**:
 Identifies one execution and correlates its diagnostics. A task ID identifies the work; a run ID identifies an execution of that work.
+
+**Archived run**:
+The saved record of a run that a retry superseded, kept unedited under `archive/<task id>/` in the state directory, with its run repository and evidence left where they were. It is evidence, never an unresolved record, and is not scanned by admission.
 
 **State directory**:
 The local directory holding saved run state, evidence and the lease (default `~/.local/share/software-factory/coordinator/`). Runs that share one state directory share one lease.
@@ -43,7 +50,7 @@ The single-active-task lock (`active-task.lock` in the state directory) that let
 The coordinator-owned `agent:in-progress` label on an explicitly associated source issue. It reports managed executions (those in the canonical state directory) only; presence may be stale and absence proves nothing about other runs. See [docs/coordinator/issue-activity.md](docs/coordinator/issue-activity.md).
 
 **Request label**:
-An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on a factory pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` authorizes publication recovery for an eligible saved run on that issue. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
+An operator-applied label asking the factory to perform one operation: `agent:implement` or `agent:explore` on an issue, `agent:review` on a factory pull request. The factory consumes the request when it starts handling it, and saved run state determines eligibility. Reapplying `agent:implement` is routed by saved state to a first run, publication recovery, retry or refusal. See [ADR 0009](docs/adr/0009-github-requests-operations-coordinator-decides.md).
 _Avoid_: trigger label, queue label
 
 **Source association**:
