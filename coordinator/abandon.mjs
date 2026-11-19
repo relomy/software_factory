@@ -1,12 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import {
-  acquireLease,
-  defaultStateDirectory,
-  operatorAbandonment,
-  releaseLease,
-} from "./engine.mjs";
+import { defaultStateDirectory, operatorAbandonment } from "./engine.mjs";
+import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   OPERATOR_TEXT_LIMIT,
   TASK_ID,

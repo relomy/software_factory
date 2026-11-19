@@ -22,12 +22,8 @@ import {
   sameSourceIssue,
   synchronizeActivity,
 } from "./activity.mjs";
-import {
-  acquireLease,
-  defaultStateDirectory,
-  publicationNeedsOperator,
-  releaseLease,
-} from "./engine.mjs";
+import { defaultStateDirectory, publicationNeedsOperator } from "./engine.mjs";
+import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   OPERATOR_TEXT_LIMIT,
   TASK_ID,

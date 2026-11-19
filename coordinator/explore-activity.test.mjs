@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { acquireLease, releaseLease } from "./engine.mjs";
+import { acquireLease, releaseLease } from "./lease.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { exploreFinalEnded } from "./activity.mjs";
 import { fakeTracker, operations } from "./activity-fixtures.mjs";
