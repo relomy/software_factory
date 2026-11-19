@@ -5,7 +5,7 @@
     "prepare": "husky",
     "setup": "npm ci && npm ci --prefix coordinator",
     "format:check": "prettier --ignore-unknown --check .",
-    "lint": "oxlint --deny-warnings . && node scripts/ratchet-cli.ts",
+    "lint": "node scripts/ratchet-cli.ts",
     "typecheck:ratchet": "tsc --noEmit -p tsconfig.ratchet.json",
     "acceptance:independent": "node scripts/independent-acceptance.mjs",
     "acceptance": "npm run format:check && npm test && npm run acceptance:independent",

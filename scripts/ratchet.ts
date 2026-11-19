@@ -1,8 +1,16 @@
-// Ratchet core: a rule whose violations may never increase. Pure: sources are
-// injected, and nothing here touches oxlint, git or the filesystem.
+// Ratchet core: every rule is ratcheted uniformly. A violation passes only
+// when the allowance has an entry for its file and rule, so a rule with no
+// entries behaves as an ordinary lint error. Pure: sources are injected, and
+// nothing here touches oxlint, git or the filesystem.
 // See GLOSSARY.md "Ratchets".
 
-export type Violation = { file: string; rule: string };
+export type Violation = {
+  file: string;
+  rule: string;
+  line: number;
+  column: number;
+  message: string;
+};
 
 // A source reports the violations for the listed files, or for the whole tree
 // when `files` is undefined.
@@ -13,7 +21,8 @@ export type Source = (
 // Per file, per rule: how many violations are tolerated.
 export type Allowance = Record<string, Record<string, number>>;
 
-export type Failure = { file: string; rule: string; reason: "new-violation" };
+// A violation the allowance does not cover.
+export type Failure = Violation;
 
 export type RatchetInput = {
   mode: "check" | "init";
@@ -69,16 +78,14 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   }
   // An allowance entry exempts its file and rule as a whole, so a grandfathered
   // file may grow. Deleting the entry while the violation remains fails.
-  const failures: Failure[] = [];
-  for (const [file, rules] of Object.entries(count(violations))) {
-    for (const rule of Object.keys(rules)) {
-      if ((input.allowance[file]?.[rule] ?? 0) < 1) {
-        failures.push({ file, rule, reason: "new-violation" });
-      }
-    }
-  }
-  failures.sort(
-    (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule)
-  );
+  const failures = violations
+    .filter(({ file, rule }) => (input.allowance[file]?.[rule] ?? 0) < 1)
+    .sort(
+      (a, b) =>
+        a.file.localeCompare(b.file) ||
+        a.line - b.line ||
+        a.column - b.column ||
+        a.rule.localeCompare(b.rule)
+    );
   return { ok: failures.length === 0, failures };
 }

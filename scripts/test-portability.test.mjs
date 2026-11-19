@@ -66,10 +66,6 @@ function fixture(t) {
   }
   mkdirSync(join(cwd, "scripts"));
   // `npm run lint` also runs the ratchet; the fixture needs its files and an empty allowance.
-  copyFileSync(
-    join(root, ".oxlintrc.ratchet.json"),
-    join(cwd, ".oxlintrc.ratchet.json")
-  );
   for (const file of [
     "test-portability.mjs",
     "package.json",

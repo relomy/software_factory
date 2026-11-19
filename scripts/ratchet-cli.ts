@@ -8,7 +8,6 @@ import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowancePath = join(root, "scripts", "ratchet-allowance.json");
-const oxlintConfig = ".oxlintrc.ratchet.json";
 
 const runOxlint: OxlintRun = (args) => {
   const result = spawnSync(join(root, "node_modules", ".bin", "oxlint"), args, {
@@ -50,7 +49,7 @@ function readAllowance(): Allowance {
 function main(argv: string[]): number {
   const init = argv.includes("--init");
   const files = argv.filter((arg) => arg !== "--init");
-  const sources = [oxlintSource({ config: oxlintConfig, run: runOxlint })];
+  const sources = [oxlintSource({ run: runOxlint })];
   const scope = files.length > 0 ? files : undefined;
   if (init) {
     const { nextAllowance } = runRatchet({
@@ -71,9 +70,12 @@ function main(argv: string[]): number {
     sources,
     allowance: readAllowance(),
   });
-  for (const { file, rule, reason } of failures) {
+  for (const { file, line, column, rule, message } of failures) {
+    console.error(`${file}:${line}:${column}: ${rule}: ${message}`);
+  }
+  if (!ok) {
     console.error(
-      `ratchet: ${file}: ${rule}: ${reason} (not covered by the allowance)`
+      `ratchet: ${failures.length} violation(s) not covered by the allowance`
     );
   }
   return ok ? 0 : 1;

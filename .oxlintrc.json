@@ -20,6 +20,9 @@
     }
   ],
   "rules": {
+    // Enforced through the ratchet (scripts/ratchet-cli.ts): blank and comment
+    // lines count, tests included.
+    "eslint/max-lines": ["error", { "max": 300 }],
     "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
