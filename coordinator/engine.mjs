@@ -956,11 +956,7 @@ export async function runTask(
           state.prBody = implementation.prBody;
         }
         if (implementation.result === "question") {
-          if (implementation.head) {
-            state.currentHead = implementation.head;
-            if (state.runRepository)
-              state.runRepository.currentHead = implementation.head;
-          }
+          if (implementation.head) state.currentHead = implementation.head;
           return await finish(statePath, state, "needs-human", {
             reasonKind: "question",
             questions: implementation.questions,
