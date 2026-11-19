@@ -216,6 +216,7 @@ test("Stryker configuration pins policy, timeouts and escapes glob metacharacter
     coverageAnalysis: "perTest",
     concurrency: 3,
     inPlace: true,
+    disableTypeChecks: false,
     timeoutMS: 5000,
     timeoutFactor: 1.5,
     dryRunTimeoutMinutes: 10,
@@ -225,6 +226,18 @@ test("Stryker configuration pins policy, timeouts and escapes glob metacharacter
     tempDirName: "/t/stryker",
     cleanTempDir: "always",
   });
+});
+
+test("Stryker configuration does not prepend @ts-nocheck to sandbox sources", () => {
+  // inPlace rewrites the snapshot that test-portability lints; the default
+  // disableTypeChecks header trips typescript(ban-ts-comment) in that fixture.
+  const configuration = strykerConfiguration({
+    files: ["scripts/ratchet.ts"],
+    concurrency: 1,
+    reportPath: "/r/mutations.json",
+    tempDirectory: "/t/stryker",
+  });
+  assert.equal(configuration.disableTypeChecks, false);
 });
 
 test("summary names the commit, base, files, counts and the first twenty survivors", () => {
