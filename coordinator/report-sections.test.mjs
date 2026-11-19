@@ -186,6 +186,8 @@ test("mixed pre-existing and new failures are not reported as main already red",
     checksState([pre("lint"), { check: "test", attribution: "new" }])
   );
   assert.doesNotMatch(body, /Main is already red/);
+  assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
+  assert.match(body, /- Failing check test: new at commit 3{40}/);
 });
 
 test("pre-existing and unknown failures are not reported as main already red", () => {
@@ -197,6 +199,8 @@ test("pre-existing and unknown failures are not reported as main already red", (
   };
   const body = buildRunReport(checksState([pre("lint"), unknown]));
   assert.doesNotMatch(body, /Main is already red/);
+  assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
+  assert.match(body, /- Failing check test: unknown at commit 3{40}/);
 });
 
 test("all pre-existing failures report main already red with unique check names and the starting commit", () => {
