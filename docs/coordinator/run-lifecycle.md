@@ -189,7 +189,7 @@ Missing and invalid turns are continued; a valid turn is not.
   - for a `question`, a non-empty array of non-empty strings in `questions`;
   - `summary` and `blocker` as strings;
   - `choices` as an array when present.
-- `prTitle` and `prBody` keep their own rules.
+- Implementation results own `prTitle`; reviewed results may update only `prBody`.
 - The engine's `normalizeResult` applies the same function to what the runner returns. A rejection there is a runner bug and the run ends `failed` without a resume.
 - Each turn's phase evidence keeps what was read as `resultRead: { kind, error, blocks }`. `error` is the exact text (the `JSON.parse` message, the validation message, or how many blocks were found); `blocks` is the raw text of every block.
 
@@ -340,7 +340,7 @@ Sequence, complete when the pull request is ready or the run has ended:
 
 - The run executes the checks on that head.
 - It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch, one review comment and the ready transition.
-- The reviewer receives the current PR title and body with the task and discussion.
+- The reviewer receives the current PR title read-only and the body with the task and discussion. A reviewer who thinks the title is wrong reports it in `summary`.
 - A pull request whose diff is empty gets a comment saying there was nothing to review, and still goes ready.
 - The run reports to the pull request itself and follows the same writer identity rules.
 

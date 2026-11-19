@@ -725,21 +725,19 @@ export async function runTask(
       state.reviewSummary = review.summary ?? null;
       const reviewerCommit = review.head && review.head !== publishedHead;
       if (reviewerCommit && publish) {
-        if (review.prTextError || !review.prTitle || !review.prBody) {
+        if (review.prTextError || !review.prBody) {
           state.currentHead = review.head;
           await persist(statePath, state);
           return await finish(statePath, state, "needs-human", {
             reasonKind: "invalid-pr-text",
             reason: review.prTextError
-              ? `Review commit changed the pull request but returned invalid PR text: ${review.prTextError}`
-              : "Review commit changed the pull request but omitted prTitle or prBody; provide updated pull request text before publication",
+              ? `Review commit changed the pull request but returned invalid PR body: ${review.prTextError}`
+              : "Review commit changed the pull request but omitted prBody; provide an updated pull request body before publication",
           });
         }
       }
-      if (review.prTitle && review.prBody) {
-        state.prEditRequired =
-          review.prTitle !== state.prTitle || review.prBody !== state.prBody;
-        state.prTitle = review.prTitle;
+      if (review.prBody) {
+        state.prEditRequired = review.prBody !== state.prBody;
         state.prBody = review.prBody;
       }
       state.currentHead = review.head ?? publishedHead;
@@ -1886,9 +1884,8 @@ function normalizeResult(phase, value, { requirePullRequest = false } = {}) {
       ...(typeof value.summary === "string" && value.summary
         ? { summary: value.summary }
         : {}),
-      ...(value.result === "reviewed" &&
-      (value.prTitle !== undefined || value.prBody !== undefined)
-        ? optionalPullRequestText(value)
+      ...(value.result === "reviewed" && value.prBody !== undefined
+        ? optionalReviewBody(value)
         : {}),
       ...(value.result === "question"
         ? { questions: requireStrings(value.questions, "review questions") }
@@ -1925,24 +1922,31 @@ function requirePullRequestText(value) {
   }
   if (/[\r\n]/u.test(value.prTitle))
     throw new Error("prTitle must be a single line");
-  if (/<!--[ \t]*software-factory-/iu.test(value.prBody))
+  requirePullRequestBody(value.prBody);
+  return { prTitle: value.prTitle, prBody: value.prBody };
+}
+
+function requirePullRequestBody(body) {
+  if (typeof body !== "string" || !body.trim())
+    throw new Error("Result requires a non-empty prBody");
+  if (/<!--[ \t]*software-factory-/iu.test(body))
     throw new Error("prBody cannot contain coordinator-owned factory markers");
   if (
     /^[ \t]*(?:close|fix|resolve)(?:s|d)?[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/imu.test(
-      value.prBody
+      body
     )
   )
     throw new Error("prBody cannot contain GitHub issue-closing directives");
   for (const heading of ["Summary", "Evidence", "Merge Danger"]) {
-    if (!new RegExp(`^## ${heading}\\s*$`, "mu").test(value.prBody))
+    if (!new RegExp(`^## ${heading}\\s*$`, "mu").test(body))
       throw new Error(`prBody must include the template heading: ${heading}`);
   }
-  return { prTitle: value.prTitle, prBody: value.prBody };
+  return body;
 }
 
-function optionalPullRequestText(value) {
+function optionalReviewBody(value) {
   try {
-    return requirePullRequestText(value);
+    return { prBody: requirePullRequestBody(value.prBody) };
   } catch (error) {
     return {
       prTextError: error instanceof Error ? error.message : String(error),

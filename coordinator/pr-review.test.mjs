@@ -184,6 +184,8 @@ for (const provider of ["codex", "claude"])
         assert.equal(state.status, "human-review");
         assert.equal(state.startingCommit, prHead);
         assert.equal(state.pullRequestReview.number, 7);
+        // The reviewer's stray prTitle must not become the run's title.
+        assert.equal(state.prTitle, undefined);
         assert.equal(
           git(remote, "rev-parse", "refs/heads/factory/original"),
           reviewed
@@ -192,7 +194,7 @@ for (const provider of ["codex", "claude"])
           events.map((event) => (Array.isArray(event) ? event[0] : event)),
           ["edit", "comment", "ready"]
         );
-        assert.equal(events[0][1].title, prText.prTitle);
+        assert.equal("title" in events[0][1], false);
         assert.ok(events[0][1].body.startsWith(prText.prBody));
         assert.match(
           events[0][1].body,

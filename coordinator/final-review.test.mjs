@@ -116,7 +116,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
         return {
           result: "reviewed",
           head: reviewed,
-          ...prText,
+          ...reviewPrText,
           summary: "Added a missing case",
         };
       },
@@ -146,8 +146,9 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     assert.match(comment.body, /Added a missing case/);
     assert.equal(events[2][1].pullRequest.number, 7);
     const edit = events[1][1];
-    assert.equal(edit.title, prText.prTitle);
-    assert.ok(edit.body.startsWith(prText.prBody));
+    assert.equal(state.prTitle, prText.prTitle);
+    assert.equal("title" in edit, false);
+    assert.ok(edit.body.startsWith(reviewPrText.prBody));
     assert.match(
       edit.body,
       new RegExp(
@@ -210,7 +211,8 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     );
 
     assert.equal(state.status, "needs-human");
-    assert.match(state.reason, /omitted prTitle or prBody/u);
+    assert.match(state.reason, /omitted prBody/u);
+    assert.doesNotMatch(state.reason, /prTitle/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(state.currentHead, reviewed);
     assert.equal(
@@ -237,7 +239,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
         return {
           result: "reviewed",
           head: reviewed,
-          prTitle: reviewPrText.prTitle,
+          prBody: "## Summary\nUpdated\n## Evidence\nEvidence only",
         };
       },
     };
@@ -248,7 +250,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
       options(work, fakeTracker(events))
     );
     assert.equal(state.status, "needs-human");
-    assert.match(state.reason, /invalid PR text/u);
+    assert.match(state.reason, /invalid PR body/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
@@ -259,6 +261,37 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
       ["create-draft"]
     );
   }));
+
+for (const [name, prTitle] of [
+  ["blank", "   "],
+  ["multi-line", "feat: a\nsecond line"],
+  ["non-string", 42],
+])
+  test(`a valid reviewer body with a ${name} stray prTitle publishes the body only`, () =>
+    environment(async ({ work, stateDirectory }) => {
+      const implemented = await commit(work, "two\n");
+      const events = [];
+      const runner = {
+        async run(phase) {
+          if (phase === "implementation")
+            return { result: "implemented", head: implemented, ...prText };
+          if (phase === "checks") return { result: "passed" };
+          const head = await commit(work, "three\n");
+          return { result: "reviewed", head, ...reviewPrText, prTitle };
+        },
+      };
+      const state = await runTask(
+        task,
+        runner,
+        stateDirectory,
+        options(work, fakeTracker(events))
+      );
+      assert.equal(state.status, "human-review");
+      assert.equal(state.prTitle, prText.prTitle);
+      const edit = events.find((event) => event[0] === "edit")[1];
+      assert.equal("title" in edit, false);
+      assert.ok(edit.body.startsWith(reviewPrText.prBody));
+    }));
 
 test("a reviewer question survives malformed optional PR text", () =>
   environment(async ({ work, stateDirectory }) => {

@@ -168,12 +168,11 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
   assert.ok(gh.calls.at(-1).args.join(" ").startsWith("pr ready 12"));
 });
 
-test("tracker edits PR title and body through gh pr edit", async () => {
+test("tracker edits only the PR body through gh pr edit", async () => {
   const gh = fakeGh({ "pr edit": "" });
   const tracker = createGhTracker({ repo: "o/r", gh });
   await tracker.updatePullRequest({
     pullRequest: { number: 12 },
-    title: "feat: update body",
     body: "## Summary\ncontent",
   });
   assert.deepEqual(gh.calls[0].args, [
@@ -182,8 +181,6 @@ test("tracker edits PR title and body through gh pr edit", async () => {
     "12",
     "--repo",
     "o/r",
-    "--title",
-    "feat: update body",
     "--body-file",
     "-",
   ]);

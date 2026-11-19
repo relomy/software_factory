@@ -47,7 +47,7 @@ conditional prose.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
-- Added optional `prTitle` and `prBody` to `reviewed` results when a reviewer commit changes the branch. For `--review-pr`, the prompt receives the existing PR title and full body so the reviewer can update the model-written portion while preserving the existing marker, closing directive and starting commit. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer text with a commit ends `needs-human` before publication.
+- A reviewer commit may return an updated `prBody`; the implementation owns the PR title, which the reviewer sees read-only and can question in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer body text with a commit ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
   context (since split further, see the next entry): SPEC (each acceptance criterion against code and tests, with evidence
@@ -75,7 +75,7 @@ conditional prose.
   (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
   old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
   Still one model call, no subagents, no new gate.
-- Report: `reviewed` may also carry `prTitle` and `prBody`; `question` carries its questions. The `summary` string carries
+- Report: `reviewed` may also carry `prBody`; `question` carries its questions. The `summary` string carries
   `Spec`, `Correctness`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
   evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
   existing `question` result.
