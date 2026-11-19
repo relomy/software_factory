@@ -29,8 +29,6 @@ concurrency:
   group: factory
   queue: max
 
-# Explicit bash adds pipefail (the implicit default is `bash -e` only), so the
-# coordinator's exit status survives the pipe into tee and decides the job.
 defaults:
   run:
     shell: bash
@@ -101,12 +99,13 @@ jobs:
           gh api --method DELETE "$target/labels/$label"
           echo "consumed=true" >> "$GITHUB_OUTPUT"
       - name: Run the coordinator
+        id: coordinator
         if: github.event_name == 'workflow_dispatch' || steps.consume.outputs.consumed == 'true'
         # Provider, model, runner and auth are constants; changing them is a
         # reviewed commit. Inputs reach the shell only through env.
         env:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
-          FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
+          FACTORY_ACTIONS_SUMMARY: "1"
         run: |
           case "$OPERATION" in
             implement) command=run; target=--issue ;;
@@ -116,30 +115,28 @@ jobs:
           writer_args=()
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
+            if [ "$OPERATION" = implement ]; then
+              writer_args+=(--recover-publication)
+            fi
           fi
           node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model gpt-6-luna \
             --codex-home "$HOME/.local/share/software-factory/codex-home" \
-            "${writer_args[@]}" 2>&1 | tee "$FACTORY_OUTPUT"
+            "${writer_args[@]}"
       - name: Summarize the outcome
         # Display only: it never decides the job result, which is the coordinator
         # step's own exit status.
         if: always()
         continue-on-error: true
         env:
-          FACTORY_OUTPUT: ${{ runner.temp }}/factory-${{ github.run_id }}-${{ github.run_attempt }}.log
+          COORDINATOR_OUTCOME: ${{ steps.coordinator.outcome }}
         run: |
           {
-            echo "## Factory $OPERATION #$NUMBER"
-            if [ -f "$FACTORY_OUTPUT" ]; then
-              echo
-              grep -E '"(runId|taskId)"' "$FACTORY_OUTPUT" | head -n 2 || true
-              echo
-              echo '```'
-              tail -n 60 "$FACTORY_OUTPUT"
-              echo '```'
-            else
-              echo
-              echo "The coordinator produced no output."
-            fi
+            echo "## Factory request"
+            echo
+            case "$COORDINATOR_OUTCOME" in
+              success) echo "The coordinator completed the request." ;;
+              failure) echo "The coordinator failed. If no recovery details appear above, the stopping point and exact commit recoverability could not be determined. Inspect the coordinator step before re-requesting." ;;
+              *) echo "The coordinator did not run. Check preparation and request label consumption before re-requesting." ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"

@@ -79,6 +79,15 @@ export async function reportRun({ report, state }) {
 }
 
 export function buildRunReport(state) {
+  if (state.publicationNeedsAttention && state.status !== "human-review")
+    return [
+      reportMarker(state.taskId),
+      "",
+      `## Factory run ${state.taskId}: ${state.status}`,
+      "",
+      "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
+      "",
+    ].join("\n");
   const technical = state.status === "failed";
   const model = state.implementationReport ?? {};
   const lines = [
@@ -149,6 +158,10 @@ export function buildRunReport(state) {
     lines.push(...mainAlreadyRedLines(state));
   } else if (state.status === "human-review" && state.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
+  } else if (state.status === "human-review" && state.publicationRecovered) {
+    lines.push(
+      "Publication recovered at the retained commit. Request Review on the pull request to continue."
+    );
   } else if (state.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }

@@ -231,7 +231,7 @@ export function createGhTracker({
       );
     },
 
-    async findPullRequest({ branch, marker }) {
+    async findPullRequest({ branch, marker, recovery }) {
       // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
       const list = await json([
         "pr",
@@ -243,8 +243,17 @@ export function createGhTracker({
         "--state",
         "all",
         "--json",
-        "number,url,isDraft,body,state",
+        recovery
+          ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
+          : "number,url,isDraft,body,state",
       ]);
+      if (
+        recovery &&
+        (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
+      )
+        throw new Error(
+          "A conflicting pull request uses the publication branch; inspect it before retrying"
+        );
       const found = findByMarker(list, marker);
       return found
         ? {
@@ -252,6 +261,13 @@ export function createGhTracker({
             url: found.url,
             draft: Boolean(found.isDraft),
             state: String(found.state ?? "open").toLowerCase(),
+            ...(recovery
+              ? {
+                  head: found.headRefOid,
+                  baseBranch: found.baseRefName,
+                  crossRepository: found.isCrossRepository,
+                }
+              : {}),
           }
         : null;
     },
@@ -422,6 +438,7 @@ export async function createGhWriters({
   const publication = createProductionPublication({
     credential: token,
     repositoryPath,
+    repo,
     remote,
     tracker,
     base,

@@ -4,24 +4,28 @@
 // records, observes the current labels and removes the coordinator-owned label only when everything agrees the
 // work ended. It never reruns execution, and it never abandons, resumes, publishes or rewrites an outcome. A
 // delayed HTTP effect cannot be fenced: a later fresh repair converges once outstanding effects settle.
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   ACTIVITY_LABEL,
+  ATTENTION_LABEL,
   abandonmentEvidence,
   assertCanonicalAdmission,
   exploreFinalEnded,
   exploreResolved,
   isSourceAssociation,
+  issueNeedsAttention,
   normalizeCreatedTracker,
   recordEnded,
   recordResolved,
   resolveActivityScope,
+  sameSourceIssue,
   synchronizeActivity,
 } from "./activity.mjs";
 import {
   acquireLease,
   defaultStateDirectory,
+  publicationNeedsOperator,
   releaseLease,
 } from "./engine.mjs";
 import {
@@ -136,7 +140,9 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
   );
   if (
     started.at(-1)?.attempt !== activity.attempt ||
-    (activity.sync && activity.sync.attempt !== activity.attempt)
+    (activity.sync && activity.sync.attempt !== activity.attempt) ||
+    (activity.attentionSync &&
+      activity.attentionSync.attempt !== activity.attempt)
   )
     refuse(
       `Task ${taskId} has activity facts that do not correlate with its current attempt`
@@ -153,11 +159,43 @@ async function loadCurrent({ directory, taskId, acknowledgement }) {
     refuse(
       `Task ${taskId} ended, but there is no correlated record that the process ended and finished cleanup; inspect and stop any remaining work, then repeat with --acknowledge-uncertainty "<what you inspected>"`
     );
+  const attention =
+    issueNeedsAttention(state) || publicationNeedsOperator(state)
+      ? "present"
+      : activity.managesAttention
+        ? "absent"
+        : undefined;
+  if (attention) {
+    const names = (await readdir(directory)).filter(
+      (name) => name.endsWith(".json") && name !== `${taskId}.json`
+    );
+    const others = await Promise.all(
+      names.map(async (name) => {
+        try {
+          return JSON.parse(await readFile(join(directory, name), "utf8"));
+        } catch {
+          // Admission already handles unreadable execution records.
+          return null;
+        }
+      })
+    );
+    if (
+      others.some(
+        (other) =>
+          other?.activity?.policy === "enabled" &&
+          isSourceAssociation(other.sourceAssociation) &&
+          sameSourceIssue(other.sourceAssociation, state.sourceAssociation) &&
+          other.activity.acceptedAt >= activity.acceptedAt
+      )
+    )
+      refuse("A newer activity attempt owns the source issue");
+  }
   return {
     source: { ...state.sourceAssociation },
     attempt: activity.attempt,
     acknowledged: !ended && !viaAbandonment,
     basis: viaAbandonment ? "operator-abandonment" : undefined,
+    attention,
   };
 }
 
@@ -214,74 +252,96 @@ export async function repairActivity({
     let mutated = false;
     // The writer identity this repair ran under (when the transport reports one), saved with its diagnostics.
     let repairIdentity;
-    const outcome = await synchronizeActivity({
-      createTracker: async ({ signal } = {}) => {
-        // The saved writer identity is never a rule here: the tracker may be built for the current credential, and
-        // `{ tracker, identity }` reports who that was, which is recorded with the repair diagnostics.
-        const made = normalizeCreatedTracker(
-          await createTracker({ source: selected.source })
-        );
-        if (!made) return undefined;
-        const { tracker } = made;
-        if (made.identity && !signal?.aborted) repairIdentity = made.identity;
-        return {
-          readIssueLabels: (request) => tracker.readIssueLabels(request),
-          addIssueLabel: (request) => {
-            mutated = true;
-            return tracker.addIssueLabel(request);
-          },
-          removeIssueLabel: (request) => {
-            mutated = true;
-            return tracker.removeIssueLabel(request);
-          },
-        };
-      },
-      // Fresh local facts before every observation: a failed reload or a changed selection stops the repair.
-      loadFacts: async () => {
-        try {
-          const current = await loadCurrent({
-            directory,
-            taskId,
-            acknowledgement,
-          });
-          if (JSON.stringify([current.attempt, current.source]) !== selection)
-            refuse(`The selection of task ${taskId} changed during repair`);
-          return { source: current.source, desired: "absent" };
-        } catch (error) {
-          reason = error instanceof Error ? error.message : String(error);
-          return null;
-        }
-      },
-      // Bounded bookkeeping only: the latest diagnostic and one event per finished attempt. Lifecycle facts stay.
-      record: async (diagnostic) => {
-        const state = JSON.parse(await readFile(statePath, "utf8"));
-        if (
-          state.activity?.attempt !== selected.attempt ||
-          !recordResolved(state)
-        )
-          throw new Error("the record changed since it was selected");
-        state.activity.sync = {
-          ...diagnostic,
-          attempt: selected.attempt,
-          source: "repair",
-          ...(repairIdentity ? { writerIdentity: repairIdentity } : {}),
-        };
-        if (diagnostic.status !== "pending")
-          (state.events ??= []).push({
-            type: "activity-repair",
+    let trackerPromise;
+    const synchronize = (label, desired, field) =>
+      synchronizeActivity({
+        label,
+        createTracker: async ({ signal } = {}) => {
+          // The saved writer identity is never a rule here: the tracker may be built for the current credential, and
+          // `{ tracker, identity }` reports who that was, which is recorded with the repair diagnostics.
+          const made = normalizeCreatedTracker(
+            await (trackerPromise ??= Promise.resolve(
+              createTracker({ source: selected.source })
+            ))
+          );
+          if (!made) return undefined;
+          const { tracker } = made;
+          if (made.identity && !signal?.aborted) repairIdentity = made.identity;
+          return {
+            readIssueLabels: (request) => tracker.readIssueLabels(request),
+            addIssueLabel: (request) => {
+              mutated = true;
+              return tracker.addIssueLabel(request);
+            },
+            removeIssueLabel: (request) => {
+              mutated = true;
+              return tracker.removeIssueLabel(request);
+            },
+          };
+        },
+        // Fresh local facts before every observation: a failed reload or a changed selection stops the repair.
+        loadFacts: async () => {
+          try {
+            const current = await loadCurrent({
+              directory,
+              taskId,
+              acknowledgement,
+            });
+            if (
+              JSON.stringify([current.attempt, current.source]) !== selection ||
+              current.attention !== selected.attention
+            )
+              refuse(`The selection of task ${taskId} changed during repair`);
+            return { source: current.source, desired };
+          } catch (error) {
+            reason = error instanceof Error ? error.message : String(error);
+            return null;
+          }
+        },
+        // Bounded bookkeeping only: the latest diagnostic and one event per finished attempt. Lifecycle facts stay.
+        record: async (diagnostic) => {
+          const state = JSON.parse(await readFile(statePath, "utf8"));
+          if (
+            state.activity?.attempt !== selected.attempt ||
+            !recordResolved(state)
+          )
+            throw new Error("the record changed since it was selected");
+          state.activity[field] = {
+            ...diagnostic,
             attempt: selected.attempt,
-            operation: diagnostic.operation,
-            status: diagnostic.status,
-            at: diagnostic.at,
-            ...(diagnostic.detail ? { detail: diagnostic.detail } : {}),
+            source: "repair",
             ...(repairIdentity ? { writerIdentity: repairIdentity } : {}),
-            ...(selected.basis ? { basis: selected.basis } : {}),
-            ...(selected.acknowledged ? { acknowledgement } : {}),
-          });
-        await save(statePath, `${JSON.stringify(state, null, 2)}\n`);
-      },
-      ...(budgetMs ? { budgetMs } : {}),
-    });
+          };
+          if (diagnostic.status !== "pending")
+            (state.events ??= []).push({
+              type: "activity-repair",
+              ...(label === ATTENTION_LABEL ? { label } : {}),
+              attempt: selected.attempt,
+              operation: diagnostic.operation,
+              status: diagnostic.status,
+              at: diagnostic.at,
+              ...(diagnostic.detail ? { detail: diagnostic.detail } : {}),
+              ...(repairIdentity ? { writerIdentity: repairIdentity } : {}),
+              ...(selected.basis ? { basis: selected.basis } : {}),
+              ...(selected.acknowledged ? { acknowledgement } : {}),
+            });
+          await save(statePath, `${JSON.stringify(state, null, 2)}\n`);
+        },
+        ...(budgetMs ? { budgetMs } : {}),
+      });
+    let outcome = await synchronize(ACTIVITY_LABEL, "absent", "sync");
+    let attention;
+    if (
+      selected.attention &&
+      ["confirmed", "unchanged"].includes(outcome.status)
+    ) {
+      attention = await synchronize(
+        ATTENTION_LABEL,
+        selected.attention,
+        "attentionSync"
+      );
+      if (attention.status !== "unchanged") outcome = attention;
+    }
     if (outcome.status === "skipped") {
       // Nothing was observed or changed unless an earlier pass already applied a delta.
       if (!mutated) refuse(reason ?? outcome.detail ?? "no safe local facts");
@@ -298,6 +358,15 @@ export async function repairActivity({
       source: selected.source,
       label: ACTIVITY_LABEL,
       ...outcome,
+      ...(attention
+        ? {
+            attention: {
+              label: ATTENTION_LABEL,
+              desired: selected.attention,
+              ...attention,
+            },
+          }
+        : {}),
     };
   } finally {
     await releaseLease(lock, owner);
@@ -312,7 +381,7 @@ const createRepairTracker = ({ source }) =>
   createActivityTracker({ repo: source.repo });
 
 export const REPAIR_USAGE =
-  'Usage: node coordinator/cli.mjs repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>]';
+  'Usage: node coordinator/cli.mjs repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>] [--unattended --writer-token-file <private file>]';
 
 function parseRepairArguments(args) {
   const names = {
@@ -351,7 +420,7 @@ export async function runRepairActivityCommand(args, dependencies = {}) {
           ...outcome,
           note:
             outcome.status === "confirmed" || outcome.status === "unchanged"
-              ? "Only the canonical activity label was observed or changed. Label absence is not proof that work stopped, and nothing else (outcome, report, state, lease) was touched."
+              ? "The canonical activity labels were reconciled with the saved outcome. Label absence is not proof that work stopped."
               : "The label may or may not have changed; no lifecycle fact was changed. Run repair-activity again later: it reloads current records and labels.",
         },
         null,

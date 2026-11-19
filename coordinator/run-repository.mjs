@@ -124,14 +124,21 @@ export async function initializeRunRepository({
 
 // `full: false` is the per-phase check: ownership, object-storage independence and head agreement, without the
 // whole-repository `git fsck` that initialization and recovery run (the default).
-export function reopenRunRepository(metadata, { git, full = true }) {
+export function reopenRunRepository(
+  metadata,
+  { git, full = true, retainedRef, restoreTaskRef = false }
+) {
   const fail = (reason) => {
     throw new Error(
       `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`
     );
   };
   try {
-    return verifyRunRepository(metadata, git, fail, full);
+    return verifyRunRepository(metadata, git, fail, {
+      full,
+      retainedRef,
+      restoreTaskRef,
+    });
   } catch (error) {
     // Missing paths and Git failures are reported like any other validation failure, naming the retained storage.
     if (
@@ -145,7 +152,12 @@ export function reopenRunRepository(metadata, { git, full = true }) {
   }
 }
 
-function verifyRunRepository(metadata, git, fail, full) {
+function verifyRunRepository(
+  metadata,
+  git,
+  fail,
+  { full, retainedRef, restoreTaskRef }
+) {
   if (metadata.version !== 1 || metadata.status !== "initialized")
     fail("unsupported or incomplete ownership metadata");
   const path = metadata.repositoryPath;
@@ -188,9 +200,34 @@ function verifyRunRepository(metadata, git, fail, full) {
   inspect(objects);
   git(path, "cat-file", "-e", `${metadata.startingCommit}^{commit}`);
   git(path, "cat-file", "-e", `${metadata.currentHead}^{commit}`);
-  if (full) git(path, "fsck", "--full", "--no-dangling");
-  if (git(path, "rev-parse", metadata.taskRef) !== metadata.currentHead)
-    fail("recorded task head differs");
+  const taskRefExists = hasRef(path, metadata.taskRef, git);
+  if (taskRefExists) {
+    if (
+      git(path, "show-ref", "--verify", "--hash", metadata.taskRef) !==
+      metadata.currentHead
+    )
+      fail("recorded task head differs");
+  } else {
+    if (
+      !/^[a-f0-9]{40}$/u.test(metadata.currentHead) ||
+      retainedRef !== `refs/factory/publication/${metadata.currentHead}`
+    )
+      fail(
+        "recorded task ref is absent and the exact retained publication ref is unavailable"
+      );
+    if (
+      git(path, "show-ref", "--verify", "--hash", retainedRef) !==
+      metadata.currentHead
+    )
+      fail("retained publication ref differs");
+    // A dangling symbolic ref also looks absent to show-ref. Never replace it.
+    if (symbolicRef(path, metadata.taskRef, git))
+      fail("recorded task ref is symbolic");
+  }
+  const agrees = (workspace) =>
+    (!taskRefExists &&
+      symbolicRef(workspace, "HEAD", git) === metadata.taskRef) ||
+    git(workspace, "rev-parse", "HEAD") === metadata.currentHead;
   if (metadata.taskWorkspace) {
     const workspace = realpathSync(metadata.taskWorkspace);
     if (
@@ -200,11 +237,38 @@ function verifyRunRepository(metadata, git, fail, full) {
       ) !== common
     )
       fail("task workspace ownership differs");
-    if (git(workspace, "rev-parse", "HEAD") !== metadata.currentHead)
-      fail("recorded workspace head differs");
-  } else if (git(path, "rev-parse", "HEAD") !== metadata.currentHead)
-    fail("recorded repository head differs");
+    if (!agrees(workspace)) fail("recorded workspace head differs");
+  } else if (!agrees(path)) fail("recorded repository head differs");
+  if (full) git(path, "fsck", "--full", "--no-dangling");
+  if (!taskRefExists && restoreTaskRef)
+    git(
+      path,
+      "update-ref",
+      "--no-deref",
+      metadata.taskRef,
+      metadata.currentHead,
+      ""
+    );
   return metadata;
+}
+
+function hasRef(path, ref, git) {
+  try {
+    git(path, "show-ref", "--verify", "--quiet", ref);
+    return true;
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    return false;
+  }
+}
+
+function symbolicRef(path, ref, git) {
+  try {
+    return git(path, "symbolic-ref", "--quiet", "--no-recurse", ref);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    return undefined;
+  }
 }
 
 export function containsPath(parent, child) {

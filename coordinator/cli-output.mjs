@@ -102,7 +102,8 @@ export function describeEndedRun({
 // diagnostic. The diagnostic is not a lifecycle state, and absence of the label proves nothing about other runs.
 function describeActivity(state) {
   if (!state.activity) return null;
-  const { label, policy, skipReason, attempt, sync } = state.activity;
+  const { label, policy, skipReason, attempt, sync, attentionSync } =
+    state.activity;
   return {
     label,
     policy,
@@ -110,6 +111,7 @@ function describeActivity(state) {
     source: state.sourceAssociation ?? null,
     attempt,
     sync: sync ?? null,
+    ...(attentionSync ? { attentionSync } : {}),
   };
 }
 

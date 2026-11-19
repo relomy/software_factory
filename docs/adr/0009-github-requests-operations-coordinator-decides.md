@@ -30,3 +30,12 @@ The operator wants to request factory work from GitHub (a phone), first by manua
 - Outages longer than GitHub's queue limit require manual re-requests. Add automated reconciliation only if this becomes a real inconvenience.
 - Workflow code from the default branch runs with the operator account's full access; this rests on the single trusted writer.
 - Unattended label-triggered writes require [#1](https://github.com/relomy/software_factory/issues/1): they fail closed without the designated writer credential.
+
+## Superseding decision (#236)
+
+Reapplying `agent:implement` to an issue with a saved run is an explicit
+request to recover an eligible implementation publication. The coordinator
+reruns the required checks on the exact retained commit and reconciles the
+branch, pull request, and outcome report. Otherwise it refuses the saved
+request. Actions still acts as transport and display. Its summary supplies
+bounded recovery instructions and a manual repair command when applicable.

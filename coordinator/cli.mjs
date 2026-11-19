@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
+import { writePublicationSummary } from "./actions-summary.mjs";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -19,6 +20,8 @@ import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import {
   defaultStateDirectory,
   loadTask,
+  publicationNeedsOperator,
+  publicationRecoveryProblem,
   resolveMainTip,
   runTask,
 } from "./engine.mjs";
@@ -26,6 +29,7 @@ import { checkCommitHooks } from "./hook-gate.mjs";
 import {
   initializeRunRepository,
   reconcileRunRepository,
+  reopenRunRepository,
 } from "./run-repository.mjs";
 
 import { runStatusCommand } from "./status.mjs";
@@ -39,6 +43,7 @@ import {
 import {
   parseSourceIssueFlag,
   describeSourceIssue,
+  issueNeedsAttention,
   normalizeSourceIssue,
   sameSourceIssue,
   taskSourceIssue,
@@ -54,7 +59,7 @@ import {
   prepareReviewRequest,
   reviewTask,
 } from "./review-request.mjs";
-import { taskFromIssue } from "./issue-task.mjs";
+import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
 
 import {
   resolveModelSelection,
@@ -128,7 +133,10 @@ export async function main(
     return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
   if (args[0] === "repair-activity")
-    return runRepairActivityCommand(args.slice(1));
+    return runRepairActivityCommand(args.slice(1), {
+      createTracker: ({ source }) =>
+        createActivityTracker({ repo: source.repo }),
+    });
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
@@ -222,6 +230,23 @@ async function runWithOptions(
       "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
     );
   if (options.issue !== undefined) options.implementFromMain = true;
+  const summarizeInActions =
+    options.issue !== undefined &&
+    process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
+    process.env.GITHUB_ACTIONS === "true" &&
+    Boolean(process.env.GITHUB_STEP_SUMMARY);
+  if (
+    options.recoverPublication &&
+    (!options.implementFromMain ||
+      !options.repositoryPath ||
+      options.noWriters ||
+      options.resumeChecks ||
+      !Number.isSafeInteger(options.issue) ||
+      options.issue < 1)
+  )
+    throw new Error(
+      "--recover-publication requires --issue and --repo with publication writers"
+    );
   if (
     !Number.isInteger(options.deadlineMinutes) ||
     options.deadlineMinutes < 1 ||
@@ -284,22 +309,68 @@ async function runWithOptions(
     options.issue !== undefined
       ? repositorySlug(resolve(options.repositoryPath))
       : undefined;
+  const stateDirectory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  const recoveryTaskId = options.recoverPublication
+    ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
+    : undefined;
+  const savedPublication = recoveryTaskId
+    ? await readSavedState(stateDirectory, recoveryTaskId)
+    : undefined;
+  if (savedPublication) {
+    const problem = publicationRecoveryProblem(savedPublication);
+    if (problem) {
+      if (summarizeInActions)
+        await writePublicationSummary({
+          taskId: savedPublication.taskId,
+          state: savedPublication,
+          stoppedAt: "recovery admission",
+          recoverability: retainedPublicationCommit(savedPublication),
+          needsAttention:
+            issueNeedsAttention(savedPublication) ||
+            publicationNeedsOperator(savedPublication),
+          next: "Inspect the saved run and restore retained storage if needed before requesting recovery again.",
+          unattended: Boolean(hostAccess),
+        });
+      throw new Error(problem);
+    }
+  }
+  const resumePublication = Boolean(savedPublication);
+  if (
+    resumePublication &&
+    (options.runner !== "sandcastle" ||
+      savedPublication.executionConfig?.runner !== "sandcastle")
+  )
+    throw new Error(
+      "Publication recovery requires the Sandcastle runner and the saved check commands"
+    );
   const suppliedTask = request
     ? request.task
-    : options.issue !== undefined
-      ? await taskFromIssue(
-          {
-            repo: resolvedRepository,
-            issue: options.issue,
-            noWriters: options.noWriters,
+    : savedPublication
+      ? {
+          id: recoveryTaskId,
+          title: savedPublication.inputIdentity?.title,
+          request: savedPublication.inputIdentity?.request,
+          input: {
+            head: savedPublication.inputIdentity?.head,
+            comments: savedPublication.request?.comments,
           },
-          { fetchIssue }
-        )
-      : await loadTask(resolve(options.task), {
-          headOptional:
-            options.implementFromMain ||
-            options.reviewPullRequest !== undefined,
-        });
+        }
+      : options.issue !== undefined
+        ? await taskFromIssue(
+            {
+              repo: resolvedRepository,
+              issue: options.issue,
+              noWriters: options.noWriters,
+            },
+            { fetchIssue }
+          )
+        : await loadTask(resolve(options.task), {
+            headOptional:
+              options.implementFromMain ||
+              options.reviewPullRequest !== undefined,
+          });
   // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
   // must agree). A task name, text, PR number or report destination never supplies it.
   const sourceIssue = resolveSourceIssue({
@@ -311,14 +382,12 @@ async function runWithOptions(
     options.branch = publicationBranch(suppliedTask.id);
   let task = suppliedTask;
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
-  const startingCommit = options.implementFromMain
-    ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) })
-    : undefined;
+  const startingCommit =
+    options.implementFromMain && !resumePublication
+      ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) })
+      : undefined;
   if (startingCommit)
     task = { ...task, input: { ...task.input, head: startingCommit } };
-  const stateDirectory = options.stateDir
-    ? resolve(options.stateDir)
-    : defaultStateDirectory();
 
   // The check and setup commands come from .factory.json at the run's starting commit, validated before any
   // writer, worktree or sandbox exists. A resume uses the commands saved with the run; runs using
@@ -335,21 +404,26 @@ async function runWithOptions(
     commit,
   });
   let commands = { setup: [], checks: [], commit: null };
-  const savedState = options.resumeChecks
-    ? await readSavedState(stateDirectory, task.id)
-    : undefined;
+  const savedState =
+    savedPublication ??
+    (options.resumeChecks
+      ? await readSavedState(stateDirectory, task.id)
+      : undefined);
   const savedExecution = savedState?.executionConfig;
-  options.modelSelection = resolveModelSelection(options, {
-    saved: savedExecution,
-    recovery: Boolean(options.resumeChecks),
-    historicalSelection: historicalCodexSelection(savedState),
-  });
+  options.modelSelection = resumePublication
+    ? (savedExecution.modelSelection ?? null)
+    : resolveModelSelection(options, {
+        saved: savedExecution,
+        recovery: Boolean(options.resumeChecks),
+        historicalSelection: historicalCodexSelection(savedState),
+      });
   if (options.modelSelection) {
     assertModelSelection(options.modelSelection);
     options.model = options.modelSelection.model;
-  } else if (options.resumeChecks) options.model = savedExecution?.model;
-  if (options.resumeChecks)
-    commands = await savedCommands(stateDirectory, task.id);
+  } else if (options.resumeChecks || resumePublication)
+    options.model = savedExecution?.model;
+  if (options.resumeChecks || resumePublication)
+    commands = savedCommands(savedState, task.id);
   else if (options.repositoryPath && options.reviewPullRequest === undefined) {
     // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
     if (!options.implementFromMain)
@@ -418,7 +492,7 @@ async function runWithOptions(
       stateDirectory,
       commands.checks,
       commands.setup,
-      { runId: lifecycle.runId }
+      { runId: lifecycle.runId, checksOnly: resumePublication }
     );
   } catch (error) {
     lifecycle.record("cli-error", {
@@ -459,6 +533,7 @@ async function runWithOptions(
         ? AbortSignal.any([controller.signal, hostAccess.signal])
         : controller.signal,
       resumeChecks: options.resumeChecks,
+      resumePublication,
       startFromMain: startingCommit
         ? { repositoryPath: resolve(options.repositoryPath) }
         : undefined,
@@ -477,7 +552,9 @@ async function runWithOptions(
       // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
       // saved legacy run keeps its source-repository behavior.
       initializeRunRepository:
-        options.runner === "sandcastle" && !options.resumeChecks
+        options.runner === "sandcastle" &&
+        !options.resumeChecks &&
+        !resumePublication
           ? ({ startingCommit: pinned, taskId, record }) =>
               initializeRunRepository({
                 sourcePath: resolve(options.repositoryPath),
@@ -491,8 +568,14 @@ async function runWithOptions(
               })
           : undefined,
       // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
-      reopenRunRepository: (metadata) =>
-        reconcileRunRepository(metadata, { git: hostGit }),
+      reopenRunRepository: (metadata, retainedRef) =>
+        resumePublication
+          ? reopenRunRepository(metadata, {
+              git: hostGit,
+              retainedRef,
+              restoreTaskRef: true,
+            })
+          : reconcileRunRepository(metadata, { git: hostGit }),
       intervention: options.intervention,
       ...(writers
         ? {
@@ -506,28 +589,30 @@ async function runWithOptions(
       ...(options.implementFromMain && options.noWriters
         ? { report: { local: true }, writerIdentity: { mode: "none" } }
         : {}),
-      executionConfig: {
-        runner: options.runner,
-        ...(options.resumeChecks &&
-        Object.hasOwn(savedExecution ?? {}, "provider")
-          ? { provider: savedExecution.provider }
-          : {}),
-        ...(!options.resumeChecks ||
-        Object.hasOwn(savedExecution ?? {}, "modelSelection")
-          ? { modelSelection: options.modelSelection }
-          : {}),
-        model: options.runner === "sandcastle" ? options.model : null,
-        authDirectory:
-          options.runner === "sandcastle" && options.codexHome
-            ? resolve(options.codexHome)
-            : null,
-        repositoryPath: options.repositoryPath ?? null,
-        branch: options.branch ?? null,
-        checkCommands: commands.checks,
-        setupCommands: commands.setup,
-        factoryConfigCommit: commands.commit,
-        deadlineMinutes: options.deadlineMinutes,
-      },
+      executionConfig: resumePublication
+        ? savedExecution
+        : {
+            runner: options.runner,
+            ...(options.resumeChecks &&
+            Object.hasOwn(savedExecution ?? {}, "provider")
+              ? { provider: savedExecution.provider }
+              : {}),
+            ...(!options.resumeChecks ||
+            Object.hasOwn(savedExecution ?? {}, "modelSelection")
+              ? { modelSelection: options.modelSelection }
+              : {}),
+            model: options.runner === "sandcastle" ? options.model : null,
+            authDirectory:
+              options.runner === "sandcastle" && options.codexHome
+                ? resolve(options.codexHome)
+                : null,
+            repositoryPath: options.repositoryPath ?? null,
+            branch: options.branch ?? null,
+            checkCommands: commands.checks,
+            setupCommands: commands.setup,
+            factoryConfigCommit: commands.commit,
+            deadlineMinutes: options.deadlineMinutes,
+          },
       diagnosticsRunId: lifecycle.runId,
       observer: createLangfuseObserver({
         diagnostic: (message) => console.error(message),
@@ -538,6 +623,7 @@ async function runWithOptions(
         writers,
         sourceIssue,
         createActivityTracker,
+        unattended: Boolean(hostAccess),
       }),
     });
   } catch (error) {
@@ -559,6 +645,15 @@ async function runWithOptions(
         name: error instanceof Error ? error.name : "Error",
         message: error instanceof Error ? error.message : String(error),
       });
+      if (summarizeInActions)
+        await writePublicationSummary({
+          taskId: task.id,
+          state: savedPublication,
+          stoppedAt: "run admission",
+          recoverability: retainedPublicationCommit(savedPublication),
+          next: "Inspect the coordinator log and saved run on the factory host before submitting another request.",
+          unattended: Boolean(hostAccess),
+        });
       throw error;
     }
   } finally {
@@ -586,15 +681,94 @@ async function runWithOptions(
       runError instanceof Error ? runError.message : String(runError)
     );
   }
+  if (summarizeInActions)
+    await writePublicationSummary({
+      taskId: task.id,
+      state,
+      ...publicationSummary(state),
+      unattended: Boolean(hostAccess),
+    });
   const exitCode = runError
     ? exitCodeForStatus(state.status) || 1
-    : exitCodeForStatus(state.status);
+    : exitCodeForStatus(state.status) ||
+      (state.publicationNeedsAttention ? 1 : 0);
   lifecycle.record("run-ended", {
     exitCode,
     status: state.status,
     phase: state.currentPhase ?? null,
   });
   return exitCode;
+}
+
+function retainedPublicationCommit(state) {
+  const intent = state?.events?.findLast(
+    (event) => event.type === "publication-started"
+  );
+  if (!intent) return "could not be determined";
+  if (
+    state.runRepository?.currentHead !== state.currentHead ||
+    (state.currentHead !== intent.commit &&
+      state.currentHead !== state.publication?.commit)
+  )
+    return "unavailable for recovery";
+  try {
+    reopenRunRepository(state.runRepository, {
+      git: hostGit,
+      full: false,
+      retainedRef:
+        state.currentHead === intent.commit ? intent.retainedRef : undefined,
+    });
+    return "available";
+  } catch {
+    return "unavailable for recovery in the recorded run repository";
+  }
+}
+
+function publicationSummary(state) {
+  const recoverability = retainedPublicationCommit(state);
+  if (state.publicationNeedsAttention)
+    return {
+      stoppedAt:
+        state.failedPhase === "publication"
+          ? "branch or draft pull request publication"
+          : state.report?.status === "failed" &&
+              state.publication?.pullRequest &&
+              !state.failedPhase &&
+              !state.failedStage
+            ? "outcome reporting"
+            : "checks before publication",
+      recoverability,
+      next:
+        recoverability === "available" && !publicationRecoveryProblem(state)
+          ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
+          : "Inspect the saved run and restore retained storage if needed before requesting recovery.",
+    };
+  const stoppedAt =
+    state.failedPhase ?? state.failedStage ?? state.history?.at(-1)?.phase;
+  const knownPhase = [
+    "repository-initialization",
+    "setup",
+    "implementation",
+    "checks",
+    "correction",
+    "review",
+    "final-checks",
+  ].includes(stoppedAt);
+  return {
+    stoppedAt: state.publicationRecovered
+      ? "draft publication and outcome reporting"
+      : state.status === "human-review"
+        ? "completed"
+        : knownPhase
+          ? stoppedAt
+          : "before completion",
+    recoverability,
+    next: state.publicationRecovered
+      ? "Request Review on the draft pull request."
+      : state.status === "human-review"
+        ? "See the pull request for the outcome."
+        : "Inspect the coordinator log for the saved outcome.",
+  };
 }
 
 function resolveSourceIssue({ options, task, resolvedRepository }) {
@@ -628,6 +802,7 @@ function issueActivity({
   writers,
   sourceIssue: source,
   createActivityTracker,
+  unattended,
 }) {
   const skipReason = options.noWriters
     ? "no-writers"
@@ -637,7 +812,9 @@ function issueActivity({
   let built;
   return {
     ...(source ? { source } : {}),
+    ...(options.issue !== undefined ? { clearAttention: true } : {}),
     ...(skipReason ? { skipReason } : {}),
+    unattended,
     // One transport serves the add and the removal; a failed construction is never cached.
     createTracker: async (effective) => {
       built ??= Promise.resolve(
@@ -758,6 +935,10 @@ function parseOptions(args) {
       options.resumeChecks = true;
       continue;
     }
+    if (option === "--recover-publication") {
+      options.recoverPublication = true;
+      continue;
+    }
     if (option === "--review-pr") {
       const value = args[index + 1];
       if (!value || value.startsWith("--"))
@@ -795,8 +976,7 @@ function parseOptions(args) {
 
 // The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused,
 // and so is one that records no check commands.
-async function savedCommands(stateDirectory, taskId) {
-  const saved = await readSavedState(stateDirectory, taskId);
+function savedCommands(saved, taskId) {
   if (!saved)
     throw new Error(`No saved checks-failed state exists for task ${taskId}`);
   if (saved.executionConfig?.readinessOnly === true)
@@ -878,6 +1058,7 @@ async function makePhaseRunner(
     branch: options.branch,
     model: options.model,
     modelSelection: options.modelSelection,
+    checksOnly: correlation.checksOnly,
     codexHome: options.codexHome,
     claudeTokenFile: options.claudeTokenFile,
     checks,

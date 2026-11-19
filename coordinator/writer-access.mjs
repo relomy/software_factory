@@ -95,9 +95,9 @@ export async function writerAccess(args, { gh, stateDirectory }) {
     } else remaining.push(args[i]);
   }
   if (!unattended && !file) return { args: remaining };
-  if (!["run", "review", "explore"].includes(args[0]))
+  if (!["run", "review", "explore", "repair-activity"].includes(args[0]))
     throw new Error(
-      "Writer credential flags apply only to run, review and explore"
+      "Writer credential flags apply only to run, review, explore and repair-activity"
     );
   if (unattended && !file)
     throw new Error("--unattended requires --writer-token-file");

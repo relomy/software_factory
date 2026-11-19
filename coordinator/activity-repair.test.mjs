@@ -78,6 +78,25 @@ test("physical canonical aliases are accepted and an already-correct label is a 
     assert.equal(await exists(join(canonical, "active-task.lock")), false);
   }));
 
+test("manual repair projects a stopped publication to needs-attention and preserves unrelated labels", () =>
+  withCanonical(async ({ canonical }) => {
+    await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
+    const state = await savedState(canonical, "task-a");
+    state.publicationNeedsAttention = true;
+    await writeFile(join(canonical, "task-a.json"), JSON.stringify(state));
+    const tracker = fakeTracker({ labels: [LABEL, "bug"] });
+    assert.equal((await repair(canonical, { tracker })).status, "confirmed");
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
+    assert.equal((await repair(canonical, { tracker })).status, "unchanged");
+
+    await endedRun(canonical, { id: "task-b", tracker: stuckTracker([]) });
+    await assert.rejects(
+      repair(canonical, { tracker }),
+      /newer activity attempt/
+    );
+    assert.deepEqual(tracker.labels, ["bug", "agent:needs-attention"]);
+  }));
+
 test("an unmanaged selection is refused without consulting or substituting canonical state", () =>
   withCanonical(async ({ canonical, alternate }) => {
     await endedRun(canonical, { tracker: stuckTracker([LABEL]) });

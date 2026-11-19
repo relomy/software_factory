@@ -704,4 +704,169 @@ test("the head being published is recorded durably before the push", () =>
       recorded.map((event) => event.commit),
       [editedHead]
     );
+
+    const saved = await read(stateDirectory);
+    const phases = [];
+    const recovery = {
+      coordinatorIdentity,
+      resumePublication: true,
+      reopenRunRepository: (repository) => repository,
+      activity: {
+        source: { repo: "owner/repo", issue: 42 },
+        skipReason: "fixture",
+      },
+      publication: {
+        git: { remoteBranchSha: async () => editedHead },
+        tracker: {
+          findPullRequest: async () => ({
+            number: 7,
+            draft: true,
+            state: "open",
+          }),
+        },
+      },
+    };
+    saved.sourceAssociation = recovery.activity.source;
+    await writeFile(
+      join(stateDirectory, `${task.id}.json`),
+      JSON.stringify(saved)
+    );
+    const runner = {
+      async run(phase, context) {
+        phases.push(phase);
+        assert.equal(context.currentHead, editedHead);
+        return { result: "passed" };
+      },
+    };
+    const resumed = await runTask(
+      { ...task, input: { head: saved.startingCommit } },
+      runner,
+      stateDirectory,
+      recovery
+    );
+    assert.deepEqual(phases, ["checks"]);
+    assert.equal(resumed.publication.commit, editedHead);
+    assert.equal(resumed.publication.pullRequest.number, 7);
+  }));
+
+test("report recovery verifies the final reviewed commit without writing to the branch or PR", () =>
+  withEnvironment(async ({ stateDirectory, source, metadata }) => {
+    const finalHead = "5".repeat(40);
+    let remoteHead;
+    const pr = { number: 7, draft: true, state: "open" };
+    let recovering = false;
+    let reportBody;
+    const options = {
+      coordinatorIdentity,
+      activity: {
+        source: { repo: "owner/repo", issue: 42 },
+        skipReason: "fixture",
+      },
+      publication: {
+        git: {
+          remoteBranchSha: async () => remoteHead,
+          async publishBranch({ commit }) {
+            assert.equal(recovering, false);
+            remoteHead = commit;
+          },
+        },
+        tracker: {
+          findPullRequest: async () => ({
+            ...pr,
+            head: remoteHead,
+            baseBranch: "main",
+            crossRepository: false,
+          }),
+          async updatePullRequest() {
+            assert.equal(recovering, false);
+          },
+          async postReviewComment() {
+            assert.equal(recovering, false);
+            return { id: 1 };
+          },
+          async markReady() {
+            assert.equal(recovering, false);
+            pr.draft = false;
+            return { ...pr };
+          },
+        },
+      },
+      report: {
+        issue: 42,
+        reporter: {
+          async publish({ body }) {
+            if (!recovering) throw new Error("outcome report failed");
+            reportBody = body;
+            return { status: "published" };
+          },
+        },
+      },
+    };
+    const prText = {
+      prTitle: "feat: update behavior",
+      prBody:
+        "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+    };
+    const original = await runTask(
+      task,
+      {
+        async run(phase) {
+          if (phase === "implementation")
+            return { result: "implemented", head: editedHead, ...prText };
+          if (phase === "review")
+            return {
+              result: "reviewed",
+              reviewedHead: editedHead,
+              head: finalHead,
+              ...prText,
+            };
+          return { result: "passed" };
+        },
+      },
+      stateDirectory,
+      {
+        ...options,
+        startFromMain: { repositoryPath: source },
+        initializeRunRepository: ({ record }) => record(metadata),
+      }
+    );
+    assert.equal(original.status, "human-review");
+    assert.equal(original.report.status, "failed");
+    assert.equal(original.publication.commit, finalHead);
+    assert.equal(
+      original.events.find(({ type }) => type === "publication-started").commit,
+      editedHead
+    );
+
+    recovering = true;
+    const resume = () =>
+      runTask(
+        { ...task, input: { head: original.startingCommit } },
+        {
+          async run(phase, context) {
+            assert.equal(phase, "checks");
+            assert.equal(context.currentHead, finalHead);
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          ...options,
+          resumePublication: true,
+          reopenRunRepository: (repository) => repository,
+        }
+      );
+    remoteHead = editedHead;
+    await assert.rejects(
+      resume(),
+      /remote publication branch points to a different commit/u
+    );
+    assert.doesNotMatch(reportBody, /different commit/u);
+    remoteHead = finalHead;
+    const recovered = await resume();
+    assert.deepEqual(recovered.publication, original.publication);
+    assert.deepEqual(recovered.review, original.review);
+    assert.equal(recovered.status, "human-review");
+    assert.equal(recovered.report.status, "published");
+    assert.match(reportBody, new RegExp(finalHead, "u"));
   }));

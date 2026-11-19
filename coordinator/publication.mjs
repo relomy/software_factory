@@ -62,6 +62,8 @@ export async function publishDraftPullRequest({
   task,
   state,
   update = false,
+  recovery = false,
+  reportOnly = false,
 }) {
   const { git, tracker, base = "main", closes } = publication;
   const prior = state.publication;
@@ -71,11 +73,55 @@ export async function publishDraftPullRequest({
     throw new Error("Publication requires the run's recorded starting commit");
 
   // A run in independent storage publishes from there, never from the source checkout it was cloned from.
-  const independent = state.runRepository
-    ? { runRepository: state.runRepository }
-    : {};
+  const independent = {
+    ...(state.runRepository ? { runRepository: state.runRepository } : {}),
+    ...(recovery ? { recovery } : {}),
+  };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });
+  const marker = runMarker(task.id);
+  let recoveredPullRequest;
+  if (recovery) {
+    if (remoteSha && remoteSha !== commit)
+      throw new Error(
+        "The remote publication branch points to a different commit; inspect the branch before retrying"
+      );
+    recoveredPullRequest = await tracker.findPullRequest({
+      branch,
+      marker,
+      recovery,
+    });
+    if (
+      recoveredPullRequest &&
+      (!remoteSha ||
+        ["closed", "merged"].includes(recoveredPullRequest.state) ||
+        recoveredPullRequest.crossRepository ||
+        (recoveredPullRequest.head && recoveredPullRequest.head !== commit) ||
+        (recoveredPullRequest.baseBranch &&
+          recoveredPullRequest.baseBranch !== base) ||
+        (prior?.pullRequest &&
+          recoveredPullRequest.number !== prior.pullRequest.number))
+    )
+      throw new Error(
+        "The existing pull request conflicts with saved publication; inspect it before retrying"
+      );
+    if ((prior?.pullRequest || reportOnly) && !recoveredPullRequest)
+      throw new Error(
+        "The saved pull request could not be reconciled; inspect it before retrying"
+      );
+    if (
+      reportOnly &&
+      (recoveredPullRequest.head !== commit ||
+        recoveredPullRequest.baseBranch !== base ||
+        recoveredPullRequest.state !== "open" ||
+        recoveredPullRequest.crossRepository !== false ||
+        recoveredPullRequest.draft !== prior.pullRequest.draft)
+    )
+      throw new Error(
+        "The published pull request no longer matches the saved outcome; inspect it before retrying"
+      );
+    if (reportOnly) return prior;
+  }
   let expectedRemoteSha;
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
@@ -97,6 +143,7 @@ export async function publishDraftPullRequest({
       commit,
       startingCommit: state.startingCommit,
       ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
+      ...(recovery ? { requireAbsent: true } : {}),
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
     });
@@ -106,11 +153,13 @@ export async function publishDraftPullRequest({
     throw new Error(
       `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`
     );
-  if (prior && prior.commit === commit && prior.pullRequest) return prior;
+  if (!recovery && prior && prior.commit === commit && prior.pullRequest)
+    return prior;
 
-  const marker = runMarker(task.id);
-  let pullRequest =
-    prior?.pullRequest ?? (await tracker.findPullRequest({ branch, marker }));
+  let pullRequest = recovery
+    ? recoveredPullRequest
+    : (prior?.pullRequest ??
+      (await tracker.findPullRequest({ branch, marker })));
   if (pullRequest && ["closed", "merged"].includes(pullRequest.state)) {
     throw new Error(
       `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`
@@ -131,7 +180,15 @@ export async function publishDraftPullRequest({
       }),
     });
   }
-  return { branch, commit, startingCommit: state.startingCommit, pullRequest };
+  return {
+    ...(recovery ? prior : {}),
+    branch,
+    commit,
+    startingCommit: state.startingCommit,
+    pullRequest: recovery
+      ? { ...prior?.pullRequest, ...pullRequest }
+      : pullRequest,
+  };
 }
 
 // Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
@@ -351,6 +408,7 @@ export async function completeReview({ publication, task, state }) {
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
+  repo,
   env = {},
   access,
 }) {
@@ -426,14 +484,31 @@ export function createGitPublisher({
       throw error;
     }
   };
-  const intended = async (runRepository) => {
+  const intended = async (runRepository, recovery) => {
     // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
     // guard checks the URL that is actually pushed to.
     const configured = (
-      await run(["remote", "get-url", "--push", remote]).catch(() => ({
-        stdout: remote,
-      }))
+      await run([
+        "remote",
+        "get-url",
+        "--push",
+        ...(recovery ? ["--all"] : []),
+        remote,
+      ]).catch((error) => {
+        if (recovery) throw error;
+        return { stdout: remote };
+      })
     ).stdout.trim();
+    if (recovery && repo) {
+      const target =
+        /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
+          configured
+        )?.[1];
+      if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
+        throw new Error(
+          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL"
+        );
+    }
     const destination =
       configured.includes("://") ||
       /^[^/]+@[^/]+:/u.test(configured) ||
@@ -454,12 +529,23 @@ export function createGitPublisher({
     return destination;
   };
   return {
-    async remoteBranchSha({ branch, runRepository }) {
+    async retainCommit({ runRepository, commit }) {
+      const ref = `refs/factory/publication/${commit}`;
+      const home = runRepository.repositoryPath;
+      const existing = await run(
+        ["for-each-ref", "--format=%(objectname)", ref],
+        home
+      );
+      if (existing.stdout.trim() !== commit)
+        await run(["update-ref", ref, commit, ""], home);
+      return ref;
+    },
+    async remoteBranchSha({ branch, runRepository, recovery }) {
       const { stdout } = runRepository
         ? await run(
             [
               "ls-remote",
-              await intended(runRepository),
+              await intended(runRepository, recovery),
               `refs/heads/${branch}`,
             ],
             runRepository.repositoryPath
@@ -472,6 +558,8 @@ export function createGitPublisher({
       commit,
       startingCommit,
       expectedRemoteSha,
+      requireAbsent,
+      recovery,
       runRepository,
       setupCommands = [],
     }) {
@@ -491,9 +579,10 @@ export function createGitPublisher({
         );
       }
       const ref = `refs/heads/${branch}`;
-      const mode = expectedRemoteSha
-        ? `--force-with-lease=${ref}:${expectedRemoteSha}`
-        : "--force";
+      const mode =
+        expectedRemoteSha || requireAbsent
+          ? `--force-with-lease=${ref}:${expectedRemoteSha ?? ""}`
+          : "--force";
       if (!runRepository) {
         const result = await run(["push", mode, remote, `${commit}:${ref}`]);
         return {
@@ -502,7 +591,7 @@ export function createGitPublisher({
           ...(result.prePush ? { prePush: result.prePush } : {}),
         };
       }
-      const destination = await intended(runRepository);
+      const destination = await intended(runRepository, recovery);
       const checkout = await mkdtemp(join(dirname(home), "publication-"));
       try {
         await run(["worktree", "add", "--detach", checkout, commit], home);
@@ -611,6 +700,7 @@ export function closingReference({ issue, issueRepo, repo }) {
 export function createProductionPublication({
   credential,
   repositoryPath,
+  repo,
   remote = "origin",
   tracker,
   base,
@@ -626,6 +716,7 @@ export function createProductionPublication({
     : null;
   const git = createGitPublisher({
     repositoryPath,
+    repo,
     remote,
     access,
     env: !token

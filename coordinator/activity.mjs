@@ -13,9 +13,23 @@ import {
 } from "./execution-run.mjs";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
+export const ATTENTION_LABEL = "agent:needs-attention";
+const OPERATOR_ACTION_OUTCOMES = new Set([
+  "failed",
+  "checks-failed",
+  "needs-human",
+]);
 // One small total budget per synchronization (observe, delta, verify and at most one fresh retry).
 export const SYNC_BUDGET_MS = 10_000;
 const DETAIL_LIMIT = 300;
+
+export function issueNeedsAttention(state) {
+  return (
+    state?.publicationNeedsAttention === true ||
+    (state?.activity?.managesAttention === true &&
+      OPERATOR_ACTION_OUTCOMES.has(state.status))
+  );
+}
 
 const SKIP_EXPLANATIONS = {
   "alternate-state-directory":
@@ -172,6 +186,7 @@ export async function synchronizeActivity({
   createTracker,
   loadFacts,
   record,
+  label = ACTIVITY_LABEL,
   budgetMs = SYNC_BUDGET_MS,
 }) {
   const budget = new AbortController();
@@ -206,7 +221,7 @@ export async function synchronizeActivity({
       const current = await within(signal, () =>
         tracker.readIssueLabels(request)
       );
-      if (current.includes(ACTIVITY_LABEL) === want) {
+      if (current.includes(label) === want) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         await save({ operation, status: "unchanged" });
         return { status: "unchanged" };
@@ -223,8 +238,8 @@ export async function synchronizeActivity({
         // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         await within(signal, () =>
           want
-            ? tracker.addIssueLabel({ ...request, label: ACTIVITY_LABEL })
-            : tracker.removeIssueLabel({ ...request, label: ACTIVITY_LABEL })
+            ? tracker.addIssueLabel({ ...request, label })
+            : tracker.removeIssueLabel({ ...request, label })
         );
       } catch (error) {
         // The effect may have happened: only the next observation decides, never a replay.
@@ -236,7 +251,7 @@ export async function synchronizeActivity({
         tracker.readIssueLabels(request)
       );
       uncertain = false;
-      if (verified.includes(ACTIVITY_LABEL) === want) {
+      if (verified.includes(label) === want) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
         return (await save({ operation, status: "confirmed" }))
           ? { status: "confirmed" }
@@ -519,7 +534,7 @@ export async function admitActivity({
   let attempt;
   let enabled = false;
 
-  const facts = (want) => async () => {
+  const facts = (want, requiresEnd) => async () => {
     let saved;
     try {
       saved = JSON.parse(await readFile(statePath, "utf8"));
@@ -532,19 +547,19 @@ export async function admitActivity({
     const ended = recordEnded(saved);
     const running =
       recordKind(saved) === "explore" ? !ended : saved.status === "running";
-    // Presence follows a running execution; absence only follows a saved terminal outcome.
-    if (want === "present" ? !running : !ended) return null;
+    // The saved attempt must own the requested running or terminal projection.
+    if (requiresEnd ? !ended : !running) return null;
     return { source: saved.sourceAssociation, desired: want };
   };
 
-  const record = async (diagnostic) => {
+  const record = async (diagnostic, field) => {
     if (state.activity.attempt !== attempt)
       throw new Error("a later attempt owns this record");
     // A diagnostic that was not saved is never left in memory, where a later save would make it a claim.
-    const previous = state.activity.sync;
+    const previous = state.activity[field];
     const adoptsIdentity = builtIdentity && !state.writerIdentity;
     if (adoptsIdentity) state.writerIdentity = builtIdentity;
-    state.activity.sync = {
+    state.activity[field] = {
       ...diagnostic,
       ...(diagnostic.detail ? { detail: bounded(diagnostic.detail) } : {}),
       attempt,
@@ -555,7 +570,7 @@ export async function admitActivity({
         persist(statePath, state)
       );
     } catch (error) {
-      state.activity.sync = previous;
+      state.activity[field] = previous;
       if (adoptsIdentity) delete state.writerIdentity;
       throw error;
     }
@@ -572,17 +587,32 @@ export async function admitActivity({
     return tracker;
   };
 
-  const synchronize = async (want) => {
+  const synchronize = async (
+    want,
+    { label = ACTIVITY_LABEL, ended = want === "absent" } = {}
+  ) => {
     const outcome = await synchronizeActivity({
       createTracker,
-      loadFacts: facts(want),
-      record,
+      loadFacts: facts(want, ended),
+      record: (diagnostic) =>
+        record(diagnostic, label === ACTIVITY_LABEL ? "sync" : "attentionSync"),
+      label,
       budgetMs,
     });
-    if (outcome.status === "failed" || outcome.status === "unknown")
+    if (outcome.status === "failed" || outcome.status === "unknown") {
+      const operation = want === "present" ? "add" : "removal";
+      const detail = outcome.detail ? `: ${outcome.detail}` : "";
+      const credential = activity.unattended
+        ? ' --unattended --writer-token-file "$FACTORY_WRITER_TOKEN_FILE"'
+        : "";
+      const repair =
+        ended || label === ATTENTION_LABEL
+          ? `; after the execution ends, run node coordinator/cli.mjs repair-activity --task-id ${taskId}${credential}`
+          : "";
       warn(
-        `Activity label ${ACTIVITY_LABEL} ${want === "present" ? "add" : "removal"} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected`
+        `Activity label ${label} ${operation} ${outcome.status}${detail}; execution is unaffected${repair}`
       );
+    }
     return outcome;
   };
 
@@ -604,6 +634,7 @@ export async function admitActivity({
         policy: reason ? "skipped" : "enabled",
         ...(reason ? { skipReason: reason } : {}),
         attempt,
+        ...(activity.clearAttention ? { managesAttention: true } : {}),
         acceptedAt: new Date().toISOString(),
       };
       (state.events ??= []).push({
@@ -630,10 +661,22 @@ export async function admitActivity({
       if (reason) return;
       enabled = true;
       await synchronize("present");
+      if (activity.clearAttention)
+        await synchronize("absent", { label: ATTENTION_LABEL, ended: false });
     },
     async finalize() {
       if (!enabled) return;
-      await synchronize("absent");
+      const removal = await synchronize("absent");
+      if (!["confirmed", "unchanged"].includes(removal.status)) return;
+      if (issueNeedsAttention(state))
+        await synchronize("present", { label: ATTENTION_LABEL, ended: true });
+      else if (
+        state.activity.managesAttention &&
+        !["confirmed", "unchanged"].includes(
+          state.activity.attentionSync?.status
+        )
+      )
+        await synchronize("absent", { label: ATTENTION_LABEL, ended: true });
     },
   };
 }

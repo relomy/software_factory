@@ -139,6 +139,25 @@ for (const name of ["human-review", "needs-human", "checks-failed", "failed"]) {
     }));
 }
 
+test("implementation attention follows the ended outcome and clears when a replacement is accepted", () =>
+  withDirectories(async ({ state }) => {
+    const attention = "agent:needs-attention";
+    const tracker = fakeTracker({ labels: ["bug"] });
+    const { activity } = activityFor(state, tracker, { clearAttention: true });
+    const failed = await run("needs-human", state, { activity });
+    assert.equal(failed.result.status, "needs-human");
+    assert.deepEqual(tracker.labels, ["bug", attention]);
+
+    const replaced = await run(
+      "human-review",
+      state,
+      { activity },
+      taskNamed("replacement")
+    );
+    assert.equal(replaced.result.status, "human-review");
+    assert.deepEqual(tracker.labels, ["bug"]);
+  }));
+
 test("a label that is already present needs no add, and one already absent at the end needs no remove", () =>
   withDirectories(async ({ root, state }) => {
     const present = fakeTracker({ labels: ["bug", LABEL] });

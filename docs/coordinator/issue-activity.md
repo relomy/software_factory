@@ -11,7 +11,14 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 - **Presence may be stale.** A crash, an unreachable GitHub or a lost response leaves the label in place until a later fresh attempt or repair.
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
-- **One label, exclusive.** The factory owns `agent:in-progress` exclusively. Already-present labels are observed state, not a conflict, and need no adoption step. The factory touches no other label: it adds and removes this one by name, preserves unrelated and concurrently added labels, never replaces the set, and never creates the repository label (create it once yourself; a missing label is reported and skipped).
+- **Coordinator-owned labels.** The factory owns `agent:in-progress` and
+  `agent:needs-attention`. On a safely ended implementation attempt
+  that needs operator action, it removes `agent:in-progress` and sets
+  `agent:needs-attention` under the same lease. Accepting an implementation or
+  publication recovery clears attention. It adds and removes labels by name,
+  preserves unrelated labels, and expects both labels to be provisioned once
+  on the repository. If the writer stops, run the task-specific
+  `repair-activity` command manually to reconcile the latest attempt.
 
 ## Direct invocation
 
