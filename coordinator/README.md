@@ -183,6 +183,37 @@ Exit 0 means the label is confirmed absent (`confirmed`) or was already (`unchan
 
 ## Recovery
 
+### Resume implementation publication
+
+After a failed publication, resolve the blocker shown in Actions and reapply
+`agent:implement` on the source issue. With a saved record, this request is
+reserved for publication recovery. The coordinator reopens the recorded run
+repository, reruns its saved checks and hook gate against the exact saved
+commit, and reconciles the branch, pull request and outcome report. A check or
+hook failure ends the attempt for operator attention. Recovery runs without a
+model. Once the draft is available, request Review on it to continue.
+
+The same request is available on the factory host as
+`node coordinator/cli.mjs run --issue <number> --repo <checkout> --recover-publication`,
+with the ordinary Sandcastle and writer flags. Without a saved record, the
+request is a first implementation. If the record is ineligible, the coordinator
+refuses and preserves it. The Actions workflow makes no automatic retries.
+
+New attempts retain the commit in the run repository at
+`refs/factory/publication/<commit>` before contacting the publication
+destination. If the recorded repository or task workspace is missing or
+changed, inspect the saved record and restore its exact storage before
+retrying. The coordinator refuses conflicting branch or pull request state.
+
+For a failed publication that needs operator action, the coordinator clears
+`agent:in-progress` and sets `agent:needs-attention` when its writer can still
+access GitHub. Create the repository label `agent:needs-attention` before using
+this projection. If label reconciliation fails, use the task-specific
+`repair-activity` command in the Actions summary on the factory host after
+verifying the execution stopped. For unattended repair, point
+`FACTORY_WRITER_TOKEN_FILE` at the private writer credential file when running
+the printed command.
+
 | Situation                                                        | Command                                         | Notes                                                                                                                                      |
 | ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Run ended `checks-failed`, or was interrupted after implementing | the original `run` flags plus `--resume-checks` | Same task identity and configuration. Skips implementation; reconciles the ended-run report on completion.                                 |

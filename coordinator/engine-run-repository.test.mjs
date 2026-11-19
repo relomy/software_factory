@@ -704,4 +704,47 @@ test("the head being published is recorded durably before the push", () =>
       recorded.map((event) => event.commit),
       [editedHead]
     );
+
+    const saved = await read(stateDirectory);
+    const phases = [];
+    const recovery = {
+      coordinatorIdentity,
+      resumePublication: true,
+      reopenRunRepository: (repository) => repository,
+      activity: {
+        source: { repo: "owner/repo", issue: 42 },
+        skipReason: "fixture",
+      },
+      publication: {
+        git: { remoteBranchSha: async () => editedHead },
+        tracker: {
+          findPullRequest: async () => ({
+            number: 7,
+            draft: true,
+            state: "open",
+          }),
+        },
+      },
+    };
+    saved.sourceAssociation = recovery.activity.source;
+    await writeFile(
+      join(stateDirectory, `${task.id}.json`),
+      JSON.stringify(saved)
+    );
+    const runner = {
+      async run(phase, context) {
+        phases.push(phase);
+        assert.equal(context.currentHead, editedHead);
+        return { result: "passed" };
+      },
+    };
+    const resumed = await runTask(
+      { ...task, input: { head: saved.startingCommit } },
+      runner,
+      stateDirectory,
+      recovery
+    );
+    assert.deepEqual(phases, ["checks"]);
+    assert.equal(resumed.publication.commit, editedHead);
+    assert.equal(resumed.publication.pullRequest.number, 7);
   }));

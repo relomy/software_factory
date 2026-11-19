@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
+import { createGitPublisher } from "./publication.mjs";
+import { createIssueReporter } from "./report.mjs";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -122,5 +124,173 @@ test("a new task-file run roots every phase in its run repository, never the sou
     assert.equal(
       (await readState(stateDir)).runRepository.status,
       "initialized"
+    );
+  }));
+
+test("an Implement request reconciles a lost push, draft and report response at the retained commit", () =>
+  withSource(async ({ source, stateDir, root }) => {
+    git(source, "remote", "add", "origin", "https://github.com/owner/repo.git");
+    const args = [
+      "run",
+      "--issue",
+      "29",
+      "--repo",
+      source,
+      "--runner",
+      "sandcastle",
+      "--model",
+      "m",
+      "--codex-home",
+      join(root, "codex"),
+      "--state-dir",
+      stateDir,
+      "--recover-publication",
+    ];
+    const phases = [];
+    const comments = [];
+    let head;
+    let remote;
+    let pullRequest;
+    let failChecks = false;
+    let reportResponseLost = true;
+    const publication = {
+      git: {
+        ...createGitPublisher({ repositoryPath: source }),
+        remoteBranchSha: async () => remote,
+        async publishBranch({ commit }) {
+          assert.equal(remote, undefined);
+          remote = commit;
+          throw new Error("push response lost");
+        },
+      },
+      tracker: {
+        findPullRequest: async () => pullRequest,
+        async createDraftPullRequest() {
+          assert.equal(pullRequest, undefined);
+          pullRequest = {
+            number: 3,
+            draft: true,
+            state: "open",
+            head,
+            baseBranch: "main",
+          };
+          throw new Error("draft response lost");
+        },
+      },
+    };
+    const reporter = createIssueReporter({
+      allowGhFallback: true,
+      client: {
+        listComments: async () => comments,
+        async createComment(_issue, body) {
+          const comment = { id: 1, body };
+          comments.push(comment);
+          throw new Error("report creation response lost");
+        },
+        async updateComment(_issue, id, body) {
+          assert.equal(id, 1);
+          comments[0].body = body;
+          if (body.includes("Publication recovered") && reportResponseLost) {
+            reportResponseLost = false;
+            throw new Error("report update response lost");
+          }
+          return comments[0];
+        },
+      },
+    });
+    const dependencies = {
+      createWriters: () => ({ publication, report: { reporter, issue: 29 } }),
+      fetchIssue: async () => {
+        assert.equal(head, undefined, "recovery uses saved issue input");
+        return { title: "Improve behavior", body: "Do it." };
+      },
+      createPhaseRunner: () => ({
+        async run(phase, context) {
+          phases.push(phase);
+          if (phase === "implementation") {
+            const { repositoryPath, taskRef } = context.runRepository;
+            git(
+              repositoryPath,
+              "config",
+              "user.email",
+              "factory@example.invalid"
+            );
+            git(repositoryPath, "config", "user.name", "Factory Test");
+            git(
+              repositoryPath,
+              "commit",
+              "-q",
+              "--allow-empty",
+              "-m",
+              "implementation"
+            );
+            head = git(repositoryPath, "rev-parse", "HEAD");
+            git(repositoryPath, "update-ref", taskRef, head);
+            return {
+              result: "implemented",
+              head,
+              prTitle: "feat: do it",
+              prBody:
+                "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+            };
+          }
+          assert.equal(phase, "checks");
+          assert.equal(context.head, head);
+          return failChecks
+            ? { result: "failed", findings: ["check-01 failed"] }
+            : { result: "passed" };
+        },
+      }),
+    };
+    const saved = async () =>
+      JSON.parse(
+        await readFile(
+          join(stateDir, "github-owner-repo-issue-29.json"),
+          "utf8"
+        )
+      );
+    assert.equal(await quiet(args, dependencies), 1);
+    const original = await saved();
+    const intent = original.events.find(
+      (event) => event.type === "publication-started"
+    );
+    assert.equal(
+      git(
+        original.runRepository.repositoryPath,
+        "rev-parse",
+        intent.retainedRef
+      ),
+      head
+    );
+    git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
+
+    failChecks = true;
+    assert.equal(await quiet(args, dependencies), 2);
+    assert.equal(pullRequest, undefined);
+    failChecks = false;
+    assert.equal(await quiet(args, dependencies), 1);
+    assert.equal((await saved()).publication, undefined);
+    assert.equal(await quiet(args, dependencies), 1);
+    assert.equal((await saved()).publication.pullRequest.number, 3);
+    assert.equal(await quiet(args, dependencies), 0);
+    const recovered = await saved();
+    assert.equal(recovered.publication.commit, head);
+    assert.equal(recovered.report.status, "updated");
+    assert.equal(recovered.startingCommit, original.startingCommit);
+    assert.equal(comments.length, 1);
+    assert.ok(
+      recovered.reportHistory.some((entry) => entry.status === "failed")
+    );
+    assert.deepEqual(phases, [
+      "implementation",
+      "checks",
+      "checks",
+      "checks",
+      "checks",
+      "checks",
+    ]);
+    await assert.rejects(
+      quiet(args, dependencies),
+      /no eligible unfinished implementation publication/
     );
   }));

@@ -28,6 +28,7 @@ import {
   resolveModelSelection,
 } from "./model-selection.mjs";
 import {
+  publicationBranch,
   publishDraftPullRequest,
   completeReview,
   notifyFinalChecksFailed,
@@ -91,6 +92,7 @@ export async function runTask(
     signal,
     startFromMain,
     resumeChecks = false,
+    resumePublication = false,
     intervention,
     publication,
     discussionReader,
@@ -102,6 +104,13 @@ export async function runTask(
     diagnosticsRunId,
     activity: activityRequest,
   } = options;
+  if (
+    resumePublication &&
+    (!publication || resumeChecks || startFromMain || reviewPullRequest)
+  )
+    throw new Error(
+      "Publication recovery requires implementation publication writers and its own resume mode"
+    );
   if (startFromMain && resumeChecks) {
     throw new Error(
       "Direct implementation runs start a new run and cannot be combined with resume modes"
@@ -163,7 +172,7 @@ export async function runTask(
         )
     ),
     invocationId: diagnosticsRunId,
-    invocationKind: resumeChecks ? "recovery" : "initial",
+    invocationKind: resumeChecks || resumePublication ? "recovery" : "initial",
   });
 
   try {
@@ -195,7 +204,8 @@ export async function runTask(
       executionConfig,
       intervention,
       reopenRunRepository,
-      activityRequest?.source
+      activityRequest?.source,
+      resumePublication
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -208,6 +218,7 @@ export async function runTask(
       await persist(statePath, state);
     }
     if (options.report) reportTargets.set(state, options.report);
+    if (resumePublication) reportRecoveries.add(state);
     if (writerIdentity) {
       // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
       // `none` (--no-writers) is recorded explicitly rather than left absent.
@@ -819,6 +830,51 @@ export async function runTask(
     let acceptance;
     const acceptOnce = () => (acceptance ??= activity?.accept(state));
 
+    const publish = async () => {
+      signal?.throwIfAborted();
+      state.currentPhase = "publication";
+      const intent = {
+        type: "publication-started",
+        commit: state.currentHead,
+        branch: state.publication?.branch ?? publicationBranch(task.id),
+        base: publication.base ?? "main",
+        at: new Date().toISOString(),
+      };
+      if (resumePublication) {
+        const saved = state.events.findLast(
+          (event) => event.type === "publication-started"
+        );
+        if (
+          (saved.branch && saved.branch !== intent.branch) ||
+          (saved.base && saved.base !== intent.base)
+        )
+          throw new Error(
+            "The publication branch or base differs from the saved destination; inspect the saved run"
+          );
+      }
+      state.events.push(intent);
+      await persist(statePath, state);
+      if (state.runRepository && publication.git.retainCommit) {
+        intent.retainedRef = await publication.git.retainCommit({
+          runRepository: state.runRepository,
+          commit: state.currentHead,
+        });
+        await persist(statePath, state);
+      }
+      state.publication = await publishDraftPullRequest({
+        publication,
+        task,
+        state,
+        recovery: resumePublication,
+      });
+      state.events.push({
+        type: "draft-pull-request-published",
+        ...state.publication,
+        at: new Date().toISOString(),
+      });
+      await persist(statePath, state);
+    };
+
     try {
       if (initializeRunRepository && !state.runRepository) {
         state.currentPhase = "repository-initialization";
@@ -827,6 +883,25 @@ export async function runTask(
           startingCommit: state.startingCommit,
           taskId: task.id,
           record: recordRunRepository,
+        });
+      }
+      if (resumePublication) {
+        await acceptOnce();
+        const checks = await phase("checks", { head: state.currentHead });
+        if (checks.result !== "passed" || (await rangeRejected()))
+          return await finish(statePath, state, "checks-failed", {
+            failedStage: "publication-recovery-checks",
+            findings:
+              checks.result === "passed"
+                ? correctionRequest({ checks, hookBypass: state.hookBypass })
+                    .findings
+                : (checks.findings ?? []),
+          });
+        await publish();
+        return await finish(statePath, state, "human-review", {
+          publicationRecovered: !state.history.some(
+            (entry) => entry.phase === "review"
+          ),
         });
       }
       if (!resumeChecks && !reviewPullRequest) {
@@ -873,27 +948,8 @@ export async function runTask(
         if (step) continue;
 
         if (publication && state.publication?.commit !== state.currentHead) {
-          // Durable intent before the push: a crash leaves the head being published on record.
-          state.events.push({
-            type: "publication-started",
-            commit: state.currentHead,
-            at: new Date().toISOString(),
-          });
           // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          state.publication = await publishDraftPullRequest({
-            publication,
-            task,
-            state,
-          });
-          state.events.push({
-            type: "draft-pull-request-published",
-            ...state.publication,
-            at: new Date().toISOString(),
-          });
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await persist(statePath, state);
+          await publish();
         }
 
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
@@ -958,6 +1014,7 @@ export async function runTask(
       if (error?.setupFailure) {
         return await finish(statePath, state, "checks-failed", {
           failedStage: "setup",
+          ...(resumePublication ? { publicationNeedsAttention: true } : {}),
           setupFailure: {
             ...error.setupFailure,
             commit: state.startingCommit ?? task.input.head,
@@ -989,6 +1046,8 @@ export async function runTask(
       }
       // finish() moves currentPhase to "finished"; keep the phase that failed.
       state.failedPhase = state.currentPhase;
+      if (state.currentPhase === "publication" || resumePublication)
+        state.publicationNeedsAttention = true;
       await finish(statePath, state, "failed");
       throw error;
     }
@@ -1006,7 +1065,11 @@ export async function runTask(
     } finally {
       try {
         // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
-        await activity?.finalize();
+        if (
+          !state?.cleanupError ||
+          !state.events.some((event) => event.type === "publication-started")
+        )
+          await activity?.finalize();
       } finally {
         try {
           await releaseLease(lock, task.id);
@@ -1100,10 +1163,11 @@ async function loadOrStartState(
   executionConfig,
   intervention,
   reopenRunRepository,
-  suppliedSource
+  suppliedSource,
+  resumePublication
 ) {
   if (await exists(statePath)) {
-    if (!resumeChecks)
+    if (!resumeChecks && !resumePublication)
       throw new Error(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
@@ -1135,6 +1199,55 @@ async function loadOrStartState(
       state.inputIdentity,
       taskContentIdentity(task)
     );
+    if (resumePublication) {
+      const problem = publicationRecoveryProblem(state);
+      if (
+        problem ||
+        !suppliedSource ||
+        !state.sourceAssociation ||
+        state.taskId !== task.id ||
+        !identityMatches ||
+        !sameIdentity(
+          resumeExecutionConfig(state.executionConfig),
+          executionConfig
+        )
+      )
+        throw new Error(
+          problem ??
+            "Saved publication does not match this issue, task or execution configuration; inspect the saved run"
+        );
+      const reopened = reopenRunRepository?.(state.runRepository);
+      if (reopened?.currentHead !== state.currentHead)
+        throw new Error(
+          "The retained run repository does not match the exact publication commit; inspect the saved run and restore its retained storage"
+        );
+      state.events.push({
+        type: "resume",
+        operation: "publication",
+        reportOnly: state.history.some((entry) => entry.phase === "review"),
+        commit: state.currentHead,
+        priorOutcome: {
+          status: state.status,
+          phase: state.failedPhase ?? state.failedStage ?? state.currentPhase,
+          error: state.error,
+          findings: state.findings,
+          finishedAt: state.finishedAt,
+          writerIdentity: state.writerIdentity,
+        },
+        at: new Date().toISOString(),
+      });
+      state.status = "running";
+      state.currentPhase = "checks";
+      delete state.finishedAt;
+      delete state.findings;
+      delete state.error;
+      delete state.failedPhase;
+      delete state.failedStage;
+      delete state.publicationNeedsAttention;
+      state.checkAttempts ??= [];
+      await persist(statePath, state);
+      return state;
+    }
     const lastHistory = state.history?.at(-1);
     if (state.executionConfig?.readinessOnly === true)
       throw new Error(
@@ -1220,6 +1333,10 @@ async function loadOrStartState(
     await persist(statePath, state);
     return state;
   }
+  if (resumePublication)
+    throw new Error(
+      "No saved implementation publication exists; inspect the issue's task record"
+    );
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
 
@@ -1252,6 +1369,58 @@ async function loadOrStartState(
   };
   await persist(statePath, state);
   return state;
+}
+
+export function publicationRecoveryProblem(state) {
+  const intent = state.events?.findLast(
+    (event) => event.type === "publication-started"
+  );
+  const reported = ["published", "updated", "already-current"].includes(
+    state.report?.status
+  );
+  const reportOnly =
+    state.publication?.commit === state.currentHead &&
+    ((state.status === "human-review" && !reported) ||
+      state.events?.some(
+        (event) =>
+          event.type === "resume" &&
+          event.operation === "publication" &&
+          event.reportOnly
+      ));
+  if (
+    !intent ||
+    !state.implementationReport ||
+    !state.sourceAssociation ||
+    state.pullRequestReview ||
+    state.sourceGitDiff ||
+    state.cleanupError ||
+    operatorAbandonment(state) ||
+    !["failed", "checks-failed", "human-review"].includes(state.status) ||
+    (state.history?.some((entry) => entry.phase === "review") && !reportOnly) ||
+    (state.status === "human-review" && reported)
+  )
+    return "Saved run has no eligible unfinished implementation publication; inspect its recorded outcome";
+  if (
+    state.runRepository?.status !== "initialized" ||
+    !/^[a-f0-9]{40}$/u.test(state.currentHead ?? "") ||
+    state.currentHead !== intent.commit ||
+    state.currentHead !== state.runRepository.currentHead
+  )
+    return "The exact publication commit is unavailable in the saved run; inspect and restore its retained storage";
+  return undefined;
+}
+
+export function publicationNeedsOperator(state) {
+  if (state.publicationNeedsAttention) return true;
+  // Older records entered the publisher directly from checks and had no separate attention projection.
+  return (
+    state.status === "failed" &&
+    state.failedPhase === "checks" &&
+    !state.history?.some((entry) => entry.phase === "review") &&
+    state.events?.some((event) => event.type === "publication-started") ===
+      true &&
+    !operatorAbandonment(state)
+  );
 }
 
 function resumeExecutionConfig(saved) {
@@ -1355,6 +1524,8 @@ async function finish(statePath, state, status, details = {}) {
   state.currentPhase = "finished";
   state.finishedAt = new Date().toISOString();
   Object.assign(state, details);
+  if (state.failedStage === "publication-recovery-checks")
+    state.publicationNeedsAttention = true;
   await persist(statePath, state);
   terminalObservations.set(state, {
     start: state.startedAt,
@@ -1369,6 +1540,12 @@ async function finish(statePath, state, status, details = {}) {
     }
     // Reports are reconciled after supported recovery; failures never change the run outcome.
     state.report = await reportRun({ report, state });
+    if (
+      state.report.status === "failed" &&
+      state.publication?.pullRequest &&
+      state.events.some((event) => event.type === "publication-started")
+    )
+      state.publicationNeedsAttention = true;
     await persist(statePath, state);
   }
   return state;

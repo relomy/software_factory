@@ -415,12 +415,49 @@ test("a retry after a failed PR create still leaves the remote branch at the com
       `${main}:refs/heads/factory/issue-8`
     );
     publication.tracker = fakeTracker([]);
+    await assert.rejects(
+      publishDraftPullRequest({
+        publication,
+        recovery: true,
+        ...reviewable(head, { startingCommit: main }),
+      }),
+      /points to a different commit/
+    );
+    assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), main);
     const published = await publishDraftPullRequest({
       publication,
       ...reviewable(head, { startingCommit: main }),
     });
     assert.equal(git(remote, "rev-parse", "refs/heads/factory/issue-8"), head);
     assert.equal(published.pullRequest.number, 7);
+  }));
+
+test("retention survives removing the task branch, and recovery cannot race an independent branch creation", () =>
+  environment(async ({ remote, work }) => {
+    const publisher = createGitPublisher({ repositoryPath: work });
+    const startingCommit = git(work, "rev-parse", "main");
+    git(work, "checkout", "-q", "-b", "task");
+    const commit = await commitChange(work, "retained\n");
+    const runRepository = { repositoryPath: work };
+    const ref = await publisher.retainCommit({ runRepository, commit });
+    assert.equal(await publisher.retainCommit({ runRepository, commit }), ref);
+    git(work, "checkout", "-q", "main");
+    git(work, "branch", "-D", "task");
+    assert.equal(git(work, "rev-parse", ref), commit);
+
+    git(work, "push", "-q", "origin", "main:refs/heads/factory/issue-8");
+    await assert.rejects(
+      publisher.publishBranch({
+        branch: "factory/issue-8",
+        commit,
+        startingCommit,
+        requireAbsent: true,
+      })
+    );
+    assert.equal(
+      git(remote, "rev-parse", "refs/heads/factory/issue-8"),
+      startingCommit
+    );
   }));
 
 test("a recorded publication is not trusted when the remote branch no longer holds its commit", () =>
