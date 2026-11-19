@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.mjs";
 import { contentDigest } from "./abandon.mjs";
 import { inspect } from "./status-inspection.mjs";
+
 export async function runStatusCommand(args, dependencies = {}) {
   let options;
   try {
@@ -135,6 +136,7 @@ async function readJson(path, errors, scope, digests) {
     return null;
   }
 }
+
 function printHuman(result) {
   if (!result.complete)
     console.log("INCOMPLETE inspection; results may be missing.");
