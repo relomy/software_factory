@@ -74,6 +74,25 @@ test("full and file-list scopes format both failure kinds identically", () => {
   assert.ok(output.length < 1000);
 });
 
+test("a new violation on a renamed target counts toward the transfer hint", () => {
+  const growth = {
+    ...v("src/other.ts"),
+    message: "allowance grew from 1 to 2",
+  };
+  const output = formatRatchetFailures(
+    [growth, { ...v("src/new.ts"), message: "new violation" }],
+    [{ from: "src/old.ts", to: "src/new.ts" }]
+  );
+  assert.ok(output.includes("npm run ratchet:transfer -- <from> <to>"));
+  assert.equal(
+    formatRatchetFailures(
+      [growth],
+      [{ from: "src/x.ts", to: "src/y.ts" }]
+    ).includes("ratchet:transfer"),
+    false
+  );
+});
+
 test("passing output has no hints", () => {
   assert.equal(formatRatchetFailures([]), "");
 });
