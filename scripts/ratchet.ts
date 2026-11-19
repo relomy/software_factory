@@ -25,12 +25,14 @@ export type Allowance = Record<string, Record<string, number>>;
 export type Failure = Violation;
 
 export type RatchetInput = {
-  mode: "check" | "init";
+  mode: "check" | "init" | "shrink" | "transfer" | "report";
   // Evaluate only these files; undefined evaluates the whole tree.
   files?: readonly string[];
   sources: readonly Source[];
   allowance: Allowance;
   baseAllowance?: Allowance;
+  renames?: { from: string; to: string }[];
+  transfer?: { from: string; to: string };
 };
 
 export type RatchetResult = {
@@ -38,6 +40,7 @@ export type RatchetResult = {
   failures: Failure[];
   // Set by modes that produce an allowance (init).
   nextAllowance?: Allowance;
+  report?: { rules: Record<string, { files: number; violations: number }> };
 };
 
 function collect(
@@ -77,6 +80,56 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   if (input.mode === "init") {
     return { ok: true, failures: [], nextAllowance: sorted(count(violations)) };
   }
+  const live = count(violations);
+  if (input.mode === "report") {
+    const rules: Record<string, { files: number; violations: number }> = {};
+    for (const fileRules of Object.values(live)) {
+      for (const [rule, amount] of Object.entries(fileRules)) {
+        const row = (rules[rule] ??= { files: 0, violations: 0 });
+        row.files++;
+        row.violations += amount;
+      }
+    }
+    return {
+      ok: true,
+      failures: [],
+      report: {
+        rules: Object.fromEntries(
+          Object.entries(rules).sort(([a], [b]) => a.localeCompare(b))
+        ),
+      },
+    };
+  }
+  if (input.mode === "shrink") {
+    const next: Allowance = {};
+    for (const [file, rules] of Object.entries(input.allowance)) {
+      if (input.files !== undefined && !input.files.includes(file)) {
+        next[file] = { ...rules };
+        continue;
+      }
+      for (const [rule, amount] of Object.entries(rules)) {
+        const kept = Math.min(amount, live[file]?.[rule] ?? 0);
+        if (kept > 0) (next[file] ??= {})[rule] = kept;
+      }
+    }
+    return { ok: true, failures: [], nextAllowance: sorted(next) };
+  }
+  if (input.mode === "transfer") {
+    const { from, to } = input.transfer ?? { from: "", to: "" };
+    const source = input.allowance[from];
+    if (!source || from === to) return { ok: false, failures: [] };
+    const carried = Object.fromEntries(
+      Object.entries(source).flatMap(([rule, n]) => {
+        const amount = Math.min(n, live[to]?.[rule] ?? 0);
+        return amount > 0 ? [[rule, amount]] : [];
+      })
+    );
+    if (Object.keys(carried).length === 0) return { ok: false, failures: [] };
+    const next = { ...input.allowance };
+    delete next[from];
+    next[to] = { ...(next[to] ?? {}), ...carried };
+    return { ok: true, failures: [], nextAllowance: sorted(next) };
+  }
   // An allowance entry exempts its file and rule as a whole, so a grandfathered
   // file may grow. Deleting the entry while the violation remains fails.
   const failures = violations
@@ -92,7 +145,15 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   for (const [file, rules] of Object.entries(input.allowance)) {
     for (const [rule, amount] of Object.entries(rules)) {
       const base = (input.baseAllowance ?? input.allowance)[file]?.[rule] ?? 0;
-      if (amount > base) {
+      if (
+        amount > base &&
+        !input.renames?.some(
+          ({ from, to }) =>
+            to === file &&
+            (input.baseAllowance?.[from]?.[rule] ?? 0) >= amount &&
+            input.allowance[from] === undefined
+        )
+      ) {
         growth.push({
           file,
           rule,
