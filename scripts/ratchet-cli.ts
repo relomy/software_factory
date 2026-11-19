@@ -135,16 +135,17 @@ function main(argv: string[]): number {
     console.error(error.message);
     return 1;
   }
+  const allowance = readAllowance();
   const { ok, failures } = runRatchet({
     mode: "check",
     files: scope,
     sources,
-    allowance: readAllowance(),
+    allowance,
     baseAllowance,
     renames,
   });
   if (!ok) {
-    console.error(formatRatchetFailures(failures, renames));
+    console.error(formatRatchetFailures(failures, renames, allowance));
   }
   return ok ? 0 : 1;
 }

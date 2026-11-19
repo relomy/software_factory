@@ -117,6 +117,47 @@ test("the hint block stays under 1000 characters in the worst case", () => {
   assert.equal(block.match(/ratchet hint:/g)?.length, 2);
   assert.ok(block.includes("ratchet:transfer"));
   assert.ok(block.length < 1000);
+
+  const renames = ["a", "b", "c", "d"].map((n) => ({
+    from: `packages/some/long/directory/${n}-old-module.ts`,
+    to: `packages/some/long/directory/${n}-new-module.ts`,
+  }));
+  const allowance = Object.fromEntries(
+    renames.map(({ from }) => [from, { "eslint(max-lines)": 2 }])
+  );
+  const worst = hintBlock(
+    formatRatchetFailures(
+      [
+        violation("src/other.ts"),
+        growth(renames[0]!.to),
+        ...renames.map(({ to }) => violation(to)),
+      ],
+      renames,
+      allowance
+    )
+  );
+  assert.equal(worst.match(/ratchet hint:/g)?.length, 3);
+  assert.ok(worst.length < 1000);
+});
+
+test("a lone new violation on a renamed grandfathered file gets the transfer hint", () => {
+  const rename = { from: "src/old.ts", to: "src/new.ts" };
+  const allowance = { "src/old.ts": { "eslint(max-lines)": 2 } };
+  const output = formatRatchetFailures(
+    [violation("src/new.ts")],
+    [rename],
+    allowance
+  );
+  assert.ok(
+    output.includes("npm run ratchet:transfer -- src/old.ts src/new.ts")
+  );
+  assert.match(output, /docs\/ratchet-rollout\.md#transfer-shrink-report/);
+  assert.equal(output.match(/ratchet:transfer/g)?.length, 1);
+  assert.doesNotMatch(output, /Split along seams/);
+  assert.ok(output.indexOf("ratchet: 1 check") < output.indexOf("transfer --"));
+  const plain = formatRatchetFailures([violation("src/new.ts")], [rename], {});
+  assert.doesNotMatch(plain, /ratchet:transfer/);
+  assert.match(plain, /Split along seams/);
 });
 
 test("hints key off the failure kind, not the message text", () => {
