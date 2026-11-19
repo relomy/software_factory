@@ -36,6 +36,17 @@ test("a grandfathered file passes however large it grows", () => {
   assert.deepEqual(result, { ok: true, failures: [] });
 });
 
+test("allowance growth fails against the base value", () => {
+  const result = runRatchet({
+    mode: "check",
+    sources: [],
+    allowance: { "a.mjs": { [rule]: 2 } },
+    baseAllowance: { "a.mjs": { [rule]: 1 } },
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.failures[0]?.message ?? "", /allowance grew from 1 to 2/);
+});
+
 test("deleting an allowance entry while the violation remains fails", () => {
   const sources = [fakeSource([v("a.mjs")])];
   const before = runRatchet({
