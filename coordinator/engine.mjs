@@ -1,22 +1,16 @@
 import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  readdir,
-  readlink,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createHash, randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { admitActivity, assertSourceAssociation } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import {
+  captureCoordinatorIdentity,
+  sameIdentity,
+  taskContentIdentity,
+} from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
@@ -1469,96 +1463,6 @@ function resumeExecutionConfig(saved) {
   if (saved?.readinessOnly !== false) return saved;
   const { readinessOnly: _readinessOnly, ...configuration } = saved;
   return configuration;
-}
-
-export async function captureCoordinatorIdentity() {
-  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const git = (args, options = {}) =>
-    execFileSync("git", args, {
-      cwd: repositoryRoot,
-      env: gitChildEnv(),
-      ...options,
-    });
-  const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const status = git([
-    "status",
-    "--porcelain=v1",
-    "--untracked-files=all",
-    "-z",
-  ]).toString("utf8");
-  if (status.length === 0) return { commit, dirty: false, dirtyDigest: null };
-  const statusLines = status.split("\0").filter(Boolean);
-  const trackedChanges = statusLines
-    .filter((line) => !line.startsWith("??"))
-    .map((line) => line.slice(0, 2));
-  const untrackedPaths = statusLines
-    .filter((line) => line.startsWith("??"))
-    .map((line) => line.slice(3));
-
-  const digest = createHash("sha256");
-  digest.update(status);
-  digest.update(git(["diff", "--binary", "HEAD", "--"]));
-  const untracked = git([
-    "ls-files",
-    "--others",
-    "--exclude-standard",
-    "-z",
-  ]).toString("utf8");
-  for (const path of untracked.split("\0").filter(Boolean)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Hash paths in order because each update mutates the same digest.
-    await addPathToDigest(digest, repositoryRoot, path);
-  }
-  return {
-    commit,
-    dirty: true,
-    dirtyDigest: digest.digest("hex"),
-    trackedChanges,
-    untrackedPaths,
-  };
-}
-
-async function addPathToDigest(digest, repositoryRoot, path) {
-  const entryPath = join(repositoryRoot, path);
-  const info = await lstat(entryPath);
-  digest.update(
-    `\0${path}\0${info.isSymbolicLink() ? "symlink" : info.isDirectory() ? "directory" : "file"}\0`
-  );
-  if (info.isSymbolicLink()) {
-    digest.update(await readlink(entryPath));
-    return;
-  }
-  if (info.isDirectory()) {
-    for (const name of (await readdir(entryPath)).sort()) {
-      if (name === ".git") continue;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Hash sorted descendants in order to keep coordinator identity deterministic.
-      await addPathToDigest(digest, repositoryRoot, join(path, name));
-    }
-    return;
-  }
-  digest.update(await readFile(entryPath));
-}
-
-function taskContentIdentity(task) {
-  return {
-    head: task.input.head,
-    title: task.title ?? null,
-    request: task.request ?? null,
-  };
-}
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function sameIdentity(left, right) {
-  return canonicalJson(left) === canonicalJson(right);
 }
 
 async function finish(statePath, state, status, details = {}) {
