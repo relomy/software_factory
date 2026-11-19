@@ -1,0 +1,104 @@
+import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { saveRecordAtomically } from "./save-record.mjs";
+
+export async function persist(path, state) {
+  // The recorded repository head follows the run's head, so a saved run can be reopened at it.
+  if (state.runRepository && state.currentHead)
+    state.runRepository.currentHead = state.currentHead;
+  await saveRecordAtomically(path, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+export async function writePhaseEvidence(
+  stateDirectory,
+  taskId,
+  phase,
+  attempt,
+  evidence
+) {
+  const directory = join(stateDirectory, "evidence", taskId);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
+  const filename = `${phase}-attempt-${String(attempt).padStart(3, "0")}-${randomUUID()}.json`;
+  const path = join(directory, filename);
+  const artifact = serializeEvidence(evidence);
+  await writeFile(
+    path,
+    `${JSON.stringify({ format: "software-factory-phase-evidence/v1", ...artifact }, null, 2)}\n`,
+    {
+      mode: 0o600,
+      flag: "wx",
+    }
+  );
+  return {
+    path: `evidence/${taskId}/${filename}`,
+    capturedAt: new Date().toISOString(),
+  };
+}
+
+function serializeEvidence(value) {
+  const seen = new WeakMap();
+  let nextReference = 1;
+  let visited = 0;
+  const encode = (item, depth = 0) => {
+    if (item === undefined) return { $type: "undefined" };
+    if (item === null || typeof item === "string" || typeof item === "boolean")
+      return item;
+    if (typeof item === "number")
+      return Number.isFinite(item)
+        ? item
+        : { $type: "number", value: String(item) };
+    if (typeof item === "bigint")
+      return { $type: "bigint", value: String(item) };
+    if (typeof item === "symbol")
+      return { $type: "symbol", description: item.description ?? null };
+    if (typeof item === "function")
+      return { $type: "function", name: item.name || null };
+    if (depth >= 32) return { $type: "depth-limit" };
+    if (++visited > 100000) return { $type: "node-limit" };
+    if (seen.has(item))
+      return { $type: "circular-reference", reference: seen.get(item) };
+    const reference = nextReference++;
+    seen.set(item, reference);
+    if (item instanceof Error) {
+      const fields = Object.create(null);
+      for (const key of Reflect.ownKeys(item)) {
+        const descriptor = Object.getOwnPropertyDescriptor(item, key);
+        const field =
+          typeof key === "string" ? key : `[symbol:${key.description ?? ""}]`;
+        fields[field] =
+          descriptor && "value" in descriptor
+            ? encode(descriptor.value, depth + 1)
+            : {
+                $type: "accessor",
+                enumerable: Boolean(descriptor?.enumerable),
+              };
+      }
+      for (const key of ["name", "message", "stack", "cause"]) {
+        if (!(key in fields) && key in item)
+          fields[key] = encode(item[key], depth + 1);
+      }
+      return { $type: "Error", reference, fields };
+    }
+    if (item instanceof Date)
+      return {
+        $type: "Date",
+        value: Number.isNaN(item.valueOf()) ? "invalid" : item.toISOString(),
+      };
+    if (Array.isArray(item))
+      return item.map((child) => encode(child, depth + 1));
+    const fields = Object.create(null);
+    for (const key of Reflect.ownKeys(item)) {
+      if (typeof key !== "string") continue;
+      const descriptor = Object.getOwnPropertyDescriptor(item, key);
+      if (!descriptor?.enumerable) continue;
+      fields[key] =
+        descriptor && "value" in descriptor
+          ? encode(descriptor.value, depth + 1)
+          : { $type: "accessor", enumerable: true };
+    }
+    return fields;
+  };
+  return encode(value);
+}
