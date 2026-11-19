@@ -50,6 +50,14 @@ test("a diagnostic without labels is positioned at the start of the file", () =>
   });
 });
 
+test("absolute diagnostic paths are mapped to allowance-relative paths", () => {
+  const [violation] = parseOxlintJson(
+    '{"diagnostics":[{"message":"m","code":"c","filename":"/repo/src/a.ts"}]}',
+    "/repo"
+  );
+  assert.equal(violation?.file, "src/a.ts");
+});
+
 test("a clean oxlint run has no violations", () => {
   assert.deepEqual(parseOxlintJson('{"diagnostics":[]}'), []);
 });
