@@ -120,7 +120,7 @@ export function buildRunReport(state) {
     state.reasonKind === "invalid-pr-text"
   ) {
     lines.push(
-      "The reviewer's commit changed the pull request, but the pull request title or body it returned was missing or unusable.",
+      "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
       `Detail: ${state.reason ?? "no detail was recorded"}`,
       "Nothing was published for that commit."
     );

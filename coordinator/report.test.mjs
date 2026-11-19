@@ -1002,8 +1002,9 @@ test("the report words a needs-human end by its reason kind", () => {
   assert.doesNotMatch(invalidText, /product question/i);
   assert.match(
     invalidText,
-    /reviewer's commit changed the pull request.*body it returned was missing or unusable/s
+    /the pull request body it returned was missing or unusable/
   );
+  assert.doesNotMatch(invalidText, /title/i);
   assert.match(invalidText, /omitted prBody/);
   assert.match(invalidText, /Nothing was published for that commit/);
 
