@@ -151,6 +151,7 @@ test("a failed initialization ends the run with its storage recorded and never s
 
     assert.deepEqual(phases, []);
     const saved = await read(stateDirectory);
+    saved.runNumber = 3;
     assert.equal(saved.status, "failed");
     assert.match(saved.error, /cannot be reproduced/u);
     assert.equal(saved.runRepository.repositoryPath, "/run/repository");

@@ -11,7 +11,7 @@ import {
   taskContentIdentity,
 } from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
-import { archiveRetryCandidate } from "./retry.mjs";
+import { archiveRetryCandidate } from "./retry-archive.mjs";
 import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
@@ -956,7 +956,11 @@ export async function runTask(
           state.prBody = implementation.prBody;
         }
         if (implementation.result === "question") {
-          if (implementation.head) state.currentHead = implementation.head;
+          if (implementation.head) {
+            state.currentHead = implementation.head;
+            if (state.runRepository)
+              state.runRepository.currentHead = implementation.head;
+          }
           return await finish(statePath, state, "needs-human", {
             reasonKind: "question",
             questions: implementation.questions,
@@ -1189,6 +1193,7 @@ async function loadOrStartState(
       taskId: task.id,
       suppliedSource,
       diagnosticsRunId,
+      task,
     });
   }
   if (hasSavedState && !retryEnded) {
