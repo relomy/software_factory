@@ -63,3 +63,30 @@ test("rename guard matches each rule and rejects unrelated or insufficient sourc
     false
   );
 });
+
+test("without renames a key absent from the base fails as growth", () => {
+  const result = runRatchet({
+    mode: "check",
+    sources: [fakeSource([])],
+    allowance: { "new.mjs": { [rule]: 1 } },
+    baseAllowance: { "old.mjs": { [rule]: 1 } },
+    renames: undefined,
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.failures[0]?.message ?? "", /allowance grew from 0 to 1/);
+});
+
+test("a rename fails when the source keeps another rule's entry", () => {
+  const result = runRatchet({
+    mode: "check",
+    sources: [fakeSource([])],
+    allowance: {
+      "new.mjs": { [rule]: 1 },
+      "old.mjs": { other: 1 },
+    },
+    baseAllowance: { "old.mjs": { [rule]: 1, other: 1 } },
+    renames: [{ from: "old.mjs", to: "new.mjs" }],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.failures[0]?.file, "new.mjs");
+});

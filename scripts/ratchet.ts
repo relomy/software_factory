@@ -40,6 +40,9 @@ export type RatchetResult = {
   failures: Failure[];
   // Set by modes that produce an allowance (init).
   nextAllowance?: Allowance;
+  // Set by transfer: why it refused, or which rules and counts it moved.
+  reason?: string;
+  moved?: Record<string, number>;
   report?: { rules: Record<string, { files: number; violations: number }> };
 };
 
@@ -116,19 +119,35 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   }
   if (input.mode === "transfer") {
     const { from, to } = input.transfer ?? { from: "", to: "" };
+    const refuse = (reason: string): RatchetResult => ({
+      ok: false,
+      failures: [],
+      reason,
+    });
     const source = input.allowance[from];
-    if (!source || from === to) return { ok: false, failures: [] };
+    if (from === to) return refuse(`${from} and ${to} are the same file`);
+    if (!source) return refuse(`${from} has no allowance entry`);
+    if (input.allowance[to]) {
+      return refuse(`${to} already has an allowance entry`);
+    }
     const carried = Object.fromEntries(
       Object.entries(source).flatMap(([rule, n]) => {
         const amount = Math.min(n, live[to]?.[rule] ?? 0);
         return amount > 0 ? [[rule, amount]] : [];
       })
     );
-    if (Object.keys(carried).length === 0) return { ok: false, failures: [] };
+    if (Object.keys(carried).length === 0) {
+      return refuse(`${to} has no live violation of the rules in ${from}`);
+    }
     const next = { ...input.allowance };
     delete next[from];
-    next[to] = { ...(next[to] ?? {}), ...carried };
-    return { ok: true, failures: [], nextAllowance: sorted(next) };
+    next[to] = carried;
+    return {
+      ok: true,
+      failures: [],
+      nextAllowance: sorted(next),
+      moved: carried,
+    };
   }
   // An allowance entry exempts its file and rule as a whole, so a grandfathered
   // file may grow. Deleting the entry while the violation remains fails.

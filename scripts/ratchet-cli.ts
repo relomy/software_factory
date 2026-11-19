@@ -101,37 +101,37 @@ function main(argv: string[]): number {
       transfer:
         mode === "--transfer" ? { from: files[0]!, to: files[1]! } : undefined,
     });
-    if (!result.ok) return 1;
+    if (!result.ok) {
+      if (result.reason) console.error(`ratchet: ${result.reason}`);
+      return 1;
+    }
     if (result.report) console.log(JSON.stringify(result.report));
     else if (result.nextAllowance) {
       writeAllowance(result.nextAllowance);
       console.log(
         mode === "--transfer"
-          ? `Transferred ${files[0]} to ${files[1]}.`
+          ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
+              result.moved ?? {}
+            )
+              .map(([rule, amount]) => `${rule}=${amount}`)
+              .join(", ")}.`
           : "Shrank ratchet allowance."
       );
     }
     return 0;
   }
+  const baseOptions = {
+    root,
+    baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
+  };
   let baseAllowance;
+  let renames;
   try {
-    baseAllowance = readBaseAllowance({
-      root,
-      baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
-    });
+    baseAllowance = readBaseAllowance(baseOptions);
+    renames = readRenames(baseOptions);
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
     console.error(error.message);
-    return 1;
-  }
-  let renames;
-  try {
-    renames = readRenames({
-      root,
-      baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
-    });
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
   const { ok, failures } = runRatchet({

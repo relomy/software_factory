@@ -115,6 +115,8 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
   assert.throws(
     () => readRenames({ root, baseRef: "origin/main" }),
     (error: unknown) =>
-      error instanceof BaseAllowanceError && !error.message.includes("\n")
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("cannot find a merge-base with origin/main")
   );
 });

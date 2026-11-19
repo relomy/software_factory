@@ -54,4 +54,51 @@ test("transfer fails when the target has no live carried violations", () => {
   });
   assert.equal(result.ok, false);
   assert.equal(result.nextAllowance, undefined);
+  assert.match(result.reason ?? "", /no live violation/);
+});
+
+test("transfer reports the moved rules and their counts", () => {
+  const result = runRatchet({
+    mode: "transfer",
+    sources: [fakeSource([v("new.mjs"), v("new.mjs")])],
+    allowance: { "old.mjs": { [rule]: 5 } },
+    transfer: { from: "old.mjs", to: "new.mjs" },
+  });
+  assert.deepEqual(result.moved, { [rule]: 2 });
+});
+
+test("transfer refuses when the target already has an allowance entry", () => {
+  const result = runRatchet({
+    mode: "transfer",
+    sources: [fakeSource([v("new.mjs"), v("new.mjs"), v("new.mjs")])],
+    allowance: { "old.mjs": { [rule]: 3 }, "new.mjs": { [rule]: 1 } },
+    transfer: { from: "old.mjs", to: "new.mjs" },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.nextAllowance, undefined);
+  assert.match(result.reason ?? "", /new\.mjs already has an allowance entry/);
+});
+
+test("transfer refuses a missing source", () => {
+  const result = runRatchet({
+    mode: "transfer",
+    sources: [fakeSource([v("new.mjs")])],
+    allowance: { "other.mjs": { [rule]: 1 } },
+    transfer: { from: "old.mjs", to: "new.mjs" },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.nextAllowance, undefined);
+  assert.match(result.reason ?? "", /old\.mjs has no allowance entry/);
+});
+
+test("transfer refuses when source and target are the same file", () => {
+  const result = runRatchet({
+    mode: "transfer",
+    sources: [fakeSource([v("a.mjs")])],
+    allowance: { "a.mjs": { [rule]: 1 } },
+    transfer: { from: "a.mjs", to: "a.mjs" },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.nextAllowance, undefined);
+  assert.match(result.reason ?? "", /same file/);
 });

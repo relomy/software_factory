@@ -38,9 +38,15 @@ export function readRenames(options: {
   startingCommit?: string;
 }): { from: string; to: string }[] {
   const git = gitFor(options.root);
+  let base: string | undefined;
   try {
-    const base = resolveBase(options, git);
-    if (!base) return [];
+    base = resolveBase(options, git);
+  } catch (error) {
+    if (error instanceof BaseAllowanceError) throw error;
+    throw renameFailure();
+  }
+  if (!base) return [];
+  try {
     return git(["diff", "-M", "--name-status", base])
       .split("\n")
       .flatMap((line) => {
@@ -48,10 +54,14 @@ export function readRenames(options: {
         return match ? [{ from: match[1]!, to: match[2]! }] : [];
       });
   } catch {
-    throw new BaseAllowanceError(
-      "ratchet: cannot detect renames from the merge-base; ensure the new file is staged and history is available"
-    );
+    throw renameFailure();
   }
+}
+
+function renameFailure(): BaseAllowanceError {
+  return new BaseAllowanceError(
+    "ratchet: cannot detect renames from the merge-base; ensure the new file is staged and history is available"
+  );
 }
 
 function gitFor(root: string) {
