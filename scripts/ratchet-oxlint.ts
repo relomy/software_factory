@@ -3,6 +3,7 @@
 // exactly like errors. The rule id is oxlint's own code, for example
 // `eslint(max-lines)`. The runner is injected so tests need no oxlint.
 import type { Source, Violation } from "./ratchet.ts";
+import { isAbsolute, relative } from "node:path";
 
 function position(diagnostic: Record<string, unknown>): {
   line: number;
@@ -17,7 +18,7 @@ function position(diagnostic: Record<string, unknown>): {
   };
 }
 
-export function parseOxlintJson(output: string): Violation[] {
+export function parseOxlintJson(output: string, root?: string): Violation[] {
   const parsed: unknown = JSON.parse(output);
   const diagnostics =
     typeof parsed === "object" && parsed !== null && "diagnostics" in parsed
@@ -38,7 +39,9 @@ export function parseOxlintJson(output: string): Violation[] {
         `oxlint diagnostic lacks a filename, code or message: ${JSON.stringify(diagnostic)}`
       );
     }
-    return { file: filename, rule: code, message, ...position(fields) };
+    const file =
+      root && isAbsolute(filename) ? relative(root, filename) : filename;
+    return { file, rule: code, message, ...position(fields) };
   });
 }
 
@@ -46,12 +49,18 @@ export function parseOxlintJson(output: string): Violation[] {
 // non-zero exit only means diagnostics were found, so `run` must not throw for it.
 export type OxlintRun = (args: string[]) => string;
 
-export function oxlintSource(options: { run: OxlintRun }): Source {
+export function oxlintSource(options: {
+  run: OxlintRun;
+  root?: string;
+}): Source {
   return (files) => {
     if (files?.length === 0) {
       return [];
     }
     const targets = files === undefined ? ["."] : [...files];
-    return parseOxlintJson(options.run(["--format", "json", ...targets]));
+    return parseOxlintJson(
+      options.run(["--format", "json", ...targets]),
+      options.root
+    );
   };
 }

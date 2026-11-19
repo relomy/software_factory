@@ -2,7 +2,7 @@
 // Wires the oxlint source and the checked-in allowance to the pure core.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 
@@ -49,8 +49,11 @@ function readAllowance(): Allowance {
 function main(argv: string[]): number {
   const init = argv.includes("--init");
   const files = argv.filter((arg) => arg !== "--init");
-  const sources = [oxlintSource({ run: runOxlint })];
-  const scope = files.length > 0 ? files : undefined;
+  const sources = [oxlintSource({ run: runOxlint, root })];
+  const scope =
+    files.length > 0
+      ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))
+      : undefined;
   if (init) {
     const { nextAllowance } = runRatchet({
       mode: "init",

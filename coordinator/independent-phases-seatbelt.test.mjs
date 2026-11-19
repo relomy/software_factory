@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   chmod,
-  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -20,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
 import { initializeRunRepository } from "./run-repository.mjs";
 import {
   SandcastlePhaseRunner,
@@ -56,22 +56,7 @@ async function sourceWithHuskyOnHost(root) {
   const source = join(root, "app");
   await mkdir(source);
   git(source, "init", "--quiet", "--initial-branch=main");
-  for (const path of [
-    "package.json",
-    "package-lock.json",
-    ".lintstagedrc",
-    ".oxlintrc.json",
-    "scripts/test-portability.mjs",
-    ".prettierrc",
-    ".husky/commit-msg",
-    ".husky/pre-commit",
-    "scripts/check-commit-subject.sh",
-  ]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await mkdir(join(source, path, ".."), { recursive: true });
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await cp(join(repositoryRoot, path), join(source, path));
-  }
+  await copyHookFixtureFiles(repositoryRoot, source);
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
   git(source, "add", ".");
   // Fixture setup (no hooks exist yet): this is not a hook bypass.
