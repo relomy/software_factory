@@ -13,6 +13,14 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 - Flag a test that reaches past the module's interface.
 - Replace, don't layer. Flag unused compatibility code, and removed behaviour whose code or tests remain.
 
+## Splitting files
+
+When a file exceeds the 300-line limit, including blank and comment lines and tests, split it along module seams. Each new file should be a deep module: a small interface hides substantial behaviour from callers. Never split by position or create grab-bag `utils` or `helpers` files; name files for their responsibility.
+
+- Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
+- Keep tests with the module they test. When extracting a module, move its tests to that module's test file; split large test files by module or behaviour, never by position.
+- Split documentation by topic and link the parts.
+
 ## Process
 
 Source: https://github.com/relomy/software_factory/pull/17.
