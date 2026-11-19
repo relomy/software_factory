@@ -10,7 +10,7 @@ test("a new violation in an ungrandfathered file fails", () => {
     allowance: {},
   });
   assert.equal(result.ok, false);
-  assert.deepEqual(result.failures, [v("a.mjs")]);
+  assert.deepEqual(result.failures, [{ ...v("a.mjs"), kind: "violation" }]);
 });
 
 test("a grandfathered file passes however large it grows", () => {
@@ -66,7 +66,7 @@ test("a file list evaluates only the listed files", () => {
     allowance: { "a.mjs": { [rule]: 1 } },
   });
   assert.equal(scoped.ok, true);
-  assert.deepEqual(whole.failures, [v("b.mjs")]);
+  assert.deepEqual(whole.failures, [{ ...v("b.mjs"), kind: "violation" }]);
 });
 
 test("the file list also filters a source that ignores it", () => {
@@ -135,7 +135,9 @@ test("a rule with no allowance entries fails like an ordinary lint error", () =>
     allowance: { "b.mjs": { [rule]: 1 } },
   });
   assert.equal(result.ok, false);
-  assert.deepEqual(result.failures, [v("a.mjs", "eslint(no-shadow)")]);
+  assert.deepEqual(result.failures, [
+    { ...v("a.mjs", "eslint(no-shadow)"), kind: "violation" },
+  ]);
 });
 
 test("a rule graduates when its entries are removed: its violations then fail", () => {
@@ -164,5 +166,8 @@ test("failures keep each diagnostic's position and message, ordered by place", (
     sources: [fakeSource([late, early])],
     allowance: {},
   });
-  assert.deepEqual(result.failures, [early, late]);
+  assert.deepEqual(result.failures, [
+    { ...early, kind: "violation" },
+    { ...late, kind: "violation" },
+  ]);
 });

@@ -72,6 +72,7 @@ function fixture(t) {
     "ratchet.ts",
     "ratchet-base-allowance.ts",
     "ratchet-oxlint.ts",
+    "ratchet-hints.ts",
     "ratchet-cli.ts",
   ]) {
     copyFileSync(join(root, "scripts", file), join(cwd, "scripts", file));

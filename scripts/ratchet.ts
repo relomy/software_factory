@@ -21,8 +21,9 @@ export type Source = (
 // Per file, per rule: how many violations are tolerated.
 export type Allowance = Record<string, Record<string, number>>;
 
-// A violation the allowance does not cover.
-export type Failure = Violation;
+// What the ratchet rejected: a violation the allowance does not cover, or an
+// allowance entry that grew past its base.
+export type Failure = Violation & { kind: "violation" | "growth" };
 
 export type RatchetInput = {
   mode: "check" | "init" | "shrink" | "transfer" | "report";
@@ -153,6 +154,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   // file may grow. Deleting the entry while the violation remains fails.
   const failures = violations
     .filter(({ file, rule }) => (input.allowance[file]?.[rule] ?? 0) < 1)
+    .map((violation): Failure => ({ ...violation, kind: "violation" }))
     .sort(
       (a, b) =>
         a.file.localeCompare(b.file) ||
@@ -174,6 +176,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
         )
       ) {
         growth.push({
+          kind: "growth",
           file,
           rule,
           line: 1,

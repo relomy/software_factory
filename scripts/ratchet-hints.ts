@@ -1,0 +1,82 @@
+import type { Allowance, Failure } from "./ratchet.ts";
+
+type Rename = { from: string; to: string };
+
+const maxLinesHint =
+  "ratchet hint: Split along seams; see CODING_STANDARDS.md ‘Splitting files’. Do not add an allowance entry.";
+const genericHint =
+  "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md.";
+const growthHint =
+  "ratchet hint: An allowance cannot grow. See docs/ratchet-rollout.md#transfer-shrink-report.";
+const transferDoc = "docs/ratchet-rollout.md#transfer-shrink-report";
+const maxTransfers = 3;
+const ruleHints = new Map([["eslint(max-lines)", maxLinesHint]]);
+
+// A new violation on the target of a rename whose source still holds an
+// allowance entry is a grandfathered file that was moved without a transfer.
+function untransferred(
+  failure: Failure,
+  renames: readonly Rename[],
+  allowance: Allowance
+): Rename | undefined {
+  if (failure.kind !== "violation") return undefined;
+  return renames.find(
+    ({ from, to }) => to === failure.file && allowance[from] !== undefined
+  );
+}
+
+function transferHint(moves: readonly Rename[]): string {
+  const shown = moves.slice(0, maxTransfers);
+  const commands = shown
+    .map(({ from, to }) => `npm run ratchet:transfer -- ${from} ${to}`)
+    .join("; ");
+  const more =
+    moves.length > shown.length
+      ? ` (+${moves.length - shown.length} more)`
+      : "";
+  return `ratchet hint: Renamed, not transferred. Run ${commands}${more}. See ${transferDoc}.`;
+}
+
+function hints(
+  failures: readonly Failure[],
+  renames: readonly Rename[],
+  allowance: Allowance
+): string[] {
+  const kinds = new Set<string>();
+  const moves = new Map<string, Rename>();
+  for (const failure of failures) {
+    const move = untransferred(failure, renames, allowance);
+    if (move) moves.set(`${move.from} ${move.to}`, move);
+    if (move) kinds.add("transfer");
+    else if (failure.kind === "growth") kinds.add("growth");
+    else if (ruleHints.has(failure.rule)) kinds.add(failure.rule);
+    else kinds.add("generic");
+  }
+  return [...kinds].map((kind) => {
+    if (ruleHints.has(kind)) return ruleHints.get(kind)!;
+    if (kind === "transfer") return transferHint([...moves.values()]);
+    if (kind === "growth") {
+      return failures.some((failure) =>
+        renames.some(({ to }) => to === failure.file)
+      )
+        ? `${growthHint} If renamed, run npm run ratchet:transfer -- <from> <to>.`
+        : growthHint;
+    }
+    return genericHint;
+  });
+}
+
+export function formatRatchetFailures(
+  failures: readonly Failure[],
+  renames: readonly Rename[] = [],
+  allowance: Allowance = {}
+): string {
+  if (failures.length === 0) return "";
+  const lines = failures.map(
+    ({ file, line, column, rule, message }) =>
+      `${file}:${line}:${column}: ${rule}: ${message}`
+  );
+  lines.push(`ratchet: ${failures.length} check failure(s)`);
+  lines.push(...hints(failures, renames, allowance));
+  return lines.join("\n");
+}
