@@ -435,6 +435,7 @@ export function strykerConfiguration({
     coverageAnalysis: "perTest",
     concurrency,
     inPlace: true,
+    disableTypeChecks: false,
     timeoutMS: 5000,
     timeoutFactor: 1.5,
     dryRunTimeoutMinutes: 10,
