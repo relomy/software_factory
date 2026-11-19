@@ -119,7 +119,7 @@ The checked-in count of violations a ratchet tolerates, per file and rule. It on
 _Avoid_: baseline, grandfather list
 
 **Rollout**:
-The planned work that drives a ratchet's allowance to zero through tickets made for that purpose, so nobody is handed a fix merely for touching a file.
+The planned work that drives a ratchet's allowance to zero through tickets made for that purpose, so nobody is handed a fix merely for touching a file. See [docs/ratchet-rollout.md](docs/ratchet-rollout.md).
 
 **Graduation**:
 The point at which a ratchet's allowance reaches zero: its rule becomes an ordinary lint error and its allowance entry is removed.
