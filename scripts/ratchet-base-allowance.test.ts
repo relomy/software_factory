@@ -4,7 +4,10 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { readBaseAllowance } from "./ratchet-base-allowance.ts";
+import {
+  BaseAllowanceError,
+  readBaseAllowance,
+} from "./ratchet-base-allowance.ts";
 
 function repository(): string {
   const root = mkdtempSync(join(tmpdir(), "ratchet-base-"));
@@ -73,4 +76,19 @@ test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
     '{"a.ts":{"rule":2}}\n'
   );
   assert.deepEqual(readBaseAllowance({ root }), { "a.ts": { rule: 2 } });
+});
+
+test("fails closed with a one-line message when the base ref is missing", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["remote", "add", "origin", root], { cwd: root });
+  assert.throws(
+    () => readBaseAllowance({ root, baseRef: "origin/main" }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("origin/main") &&
+      error.message.includes("RATCHET_BASE_REF") &&
+      error.message.includes("fetch")
+  );
 });

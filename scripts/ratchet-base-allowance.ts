@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Allowance } from "./ratchet.ts";
 
+export class BaseAllowanceError extends Error {}
+
 export function readBaseAllowance(options: {
   root: string;
   baseRef?: string;
@@ -24,9 +26,17 @@ export function readBaseAllowance(options: {
     }
   }
   const remotes = git(["remote"]);
-  const base = remotes
-    ? git(["merge-base", startingCommit, options.baseRef ?? "origin/main"])
-    : startingCommit;
+  const baseRef = options.baseRef ?? "origin/main";
+  let base = startingCommit;
+  if (remotes) {
+    try {
+      base = git(["merge-base", startingCommit, baseRef]);
+    } catch {
+      throw new BaseAllowanceError(
+        `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`
+      );
+    }
+  }
   let serialized: string;
   try {
     serialized = git(["show", `${base}:scripts/ratchet-allowance.json`]);
