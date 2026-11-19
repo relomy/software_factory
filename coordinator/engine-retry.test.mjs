@@ -5,11 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import * as fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { executionRun } from "./execution-run.mjs";
+import { acquireLease } from "./lease.mjs";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.mjs";
 import { runTask } from "./engine.mjs";
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";
+const newRunId = "123e4567-e89b-12d3-a456-426614174001";
 const identity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
 const task = {
   id: "retry-task",
@@ -37,7 +42,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     taskId: task.id,
     status: "needs-human",
     reasonKind: "question",
-    sourceAssociation: { repository: "owner/repo", issue: 286 },
+    sourceAssociation: { repo: "owner/repo", issue: 286 },
     runRepository: { status: "initialized" },
     startingCommit: git(source, "rev-parse", "main"),
     currentHead: git(source, "rev-parse", "main"),
@@ -53,6 +58,22 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     await readFile(join(directory, `${task.id}.json`), "utf8"),
     bytes
   );
+  const statePath = join(directory, `${task.id}.json`);
+  const replacements = [];
+  const rename = fs.promises.rename;
+  const mock = t.mock.method(fs.promises, "rename", async (from, to) => {
+    if (to === statePath) {
+      const previous = await readFile(to, "utf8");
+      if (previous === bytes)
+        replacements.push(JSON.parse(await readFile(from, "utf8")));
+    }
+    return rename(from, to);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
   const state = await runTask(
     task,
     {
@@ -73,7 +94,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
       coordinatorIdentity: identity,
       startFromMain: { repositoryPath: source },
       retryEnded: true,
-      diagnosticsRunId: "123e4567-e89b-12d3-a456-426614174001",
+      diagnosticsRunId: newRunId,
     }
   );
   const archive = await readFile(
@@ -81,6 +102,10 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     "utf8"
   );
   assert.equal(archive, bytes);
+  assert.equal(replacements.length, 1);
+  assert.equal(replacements[0].status, "running");
+  assert.equal(executionRun(replacements[0], task.id).runId, newRunId);
+  assert.deepEqual(state.diagnosticsRunIds, [newRunId]);
   assert.notEqual(state.diagnosticsRunIds?.at(-1), runId);
   assert.deepEqual(Object.keys(state.retryOf).sort(), [
     "archivePath",
@@ -115,7 +140,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
   );
 });
 
-test("an ineligible retry preserves the live record and creates no archive", async (t) => {
+test("refused retries preserve the live record and create no archive", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "engine-retry-refusal-"));
   const source = await mkdtemp(join(tmpdir(), "engine-retry-refusal-source-"));
   t.after(async () => {
@@ -132,27 +157,54 @@ test("an ineligible retry preserves the live record and creates no archive", asy
     taskId: task.id,
     status: "needs-human",
     reasonKind: "correction-exhausted",
-    sourceAssociation: { repository: "owner/repo", issue: 286 },
+    sourceAssociation: { repo: "owner/repo", issue: 286 },
     runRepository: { status: "initialized" },
     diagnosticsRunIds: [runId],
     events: [{ type: "diagnostics-linked", runId }],
     history: [],
   };
-  const bytes = `${JSON.stringify(old, null, 2)}\n`;
   const statePath = join(directory, `${task.id}.json`);
-  await writeFile(statePath, bytes, { mode: 0o600 });
-  await assert.rejects(
-    runTask(task, {}, directory, {
-      coordinatorIdentity: identity,
-      startFromMain: { repositoryPath: source },
-      retryEnded: true,
-    }),
-    /not retryable/
+  async function refuses(record, message, options = {}) {
+    const bytes = `${JSON.stringify(record, null, 2)}\n`;
+    await writeFile(statePath, bytes, { mode: 0o600 });
+    await assert.rejects(
+      runTask(task, {}, directory, {
+        coordinatorIdentity: identity,
+        startFromMain: { repositoryPath: source },
+        retryEnded: true,
+        diagnosticsRunId: newRunId,
+        ...options,
+      }),
+      message
+    );
+    assert.equal(await readFile(statePath, "utf8"), bytes);
+    await assert.rejects(stat(join(directory, "archive")), { code: "ENOENT" });
+  }
+  await refuses(old, /not retryable/);
+  const eligible = { ...old, reasonKind: "question" };
+  for (const diagnosticsRunId of [
+    undefined,
+    "invalid",
+    runId,
+    runId.toUpperCase(),
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each refusal uses the same live path and lease.
+    await refuses(eligible, /requires a (valid|distinct) diagnostics run id/, {
+      diagnosticsRunId,
+    });
+  }
+  await writeFile(
+    join(directory, "other.json"),
+    JSON.stringify({ taskId: "other", status: "running" })
   );
-  assert.equal(await readFile(statePath, "utf8"), bytes);
-  await assert.rejects(readFile(join(directory, "archive")), {
-    code: "ENOENT",
+  await refuses(eligible, /other.json is an unresolved running execution/, {
+    activity: {
+      canonicalDirectory: directory,
+      source: eligible.sourceAssociation,
+    },
   });
+  await acquireLease(directory, "other");
+  await refuses(eligible, /Another task holds the single-active-task lease/);
 });
 
 test("retryEnded option guards run before acquiring a lease", async (t) => {

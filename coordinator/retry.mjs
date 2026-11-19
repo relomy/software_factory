@@ -1,14 +1,15 @@
-import { createHash } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { chmod, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import {
   operatorAbandonment,
   publicationIntent,
 } from "./recovery-classification.mjs";
 import { executionRun, TASK_ID } from "./execution-run.mjs";
-import { assertSourceAssociation } from "./activity.mjs";
+import { assertSourceAssociation, isSourceAssociation } from "./activity.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const COMMIT = /^[0-9a-f]{40}$/u;
 const REFUSALS = new Set([
   "running",
   "human-review",
@@ -41,12 +42,23 @@ export function retryProblem(state) {
     return refusal("abandoned", "An abandoned record cannot be retried");
   if (
     state?.kind === "explore" ||
-    !state?.sourceAssociation ||
+    !isSourceAssociation(state?.sourceAssociation) ||
     state?.runRepository?.status !== "initialized"
   )
     return refusal(
       "unavailable-record",
       "Retry requires an initialized engine record with a saved source association"
+    );
+  if (
+    !Array.isArray(state.events) ||
+    state.events.some((item) => typeof item?.type !== "string") ||
+    (state.history !== undefined &&
+      (!Array.isArray(state.history) ||
+        state.history.some((item) => typeof item?.phase !== "string")))
+  )
+    return refusal(
+      "unavailable-record",
+      "Retry requires valid saved events and history"
     );
   if (
     !TASK_ID.test(state?.taskId ?? "") ||
@@ -67,11 +79,13 @@ export function retryProblem(state) {
   if (status === "needs-human" && state.reasonKind === "question")
     return { basis: "question" };
   if (status === "checks-failed" && !state.failedStage) {
-    const attribution = state.checkAttempts?.at(-1)?.attribution;
+    const attribution = Array.isArray(state.checkAttempts)
+      ? state.checkAttempts.at(-1)?.attribution
+      : undefined;
     if (
       Array.isArray(attribution) &&
       attribution.length > 0 &&
-      attribution.every((item) => item.attribution === "pre-existing")
+      attribution.every((item) => item?.attribution === "pre-existing")
     )
       return { basis: "pre-existing" };
   }
@@ -79,6 +93,8 @@ export function retryProblem(state) {
     status === "checks-failed" &&
     state.failedStage === "setup" &&
     state.setupFailure &&
+    typeof state.startingCommit === "string" &&
+    COMMIT.test(state.startingCommit) &&
     state.currentHead === state.startingCommit &&
     !state.history?.some(
       (item) => item.phase === "implementation" && item.status === "completed"
@@ -96,16 +112,27 @@ export async function archiveRetryCandidate({
   stateDirectory,
   taskId,
   suppliedSource,
+  diagnosticsRunId,
 }) {
-  const text = await readFile(statePath, "utf8");
+  const text = await readFile(statePath);
   const saved = JSON.parse(text);
+  const eligibility = retryProblem(saved);
+  if (eligibility.refusal) throw new Error(eligibility.message);
   assertSourceAssociation({
     saved: saved.sourceAssociation,
     supplied: suppliedSource,
     taskId,
   });
-  const eligibility = retryProblem(saved);
-  if (eligibility.refusal) throw new Error(eligibility.message);
+  if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))
+    throw new Error("Retry requires a valid diagnostics run id");
+  if (
+    saved.diagnosticsRunIds.some(
+      (id) =>
+        typeof id === "string" &&
+        id.toLowerCase() === diagnosticsRunId.toLowerCase()
+    )
+  )
+    throw new Error("Retry requires a distinct diagnostics run id");
   const archived = await archiveEndedRecord({ stateDirectory, taskId, text });
   return {
     sourceAssociation: saved.sourceAssociation,
@@ -114,7 +141,7 @@ export async function archiveRetryCandidate({
       archivePath: archived.archivePath,
       digest: archived.digest,
       status: saved.status,
-      reasonKind: saved.reasonKind ?? null,
+      reasonKind: saved.status === "needs-human" ? saved.reasonKind : null,
     },
     runNumber: (saved.runNumber ?? 1) + 1,
     event: {
@@ -143,20 +170,28 @@ export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
   await chmod(archiveRoot, 0o700);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
+  const temporaryPath = join(directory, `.${randomUUID()}.tmp`);
   try {
-    await writeFile(path, text, { mode: 0o600, flag: "wx" });
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    if (
-      createHash("sha256")
-        .update(await readFile(path))
-        .digest("hex") !== digest
-    )
-      throw new Error(
-        `Archive already exists with different content: ${relative(resolve(stateDirectory), path)}`,
-        { cause: error }
-      );
-    await chmod(path, 0o600);
+    await writeFile(temporaryPath, text, { mode: 0o600, flag: "wx" });
+    await chmod(temporaryPath, 0o600);
+    try {
+      // A hard link publishes the completed file in one operation and refuses an existing destination.
+      await link(temporaryPath, path);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (
+        createHash("sha256")
+          .update(await readFile(path))
+          .digest("hex") !== digest
+      )
+        throw new Error(
+          `Archive already exists with different content: ${relative(resolve(stateDirectory), path)}`,
+          { cause: error }
+        );
+      await chmod(path, 0o600);
+    }
+  } finally {
+    await rm(temporaryPath, { force: true });
   }
   return {
     runId,

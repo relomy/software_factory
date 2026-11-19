@@ -224,16 +224,15 @@ export async function runTask(
       activityRequest?.source,
       resumePublication,
       retryEnded,
-      stateDirectory
+      stateDirectory,
+      diagnosticsRunId
     );
-    if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
-      state.diagnosticsRunIds ??= [];
-      state.diagnosticsRunIds.push(diagnosticsRunId);
-      state.events.push({
-        type: "diagnostics-linked",
-        runId: diagnosticsRunId,
-        at: new Date().toISOString(),
-      });
+    if (
+      !retryEnded &&
+      typeof diagnosticsRunId === "string" &&
+      diagnosticsRunId.length > 0
+    ) {
+      linkDiagnostics(state, diagnosticsRunId);
       await persist(statePath, state);
     }
     if (options.report) reportTargets.set(state, options.report);
@@ -1157,6 +1156,16 @@ function isInvalidResultEnd(error) {
   );
 }
 
+function linkDiagnostics(state, runId) {
+  state.diagnosticsRunIds ??= [];
+  state.diagnosticsRunIds.push(runId);
+  state.events.push({
+    type: "diagnostics-linked",
+    runId,
+    at: new Date().toISOString(),
+  });
+}
+
 async function loadOrStartState(
   task,
   statePath,
@@ -1168,7 +1177,8 @@ async function loadOrStartState(
   suppliedSource,
   resumePublication,
   retryEnded = false,
-  stateDirectory
+  stateDirectory,
+  diagnosticsRunId
 ) {
   let retryMetadata;
   const hasSavedState = await exists(statePath);
@@ -1178,6 +1188,7 @@ async function loadOrStartState(
       stateDirectory,
       taskId: task.id,
       suppliedSource,
+      diagnosticsRunId,
     });
   }
   if (hasSavedState && !retryEnded) {
@@ -1395,6 +1406,7 @@ async function loadOrStartState(
       : {}),
     startedAt: new Date().toISOString(),
   };
+  if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
   return state;
 }

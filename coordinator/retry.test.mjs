@@ -3,6 +3,8 @@ import { mkdtemp, readFile, stat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import * as fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { retryProblem, archiveEndedRecord } from "./retry.mjs";
 
 const id = "123e4567-e89b-12d3-a456-426614174000";
@@ -10,7 +12,7 @@ function record(status = "checks-failed", extra = {}) {
   return {
     taskId: "sample-task",
     status,
-    sourceAssociation: { repository: "owner/repo", issue: 1 },
+    sourceAssociation: { repo: "owner/repo", issue: 1 },
     runRepository: { status: "initialized" },
     startingCommit: "a".repeat(40),
     currentHead: "a".repeat(40),
@@ -85,12 +87,11 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
     ...["correction-exhausted", "invalid-pr-text", "invalid-result"].map(
       (reasonKind) => [record("needs-human", { reasonKind }), "not-retryable"]
     ),
-    ...["failed", "final-checks", "publication-recovery-checks"].map(
-      (failedStage) => [
-        record("checks-failed", { failedStage }),
-        "not-retryable",
-      ]
-    ),
+    [record("failed"), "not-retryable"],
+    ...["final-checks", "publication-recovery-checks"].map((failedStage) => [
+      record("checks-failed", { failedStage }),
+      "not-retryable",
+    ]),
     [
       record("checks-failed", { runRepository: undefined }),
       "unavailable-record",
@@ -98,6 +99,26 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
     [
       record("checks-failed", { sourceAssociation: undefined }),
       "unavailable-record",
+    ],
+    [
+      record("needs-human", { reasonKind: "question", sourceAssociation: {} }),
+      "unavailable-record",
+    ],
+    [
+      record("needs-human", {
+        reasonKind: "question",
+        events: [...record().events, null],
+      }),
+      "unavailable-record",
+    ],
+    [
+      record("checks-failed", {
+        failedStage: "setup",
+        setupFailure: {},
+        startingCommit: undefined,
+        currentHead: undefined,
+      }),
+      "not-retryable",
     ],
     [record("checks-failed", { kind: "explore" }), "unavailable-record"],
     [
@@ -154,4 +175,46 @@ test("archive preserves exact bytes, private mode and is idempotent", async (t) 
     }),
     /different content/
   );
+  assert.equal(
+    await readFile(join(directory, first.archivePath), "utf8"),
+    text
+  );
+});
+
+test("an interrupted write never publishes a partial archive", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "retry-archive-interrupted-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const finalPath = join(directory, "archive", "sample-task", `${id}.json`);
+  const text = JSON.stringify(record());
+  const writeFile = fs.promises.writeFile;
+  const mock = t.mock.method(
+    fs.promises,
+    "writeFile",
+    async (path, bytes, options) => {
+      await writeFile(path, bytes.slice(0, 10), options);
+      await assert.rejects(stat(finalPath), { code: "ENOENT" });
+      throw new Error("interrupted write");
+    }
+  );
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(
+      archiveEndedRecord({
+        stateDirectory: directory,
+        taskId: "sample-task",
+        text,
+      }),
+      /interrupted write/
+    );
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+  await assert.rejects(stat(finalPath), { code: "ENOENT" });
+  await archiveEndedRecord({
+    stateDirectory: directory,
+    taskId: "sample-task",
+    text,
+  });
+  assert.equal(await readFile(finalPath, "utf8"), text);
 });
