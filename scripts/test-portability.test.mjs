@@ -70,6 +70,7 @@ function fixture(t) {
     "test-portability.mjs",
     "package.json",
     "ratchet.ts",
+    "ratchet-base-allowance.ts",
     "ratchet-oxlint.ts",
     "ratchet-cli.ts",
   ]) {

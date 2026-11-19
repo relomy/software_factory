@@ -30,6 +30,7 @@ export type RatchetInput = {
   files?: readonly string[];
   sources: readonly Source[];
   allowance: Allowance;
+  baseAllowance?: Allowance;
 };
 
 export type RatchetResult = {
@@ -87,5 +88,26 @@ export function runRatchet(input: RatchetInput): RatchetResult {
         a.column - b.column ||
         a.rule.localeCompare(b.rule)
     );
-  return { ok: failures.length === 0, failures };
+  const growth: Failure[] = [];
+  for (const [file, rules] of Object.entries(input.allowance)) {
+    for (const [rule, amount] of Object.entries(rules)) {
+      const base = (input.baseAllowance ?? input.allowance)[file]?.[rule] ?? 0;
+      if (amount > base) {
+        growth.push({
+          file,
+          rule,
+          line: 1,
+          column: 1,
+          message: `allowance grew from ${base} to ${amount}`,
+        });
+      }
+    }
+  }
+  growth.sort(
+    (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule)
+  );
+  return {
+    ok: failures.length === 0 && growth.length === 0,
+    failures: [...failures, ...growth],
+  };
 }

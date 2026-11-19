@@ -4,6 +4,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
+import {
+  BaseAllowanceError,
+  readBaseAllowance,
+} from "./ratchet-base-allowance.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -67,19 +71,29 @@ function main(argv: string[]): number {
     );
     return 0;
   }
+  let baseAllowance;
+  try {
+    baseAllowance = readBaseAllowance({
+      root,
+      baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
+    });
+  } catch (error) {
+    if (!(error instanceof BaseAllowanceError)) throw error;
+    console.error(error.message);
+    return 1;
+  }
   const { ok, failures } = runRatchet({
     mode: "check",
     files: scope,
     sources,
     allowance: readAllowance(),
+    baseAllowance,
   });
   for (const { file, line, column, rule, message } of failures) {
     console.error(`${file}:${line}:${column}: ${rule}: ${message}`);
   }
   if (!ok) {
-    console.error(
-      `ratchet: ${failures.length} violation(s) not covered by the allowance`
-    );
+    console.error(`ratchet: ${failures.length} check failure(s)`);
   }
   return ok ? 0 : 1;
 }

@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  BaseAllowanceError,
+  readBaseAllowance,
+} from "./ratchet-base-allowance.ts";
+
+function repository(): string {
+  const root = mkdtempSync(join(tmpdir(), "ratchet-base-"));
+  execFileSync("git", ["init", "-b", "main"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "test@example.com"], {
+    cwd: root,
+  });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":1}}\n'
+  );
+  execFileSync("git", ["add", "."], { cwd: root });
+  execFileSync("git", ["commit", "-m", "base"], { cwd: root });
+  return root;
+}
+
+test("reads the allowance from the configured ref merge-base", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  execFileSync("git", ["checkout", "-b", "work"], { cwd: root });
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":2}}\n'
+  );
+  execFileSync("git", ["commit", "-am", "grow allowance"], { cwd: root });
+  execFileSync("git", ["branch", "target", base], { cwd: root });
+  execFileSync("git", ["remote", "add", "origin", root], { cwd: root });
+  execFileSync("git", ["update-ref", "refs/remotes/origin/main", base], {
+    cwd: root,
+  });
+  assert.deepEqual(readBaseAllowance({ root, baseRef: "target" }), {
+    "a.ts": { rule: 1 },
+  });
+});
+
+test("falls back to the starting commit when there is no remote", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":2}}\n'
+  );
+  execFileSync("git", ["commit", "-am", "grow allowance"], { cwd: root });
+  assert.deepEqual(readBaseAllowance({ root, startingCommit: base }), {
+    "a.ts": { rule: 1 },
+  });
+});
+
+test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ratchet-base-empty-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-b", "main"], { cwd: root });
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":2}}\n'
+  );
+  assert.deepEqual(readBaseAllowance({ root }), { "a.ts": { rule: 2 } });
+});
+
+test("fails closed with a one-line message when the base ref is missing", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["remote", "add", "origin", root], { cwd: root });
+  assert.throws(
+    () => readBaseAllowance({ root, baseRef: "origin/main" }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("origin/main") &&
+      error.message.includes("RATCHET_BASE_REF") &&
+      error.message.includes("fetch")
+  );
+});

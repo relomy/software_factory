@@ -11,6 +11,7 @@ export const hookFixturePaths = [
   "scripts/test-portability.mjs",
   "scripts/package.json",
   "scripts/ratchet.ts",
+  "scripts/ratchet-base-allowance.ts",
   "scripts/ratchet-oxlint.ts",
   "scripts/ratchet-cli.ts",
   ".prettierrc",
