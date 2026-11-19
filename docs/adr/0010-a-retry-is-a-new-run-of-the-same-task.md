@@ -1,0 +1,33 @@
+# A retry is a new run of the same task; the ended record is archived
+
+Status: accepted 2026-11-19 as design; not yet implemented.
+
+## Context
+
+The task id is deterministic from repository and issue (`issueTaskId` in `coordinator/issue-task.mjs`). One record per task id lives at `<state dir>/<taskId>.json`. The Glossary already says a task can have several runs, but the code stores only one. A same-id start currently collides with the existing state record and run storage directory. The task branch inside a run repository also uses the task id, but does not collide for a brand-new run repository.
+
+## Decision
+
+- A retry starts a new run of the same task, which may be seeded from the archived run's commits. In the MVP it is not seeded.
+- The ended record is copied byte for byte to `<state dir>/archive/<taskId>/<old run id>.json` with owner-only permissions, its sha256 recorded, then atomically replaced by the new run's record. It is never edited.
+- The old run repository and its evidence are never written or deleted, and the new run uses separate storage.
+- The new record carries `retryOf: { runId, archivePath, digest, status, reasonKind }` and a run number.
+- A task has at most 3 runs; a retry run that ends `failed` counts toward the cap and is not itself retryable in the MVP.
+- Admission, the lease and every refusal rule are unchanged. A refusal leaves everything untouched.
+- Each retry run posts a new run report comment with a marker distinct per run. It opens with "Retry of run <id> (ended <status>/<reasonKind>)". For `checks-failed`, use the retry basis (`pre-existing` or `setup`) in place of the absent reason kind. The old report stays visible and unedited as context for the fresh model.
+
+## Considered options
+
+- A suffixed task id: rejected because the `factory/<taskId>` branch, PR marker, `status`, `repair-activity` and Review's lookup all key on the id, and the id would stop naming the logical unit.
+- A new attempt inside the same run: rejected because the starting commit is pinned per run (see the Glossary), and a run id identifies one execution.
+- Editing the ended record in place: rejected because it destroys evidence.
+- A separate `agent:retry` label: rejected by the operator on 2026-11-19 because one request is simpler on a phone and saved state is already the authority.
+- Updating the old report comment in place: rejected by the operator on 2026-11-19 because the fresh model reads issue comments and needs the original question or failure as context.
+
+## Consequences
+
+- Each run keeps its repository on disk until the operator removes it.
+- Each retry adds a new report comment and the old one stays.
+- Stale `agent:needs-attention` still needs `repair-activity`.
+- `status` does not yet list archived runs.
+- A retry that fails technically counts toward the cap and is not itself retryable.
