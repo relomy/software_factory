@@ -151,7 +151,6 @@ test("a failed initialization ends the run with its storage recorded and never s
 
     assert.deepEqual(phases, []);
     const saved = await read(stateDirectory);
-    saved.runNumber = 3;
     assert.equal(saved.status, "failed");
     assert.match(saved.error, /cannot be reproduced/u);
     assert.equal(saved.runRepository.repositoryPath, "/run/repository");
@@ -641,6 +640,7 @@ test("the head being published is recorded durably before the push", () =>
     );
 
     const saved = await read(stateDirectory);
+    saved.runNumber = 3;
     const phases = [];
     const recovery = {
       coordinatorIdentity,
@@ -674,7 +674,7 @@ test("the head being published is recorded durably before the push", () =>
       },
     };
     const resumed = await runTask(
-      { ...task, input: { head: saved.startingCommit } },
+      { ...task, input: { head: saved.startingCommit, comments: [] } },
       runner,
       stateDirectory,
       recovery

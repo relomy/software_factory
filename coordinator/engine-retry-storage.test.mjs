@@ -88,6 +88,8 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   );
   const old = first.runRepository;
   const oldPath = old.repositoryPath;
+  const taskRefBefore = git(oldPath, "rev-parse", old.taskRef);
+  const recordedHeadBefore = old.currentHead;
   const headBefore = git(oldPath, "rev-parse", "HEAD");
   const refsBefore = git(oldPath, "for-each-ref");
   const retry = await runTask(
@@ -110,13 +112,18 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
     }
   );
   assert.notEqual(retry.runRepository.repositoryPath, oldPath);
+  assert.equal(git(oldPath, "rev-parse", old.taskRef), taskRefBefore);
   assert.equal(git(oldPath, "rev-parse", "HEAD"), headBefore);
   assert.equal(git(oldPath, "for-each-ref"), refsBefore);
   const scratch = join(root, "scratch");
   git(root, "init", "-q", "--bare", scratch);
   git(scratch, "fetch", oldPath, headBefore);
   assert.equal(git(scratch, "show", `${headBefore}:file`), "run one");
-  assert.equal(reopenRunRepository(old, { git }).currentHead, headBefore);
+  assert.equal(headBefore, recordedHeadBefore);
+  assert.equal(
+    reopenRunRepository(old, { git }).currentHead,
+    recordedHeadBefore
+  );
   assert.equal(
     (
       await readFile(
