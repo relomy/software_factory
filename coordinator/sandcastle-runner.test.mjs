@@ -3680,7 +3680,7 @@ test("every phase prompt's result example is accepted through the real runner an
         result: filled,
         commit:
           filled.result === "implemented" ||
-          (phase === "review" && filled.prTitle !== undefined),
+          (phase === "review" && filled.prBody !== undefined),
       }));
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
@@ -3694,7 +3694,11 @@ test("every phase prompt's result example is accepted through the real runner an
         );
       }
       // Wherever an example carries PR text, it must reach the run state.
-      if (filled.prTitle !== undefined) {
+      if (phase === "review" && filled.prBody !== undefined) {
+        // A review edits the body only; the implementation title stays.
+        assert.equal(state.prBody, filled.prBody, label);
+        assert.equal(state.prTitle, "fixture: implementation title", label);
+      } else if (filled.prTitle !== undefined) {
         assert.equal(state.prTitle, filled.prTitle, label);
         assert.equal(state.prBody, filled.prBody, label);
       }
