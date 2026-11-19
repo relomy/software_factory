@@ -63,6 +63,7 @@ export async function publishDraftPullRequest({
   state,
   update = false,
   recovery = false,
+  reportOnly = false,
 }) {
   const { git, tracker, base = "main", closes } = publication;
   const prior = state.publication;
@@ -104,10 +105,22 @@ export async function publishDraftPullRequest({
       throw new Error(
         "The existing pull request conflicts with saved publication; inspect it before retrying"
       );
-    if (prior?.pullRequest && !recoveredPullRequest)
+    if ((prior?.pullRequest || reportOnly) && !recoveredPullRequest)
       throw new Error(
         "The saved pull request could not be reconciled; inspect it before retrying"
       );
+    if (
+      reportOnly &&
+      (recoveredPullRequest.head !== commit ||
+        recoveredPullRequest.baseBranch !== base ||
+        recoveredPullRequest.state !== "open" ||
+        recoveredPullRequest.crossRepository !== false ||
+        recoveredPullRequest.draft !== prior.pullRequest.draft)
+    )
+      throw new Error(
+        "The published pull request no longer matches the saved outcome; inspect it before retrying"
+      );
+    if (reportOnly) return prior;
   }
   let expectedRemoteSha;
   if (prior) {

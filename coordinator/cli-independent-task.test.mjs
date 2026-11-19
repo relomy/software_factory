@@ -127,9 +127,14 @@ test("a new task-file run roots every phase in its run repository, never the sou
     );
   }));
 
-test("an Implement request reconciles a lost push, draft and report response at the retained commit", () =>
+test("an Implement request retries a rejected push and reconciles lost responses at the retained commit", () =>
   withSource(async ({ source, stateDir, root }) => {
     git(source, "remote", "add", "origin", "https://github.com/owner/repo.git");
+    const remote = join(root, "remote.git");
+    git(root, "init", "--bare", "-q", remote);
+    const rejection = join(remote, "hooks", "pre-receive");
+    await writeFile(rejection, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+    git(source, "remote", "add", "fixture", remote);
     const args = [
       "run",
       "--issue",
@@ -149,17 +154,25 @@ test("an Implement request reconciles a lost push, draft and report response at 
     const phases = [];
     const comments = [];
     let head;
-    let remote;
     let pullRequest;
     let failChecks = false;
     let reportResponseLost = true;
+    const gitPublisher = createGitPublisher({
+      repositoryPath: source,
+      remote: "fixture",
+    });
     const publication = {
       git: {
-        ...createGitPublisher({ repositoryPath: source }),
-        remoteBranchSha: async () => remote,
-        async publishBranch({ commit }) {
-          assert.equal(remote, undefined);
-          remote = commit;
+        ...gitPublisher,
+        async publishBranch(input) {
+          try {
+            await gitPublisher.publishBranch(input);
+          } catch (error) {
+            assert.match(error.stderr, /pre-receive hook declined/u);
+            throw new Error("rejected push: private diagnostic", {
+              cause: error,
+            });
+          }
           throw new Error("push response lost");
         },
       },
@@ -204,43 +217,59 @@ test("an Implement request reconciles a lost push, draft and report response at 
         assert.equal(head, undefined, "recovery uses saved issue input");
         return { title: "Improve behavior", body: "Do it." };
       },
-      createPhaseRunner: () => ({
-        async run(phase, context) {
-          phases.push(phase);
-          if (phase === "implementation") {
-            const { repositoryPath, taskRef } = context.runRepository;
-            git(
-              repositoryPath,
-              "config",
-              "user.email",
-              "factory@example.invalid"
-            );
-            git(repositoryPath, "config", "user.name", "Factory Test");
-            git(
-              repositoryPath,
-              "commit",
-              "-q",
-              "--allow-empty",
-              "-m",
-              "implementation"
-            );
-            head = git(repositoryPath, "rev-parse", "HEAD");
-            git(repositoryPath, "update-ref", taskRef, head);
-            return {
-              result: "implemented",
-              head,
-              prTitle: "feat: do it",
-              prBody:
-                "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-            };
-          }
-          assert.equal(phase, "checks");
-          assert.equal(context.head, head);
-          return failChecks
-            ? { result: "failed", findings: ["check-01 failed"] }
-            : { result: "passed" };
-        },
-      }),
+      createPhaseRunner: (
+        options,
+        _task,
+        _directory,
+        checks,
+        setup,
+        runnerContext
+      ) => {
+        assert.deepEqual(checks, ["true"]);
+        assert.deepEqual(setup, ["true"]);
+        assert.deepEqual(options.modelSelection, {
+          provider: "codex",
+          model: "m",
+        });
+        assert.equal(runnerContext.checksOnly, head !== undefined);
+        return {
+          async run(phase, context) {
+            phases.push(phase);
+            if (phase === "implementation") {
+              const { repositoryPath, taskRef } = context.runRepository;
+              git(
+                repositoryPath,
+                "config",
+                "user.email",
+                "factory@example.invalid"
+              );
+              git(repositoryPath, "config", "user.name", "Factory Test");
+              git(
+                repositoryPath,
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "implementation"
+              );
+              head = git(repositoryPath, "rev-parse", "HEAD");
+              git(repositoryPath, "update-ref", taskRef, head);
+              return {
+                result: "implemented",
+                head,
+                prTitle: "feat: do it",
+                prBody:
+                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              };
+            }
+            assert.equal(phase, "checks");
+            assert.equal(context.head, head);
+            return failChecks
+              ? { result: "failed", findings: ["check-01 failed"] }
+              : { result: "passed" };
+          },
+        };
+      },
     };
     const saved = async () =>
       JSON.parse(
@@ -255,6 +284,13 @@ test("an Implement request reconciles a lost push, draft and report response at 
       (event) => event.type === "publication-started"
     );
     assert.equal(
+      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      null
+    );
+    assert.match(original.error, /private diagnostic/u);
+    assert.doesNotMatch(comments[0].body, /private diagnostic/u);
+    assert.match(comments[0].body, /Actions job summary/u);
+    assert.equal(
       git(
         original.runRepository.repositoryPath,
         "rev-parse",
@@ -263,26 +299,44 @@ test("an Implement request reconciles a lost push, draft and report response at 
       head
     );
     git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
+    const { repositoryPath, taskRef } = original.runRepository;
+    git(repositoryPath, "update-ref", "-d", taskRef, head);
+    await rm(rejection);
+    const recoveryArgs = args.map((arg) => (arg === "m" ? "new-model" : arg));
+    recoveryArgs.push("--provider", "claude");
 
     failChecks = true;
-    assert.equal(await quiet(args, dependencies), 2);
+    assert.equal(await quiet(recoveryArgs, dependencies), 2);
+    assert.equal(git(repositoryPath, "rev-parse", taskRef), head);
+    assert.equal(
+      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      null
+    );
     assert.equal(pullRequest, undefined);
     failChecks = false;
-    assert.equal(await quiet(args, dependencies), 1);
+    assert.equal(await quiet(recoveryArgs, dependencies), 1);
     assert.equal((await saved()).publication, undefined);
-    assert.equal(await quiet(args, dependencies), 1);
+    assert.equal(
+      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      head
+    );
+    assert.equal(await quiet(recoveryArgs, dependencies), 1);
+    assert.equal((await saved()).publication, undefined);
+    assert.equal(await quiet(recoveryArgs, dependencies), 1);
     assert.equal((await saved()).publication.pullRequest.number, 3);
-    assert.equal(await quiet(args, dependencies), 0);
+    assert.equal(await quiet(recoveryArgs, dependencies), 0);
     const recovered = await saved();
     assert.equal(recovered.publication.commit, head);
     assert.equal(recovered.report.status, "updated");
     assert.equal(recovered.startingCommit, original.startingCommit);
+    assert.deepEqual(recovered.executionConfig, original.executionConfig);
     assert.equal(comments.length, 1);
     assert.ok(
       recovered.reportHistory.some((entry) => entry.status === "failed")
     );
     assert.deepEqual(phases, [
       "implementation",
+      "checks",
       "checks",
       "checks",
       "checks",

@@ -135,7 +135,11 @@ export async function runTask(
       checkCommands: [],
     }),
   };
-  if (!resumeChecks && executionConfig.runner === "sandcastle")
+  if (
+    !resumeChecks &&
+    !resumePublication &&
+    executionConfig.runner === "sandcastle"
+  )
     executionConfig.modelSelection ??= resolveModelSelection({
       runner: "sandcastle",
       model: executionConfig.model,
@@ -886,6 +890,9 @@ export async function runTask(
         });
       }
       if (resumePublication) {
+        const recovery = state.events.findLast(
+          (event) => event.type === "resume"
+        );
         await acceptOnce();
         const checks = await phase("checks", { head: state.currentHead });
         if (checks.result !== "passed" || (await rangeRejected()))
@@ -897,11 +904,29 @@ export async function runTask(
                     .findings
                 : (checks.findings ?? []),
           });
-        await publish();
+        if (recovery.reportOnly) {
+          state.currentPhase = "publication";
+          const intent = publicationIntent(state);
+          if (
+            intent.branch !== state.publication.branch ||
+            intent.base !== (publication.base ?? "main")
+          )
+            throw new Error(
+              "The publication branch or base differs from the saved destination; inspect the saved run"
+            );
+          await publishDraftPullRequest({
+            publication,
+            task,
+            state,
+            recovery: true,
+            reportOnly: true,
+          });
+        } else {
+          await publish();
+        }
         return await finish(statePath, state, "human-review", {
-          publicationRecovered: !state.history.some(
-            (entry) => entry.phase === "review"
-          ),
+          publicationRecovered: !recovery.reportOnly,
+          ...(recovery.reportOnly ? { findings: [] } : {}),
         });
       }
       if (!resumeChecks && !reviewPullRequest) {
@@ -1216,7 +1241,12 @@ async function loadOrStartState(
           problem ??
             "Saved publication does not match this issue, task or execution configuration; inspect the saved run"
         );
-      const reopened = reopenRunRepository?.(state.runRepository);
+      const intent = publicationIntent(state);
+      const reportOnly = isReportOnlyRecovery(state);
+      const reopened = reopenRunRepository?.(
+        state.runRepository,
+        intent.commit === state.currentHead ? intent.retainedRef : undefined
+      );
       if (reopened?.currentHead !== state.currentHead)
         throw new Error(
           "The retained run repository does not match the exact publication commit; inspect the saved run and restore its retained storage"
@@ -1224,7 +1254,7 @@ async function loadOrStartState(
       state.events.push({
         type: "resume",
         operation: "publication",
-        reportOnly: state.history.some((entry) => entry.phase === "review"),
+        reportOnly,
         commit: state.currentHead,
         priorOutcome: {
           status: state.status,
@@ -1371,22 +1401,33 @@ async function loadOrStartState(
   return state;
 }
 
-export function publicationRecoveryProblem(state) {
-  const intent = state.events?.findLast(
+function publicationIntent(state) {
+  return state.events?.findLast(
     (event) => event.type === "publication-started"
   );
-  const reported = ["published", "updated", "already-current"].includes(
-    state.report?.status
-  );
-  const reportOnly =
+}
+
+function isReportOnlyRecovery(state) {
+  return (
+    state.history?.some((entry) => entry.phase === "review") &&
+    state.publication?.pullRequest &&
     state.publication?.commit === state.currentHead &&
-    ((state.status === "human-review" && !reported) ||
+    (state.status === "human-review" ||
       state.events?.some(
         (event) =>
           event.type === "resume" &&
           event.operation === "publication" &&
           event.reportOnly
-      ));
+      ))
+  );
+}
+
+export function publicationRecoveryProblem(state) {
+  const intent = publicationIntent(state);
+  const reported = ["published", "updated", "already-current"].includes(
+    state.report?.status
+  );
+  const reportOnly = isReportOnlyRecovery(state);
   if (
     !intent ||
     !state.implementationReport ||
@@ -1403,7 +1444,7 @@ export function publicationRecoveryProblem(state) {
   if (
     state.runRepository?.status !== "initialized" ||
     !/^[a-f0-9]{40}$/u.test(state.currentHead ?? "") ||
-    state.currentHead !== intent.commit ||
+    (!reportOnly && state.currentHead !== intent.commit) ||
     state.currentHead !== state.runRepository.currentHead
   )
     return "The exact publication commit is unavailable in the saved run; inspect and restore its retained storage";

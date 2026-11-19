@@ -113,6 +113,7 @@ export class SandcastlePhaseRunner {
     branch,
     model,
     modelSelection,
+    checksOnly = false,
     codexHome,
     claudeTokenFile,
     checks,
@@ -136,8 +137,9 @@ export class SandcastlePhaseRunner {
     if (
       !repositoryPath ||
       !branch ||
-      (!model && modelSelection !== null) ||
-      (modelSelection?.provider !== "claude" && !codexHome) ||
+      (!checksOnly &&
+        ((!model && modelSelection !== null) ||
+          (modelSelection?.provider !== "claude" && !codexHome))) ||
       !cacheDirectory
     ) {
       throw new Error(
@@ -179,17 +181,18 @@ export class SandcastlePhaseRunner {
     this.sandboxProvider = sandboxProvider;
     this.requiresTerminationConfirmation = requiresTerminationConfirmation;
     this.branch = branch;
-    this.modelSelection =
-      modelSelection === undefined
+    this.modelSelection = checksOnly
+      ? null
+      : modelSelection === undefined
         ? resolveModelSelection({ runner: "sandcastle", model })
         : modelSelection;
     if (this.modelSelection) assertModelSelection(this.modelSelection);
     this.model = this.modelSelection?.model;
     this.codexHome =
-      this.modelSelection?.provider === "claude"
+      checksOnly || this.modelSelection?.provider === "claude"
         ? undefined
         : resolve(codexHome);
-    this.claudeTokenFile = claudeTokenFile;
+    this.claudeTokenFile = checksOnly ? undefined : claudeTokenFile;
     this.checks = checks;
     this.setup = setup;
     this.exploration = exploration;

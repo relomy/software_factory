@@ -410,17 +410,20 @@ async function runWithOptions(
       ? await readSavedState(stateDirectory, task.id)
       : undefined);
   const savedExecution = savedState?.executionConfig;
-  options.modelSelection = resolveModelSelection(options, {
-    saved: savedExecution,
-    recovery: Boolean(options.resumeChecks || resumePublication),
-    historicalSelection: historicalCodexSelection(savedState),
-  });
+  options.modelSelection = resumePublication
+    ? (savedExecution.modelSelection ?? null)
+    : resolveModelSelection(options, {
+        saved: savedExecution,
+        recovery: Boolean(options.resumeChecks),
+        historicalSelection: historicalCodexSelection(savedState),
+      });
   if (options.modelSelection) {
     assertModelSelection(options.modelSelection);
     options.model = options.modelSelection.model;
-  } else if (options.resumeChecks) options.model = savedExecution?.model;
+  } else if (options.resumeChecks || resumePublication)
+    options.model = savedExecution?.model;
   if (options.resumeChecks || resumePublication)
-    commands = await savedCommands(stateDirectory, task.id);
+    commands = savedCommands(savedState, task.id);
   else if (options.repositoryPath && options.reviewPullRequest === undefined) {
     // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
     if (!options.implementFromMain)
@@ -489,7 +492,7 @@ async function runWithOptions(
       stateDirectory,
       commands.checks,
       commands.setup,
-      { runId: lifecycle.runId }
+      { runId: lifecycle.runId, checksOnly: resumePublication }
     );
   } catch (error) {
     lifecycle.record("cli-error", {
@@ -565,11 +568,14 @@ async function runWithOptions(
               })
           : undefined,
       // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
-      reopenRunRepository: (metadata) =>
-        (resumePublication ? reopenRunRepository : reconcileRunRepository)(
-          metadata,
-          { git: hostGit }
-        ),
+      reopenRunRepository: (metadata, retainedRef) =>
+        resumePublication
+          ? reopenRunRepository(metadata, {
+              git: hostGit,
+              retainedRef,
+              restoreTaskRef: true,
+            })
+          : reconcileRunRepository(metadata, { git: hostGit }),
       intervention: options.intervention,
       ...(writers
         ? {
@@ -699,10 +705,19 @@ function retainedPublicationCommit(state) {
     (event) => event.type === "publication-started"
   );
   if (!intent) return "could not be determined";
-  if (state.runRepository?.currentHead !== intent.commit)
+  if (
+    state.runRepository?.currentHead !== state.currentHead ||
+    (state.currentHead !== intent.commit &&
+      state.currentHead !== state.publication?.commit)
+  )
     return "unavailable for recovery";
   try {
-    reopenRunRepository(state.runRepository, { git: hostGit, full: false });
+    reopenRunRepository(state.runRepository, {
+      git: hostGit,
+      full: false,
+      retainedRef:
+        state.currentHead === intent.commit ? intent.retainedRef : undefined,
+    });
     return "available";
   } catch {
     return "unavailable for recovery in the recorded run repository";
@@ -961,8 +976,7 @@ function parseOptions(args) {
 
 // The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused,
 // and so is one that records no check commands.
-async function savedCommands(stateDirectory, taskId) {
-  const saved = await readSavedState(stateDirectory, taskId);
+function savedCommands(saved, taskId) {
   if (!saved)
     throw new Error(`No saved checks-failed state exists for task ${taskId}`);
   if (saved.executionConfig?.readinessOnly === true)
@@ -1044,6 +1058,7 @@ async function makePhaseRunner(
     branch: options.branch,
     model: options.model,
     modelSelection: options.modelSelection,
+    checksOnly: correlation.checksOnly,
     codexHome: options.codexHome,
     claudeTokenFile: options.claudeTokenFile,
     checks,

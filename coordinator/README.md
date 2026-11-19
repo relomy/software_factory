@@ -190,8 +190,11 @@ After a failed publication, resolve the blocker shown in Actions and reapply
 reserved for publication recovery. The coordinator reopens the recorded run
 repository, reruns its saved checks and hook gate against the exact saved
 commit, and reconciles the branch, pull request and outcome report. A check or
-hook failure ends the attempt for operator attention. Recovery runs without a
-model. Once the draft is available, request Review on it to continue.
+hook failure ends the attempt for operator attention. Recovery uses the saved
+configuration and needs no model credentials. Once the draft is available,
+request Review on it to continue. If review already published its final commit
+and only the outcome report failed, recovery checks that final commit and
+verifies the published branch and pull request before retrying the report.
 
 The same request is available on the factory host as
 `node coordinator/cli.mjs run --issue <number> --repo <checkout> --recover-publication`,
@@ -201,9 +204,11 @@ refuses and preserves it. The Actions workflow makes no automatic retries.
 
 New attempts retain the commit in the run repository at
 `refs/factory/publication/<commit>` before contacting the publication
-destination. If the recorded repository or task workspace is missing or
-changed, inspect the saved record and restore its exact storage before
-retrying. The coordinator refuses conflicting branch or pull request state.
+destination. A validated run repository can recover a deleted task branch
+from that ref at the exact saved commit. If the recorded repository or task
+workspace is missing or changed, inspect the saved record and restore its
+exact storage before retrying. The coordinator refuses conflicting branch or
+pull request state.
 
 For a failed publication that needs operator action, the coordinator clears
 `agent:in-progress` and sets `agent:needs-attention` when its writer can still

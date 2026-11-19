@@ -79,6 +79,15 @@ export async function reportRun({ report, state }) {
 }
 
 export function buildRunReport(state) {
+  if (state.publicationNeedsAttention && state.status !== "human-review")
+    return [
+      reportMarker(state.taskId),
+      "",
+      `## Factory run ${state.taskId}: ${state.status}`,
+      "",
+      "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
+      "",
+    ].join("\n");
   const technical = state.status === "failed";
   const model = state.implementationReport ?? {};
   const lines = [

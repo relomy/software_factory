@@ -87,6 +87,50 @@ test("the cheap reopen still rejects drift from the recorded head", async (t) =>
   );
 });
 
+test("publication recovery restores only an absent task branch with the matching retained ref", async (t) => {
+  const f = await sourceWith(t);
+  const storage = await initialize(f);
+  const { repositoryPath: path, taskRef, currentHead } = storage;
+  const retainedRef = `refs/factory/publication/${currentHead}`;
+  const workspace = join(path, "task");
+  git(path, "worktree", "add", workspace, taskRef.replace("refs/heads/", ""));
+  const saved = { ...storage, taskWorkspace: workspace };
+  await writeFile(join(workspace, "untracked.txt"), "retained work\n");
+  git(path, "update-ref", "-d", taskRef, currentHead);
+  const recover = () =>
+    reopenRunRepository(saved, { git, retainedRef, restoreTaskRef: true });
+
+  assert.throws(recover, /storage retained/u);
+  git(path, "update-ref", retainedRef, currentHead);
+  reopenRunRepository(saved, { git, retainedRef, full: false });
+  assert.throws(() => git(path, "show-ref", "--verify", "--quiet", taskRef), {
+    status: 1,
+  });
+  assert.equal(recover().currentHead, currentHead);
+  assert.equal(git(workspace, "rev-parse", "HEAD"), currentHead);
+  assert.match(git(workspace, "status", "--short"), /untracked\.txt/u);
+
+  const blob = git(path, "rev-parse", `${currentHead}:f.txt`);
+  git(path, "update-ref", "-d", taskRef, currentHead);
+  git(path, "update-ref", retainedRef, blob, currentHead);
+  assert.throws(recover, /retained publication ref differs/u);
+  git(path, "update-ref", retainedRef, currentHead, blob);
+  git(path, "symbolic-ref", taskRef, "refs/heads/missing");
+  assert.throws(recover, /recorded task ref is symbolic/u);
+  assert.equal(git(path, "symbolic-ref", taskRef), "refs/heads/missing");
+  git(path, "symbolic-ref", "--delete", taskRef);
+  const conflict = git(
+    path,
+    "commit-tree",
+    `${currentHead}^{tree}`,
+    "-m",
+    "conflict"
+  );
+  git(path, "update-ref", taskRef, conflict);
+  assert.throws(recover, /recorded task head differs/u);
+  assert.equal(git(path, "rev-parse", taskRef), conflict);
+});
+
 test("LFS in a .gitattributes under a path git quotes is still refused as LFS", async (t) => {
   const f = await sourceWith(t, {
     "dir with space/é/.gitattributes": "*.bin filter=lfs diff=lfs merge=lfs\n",

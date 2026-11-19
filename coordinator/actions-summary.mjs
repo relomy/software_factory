@@ -12,6 +12,7 @@ export async function writePublicationSummary({
   unattended,
   needsAttention = issueNeedsAttention(state),
   env = process.env,
+  append = appendFile,
 }) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
   const removal = state?.activity?.sync;
@@ -43,8 +44,8 @@ export async function writePublicationSummary({
       "```"
     );
   }
-  await appendFile(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(
-    () => console.error("Could not write the Actions publication summary")
+  await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
+    console.error("Could not write the Actions publication summary")
   );
 }
 
