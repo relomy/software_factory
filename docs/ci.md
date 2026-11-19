@@ -4,7 +4,7 @@
 
 The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
 
-A separate workflow, `pr-issue-references.yml`, checks issue references in pull request bodies on `opened`, `edited` and `synchronize`. It has no path filter, so docs-only PRs are checked, and it picks its runner from `CI_RUNNER_MODE` like `ci.yml`. See `scripts/pr-issue-references.mjs`.
+A separate workflow, `pr-issue-references.yml`, checks issue references in pull request bodies on `opened`, `edited` and `synchronize`. It has no path filter, so docs-only PRs are checked, and it picks its runner from `CI_RUNNER_MODE` like `ci.yml`. See `scripts/pr-issue-references.mjs`. It checks `#N` references only; the `GH-N` form is not checked.
 
 CI runs lint once as its own step, then the scoped ratchet typecheck (`npm run typecheck:ratchet`), then `npm run test:unit`. Locally, `npm test` runs lint, the ratchet typecheck and the unit suite; pre-push uses that same command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
 

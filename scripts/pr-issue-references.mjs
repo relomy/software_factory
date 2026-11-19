@@ -1,26 +1,76 @@
+// Checks that every `#N` issue reference in a pull request body uses a closing
+// keyword or an explicit non-closing marker (see issue #235).
+//
+// Known limitation: only `#N` references are checked. The `GH-N` form is not.
 import { readFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+// How far back from a reference to look for its keyword or marker.
+const MARKER_WINDOW = 40;
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d+[.)])[ \t]/;
+
+const blank = (text) => text.replace(/[^\n]/g, " ");
+
+function indentWidth(line) {
+  let width = 0;
+  for (const character of line) {
+    if (character === " ") width += 1;
+    else if (character === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
+
+// Indented code needs a blank line (or the body start) before it, and does not
+// apply inside a list, where indentation means nesting.
+function maskIndentedCode(text) {
+  let previousBlank = true;
+  let inList = false;
+  let inCode = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (!line.trim()) {
+        previousBlank = true;
+        return line;
+      }
+      const wasBlank = previousBlank;
+      previousBlank = false;
+      if (indentWidth(line) < 4) {
+        inList = LIST_ITEM.test(line) || (inList && !wasBlank);
+        inCode = false;
+        return line;
+      }
+      if (inList || !(wasBlank || inCode)) return line;
+      inCode = true;
+      return blank(line);
+    })
+    .join("\n");
+}
 
 function maskCode(body) {
-  return body
+  const withoutBlocks = body
     .replace(
-      /```[^\n]*\n[\s\S]*?(?:```|$)|~~~[^\n]*\n[\s\S]*?(?:~~~|$)/g,
-      (block) => block.replace(/[^\n]/g, " ")
+      /```[^\n]*\n[\s\S]*?(?:```|$)|~~~[^\n]*\n[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g,
+      blank
     )
-    .replace(/`+[^`\n]*`+/g, (span) => span.replace(/[^\n]/g, " "))
-    .replace(/^(?: {4,}|\t)[^\n]*/gm, (line) => line.replace(/[^\n]/g, " "));
+    .replace(/\r\n?/g, "\n");
+  return maskIndentedCode(withoutBlocks).replace(/`+[^`\n]*`+/g, blank);
 }
+
+const MARKER =
+  /(?:(?<![A-Za-z0-9])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|refs|part\s+of))[*_]*:?[*_]*\s*$/i;
 
 export function parseIssueReferences(body) {
   const text = maskCode(body);
   const references = [];
   const pattern = /(?<![\w/])#(\d+)\b/g;
   for (const match of text.matchAll(pattern)) {
-    const prefix = text.slice(Math.max(0, match.index - 40), match.index);
-    const marked =
-      /(?:\b(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?)|\brefs|\bpart\s+of)\s*$/i.test(
-        prefix
-      );
-    references.push({ number: Number(match[1]), marked });
+    const prefix = text.slice(
+      Math.max(0, match.index - MARKER_WINDOW),
+      match.index
+    );
+    references.push({ number: Number(match[1]), marked: MARKER.test(prefix) });
   }
   return references;
 }
@@ -35,42 +85,48 @@ export async function checkIssueReferences(body, isPullRequest) {
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
 }
 
-async function main() {
-  const event = JSON.parse(
-    await readFile(process.env.GITHUB_EVENT_PATH, "utf8")
-  );
-  const body = event.pull_request?.body ?? "";
-  const repository = process.env.GITHUB_REPOSITORY;
-  const token = process.env.GITHUB_TOKEN;
-  const invalid = await checkIssueReferences(body, async (number) => {
-    const response = await fetch(
-      `https://api.github.com/repos/${repository}/issues/${number}`,
-      {
-        headers: {
-          accept: "application/vnd.github+json",
-          authorization: `Bearer ${token}`,
-        },
-      }
-    );
-    if (!response.ok)
-      throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}`
+export async function main({
+  env = process.env,
+  readEvent = async () =>
+    JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8")),
+  fetchJson = fetch,
+  error = console.error,
+} = {}) {
+  try {
+    const event = await readEvent();
+    const body = event.pull_request?.body ?? "";
+    const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
+    const invalid = await checkIssueReferences(body, async (number) => {
+      const response = await fetchJson(
+        `${apiUrl}/repos/${env.GITHUB_REPOSITORY}/issues/${number}`,
+        {
+          headers: {
+            accept: "application/vnd.github+json",
+            authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          },
+        }
       );
-    return Boolean((await response.json()).pull_request);
-  });
-  if (invalid.length) {
+      if (!response.ok)
+        throw new Error(
+          `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+        );
+      return Boolean((await response.json()).pull_request);
+    });
     for (const number of invalid) {
-      console.error(
+      error(
         `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`
       );
     }
-    process.exitCode = 1;
+    return invalid.length ? 1 : 0;
+  } catch (failure) {
+    error(failure.message);
+    return 1;
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((error) => {
-    console.error(error.message);
-    process.exitCode = 1;
-  });
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  process.exitCode = await main();
 }
