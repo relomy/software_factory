@@ -35,6 +35,13 @@ import {
   correctionRequest,
   runChecksAndAttribute,
 } from "./check-attribution.mjs";
+import {
+  classifyRecovery,
+  isReportOnlyRecovery,
+  operatorAbandonment,
+  publicationIntent,
+  publicationRecoveryProblem,
+} from "./recovery-classification.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 const SOURCE_GIT_PREVIEW_LINES = 10;
@@ -1139,42 +1146,6 @@ function isInvalidResultEnd(error) {
   );
 }
 
-/** The operator's recorded decision to abandon a saved execution (see abandon.mjs), if any. */
-export function operatorAbandonment(state) {
-  return Array.isArray(state?.events)
-    ? state.events.find((event) => event?.type === "operator-abandoned")
-    : undefined;
-}
-
-/**
- * Classifies a saved state for `--resume-checks`. Pure: it only reads the state.
- * A run that stopped mid-run is `running` or `failed` with a recorded run repository; it is
- * `interrupted` (resumable at checks) unless `unrecoverable` names why it is not. The reasons are
- * checked in order: initialization incomplete, implementation result missing, source-git change.
- * An operator-abandoned run is never interrupted. Anything else (including a legacy run without a run
- * repository) is neither.
- */
-export function classifyRecovery(state) {
-  if (operatorAbandonment(state))
-    return {
-      interrupted: false,
-      unrecoverable: "the execution was abandoned by the operator",
-    };
-  const midRun =
-    state.runRepository &&
-    (state.status === "running" || state.status === "failed");
-  if (!midRun) return { interrupted: false, unrecoverable: undefined };
-  const unrecoverable =
-    state.runRepository.status !== "initialized"
-      ? "its initialization did not complete"
-      : !state.implementationReport
-        ? "the implementation result was never recorded (any work stays in the repository)"
-        : state.sourceGitDiff
-          ? "an unexpected source-git change ended the run"
-          : undefined;
-  return { interrupted: unrecoverable === undefined, unrecoverable };
-}
-
 async function loadOrStartState(
   task,
   statePath,
@@ -1394,69 +1365,6 @@ async function loadOrStartState(
   };
   await persist(statePath, state);
   return state;
-}
-
-function publicationIntent(state) {
-  return state.events?.findLast(
-    (event) => event.type === "publication-started"
-  );
-}
-
-function isReportOnlyRecovery(state) {
-  return (
-    state.history?.some((entry) => entry.phase === "review") &&
-    state.publication?.pullRequest &&
-    state.publication?.commit === state.currentHead &&
-    (state.status === "human-review" ||
-      state.events?.some(
-        (event) =>
-          event.type === "resume" &&
-          event.operation === "publication" &&
-          event.reportOnly
-      ))
-  );
-}
-
-export function publicationRecoveryProblem(state) {
-  const intent = publicationIntent(state);
-  const reported = ["published", "updated", "already-current"].includes(
-    state.report?.status
-  );
-  const reportOnly = isReportOnlyRecovery(state);
-  if (
-    !intent ||
-    !state.implementationReport ||
-    !state.sourceAssociation ||
-    state.pullRequestReview ||
-    state.sourceGitDiff ||
-    state.cleanupError ||
-    operatorAbandonment(state) ||
-    !["failed", "checks-failed", "human-review"].includes(state.status) ||
-    (state.history?.some((entry) => entry.phase === "review") && !reportOnly) ||
-    (state.status === "human-review" && reported)
-  )
-    return "Saved run has no eligible unfinished implementation publication; inspect its recorded outcome";
-  if (
-    state.runRepository?.status !== "initialized" ||
-    !/^[a-f0-9]{40}$/u.test(state.currentHead ?? "") ||
-    (!reportOnly && state.currentHead !== intent.commit) ||
-    state.currentHead !== state.runRepository.currentHead
-  )
-    return "The exact publication commit is unavailable in the saved run; inspect and restore its retained storage";
-  return undefined;
-}
-
-export function publicationNeedsOperator(state) {
-  if (state.publicationNeedsAttention) return true;
-  // Older records entered the publisher directly from checks and had no separate attention projection.
-  return (
-    state.status === "failed" &&
-    state.failedPhase === "checks" &&
-    !state.history?.some((entry) => entry.phase === "review") &&
-    state.events?.some((event) => event.type === "publication-started") ===
-      true &&
-    !operatorAbandonment(state)
-  );
 }
 
 function resumeExecutionConfig(saved) {
