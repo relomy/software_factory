@@ -1,21 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runRatchet, type Source, type Violation } from "./ratchet.ts";
-
-const rule = "eslint(max-lines)";
-
-// Position and message are irrelevant to the rules under test.
-function v(file: string, ruleId = rule): Violation {
-  return { file, rule: ruleId, line: 1, column: 1, message: "m" };
-}
-
-// A fake source that honours the file scope like a real one.
-function fakeSource(found: Violation[]): Source {
-  return (files) =>
-    files === undefined
-      ? found
-      : found.filter(({ file }) => files.includes(file));
-}
+import { runRatchet, type Source } from "./ratchet.ts";
+import { fakeSource, rule, v } from "./ratchet-fakes.ts";
 
 test("a new violation in an ungrandfathered file fails", () => {
   const result = runRatchet({
@@ -34,17 +20,6 @@ test("a grandfathered file passes however large it grows", () => {
     allowance: { "a.mjs": { [rule]: 1 } },
   });
   assert.deepEqual(result, { ok: true, failures: [] });
-});
-
-test("allowance growth fails against the base value", () => {
-  const result = runRatchet({
-    mode: "check",
-    sources: [],
-    allowance: { "a.mjs": { [rule]: 2 } },
-    baseAllowance: { "a.mjs": { [rule]: 1 } },
-  });
-  assert.equal(result.ok, false);
-  assert.match(result.failures[0]?.message ?? "", /allowance grew from 1 to 2/);
 });
 
 test("deleting an allowance entry while the violation remains fails", () => {

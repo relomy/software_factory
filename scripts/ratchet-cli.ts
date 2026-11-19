@@ -7,6 +7,7 @@ import { runRatchet, type Allowance } from "./ratchet.ts";
 import {
   BaseAllowanceError,
   readBaseAllowance,
+  readRenames,
 } from "./ratchet-base-allowance.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 
@@ -51,32 +52,83 @@ function readAllowance(): Allowance {
 }
 
 function main(argv: string[]): number {
-  const init = argv.includes("--init");
-  const files = argv.filter((arg) => arg !== "--init");
+  const modes = argv.filter((arg) => arg.startsWith("--"));
+  if (
+    modes.some(
+      (arg) => !["--init", "--shrink", "--transfer", "--report"].includes(arg)
+    ) ||
+    modes.length > 1
+  ) {
+    console.error("ratchet: invalid mode flag");
+    return 2;
+  }
+  const mode = modes[0] ?? "--check";
+  const args = argv.filter((arg) => !arg.startsWith("--"));
+  if (mode === "--transfer" && args.length !== 2) {
+    console.error("usage: --transfer <from> <to>");
+    return 2;
+  }
+  if ((mode === "--report" || mode === "--init") && args.length) {
+    console.error(`${mode} does not take file paths`);
+    return 2;
+  }
+  const files = args;
   const sources = [oxlintSource({ run: runOxlint, root })];
   const scope =
     files.length > 0
       ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))
       : undefined;
-  if (init) {
+  if (mode === "--init") {
     const { nextAllowance } = runRatchet({
       mode: "init",
       files: scope,
       sources,
       allowance: {},
     });
-    writeFileSync(allowancePath, `${JSON.stringify(nextAllowance, null, 2)}\n`);
+    writeAllowance(nextAllowance ?? {});
     console.log(
       `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`
     );
     return 0;
   }
-  let baseAllowance;
-  try {
-    baseAllowance = readBaseAllowance({
-      root,
-      baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
+  if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
+    const allowance = readAllowance();
+    const result = runRatchet({
+      mode: mode.slice(2) as "shrink" | "report" | "transfer",
+      files: mode === "--shrink" ? scope : undefined,
+      sources,
+      allowance,
+      transfer:
+        mode === "--transfer" ? { from: files[0]!, to: files[1]! } : undefined,
     });
+    if (!result.ok) {
+      if (result.reason) console.error(`ratchet: ${result.reason}`);
+      return 1;
+    }
+    if (result.report) console.log(JSON.stringify(result.report));
+    else if (result.nextAllowance) {
+      writeAllowance(result.nextAllowance);
+      console.log(
+        mode === "--transfer"
+          ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
+              result.moved ?? {}
+            )
+              .map(([rule, amount]) => `${rule}=${amount}`)
+              .join(", ")}.`
+          : "Shrank ratchet allowance."
+      );
+    }
+    return 0;
+  }
+  const baseOptions = {
+    root,
+    baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
+  };
+  let baseAllowance;
+  let renames;
+  try {
+    baseAllowance = readBaseAllowance(baseOptions);
+    renames = readRenames(baseOptions);
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
     console.error(error.message);
@@ -88,6 +140,7 @@ function main(argv: string[]): number {
     sources,
     allowance: readAllowance(),
     baseAllowance,
+    renames,
   });
   for (const { file, line, column, rule, message } of failures) {
     console.error(`${file}:${line}:${column}: ${rule}: ${message}`);
@@ -96,6 +149,12 @@ function main(argv: string[]): number {
     console.error(`ratchet: ${failures.length} check failure(s)`);
   }
   return ok ? 0 : 1;
+}
+
+function writeAllowance(allowance: Allowance): void {
+  const contents = `${JSON.stringify(allowance, null, 2)}\n`;
+  if (readFileSync(allowancePath, "utf8") !== contents)
+    writeFileSync(allowancePath, contents);
 }
 
 if (import.meta.main) {

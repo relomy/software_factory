@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   BaseAllowanceError,
   readBaseAllowance,
+  readRenames,
 } from "./ratchet-base-allowance.ts";
 
 function repository(): string {
@@ -66,6 +67,26 @@ test("falls back to the starting commit when there is no remote", (t) => {
   });
 });
 
+test("detects a committed rename from the starting commit", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  execFileSync(
+    "git",
+    ["mv", "scripts/ratchet-allowance.json", "scripts/moved.json"],
+    {
+      cwd: root,
+    }
+  );
+  execFileSync("git", ["commit", "-am", "move allowance"], { cwd: root });
+  assert.deepEqual(readRenames({ root, startingCommit: base }), [
+    { from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" },
+  ]);
+});
+
 test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
   const root = mkdtempSync(join(tmpdir(), "ratchet-base-empty-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -90,5 +111,12 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
       error.message.includes("origin/main") &&
       error.message.includes("RATCHET_BASE_REF") &&
       error.message.includes("fetch")
+  );
+  assert.throws(
+    () => readRenames({ root, baseRef: "origin/main" }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("cannot find a merge-base with origin/main")
   );
 });
