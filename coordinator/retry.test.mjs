@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, stat, rm } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  stat,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import * as fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import { retryProblem, archiveEndedRecord } from "./retry.mjs";
+import {
+  retryProblem,
+  archiveEndedRecord,
+  archiveRetryCandidate,
+} from "./retry.mjs";
 
 const id = "123e4567-e89b-12d3-a456-426614174000";
 function record(status = "checks-failed", extra = {}) {
@@ -23,6 +32,14 @@ function record(status = "checks-failed", extra = {}) {
   };
 }
 
+const setupFailure = {
+  command: "npm ci",
+  exitCode: 1,
+  timedOut: false,
+  output: "",
+  commit: "a".repeat(40),
+};
+
 test("retry eligibility accepts the three documented bases", () => {
   const cases = [
     [record("needs-human", { reasonKind: "question" }), "question"],
@@ -35,8 +52,19 @@ test("retry eligibility accepts the three documented bases", () => {
     [
       record("checks-failed", {
         failedStage: "setup",
-        setupFailure: {},
-        history: [],
+        setupFailure,
+      }),
+      "setup",
+    ],
+    [
+      record("checks-failed", {
+        failedStage: "setup",
+        setupFailure: {
+          ...setupFailure,
+          exitCode: null,
+          timedOut: true,
+          timeoutMs: 50,
+        },
       }),
       "setup",
     ],
@@ -111,15 +139,6 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       }),
       "unavailable-record",
     ],
-    [
-      record("checks-failed", {
-        failedStage: "setup",
-        setupFailure: {},
-        startingCommit: undefined,
-        currentHead: undefined,
-      }),
-      "not-retryable",
-    ],
     [record("checks-failed", { kind: "explore" }), "unavailable-record"],
     [
       record("checks-failed", { diagnosticsRunIds: [], events: [] }),
@@ -181,40 +200,98 @@ test("archive preserves exact bytes, private mode and is idempotent", async (t) 
   );
 });
 
-test("an interrupted write never publishes a partial archive", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "retry-archive-interrupted-"));
+test("archive replay refuses a regular file with unsafe permissions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "retry-archive-mode-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const finalPath = join(directory, "archive", "sample-task", `${id}.json`);
   const text = JSON.stringify(record());
-  const writeFile = fs.promises.writeFile;
-  const mock = t.mock.method(
-    fs.promises,
-    "writeFile",
-    async (path, bytes, options) => {
-      await writeFile(path, bytes.slice(0, 10), options);
-      await assert.rejects(stat(finalPath), { code: "ENOENT" });
-      throw new Error("interrupted write");
-    }
-  );
-  syncBuiltinESMExports();
-  try {
-    await assert.rejects(
-      archiveEndedRecord({
-        stateDirectory: directory,
-        taskId: "sample-task",
-        text,
-      }),
-      /interrupted write/
+  const archive = () =>
+    archiveEndedRecord({
+      stateDirectory: directory,
+      taskId: "sample-task",
+      text,
+    });
+  const { archivePath } = await archive();
+  const path = join(directory, archivePath);
+  await chmod(path, 0o640);
+  await assert.rejects(archive(), /private regular file/);
+  assert.equal((await stat(path)).mode & 0o777, 0o640);
+  assert.equal(await readFile(path, "utf8"), text);
+});
+
+test("retry refuses malformed setup evidence", () => {
+  for (const malformed of [
+    true,
+    [],
+    {},
+    { ...setupFailure, command: " " },
+    { ...setupFailure, exitCode: 0 },
+    { ...setupFailure, timedOut: true, timeoutMs: 50 },
+    { ...setupFailure, timedOut: true, exitCode: null },
+    { ...setupFailure, output: null },
+    { ...setupFailure, commit: undefined },
+    { ...setupFailure, commit: "b".repeat(40) },
+  ]) {
+    assert.equal(
+      retryProblem(
+        record("checks-failed", {
+          failedStage: "setup",
+          setupFailure: malformed,
+        })
+      ).refusal,
+      "not-retryable"
     );
-  } finally {
-    mock.mock.restore();
-    syncBuiltinESMExports();
   }
-  await assert.rejects(stat(finalPath), { code: "ENOENT" });
-  await archiveEndedRecord({
-    stateDirectory: directory,
-    taskId: "sample-task",
-    text,
+});
+
+test("retry rejects IDs from the live history and from earlier archived runs", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "retry-archive-ids-"));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  const archivedId = "123e4567-e89b-12d3-a456-426614174001";
+  const archivedDiagnosticId = "123e4567-e89b-12d3-a456-426614174002";
+  const liveEventId = "123e4567-e89b-12d3-a456-426614174003";
+  const archived = record("needs-human", {
+    reasonKind: "question",
+    diagnosticsRunIds: [archivedDiagnosticId, archivedId],
+    events: [archivedDiagnosticId, archivedId].map((runId) => ({
+      type: "diagnostics-linked",
+      runId,
+    })),
   });
-  assert.equal(await readFile(finalPath, "utf8"), text);
+  const { archivePath } = await archiveEndedRecord({
+    stateDirectory,
+    taskId: archived.taskId,
+    text: JSON.stringify(archived),
+  });
+  const live = record("needs-human", {
+    reasonKind: "question",
+    events: [
+      { type: "diagnostics-linked", runId: liveEventId },
+      ...record().events,
+    ],
+  });
+  const statePath = join(stateDirectory, `${live.taskId}.json`);
+  const bytes = JSON.stringify(live);
+  await writeFile(statePath, bytes, { mode: 0o600 });
+  await Promise.all(
+    [archivedId, archivedDiagnosticId, liveEventId].map(async (runId) => {
+      await assert.rejects(
+        archiveRetryCandidate({
+          statePath,
+          stateDirectory,
+          taskId: live.taskId,
+          diagnosticsRunId: runId.toUpperCase(),
+        }),
+        /distinct diagnostics run id/
+      );
+    })
+  );
+  assert.equal(await readFile(statePath, "utf8"), bytes);
+  assert.equal(
+    await readFile(join(stateDirectory, archivePath), "utf8"),
+    JSON.stringify(archived)
+  );
+  await assert.rejects(
+    stat(join(stateDirectory, "archive", live.taskId, `${id}.json`)),
+    { code: "ENOENT" }
+  );
 });

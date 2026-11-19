@@ -1,5 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import {
+  link,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rm,
+} from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import {
   operatorAbandonment,
@@ -10,19 +19,28 @@ import { assertSourceAssociation, isSourceAssociation } from "./activity.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;
-const REFUSALS = new Set([
-  "running",
-  "human-review",
-  "published",
-  "abandoned",
-  "cleanup-unconfirmed",
-  "not-retryable",
-  "unavailable-record",
-]);
-
 function refusal(code, message) {
-  if (!REFUSALS.has(code)) throw new Error(`Unknown retry refusal: ${code}`);
   return { refusal: code, message };
+}
+
+function isSetupFailure(failure, startingCommit) {
+  const { command, output, commit, timedOut, exitCode, timeoutMs } =
+    failure ?? {};
+  if (
+    typeof command !== "string" ||
+    !command.trim() ||
+    typeof output !== "string" ||
+    commit !== startingCommit
+  )
+    return false;
+  if (timedOut === true)
+    return exitCode === null && Number.isFinite(timeoutMs) && timeoutMs > 0;
+  return (
+    timedOut === false &&
+    Number.isInteger(exitCode) &&
+    exitCode !== 0 &&
+    timeoutMs === undefined
+  );
 }
 
 export function retryProblem(state) {
@@ -92,7 +110,7 @@ export function retryProblem(state) {
   if (
     status === "checks-failed" &&
     state.failedStage === "setup" &&
-    state.setupFailure &&
+    isSetupFailure(state.setupFailure, state.startingCommit) &&
     typeof state.startingCommit === "string" &&
     COMMIT.test(state.startingCommit) &&
     state.currentHead === state.startingCommit &&
@@ -105,6 +123,85 @@ export function retryProblem(state) {
     "not-retryable",
     `Saved status ${status ?? "unknown"} is not retryable`
   );
+}
+
+function usedRunId(state, runId) {
+  const matches = (id) => typeof id === "string" && id.toLowerCase() === runId;
+  return (
+    (Array.isArray(state.diagnosticsRunIds) &&
+      state.diagnosticsRunIds.some(matches)) ||
+    matches(state.retryOf?.runId) ||
+    (Array.isArray(state.events) &&
+      state.events.some(
+        (event) =>
+          (event?.type === "diagnostics-linked" && matches(event.runId)) ||
+          (event?.type === "retry" && matches(event.fromRunId))
+      ))
+  );
+}
+
+async function privateArchiveDirectory(path, create) {
+  if (create) await mkdir(path, { recursive: true, mode: 0o700 });
+  const info = await lstat(path).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!info && !create) return false;
+  if (
+    !info?.isDirectory() ||
+    info.uid !== process.getuid() ||
+    (info.mode & 0o7777) !== 0o700
+  )
+    throw new Error(
+      "Archive directory must be private and owned by the current user"
+    );
+  return true;
+}
+
+async function readArchive(path) {
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const info = await file.stat();
+    if (
+      !info.isFile() ||
+      info.nlink !== 1 ||
+      info.uid !== process.getuid() ||
+      (info.mode & 0o7777) !== 0o600
+    )
+      throw new Error(
+        "Archive evidence must be a private regular file with one link"
+      );
+    return await file.readFile();
+  } finally {
+    await file.close();
+  }
+}
+
+async function archivedRunIdExists(stateDirectory, taskId, runId) {
+  const root = join(stateDirectory, "archive");
+  const directory = join(root, taskId);
+  if (
+    !(await privateArchiveDirectory(root, false)) ||
+    !(await privateArchiveDirectory(directory, false))
+  )
+    return false;
+
+  for (const name of await readdir(directory)) {
+    const archivedId = name.slice(0, -5);
+    if (!name.endsWith(".json") || !UUID.test(archivedId)) continue;
+    if (archivedId.toLowerCase() === runId) return true;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
+    const archived = JSON.parse(await readArchive(join(directory, name)));
+    if (
+      archived?.taskId !== taskId ||
+      executionRun(archived, taskId).runId !== archivedId
+    )
+      throw new Error("Archive evidence does not match its task and run id");
+    if (usedRunId(archived, runId)) return true;
+  }
+  return false;
 }
 
 export async function archiveRetryCandidate({
@@ -125,12 +222,12 @@ export async function archiveRetryCandidate({
   });
   if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))
     throw new Error("Retry requires a valid diagnostics run id");
+  if (saved.taskId !== taskId)
+    throw new Error("Saved record does not match the retry task id");
+  const runId = diagnosticsRunId.toLowerCase();
   if (
-    saved.diagnosticsRunIds.some(
-      (id) =>
-        typeof id === "string" &&
-        id.toLowerCase() === diagnosticsRunId.toLowerCase()
-    )
+    usedRunId(saved, runId) ||
+    (await archivedRunIdExists(stateDirectory, taskId, runId))
   )
     throw new Error("Retry requires a distinct diagnostics run id");
   const archived = await archiveEndedRecord({ stateDirectory, taskId, text });
@@ -166,14 +263,17 @@ export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
   const archiveRoot = join(resolve(stateDirectory), "archive");
   const directory = join(archiveRoot, taskId);
   const path = join(directory, `${runId}.json`);
-  await mkdir(archiveRoot, { recursive: true, mode: 0o700 });
-  await chmod(archiveRoot, 0o700);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  await chmod(directory, 0o700);
+  await privateArchiveDirectory(archiveRoot, true);
+  await privateArchiveDirectory(directory, true);
   const temporaryPath = join(directory, `.${randomUUID()}.tmp`);
+  const file = await open(temporaryPath, "wx", 0o600);
   try {
-    await writeFile(temporaryPath, text, { mode: 0o600, flag: "wx" });
-    await chmod(temporaryPath, 0o600);
+    try {
+      await file.chmod(0o600);
+      await file.writeFile(text);
+    } finally {
+      await file.close();
+    }
     try {
       // A hard link publishes the completed file in one operation and refuses an existing destination.
       await link(temporaryPath, path);
@@ -181,14 +281,13 @@ export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
       if (error.code !== "EEXIST") throw error;
       if (
         createHash("sha256")
-          .update(await readFile(path))
+          .update(await readArchive(path))
           .digest("hex") !== digest
       )
         throw new Error(
           `Archive already exists with different content: ${relative(resolve(stateDirectory), path)}`,
           { cause: error }
         );
-      await chmod(path, 0o600);
     }
   } finally {
     await rm(temporaryPath, { force: true });

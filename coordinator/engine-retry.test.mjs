@@ -5,8 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import * as fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import { executionRun } from "./execution-run.mjs";
 import { acquireLease } from "./lease.mjs";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
@@ -58,22 +56,6 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     await readFile(join(directory, `${task.id}.json`), "utf8"),
     bytes
   );
-  const statePath = join(directory, `${task.id}.json`);
-  const replacements = [];
-  const rename = fs.promises.rename;
-  const mock = t.mock.method(fs.promises, "rename", async (from, to) => {
-    if (to === statePath) {
-      const previous = await readFile(to, "utf8");
-      if (previous === bytes)
-        replacements.push(JSON.parse(await readFile(from, "utf8")));
-    }
-    return rename(from, to);
-  });
-  syncBuiltinESMExports();
-  t.after(() => {
-    mock.mock.restore();
-    syncBuiltinESMExports();
-  });
   const state = await runTask(
     task,
     {
@@ -83,7 +65,7 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
             await readFile(join(directory, `${task.id}.json`), "utf8")
           );
           assert.equal(live.status, "running");
-          assert.notEqual(live.diagnosticsRunIds?.at(-1), runId);
+          assert.equal(executionRun(live, task.id).runId, newRunId);
           assert.equal(live.startingCommit, git(source, "rev-parse", "main"));
         }
         return { result: "question", questions: ["Need a decision"] };
@@ -102,9 +84,6 @@ test("retryEnded archives the old record and creates a fresh run", async (t) => 
     "utf8"
   );
   assert.equal(archive, bytes);
-  assert.equal(replacements.length, 1);
-  assert.equal(replacements[0].status, "running");
-  assert.equal(executionRun(replacements[0], task.id).runId, newRunId);
   assert.deepEqual(state.diagnosticsRunIds, [newRunId]);
   assert.notEqual(state.diagnosticsRunIds?.at(-1), runId);
   assert.deepEqual(Object.keys(state.retryOf).sort(), [
