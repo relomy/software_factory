@@ -10,6 +10,7 @@ import {
   readRenames,
 } from "./ratchet-base-allowance.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
+import { formatRatchetFailures } from "./ratchet-hints.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowancePath = join(root, "scripts", "ratchet-allowance.json");
@@ -142,11 +143,8 @@ function main(argv: string[]): number {
     baseAllowance,
     renames,
   });
-  for (const { file, line, column, rule, message } of failures) {
-    console.error(`${file}:${line}:${column}: ${rule}: ${message}`);
-  }
   if (!ok) {
-    console.error(`ratchet: ${failures.length} check failure(s)`);
+    console.error(formatRatchetFailures(failures, renames));
   }
   return ok ? 0 : 1;
 }

@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { formatRatchetFailures } from "./ratchet-hints.ts";
+import { v } from "./ratchet-fakes.ts";
+
+test("failure output places one hint after failures and summary", () => {
+  const output = formatRatchetFailures([
+    { ...v("src/a.ts"), line: 4, column: 2, message: "new violation" },
+  ]);
+  assert.equal(
+    output,
+    "src/a.ts:4:2: eslint(max-lines): new violation\n" +
+      "ratchet: 1 check failure(s)\n" +
+      "ratchet hint: Split along seams; see CODING_STANDARDS.md ‘Splitting files’. Do not add an allowance entry."
+  );
+});
+
+test("growth and renamed growth give concise transfer guidance once", () => {
+  const failure = {
+    ...v("src/new.ts"),
+    message: "allowance grew from 2 to 3",
+  };
+  const output = formatRatchetFailures(
+    [failure, failure, { ...failure, file: "src/other.ts" }],
+    [{ from: "src/old.ts", to: "src/new.ts" }]
+  );
+  assert.equal(output.match(/ratchet hint:/g)?.length, 1);
+  assert.match(output, /allowance cannot grow/);
+  const { scripts } = JSON.parse(
+    readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")
+  ) as { scripts: Record<string, string> };
+  const name = Object.entries(scripts).find(
+    ([, command]) => command === "node scripts/ratchet-cli.ts --transfer"
+  )?.[0];
+  const transfer = `npm run ${name} -- <from> <to>`;
+  assert.equal(transfer, "npm run ratchet:transfer -- <from> <to>");
+  assert.ok(output.includes(transfer));
+  assert.match(output, /docs\/ratchet-rollout\.md#transfer-shrink-report/);
+});
+
+test("non max-lines rules use the rollout fallback and hint kinds deduplicate", () => {
+  const output = formatRatchetFailures([
+    v("src/a.ts", "made-up/rule"),
+    v("src/b.ts", "made-up/rule"),
+    { ...v("src/c.ts"), message: "allowance grew from 1 to 2" },
+  ]);
+  assert.equal(output.match(/ratchet hint:/g)?.length, 2);
+  assert.match(output, /docs\/ratchet-rollout\.md/);
+  assert.ok(output.length < 1000);
+});
+
+test("passing output has no hints", () => {
+  assert.equal(formatRatchetFailures([]), "");
+});
