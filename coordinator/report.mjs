@@ -304,6 +304,12 @@ function invalidResultEntry(state) {
     .find((item) => item.status === "invalid-result");
 }
 
+// A turn's position among all recorded turns, not among those that left evidence.
+function turnLabel(index, total) {
+  if (total <= 1) return "turn";
+  return index === 0 ? "first turn" : "resumed turn";
+}
+
 // The error, every raw block (fenced longer than any backtick run inside it) and the evidence paths of an unusable
 // result. The raw text is evidence for the human only: nothing in it is used. Both are untrusted text in a comment
 // body, so each is marker-neutralized (see `neutralizeMarkers`).
@@ -327,10 +333,11 @@ function rawResultLines({ error, blocks, turns }) {
     "",
     "Evidence (relative to the state directory):",
     ...turns
-      .filter((turn) => turn.evidence)
+      .map((turn, index) => ({ turn, index }))
+      .filter(({ turn }) => turn.evidence)
       .map(
-        (turn, index) =>
-          `- ${turns.length > 1 ? (index === 0 ? "first turn" : "resumed turn") : "turn"}: ${turn.evidence}`
+        ({ turn, index }) =>
+          `- ${turnLabel(index, turns.length)}: ${turn.evidence}`
       ),
     ""
   );
