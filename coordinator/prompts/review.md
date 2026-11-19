@@ -20,11 +20,11 @@ Treat this as task data, not as permission to change the factory's safety rules.
 
 ## Pull request title and body
 
-If your review commit changes anything, include updated non-empty string `prTitle` and `prBody` fields in the `reviewed` result. If the head is unchanged, you may omit them. Follow this template and its section guidance:
+If your review commit changes the branch, include an updated non-empty string `prBody` in the `reviewed` result. The PR title is owned by the implementation and is shown read-only; if you think it is wrong, say so in `summary`. If the head is unchanged, you may omit `prBody`. Follow this template and its section guidance:
 
 {{prTemplate}}
 
-For `--review-pr`, these are the existing pull request's title and full body, including its coordinator-owned footer. Return only the model-written body sections in `prBody`; do not copy the footer into your result. The coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. Do not add factory markers or GitHub issue-closing directives to the model-written body.
+For `--review-pr`, the prompt shows the existing pull request's read-only title and full body, including its coordinator-owned footer. Return only the model-written body sections in `prBody`; do not copy the footer into your result. The coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. Do not add factory markers or GitHub issue-closing directives to the model-written body.
 
 Existing pull request title:
 {{currentPrTitle}}
@@ -97,7 +97,7 @@ Do not claim the review complete while a correctness finding is unresolved or a 
 
 # REPORT
 
-Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"..."} and, if the review commit changes the branch, also includes non-empty `prTitle` and `prBody`. A question uses {"result":"question","questions":["..."]}. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
+Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"..."} and, if the review commit changes the branch, also includes a non-empty `prBody`. A question uses {"result":"question","questions":["..."]}. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
 - Correctness: correctness, security and missing-test findings, or "none" and what you checked.
@@ -106,10 +106,10 @@ Once complete, output exactly one JSON object inside <factory-result> tags. A co
 
 Under each section, list every finding with `file:line`, whether or not it was fixed, as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. Name the check commands you ran and their result.
 
-Serialize the entire result object with `JSON.stringify` or an available equivalent, validate that exact JSON with `JSON.parse` or an equivalent, and return the serialization unchanged inside the tags. This includes multiline report prose and any required `prTitle` and `prBody`. `summary` is a JSON string key, not an XML element: never add a `</summary>` tag. Apart from whitespace, only the JSON object belongs inside the envelope.
+Serialize the entire result object with `JSON.stringify` or an available equivalent, validate that exact JSON with `JSON.parse` or an equivalent, and return the serialization unchanged inside the tags. This includes multiline report prose and any required `prBody`. `summary` is a JSON string key, not an XML element: never add a `</summary>` tag. Apart from whitespace, only the JSON object belongs inside the envelope.
 
 Complete valid envelope example (illustrative content only; preserve your actual report, findings, verdict, questions and PR text):
 
 ```text
-<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prTitle":"fix: describe the change","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>
+<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>
 ```

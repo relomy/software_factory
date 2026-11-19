@@ -324,7 +324,7 @@ export function createGhTracker({
       return { number, url, draft: true };
     },
 
-    async updatePullRequest({ pullRequest, title, body }) {
+    async updatePullRequest({ pullRequest, body }) {
       await call(
         [
           "pr",
@@ -332,8 +332,6 @@ export function createGhTracker({
           String(pullRequest.number),
           "--repo",
           repo,
-          "--title",
-          title,
           "--body-file",
           "-",
         ],

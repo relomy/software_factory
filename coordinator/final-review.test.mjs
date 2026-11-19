@@ -116,7 +116,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
         return {
           result: "reviewed",
           head: reviewed,
-          ...prText,
+          ...reviewPrText,
           summary: "Added a missing case",
         };
       },
@@ -146,8 +146,9 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     assert.match(comment.body, /Added a missing case/);
     assert.equal(events[2][1].pullRequest.number, 7);
     const edit = events[1][1];
-    assert.equal(edit.title, prText.prTitle);
-    assert.ok(edit.body.startsWith(prText.prBody));
+    assert.equal(state.prTitle, prText.prTitle);
+    assert.equal("title" in edit, false);
+    assert.ok(edit.body.startsWith(reviewPrText.prBody));
     assert.match(
       edit.body,
       new RegExp(
@@ -210,7 +211,8 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     );
 
     assert.equal(state.status, "needs-human");
-    assert.match(state.reason, /omitted prTitle or prBody/u);
+    assert.match(state.reason, /omitted prBody/u);
+    assert.doesNotMatch(state.reason, /prTitle/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(state.currentHead, reviewed);
     assert.equal(
@@ -237,7 +239,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
         return {
           result: "reviewed",
           head: reviewed,
-          prTitle: reviewPrText.prTitle,
+          prBody: "## Summary\nUpdated\n## Evidence\nEvidence only",
         };
       },
     };
@@ -248,7 +250,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
       options(work, fakeTracker(events))
     );
     assert.equal(state.status, "needs-human");
-    assert.match(state.reason, /invalid PR text/u);
+    assert.match(state.reason, /invalid PR body/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),

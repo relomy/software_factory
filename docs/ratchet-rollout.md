@@ -28,4 +28,3 @@ A rule is graduated when the report shows 0 files and no Allowance entry remains
 - Check that main is green before labelling the next ticket.
 - Keep fixture lists current in `coordinator/hook-fixture-source.mjs` and the copy list in `scripts/test-portability.test.mjs`.
 - CI needs `fetch-depth: 0`; a shallow clone makes the growth guard fail closed.
-- For #93, reviewer commits retitle factory PRs, so check the PR title before squash-merging.

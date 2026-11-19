@@ -3707,15 +3707,14 @@ test("a reviewer commit's PR text passes through the real runner into the run st
     result: {
       result: "reviewed",
       summary: "Tightened it",
-      prTitle: "fix: reviewed title",
       prBody: "## Summary\nr\n## Evidence\nr\n## Merge Danger\nr",
     },
     commit: true,
   }));
   assert.equal(state.status, "human-review");
-  assert.equal(state.prTitle, "fix: reviewed title");
+  assert.equal(state.prTitle, "fixture: implementation title");
   const edit = calls.find(([kind]) => kind === "edit");
-  assert.equal(edit[1].title, "fix: reviewed title");
+  assert.equal("title" in edit[1], false);
   assert.match(edit[1].body, /## Summary\nr\n/u);
 });
 
@@ -3862,7 +3861,7 @@ for (const malformed of [
       try {
         const result = await harness.runner.run("review", harness.context);
         assert.equal(result.summary, corrected.summary);
-        assert.equal(result.prTitle, corrected.prTitle);
+        assert.equal("prTitle" in result, false);
         assert.equal(result.prBody, corrected.prBody);
         const [resume] = resumePrompts(harness);
         assert.equal(resumePrompts(harness).length, 1);
@@ -3871,7 +3870,8 @@ for (const malformed of [
         assert.match(resume.prompt, /JSON.stringify/);
         assert.match(resume.prompt, /summary.*JSON string/);
         assert.match(resume.prompt, /Do not repeat/);
-        assert.match(resume.prompt, /prTitle.*prBody/);
+        assert.match(resume.prompt, /prBody/);
+        assert.doesNotMatch(resume.prompt, /prTitle/);
         const example = resume.prompt.slice(
           resume.prompt.lastIndexOf("<factory-result>") +
             "<factory-result>".length,
