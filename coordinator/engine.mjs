@@ -22,7 +22,7 @@ import { InvalidResultError } from "./invalid-result-error.mjs";
 import { reportRun } from "./report.mjs";
 import { resultShapeError } from "./result-shape.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";
-import { setupFinding } from "./task-sandboxes.mjs";
+import { setupFinding } from "./sandbox-setup.mjs";
 import {
   assertModelSelection,
   resolveModelSelection,

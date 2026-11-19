@@ -35,7 +35,8 @@ import {
   provisionSandboxHooks,
 } from "./sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
-import { openTaskSandboxes, setupFinding } from "./task-sandboxes.mjs";
+import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { setupFinding } from "./sandbox-setup.mjs";
 import {
   buildPhasePrompt,
   capturePromptEvidence,

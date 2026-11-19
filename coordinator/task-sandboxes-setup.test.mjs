@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { recorder } from "./task-sandboxes-fixtures.mjs";
+
+test("setup commands run in file order in the model sandbox before it is handed out", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci", "npm run build"],
+    setupTimeoutMs: 300_000,
+  });
+  assert.deepEqual(events.slice(1), [
+    "sandbox model",
+    "exec model npm ci",
+    "exec model npm run build",
+  ]);
+  assert.equal(sandboxes.model.name, "model");
+});
+test("successful setup records stdout and stderr so non-fatal sandbox errors remain observable", async () => {
+  const records = [];
+  const { request } = recorder({
+    exec: async (_command, options) => {
+      options.onLine("installed dependencies");
+      return {
+        exitCode: 0,
+        stdout: "installed dependencies",
+        stderr: "error: could not write config file: Operation not permitted",
+      };
+    },
+  });
+  await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm run setup"],
+    setupTimeoutMs: 300_000,
+    recordSetup: async (record) => records.push(record),
+  });
+  assert.deepEqual(
+    records.map(({ event }) => event),
+    ["started", "finished"]
+  );
+  assert.equal(records[0].workingDirectory, "/repo");
+  assert.equal(records[0].command, "npm run setup");
+  assert.equal(records[1].exitCode, 0);
+  assert.equal(records[1].timedOut, false);
+  assert.equal(records[1].stdout, "installed dependencies");
+  assert.equal(
+    records[1].stderr,
+    "error: could not write config file: Operation not permitted"
+  );
+  assert.equal(records[1].stderrAvailable, true);
+  assert.ok(records[1].durationMs >= 0);
+});
+test("setup succeeds when writing its final diagnostics fails", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+    recordSetup: (record) => {
+      if (record.event === "finished") throw new Error("permission denied");
+    },
+  });
+
+  assert.equal(sandboxes.model.name, "model");
+  assert.ok(events.includes("exec model npm ci"));
+});
+test("large setup output is captured once instead of writing one diagnostic event per line", async () => {
+  const output = Array.from(
+    { length: 10_000 },
+    (_, index) => `line ${index}`
+  ).join("\n");
+  const records = [];
+  const { request } = recorder({
+    exec: async (_command, options) => {
+      for (const line of output.split("\n")) options.onLine(line);
+      return { exitCode: 0, stdout: output, stderr: "" };
+    },
+  });
+
+  await openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+    recordSetup: (record) => records.push(record),
+  });
+
+  assert.deepEqual(
+    records.map(({ event }) => event),
+    ["started", "finished"]
+  );
+  assert.equal(records.at(-1).stdout, output);
+});
+test("no setup commands means nothing is executed in the model sandbox", async () => {
+  const { events, request } = recorder();
+  await openTaskSandboxes({
+    ...request,
+    setupCommands: [],
+    setupTimeoutMs: 300_000,
+  });
+  assert.ok(!events.some((event) => event.startsWith("exec")));
+});
+test("empty setup passes no setup commands to any sandbox", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    discardWorktree: async () => {},
+    setupCommands: [],
+  });
+  await sandboxes.withChecks(async () => {});
+  await sandboxes.withBaselineChecks("def", async () => {});
+  assert.ok(!events.some((event) => event.startsWith("exec")));
+});
+test("setup commands without a time limit are refused before anything is opened", async () => {
+  const { events, request } = recorder();
+  await assert.rejects(
+    openTaskSandboxes({ ...request, setupCommands: ["npm ci"] }),
+    /setupTimeoutMs/
+  );
+  assert.deepEqual(events, []);
+});
+test("a failing setup command stops the rest, closes the sandbox and worktree, and names the command and exit code", async () => {
+  const { events, request } = recorder({
+    exec: async (command) =>
+      command === "npm run build"
+        ? { exitCode: 7, stdout: "building", stderr: "boom" }
+        : { exitCode: 0, stdout: "", stderr: "" },
+  });
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm ci", "npm run build", "never runs"],
+      setupTimeoutMs: 300_000,
+    }),
+    (error) => {
+      assert.match(error.message, /npm run build/);
+      assert.match(error.message, /exit code 7/);
+      assert.deepEqual(error.setupFailure, {
+        command: "npm run build",
+        exitCode: 7,
+        timedOut: false,
+        output: "building\nboom",
+      });
+      return true;
+    }
+  );
+  assert.deepEqual(events.slice(2), [
+    "exec model npm ci",
+    "exec model npm run build",
+    "close model",
+    "close worktree",
+  ]);
+});
+test("a diagnostic write failure does not replace the setup failure", async () => {
+  const { request } = recorder({
+    exec: async () => ({
+      exitCode: 7,
+      stdout: "setup output",
+      stderr: "failed",
+    }),
+  });
+
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm run setup"],
+      setupTimeoutMs: 300_000,
+      recordSetup: (record) => {
+        if (record.event === "finished") throw new Error("disk full");
+      },
+    }),
+    (error) => {
+      assert.match(error.message, /exit code 7/);
+      assert.doesNotMatch(error.message, /disk full/);
+      return true;
+    }
+  );
+});
+test("a setup command over the time limit fails the open with the partial output it printed, closing the sandbox and worktree", async () => {
+  const records = [];
+  const { events, request } = recorder({
+    exec: (_command, options) => {
+      options.onLine("installing dependencies");
+      options.onLine("still installing");
+      return new Promise(() => {});
+    },
+  });
+  await assert.rejects(
+    openTaskSandboxes({
+      ...request,
+      setupCommands: ["npm ci", "never runs"],
+      setupTimeoutMs: 5,
+      recordSetup: (record) => records.push(record),
+    }),
+    (error) => {
+      assert.match(error.message, /npm ci/);
+      assert.match(error.message, /5ms/);
+      assert.deepEqual(error.setupFailure, {
+        command: "npm ci",
+        exitCode: null,
+        timedOut: true,
+        timeoutMs: 5,
+        output: "installing dependencies\nstill installing",
+      });
+      return true;
+    }
+  );
+  assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
+  assert.ok(!events.includes("exec model never runs"));
+  assert.deepEqual(
+    records.map(({ event }) => event),
+    ["started", "finished"]
+  );
+  assert.equal(records.at(-1).stderrAvailable, false);
+  assert.equal(records.at(-1).exitCode, null);
+  assert.equal(records.at(-1).timedOut, true);
+});
+test("an aborted run interrupts a running setup command", async () => {
+  const { events, request } = recorder({ exec: () => new Promise(() => {}) });
+  const controller = new AbortController();
+  const opening = openTaskSandboxes({
+    ...request,
+    setupCommands: ["npm ci"],
+    setupTimeoutMs: 300_000,
+    signal: controller.signal,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort(new Error("Received SIGINT"));
+  await assert.rejects(opening, /Received SIGINT/);
+  assert.deepEqual(events.slice(-2), ["close model", "close worktree"]);
+});
