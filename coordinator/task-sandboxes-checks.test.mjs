@@ -24,6 +24,7 @@ test("each checks attempt opens a new checks sandbox and runs the setup in it ag
     "close checks",
   ]);
 });
+
 test("the baseline checks sandbox runs the setup commands before it is used", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
@@ -43,6 +44,7 @@ test("the baseline checks sandbox runs the setup commands before it is used", as
     "close worktree",
   ]);
 });
+
 test("a checks setup failure closes that sandbox, names the command, skips use, and leaves nothing cached for the next attempt", async () => {
   let failing = false;
   const { events, request } = recorder({
@@ -87,6 +89,7 @@ test("a checks setup failure closes that sandbox, names the command, skips use, 
     "close checks",
   ]);
 });
+
 test("a baseline setup failure closes the sandbox, worktree and branch, skips use, and names the command", async () => {
   let failing = false;
   const { events, request } = recorder({
@@ -118,6 +121,7 @@ test("a baseline setup failure closes the sandbox, worktree and branch, skips us
   ]);
   assert.ok(!events.includes("use"));
 });
+
 test("a baseline checks sandbox is a throwaway worktree at the commit, closed and discarded after use, leaving the task worktree alone", async () => {
   const { events, request } = recorder();
   const discarded = [];
@@ -155,6 +159,7 @@ test("a baseline checks sandbox is a throwaway worktree at the commit, closed an
     { worktreePath: undefined, branch: "factory/t-baseline" },
   ]);
 });
+
 test("a baseline checks sandbox is still discarded when its use throws", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
@@ -174,6 +179,7 @@ test("a baseline checks sandbox is still discarded when its use throws", async (
     "discard",
   ]);
 });
+
 test("a checks sandbox is still closed when its use throws, and the next attempt opens a fresh one", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes(request);
@@ -189,6 +195,7 @@ test("a checks sandbox is still closed when its use throws, and the next attempt
   await sandboxes.withChecks(async () => events.push("use"));
   assert.deepEqual(events, ["sandbox checks", "use", "close checks"]);
 });
+
 test("a run aborted during the checks sandbox's setup closes that sandbox and never runs use", async () => {
   let hang = false;
   const { events, request } = recorder({

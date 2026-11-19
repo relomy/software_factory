@@ -26,6 +26,7 @@ test("one worktree backs a model sandbox opened up front; a checks sandbox is op
   assert.equal(seen, "checks");
   assert.deepEqual(events.slice(2), ["sandbox checks", "use", "close checks"]);
 });
+
 test("the worktree is prepared on the host after it exists and before any sandbox opens or setup runs", async () => {
   const { events, request, worktree } = recorder();
   worktree.worktreePath = "/repo/.sandcastle/worktrees/factory-t";
@@ -44,6 +45,7 @@ test("the worktree is prepared on the host after it exists and before any sandbo
   ]);
   assert.ok(events[0].startsWith("worktree "), "the worktree exists first");
 });
+
 test("a failing worktree preparation closes the worktree and opens no sandbox", async () => {
   const { events, request } = recorder();
   await assert.rejects(
@@ -74,6 +76,7 @@ test("close ends a checks sandbox still in use, the model sandbox and then the w
     "close worktree",
   ]);
 });
+
 test("failed sandbox cleanup retains the worktree and remains failed on repeated close", async () => {
   const { events, request, worktree } = recorder();
   const create = worktree.createSandbox;
@@ -90,6 +93,7 @@ test("failed sandbox cleanup retains the worktree and remains failed on repeated
   await assert.rejects(sandboxes.close(), /model close failed/);
   assert.ok(!events.includes("sandbox checks"));
 });
+
 test("setup cleanup failure is reported even before the sandbox handle is returned", async () => {
   const { request, worktree, events } = recorder({
     exec: async () => ({ exitCode: 1, stdout: "", stderr: "setup failed" }),
@@ -117,6 +121,7 @@ test("setup cleanup failure is reported even before the sandbox handle is return
   assert.match(cleanupFailure.message, /close failed/);
   assert.ok(!events.includes("close worktree"));
 });
+
 test("a model sandbox that fails to start does not leave the worktree behind", async () => {
   const { events, request, worktree } = recorder();
   worktree.createSandbox = async () => {

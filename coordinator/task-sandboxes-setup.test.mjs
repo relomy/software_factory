@@ -3,6 +3,8 @@ import test from "node:test";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { recorder } from "./task-sandboxes-fixtures.mjs";
 
+// Sandcastle 0.14.0's `createSandbox` hooks ignore a non-zero exit and `timeoutMs` and run entries in
+// parallel (probed on Seatbelt), so the setup commands run through `exec` here instead, one at a time.
 test("setup commands run in file order in the model sandbox before it is handed out", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
@@ -17,6 +19,7 @@ test("setup commands run in file order in the model sandbox before it is handed 
   ]);
   assert.equal(sandboxes.model.name, "model");
 });
+
 test("successful setup records stdout and stderr so non-fatal sandbox errors remain observable", async () => {
   const records = [];
   const { request } = recorder({
@@ -51,6 +54,7 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
   assert.equal(records[1].stderrAvailable, true);
   assert.ok(records[1].durationMs >= 0);
 });
+
 test("setup succeeds when writing its final diagnostics fails", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
@@ -65,6 +69,7 @@ test("setup succeeds when writing its final diagnostics fails", async () => {
   assert.equal(sandboxes.model.name, "model");
   assert.ok(events.includes("exec model npm ci"));
 });
+
 test("large setup output is captured once instead of writing one diagnostic event per line", async () => {
   const output = Array.from(
     { length: 10_000 },
@@ -91,6 +96,7 @@ test("large setup output is captured once instead of writing one diagnostic even
   );
   assert.equal(records.at(-1).stdout, output);
 });
+
 test("no setup commands means nothing is executed in the model sandbox", async () => {
   const { events, request } = recorder();
   await openTaskSandboxes({
@@ -100,6 +106,7 @@ test("no setup commands means nothing is executed in the model sandbox", async (
   });
   assert.ok(!events.some((event) => event.startsWith("exec")));
 });
+
 test("empty setup passes no setup commands to any sandbox", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({
@@ -111,6 +118,7 @@ test("empty setup passes no setup commands to any sandbox", async () => {
   await sandboxes.withBaselineChecks("def", async () => {});
   assert.ok(!events.some((event) => event.startsWith("exec")));
 });
+
 test("setup commands without a time limit are refused before anything is opened", async () => {
   const { events, request } = recorder();
   await assert.rejects(
@@ -119,6 +127,7 @@ test("setup commands without a time limit are refused before anything is opened"
   );
   assert.deepEqual(events, []);
 });
+
 test("a failing setup command stops the rest, closes the sandbox and worktree, and names the command and exit code", async () => {
   const { events, request } = recorder({
     exec: async (command) =>
@@ -151,6 +160,7 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
     "close worktree",
   ]);
 });
+
 test("a diagnostic write failure does not replace the setup failure", async () => {
   const { request } = recorder({
     exec: async () => ({
@@ -176,6 +186,7 @@ test("a diagnostic write failure does not replace the setup failure", async () =
     }
   );
 });
+
 test("a setup command over the time limit fails the open with the partial output it printed, closing the sandbox and worktree", async () => {
   const records = [];
   const { events, request } = recorder({
@@ -215,6 +226,7 @@ test("a setup command over the time limit fails the open with the partial output
   assert.equal(records.at(-1).exitCode, null);
   assert.equal(records.at(-1).timedOut, true);
 });
+
 test("an aborted run interrupts a running setup command", async () => {
   const { events, request } = recorder({ exec: () => new Promise(() => {}) });
   const controller = new AbortController();
