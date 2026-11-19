@@ -11,6 +11,7 @@ import {
   taskContentIdentity,
 } from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { archiveEndedRecord, retryProblem } from "./retry.mjs";
 import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
@@ -95,6 +96,7 @@ export async function runTask(
   const {
     signal,
     startFromMain,
+    retryEnded = false,
     resumeChecks = false,
     resumePublication = false,
     intervention,
@@ -108,6 +110,13 @@ export async function runTask(
     diagnosticsRunId,
     activity: activityRequest,
   } = options;
+  if (
+    retryEnded &&
+    (!startFromMain || resumeChecks || resumePublication || reviewPullRequest)
+  )
+    throw new Error(
+      "Retrying an ended run requires a fresh direct implementation start"
+    );
   if (
     resumePublication &&
     (!publication || resumeChecks || startFromMain || reviewPullRequest)
@@ -213,7 +222,9 @@ export async function runTask(
       intervention,
       reopenRunRepository,
       activityRequest?.source,
-      resumePublication
+      resumePublication,
+      retryEnded,
+      stateDirectory
     );
     if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
       state.diagnosticsRunIds ??= [];
@@ -1155,9 +1166,45 @@ async function loadOrStartState(
   intervention,
   reopenRunRepository,
   suppliedSource,
-  resumePublication
+  resumePublication,
+  retryEnded = false,
+  stateDirectory
 ) {
-  if (await exists(statePath)) {
+  let retryMetadata;
+  const hasSavedState = await exists(statePath);
+  if (hasSavedState && retryEnded) {
+    const text = await readFile(statePath, "utf8");
+    const saved = JSON.parse(text);
+    assertSourceAssociation({
+      saved: saved.sourceAssociation,
+      supplied: suppliedSource,
+      taskId: task.id,
+    });
+    const eligibility = retryProblem(saved);
+    if (eligibility.refusal) throw new Error(eligibility.message);
+    const archived = await archiveEndedRecord({
+      stateDirectory,
+      taskId: task.id,
+      text,
+    });
+    retryMetadata = {
+      retryOf: {
+        runId: archived.runId,
+        archivePath: archived.archivePath,
+        digest: archived.digest,
+        status: saved.status,
+        reasonKind: saved.reasonKind ?? null,
+      },
+      runNumber: (saved.runNumber ?? 1) + 1,
+      event: {
+        type: "retry",
+        fromRunId: archived.runId,
+        basis: eligibility.basis,
+        at: new Date().toISOString(),
+      },
+    };
+  }
+  if (hasSavedState && !retryEnded) {
     if (!resumeChecks && !resumePublication)
       throw new Error(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
@@ -1335,6 +1382,8 @@ async function loadOrStartState(
     );
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
+  if (retryEnded && !hasSavedState)
+    throw new Error(`No saved ended run exists to retry for task ${task.id}`);
 
   const state = {
     taskId: task.id,
@@ -1350,6 +1399,7 @@ async function loadOrStartState(
     checkAttempts: [],
     events: [
       { type: "task-started", at: new Date().toISOString() },
+      ...(retryMetadata ? [retryMetadata.event] : []),
       ...(typeof intervention === "string" && intervention.length > 0
         ? [
             {
@@ -1361,6 +1411,9 @@ async function loadOrStartState(
         : []),
     ],
     history: [],
+    ...(retryMetadata
+      ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
+      : {}),
     startedAt: new Date().toISOString(),
   };
   await persist(statePath, state);
