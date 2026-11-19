@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 // Sandcastle is installed by the coordinator package, not the root scripts package.
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
-import { runTask, acquireLease, releaseLease } from "../coordinator/engine.mjs";
+import { runTask } from "../coordinator/engine.mjs";
+import { acquireLease, releaseLease } from "../coordinator/lease.mjs";
 import { runExploreCommand } from "../coordinator/explore.mjs";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";

@@ -9,7 +9,7 @@ import { buildPhasePrompt } from "./prompts.mjs";
 import { createExploreGithub } from "./explore.mjs";
 
 import { report, exploreFixture } from "./fixtures/explore.mjs";
-import { acquireLease } from "./engine.mjs";
+import { acquireLease } from "./lease.mjs";
 
 test("uncertain Explore cleanup blocks publication and another acquisition", async (t) => {
   const f = await exploreFixture(t);

@@ -13,7 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
-import { acquireLease, releaseLease, runTask } from "./engine.mjs";
+import { runTask } from "./engine.mjs";
+import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   SOURCE,
   coordinatorIdentity,

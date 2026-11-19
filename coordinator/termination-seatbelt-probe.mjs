@@ -7,7 +7,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { acquireLease } from "./engine.mjs";
+import { acquireLease } from "./lease.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 
 const directory = await mkdtemp(join(tmpdir(), "termination-probe-"));
@@ -73,7 +73,7 @@ try {
 
   // A separate coordinator exits after retaining the lease; acquisition must
   // still fail in this process. No owner PID/status inference is involved.
-  const program = `import { acquireLease, releaseLease } from ${JSON.stringify(new URL("./engine.mjs", import.meta.url).href)}; import { retainExecutionLease } from ${JSON.stringify(new URL("./execution-cleanup.mjs", import.meta.url).href)}; const lock = await acquireLease(process.argv[1], 'probe'); retainExecutionLease(lock, new Error('native child termination unconfirmed')); await releaseLease(lock, 'probe');`;
+  const program = `import { acquireLease, releaseLease } from ${JSON.stringify(new URL("./lease.mjs", import.meta.url).href)}; import { retainExecutionLease } from ${JSON.stringify(new URL("./execution-cleanup.mjs", import.meta.url).href)}; const lock = await acquireLease(process.argv[1], 'probe'); retainExecutionLease(lock, new Error('native child termination unconfirmed')); await releaseLease(lock, 'probe');`;
   const owner = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", program, directory],
