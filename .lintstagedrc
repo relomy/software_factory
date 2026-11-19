@@ -1,7 +1,7 @@
 {
   "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
     "prettier --write",
-    "oxlint --deny-warnings"
+    "oxlint --deny-warnings --allow max-lines"
   ],
   "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": "prettier --ignore-unknown --write"
 }

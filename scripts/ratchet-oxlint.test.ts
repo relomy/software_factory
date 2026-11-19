@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { oxlintSource, parseOxlintJson } from "./ratchet-oxlint.ts";
+
+// Captured from `oxlint --format json`, trimmed to one max-lines error, one
+// warning and one error.
+const captured = readFileSync(
+  join(import.meta.dirname, "test-support", "oxlint-output.json"),
+  "utf8"
+);
+
+test("parses captured oxlint JSON, warnings and errors alike", () => {
+  assert.deepEqual(parseOxlintJson(captured), [
+    {
+      file: "coordinator/review-request.test.mjs",
+      rule: "eslint(max-lines)",
+      line: 490,
+      column: 7,
+      message: "File has too many lines (490).",
+    },
+    {
+      file: "b.mjs",
+      rule: "eslint(no-shadow)",
+      line: 2,
+      column: 19,
+      message: "'a' is already declared in the upper scope.",
+    },
+    {
+      file: "b.mjs",
+      rule: "eslint(no-self-assign)",
+      line: 4,
+      column: 16,
+      message: "this expression is assigned to itself",
+    },
+  ]);
+});
+
+test("a diagnostic without labels is positioned at the start of the file", () => {
+  const [violation] = parseOxlintJson(
+    '{"diagnostics":[{"message":"m","code":"c","filename":"f.mjs"}]}'
+  );
+  assert.deepEqual(violation, {
+    file: "f.mjs",
+    rule: "c",
+    line: 1,
+    column: 1,
+    message: "m",
+  });
+});
+
+test("a clean oxlint run has no violations", () => {
+  assert.deepEqual(parseOxlintJson('{"diagnostics":[]}'), []);
+});
+
+test("rejects output that is not oxlint JSON", () => {
+  assert.throws(() => parseOxlintJson("{}"), /no diagnostics/);
+  assert.throws(() => parseOxlintJson("not json"));
+  assert.throws(
+    () => parseOxlintJson('{"diagnostics":[{"message":"x"}]}'),
+    /lacks a filename, code or message/
+  );
+});
+
+test("the source runs oxlint on the whole tree without a file list", () => {
+  const calls: string[][] = [];
+  const source = oxlintSource({
+    run: (args) => {
+      calls.push(args);
+      return captured;
+    },
+  });
+  assert.equal(source(undefined).length, 3);
+  assert.deepEqual(calls, [["--format", "json", "."]]);
+});
+
+test("the source passes a file list through and skips oxlint for an empty one", () => {
+  const calls: string[][] = [];
+  const source = oxlintSource({
+    run: (args) => {
+      calls.push(args);
+      return '{"diagnostics":[]}';
+    },
+  });
+  assert.deepEqual(source(["a.mjs", "b.ts"]), []);
+  assert.deepEqual(source([]), []);
+  assert.deepEqual(calls, [["--format", "json", "a.mjs", "b.ts"]]);
+});

@@ -108,6 +108,22 @@ The files saved under the state directory that back a run's claims (raw model ou
 **Ended-run report**:
 The one report written when a run ends: what happened, the verified facts (checks, attribution, hooks, identity) and the phases recorded. It is posted to the issue when writers are on, and kept in run state and printed with `--no-writers`.
 
+### Ratchets
+
+**Ratchet**:
+A rule enforced so that its violations may never increase: new violations fail, existing ones are tolerated up to their allowance, and fixed ones may not return.
+_Avoid_: baseline (that term means the checks re-run on the starting commit)
+
+**Allowance**:
+The checked-in count of violations a ratchet tolerates, per file and rule. It only ever shrinks: fixing violations never requires editing it, and it is tightened separately after the fix reaches the default branch.
+_Avoid_: baseline, grandfather list
+
+**Rollout**:
+The planned work that drives a ratchet's allowance to zero through tickets made for that purpose, so nobody is handed a fix merely for touching a file.
+
+**Graduation**:
+The point at which a ratchet's allowance reaches zero: its rule becomes an ordinary lint error and its allowance entry is removed.
+
 ### End statuses
 
 Every ended run has one status (the CLI exit code is in [coordinator/README.md](coordinator/README.md#exit-codes)).

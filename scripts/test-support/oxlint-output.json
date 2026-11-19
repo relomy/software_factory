@@ -1,0 +1,48 @@
+{
+  "diagnostics": [
+    {
+      "message": "File has too many lines (490).",
+      "code": "eslint(max-lines)",
+      "severity": "error",
+      "url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/max-lines.html",
+      "help": "Maximum allowed is 300.",
+      "filename": "coordinator/review-request.test.mjs",
+      "labels": [
+        { "span": { "offset": 16834, "length": 0, "line": 490, "column": 7 } }
+      ]
+    },
+    {
+      "message": "'a' is already declared in the upper scope.",
+      "code": "eslint(no-shadow)",
+      "severity": "warning",
+      "url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-shadow.html",
+      "help": "Consider renaming 'a' to avoid shadowing the variable from the outer scope.",
+      "filename": "b.mjs",
+      "labels": [
+        {
+          "label": "'a' is declared here",
+          "span": { "offset": 46, "length": 1, "line": 2, "column": 19 }
+        },
+        {
+          "label": "shadowed declaration is here",
+          "span": { "offset": 13, "length": 1, "line": 1, "column": 14 }
+        }
+      ]
+    },
+    {
+      "message": "this expression is assigned to itself",
+      "code": "eslint(no-self-assign)",
+      "severity": "error",
+      "url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-self-assign.html",
+      "help": "Remove the self-assignment or assign to a different variable.",
+      "filename": "b.mjs",
+      "labels": [
+        { "span": { "offset": 135, "length": 1, "line": 4, "column": 16 } }
+      ]
+    }
+  ],
+  "number_of_files": 2,
+  "number_of_rules": 104,
+  "threads_count": 12,
+  "start_time": 0.043261875
+}

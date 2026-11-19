@@ -65,10 +65,17 @@ function fixture(t) {
     copyFileSync(join(root, path), join(cwd, path));
   }
   mkdirSync(join(cwd, "scripts"));
-  copyFileSync(
-    join(root, "scripts/test-portability.mjs"),
-    join(cwd, "scripts/test-portability.mjs")
-  );
+  // `npm run lint` also runs the ratchet; the fixture needs its files and an empty allowance.
+  for (const file of [
+    "test-portability.mjs",
+    "package.json",
+    "ratchet.ts",
+    "ratchet-oxlint.ts",
+    "ratchet-cli.ts",
+  ]) {
+    copyFileSync(join(root, "scripts", file), join(cwd, "scripts", file));
+  }
+  writeFileSync(join(cwd, "scripts/ratchet-allowance.json"), "{}\n");
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
   const run = (command, ...args) =>
     spawnSync(command, args, {
