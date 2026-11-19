@@ -31,7 +31,7 @@ The branch the run commits its work on. Implementation runs derive it from the t
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
 
 **Retry**:
-A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
+A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome or the prior run ended because setup failed on the starting commit. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
 _Avoid_: re-run, new attempt
 
 **Run ID**:
