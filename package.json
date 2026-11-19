@@ -4,6 +4,7 @@
   "scripts": {
     "prepare": "husky",
     "setup": "npm ci && npm ci --prefix coordinator",
+    "format": "prettier --ignore-unknown --write .",
     "format:check": "prettier --ignore-unknown --check .",
     "lint": "node scripts/ratchet-cli.ts",
     "typecheck:ratchet": "tsc --noEmit -p tsconfig.ratchet.json",
