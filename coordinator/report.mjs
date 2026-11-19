@@ -15,8 +15,10 @@ import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 
+export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
+
 export function reportMarker(taskId) {
-  return `<!-- software-factory-run-report:${taskId} -->`;
+  return `<!-- ${REPORT_MARKER_PREFIX}${taskId} -->`;
 }
 
 export function createIssueReporter({

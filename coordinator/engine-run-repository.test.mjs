@@ -640,6 +640,7 @@ test("the head being published is recorded durably before the push", () =>
     );
 
     const saved = await read(stateDirectory);
+    saved.runNumber = 3;
     const phases = [];
     const recovery = {
       coordinatorIdentity,
@@ -673,7 +674,7 @@ test("the head being published is recorded durably before the push", () =>
       },
     };
     const resumed = await runTask(
-      { ...task, input: { head: saved.startingCommit } },
+      { ...task, input: { head: saved.startingCommit, comments: [] } },
       runner,
       stateDirectory,
       recovery

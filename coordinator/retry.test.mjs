@@ -10,12 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  retryProblem,
-  archiveEndedRecord,
-  archiveRetryCandidate,
-} from "./retry.mjs";
-
+import { retryProblem } from "./retry.mjs";
+import { archiveEndedRecord, archiveRetryCandidate } from "./retry-archive.mjs";
 const id = "123e4567-e89b-12d3-a456-426614174000";
 function record(status = "checks-failed", extra = {}) {
   return {
@@ -25,6 +21,7 @@ function record(status = "checks-failed", extra = {}) {
     runRepository: { status: "initialized" },
     startingCommit: "a".repeat(40),
     currentHead: "a".repeat(40),
+    request: { title: "Title", request: "Request", comments: [] },
     diagnosticsRunIds: [id],
     events: [{ type: "diagnostics-linked", runId: id }],
     history: [],
@@ -70,9 +67,13 @@ test("retry eligibility accepts the three documented bases", () => {
     ],
   ];
   for (const [state, basis] of cases)
-    assert.deepEqual(retryProblem(state), { basis });
+    assert.deepEqual(
+      retryProblem(state, {
+        task: { input: { head: "b".repeat(40), comments: ["new"] } },
+      }),
+      { basis }
+    );
 });
-
 test("retry eligibility refuses unsafe and unsupported saved states with stable codes", () => {
   const cases = [
     [record("running"), "running"],
@@ -242,7 +243,6 @@ test("retry refuses malformed setup evidence", () => {
     );
   }
 });
-
 test("retry rejects IDs from the live history and from earlier archived runs", async (t) => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "retry-archive-ids-"));
   t.after(() => rm(stateDirectory, { recursive: true, force: true }));
@@ -280,6 +280,7 @@ test("retry rejects IDs from the live history and from earlier archived runs", a
           stateDirectory,
           taskId: live.taskId,
           diagnosticsRunId: runId.toUpperCase(),
+          task: { input: { head: "b".repeat(40), comments: ["new"] } },
         }),
         /distinct diagnostics run id/
       );

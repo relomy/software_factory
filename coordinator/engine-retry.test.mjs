@@ -27,7 +27,7 @@ const task = {
   id: "retry-task",
   title: "Retry",
   request: "Do work",
-  input: {},
+  input: { comments: ["new comment"] },
 };
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -51,6 +51,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     reasonKind: "question",
     sourceAssociation: { repo: "owner/repo", issue: 286 },
     runRepository: { status: "initialized" },
+    request: { title: "Retry", request: "Do work", comments: [] },
     startingCommit: git(source, "rev-parse", "main"),
     currentHead: git(source, "rev-parse", "main"),
     diagnosticsRunIds: [runId],
@@ -172,6 +173,7 @@ test("refused retries preserve the live record and create no archive", async (t)
     reasonKind: "correction-exhausted",
     sourceAssociation: { repo: "owner/repo", issue: 286 },
     runRepository: { status: "initialized" },
+    request: { title: "Retry", request: "Do work", comments: [] },
     diagnosticsRunIds: [runId],
     events: [{ type: "diagnostics-linked", runId }],
     history: [],
