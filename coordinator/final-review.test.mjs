@@ -262,6 +262,37 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
     );
   }));
 
+for (const [name, prTitle] of [
+  ["blank", "   "],
+  ["multi-line", "feat: a\nsecond line"],
+  ["non-string", 42],
+])
+  test(`a valid reviewer body with a ${name} stray prTitle publishes the body only`, () =>
+    environment(async ({ work, stateDirectory }) => {
+      const implemented = await commit(work, "two\n");
+      const events = [];
+      const runner = {
+        async run(phase) {
+          if (phase === "implementation")
+            return { result: "implemented", head: implemented, ...prText };
+          if (phase === "checks") return { result: "passed" };
+          const head = await commit(work, "three\n");
+          return { result: "reviewed", head, ...reviewPrText, prTitle };
+        },
+      };
+      const state = await runTask(
+        task,
+        runner,
+        stateDirectory,
+        options(work, fakeTracker(events))
+      );
+      assert.equal(state.status, "human-review");
+      assert.equal(state.prTitle, prText.prTitle);
+      const edit = events.find((event) => event[0] === "edit")[1];
+      assert.equal("title" in edit, false);
+      assert.ok(edit.body.startsWith(reviewPrText.prBody));
+    }));
+
 test("a reviewer question survives malformed optional PR text", () =>
   environment(async ({ work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");

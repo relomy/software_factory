@@ -184,6 +184,8 @@ for (const provider of ["codex", "claude"])
         assert.equal(state.status, "human-review");
         assert.equal(state.startingCommit, prHead);
         assert.equal(state.pullRequestReview.number, 7);
+        // The reviewer's stray prTitle must not become the run's title.
+        assert.equal(state.prTitle, undefined);
         assert.equal(
           git(remote, "rev-parse", "refs/heads/factory/original"),
           reviewed
