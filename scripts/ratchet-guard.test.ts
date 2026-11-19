@@ -11,6 +11,7 @@ test("allowance growth fails against the base value", () => {
     baseAllowance: { "a.mjs": { [rule]: 1 } },
   });
   assert.equal(result.ok, false);
+  assert.equal(result.failures[0]?.kind, "growth");
   assert.match(result.failures[0]?.message ?? "", /allowance grew from 1 to 2/);
 });
 

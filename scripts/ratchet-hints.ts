@@ -16,7 +16,7 @@ function hints(
 ): string[] {
   const kinds = new Set<string>();
   for (const failure of failures) {
-    if (failure.message.startsWith("allowance grew")) kinds.add("growth");
+    if (failure.kind === "growth") kinds.add("growth");
     else if (ruleHints.has(failure.rule)) kinds.add(failure.rule);
     else kinds.add("generic");
   }

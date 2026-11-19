@@ -5,10 +5,31 @@ import test from "node:test";
 import { formatRatchetFailures } from "./ratchet-hints.ts";
 import { runRatchet } from "./ratchet.ts";
 import { fakeSource, v } from "./ratchet-fakes.ts";
+import type { Failure } from "./ratchet.ts";
+
+function violation(file: string, ruleId?: string): Failure {
+  return { ...v(file, ruleId), kind: "violation" };
+}
+
+function growth(file: string): Failure {
+  return {
+    ...v(file),
+    kind: "growth",
+    message: "allowance grew from 2 to 3",
+  };
+}
+
+// Everything after the `ratchet: N check failure(s)` summary line.
+function hintBlock(output: string): string {
+  const lines = output.split("\n");
+  return lines
+    .slice(lines.findIndex((l) => l.startsWith("ratchet: ")) + 1)
+    .join("\n");
+}
 
 test("failure output places one hint after failures and summary", () => {
   const output = formatRatchetFailures([
-    { ...v("src/a.ts"), line: 4, column: 2, message: "new violation" },
+    { ...violation("src/a.ts"), line: 4, column: 2, message: "new violation" },
   ]);
   assert.equal(
     output,
@@ -19,10 +40,7 @@ test("failure output places one hint after failures and summary", () => {
 });
 
 test("growth and renamed growth give concise transfer guidance once", () => {
-  const failure = {
-    ...v("src/new.ts"),
-    message: "allowance grew from 2 to 3",
-  };
+  const failure = growth("src/new.ts");
   const output = formatRatchetFailures(
     [failure, failure, { ...failure, file: "src/other.ts" }],
     [{ from: "src/old.ts", to: "src/new.ts" }]
@@ -43,13 +61,13 @@ test("growth and renamed growth give concise transfer guidance once", () => {
 
 test("non max-lines rules use the rollout fallback and hint kinds deduplicate", () => {
   const output = formatRatchetFailures([
-    v("src/a.ts", "made-up/rule"),
-    v("src/b.ts", "made-up/rule"),
-    { ...v("src/c.ts"), message: "allowance grew from 1 to 2" },
+    violation("src/a.ts", "made-up/rule"),
+    violation("src/b.ts", "made-up/rule"),
+    growth("src/c.ts"),
   ]);
   assert.equal(output.match(/ratchet hint:/g)?.length, 2);
   assert.match(output, /docs\/ratchet-rollout\.md/);
-  assert.ok(output.length < 1000);
+  assert.ok(hintBlock(output).length < 1000);
 });
 
 test("full and file-list scopes format both failure kinds identically", () => {
@@ -71,26 +89,41 @@ test("full and file-list scopes format both failure kinds identically", () => {
   const output = formatRatchetFailures(full.failures);
   assert.equal(formatRatchetFailures(scoped.failures), output);
   assert.equal(output.match(/ratchet hint:/g)?.length, 2);
-  assert.ok(output.length < 1000);
+  assert.ok(hintBlock(output).length < 1000);
 });
 
 test("a new violation on a renamed target counts toward the transfer hint", () => {
-  const growth = {
-    ...v("src/other.ts"),
-    message: "allowance grew from 1 to 2",
-  };
+  const grew = growth("src/other.ts");
   const output = formatRatchetFailures(
-    [growth, { ...v("src/new.ts"), message: "new violation" }],
+    [grew, { ...violation("src/new.ts"), message: "new violation" }],
     [{ from: "src/old.ts", to: "src/new.ts" }]
   );
   assert.ok(output.includes("npm run ratchet:transfer -- <from> <to>"));
   assert.equal(
     formatRatchetFailures(
-      [growth],
+      [grew],
       [{ from: "src/x.ts", to: "src/y.ts" }]
     ).includes("ratchet:transfer"),
     false
   );
+});
+
+test("the hint block stays under 1000 characters in the worst case", () => {
+  const output = formatRatchetFailures(
+    [violation("src/new.ts"), growth("src/new.ts")],
+    [{ from: "src/old.ts", to: "src/new.ts" }]
+  );
+  const block = hintBlock(output);
+  assert.equal(block.match(/ratchet hint:/g)?.length, 2);
+  assert.ok(block.includes("ratchet:transfer"));
+  assert.ok(block.length < 1000);
+});
+
+test("hints key off the failure kind, not the message text", () => {
+  const output = formatRatchetFailures([
+    { ...violation("src/a.ts"), message: "allowance grew from 1 to 2" },
+  ]);
+  assert.doesNotMatch(output, /allowance cannot grow/);
 });
 
 test("passing output has no hints", () => {
