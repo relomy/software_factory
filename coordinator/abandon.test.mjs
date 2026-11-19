@@ -19,7 +19,8 @@ import {
   contentDigest,
   runAbandonCommand,
 } from "./abandon.mjs";
-import { classifyRecovery, runTask } from "./engine.mjs";
+import { runTask } from "./engine.mjs";
+import { classifyRecovery } from "./recovery-classification.mjs";
 import { exploreFixture } from "./fixtures/explore.mjs";
 
 const coordinatorIdentity = {

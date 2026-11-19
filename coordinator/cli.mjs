@@ -20,11 +20,13 @@ import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import {
   defaultStateDirectory,
   loadTask,
-  publicationNeedsOperator,
-  publicationRecoveryProblem,
   resolveMainTip,
   runTask,
 } from "./engine.mjs";
+import {
+  publicationNeedsOperator,
+  publicationRecoveryProblem,
+} from "./recovery-classification.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
 import {
   initializeRunRepository,
