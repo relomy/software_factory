@@ -60,8 +60,6 @@ test("a failing worktree preparation closes the worktree and opens no sandbox", 
   assert.deepEqual(events.slice(1), ["close worktree"]);
 });
 
-// Sandcastle 0.14.0's `createSandbox` hooks ignore a non-zero exit and `timeoutMs` and run entries in
-// parallel (probed on Seatbelt), so the setup commands run through `exec` here instead, one at a time.
 test("close ends a checks sandbox still in use, the model sandbox and then the worktree, and use's own cleanup does not close it twice", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes(request);

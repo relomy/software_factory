@@ -1,5 +1,6 @@
 import { closeExecution } from "./execution-cleanup.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
+
 // One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, and a
 // checks sandbox per checks attempt (`withChecks`) for deterministic check commands. They differ only in the
 // options `optionsFor(scope)` returns, which is how the host /tmp mount reaches checks and never the model.
