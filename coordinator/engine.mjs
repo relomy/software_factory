@@ -11,6 +11,7 @@ import {
   taskContentIdentity,
 } from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { archiveRetryCandidate } from "./retry.mjs";
 import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
@@ -95,6 +96,7 @@ export async function runTask(
   const {
     signal,
     startFromMain,
+    retryEnded = false,
     resumeChecks = false,
     resumePublication = false,
     intervention,
@@ -108,6 +110,13 @@ export async function runTask(
     diagnosticsRunId,
     activity: activityRequest,
   } = options;
+  if (
+    retryEnded &&
+    (!startFromMain || resumeChecks || resumePublication || reviewPullRequest)
+  )
+    throw new Error(
+      "Retrying an ended run requires a fresh direct implementation start"
+    );
   if (
     resumePublication &&
     (!publication || resumeChecks || startFromMain || reviewPullRequest)
@@ -213,16 +222,17 @@ export async function runTask(
       intervention,
       reopenRunRepository,
       activityRequest?.source,
-      resumePublication
+      resumePublication,
+      retryEnded,
+      stateDirectory,
+      diagnosticsRunId
     );
-    if (typeof diagnosticsRunId === "string" && diagnosticsRunId.length > 0) {
-      state.diagnosticsRunIds ??= [];
-      state.diagnosticsRunIds.push(diagnosticsRunId);
-      state.events.push({
-        type: "diagnostics-linked",
-        runId: diagnosticsRunId,
-        at: new Date().toISOString(),
-      });
+    if (
+      !retryEnded &&
+      typeof diagnosticsRunId === "string" &&
+      diagnosticsRunId.length > 0
+    ) {
+      linkDiagnostics(state, diagnosticsRunId);
       await persist(statePath, state);
     }
     if (options.report) reportTargets.set(state, options.report);
@@ -1146,6 +1156,16 @@ function isInvalidResultEnd(error) {
   );
 }
 
+function linkDiagnostics(state, runId) {
+  state.diagnosticsRunIds ??= [];
+  state.diagnosticsRunIds.push(runId);
+  state.events.push({
+    type: "diagnostics-linked",
+    runId,
+    at: new Date().toISOString(),
+  });
+}
+
 async function loadOrStartState(
   task,
   statePath,
@@ -1155,9 +1175,23 @@ async function loadOrStartState(
   intervention,
   reopenRunRepository,
   suppliedSource,
-  resumePublication
+  resumePublication,
+  retryEnded = false,
+  stateDirectory,
+  diagnosticsRunId
 ) {
-  if (await exists(statePath)) {
+  let retryMetadata;
+  const hasSavedState = await exists(statePath);
+  if (hasSavedState && retryEnded) {
+    retryMetadata = await archiveRetryCandidate({
+      statePath,
+      stateDirectory,
+      taskId: task.id,
+      suppliedSource,
+      diagnosticsRunId,
+    });
+  }
+  if (hasSavedState && !retryEnded) {
     if (!resumeChecks && !resumePublication)
       throw new Error(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
@@ -1335,6 +1369,8 @@ async function loadOrStartState(
     );
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
+  if (retryEnded && !hasSavedState)
+    throw new Error(`No saved ended run exists to retry for task ${task.id}`);
 
   const state = {
     taskId: task.id,
@@ -1350,6 +1386,7 @@ async function loadOrStartState(
     checkAttempts: [],
     events: [
       { type: "task-started", at: new Date().toISOString() },
+      ...(retryMetadata ? [retryMetadata.event] : []),
       ...(typeof intervention === "string" && intervention.length > 0
         ? [
             {
@@ -1361,8 +1398,15 @@ async function loadOrStartState(
         : []),
     ],
     history: [],
+    ...(retryMetadata?.sourceAssociation
+      ? { sourceAssociation: retryMetadata.sourceAssociation }
+      : {}),
+    ...(retryMetadata
+      ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
+      : {}),
     startedAt: new Date().toISOString(),
   };
+  if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
   return state;
 }
