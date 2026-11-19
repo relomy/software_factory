@@ -7,6 +7,8 @@ Update by hand when the skill changes. -->
 
 <diagram, diff-sketch, or tree>
 
+When mentioning an issue, use `Fixes #N`, `Closes #N` or `Resolves #N` if this pull request completes it. Use `Refs #N` or `Part of #N` for a non-closing reference. Pull requests without issue references are fine.
+
 ## Evidence
 
 - **Before:** <screenshot/output/failing test run>

@@ -4,6 +4,8 @@
 
 The CI workflow checks formatting and Oxlint on code changes (pull requests and pushes to `main`); markdown-only changes and `docs/` are skipped by its path filter. Both checks run after root dependencies are installed from the lockfile.
 
+A separate workflow, `pr-issue-references.yml`, checks issue references in pull request bodies on `opened`, `edited` and `synchronize`. It has no path filter, so docs-only PRs are checked, and it runs on `ubuntu-latest` regardless of `CI_RUNNER_MODE`. See `scripts/pr-issue-references.mjs`.
+
 CI runs lint once as its own step, then the scoped ratchet typecheck (`npm run typecheck:ratchet`), then `npm run test:unit`. Locally, `npm test` runs lint, the ratchet typecheck and the unit suite; pre-push uses that same command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
 
 Pre-commit uses `lint-staged` to format staged files and then check staged JavaScript/TypeScript with the ratchet. The staged file list scopes oxlint and its diagnostics to those files, so grandfathered files pass edits while new violations fail. Formatting finishes before lint on each code batch; other file types are only formatted. Partially staged files are checked with their unstaged changes hidden. Full-tree lint remains in CI and pre-push, including import-graph coverage beyond the staged selection. Small commits target a pre-commit time under three seconds; large formatting batches can take longer.
