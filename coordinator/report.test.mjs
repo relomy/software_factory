@@ -997,15 +997,15 @@ test("the report words a needs-human end by its reason kind", () => {
   const invalidText = buildRunReport({
     ...base,
     reasonKind: "invalid-pr-text",
-    reason:
-      "Review commit changed the pull request but omitted prTitle or prBody",
+    reason: "Review commit changed the pull request but omitted prBody",
   });
   assert.doesNotMatch(invalidText, /product question/i);
   assert.match(
     invalidText,
-    /reviewer's commit changed the pull request.*title or body it returned was missing or unusable/s
+    /the pull request body it returned was missing or unusable/
   );
-  assert.match(invalidText, /omitted prTitle or prBody/);
+  assert.doesNotMatch(invalidText, /title/i);
+  assert.match(invalidText, /omitted prBody/);
   assert.match(invalidText, /Nothing was published for that commit/);
 
   const bypass = buildRunReport({

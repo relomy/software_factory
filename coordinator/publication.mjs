@@ -360,7 +360,6 @@ export async function completeReview({ publication, task, state }) {
   if (editRequired) {
     await tracker.updatePullRequest({
       pullRequest: published.pullRequest,
-      title: state.prTitle,
       body: reviewedPullRequestBody({
         prBody: state.prBody,
         pullRequest: published.pullRequest,

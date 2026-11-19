@@ -95,11 +95,11 @@ function invalidResultPrompt(read) {
       "Unsupported phase result; use a result value allowed by the phase instructions";
   }
   return String.raw`A <factory-result> block was present but could not be used: ${feedback}. Emit exactly one corrected <factory-result> block, with no other change to the task.
-Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required prTitle and prBody.
+Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required prBody.
 The summary field is a JSON string key, not an XML element: do not emit a </summary> tag. Inside the envelope, the complete JSON object must be followed immediately by </factory-result> apart from whitespace; no extra braces, tags or prose belong there.
 Construct the entire result object with JSON.stringify or an available equivalent (including multiline prose and required PR fields), validate that exact serialization with JSON.parse or an equivalent, then return it unchanged between the envelope tags. Use the phase instructions for required fields and allowed result values.
 Complete valid review envelope example (illustrative content only):
-<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prTitle":"fix: describe the change","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>`;
+<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>`;
 }
 
 export class SandcastlePhaseRunner {
@@ -1251,7 +1251,7 @@ export class SandcastlePhaseRunner {
             head: afterHead,
             reviewedHead: beforeHead,
             ...(summary ? { summary } : {}),
-            ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
+            ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
           };
     }
 
@@ -1496,6 +1496,7 @@ const FORWARDED_FIELDS = {
 };
 const NARRATIVE_FIELDS = ["summary", "choices", "blocker"];
 const PULL_REQUEST_TEXT_FIELDS = ["prTitle", "prBody"];
+const REVIEW_PULL_REQUEST_TEXT_FIELDS = ["prBody"];
 
 function fieldsOf(output, names) {
   return Object.fromEntries(

@@ -72,6 +72,8 @@ test("review prompt receives the existing pull request text", async () => {
   assert.equal(built.arguments.currentPrTitle, existing.title);
   assert.equal(built.arguments.currentPrBody, existing.body);
   assert.match(built.template, /preserves the existing footer identity/u);
+  assert.doesNotMatch(built.template, /prTitle/u);
+  assert.match(built.template, /title is owned by the implementation/u);
 });
 
 test("prompt arguments carry no digest or coordinator identity", async () => {
