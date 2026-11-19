@@ -112,4 +112,9 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
       error.message.includes("RATCHET_BASE_REF") &&
       error.message.includes("fetch")
   );
+  assert.throws(
+    () => readRenames({ root, baseRef: "origin/main" }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError && !error.message.includes("\n")
+  );
 });
