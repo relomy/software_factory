@@ -9,6 +9,10 @@ permissions:
   issues: read
   pull-requests: read
 
+concurrency:
+  group: pr-issue-references-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   issue-references:
     runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
