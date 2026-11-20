@@ -1,6 +1,6 @@
 # GitHub requests Implement, Explore and Review; the coordinator decides
 
-Status: accepted 2026-11-17 as design; not yet implemented. Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
+Status: implemented in #288–#289. Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
 
 ## Context
 

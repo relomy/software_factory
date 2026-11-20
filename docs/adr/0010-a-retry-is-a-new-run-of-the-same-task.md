@@ -1,6 +1,6 @@
 # A retry is a new run of the same task; the ended record is archived
 
-Status: accepted 2026-11-19 as design; not yet implemented.
+Status: implemented in #289.
 
 ## Context
 

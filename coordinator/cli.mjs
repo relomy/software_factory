@@ -72,6 +72,7 @@ import {
 } from "./implement-routing.mjs";
 import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { executionRun } from "./execution-run.mjs";
 
 import {
   resolveModelSelection,
@@ -379,7 +380,7 @@ async function runWithOptions(
     }
     if (requestRoute.route === "refuse") {
       if (summarizeInActions)
-        await writeRequestSummary({ code: requestRoute.code });
+        await writeRequestSummary({ route: "refuse", code: requestRoute.code });
       throw new Error(requestRoute.message);
     }
   }
@@ -708,7 +709,8 @@ async function runWithOptions(
       message: error instanceof Error ? error.message : String(error),
     });
     if (retryEnded && error instanceof RetryRefusal) {
-      if (summarizeInActions) await writeRequestSummary({ code: error.code });
+      if (summarizeInActions)
+        await writeRequestSummary({ route: "refuse", code: error.code });
       throw error;
     }
     // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
@@ -760,6 +762,19 @@ async function runWithOptions(
       runError instanceof Error ? runError.message : String(runError)
     );
   }
+  if (summarizeInActions)
+    await writeRequestSummary({
+      route: requestRoute?.route ?? "first",
+      runId:
+        state.retryOf?.runId ??
+        (savedRecord ? executionRun(savedRecord, task.id).runId : undefined),
+      status: state.retryOf?.status ?? savedRecord?.status,
+      reason:
+        state.retryOf?.reasonKind ??
+        state.events?.find((event) => event?.type === "retry")?.basis ??
+        savedRecord?.reasonKind,
+      runNumber: state.runNumber,
+    });
   if (summarizeInActions)
     await writePublicationSummary({
       taskId: task.id,

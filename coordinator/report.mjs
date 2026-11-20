@@ -14,11 +14,20 @@ import {
 import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { executionRun } from "./execution-run.mjs";
+import { retryReportLines } from "./retry-text.mjs";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
 
-export function reportMarker(taskId) {
-  return `<!-- ${REPORT_MARKER_PREFIX}${taskId} -->`;
+export function reportMarker(taskId, runId) {
+  return `<!-- ${REPORT_MARKER_PREFIX}${taskId}${runId ? `:${runId}` : ""} -->`;
+}
+
+function stateReportMarker(state) {
+  if (!state.retryOf) return reportMarker(state.taskId);
+  const runId = executionRun(state, state.taskId).runId;
+  if (!runId) throw new Error("Retry report requires its run identity");
+  return reportMarker(state.taskId, runId);
 }
 
 export function createIssueReporter({
@@ -37,10 +46,10 @@ export function createIssueReporter({
     );
   }
   return {
-    async publish({ issue, taskId, body }) {
+    async publish({ issue, taskId, runId, body }) {
       const existing = findByMarker(
         await client.listComments(issue),
-        reportMarker(taskId)
+        reportMarker(taskId, runId)
       );
       if (existing) {
         if (existing.body === body)
@@ -68,6 +77,9 @@ export async function reportRun({ report, state }) {
     const outcome = await report.reporter.publish({
       issue: report.issue,
       taskId: state.taskId,
+      ...(state.retryOf
+        ? { runId: executionRun(state, state.taskId).runId }
+        : {}),
       body,
     });
     return { ...outcome, at: new Date().toISOString() };
@@ -83,8 +95,9 @@ export async function reportRun({ report, state }) {
 export function buildRunReport(state) {
   if (state.publicationNeedsAttention && state.status !== "human-review")
     return [
-      reportMarker(state.taskId),
+      stateReportMarker(state),
       "",
+      ...retryReportLines(state),
       `## Factory run ${state.taskId}: ${state.status}`,
       "",
       "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
@@ -93,8 +106,9 @@ export function buildRunReport(state) {
   const technical = state.status === "failed";
   const model = state.implementationReport ?? {};
   const lines = [
-    reportMarker(state.taskId),
+    stateReportMarker(state),
     "",
+    ...retryReportLines(state),
     `## Factory run ${state.taskId}: ${state.status}`,
     "",
     ...(state.executionConfig?.modelSelection
