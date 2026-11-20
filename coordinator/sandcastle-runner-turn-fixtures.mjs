@@ -89,3 +89,10 @@ export const committingTurn =
 
 export const resumePrompts = (harness) =>
   harness.calls.filter((call) => call.kind === "resume");
+
+export const IMPLEMENTED =
+  '<factory-result>{"result":"implemented","summary":"Added the loader."}</factory-result>';
+export const CONTINUATION_PROMPT =
+  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
+export const BLOCK_PRESENT_PROMPT =
+  /A <factory-result> block was present but could not be used/;
