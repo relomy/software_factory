@@ -1,0 +1,224 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { mkdir, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { resolveCommandLineToolsGit } from "./sandcastle-runner.mjs";
+import {
+  nativeFixture,
+  nativeRunner,
+  setupSandbox,
+} from "./sandcastle-runner-native-fixtures.mjs";
+
+test("fixture: production git resolution still requires Command Line Tools via xcrun", () => {
+  let call;
+  const stub =
+    (path) =>
+    (...args) => {
+      call = args;
+      return `${path}\n`;
+    };
+  assert.equal(
+    resolveCommandLineToolsGit(
+      stub("/Library/Developer/CommandLineTools/usr/bin/git")
+    ),
+    "/Library/Developer/CommandLineTools/usr/bin/git"
+  );
+  assert.deepEqual(call.slice(0, 2), ["/usr/bin/xcrun", ["--find", "git"]]);
+  assert.throws(
+    () =>
+      resolveCommandLineToolsGit(stub("/Applications/Xcode.app/usr/bin/git")),
+    /xcrun did not resolve Git inside Command Line Tools/
+  );
+});
+
+test("fixture: injected resolver means open() never invokes xcrun", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => {
+      throw new Error("stop");
+    });
+    await assert.rejects(runner.open(), /stop/);
+    assert.ok(!runner.gitToolPath.includes("xcrun"));
+    assert.notEqual(runner.resolveGitTool, resolveCommandLineToolsGit);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("native execution retains temporary directories and permits repeated successful close", async () => {
+  const fixture = await nativeFixture();
+  let agentTemp;
+  const sandbox = setupSandbox(fixture);
+  const exec = sandbox.exec;
+  sandbox.exec = async (command) =>
+    command.includes("heredoc-probe")
+      ? { exitCode: 0, stdout: "factory-heredoc-probe\n", stderr: "" }
+      : exec(command);
+  sandbox.run = async ({ agent }) => {
+    agentTemp = agent.env.TMPDIR;
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  };
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    requiresTerminationConfirmation: () => true,
+  });
+  try {
+    await runner.run("implementation", {
+      currentHead: fixture.head,
+      phaseAttempt: 1,
+    });
+    await runner.run("checks", { currentHead: fixture.head });
+    const checkCommand = sandbox.commands.find((command) =>
+      /TMPDIR=.* true$/.test(command)
+    );
+    const checkTemp = checkCommand.match(/^TMPDIR='([^']+)'/)[1];
+    await runner.close();
+    await runner.close();
+    assert.ok((await stat(agentTemp)).isDirectory());
+    assert.ok((await stat(checkTemp)).isDirectory());
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture execution removes check temporary directories and closes", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const runner = nativeRunner(fixture, async () => sandbox);
+  try {
+    await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
+    await runner.run("checks", { currentHead: fixture.head });
+    const command = sandbox.commands.find((value) =>
+      /TMPDIR=.* true$/.test(value)
+    );
+    const directory = command.match(/^TMPDIR='([^']+)'/)[1];
+    await assert.rejects(stat(directory), { code: "ENOENT" });
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: implementation opens Sandcastle's native named-branch worktree in the source checkout without an external clone", async () => {
+  const fixture = await nativeFixture();
+  try {
+    let received;
+    const worktrees = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (command.startsWith("git status"))
+          return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "[]", stderr: "" };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(
+      fixture,
+      async (options) => {
+        received = options;
+        return sandbox;
+      },
+      worktrees
+    );
+    await runner.open();
+    assert.deepEqual(worktrees, [
+      {
+        cwd: fixture.source,
+        branchStrategy: {
+          type: "branch",
+          branch: "factory/native-test",
+          baseBranch: fixture.head,
+        },
+      },
+    ]);
+    assert.equal(received.sandbox.provider, "fixture-seatbelt");
+    assert.equal(
+      received.sandbox.options.env.UV_CACHE_DIR,
+      join(fixture.root, "cache")
+    );
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
+      code: "ENOENT",
+    });
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: native worktree setup failure is reported as observed, with no clone fallback", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => {
+      throw new Error("Seatbelt denied worktree");
+    });
+    await assert.rejects(runner.open(), /Seatbelt denied worktree/);
+    await assert.rejects(stat(join(fixture.root, "runtime", "repository")), {
+      code: "ENOENT",
+    });
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: the setup commands run in the model sandbox before the model preflights, one at a time in file order", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture);
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["npm ci", "npm run build"],
+    });
+    await runner.open();
+    assert.deepEqual(sandbox.commands, ["npm ci", "npm run build"]);
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: a failing setup command leaves no open sandbox", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture, { setupResult: { exitCode: 9 } });
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["npm ci"],
+    });
+    await assert.rejects(runner.run("implementation", {}), (error) => {
+      assert.equal(error.setupFailure.command, "npm ci");
+      assert.equal(error.setupFailure.exitCode, 9);
+      return true;
+    });
+    assert.equal(runner.sandbox, undefined);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: setup that leaves tracked or unignored files fails with a message about ignoring its output", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const sandbox = setupSandbox(fixture);
+    const exec = sandbox.exec;
+    sandbox.exec = async (command) =>
+      command.startsWith("git status")
+        ? { exitCode: 0, stdout: "?? setup.marker\n", stderr: "" }
+        : exec(command);
+    const runner = nativeRunner(fixture, async () => sandbox, [], {
+      setup: ["touch setup.marker"],
+    });
+    await assert.rejects(
+      runner.open(),
+      /Setup left uncommitted changes[\s\S]*gitignore[\s\S]*\?\? setup\.marker/
+    );
+    assert.equal(runner.sandbox, undefined);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
