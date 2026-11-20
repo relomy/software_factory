@@ -2,6 +2,8 @@
 //   node scripts/test-inventory.ts [--base <ref>] [--pure-move] [paths or globs...]
 // Compares the inventory (full test name plus outcome) at the base ref with the
 // working tree. Give the old and the new paths when files were renamed or split.
+// The final output line is RESULT: PASS, RESULT: FAIL (exit 1): <reasons>, or
+// RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
 import { runTestInventory } from "./test-inventory-run.ts";
 
@@ -9,7 +11,17 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --base <ref>  ref to compare against (default origin/main)
   --pure-move   also require every added line to match a removed line,
                 ignoring import and blank lines and a leading "export "
-  no paths      compares the whole unit suite`;
+  no paths      compares the whole unit suite
+  output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR`;
+
+function oneLineMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("; ");
+}
 
 function main(argv: string[]): number {
   let parsed;
@@ -24,7 +36,10 @@ function main(argv: string[]): number {
       },
     });
   } catch (error) {
-    console.error(`${(error as Error).message}\n${USAGE}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
+    );
     return 2;
   }
   if (parsed.values.help) {
@@ -41,7 +56,10 @@ function main(argv: string[]): number {
     process.stdout.write(output);
     return exitCode;
   } catch (error) {
-    console.error(`test-inventory: ${(error as Error).message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
+    );
     return 2;
   }
 }
