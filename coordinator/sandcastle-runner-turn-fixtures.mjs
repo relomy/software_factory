@@ -96,3 +96,11 @@ export const CONTINUATION_PROMPT =
   "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
 export const BLOCK_PRESENT_PROMPT =
   /A <factory-result> block was present but could not be used/;
+
+export const block = (json) => `<factory-result>${json}</factory-result>`;
+// A fitting block, and the resumed turn that reports it, for each model phase.
+export const RESUMED_FOR = {
+  implementation: committingTurn(IMPLEMENTED),
+  correction: committingTurn(IMPLEMENTED),
+  review: () => ({ stdout: block('{"result":"reviewed","summary":"Spec"}') }),
+};
