@@ -50,9 +50,6 @@
   "coordinator/cli.mjs": {
     "eslint(max-lines)": 1
   },
-  "coordinator/engine-run-repository.test.mjs": {
-    "eslint(max-lines)": 1
-  },
   "coordinator/engine.mjs": {
     "eslint(max-lines)": 1
   },
