@@ -59,3 +59,37 @@ test("route refusal summary contains only the closed code and next action", asyn
   assert.match(summary, /Next action: Post a comment on the issue/);
   assert.doesNotMatch(summary, /\/Users\/|error|npm ci/);
 });
+
+test("request summary names each routed path with closed facts only", async () => {
+  const cases = [
+    [{ route: "first" }, /Route: first implementation/],
+    [{ route: "recover-publication" }, /Route: publication recovery/],
+    [
+      {
+        route: "retry",
+        runId: "11111111-1111-4111-8111-111111111111",
+        status: "needs-human",
+        reason: "question",
+        runNumber: 2,
+        error: "/private/error",
+      },
+      /Route: retry of run `11111111-1111-4111-8111-111111111111` \(ended `needs-human`, `question`\), run 2 of 3/,
+    ],
+    [{ route: "refuse", code: "cap-reached" }, /Route: refused: `cap-reached`/],
+    [{ route: "unrecognized" }, /Route: unknown route/],
+  ];
+  await Promise.all(
+    cases.map(async ([args, expected]) => {
+      let summary;
+      await writeRequestSummary({
+        ...args,
+        env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+        append: async (_path, content) => {
+          summary = content;
+        },
+      });
+      assert.match(summary, expected);
+      assert.doesNotMatch(summary, /\/private|error/);
+    })
+  );
+});

@@ -72,6 +72,8 @@ import {
 } from "./implement-routing.mjs";
 import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { executionRun } from "./execution-run.mjs";
+import { savedRetryFacts } from "./retry-text.mjs";
 
 import {
   resolveModelSelection,
@@ -242,9 +244,29 @@ async function prepareReview(args, { createWriters }) {
   };
 }
 
-// The run path shared by `run` and `review`. `request` is a review request's pre-built task and writers; it replaces
-// only the task input and the writer construction, so the review path itself is unchanged.
-async function runWithOptions(
+async function runWithOptions(options, request, dependencies) {
+  const summarizeInActions =
+    options.issue !== undefined &&
+    process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
+    process.env.GITHUB_ACTIONS === "true" &&
+    Boolean(process.env.GITHUB_STEP_SUMMARY);
+  let requestSummary;
+  try {
+    return await executeRun(options, request, {
+      ...dependencies,
+      summarizeInActions,
+      setRequestSummary: (facts) => {
+        requestSummary = facts;
+      },
+    });
+  } finally {
+    if (summarizeInActions && requestSummary)
+      await writeRequestSummary(requestSummary);
+  }
+}
+
+// The run path shared by `run` and `review`. `request` supplies review's pre-built task and writers.
+async function executeRun(
   options,
   request,
   {
@@ -255,6 +277,8 @@ async function runWithOptions(
     fetchIssue,
     reportProcessLifecycle,
     hostAccess,
+    summarizeInActions,
+    setRequestSummary,
   }
 ) {
   if (!request) {
@@ -268,11 +292,6 @@ async function runWithOptions(
       "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
     );
   if (options.issue !== undefined) options.implementFromMain = true;
-  const summarizeInActions =
-    options.issue !== undefined &&
-    process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
-    process.env.GITHUB_ACTIONS === "true" &&
-    Boolean(process.env.GITHUB_STEP_SUMMARY);
   if (
     options.recoverPublication &&
     (!options.implementFromMain ||
@@ -342,6 +361,12 @@ async function runWithOptions(
   }
   if (options.branch && options.implementFromMain)
     throw new Error("--branch is not supported for implementation runs");
+  // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
+  const routingInputUnavailable = {
+    route: "refuse",
+    code: "routing-input-unavailable",
+  };
+  if (options.routeSavedState) setRequestSummary(routingInputUnavailable);
   // Only direct issue input names a source issue; a task name, text or report destination never does.
   const resolvedRepository =
     options.issue !== undefined
@@ -354,6 +379,8 @@ async function runWithOptions(
     options.recoverPublication || options.routeSavedState
       ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
       : undefined;
+  if (options.routeSavedState)
+    setRequestSummary({ route: "refuse", code: "unavailable-record" });
   const savedRecord = recoveryTaskId
     ? await readSavedState(stateDirectory, recoveryTaskId)
     : undefined;
@@ -371,6 +398,7 @@ async function runWithOptions(
   if (options.routeSavedState) {
     requestRoute = routeImplementRequest(savedRecord);
     if (needsCurrentTask(requestRoute)) {
+      setRequestSummary(routingInputUnavailable);
       routedTask = await fetchIssueTask();
       routedTask.input.head = resolveMainTip({
         repositoryPath: resolve(options.repositoryPath),
@@ -378,11 +406,25 @@ async function runWithOptions(
       requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
     }
     if (requestRoute.route === "refuse") {
-      if (summarizeInActions)
-        await writeRequestSummary({ code: requestRoute.code });
+      setRequestSummary(requestRoute);
       throw new Error(requestRoute.message);
     }
   }
+  setRequestSummary(
+    requestRoute?.route === "retry"
+      ? {
+          route: "retry",
+          runId: executionRun(savedRecord, recoveryTaskId).runId,
+          status: savedRecord.status,
+          reason: requestRoute.basis,
+          runNumber: (savedRecord.runNumber ?? 1) + 1,
+        }
+      : {
+          route:
+            requestRoute?.route ??
+            (options.recoverPublication ? "recover-publication" : "first"),
+        }
+  );
   const savedPublication =
     options.recoverPublication || requestRoute?.route === "recover-publication"
       ? savedRecord
@@ -708,7 +750,7 @@ async function runWithOptions(
       message: error instanceof Error ? error.message : String(error),
     });
     if (retryEnded && error instanceof RetryRefusal) {
-      if (summarizeInActions) await writeRequestSummary({ code: error.code });
+      setRequestSummary({ route: "refuse", code: error.code });
       throw error;
     }
     // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
@@ -741,6 +783,8 @@ async function runWithOptions(
     process.off("SIGTERM", onTerminate);
     removeUncaughtReporter();
   }
+  if (retryEnded && state.retryOf)
+    setRequestSummary({ route: "retry", ...savedRetryFacts(state) });
   console.log(
     JSON.stringify(
       describeEndedRun({

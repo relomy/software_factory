@@ -1,6 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import { issueNeedsAttention } from "./activity.mjs";
 import { TASK_ID } from "./execution-run.mjs";
+import { closedRetryFacts } from "./retry-text.mjs";
 
 // Use closed workflow facts. Error strings, paths, report bodies and check output belong in private evidence.
 export async function writePublicationSummary({
@@ -59,6 +60,8 @@ const REQUEST_NEXT_ACTION = {
     "Verify the execution and all children stopped before requesting again.",
   abandoned: "Start a new task if more work is needed.",
   "unavailable-record": "Inspect the saved record on the factory host.",
+  "routing-input-unavailable":
+    "Inspect the routing diagnostic on the factory host.",
   "not-retryable": "Inspect the saved outcome on the factory host.",
   "publication-recovery":
     "Inspect the saved publication outcome on the factory host.",
@@ -66,6 +69,11 @@ const REQUEST_NEXT_ACTION = {
 
 export async function writeRequestSummary({
   code,
+  route,
+  runId,
+  status,
+  reason,
+  runNumber,
   env = process.env,
   append = appendFile,
 }) {
@@ -73,15 +81,42 @@ export async function writeRequestSummary({
   const refusal = Object.hasOwn(REQUEST_NEXT_ACTION, code)
     ? code
     : "not-retryable";
+  const routeLine = requestRouteLine({
+    route,
+    code,
+    runId,
+    status,
+    reason,
+    runNumber,
+  });
   const lines = [
     "### Implementation request",
     "",
-    `Refusal: ${refusal}`,
+    `Route: ${routeLine}`,
+    ...(code ? [`Refusal: ${refusal}`] : []),
     `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
     console.error("Could not write the Actions request summary")
   );
+}
+
+function requestRouteLine({ route, code, runId, status, reason, runNumber }) {
+  if (route === undefined && code) route = "refuse";
+  if (route === "first") return "first implementation";
+  if (route === "recover-publication") return "publication recovery";
+  if (route === "retry") {
+    const {
+      runId: id,
+      status: endedStatus,
+      reason: endedReason,
+      runNumber: count,
+    } = closedRetryFacts({ runId, status, reason, runNumber });
+    return `retry of run \`${id}\` (ended \`${endedStatus}\`, \`${endedReason}\`), run ${count} of 3`;
+  }
+  if (route === "refuse")
+    return `refused: \`${Object.hasOwn(REQUEST_NEXT_ACTION, code) ? code : "not-retryable"}\``;
+  return "unknown route";
 }
 
 function confirmed(sync) {

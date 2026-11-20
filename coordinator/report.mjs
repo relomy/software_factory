@@ -14,11 +14,36 @@ import {
 import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { RUN_UUID, TASK_ID } from "./execution-run.mjs";
+import { retryReportLines } from "./retry-text.mjs";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
 
-export function reportMarker(taskId) {
-  return `<!-- ${REPORT_MARKER_PREFIX}${taskId} -->`;
+export function reportMarker(taskId, runId) {
+  return `<!-- ${REPORT_MARKER_PREFIX}${taskId}${runId ? `:${runId}` : ""} -->`;
+}
+
+function reportRunId(state) {
+  if (!state.retryOf) return undefined;
+  // Recovery links its own diagnostics after the retry's initial execution.
+  const ids = Array.isArray(state.diagnosticsRunIds)
+    ? state.diagnosticsRunIds
+    : [];
+  const firstLink = (Array.isArray(state.events) ? state.events : []).find(
+    (event) => event?.type === "diagnostics-linked"
+  );
+  const [runId] = ids;
+  if (
+    typeof runId !== "string" ||
+    !RUN_UUID.test(runId) ||
+    firstLink?.runId !== runId ||
+    runId === state.retryOf.runId ||
+    ids.indexOf(runId) !== ids.lastIndexOf(runId) ||
+    typeof state.taskId !== "string" ||
+    !TASK_ID.test(state.taskId)
+  )
+    throw new Error("Retry report requires its run identity");
+  return runId;
 }
 
 export function createIssueReporter({
@@ -37,10 +62,10 @@ export function createIssueReporter({
     );
   }
   return {
-    async publish({ issue, taskId, body }) {
+    async publish({ issue, taskId, runId, body }) {
       const existing = findByMarker(
         await client.listComments(issue),
-        reportMarker(taskId)
+        reportMarker(taskId, runId)
       );
       if (existing) {
         if (existing.body === body)
@@ -61,13 +86,15 @@ export function createIssueReporter({
 // Publishes at most one report for an ended run; failures are recorded, never thrown.
 export async function reportRun({ report, state }) {
   try {
-    const body = buildRunReport(state);
+    const runId = reportRunId(state);
+    const body = renderRunReport(state, reportMarker(state.taskId, runId));
     // Without writers nothing is published: the report is kept in state and printed by the CLI.
     if (report.local)
       return { status: "not-published", body, at: new Date().toISOString() };
     const outcome = await report.reporter.publish({
       issue: report.issue,
       taskId: state.taskId,
+      ...(runId ? { runId } : {}),
       body,
     });
     return { ...outcome, at: new Date().toISOString() };
@@ -81,10 +108,15 @@ export async function reportRun({ report, state }) {
 }
 
 export function buildRunReport(state) {
+  return renderRunReport(state, reportMarker(state.taskId, reportRunId(state)));
+}
+
+function renderRunReport(state, marker) {
   if (state.publicationNeedsAttention && state.status !== "human-review")
     return [
-      reportMarker(state.taskId),
+      marker,
       "",
+      ...retryReportLines(state),
       `## Factory run ${state.taskId}: ${state.status}`,
       "",
       "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
@@ -93,8 +125,9 @@ export function buildRunReport(state) {
   const technical = state.status === "failed";
   const model = state.implementationReport ?? {};
   const lines = [
-    reportMarker(state.taskId),
+    marker,
     "",
+    ...retryReportLines(state),
     `## Factory run ${state.taskId}: ${state.status}`,
     "",
     ...(state.executionConfig?.modelSelection

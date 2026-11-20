@@ -57,6 +57,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     diagnosticsRunIds: [runId],
     events: [{ type: "diagnostics-linked", runId }],
     history: [],
+    implementationReport: { edited: true },
     events2: "preserve",
   };
   old.events.push({ type: "task-ended" });
@@ -143,7 +144,8 @@ test("retryEnded replays interrupted staging and replaces the live record withou
       (event) =>
         event.type === "retry" &&
         event.fromRunId === runId &&
-        event.basis === "question"
+        event.basis === "question" &&
+        event.previousImplementationEdited === true
     )
   );
   assert.equal(state.startingCommit, git(source, "rev-parse", "main"));
