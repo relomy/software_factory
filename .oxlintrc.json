@@ -9,8 +9,9 @@
     "perf": "warn"
   },
   // ESLint supplies core JS rules, TypeScript supplies syntax checks, import checks
-  // ESM relationships, and node checks correct use of Node built-ins.
-  "plugins": ["eslint", "typescript", "import", "node"],
+  // ESM relationships, node checks correct use of Node built-ins, and oxc
+  // checks oxc-specific bug patterns.
+  "plugins": ["eslint", "typescript", "import", "node", "oxc"],
   // Declares Node and ES built-in globals, so eslint/no-undef flags only names
   // that are not defined anywhere.
   "env": { "builtin": true, "node": true },
@@ -27,6 +28,14 @@
     // lines count, tests included.
     "eslint/max-lines": ["error", { "max": 300 }],
     "eslint/no-undef": "error",
+    // Added from the 2026-11-20 oxlint survey; eqeqeq intentionally ignores == null,
+    // and prefer-object-spread stops Object.assign copies from getting past no-map-spread.
+    "eslint/no-fallthrough": "error",
+    "eslint/no-throw-literal": "error",
+    "eslint/prefer-promise-reject-errors": "error",
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
+    "oxc/no-map-spread": "error",
+    "eslint/prefer-object-spread": "error",
     "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
