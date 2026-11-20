@@ -53,9 +53,6 @@
   "coordinator/engine.mjs": {
     "eslint(max-lines)": 1
   },
-  "coordinator/engine.test.mjs": {
-    "eslint(max-lines)": 1
-  },
   "coordinator/explore-activity-processes.test.mjs": {
     "eslint(max-lines)": 1
   },
