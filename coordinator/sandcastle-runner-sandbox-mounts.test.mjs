@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, realpath, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { nativeSandboxOptions } from "./sandcastle-runner.mjs";
+import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
 import {
   nativeFixture,
   nativeRunner,

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
 import { spawnSync } from "node:child_process";
-import { nativeSandboxOptions } from "./sandcastle-runner.mjs";
+import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
 
 test("a failed run preserves its exit status while shutdown delivery stalls with no other live handles", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "factory-observer-exit-"));

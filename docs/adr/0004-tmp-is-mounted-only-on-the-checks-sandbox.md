@@ -17,7 +17,7 @@ The host `/tmp` is shared state holding other processes' files and unix sockets.
 
 ## Decision
 
-- Mount the host `/tmp` writable on the `checks` sandbox only. The `model` sandbox has no `/tmp` mount and gets `Operation not permitted` on `ls /tmp`. The two sandboxes are otherwise identical (same env, mounts, worktree and task `TMPDIR` handling). `coordinator/task-sandboxes.mjs` opens them from one task workspace, and `nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs` adds the mount for the `checks` scope.
+- Mount the host `/tmp` writable on the `checks` sandbox only. The `model` sandbox has no `/tmp` mount and gets `Operation not permitted` on `ls /tmp`. The two sandboxes are otherwise identical (same env, mounts, worktree and task `TMPDIR` handling). `coordinator/task-sandboxes.mjs` opens them from one task workspace, and `nativeSandboxOptions` in `coordinator/native-sandbox-options.mjs` adds the mount for the `checks` scope.
 - The read-only `xcrun_db` cache mount stays on both sandboxes (see the second consequence).
 
 Seatbelt resolves `/tmp` to `/private/tmp`; `/var/tmp` and `/usr/tmp` stay denied.

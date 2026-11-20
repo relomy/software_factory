@@ -30,7 +30,7 @@ Setup commands run in each sandbox when it opens; see [target-repos.md](target-r
 
 ## Environment, mounts and auth
 
-Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs`):
+Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/native-sandbox-options.mjs`):
 
 - Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
