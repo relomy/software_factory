@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
-import { errorExcerpt } from "./error-output.mjs";
+import { errorExcerpt, errorMessageText } from "./error-output.mjs";
 import {
   writePublicationSummary,
   writeRequestSummary,
@@ -609,9 +609,7 @@ async function executeRun(
   } catch (error) {
     lifecycle.record("cli-error", {
       name: error instanceof Error ? error.name : "Error",
-      message: errorExcerpt(
-        error instanceof Error ? error.message : String(error)
-      ),
+      message: error instanceof Error ? error.message : String(error),
     });
     throw error;
   }
@@ -750,9 +748,7 @@ async function executeRun(
     runError = error;
     lifecycle.record("run-error", {
       name: error instanceof Error ? error.name : "Error",
-      message: errorExcerpt(
-        error instanceof Error ? error.message : String(error)
-      ),
+      message: errorExcerpt(errorMessageText(error)),
     });
     if (retryEnded && error instanceof RetryRefusal) {
       setRequestSummary({ route: "refuse", code: error.code });

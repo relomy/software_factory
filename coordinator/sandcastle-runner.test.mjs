@@ -20,6 +20,7 @@ import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
@@ -868,88 +869,6 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
 
-async function agentPhaseHarness(runResult, extra = {}) {
-  const repositoryPath = await mkdtemp(
-    join(tmpdir(), "factory-evidence-test-")
-  );
-  execFileSync("git", [
-    "init",
-    "--quiet",
-    "--initial-branch=main",
-    repositoryPath,
-  ]);
-  execFileSync("git", [
-    "-C",
-    repositoryPath,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "seed",
-  ]);
-  const head = execFileSync(
-    "git",
-    ["-C", repositoryPath, "rev-parse", "HEAD"],
-    { encoding: "utf8" }
-  ).trim();
-  const runtimeDirectory = await mkdtemp(
-    join(tmpdir(), "factory-runtime-test-")
-  );
-  const runner = new SandcastlePhaseRunner({
-    task: { ...task, input: { head } },
-    repositoryPath,
-    branch: "factory/evidence-test",
-    model: "gpt-6-luna",
-    codexHome: "/task/codex-home",
-    checks: ["npm test"],
-    diagnosticsDirectory: join(runtimeDirectory, "diagnostics"),
-    cacheDirectory: "/task/cache",
-    runtimeDirectory,
-    ...extra,
-  });
-  runner.gitToolPath = "git";
-  runner.open = async () => {};
-  runner.readHead = async () => head;
-  runner.readWorkingTreeStatus = async () => "";
-  runner.writeDiagnostic = async () => {};
-  const execCommands = [];
-  const state = {
-    probeResult: () => ({
-      exitCode: 0,
-      stdout: "factory-heredoc-probe\n",
-      stderr: "",
-    }),
-  };
-  runner.sandbox = {
-    run: runResult,
-    exec: async (command) => {
-      execCommands.push(command);
-      return state.probeResult(command);
-    },
-  };
-  const evidence = [];
-  const context = {
-    currentHead: head,
-    phaseAttempt: 1,
-    captureEvidence: async (item) => evidence.push(item),
-  };
-  return {
-    runner,
-    context,
-    evidence,
-    execCommands,
-    state,
-    runtimeDirectory,
-    cleanup: async () => {
-      await rm(repositoryPath, { recursive: true, force: true });
-      await rm(runtimeDirectory, { recursive: true, force: true });
-    },
-  };
-}
-
 test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
   const fixture = await nativeFixture();
   const tokenFile = join(fixture.root, "subscription-token");
@@ -999,75 +918,6 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
   } finally {
     await harness.cleanup();
     await rm(fixture.root, { recursive: true, force: true });
-  }
-});
-
-test("model failure retains bounded stderr and error-event output as diagnostics and error text", async () => {
-  const usage = "You have reached your usage limit";
-  const harness = await agentPhaseHarness(async (options) => {
-    options.logging.onAgentStreamEvent({
-      type: "raw",
-      line: JSON.stringify({
-        type: "error",
-        error: { data: { message: usage } },
-      }),
-    });
-    throw new Error("codex exited with code 1:\nReading prompt from stdin...");
-  });
-  const diagnostics = [];
-  harness.runner.writeDiagnostic = async (name, contents) =>
-    diagnostics.push({ name, contents });
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error) => {
-        assert.match(error.message, /Reading prompt from stdin/);
-        assert.match(error.message, new RegExp(usage));
-        return true;
-      }
-    );
-    const modelError = diagnostics.find(({ name }) =>
-      name.endsWith("-model-error.txt")
-    );
-    assert.ok(modelError);
-    assert.match(modelError.contents, /Reading prompt from stdin/u);
-    assert.match(modelError.contents, new RegExp(usage));
-  } finally {
-    await harness.cleanup();
-  }
-});
-
-test("model failure output keeps a bounded tail and the end of long stream errors", async () => {
-  const ending = "usage limit reached at the end";
-  const longMessage = `${"x".repeat(5000)}${ending}`;
-  const harness = await agentPhaseHarness(async (options) => {
-    options.logging.onAgentStreamEvent({
-      type: "raw",
-      line: JSON.stringify({ type: "turn.failed", message: longMessage }),
-    });
-    throw new Error("codex exited with code 1:\nReading prompt from stdin...");
-  });
-  const diagnostics = [];
-  harness.runner.writeDiagnostic = async (name, contents) =>
-    diagnostics.push({ name, contents });
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error) => {
-        assert.ok(error.message.length <= 4000);
-        assert.ok(error.message.includes(ending));
-        return true;
-      }
-    );
-    const modelError = diagnostics.find(({ name }) =>
-      name.endsWith("-model-error.txt")
-    );
-    assert.ok(modelError);
-    const stream = modelError.contents.split("stdout stream:\n")[1];
-    assert.ok(stream.length <= 4000);
-    assert.ok(stream.includes(ending));
-  } finally {
-    await harness.cleanup();
   }
 });
 

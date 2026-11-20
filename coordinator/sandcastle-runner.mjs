@@ -52,6 +52,10 @@ import { resultShapeError } from "./result-shape.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
 import { realpathSync, existsSync, constants } from "node:fs";
 import { closeExecution } from "./execution-cleanup.mjs";
+import {
+  createModelFailureCapture,
+  retainModelFailure,
+} from "./model-failure-output.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -77,30 +81,6 @@ const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
-const MODEL_ERROR_OUTPUT_LIMIT = 4000;
-
-function streamErrorText(event) {
-  if (event?.type !== "raw" || typeof event.line !== "string") return null;
-  const line = event.line;
-  try {
-    const parsed = JSON.parse(line);
-    if (parsed?.type === "error" || parsed?.type === "turn.failed") {
-      const message =
-        (typeof parsed.error === "string" && parsed.error) ||
-        parsed.error?.message ||
-        parsed.error?.data?.message ||
-        parsed.message;
-      return typeof message === "string" && message ? message : line;
-    }
-    return null;
-  } catch {
-    return line;
-  }
-}
-
-function appendBounded(current, value) {
-  return (current + value).slice(-MODEL_ERROR_OUTPUT_LIMIT);
-}
 // The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
 // model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
 const CONTINUATION_PROMPT =
@@ -870,22 +850,28 @@ export class SandcastlePhaseRunner {
     // The final turn's evidence record, once captured.
     let finalEvidence;
     let agentTempDirectory;
-    let streamTail = "";
-    let streamErrors = "";
-    const captureAgentStreamEvent = (event) => {
-      if (event?.type !== "raw" || typeof event.line !== "string") return;
-      const line = event.line.endsWith("\n") ? event.line : `${event.line}\n`;
-      streamTail = appendBounded(streamTail, line);
-      const errorText = streamErrorText(event);
-      if (errorText !== null)
-        streamErrors = appendBounded(streamErrors, `${errorText}\n`);
+    // Each model turn's stderr and JSON event stream; see model-failure-output.mjs.
+    const failureCapture = createModelFailureCapture();
+    const modelLogging = (path) => {
+      failureCapture.beginTurn();
+      return {
+        type: "file",
+        path,
+        onAgentStreamEvent: failureCapture.onAgentStreamEvent,
+      };
     };
-    const phaseErrorPath = `${this.task.id}-${phase}-${count}-model-error.txt`;
-    const modelLogging = (path) => ({
-      type: "file",
-      path,
-      onAgentStreamEvent: captureAgentStreamEvent,
-    });
+    // Only a failed agent invocation (not a guard, resume bookkeeping or result failure) keeps model output.
+    // Claude's failure text is deliberately fixed (see `nativeFailure`), so nothing is appended to it.
+    const invocationFailure = async (error) => {
+      if (this.modelSelection.provider !== "claude" && !context.signal?.aborted)
+        await retainModelFailure(error, failureCapture, (contents) =>
+          this.writeDiagnostic(
+            `${this.task.id}-${phase}-${count}-model-error.txt`,
+            contents
+          )
+        );
+      return this.nativeFailure(error, context.signal, phase, count);
+    };
     try {
       agentTempDirectory = await this.createAgentTempDirectory();
       boundary.agentTempDirectory = agentTempDirectory;
@@ -938,9 +924,7 @@ export class SandcastlePhaseRunner {
               signal: context.signal,
               logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
             })
-            .catch((error) =>
-              this.nativeFailure(error, context.signal, phase, count)
-            ));
+            .catch(invocationFailure));
           const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
@@ -975,9 +959,7 @@ export class SandcastlePhaseRunner {
                   ),
                 }
               )
-              .catch((error) =>
-                this.nativeFailure(error, context.signal, phase, count)
-              );
+              .catch(invocationFailure);
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
             if (context.signal?.aborted) throw error;
@@ -1028,41 +1010,7 @@ export class SandcastlePhaseRunner {
       }
       output = read.output;
       accepted = true;
-    } catch (caughtError) {
-      let error = caughtError;
-      const stderrText = error instanceof Error ? error.message : String(error);
-      const capturedStream = streamErrors || streamTail;
-      if (capturedStream || stderrText) {
-        const diagnostic = [
-          "stderr:",
-          stderrText.slice(-MODEL_ERROR_OUTPUT_LIMIT),
-          "",
-          "stdout stream:",
-          capturedStream.slice(-MODEL_ERROR_OUTPUT_LIMIT),
-        ].join("\n");
-        await this.writeDiagnostic(phaseErrorPath, diagnostic);
-        if (capturedStream && !stderrText.includes(capturedStream.trim())) {
-          const excerpt = appendBounded(
-            `${stderrText}\nModel output excerpt:\n`,
-            capturedStream
-          );
-          const enriched = new Error(excerpt);
-          enriched.name = error?.name ?? "Error";
-          for (const key of [
-            "kind",
-            "phase",
-            "turns",
-            "blocks",
-            "cause",
-            "setupFailure",
-            "sourceGitChanges",
-          ])
-            if (error?.[key] !== undefined) enriched[key] = error[key];
-          error = enriched;
-        } else if (stderrText.length > MODEL_ERROR_OUTPUT_LIMIT) {
-          error.message = stderrText.slice(-MODEL_ERROR_OUTPUT_LIMIT);
-        }
-      }
+    } catch (error) {
       if (error?.sourceGitChanges)
         boundary.sourceGitChanges = error.sourceGitChanges;
       if (boundary.modelInvoked) {

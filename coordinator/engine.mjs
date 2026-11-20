@@ -14,7 +14,6 @@ import { InvalidResultError } from "./invalid-result-error.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
 import { RetryRefusal } from "./retry.mjs";
 import { reportRun } from "./report.mjs";
-import { errorExcerpt } from "./error-output.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {
@@ -1059,9 +1058,7 @@ export async function runTask(
           findings: [setupFinding(error.setupFailure, { withOutput: false })],
         });
       }
-      state.error = errorExcerpt(
-        error instanceof Error ? error.message : String(error)
-      );
+      state.error = error instanceof Error ? error.message : String(error);
       // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
       // run evidence, and the state and report keep a short preview with a pointer to it.
       if (Array.isArray(error?.sourceGitChanges)) {
