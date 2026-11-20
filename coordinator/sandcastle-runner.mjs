@@ -64,6 +64,7 @@ import {
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
+import { observeResolvedModel } from "./resolved-model-observation.mjs";
 import { constants } from "node:fs";
 import { closeExecution } from "./execution-cleanup.mjs";
 import {
@@ -1174,7 +1175,11 @@ export class SandcastlePhaseRunner {
               )
           : this.findCodexSession,
     });
-    const resolvedModel = await this.observeResolvedModel(turn, promptEvidence);
+    const resolvedModel = await observeResolvedModel(
+      this.modelSelection,
+      turn,
+      promptEvidence
+    );
     return context.captureEvidence?.({
       modelSelection: this.modelSelection,
       resolvedModel,
@@ -1183,59 +1188,6 @@ export class SandcastlePhaseRunner {
       promptEvidence,
       ...(read ? { resultRead: resultReadEvidence(read) } : {}),
     });
-  }
-
-  // Only native turn-context records in the attributable session describe execution identity.
-  // A cumulative session can contain several models; never choose one from ambiguous history.
-  async observeResolvedModel(turn, promptEvidence) {
-    const unknown = { status: "unknown", model: null, provenance: null };
-    try {
-      const sessions = new Set(
-        turn.iterations?.map((item) => item.sessionId).filter(Boolean)
-      );
-      if (sessions.size !== 1 || promptEvidence.form !== "native-session")
-        return unknown;
-      const records = (await readFile(promptEvidence.sessionPath, "utf8"))
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line) => JSON.parse(line));
-      const models = records
-        .filter((item) =>
-          this.modelSelection.provider === "claude"
-            ? item.type === "assistant"
-            : item.type === "turn_context"
-        )
-        .map((item) =>
-          this.modelSelection.provider === "claude"
-            ? item.message?.model
-            : item.payload?.model
-        );
-      if (
-        !models.length ||
-        models.some(
-          (model) =>
-            typeof model !== "string" ||
-            !model.trim() ||
-            /[\r\n\0]/u.test(model)
-        ) ||
-        new Set(models).size !== 1
-      )
-        return unknown;
-      return {
-        status: "known",
-        model: models[0],
-        provenance: {
-          source:
-            this.modelSelection.provider === "claude"
-              ? "claude-native-assistant"
-              : "codex-native-turn-context",
-          sessionId: promptEvidence.sessionId,
-          sessionPath: promptEvidence.sessionPath,
-        },
-      };
-    } catch {
-      return unknown;
-    }
   }
 
   // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
