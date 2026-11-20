@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writePublicationSummary } from "./actions-summary.mjs";
+import {
+  writePublicationSummary,
+  writeRequestSummary,
+} from "./actions-summary.mjs";
 
 test("the Actions summary contains repair instructions even after the writer stops", async () => {
   const path = "summary.md";
@@ -41,4 +44,18 @@ test("the Actions summary contains repair instructions even after the writer sto
     summary,
     /sensitive content|secret credential|private\/host/
   );
+});
+
+test("route refusal summary contains only the closed code and next action", async () => {
+  let summary;
+  await writeRequestSummary({
+    code: "no-new-input",
+    env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
+    append: async (_path, content) => {
+      summary = content;
+    },
+  });
+  assert.match(summary, /Refusal: no-new-input/);
+  assert.match(summary, /Next action: Post a comment on the issue/);
+  assert.doesNotMatch(summary, /\/Users\/|error|npm ci/);
 });

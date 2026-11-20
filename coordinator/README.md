@@ -186,8 +186,9 @@ Exit 0 means the label is confirmed absent (`confirmed`) or was already (`unchan
 ### Resume implementation publication
 
 After a failed publication, resolve the blocker shown in Actions and reapply
-`agent:implement` on the source issue. With a saved record, this request is
-reserved for publication recovery. The coordinator reopens the recorded run
+`agent:implement` on the source issue. Reapplying the label, or manually
+dispatching `implement`, routes by saved state. A `publication-started` record
+uses publication recovery: the coordinator reopens the recorded run
 repository, reruns its saved checks and hook gate against the exact saved
 commit, and reconciles the branch, pull request and outcome report. A check or
 hook failure ends the attempt for operator attention. Recovery uses the saved
@@ -196,11 +197,17 @@ request Review on it to continue. If review already published its final commit
 and only the outcome report failed, recovery checks that final commit and
 verifies the published branch and pull request before retrying the report.
 
-The same request is available on the factory host as
-`node coordinator/cli.mjs run --issue <number> --repo <checkout> --recover-publication`,
-with the ordinary Sandcastle and writer flags. Without a saved record, the
-request is a first implementation. If the record is ineligible, the coordinator
-refuses and preserves it. The Actions workflow makes no automatic retries.
+The routed request is available on the factory host as
+`node coordinator/cli.mjs run --issue <number> --repo <checkout> --route-saved-state`,
+with the ordinary Sandcastle and writer flags. The legacy
+`--recover-publication` flag remains available for publication-only recovery.
+Without a saved record, the
+request is a first implementation. An eligible ended run starts a fresh retry
+from the current `main` tip; its old record is archived. The retry rules and
+fixed refusal reasons are in [Retry](../docs/coordinator/run-lifecycle.md#retry).
+An ineligible request is refused and its record is preserved. Publication
+recovery keeps its existing refusal wording and ignores retry limits and new
+input requirements. The Actions workflow makes no automatic retries.
 
 New attempts retain the commit in the run repository at
 `refs/factory/publication/<commit>` before contacting the publication

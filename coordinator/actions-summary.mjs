@@ -49,6 +49,40 @@ export async function writePublicationSummary({
   );
 }
 
+const REQUEST_NEXT_ACTION = {
+  "no-new-input": "Post a comment on the issue, then reapply the label.",
+  "cap-reached": "Start a new task if more work is needed.",
+  running: "Inspect the saved execution on the factory host.",
+  "human-review": "Continue from the human review handoff.",
+  published: "Start a new task if more work is needed.",
+  "cleanup-unconfirmed":
+    "Verify the execution and all children stopped before requesting again.",
+  abandoned: "Start a new task if more work is needed.",
+  "unavailable-record": "Inspect the saved record on the factory host.",
+  "not-retryable": "Inspect the saved outcome on the factory host.",
+  "publication-recovery":
+    "Inspect the saved publication outcome on the factory host.",
+};
+
+export async function writeRequestSummary({
+  code,
+  env = process.env,
+  append = appendFile,
+}) {
+  if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
+  const next =
+    REQUEST_NEXT_ACTION[code] ?? REQUEST_NEXT_ACTION["not-retryable"];
+  const lines = [
+    "### Implementation request",
+    "",
+    `Refusal: ${code}`,
+    `Next action: ${next}`,
+  ];
+  await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
+    console.error("Could not write the Actions request summary")
+  );
+}
+
 function confirmed(sync) {
   return ["confirmed", "unchanged"].includes(sync.status);
 }

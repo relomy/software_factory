@@ -113,10 +113,13 @@ jobs:
             review) command=review; target=--pr ;;
           esac
           writer_args=()
+          if [ "$OPERATION" = implement ]; then
+            writer_args+=(--route-saved-state)
+          fi
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
             if [ "$OPERATION" = implement ]; then
-              writer_args+=(--recover-publication)
+              writer_args+=(--route-saved-state)
             fi
           fi
           node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \

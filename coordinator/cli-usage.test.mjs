@@ -37,6 +37,44 @@ test("run option errors preserve recognition and missing-value ordering", async 
   }
 });
 
+test("saved-state routing usage failures happen before reading state or writer files", async () => {
+  for (const args of [
+    ["--route-saved-state"],
+    ["--issue", "1", "--route-saved-state"],
+    [
+      "--issue",
+      "1",
+      "--repo",
+      "/missing",
+      "--route-saved-state",
+      "--no-writers",
+    ],
+    [
+      "--issue",
+      "1",
+      "--repo",
+      "/missing",
+      "--route-saved-state",
+      "--recover-publication",
+    ],
+    [
+      "--issue",
+      "1",
+      "--repo",
+      "/missing",
+      "--route-saved-state",
+      "--resume-checks",
+    ],
+  ]) {
+    // Invalid option combinations must fail before writer access or saved-state reads.
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep usage checks serial and isolated.
+    await assert.rejects(
+      main(["run", ...args]),
+      /--route-saved-state requires/u
+    );
+  }
+});
+
 test("retired readiness commands return the ordinary usage", async () => {
   for (const args of [
     ["readiness"],
