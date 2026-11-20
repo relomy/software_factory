@@ -94,6 +94,21 @@ test("dup", () => {});
   assert.match(output, /1× \[todo\] todo/);
 });
 
+test("an outcome change counts as one missing and one added test", (t) => {
+  const f = fixture(t, {
+    "a.test.mjs": `import test from "node:test";\ntest("outcome", () => {});\n`,
+  });
+  f.write({
+    "a.test.mjs": `import test from "node:test";\ntest("outcome", { skip: true }, () => {});\n`,
+  });
+  const { exitCode, output } = compare(f, ["a.test.mjs"]);
+  assert.equal(exitCode, 1);
+  assert.match(
+    output.trimEnd().split("\n").at(-1)!,
+    /^RESULT: FAIL \(exit 1\): 1 test missing at head, 1 added at head$/
+  );
+});
+
 test("pure move passes with new exports and imports, fails on one edited line", (t) => {
   const body = `test("one", () => {\n  assert.ok(1);\n});\n`;
   const f = fixture(t, {
@@ -226,6 +241,15 @@ test("the command line reports usage and run errors, and help has no result", (t
     runError.stderr.trimEnd().split("\n").at(-1)!,
     /^RESULT: ERROR \(exit 2\): .*matches no file/
   );
+  const invalidBase = spawnSync(
+    process.execPath,
+    [cli, "--base", "no-such-ref", "a.test.mjs"],
+    { cwd: f.root, encoding: "utf8" }
+  );
+  assert.equal(invalidBase.status, 2);
+  const lastErrorLine = invalidBase.stderr.trimEnd().split("\n").at(-1)!;
+  assert.match(lastErrorLine, /^RESULT: ERROR \(exit 2\): /);
+  assert.doesNotMatch(lastErrorLine, /\r?\n/);
   const help = spawnSync(process.execPath, [cli, "--help"], {
     encoding: "utf8",
   });

@@ -14,6 +14,15 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   no paths      compares the whole unit suite
   output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR`;
 
+function oneLineMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("; ");
+}
+
 function main(argv: string[]): number {
   let parsed;
   try {
@@ -27,8 +36,10 @@ function main(argv: string[]): number {
       },
     });
   } catch (error) {
-    const message = (error as Error).message;
-    console.error(`${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `${message}\n${USAGE}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
+    );
     return 2;
   }
   if (parsed.values.help) {
@@ -45,9 +56,9 @@ function main(argv: string[]): number {
     process.stdout.write(output);
     return exitCode;
   } catch (error) {
-    const message = (error as Error).message;
+    const message = error instanceof Error ? error.message : String(error);
     console.error(
-      `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${message}`
+      `test-inventory: ${message}\nRESULT: ERROR (exit 2): ${oneLineMessage(error)}`
     );
     return 2;
   }

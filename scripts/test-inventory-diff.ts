@@ -21,7 +21,12 @@ export function formatReport(input: {
   baseLabel: string;
   base: Entry[];
   head: Entry[];
-}): { equal: boolean; text: string } {
+}): {
+  equal: boolean;
+  text: string;
+  missing: Counted[];
+  added: Counted[];
+} {
   const { missing, added } = compareInventories(input.base, input.head);
   const lines = [
     `base ${input.baseLabel}: ${describeCounts(input.base)}`,
@@ -31,7 +36,7 @@ export function formatReport(input: {
   listDifference(lines, "added at head", added);
   const equal = missing.length === 0 && added.length === 0;
   if (equal) lines.push("no difference");
-  return { equal, text: `${lines.join("\n")}\n` };
+  return { equal, text: `${lines.join("\n")}\n`, missing, added };
 }
 
 // Every line a move adds must match a line it removes. Equivalent to a
