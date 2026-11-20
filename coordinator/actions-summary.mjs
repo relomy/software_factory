@@ -60,6 +60,8 @@ const REQUEST_NEXT_ACTION = {
     "Verify the execution and all children stopped before requesting again.",
   abandoned: "Start a new task if more work is needed.",
   "unavailable-record": "Inspect the saved record on the factory host.",
+  "routing-input-unavailable":
+    "Inspect the routing diagnostic on the factory host.",
   "not-retryable": "Inspect the saved outcome on the factory host.",
   "publication-recovery":
     "Inspect the saved publication outcome on the factory host.",

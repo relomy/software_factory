@@ -361,6 +361,12 @@ async function executeRun(
   }
   if (options.branch && options.implementFromMain)
     throw new Error("--branch is not supported for implementation runs");
+  // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
+  const routingInputUnavailable = {
+    route: "refuse",
+    code: "routing-input-unavailable",
+  };
+  if (options.routeSavedState) setRequestSummary(routingInputUnavailable);
   // Only direct issue input names a source issue; a task name, text or report destination never does.
   const resolvedRepository =
     options.issue !== undefined
@@ -373,6 +379,8 @@ async function executeRun(
     options.recoverPublication || options.routeSavedState
       ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
       : undefined;
+  if (options.routeSavedState)
+    setRequestSummary({ route: "refuse", code: "unavailable-record" });
   const savedRecord = recoveryTaskId
     ? await readSavedState(stateDirectory, recoveryTaskId)
     : undefined;
@@ -390,6 +398,7 @@ async function executeRun(
   if (options.routeSavedState) {
     requestRoute = routeImplementRequest(savedRecord);
     if (needsCurrentTask(requestRoute)) {
+      setRequestSummary(routingInputUnavailable);
       routedTask = await fetchIssueTask();
       routedTask.input.head = resolveMainTip({
         repositoryPath: resolve(options.repositoryPath),
