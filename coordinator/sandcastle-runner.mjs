@@ -52,6 +52,10 @@ import { resultShapeError } from "./result-shape.mjs";
 import { reopenRunRepository, containsPath } from "./run-repository.mjs";
 import { realpathSync, existsSync, constants } from "node:fs";
 import { closeExecution } from "./execution-cleanup.mjs";
+import {
+  createModelFailureCapture,
+  retainModelFailure,
+} from "./model-failure-output.mjs";
 
 const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",
@@ -846,6 +850,28 @@ export class SandcastlePhaseRunner {
     // The final turn's evidence record, once captured.
     let finalEvidence;
     let agentTempDirectory;
+    // Each model turn's stderr and JSON event stream; see model-failure-output.mjs.
+    const failureCapture = createModelFailureCapture();
+    const modelLogging = (path) => {
+      failureCapture.beginTurn();
+      return {
+        type: "file",
+        path,
+        onAgentStreamEvent: failureCapture.onAgentStreamEvent,
+      };
+    };
+    // Only a failed agent invocation (not a guard, resume bookkeeping or result failure) keeps model output.
+    // Claude's failure text is deliberately fixed (see `nativeFailure`), so nothing is appended to it.
+    const invocationFailure = async (error) => {
+      if (this.modelSelection.provider !== "claude" && !context.signal?.aborted)
+        await retainModelFailure(error, failureCapture, (contents) =>
+          this.writeDiagnostic(
+            `${this.task.id}-${phase}-${count}-model-error.txt`,
+            contents
+          )
+        );
+      return this.nativeFailure(error, context.signal, phase, count);
+    };
     try {
       agentTempDirectory = await this.createAgentTempDirectory();
       boundary.agentTempDirectory = agentTempDirectory;
@@ -896,14 +922,9 @@ export class SandcastlePhaseRunner {
               idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
               completionTimeoutSeconds: 15,
               signal: context.signal,
-              logging: {
-                type: "file",
-                path: logPath.replace(/\.log$/, ".raw.log"),
-              },
+              logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
             })
-            .catch((error) =>
-              this.nativeFailure(error, context.signal, phase, count)
-            ));
+            .catch(invocationFailure));
           const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
@@ -933,15 +954,12 @@ export class SandcastlePhaseRunner {
                   ? invalidResultPrompt(firstRead)
                   : CONTINUATION_PROMPT,
                 {
-                  logging: {
-                    type: "file",
-                    path: continuationLogPath.replace(/\.log$/, ".raw.log"),
-                  },
+                  logging: modelLogging(
+                    continuationLogPath.replace(/\.log$/, ".raw.log")
+                  ),
                 }
               )
-              .catch((error) =>
-                this.nativeFailure(error, context.signal, phase, count)
-              );
+              .catch(invocationFailure);
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
             if (context.signal?.aborted) throw error;

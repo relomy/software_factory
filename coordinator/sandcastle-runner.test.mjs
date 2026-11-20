@@ -20,6 +20,7 @@ import test from "node:test";
 import { runTask } from "./engine.mjs";
 import { runExploreCommand } from "./explore.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { createIssueReporter } from "./report.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
@@ -867,88 +868,6 @@ test("fixture: uv workspace metadata above the managed worktree is mounted read-
   );
   assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
 });
-
-async function agentPhaseHarness(runResult, extra = {}) {
-  const repositoryPath = await mkdtemp(
-    join(tmpdir(), "factory-evidence-test-")
-  );
-  execFileSync("git", [
-    "init",
-    "--quiet",
-    "--initial-branch=main",
-    repositoryPath,
-  ]);
-  execFileSync("git", [
-    "-C",
-    repositoryPath,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "--allow-empty",
-    "-m",
-    "seed",
-  ]);
-  const head = execFileSync(
-    "git",
-    ["-C", repositoryPath, "rev-parse", "HEAD"],
-    { encoding: "utf8" }
-  ).trim();
-  const runtimeDirectory = await mkdtemp(
-    join(tmpdir(), "factory-runtime-test-")
-  );
-  const runner = new SandcastlePhaseRunner({
-    task: { ...task, input: { head } },
-    repositoryPath,
-    branch: "factory/evidence-test",
-    model: "gpt-6-luna",
-    codexHome: "/task/codex-home",
-    checks: ["npm test"],
-    diagnosticsDirectory: join(runtimeDirectory, "diagnostics"),
-    cacheDirectory: "/task/cache",
-    runtimeDirectory,
-    ...extra,
-  });
-  runner.gitToolPath = "git";
-  runner.open = async () => {};
-  runner.readHead = async () => head;
-  runner.readWorkingTreeStatus = async () => "";
-  runner.writeDiagnostic = async () => {};
-  const execCommands = [];
-  const state = {
-    probeResult: () => ({
-      exitCode: 0,
-      stdout: "factory-heredoc-probe\n",
-      stderr: "",
-    }),
-  };
-  runner.sandbox = {
-    run: runResult,
-    exec: async (command) => {
-      execCommands.push(command);
-      return state.probeResult(command);
-    },
-  };
-  const evidence = [];
-  const context = {
-    currentHead: head,
-    phaseAttempt: 1,
-    captureEvidence: async (item) => evidence.push(item),
-  };
-  return {
-    runner,
-    context,
-    evidence,
-    execCommands,
-    state,
-    runtimeDirectory,
-    cleanup: async () => {
-      await rm(repositoryPath, { recursive: true, force: true });
-      await rm(runtimeDirectory, { recursive: true, force: true });
-    },
-  };
-}
 
 test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
   const fixture = await nativeFixture();

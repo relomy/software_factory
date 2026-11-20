@@ -16,6 +16,7 @@ import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.mjs";
 import { retryReportLines } from "./retry-text.mjs";
+import { errorExcerpt } from "./error-output.mjs";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
 
@@ -147,8 +148,17 @@ function renderRunReport(state, marker) {
       ...state.hookBypass.evidence.map((item) => `- ${item}`)
     );
   } else if (technical) {
+    // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
+    const error = errorExcerpt(
+      neutralizeMarkers(String(state.error ?? "no error was recorded"))
+    );
+    const fence = fenceFor(error);
     lines.push(
-      `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
+      "This was a technical failure, not a product question. The error, as recorded:",
+      "",
+      fence,
+      error,
+      fence
     );
   } else if (
     state.status === "needs-human" &&
