@@ -28,12 +28,15 @@
     // lines count, tests included.
     "eslint/max-lines": ["error", { "max": 300 }],
     "eslint/no-undef": "error",
-    // Added from the 2026-11-20 oxlint survey; eqeqeq intentionally ignores == null.
+    // Added from the 2026-11-20 oxlint survey; eqeqeq intentionally ignores == null,
+    // and prefer-object-spread stops Object.assign copies from getting past no-map-spread.
     "eslint/no-fallthrough": "error",
     "eslint/no-throw-literal": "error",
     "eslint/prefer-promise-reject-errors": "error",
     "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "oxc/no-map-spread": "error",
+    // Prevent Object.assign copies from getting past no-map-spread.
+    "eslint/prefer-object-spread": "error",
     "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
