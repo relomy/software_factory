@@ -1037,6 +1037,40 @@ test("model failure retains bounded stderr and error-event output as diagnostics
   }
 });
 
+test("model failure output keeps a bounded tail and the end of long stream errors", async () => {
+  const ending = "usage limit reached at the end";
+  const longMessage = `${"x".repeat(5000)}${ending}`;
+  const harness = await agentPhaseHarness(async (options) => {
+    options.logging.onAgentStreamEvent({
+      type: "raw",
+      line: JSON.stringify({ type: "turn.failed", message: longMessage }),
+    });
+    throw new Error("codex exited with code 1:\nReading prompt from stdin...");
+  });
+  const diagnostics = [];
+  harness.runner.writeDiagnostic = async (name, contents) =>
+    diagnostics.push({ name, contents });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.ok(error.message.length <= 4000);
+        assert.ok(error.message.includes(ending));
+        return true;
+      }
+    );
+    const modelError = diagnostics.find(({ name }) =>
+      name.endsWith("-model-error.txt")
+    );
+    assert.ok(modelError);
+    const stream = modelError.contents.split("stdout stream:\n")[1];
+    assert.ok(stream.length <= 4000);
+    assert.ok(stream.includes(ending));
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 for (const phase of ["implementation", "review", "correction"])
   test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
     const fixture = await nativeFixture();
