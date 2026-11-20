@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -87,4 +87,117 @@ export function setupSandbox(fixture, { setupResult = {} } = {}) {
     },
     async close() {},
   };
+}
+
+// A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
+export function checksSetupSandbox(testFixture) {
+  const sandbox = {
+    commands: [],
+    setupExit: 0,
+    setupStdout: "",
+    async exec(command) {
+      if (command === "git rev-parse HEAD")
+        return { exitCode: 0, stdout: `${testFixture.head}\n`, stderr: "" };
+      if (command.startsWith("git status"))
+        return { exitCode: 0, stdout: "", stderr: "" };
+      if (command.startsWith("node -e"))
+        return { exitCode: 0, stdout: "[]", stderr: "" };
+      sandbox.commands.push(command);
+      return command === "npm ci"
+        ? {
+            exitCode: sandbox.setupExit,
+            stdout: sandbox.setupStdout,
+            stderr: "",
+          }
+        : { exitCode: 0, stdout: "", stderr: "" };
+    },
+    async close() {},
+  };
+  return sandbox;
+}
+
+export async function setupRunner(
+  testFixture,
+  sandbox,
+  { commandTimeoutMs } = {}
+) {
+  const runner = nativeRunner(testFixture, async () => sandbox, [], {
+    setup: ["npm ci"],
+  });
+  if (commandTimeoutMs) runner.commandTimeoutMs = commandTimeoutMs;
+  // Check temp dirs are a Seatbelt concern with their own tests; the checks phase only needs a writable root.
+  runner.prepareCheckEnvironment = async () => tmpdir();
+  await runner.open();
+  sandbox.commands.length = 0;
+  return runner;
+}
+
+// A real git worktree and a sandbox that really runs commands in it, so what setup leaves behind is real.
+// Like Sandcastle, closing leaves the worktree (and its branch) in place.
+export async function realGitRunner({ setup }) {
+  const testFixture = await nativeFixture();
+  const worktreePath = join(testFixture.root, "worktree");
+  const sandbox = {
+    async exec(command) {
+      const result = spawnSync("sh", ["-c", command], {
+        cwd: worktreePath,
+        encoding: "utf8",
+      });
+      return {
+        exitCode: result.status,
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    },
+    async close() {},
+  };
+  const runner = nativeRunner(testFixture, async () => sandbox, [], { setup });
+  runner.createWorktree = async () => {
+    execFileSync(
+      "git",
+      [
+        "-C",
+        testFixture.source,
+        "worktree",
+        "add",
+        worktreePath,
+        "factory/native-test",
+      ],
+      { stdio: "ignore", env: gitChildEnv() }
+    );
+    return {
+      worktreePath,
+      createSandbox: async () => sandbox,
+      close: async () => {},
+    };
+  };
+  const sourceGit = (...args) =>
+    execFileSync("git", ["-C", testFixture.source, ...args], {
+      encoding: "utf8",
+      env: gitChildEnv(),
+    });
+  return { fixture: testFixture, runner, worktreePath, sourceGit };
+}
+
+// The source's hooks directory is generated and ignored, as husky's is: only the host run of husky created it.
+export async function sourceWithGeneratedHooks(testFixture) {
+  const sourceGit = (...args) =>
+    execFileSync("git", ["-C", testFixture.source, ...args], {
+      encoding: "utf8",
+      env: gitChildEnv(),
+    });
+  await mkdir(join(testFixture.source, ".husky/_"), { recursive: true });
+  await writeFile(
+    join(testFixture.source, ".husky/_/pre-commit"),
+    "#!/bin/sh\n",
+    {
+      mode: 0o755,
+    }
+  );
+  await writeFile(
+    join(testFixture.source, ".git/info/exclude"),
+    ".husky/_\n",
+    "utf8"
+  );
+  sourceGit("config", "core.hooksPath", ".husky/_");
 }

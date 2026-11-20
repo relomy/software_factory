@@ -122,9 +122,6 @@
   "coordinator/sandcastle-runner.mjs": {
     "eslint(max-lines)": 1
   },
-  "coordinator/sandcastle-runner.test.mjs": {
-    "eslint(max-lines)": 1
-  },
   "coordinator/setup-seatbelt.test.mjs": {
     "eslint(max-lines)": 1
   },
