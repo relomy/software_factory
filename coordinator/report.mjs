@@ -16,6 +16,7 @@ import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.mjs";
 import { retryReportLines } from "./retry-text.mjs";
+import { errorExcerpt } from "./error-output.mjs";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
 
@@ -148,7 +149,7 @@ function renderRunReport(state, marker) {
     );
   } else if (technical) {
     lines.push(
-      `This was a technical failure, not a product question: ${state.error ?? "no error was recorded"}`
+      `This was a technical failure, not a product question: ${neutralizeMarkers(errorExcerpt(state.error ?? "no error was recorded"))}`
     );
   } else if (
     state.status === "needs-human" &&

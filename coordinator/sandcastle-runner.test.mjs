@@ -1002,6 +1002,41 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
   }
 });
 
+test("model failure retains bounded stderr and error-event output as diagnostics and error text", async () => {
+  const usage = "You have reached your usage limit";
+  const harness = await agentPhaseHarness(async (options) => {
+    options.logging.onAgentStreamEvent({
+      type: "raw",
+      line: JSON.stringify({
+        type: "error",
+        error: { data: { message: usage } },
+      }),
+    });
+    throw new Error("codex exited with code 1:\nReading prompt from stdin...");
+  });
+  const diagnostics = [];
+  harness.runner.writeDiagnostic = async (name, contents) =>
+    diagnostics.push({ name, contents });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /Reading prompt from stdin/);
+        assert.match(error.message, new RegExp(usage));
+        return true;
+      }
+    );
+    const modelError = diagnostics.find(({ name }) =>
+      name.endsWith("-model-error.txt")
+    );
+    assert.ok(modelError);
+    assert.match(modelError.contents, /Reading prompt from stdin/u);
+    assert.match(modelError.contents, new RegExp(usage));
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 for (const phase of ["implementation", "review", "correction"])
   test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
     const fixture = await nativeFixture();
