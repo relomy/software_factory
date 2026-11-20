@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { globSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import {
+  compareInventories,
   formatReport,
   unmatchedAddedLines,
   type Entry,
@@ -76,15 +77,32 @@ export function runTestInventory(options: InventoryOptions): {
     head: headEntries,
   });
   let output = `${report.text}scoped files: ${base.length} at base, ${head.length} at head\n`;
+  const differences = compareInventories(baseEntries, headEntries);
+  const reasons: string[] = [];
+  const missing = differences.missing.reduce(
+    (sum, entry) => sum + entry.count,
+    0
+  );
+  const added = differences.added.reduce((sum, entry) => sum + entry.count, 0);
+  if (missing > 0) reasons.push(`${missing} tests missing at head`);
+  if (added > 0) reasons.push(`${added} added at head`);
   let ok = report.equal;
   if (options.pureMove) {
     const unmatched = unmatchedAddedLines(baseSources, read(root, head));
     ok &&= unmatched.length === 0;
+    if (unmatched.length > 0) {
+      reasons.push(
+        `pure move: ${unmatched.length} unmatched line${unmatched.length === 1 ? "" : "s"}`
+      );
+    }
     output +=
       unmatched.length === 0
         ? "pure move: every added line matches a removed line\n"
         : `pure move: ${unmatched.length} added lines match no removed line:\n${unmatched.map((l) => `  + ${l}`).join("\n")}\n`;
   }
+  output += ok
+    ? "RESULT: PASS\n"
+    : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
   return { exitCode: ok ? 0 : 1, output };
 }
 

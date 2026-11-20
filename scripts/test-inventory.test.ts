@@ -37,6 +37,7 @@ test("no difference when tests move to another file or a file is renamed .mjs to
   assert.equal(result.exitCode, 0, result.output);
   assert.match(result.output, /base HEAD: 3 tests/);
   assert.match(result.output, /head working tree: 3 tests/);
+  assert.equal(result.output.trimEnd().split("\n").at(-1), "RESULT: PASS");
 });
 
 test("one file at base may become several at head", (t) => {
@@ -80,6 +81,10 @@ test("dup", () => {});
   });
   const { exitCode, output } = compare(f, ["a.test.mjs"]);
   assert.equal(exitCode, 1);
+  assert.match(
+    output.trimEnd().split("\n").at(-1)!,
+    /^RESULT: FAIL \(exit 1\): 5 tests missing at head, 3 added at head$/
+  );
   assert.match(output, /1× \[pass\] dropped/);
   assert.match(output, /1× \[pass\] renamed\n/);
   assert.match(output, /missing at head[^]*1× \[pass\] dup\n/);
@@ -102,6 +107,7 @@ test("pure move passes with new exports and imports, fails on one edited line", 
   const files = ["a.test.mjs", "b.test.mjs", "helper.mjs"];
   const pass = compare(f, files, true);
   assert.equal(pass.exitCode, 0, pass.output);
+  assert.equal(pass.output.trimEnd().split("\n").at(-1), "RESULT: PASS");
   f.write({
     "b.test.mjs": readFileSync(join(f.root, "b.test.mjs"), "utf8").replace(
       "ok(1)",
@@ -110,6 +116,10 @@ test("pure move passes with new exports and imports, fails on one edited line", 
   });
   const fail = compare(f, files, true);
   assert.equal(fail.exitCode, 1);
+  assert.match(
+    fail.output.trimEnd().split("\n").at(-1)!,
+    /^RESULT: FAIL \(exit 1\): pure move: 1 unmatched line$/
+  );
   assert.match(fail.output, /1 added lines match no removed line/);
   assert.match(fail.output, / {2}\+ {3}assert\.ok\(2\);/);
 });
@@ -190,15 +200,35 @@ test("SUITE_GLOBS match the globs of npm run test:unit", () => {
   assert.deepEqual(SUITE_GLOBS, globs);
 });
 
-test("the command line reports a usage error and prints help", () => {
+test("the command line reports usage and run errors, and help has no result", (t) => {
   const cli = join(import.meta.dirname, "test-inventory.ts");
+  const f = fixture(t, { "a.test.mjs": testFile("one") });
   const bad = spawnSync(process.execPath, [cli, "--nope"], {
+    cwd: f.root,
     encoding: "utf8",
   });
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /usage: node scripts\/test-inventory\.ts/);
+  assert.match(
+    bad.stderr.trimEnd().split("\n").at(-1)!,
+    /^RESULT: ERROR \(exit 2\):/
+  );
+  const runError = spawnSync(
+    process.execPath,
+    [cli, "--base", "HEAD", "typo.test.mjs"],
+    {
+      cwd: f.root,
+      encoding: "utf8",
+    }
+  );
+  assert.equal(runError.status, 2);
+  assert.match(
+    runError.stderr.trimEnd().split("\n").at(-1)!,
+    /^RESULT: ERROR \(exit 2\): .*matches no file/
+  );
   const help = spawnSync(process.execPath, [cli, "--help"], {
     encoding: "utf8",
   });
   assert.equal(help.status, 0);
+  assert.doesNotMatch(help.stdout, /^RESULT:/m);
 });
