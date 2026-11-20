@@ -33,6 +33,7 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`.
 
 - The Mac runs as the shared `cirunner` account, which is not a security boundary. Run trusted code only.
 - One runner serves every workflow, so CI queues behind other jobs.
+- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.mjs` fails it.
 - A run keeps the runner label it was queued with. After a switch, cancel runs queued before it.
 
 ### Precondition: fork code must not reach the Mac
