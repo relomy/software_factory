@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -177,10 +177,18 @@ test("a changed lockfile gets its own install at base; an unchanged one is share
 test("leaves the caller's checkout, the worktree list and the temp directory as found", (t) => {
   const f = fixture(t, { "a.test.mjs": testFile("one") });
   f.write({ "a.test.mjs": testFile("one", "two") });
+  const privateTmp = mkdtempSync(join(tmpdir(), "test-inventory-test-"));
+  const previousTmpdir = process.env.TMPDIR;
+  process.env.TMPDIR = privateTmp;
+  t.after(() => {
+    if (previousTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = previousTmpdir;
+    rmSync(privateTmp, { recursive: true, force: true });
+  });
   const before = {
     status: f.status(),
     worktrees: git(f.root, ["worktree", "list"]),
-    temp: scratchDirs(),
+    temp: scratchDirs(privateTmp),
   };
   compare(f, ["a.test.mjs"]);
   assert.throws(() =>
@@ -192,15 +200,15 @@ test("leaves the caller's checkout, the worktree list and the temp directory as 
     {
       status: f.status(),
       worktrees: git(f.root, ["worktree", "list"]),
-      temp: scratchDirs(),
+      temp: scratchDirs(privateTmp),
     },
     before
   );
   assert.equal(git(f.root, ["config", "core.bare"]).trim(), "false");
 });
 
-function scratchDirs(): string[] {
-  return readdirSync(tmpdir()).filter(
+function scratchDirs(directory: string): string[] {
+  return readdirSync(directory).filter(
     (name) => name.startsWith("test-inventory-") && !name.includes("fixture")
   );
 }
@@ -209,7 +217,7 @@ test("SUITE_GLOBS match the globs of npm run test:unit", () => {
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
     scripts: Record<string, string>;
   };
-  const globs = scripts["test:unit"]!.split(" ").filter((word) =>
+  const globs = scripts["test:unit:inner"]!.split(" ").filter((word) =>
     /\.test\./.test(word)
   );
   assert.deepEqual(SUITE_GLOBS, globs);
