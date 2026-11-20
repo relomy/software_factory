@@ -16,10 +16,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  SandcastlePhaseRunner,
-  resolveCommandLineToolsGit,
-} from "./sandcastle-runner.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 
 function skipReason() {
   if (process.platform !== "darwin") return "Seatbelt unavailable";

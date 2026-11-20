@@ -6,10 +6,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  ensureLocalBranch,
-  SandcastlePhaseRunner,
-} from "./sandcastle-runner.mjs";
+import { ensureLocalBranch } from "./host-git-tool.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { runnerWith, task } from "./sandcastle-runner-fixtures.mjs";
 
 test("missing runner arguments describe provider-specific authentication", () => {
