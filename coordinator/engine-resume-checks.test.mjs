@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { runTask } from "./engine.mjs";
+import {
+  task,
+  coordinatorIdentity,
+  implemented,
+  abortedAtFailingChecks,
+} from "./engine-fixtures.mjs";
+
+test("checks-only resume continues the saved head into independent review", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
+  const implementedHead = "3".repeat(40);
+  const firstCalls = [];
+  const aborted = abortedAtFailingChecks();
+  try {
+    const failed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          // The starting commit passes, so the failure below is attributed as introduced.
+          if (context.baseline) return { result: "passed" };
+          firstCalls.push(phase);
+
+          if (phase === "implementation") return implemented(implementedHead);
+          await context.captureEvidence({
+            returnedState: "available",
+            returned: {
+              stdout: "attempt one",
+              iterations: [{ usage: { inputTokens: 8, outputTokens: 3 } }],
+            },
+          });
+          return aborted.failingChecks({
+            result: "failed",
+            findings: ["check failed"],
+            diagnostics: ["attempt-1.stdout"],
+          });
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, signal: aborted.signal }
+    );
+
+    assert.equal(failed.status, "checks-failed");
+    assert.deepEqual(firstCalls, ["implementation", "checks"]);
+
+    const resumedCalls = [];
+    const completed = await runTask(
+      task,
+      {
+        async run(phase, context) {
+          resumedCalls.push(phase);
+          if (phase === "checks") {
+            await context.captureEvidence({
+              returnedState: "available",
+              returned: {
+                stdout: "attempt two",
+                iterations: [{ usage: { inputTokens: 9, outputTokens: 4 } }],
+              },
+            });
+            return { result: "passed", diagnostics: ["attempt-2.stdout"] };
+          }
+          assert.equal(phase, "review");
+          return {
+            result: "approved",
+            reviewedHead: context.currentHead,
+          };
+        },
+      },
+      stateDirectory,
+      {
+        resumeChecks: true,
+        coordinatorIdentity,
+        intervention: "corrected isolated check path",
+      }
+    );
+
+    assert.equal(completed.status, "human-review");
+    assert.equal(completed.currentHead, implementedHead);
+    assert.deepEqual(resumedCalls, ["checks", "review"]);
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+    );
+    assert.equal(
+      saved.history.filter((entry) => entry.phase === "implementation").length,
+      1
+    );
+    assert.equal(saved.reviewedHeads[0].head, implementedHead);
+    assert.deepEqual(saved.inputIdentity, {
+      head: task.input.head,
+      title: task.title,
+      request: task.request,
+    });
+    assert.deepEqual(Object.keys(saved.reviewedHeads[0]).sort(), ["head"]);
+    assert.deepEqual(
+      saved.checkAttempts.map(({ attempt, result }) => ({ attempt, result })),
+      [
+        { attempt: 1, result: "failed" },
+        { attempt: 2, result: "passed" },
+      ]
+    );
+    assert.deepEqual(
+      saved.checkAttempts.map(({ diagnostics }) => diagnostics),
+      [["attempt-1.stdout"], ["attempt-2.stdout"]]
+    );
+    const checkEvidence = saved.history
+      .filter((entry) => entry.phase === "checks")
+      .map((entry) => entry.evidence[0]);
+    assert.equal(checkEvidence.length, 2);
+    assert.notEqual(checkEvidence[0].path, checkEvidence[1].path);
+    assert.equal(
+      JSON.parse(
+        await readFile(join(stateDirectory, checkEvidence[1].path), "utf8")
+      ).returned.iterations[0].usage.inputTokens,
+      9
+    );
+    assert.deepEqual(
+      saved.events.map(({ type }) => type),
+      ["task-started", "resume"]
+    );
+    assert.equal(saved.events[1].intervention, "corrected isolated check path");
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});
+
+test("checks-only resume rejects changed task content even when the Git object id matches", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));
+  const aborted = abortedAtFailingChecks();
+  try {
+    await runTask(
+      task,
+      {
+        async run(phase, context) {
+          if (phase === "implementation") return implemented("3".repeat(40));
+          if (context.baseline) return { result: "passed" };
+          return aborted.failingChecks({
+            result: "failed",
+            findings: ["check failed"],
+          });
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, signal: aborted.signal }
+    );
+
+    let calls = 0;
+    await assert.rejects(
+      runTask(
+        { ...task, request: "A changed request with the same Git revision." },
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        { resumeChecks: true, coordinatorIdentity }
+      ),
+      /matching task identity/
+    );
+    assert.equal(calls, 0);
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          resumeChecks: true,
+          coordinatorIdentity: {
+            commit: "b".repeat(40),
+            dirty: false,
+            dirtyDigest: null,
+          },
+        }
+      ),
+      /matching task identity/
+    );
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run() {
+            calls += 1;
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          resumeChecks: true,
+          coordinatorIdentity,
+          executionConfig: {
+            runner: "sandcastle",
+            model: "gpt-6-luna",
+            checkCommands: ["uv run --locked pytest"],
+          },
+        }
+      ),
+      /matching task identity/
+    );
+    assert.equal(calls, 0);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+});

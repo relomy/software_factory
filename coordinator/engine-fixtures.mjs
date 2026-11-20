@@ -1,0 +1,34 @@
+export const task = {
+  id: "pilot-task",
+  title: "Pilot request",
+  request: "Unify the loader behavior.",
+  input: {
+    head: "1".repeat(40),
+  },
+};
+export const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+export const implemented = (head, extra = {}) => ({
+  result: "implemented",
+  head,
+  prTitle: "feat: update behavior",
+  prBody:
+    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+  ...extra,
+});
+
+// A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
+// unspent (what --resume-checks continues) comes from an operator abort at the failing check.
+export function abortedAtFailingChecks() {
+  const controller = new AbortController();
+  return {
+    signal: controller.signal,
+    failingChecks: (result) => {
+      controller.abort();
+      return result;
+    },
+  };
+}
