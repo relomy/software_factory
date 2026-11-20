@@ -11,6 +11,9 @@
   // ESLint supplies core JS rules, TypeScript supplies syntax checks, import checks
   // ESM relationships, and node checks correct use of Node built-ins.
   "plugins": ["eslint", "typescript", "import", "node"],
+  // Declares Node and ES built-in globals, so eslint/no-undef flags only names
+  // that are not defined anywhere.
+  "env": { "builtin": true, "node": true },
   // ESLint core rules cover shared JavaScript checks. TypeScript rules below are
   // its recommended syntax-only checks; type-aware rules remain disabled.
   "jsPlugins": [
@@ -23,6 +26,7 @@
     // Enforced through the ratchet (scripts/ratchet-cli.ts): blank and comment
     // lines count, tests included.
     "eslint/max-lines": ["error", { "max": 300 }],
+    "eslint/no-undef": "error",
     "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
