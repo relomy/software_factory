@@ -2,7 +2,6 @@
 // keyword or an explicit non-closing marker (see issue #235).
 //
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // How far back from a reference to look for its keyword or marker.
@@ -61,9 +60,6 @@ function maskCode(body) {
 const MARKER =
   /(?:(?<![A-Za-z0-9])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|refs|part\s+of))[*_]*:?[*_]*\s*$/i;
 
-// A `#N` right after "PR" or "pull request" names a pull request, not an issue.
-const PR_MENTION = /(?<![A-Za-z0-9])(?:PRs?|pull\s+requests?)\s*:?\s*$/i;
-
 export function parseIssueReferences(body) {
   const text = maskCode(body);
   const references = [];
@@ -73,11 +69,7 @@ export function parseIssueReferences(body) {
       Math.max(0, match.index - MARKER_WINDOW),
       match.index
     );
-    references.push({
-      number: Number(match[1]),
-      marked: MARKER.test(prefix),
-      mentionsPullRequest: PR_MENTION.test(prefix),
-    });
+    references.push({ number: Number(match[1]), marked: MARKER.test(prefix) });
   }
   return references;
 }
@@ -92,39 +84,11 @@ export async function checkIssueReferences(body, isPullRequest) {
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
 }
 
-// Local mode (`npm run check:pr-body -- <file>`): no GitHub API, so a pull
-// request number cannot be looked up: a reference needs a marker or a `PR` /
-// `pull request` mention directly before it.
-function checkBodyFile(file, error) {
-  let body;
-  try {
-    body = readFileSync(file, "utf8");
-  } catch (failure) {
-    error(`Could not read ${file}: ${failure.message}`);
-    return 1;
-  }
-  const unmarked = parseIssueReferences(body).filter(
-    ({ marked, mentionsPullRequest }) => !marked && !mentionsPullRequest
-  );
-  for (const { number } of unmarked) {
-    error(
-      `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of), or follow "PR" or "pull request" if it is a pull request.`
-    );
-  }
-  return unmarked.length ? 1 : 0;
-}
-
 export async function main({
-  argv = process.argv.slice(2),
   env = process.env,
   fetchJson = fetch,
   error = console.error,
 } = {}) {
-  if (argv[0]?.startsWith("-")) {
-    error("Usage: pr-issue-references.mjs <body-file>");
-    return 2;
-  }
-  if (argv[0]) return checkBodyFile(argv[0], error);
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
   const get = (path) =>
     fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {

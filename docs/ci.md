@@ -6,7 +6,7 @@ The CI workflow checks formatting and Oxlint on code changes (pull requests and 
 
 **Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one.
 
-The last step of the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It runs on `pull_request` events even when earlier steps failed, so the test result and the body result both show. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. Before `gh pr create`, `npm run check:pr-body -- <file>` checks a body file offline with the same rule; with no API it cannot look up a number, so every `#N` needs a marker or must directly follow `PR` or `pull request`. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
+The last step of the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It runs on `pull_request` events even when earlier steps failed, so the test result and the body result both show. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
 
 Two accepted gaps:
 

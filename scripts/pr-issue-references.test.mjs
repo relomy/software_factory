@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -120,15 +117,12 @@ const apiEnv = (apiUrl) => ({
   PR_NUMBER: "7",
 });
 
-function runScript(env, args = []) {
+function runScript(apiUrl) {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      [
-        fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url)),
-        ...args,
-      ],
-      { env: { PATH: process.env.PATH, ...env } },
+      [fileURLToPath(new URL("./pr-issue-references.mjs", import.meta.url))],
+      { env: { PATH: process.env.PATH, ...apiEnv(apiUrl) } },
       (error, _stdout, stderr) =>
         resolve({ code: error ? error.code : 0, stderr })
     );
@@ -208,7 +202,7 @@ test("main explains how to fix a reference that cannot be resolved", async () =>
 
 test("running the script as a process fails on a bad body", async () => {
   await withApi({ body: "Related work: #212" }, async (apiUrl, requests) => {
-    const result = await runScript(apiEnv(apiUrl));
+    const result = await runScript(apiUrl);
     assert.equal(result.code, 1);
     assert.match(result.stderr, /#212 must use a closing keyword/);
     assert.deepEqual(requests, ["/repos/o/r/pulls/7", "/repos/o/r/issues/212"]);
@@ -217,80 +211,6 @@ test("running the script as a process fails on a bad body", async () => {
 
 test("running the script as a process passes on a marked body", async () => {
   await withApi({ body: "Fixes #212" }, async (apiUrl) => {
-    assert.equal((await runScript(apiEnv(apiUrl))).code, 0);
+    assert.equal((await runScript(apiUrl)).code, 0);
   });
-});
-
-async function checkBody(body) {
-  const directory = await mkdtemp(join(tmpdir(), "pr-body-"));
-  try {
-    const file = join(directory, "body.md");
-    await writeFile(file, body);
-    const errors = [];
-    const code = await main({
-      argv: [file],
-      env: {},
-      fetchJson: () => assert.fail("must not call the GitHub API"),
-      error: (message) => errors.push(message),
-    });
-    return { code, errors: errors.join("\n") };
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
-
-test("main checks a body file without GitHub API access", async () => {
-  const result = await checkBody("Related work: #212");
-  assert.equal(result.code, 1);
-  assert.match(result.errors, /#212 must use a closing keyword/);
-});
-
-test("main passes a marked body file and ignores code references", async () => {
-  const body = "Fixes #212\nRefs #3\n`#4`\n\n```md\n#5\n```\n";
-  assert.equal((await checkBody(body)).code, 0);
-});
-
-test("main treats a PR mention or pull request URL as a non-issue offline", async () => {
-  const bodies = [
-    "Precedent: PR #303",
-    "see pull request #4 and pr: #5",
-    "https://github.com/o/r/pull/6",
-  ];
-  const results = await Promise.all(bodies.map(checkBody));
-  assert.deepEqual(
-    results.map(({ code }) => code),
-    [0, 0, 0]
-  );
-  const result = await checkBody("PR #303 and issue #304");
-  assert.equal(result.code, 1);
-  assert.match(result.errors, /#304 must use.*PR/);
-  assert.doesNotMatch(result.errors, /#303/);
-});
-
-test("main reports an unreadable body file", async () => {
-  const errors = [];
-  const code = await main({
-    argv: ["/nonexistent/pr-body.md"],
-    env: {},
-    error: (message) => errors.push(message),
-  });
-  assert.equal(code, 1);
-  assert.match(errors.join("\n"), /Could not read \/nonexistent\/pr-body\.md/);
-});
-
-test("main prints usage for an option instead of reading it as a file", async () => {
-  const errors = [];
-  const code = await main({
-    argv: ["--help"],
-    env: {},
-    error: (message) => errors.push(message),
-  });
-  assert.equal(code, 2);
-  assert.match(errors.join("\n"), /Usage: .*<body-file>/);
-});
-
-test("running the script with a file argument checks it locally", async () => {
-  const result = await runScript({}, ["/nonexistent/pr-body.md"]);
-  assert.equal(result.code, 1);
-  assert.match(result.stderr, /Could not read/);
 });
