@@ -28,6 +28,7 @@
     // lines count, tests included.
     "eslint/max-lines": ["error", { "max": 300 }],
     "eslint/no-undef": "error",
+    // Added from the 2026-11-20 oxlint survey; eqeqeq intentionally ignores == null.
     "eslint/no-fallthrough": "error",
     "eslint/no-throw-literal": "error",
     "eslint/prefer-promise-reject-errors": "error",

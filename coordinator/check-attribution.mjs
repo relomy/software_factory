@@ -31,10 +31,9 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const baseline = await baselineOutcome({ head, baseCommit, runner });
   return {
     ...checks,
-    failures: findings.map((finding) => {
-      const check = checkName(finding);
-      return Object.assign({ check, finding }, attribute(check, baseline));
-    }),
+    failures: findings.map((finding) =>
+      attributeFailure(checkName(finding), finding, baseline)
+    ),
   };
 }
 
@@ -75,11 +74,20 @@ async function baselineOutcome({ head, baseCommit, runner }) {
 
 // The label, plus for `unknown` the reason and evidence. A failure that is not `setup` was not run on a baseline
 // whose setup failed, so that baseline says nothing about it.
-function attribute(check, baseline) {
-  if (baseline.unknown) return { attribution: "unknown", ...baseline.unknown };
-  if (baseline.names.has(check)) return { attribution: "pre-existing" };
+function attributeFailure(check, finding, baseline) {
+  if (baseline.unknown)
+    return {
+      check,
+      finding,
+      attribution: "unknown",
+      ...baseline.unknown,
+    };
+  if (baseline.names.has(check))
+    return { check, finding, attribution: "pre-existing" };
   if (check !== "setup" && baseline.setupFailure !== undefined)
     return {
+      check,
+      finding,
       attribution: "unknown",
       reason: "baseline-setup-failed",
       evidence: {
@@ -87,7 +95,7 @@ function attribute(check, baseline) {
         ...setupEvidence(baseline.setupFailure),
       },
     };
-  return { attribution: "introduced" };
+  return { check, finding, attribution: "introduced" };
 }
 
 // The setup command and how it failed, from the structured `setupFailure` the runner returns with the result.
