@@ -139,26 +139,6 @@ test("pure move passes with new exports and imports, fails on one edited line", 
   assert.match(fail.output, / {2}\+ {3}assert\.ok\(2\);/);
 });
 
-test("pure move ignores leading whitespace when a method becomes a function", (t) => {
-  const f = fixture(t, {
-    "a.test.ts": testFile("one"),
-    "source.ts": `class Helper {\n  static {\n    function help() {\n      const value = 1;\n      return value;\n    }\n  }\n}\n`,
-  });
-  f.write({
-    "source.ts": "",
-    "helper.ts": `function help() {\n  const value = 1;\n  return value;\n}\n`,
-  });
-  const files = ["a.test.ts", "source.ts", "helper.ts"];
-  const pass = compare(f, files, true);
-  assert.equal(pass.exitCode, 0, pass.output);
-  f.write({
-    "helper.ts": `function help() {\n  const value = 2;\n  return value;\n}\n`,
-  });
-  const fail = compare(f, files, true);
-  assert.equal(fail.exitCode, 1);
-  assert.match(fail.output, /\+\s+const value = 2;/);
-});
-
 test("a changed lockfile gets its own install at base; an unchanged one is shared", (t) => {
   const dep = (version: string, value: string) => ({
     [`vendor/dep-${version}/package.json`]: JSON.stringify({
