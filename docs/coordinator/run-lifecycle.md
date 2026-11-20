@@ -366,6 +366,30 @@ Rescue:
 
 ## Recovery
 
+### Retry
+
+Reapplying `agent:implement` or manually dispatching `implement` routes the
+saved task through the coordinator. A task without a record starts its first
+run. A record with `publication-started` uses publication recovery first and
+never reaches retry rules. Otherwise, a retry starts a new run of the same task
+from the current `main` tip and archives the ended record.
+
+The retryable set is `needs-human` with reason `question`; `checks-failed` with
+all remaining failures attributed `pre-existing`; and `checks-failed` caused
+by setup failing on its starting commit. `checks-failed` with `unknown`
+attribution, `failed`, `correction-exhausted`, `invalid-result`, running,
+human-review, published, abandoned, publication activity, or unconfirmed
+cleanup are refused. A task has at most three total runs; a retry that ends
+`failed` counts toward the cap and is not itself retryable. Recovery for that
+run is through the host CLI (`--resume-checks` where supported) or `abandon`.
+
+A question retry needs a new issue comment; a pre-existing-check retry needs a
+new comment or a moved `main` tip. Factory reports do not count as comments. A
+setup failure on the starting commit needs no new input. When the required
+change is absent, the record is untouched and the refusal names the escape
+hatch: post a comment on the issue, then reapply the label. Refusals preserve
+the live record and retained runtime data.
+
 ### `--resume-checks`
 
 `--resume-checks` is the recovery path after a checks failure or interruption.

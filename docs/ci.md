@@ -115,7 +115,7 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Review:** `review --pr N` is a thin request for the existing PR review path ([README](../coordinator/README.md#review-a-factory-pull-request)). The workflow still reads no saved state; the coordinator takes the source issue and validates the pull request against the saved run record, before it takes the lease. A repeated Review is a new review, not a refusal.
 - **Queueing:** `concurrency: { group: factory, queue: max }` queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
 - **Deadline:** the job timeout is 60 minutes, above the 30-minute deadline the workflow passes to every operation plus cleanup. The coordinator's deadline, not the job timeout, should end runs.
-- **Refusals:** the job fails when the coordinator refuses a request, for example an ineligible saved implementation or a Review request with no matching saved publication. Inspect the coordinator step for the specific refusal.
+- **Refusals:** the job fails when the coordinator refuses a request, for example a retry with no new input or a Review request with no matching saved publication. An implementation dispatch routes by saved state just like `agent:implement`; it does not refuse merely because a record exists. Inspect the coordinator step for the specific refusal.
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
 - **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
@@ -127,10 +127,13 @@ Apply `agent:review` to an open factory pull request to request Review. GitHub d
 
 After validation, checkout and setup, the workflow reads the issue or pull request's current labels immediately before calling the coordinator. An absent request label produces a successful no-op. A failed read or removal fails the job before the coordinator starts.
 
-Each consumed label is handled at most once. Reapplying `agent:implement` when
-the issue has a saved run authorizes [exact-commit publication recovery](../coordinator/README.md#resume-implementation-publication).
-The coordinator refuses an ineligible record. The Actions job summary shows
-where the run stopped, recoverability, and the next action. Label repair is a
+Each consumed label is handled at most once. Reapplying `agent:implement` and
+manually dispatching `implement` both route by saved state: first run,
+publication recovery, retry, or refusal. Publication recovery keeps its exact
+commit guard; an eligible ended run retries from current `main` after archiving
+its record. Retry eligibility, the three-run cap and the no-new-input refusal
+are described in [run lifecycle](coordinator/run-lifecycle.md#retry). The
+Actions summary gives the refusal code and next action. Label repair is a
 manual command. Requests that expire in the queue keep their label. To
 re-request, remove the label if present and add it again.
 

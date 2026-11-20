@@ -6,7 +6,10 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
-import { writePublicationSummary } from "./actions-summary.mjs";
+import {
+  writePublicationSummary,
+  writeRequestSummary,
+} from "./actions-summary.mjs";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -24,6 +27,7 @@ import {
   runTask,
 } from "./engine.mjs";
 import {
+  publicationIntent,
   publicationNeedsOperator,
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
@@ -62,6 +66,12 @@ import {
   reviewTask,
 } from "./review-request.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
+import {
+  needsCurrentTask,
+  routeImplementRequest,
+} from "./implement-routing.mjs";
+import { RetryRefusal } from "./retry.mjs";
+import { runStorageDirectory } from "./run-storage-directory.mjs";
 
 import {
   resolveModelSelection,
@@ -100,9 +110,16 @@ export async function main(
     coordinatorIdentity,
   } = {}
 ) {
+  let routedOptions;
   const session = await writerAccess(args, {
     gh,
     stateDirectory: defaultStateDirectory(),
+    preflight: ([command, ...commandArgs]) => {
+      if (command !== "run" || !commandArgs.includes("--route-saved-state"))
+        return;
+      routedOptions = parseOptions(commandArgs);
+      validateRouteFlagUsage(routedOptions);
+    },
   });
   args = session.args;
   const hostAccess = session.access;
@@ -162,15 +179,34 @@ export async function main(
       `Usage: node coordinator/cli.mjs run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
-  return runWithOptions(parseOptions(args.slice(1)), undefined, {
-    createWriters,
-    createPhaseRunner,
-    createActivityTracker,
-    coordinatorIdentity,
-    fetchIssue,
-    reportProcessLifecycle,
-    hostAccess,
-  });
+  return runWithOptions(
+    routedOptions ?? parseOptions(args.slice(1)),
+    undefined,
+    {
+      createWriters,
+      createPhaseRunner,
+      createActivityTracker,
+      coordinatorIdentity,
+      fetchIssue,
+      reportProcessLifecycle,
+      hostAccess,
+    }
+  );
+}
+
+function validateRouteFlagUsage(options) {
+  if (
+    options.routeSavedState &&
+    (!options.repositoryPath ||
+      !Number.isSafeInteger(options.issue) ||
+      options.issue < 1 ||
+      options.noWriters ||
+      options.resumeChecks ||
+      options.recoverPublication)
+  )
+    throw new Error(
+      "--route-saved-state requires --issue and --repo with publication writers and cannot be combined with --recover-publication or --resume-checks"
+    );
 }
 
 // `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
@@ -314,13 +350,44 @@ async function runWithOptions(
   const stateDirectory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
-  const recoveryTaskId = options.recoverPublication
-    ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
-    : undefined;
-  const savedPublication = recoveryTaskId
+  const recoveryTaskId =
+    options.recoverPublication || options.routeSavedState
+      ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
+      : undefined;
+  const savedRecord = recoveryTaskId
     ? await readSavedState(stateDirectory, recoveryTaskId)
     : undefined;
-  if (savedPublication) {
+  let requestRoute;
+  let routedTask;
+  const fetchIssueTask = () =>
+    taskFromIssue(
+      {
+        repo: resolvedRepository,
+        issue: options.issue,
+        noWriters: options.noWriters,
+      },
+      { fetchIssue }
+    );
+  if (options.routeSavedState) {
+    requestRoute = routeImplementRequest(savedRecord);
+    if (needsCurrentTask(requestRoute)) {
+      routedTask = await fetchIssueTask();
+      routedTask.input.head = resolveMainTip({
+        repositoryPath: resolve(options.repositoryPath),
+      });
+      requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
+    }
+    if (requestRoute.route === "refuse") {
+      if (summarizeInActions)
+        await writeRequestSummary({ code: requestRoute.code });
+      throw new Error(requestRoute.message);
+    }
+  }
+  const savedPublication =
+    options.recoverPublication || requestRoute?.route === "recover-publication"
+      ? savedRecord
+      : undefined;
+  if (options.recoverPublication && savedPublication) {
     const problem = publicationRecoveryProblem(savedPublication);
     if (problem) {
       if (summarizeInActions)
@@ -359,20 +426,14 @@ async function runWithOptions(
             comments: savedPublication.request?.comments,
           },
         }
-      : options.issue !== undefined
-        ? await taskFromIssue(
-            {
-              repo: resolvedRepository,
-              issue: options.issue,
-              noWriters: options.noWriters,
-            },
-            { fetchIssue }
-          )
-        : await loadTask(resolve(options.task), {
-            headOptional:
-              options.implementFromMain ||
-              options.reviewPullRequest !== undefined,
-          });
+      : (routedTask ??
+        (options.issue !== undefined
+          ? await fetchIssueTask()
+          : await loadTask(resolve(options.task), {
+              headOptional:
+                options.implementFromMain ||
+                options.reviewPullRequest !== undefined,
+            })));
   // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
   // must agree). A task name, text, PR number or report destination never supplies it.
   const sourceIssue = resolveSourceIssue({
@@ -386,8 +447,10 @@ async function runWithOptions(
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
   const startingCommit =
     options.implementFromMain && !resumePublication
-      ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) })
+      ? (routedTask?.input.head ??
+        resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }))
       : undefined;
+  const retryEnded = requestRoute?.route === "retry";
   if (startingCommit)
     task = { ...task, input: { ...task.input, head: startingCommit } };
 
@@ -494,7 +557,11 @@ async function runWithOptions(
       stateDirectory,
       commands.checks,
       commands.setup,
-      { runId: lifecycle.runId, checksOnly: resumePublication }
+      {
+        runId: lifecycle.runId,
+        checksOnly: resumePublication,
+        retry: retryEnded,
+      }
     );
   } catch (error) {
     lifecycle.record("cli-error", {
@@ -536,6 +603,7 @@ async function runWithOptions(
         : controller.signal,
       resumeChecks: options.resumeChecks,
       resumePublication,
+      retryEnded,
       startFromMain: startingCommit
         ? { repositoryPath: resolve(options.repositoryPath) }
         : undefined,
@@ -564,7 +632,12 @@ async function runWithOptions(
                 runId: lifecycle.runId,
                 taskId,
                 taskRef: `refs/heads/${options.branch}`,
-                directory: resolve(stateDirectory, "runtime", taskId),
+                directory: runStorageDirectory({
+                  stateDirectory,
+                  taskId,
+                  runId: lifecycle.runId,
+                  retry: retryEnded,
+                }),
                 git: hostGit,
                 record,
               })
@@ -634,6 +707,10 @@ async function runWithOptions(
       name: error instanceof Error ? error.name : "Error",
       message: error instanceof Error ? error.message : String(error),
     });
+    if (retryEnded && error instanceof RetryRefusal) {
+      if (summarizeInActions) await writeRequestSummary({ code: error.code });
+      throw error;
+    }
     // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
     // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
     // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
@@ -703,9 +780,7 @@ async function runWithOptions(
 }
 
 function retainedPublicationCommit(state) {
-  const intent = state?.events?.findLast(
-    (event) => event.type === "publication-started"
-  );
+  const intent = publicationIntent(state);
   if (!intent) return "could not be determined";
   if (
     state.runRepository?.currentHead !== state.currentHead ||
@@ -941,6 +1016,10 @@ function parseOptions(args) {
       options.recoverPublication = true;
       continue;
     }
+    if (option === "--route-saved-state") {
+      options.routeSavedState = true;
+      continue;
+    }
     if (option === "--review-pr") {
       const value = args[index + 1];
       if (!value || value.startsWith("--"))
@@ -1042,7 +1121,7 @@ function ensureCommitAvailable(
   }
 }
 
-async function makePhaseRunner(
+export async function makePhaseRunner(
   options,
   task,
   stateDirectory,
@@ -1071,7 +1150,12 @@ async function makePhaseRunner(
     recordTaskWorkspace: correlation.recordTaskWorkspace,
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     cacheDirectory: resolve(stateDirectory, "cache", task.id),
-    runtimeDirectory: resolve(stateDirectory, "runtime", task.id),
+    runtimeDirectory: runStorageDirectory({
+      stateDirectory,
+      taskId: task.id,
+      runId: correlation.runId,
+      retry: correlation.retry,
+    }),
     deadlineMinutes: options.deadlineMinutes,
   });
 }

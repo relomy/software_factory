@@ -177,3 +177,12 @@ Missing, corrupt or ambiguous evidence, a legacy record without a trustworthy so
 Lost acknowledgements, failed fresh loads and failed prerequisite saves stay bounded and explicit (`failed`/`unknown`). A delayed old add or remove can still land after a newer attempt or a repair; accept temporary drift and run `repair-activity` again after effects settle. No cancellation, lease, final read or fixed delay fences HTTP effects, and one `agent:in-progress` label per issue means a removal for one execution is also a removal for any other managed execution on the same issue, which is why every other unresolved record must be resolved first.
 
 Old readiness side files are inert and are neither migrated nor deleted. Saved readiness parents remain readable, but cannot be resumed or continued.
+
+### Retry archives
+
+A retry replaces the task's live saved record after preserving the ended record
+under `archive/<task id>/<run id>.json`. The archived record and its run
+repository remain evidence; `archive/` is not scanned for managed admission or
+as an unresolved live task. Refused retries leave the live record and archive
+untouched. Retry run storage uses a sibling runtime directory keyed by the new
+run id, so its writable runtime mount does not contain the old run repository.

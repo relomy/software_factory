@@ -35,9 +35,9 @@ export function classifyRecovery(state) {
 }
 
 export function publicationIntent(state) {
-  return state.events?.findLast(
-    (event) => event.type === "publication-started"
-  );
+  return Array.isArray(state?.events)
+    ? state.events.findLast((event) => event?.type === "publication-started")
+    : undefined;
 }
 
 export function isReportOnlyRecovery(state) {
@@ -48,7 +48,7 @@ export function isReportOnlyRecovery(state) {
     (state.status === "human-review" ||
       state.events?.some(
         (event) =>
-          event.type === "resume" &&
+          event?.type === "resume" &&
           event.operation === "publication" &&
           event.reportOnly
       ))
@@ -91,8 +91,7 @@ export function publicationNeedsOperator(state) {
     state.status === "failed" &&
     state.failedPhase === "checks" &&
     !state.history?.some((entry) => entry.phase === "review") &&
-    state.events?.some((event) => event.type === "publication-started") ===
-      true &&
+    Boolean(publicationIntent(state)) &&
     !operatorAbandonment(state)
   );
 }
