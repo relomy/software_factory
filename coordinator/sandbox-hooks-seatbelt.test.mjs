@@ -18,10 +18,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
-import {
-  SandcastlePhaseRunner,
-  resolveCommandLineToolsGit,
-} from "./sandcastle-runner.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 
 const repositoryRoot = join(import.meta.dirname, "..");
 

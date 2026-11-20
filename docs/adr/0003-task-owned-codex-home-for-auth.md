@@ -10,9 +10,9 @@ A Codex ChatGPT subscription login lives in `auth.json` under `CODEX_HOME`. The 
 
 ## Decision
 
-- The factory points `CODEX_HOME` at a task-owned directory and mounts it into the Seatbelt sandbox at the same path (`nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs`). Codex reads and refreshes file-based ChatGPT auth there between runs.
+- The factory points `CODEX_HOME` at a task-owned directory and mounts it into the Seatbelt sandbox at the same path (`nativeSandboxOptions` in `coordinator/native-sandbox-options.mjs`). Codex reads and refreshes file-based ChatGPT auth there between runs.
 - The runner refuses the personal `~/.codex` directory, and requires an `auth.json` that is a regular file owned by the operator.
-- Provider API keys and base URLs (`DISALLOWED_PROVIDER_ENV` in that file) are denied; there is no API fallback.
+- Provider API keys and base URLs (`DISALLOWED_PROVIDER_ENV` in `coordinator/provider-credentials.mjs`) are denied; there is no API fallback.
 - Use the `codex()` helper for runs. Direct `codex exec` is a diagnostic to separate CLI auth problems from orchestration, not an execution path.
 - A second provider needs its own decision on credential delivery first. Claude Code's `/login` store is not inherited under the private sandbox home; its `claude setup-token` OAuth token is a one-year credential and an API key bills by use.
 

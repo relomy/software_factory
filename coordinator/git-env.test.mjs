@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { gitChildEnv, REPOSITORY_ENV_VARS } from "./git-env.mjs";
-import { ensureLocalBranch } from "./sandcastle-runner.mjs";
+import { ensureLocalBranch } from "./host-git-tool.mjs";
 
 const fixtureIdentity = [
   "-c",

@@ -3,7 +3,6 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  open,
   readFile,
   writeFile,
   realpath,
@@ -48,35 +47,36 @@ import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGitPassthroughStderr } from "./host-git.mjs";
-import { resultShapeError } from "./result-shape.mjs";
-import { reopenRunRepository, containsPath } from "./run-repository.mjs";
-import { realpathSync, existsSync, constants } from "node:fs";
+import {
+  captureRepositorySnapshot,
+  ensureLocalBranch,
+  resolveCommandLineToolsGit,
+} from "./host-git-tool.mjs";
+import {
+  readAgentResult,
+  resultReadEvidence,
+  invalidResultPrompt,
+} from "./agent-result-reading.mjs";
+import {
+  existingFiles,
+  hostDarwinTempDirectory,
+  nativeSandboxOptions,
+} from "./native-sandbox-options.mjs";
+import { reopenRunRepository } from "./run-repository.mjs";
+import { observeResolvedModel } from "./resolved-model-observation.mjs";
+import {
+  DISALLOWED_PROVIDER_ENV,
+  assertNoApiKeysInSandcastleEnv,
+  readClaudeToken,
+  realpathOrOriginal,
+} from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
+import { attachModelWork, finishPhase } from "./phase-outcome.mjs";
 import {
   createModelFailureCapture,
   retainModelFailure,
 } from "./model-failure-output.mjs";
 
-const DISALLOWED_PROVIDER_ENV = [
-  "OPENAI_API_KEY",
-  "CODEX_API_KEY",
-  "ANTHROPIC_API_KEY",
-  "AZURE_OPENAI_API_KEY",
-  "OPENAI_BASE_URL",
-  "OPENAI_API_BASE",
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_CUSTOM_HEADERS",
-  "ANTHROPIC_FOUNDRY_API_KEY",
-  "ANTHROPIC_FOUNDRY_BASE_URL",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-  "CLAUDE_CONFIG_DIR",
-  "CLAUDE_CODE_TMPDIR",
-  "CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB",
-];
 const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
@@ -85,27 +85,6 @@ const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 // model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
 const CONTINUATION_PROMPT =
   "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
-
-// Parser errors can quote arbitrary output, and unsupported result values are model text.
-// Keep exact errors in evidence; only bounded validation feedback reaches the repair instruction.
-function invalidResultPrompt(read) {
-  let feedback = read.error;
-  if (read.cause) {
-    feedback =
-      read.error.match(
-        /^Unexpected non-whitespace character after JSON at position [0-9]+/
-      )?.[0] ?? "The block content is not valid JSON";
-  } else if (feedback.startsWith("Unsupported ")) {
-    feedback =
-      "Unsupported phase result; use a result value allowed by the phase instructions";
-  }
-  return String.raw`A <factory-result> block was present but could not be used: ${feedback}. Emit exactly one corrected <factory-result> block, with no other change to the task.
-Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required prBody.
-The summary field is a JSON string key, not an XML element: do not emit a </summary> tag. Inside the envelope, the complete JSON object must be followed immediately by </factory-result> apart from whitespace; no extra braces, tags or prose belong there.
-Construct the entire result object with JSON.stringify or an available equivalent (including multiline prose and required PR fields), validate that exact serialization with JSON.parse or an equivalent, then return it unchanged between the envelope tags. Use the phase instructions for required fields and allowed result values.
-Complete valid review envelope example (illustrative content only):
-<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>`;
-}
 
 export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
@@ -358,12 +337,12 @@ export class SandcastlePhaseRunner {
       throw new Error(
         `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
       );
-    await this.assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
+    await assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
     if (
       this.modelSelection?.provider === "claude" &&
       this.runRepository?.sourcePath
     )
-      await this.assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
+      await assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
     await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
     await chmod(this.diagnosticsDirectory, 0o700);
     await mkdir(this.cacheDirectory, { recursive: true, mode: 0o700 });
@@ -570,86 +549,16 @@ export class SandcastlePhaseRunner {
     return this.guard;
   }
 
-  async assertNoApiKeysInSandcastleEnv(repositoryPath) {
-    const envFile = join(repositoryPath, ".sandcastle", ".env");
-    let contents;
-    try {
-      contents = await readFile(envFile, "utf8");
-    } catch (error) {
-      if (error?.code === "ENOENT") return;
-      throw error;
-    }
-    const keys = new Set(
-      [
-        ...contents.matchAll(
-          /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gmu
-        ),
-      ].map((match) => match[1])
-    );
-    const configured = DISALLOWED_PROVIDER_ENV.filter((name) => keys.has(name));
-    if (configured.length > 0) {
-      throw new Error(
-        `Remove provider credentials/overrides from .sandcastle/.env before running: ${configured.join(", ")}`
-      );
-    }
-  }
-
   async readClaudeToken({ validateOnly = false } = {}) {
-    if (!this.claudeTokenFile)
-      throw new Error(
-        "Claude requires --claude-token-file pointing to privately provisioned subscription setup-token; no API fallback"
-      );
-    const path = await realpath(this.claudeTokenFile);
-    const entry = await lstat(this.claudeTokenFile);
-    const parent = await stat(dirname(path));
-    if (
-      !entry.isFile() ||
-      entry.isSymbolicLink() ||
-      parent.mode & 0o077 ||
-      (process.getuid && parent.uid !== process.getuid())
-    )
-      throw new Error(
-        "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
-      );
-    for (const root of [
-      "/tmp",
-      "/var/tmp",
-      this.sourceRepositoryPath,
-      this.runRepository?.sourcePath,
-      this.runtimeDirectory,
-      this.cacheDirectory,
-      this.diagnosticsDirectory,
-    ].filter(Boolean)) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-      if (containsPath(await realpathOrOriginal(root), path))
-        throw new Error(
-          "Claude subscription token must be outside repositories, host temporary directories and sandbox/evidence storage"
-        );
-    }
-    const file = await open(
-      this.claudeTokenFile,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-      const info = await file.stat();
-      if (
-        !info.isFile() ||
-        info.mode & 0o077 ||
-        (process.getuid && info.uid !== process.getuid())
-      )
-        throw new Error(
-          "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
-        );
-      if (validateOnly) return;
-      const token = (await file.readFile("utf8")).trim();
-      if (!token || /\s|\0/u.test(token))
-        throw new Error(
-          "Claude subscription token file must contain one nonblank token"
-        );
-      return token;
-    } finally {
-      await file.close();
-    }
+    return readClaudeToken({
+      claudeTokenFile: this.claudeTokenFile,
+      sourceRepositoryPath: this.sourceRepositoryPath,
+      runRepositorySourcePath: this.runRepository?.sourcePath,
+      runtimeDirectory: this.runtimeDirectory,
+      cacheDirectory: this.cacheDirectory,
+      diagnosticsDirectory: this.diagnosticsDirectory,
+      validateOnly,
+    });
   }
 
   async nativeFailure(error, signal, phase, count) {
@@ -1016,7 +925,9 @@ export class SandcastlePhaseRunner {
       if (boundary.modelInvoked) {
         // The guard can reject the phase before its result was accepted; the account is still worth keeping.
         output ??= read?.output;
-        await this.attachModelWork(error, phase, output, beforeHead);
+        await attachModelWork(error, phase, output, beforeHead, {
+          readHead: () => this.readHead(),
+        });
         if (continuation) {
           // The phase ended inside or after the resumed turn: its evidence is the turn if it returned, else a marker.
           finalEvidence ??= await this.captureLastTurnEvidence(
@@ -1108,9 +1019,20 @@ export class SandcastlePhaseRunner {
     }
 
     try {
-      return await this.finishPhase(phase, { result, output, beforeHead });
+      return await finishPhase(
+        phase,
+        { result, output, beforeHead },
+        {
+          readHead: () => this.readHead(),
+          readWorkingTreeStatus: () => this.readWorkingTreeStatus(),
+          summarizeUncommittedChanges: (status) =>
+            this.summarizeUncommittedChanges(status),
+        }
+      );
     } catch (error) {
-      await this.attachModelWork(error, phase, output, beforeHead);
+      await attachModelWork(error, phase, output, beforeHead, {
+        readHead: () => this.readHead(),
+      });
       throw error;
     }
   }
@@ -1181,7 +1103,11 @@ export class SandcastlePhaseRunner {
               )
           : this.findCodexSession,
     });
-    const resolvedModel = await this.observeResolvedModel(turn, promptEvidence);
+    const resolvedModel = await observeResolvedModel(
+      this.modelSelection,
+      turn,
+      promptEvidence
+    );
     return context.captureEvidence?.({
       modelSelection: this.modelSelection,
       resolvedModel,
@@ -1190,160 +1116,6 @@ export class SandcastlePhaseRunner {
       promptEvidence,
       ...(read ? { resultRead: resultReadEvidence(read) } : {}),
     });
-  }
-
-  // Only native turn-context records in the attributable session describe execution identity.
-  // A cumulative session can contain several models; never choose one from ambiguous history.
-  async observeResolvedModel(turn, promptEvidence) {
-    const unknown = { status: "unknown", model: null, provenance: null };
-    try {
-      const sessions = new Set(
-        turn.iterations?.map((item) => item.sessionId).filter(Boolean)
-      );
-      if (sessions.size !== 1 || promptEvidence.form !== "native-session")
-        return unknown;
-      const records = (await readFile(promptEvidence.sessionPath, "utf8"))
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line) => JSON.parse(line));
-      const models = records
-        .filter((item) =>
-          this.modelSelection.provider === "claude"
-            ? item.type === "assistant"
-            : item.type === "turn_context"
-        )
-        .map((item) =>
-          this.modelSelection.provider === "claude"
-            ? item.message?.model
-            : item.payload?.model
-        );
-      if (
-        !models.length ||
-        models.some(
-          (model) =>
-            typeof model !== "string" ||
-            !model.trim() ||
-            /[\r\n\0]/u.test(model)
-        ) ||
-        new Set(models).size !== 1
-      )
-        return unknown;
-      return {
-        status: "known",
-        model: models[0],
-        provenance: {
-          source:
-            this.modelSelection.provider === "claude"
-              ? "claude-native-assistant"
-              : "codex-native-turn-context",
-          sessionId: promptEvidence.sessionId,
-          sessionPath: promptEvidence.sessionPath,
-        },
-      };
-    } catch {
-      return unknown;
-    }
-  }
-
-  // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
-  // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
-  async finishPhase(phase, { result, output, beforeHead }) {
-    if (phase === "exploration") {
-      if ((await this.readHead()) !== beforeHead || result.commits.length > 0)
-        throw new Error("Explore must not create commits");
-      // Independent runs retain experimental edits for diagnosis; legacy runs discard the workspace.
-      return output;
-    }
-    if (phase === "review") {
-      // The reviewer may edit and commit; the coordinator validates the exact resulting commit.
-      const afterHead = await this.readHead();
-      const afterStatus = await this.readWorkingTreeStatus();
-      if (afterStatus)
-        throw new Error(
-          "Review left uncommitted changes in the Sandcastle worktree"
-        );
-      const { summary, questions } = output;
-      return output.result === "question"
-        ? { result: "question", questions, head: afterHead }
-        : {
-            result: "reviewed",
-            head: afterHead,
-            reviewedHead: beforeHead,
-            ...(summary ? { summary } : {}),
-            ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
-          };
-    }
-
-    const narrative = fieldsOf(output, NARRATIVE_FIELDS);
-    const afterHead = await this.readHead();
-    const afterStatus = await this.readWorkingTreeStatus();
-    if (output.result === "question") {
-      // A blocked run may end honestly incomplete after edits. Uncommitted edits stay in the worktree and are
-      // summarised for the report; they are not a contract violation. Moving the head still needs a recorded commit.
-      if (
-        afterHead !== beforeHead &&
-        !result.commits.some((commit) => commit.sha === afterHead)
-      ) {
-        throw new Error(
-          `${phase} asked a question after moving the head without a recorded commit`
-        );
-      }
-      const diffSummary = afterStatus
-        ? await this.summarizeUncommittedChanges(afterStatus)
-        : undefined;
-      return {
-        result: "question",
-        questions: output.questions,
-        ...(afterHead !== beforeHead ? { head: afterHead } : {}),
-        ...narrative,
-        ...(diffSummary ? { diffSummary } : {}),
-      };
-    }
-    if (
-      afterHead === beforeHead ||
-      !result.commits.some((commit) => commit.sha === afterHead)
-    ) {
-      throw new Error(
-        `${phase} must create and commit its changes before reporting completion`
-      );
-    }
-    if (afterStatus)
-      throw new Error(
-        `${phase} left uncommitted changes in the Sandcastle worktree`
-      );
-    return {
-      result: "implemented",
-      head: afterHead,
-      ...narrative,
-      ...fieldsOf(output, PULL_REQUEST_TEXT_FIELDS),
-    };
-  }
-
-  // Once the model was invoked, a phase failure of any kind keeps what the model left. The head is claimed only
-  // when it moved off the phase's starting head; the source git guard also keeps a readable account without a
-  // moved head, since it fires after the model finished. Nothing else is attached.
-  async attachModelWork(error, phase, output, beforeHead) {
-    if (typeof error !== "object" || error === null) return;
-    const modelWork = await this.salvageModelWork(phase, output, beforeHead);
-    if (modelWork && (modelWork.head || error.sourceGitChanges))
-      error.modelWork = modelWork;
-  }
-
-  // The model's own account and the commit it left on the task branch for a phase that failed after the model
-  // was invoked. Nothing is claimed that cannot be read: an unparseable result or an unmoved head contributes
-  // nothing, and no work at all returns undefined. `output` is the model's parsed result, undefined when the model
-  // run threw or its result was not readable.
-  async salvageModelWork(phase, output, beforeHead) {
-    const narrative = output ? fieldsOf(output, NARRATIVE_FIELDS) : {};
-    let head;
-    try {
-      const afterHead = await this.readHead();
-      if (afterHead !== beforeHead) head = afterHead;
-    } catch {
-      // The worktree is unreadable; report no head.
-    }
-    const work = { ...(head ? { head } : {}), ...narrative };
-    return Object.keys(work).length > 0 ? work : undefined;
   }
 
   // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
@@ -1504,265 +1276,6 @@ export class SandcastlePhaseRunner {
   }
 }
 
-// Result fields the runner forwards as written, each with what makes it present. The model's account is typed;
-// pull request text is only checked for presence, because the engine owns the rules for a valid title and body.
-const FORWARDED_FIELDS = {
-  summary: (value) => typeof value === "string",
-  choices: Array.isArray,
-  blocker: (value) => typeof value === "string",
-  prTitle: (value) => value !== undefined,
-  prBody: (value) => value !== undefined,
-};
-const NARRATIVE_FIELDS = ["summary", "choices", "blocker"];
-const PULL_REQUEST_TEXT_FIELDS = ["prTitle", "prBody"];
-const REVIEW_PULL_REQUEST_TEXT_FIELDS = ["prBody"];
-
-function fieldsOf(output, names) {
-  return Object.fromEntries(
-    names
-      .filter((name) => FORWARDED_FIELDS[name](output[name]))
-      .map((name) => [name, output[name]])
-  );
-}
-
-async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
-  const git = (args) =>
-    execFileSync(gitToolPath, args, {
-      cwd: repositoryPath,
-      encoding: "utf8",
-      env: gitChildEnv(),
-    }).trim();
-  const head = git(["rev-parse", "HEAD"]);
-  const status = git(["status", "--porcelain=v1", "--untracked-files=all"]);
-  const lines = status ? status.split("\n") : [];
-  return {
-    head,
-    status,
-    dirty: lines.length > 0,
-    changedPaths: lines.map((line) => ({
-      status: line.slice(0, 2),
-      path: line.slice(3),
-      kind: line.startsWith("??") ? "untracked" : "tracked-change",
-    })),
-  };
-}
-
-// The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
-function hostDarwinTempDirectory() {
-  try {
-    return execFileSync("getconf", ["DARWIN_USER_TEMP_DIR"], {
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    return "/nonexistent";
-  }
-}
-
-async function existingFiles(directory, names) {
-  const found = [];
-  for (const name of names) {
-    const path = join(directory, name);
-    if (
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-      await stat(path).then(
-        (entry) => entry.isFile(),
-        () => false
-      )
-    )
-      found.push(path);
-  }
-  return found;
-}
-
-export function nativeSandboxOptions({
-  codexHome,
-  cacheDirectory,
-  runtimeDirectory,
-  hostTemp = false,
-  workspaceMetadataPaths = [],
-  xcrunCachePath,
-  sourceGitMounts = [],
-  sourceGitEnv = {},
-  originalSourcePath,
-  originalSourceCommonDirectory,
-}) {
-  const options = {
-    env: {
-      ...sourceGitEnv,
-      ...(codexHome ? { CODEX_HOME: codexHome } : {}),
-      UV_CACHE_DIR: cacheDirectory,
-    },
-    mounts: [
-      ...(codexHome ? [{ hostPath: codexHome, sandboxPath: codexHome }] : []),
-      { hostPath: cacheDirectory, sandboxPath: cacheDirectory },
-      {
-        hostPath: runtimeDirectory,
-        sandboxPath: runtimeDirectory,
-      },
-      // A child that scrubs its environment (and runs with cwd "/") falls back to Python's default
-      // temp search, which probes /tmp itself; a task-scoped subpath does not satisfy it (observed).
-      // Checks sandbox only (`hostTemp`): the model never gets host /tmp. See docs/adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md.
-      ...(hostTemp ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }] : []),
-      // A child with a scrubbed PATH runs the /usr/bin/git xcrun shim, which prints cache-write errors
-      // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
-      // Kept on both sandboxes: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.
-      // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
-      // The source checkout's HEAD, packed-refs and description: the task never writes them, and a write there
-      // can redirect or break the operator's checkout. Both sandboxes, since checks run model-authored code.
-      ...sourceGitMounts,
-      ...[
-        ...workspaceMetadataPaths,
-        ...(xcrunCachePath ? [xcrunCachePath] : []),
-      ].map((path) => ({
-        hostPath: path,
-        sandboxPath: path,
-        readonly: true,
-      })),
-    ],
-  };
-  if (originalSourcePath) {
-    for (const mount of options.mounts) {
-      const path = existsSync(mount.hostPath)
-        ? realpathSync(mount.hostPath)
-        : resolve(mount.hostPath);
-      if (
-        !mount.readonly &&
-        [originalSourcePath, originalSourceCommonDirectory]
-          .filter(Boolean)
-          .some((source) => containsPath(path, source))
-      )
-        throw new Error(
-          `Sandbox write grant includes original source: ${path}`
-        );
-    }
-  }
-  return options;
-}
-
-// Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.
-export function resolveCommandLineToolsGit(execFile = execFileSync) {
-  const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], {
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
-  if (!gitToolPath.startsWith("/Library/Developer/CommandLineTools/usr/bin/")) {
-    throw new Error("xcrun did not resolve Git inside Command Line Tools");
-  }
-  return gitToolPath;
-}
-
-export function ensureLocalBranch(
-  gitToolPath,
-  repositoryPath,
-  branch,
-  startPoint = `refs/remotes/origin/${branch}`
-) {
-  const localRefs = execFileSync(
-    gitToolPath,
-    ["branch", "--list", "--format=%(refname)", branch],
-    {
-      cwd: repositoryPath,
-      encoding: "utf8",
-      env: gitChildEnv(),
-    }
-  )
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-  const expectedHead = execFileSync(gitToolPath, ["rev-parse", startPoint], {
-    cwd: repositoryPath,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
-  if (localRefs.includes(`refs/heads/${branch}`)) {
-    const actualHead = execFileSync(gitToolPath, ["rev-parse", branch], {
-      cwd: repositoryPath,
-      encoding: "utf8",
-      env: gitChildEnv(),
-    }).trim();
-    if (actualHead !== expectedHead)
-      throw new Error(
-        `Task branch ${branch} is at ${actualHead}, expected pinned base ${expectedHead}`
-      );
-    return;
-  }
-  execFileSync(gitToolPath, ["branch", branch, expectedHead], {
-    cwd: repositoryPath,
-    env: gitChildEnv(),
-  });
-}
-
-const RESULT_OPEN = "<factory-result>";
-const RESULT_CLOSE = "</factory-result>";
-
-// The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
-// closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the
-// parse error is reported from that text.
-function findResultBlocks(stdout) {
-  const blocks = [];
-  let from = 0;
-  for (;;) {
-    const start = stdout.indexOf(RESULT_OPEN, from);
-    if (start === -1) return blocks;
-    const contentStart = start + RESULT_OPEN.length;
-    let end = stdout.indexOf(RESULT_CLOSE, contentStart);
-    if (end === -1) return blocks;
-    const first = end;
-    while (!parsesAsJson(stdout.slice(contentStart, end))) {
-      end = stdout.indexOf(RESULT_CLOSE, end + RESULT_CLOSE.length);
-      if (end === -1) {
-        end = first;
-        break;
-      }
-    }
-    blocks.push(stdout.slice(contentStart, end));
-    from = end + RESULT_CLOSE.length;
-  }
-}
-
-function parsesAsJson(text) {
-  try {
-    JSON.parse(text.trim());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
-// whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
-// (`output` is the parsed result). `blocks` is the raw text of every block found.
-function readAgentResult(stdout, phase) {
-  const blocks = findResultBlocks(stdout);
-  if (blocks.length === 0)
-    return {
-      kind: "missing",
-      error: "Agent output contained no <factory-result> block",
-      blocks,
-    };
-  if (blocks.length > 1)
-    return {
-      kind: "invalid",
-      error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
-      blocks,
-    };
-  let output;
-  try {
-    output = JSON.parse(blocks[0].trim());
-  } catch (cause) {
-    return { kind: "invalid", error: cause.message, blocks, cause };
-  }
-  const error = resultShapeError(phase, output);
-  return error
-    ? { kind: "invalid", error, blocks }
-    : { kind: "valid", output, blocks };
-}
-
-// The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.
-function resultReadEvidence({ kind, error, blocks }) {
-  return { kind, ...(error ? { error } : {}), blocks };
-}
-
 // The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
 // the offending text can be read.
 function readFailure({ error, cause }, evidencePath) {
@@ -1814,14 +1327,5 @@ async function chmodIfPresent(path) {
     await chmod(path, 0o600);
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
-  }
-}
-
-async function realpathOrOriginal(path) {
-  try {
-    return await realpath(path);
-  } catch (error) {
-    if (error?.code === "ENOENT") return path;
-    throw error;
   }
 }

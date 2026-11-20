@@ -30,7 +30,7 @@ Setup commands run in each sandbox when it opens; see [target-repos.md](target-r
 
 ## Environment, mounts and auth
 
-Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/sandcastle-runner.mjs`):
+Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptions` in `coordinator/native-sandbox-options.mjs`):
 
 - Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
@@ -81,7 +81,7 @@ Limits:
 - A check child that scrubs its environment and runs from `/` never sees `TMPDIR`, and Python's default temp search then probes `/tmp`, `/var/tmp`, `/usr/tmp` and the current directory. That is why the checks sandbox mounts the host `/tmp` (rationale and the remaining exposure: ADR 0004). `/var/tmp` and `/usr/tmp` stay denied.
 - `git` with a scrubbed `PATH` runs the `/usr/bin/git` xcrun shim, which prints cache-write errors under Seatbelt unless the host's already-populated `xcrun_db` file is readable. That file is mounted read-only on both sandboxes (one file, never written, no secrets); nothing in the Darwin temp directory becomes writable. If the file does not exist, no mount is added.
 
-Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the check temp behavior and that the model sandbox gets `Operation not permitted` listing `/tmp`; `coordinator/sandcastle-runner.test.mjs` asserts the model sandbox options contain no `/tmp` mount.
+Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the check temp behavior and that the model sandbox gets `Operation not permitted` listing `/tmp`; `coordinator/sandcastle-runner-sandbox-mounts.test.mjs` asserts the model sandbox options contain no `/tmp` mount.
 
 ## Source git guard
 

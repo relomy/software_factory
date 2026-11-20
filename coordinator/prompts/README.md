@@ -24,7 +24,7 @@ conditional prose.
   it is the merge-base with the pull request's target branch (the starting commit there is the PR head, which would make the
   reviewer's `git diff` and `git log` empty). The template text is unchanged.
 - `npm run typecheck` / `npm run test` replaced by the `{{checks}}` from the source repository's `.factory.json`.
-- Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the source repository's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text returns a `question`, so the run ends `needs-human` before creating a draft. The `implemented` example in "Done" carries both fields, and `sandcastle-runner.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
+- Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the source repository's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text returns a `question`, so the run ends `needs-human` before creating a draft. The `implemented` example in "Done" carries both fields, and `sandcastle-runner-prompt-examples.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
 - Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
@@ -87,7 +87,7 @@ conditional prose.
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
 The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON or is the wrong shape for the phase, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
-the model's own session once with a short follow-up. The texts live in `sandcastle-runner.mjs` (`CONTINUATION_PROMPT` and `invalidResultPrompt`), not in a
+the model's own session once with a short follow-up. The texts live in `sandcastle-runner.mjs` (`CONTINUATION_PROMPT`) and `agent-result-reading.mjs` (`invalidResultPrompt`), not in a
 template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.

@@ -1,0 +1,209 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, realpath, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
+import {
+  nativeFixture,
+  nativeRunner,
+} from "./sandcastle-runner-native-fixtures.mjs";
+
+test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  });
+  assert.equal(options.env.UV_CACHE_DIR, "/task/cache");
+  assert.deepEqual(Object.keys(options.env).sort(), [
+    "CODEX_HOME",
+    "UV_CACHE_DIR",
+  ]);
+  assert.ok(
+    options.mounts.some(
+      (mount) => mount.hostPath === "/task/runtime" && !mount.readonly
+    )
+  );
+  assert.ok(
+    !options.mounts.some((mount) => mount.hostPath === "/tmp"),
+    "the model sandbox has no host /tmp"
+  );
+});
+
+test("fixture: preparing the check environment on a Node-only worktree runs no python and returns the private temp root", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const runner = nativeRunner(fixture, async () => ({}));
+    await mkdir(join(fixture.root, "runtime"));
+    const commands = [];
+    const sandbox = {
+      async exec(command) {
+        commands.push(command);
+        const result = spawnSync("sh", ["-c", command], {
+          cwd: fixture.source,
+          encoding: "utf8",
+        });
+        return {
+          exitCode: result.status,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        };
+      },
+    };
+    const tempRoot = await runner.prepareCheckEnvironment(sandbox);
+    assert.equal(tempRoot, join(fixture.root, "runtime", "tmp"));
+    assert.equal((await stat(tempRoot)).mode & 0o777, 0o700);
+    assert.ok(
+      commands.every((command) => !/python|venv/.test(command)),
+      commands.join("\n")
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: model-phase sandbox options contain no host /tmp mount; only the checks sandbox mounts it", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const created = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (command.startsWith("touch "))
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "Operation not permitted",
+          };
+        return {
+          exitCode: 0,
+          stdout: command.startsWith("git") ? "" : "[]",
+          stderr: "",
+        };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => {
+      created.push(options.sandbox.options);
+      return sandbox;
+    });
+    await runner.open();
+    const [modelOptions] = created;
+    const tmpMounts = (options) =>
+      options.mounts.filter((mount) => mount.hostPath === "/tmp");
+    assert.deepEqual(tmpMounts(modelOptions), []);
+
+    await runner.taskSandboxes.withChecks(async () => {});
+    const checksOptions = created[1];
+    assert.deepEqual(tmpMounts(checksOptions), [
+      { hostPath: "/tmp", sandboxPath: "/tmp" },
+    ]);
+    // The two sandboxes differ only by that mount.
+    assert.deepEqual(
+      checksOptions.mounts.filter((mount) => mount.hostPath !== "/tmp"),
+      modelOptions.mounts
+    );
+    assert.deepEqual(checksOptions.env, modelOptions.env);
+    // Automatic gc is off in both sandboxes (git env config), merged with the existing env.
+    for (const options of [modelOptions, checksOptions]) {
+      assert.equal(options.env.GIT_CONFIG_KEY_0, "gc.auto");
+      assert.equal(options.env.GIT_CONFIG_VALUE_0, "0");
+      assert.ok(options.env.CODEX_HOME);
+    }
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("fixture: the host xcrun cache file is mounted read-only so the /usr/bin/git shim stays silent for children with a scrubbed PATH", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    xcrunCachePath: "/var/folders/ab/T/xcrun_db",
+  });
+  assert.deepEqual(
+    options.mounts.filter((mount) => mount.hostPath.endsWith("xcrun_db")),
+    [
+      {
+        hostPath: "/var/folders/ab/T/xcrun_db",
+        sandboxPath: "/var/folders/ab/T/xcrun_db",
+        readonly: true,
+      },
+    ]
+  );
+  const without = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+  });
+  assert.ok(
+    !without.mounts.some((mount) => mount.hostPath.endsWith("xcrun_db"))
+  );
+});
+
+test("fixture: uv workspace metadata above the managed worktree is mounted read-only, not the whole checkout", () => {
+  const options = nativeSandboxOptions({
+    codexHome: "/task/codex-home",
+    cacheDirectory: "/task/cache",
+    runtimeDirectory: "/task/runtime",
+    workspaceMetadataPaths: ["/app/pyproject.toml"],
+  });
+  assert.deepEqual(
+    options.mounts.filter((mount) => mount.hostPath === "/app/pyproject.toml"),
+    [
+      {
+        hostPath: "/app/pyproject.toml",
+        sandboxPath: "/app/pyproject.toml",
+        readonly: true,
+      },
+    ]
+  );
+  assert.ok(!options.mounts.some((mount) => mount.hostPath === "/app"));
+});
+
+test("fixture: both sandboxes mount the source HEAD, packed-refs and description read-only", async () => {
+  const fixture = await nativeFixture();
+  try {
+    execFileSync("git", ["-C", fixture.source, "pack-refs", "--all"]);
+    const created = [];
+    const sandbox = {
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        return {
+          exitCode: 0,
+          stdout: command.startsWith("git") ? "" : "[]",
+          stderr: "",
+        };
+      },
+      async close() {},
+    };
+    const runner = nativeRunner(fixture, async (options) => {
+      created.push(options.sandbox.options);
+      return sandbox;
+    });
+    await runner.open();
+    await runner.taskSandboxes.withChecks(async () => {});
+    const gitDir = join(await realpath(fixture.source), ".git");
+    assert.equal(created.length, 2);
+    for (const options of created) {
+      assert.deepEqual(
+        options.mounts.filter((mount) => mount.hostPath.startsWith(gitDir)),
+        ["HEAD", "packed-refs", "description"].map((name) => ({
+          hostPath: join(gitDir, name),
+          sandboxPath: join(gitDir, name),
+          readonly: true,
+        }))
+      );
+    }
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});

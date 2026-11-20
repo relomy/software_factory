@@ -1,0 +1,95 @@
+// Reads one agent turn's output into a single result: finds the <factory-result> blocks, parses them and checks the
+// shape the phase promised. The runner owns the messages built from a read; this owns the read itself.
+import { resultShapeError } from "./result-shape.mjs";
+
+const RESULT_OPEN = "<factory-result>";
+const RESULT_CLOSE = "</factory-result>";
+
+// The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
+// closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the
+// parse error is reported from that text.
+function findResultBlocks(stdout) {
+  const blocks = [];
+  let from = 0;
+  for (;;) {
+    const start = stdout.indexOf(RESULT_OPEN, from);
+    if (start === -1) return blocks;
+    const contentStart = start + RESULT_OPEN.length;
+    let end = stdout.indexOf(RESULT_CLOSE, contentStart);
+    if (end === -1) return blocks;
+    const first = end;
+    while (!parsesAsJson(stdout.slice(contentStart, end))) {
+      end = stdout.indexOf(RESULT_CLOSE, end + RESULT_CLOSE.length);
+      if (end === -1) {
+        end = first;
+        break;
+      }
+    }
+    blocks.push(stdout.slice(contentStart, end));
+    from = end + RESULT_CLOSE.length;
+  }
+}
+
+function parsesAsJson(text) {
+  try {
+    JSON.parse(text.trim());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
+// whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
+// (`output` is the parsed result). `blocks` is the raw text of every block found.
+export function readAgentResult(stdout, phase) {
+  const blocks = findResultBlocks(stdout);
+  if (blocks.length === 0)
+    return {
+      kind: "missing",
+      error: "Agent output contained no <factory-result> block",
+      blocks,
+    };
+  if (blocks.length > 1)
+    return {
+      kind: "invalid",
+      error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
+      blocks,
+    };
+  let output;
+  try {
+    output = JSON.parse(blocks[0].trim());
+  } catch (cause) {
+    return { kind: "invalid", error: cause.message, blocks, cause };
+  }
+  const error = resultShapeError(phase, output);
+  return error
+    ? { kind: "invalid", error, blocks }
+    : { kind: "valid", output, blocks };
+}
+
+// The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.
+export function resultReadEvidence({ kind, error, blocks }) {
+  return { kind, ...(error ? { error } : {}), blocks };
+}
+
+// Parser errors can quote arbitrary output, and unsupported result values are model text.
+// Keep exact errors in evidence; only bounded validation feedback reaches the repair instruction.
+export function invalidResultPrompt(read) {
+  let feedback = read.error;
+  if (read.cause) {
+    feedback =
+      read.error.match(
+        /^Unexpected non-whitespace character after JSON at position [0-9]+/
+      )?.[0] ?? "The block content is not valid JSON";
+  } else if (feedback.startsWith("Unsupported ")) {
+    feedback =
+      "Unsupported phase result; use a result value allowed by the phase instructions";
+  }
+  return String.raw`A <factory-result> block was present but could not be used: ${feedback}. Emit exactly one corrected <factory-result> block, with no other change to the task.
+Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required prBody.
+The summary field is a JSON string key, not an XML element: do not emit a </summary> tag. Inside the envelope, the complete JSON object must be followed immediately by </factory-result> apart from whitespace; no extra braces, tags or prose belong there.
+Construct the entire result object with JSON.stringify or an available equivalent (including multiline prose and required PR fields), validate that exact serialization with JSON.parse or an equivalent, then return it unchanged between the envelope tags. Use the phase instructions for required fields and allowed result values.
+Complete valid review envelope example (illustrative content only):
+<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>`;
+}

@@ -1,0 +1,202 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  continuationHarness,
+  IMPLEMENTED,
+} from "./sandcastle-runner-turn-fixtures.mjs";
+
+test("a source repository change made during the resumed turn fails the phase like one made in the first", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "no block" }),
+    resumed: () => {
+      execFileSync("git", [
+        "-C",
+        harness.runner.sourceRepositoryPath,
+        "tag",
+        "planted-in-resume",
+      ]);
+      return { stdout: IMPLEMENTED };
+    },
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => error.sourceGitChanges?.length === 1
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a guard rejection after the resumed turn still retains both turns' evidence", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "no block" }),
+    resumed: () => {
+      execFileSync("git", [
+        "-C",
+        harness.runner.sourceRepositoryPath,
+        "tag",
+        "planted-in-resume",
+      ]);
+      return { stdout: IMPLEMENTED };
+    },
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => error.sourceGitChanges?.length === 1
+    );
+    assert.deepEqual(
+      harness.evidence
+        .filter((item) => item.returned)
+        .map((item) => item.returned.stdout),
+      ["no block", IMPLEMENTED]
+    );
+    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a guard rejection when the resumed turn returned nothing writes the unavailable marker for it", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "no block" }),
+    resumed: () => assert.fail("replaced below"),
+  });
+  const run = harness.runner.sandbox.run;
+  harness.runner.sandbox.run = async (options) => {
+    const first = await run(options);
+    return {
+      ...first,
+      resume: async () => {
+        execFileSync("git", [
+          "-C",
+          harness.runner.sourceRepositoryPath,
+          "tag",
+          "planted-in-resume",
+        ]);
+        throw new Error("codex exited 1");
+      },
+    };
+  };
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => error.sourceGitChanges?.length === 1
+    );
+    const marker = harness.evidence.at(-1);
+    assert.equal(marker.returned, undefined);
+    assert.equal(marker.promptEvidence.form, "unavailable");
+    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("a resume that throws is reported as a failed resume, caused by the first turn's missing result and naming its raw output", async () => {
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "interim message" }),
+    resumed: () => {
+      throw new Error("codex exited with code 1");
+    },
+  });
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => {
+        assert.match(error.message, /resum\w* .*failed/i);
+        assert.match(error.message, /codex exited with code 1/);
+        assert.match(
+          error.message,
+          /first turn raw output: .*implementation-attempt-001-1\.json/
+        );
+        assert.match(
+          error.cause.message,
+          /^Agent output contained no <factory-result> block/
+        );
+        return true;
+      }
+    );
+    const marker = harness.evidence.at(-1);
+    assert.equal(marker.returned, undefined);
+    assert.equal(marker.promptEvidence.form, "unavailable");
+    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("an abort during the resumed turn ends the phase as an abort does, with evidence for both turns", async () => {
+  const controller = new AbortController();
+  const reason = new Error("operator cancelled");
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "interim message" }),
+    resumed: () => {
+      controller.abort(reason);
+      throw reason;
+    },
+  });
+  harness.context.signal = controller.signal;
+  try {
+    await assert.rejects(
+      harness.runner.run("implementation", harness.context),
+      (error) => error === reason
+    );
+    assert.deepEqual(
+      harness.evidence
+        .filter((item) => item.returned)
+        .map((item) => item.returned.stdout),
+      ["interim message"]
+    );
+    assert.equal(harness.evidence.at(-1).promptEvidence.form, "unavailable");
+    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+    await assert.rejects(stat(harness.calls[0].options.agent.env.TMPDIR), {
+      code: "ENOENT",
+    });
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("the captured sessions tree is made owner-only after the phase", async () => {
+  const sessions = await mkdtemp(join(tmpdir(), "factory-sessions-test-"));
+  const harness = await continuationHarness({
+    first: () => ({ stdout: "no block" }),
+    resumed: ({ moveHead, committed }) => {
+      moveHead();
+      return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
+    },
+  });
+  harness.runner.codexSessionStorage = {
+    hostSessionsDir: sessions,
+    sandboxSessionsDir: sessions,
+  };
+  const nested = join(sessions, "2026", "11", "11");
+  const run = harness.runner.sandbox.run;
+  harness.runner.sandbox.run = async (options) => {
+    await mkdir(nested, { recursive: true, mode: 0o755 });
+    await writeFile(join(nested, "rollout.jsonl"), "{}\n", { mode: 0o644 });
+    await chmod(nested, 0o755);
+    await chmod(join(nested, "rollout.jsonl"), 0o644);
+    return run(options);
+  };
+  try {
+    await harness.runner.run("implementation", harness.context);
+    for (const directory of [sessions, join(sessions, "2026"), nested])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+      assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
+    assert.equal(
+      (await stat(join(nested, "rollout.jsonl"))).mode & 0o777,
+      0o600
+    );
+  } finally {
+    await harness.cleanup();
+    await rm(sessions, { recursive: true, force: true });
+  }
+});
