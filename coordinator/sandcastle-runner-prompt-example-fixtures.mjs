@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import { runTask } from "./engine.mjs";
 import { runExploreCommand } from "./explore.mjs";
+import { gitChildEnv } from "./git-env.mjs";
 import { coordinatorIdentity } from "./sandcastle-runner-fixtures.mjs";
 
 export const promptDirectory = join(import.meta.dirname, "prompts");
@@ -122,14 +123,18 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
   try {
     if (phaseUnderTest === "exploration") {
       const repo = harness.runner.sourceRepositoryPath;
-      execFileSync("git", [
-        "-C",
-        repo,
-        "remote",
-        "add",
-        "origin",
-        "https://github.com/owner/project.git",
-      ]);
+      execFileSync(
+        "git",
+        [
+          "-C",
+          repo,
+          "remote",
+          "add",
+          "origin",
+          "https://github.com/owner/project.git",
+        ],
+        { env: gitChildEnv() }
+      );
       const exitCode = await runExploreCommand(
         [
           "--repo",
