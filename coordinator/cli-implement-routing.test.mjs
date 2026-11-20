@@ -21,8 +21,30 @@ import { runStorageDirectory } from "./run-storage-directory.mjs";
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const oldRun = "123e4567-e89b-12d3-a456-426614174000";
+const routeArgs = (repo, stateDir) => [
+  "run",
+  "--issue",
+  "1",
+  "--repo",
+  repo,
+  "--state-dir",
+  stateDir,
+  "--route-saved-state",
+  "--runner",
+  "sandcastle",
+  "--model",
+  "new-model",
+  "--codex-home",
+  join(stateDir, "codex"),
+];
+const earlyFailures = {
+  writer: /writer failed/,
+  runner: /runner failed/,
+  lease: /lock|lease/i,
+};
 
 async function fixture(body, kind) {
+  if (Object.hasOwn(earlyFailures, kind)) kind = "question";
   const root = join(
     await realpath(tmpdir()),
     `factory-route-${process.pid}-${Date.now()}-${Math.random()}`
@@ -100,29 +122,13 @@ for (const kind of ["question", "pre-existing"])
       let runnerOptions;
       let correlation;
       let runner;
-      const args = [
-        "run",
-        "--issue",
-        "1",
-        "--repo",
-        repo,
-        "--state-dir",
-        stateDir,
-        "--route-saved-state",
-        "--runner",
-        "sandcastle",
-        "--model",
-        "new-model",
-        "--codex-home",
-        join(stateDir, "codex"),
-      ];
       const log = console.log;
       const error = console.error;
       console.log = () => {};
       console.error = () => {};
       let result;
       try {
-        result = await main(args, {
+        result = await main(routeArgs(repo, stateDir), {
           coordinatorIdentity,
           fetchIssue: async () => ({
             title: "Task",
@@ -201,12 +207,16 @@ for (const kind of ["question", "pre-existing"])
       );
     }, kind));
 
-for (const kind of ["no-new", "unmoved-main", "race"])
-  test(`a refusal for ${kind} preserves the live record and writes its closed job summary`, () =>
+const refusals = ["no-new", "unmoved-main", "race"];
+for (const kind of [...refusals, ...Object.keys(earlyFailures)])
+  test(`${kind} preserves state and writes one request summary`, () =>
     fixture(async ({ repo, stateDir, taskId }) => {
       const statePath = join(stateDir, `${taskId}.json`);
       const before = await readFile(statePath);
       const race = kind === "race";
+      const early = earlyFailures[kind];
+      if (kind === "lease")
+        await writeFile(join(stateDir, "active-task.lock"), "{}");
       const changed = JSON.stringify({ ...JSON.parse(before), runNumber: 3 });
       const summaryPath = join(stateDir, "summary.md");
       const previous = {
@@ -219,63 +229,54 @@ for (const kind of ["no-new", "unmoved-main", "race"])
       process.env.FACTORY_ACTIONS_SUMMARY = "1";
       try {
         await assert.rejects(
-          main(
-            [
-              "run",
-              "--issue",
-              "1",
-              "--repo",
-              repo,
-              "--state-dir",
-              stateDir,
-              "--route-saved-state",
-              "--runner",
-              "sandcastle",
-              "--model",
-              "new-model",
-              "--codex-home",
-              join(stateDir, "codex"),
-            ],
-            {
-              coordinatorIdentity,
-              fetchIssue: async () => ({
-                title: "Task",
-                body: "Do it",
-                comments: race
+          main(routeArgs(repo, stateDir), {
+            coordinatorIdentity,
+            fetchIssue: async () => ({
+              title: "Task",
+              body: "Do it",
+              comments:
+                race || early
                   ? ["old comment", "new comment"]
                   : ["old comment"],
-              }),
-              createWriters: () => {
-                if (race) return { identity: { mode: "gh-fallback" } };
-                throw new Error("writers must not be created");
-              },
-              createPhaseRunner: async () => {
-                assert.ok(race);
-                await writeFile(statePath, changed);
-                return {
-                  run() {
-                    assert.fail("the refused retry must not run a phase");
-                  },
-                };
-              },
-            }
-          ),
-          race ? { code: "cap-reached" } : /post a comment on the issue/
+            }),
+            createWriters: () => {
+              if (kind === "writer") throw new Error("writer failed");
+              if (race || early) return { identity: { mode: "gh-fallback" } };
+              throw new Error("writers must not be created");
+            },
+            createPhaseRunner: async () => {
+              if (kind === "runner") throw new Error("runner failed");
+              if (race) await writeFile(statePath, changed);
+              return {
+                run() {
+                  assert.fail("the refused retry must not run a phase");
+                },
+              };
+            },
+          }),
+          race
+            ? { code: "cap-reached" }
+            : (early ?? /post a comment on the issue/)
         );
         assert.deepEqual(
           await readFile(statePath),
           race ? Buffer.from(changed) : before
         );
-        await assert.rejects(readdir(join(stateDir, "archive")), {
-          code: "ENOENT",
-        });
-        await assert.rejects(readdir(join(stateDir, "runtime")), {
-          code: "ENOENT",
-        });
+        const stateEntries = await readdir(stateDir);
+        assert.ok(!stateEntries.includes("archive"));
+        assert.ok(!stateEntries.includes("runtime"));
         const summary = await readFile(summaryPath, "utf8");
-        assert.match(
-          summary,
-          race ? /Refusal: cap-reached/ : /Refusal: no-new-input/
+        assert.equal(summary.match(/### Implementation request/g)?.length, 1);
+        if (early) {
+          assert.ok(summary.includes(`Route: retry of run \`${oldRun}\``));
+          assert.match(summary, /needs-human.*question.*run 2 of 3/);
+          assert.doesNotMatch(summary, /Refusal:|writer failed|runner failed/);
+          return;
+        }
+        assert.ok(
+          summary.includes(
+            race ? "Refusal: cap-reached" : "Refusal: no-new-input"
+          )
         );
         assert.match(
           summary,

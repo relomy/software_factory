@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createIssueReporter, reportMarker } from "./report.mjs";
+import { createIssueReporter, reportMarker, reportRun } from "./report.mjs";
 
 test("retry reports create a run-specific comment and update only themselves", async () => {
   const oldMarker = reportMarker("task");
@@ -25,20 +25,33 @@ test("retry reports create a run-specific comment and update only themselves", a
       },
     },
   });
-  await reporter.publish({
-    issue: 1,
+  const report = { issue: 1, reporter };
+  const state = {
     taskId: "task",
-    runId,
-    body: `${retryMarker}\nretry`,
-  });
-  await reporter.publish({
-    issue: 1,
-    taskId: "task",
-    runId,
-    body: `${retryMarker}\nretry revised`,
-  });
+    status: "failed",
+    publicationNeedsAttention: true,
+    retryOf: {
+      runId: "33333333-3333-4333-8333-333333333333",
+      status: "needs-human",
+      reasonKind: "question",
+    },
+    runNumber: 2,
+    startingCommit: "a".repeat(40),
+    diagnosticsRunIds: [runId],
+    events: [{ type: "diagnostics-linked", runId }],
+  };
+  assert.equal((await reportRun({ report, state })).status, "published");
+  const recoveryId = "22222222-2222-4222-8222-222222222222";
+  state.diagnosticsRunIds.push(recoveryId);
+  state.events.push({ type: "diagnostics-linked", runId: recoveryId });
+  state.status = "human-review";
+  assert.equal((await reportRun({ report, state })).status, "updated");
+  assert.equal((await reportRun({ report, state })).status, "already-current");
+  state.diagnosticsRunIds[0] = "/private/invalid-id";
+  assert.equal((await reportRun({ report, state })).status, "failed");
   assert.deepEqual(calls, ["create", "update:2"]);
-  assert.match(comments[0].body, /original/);
+  assert.equal(comments[0].body, `${oldMarker}\noriginal`);
+  assert.ok(comments[1].body.startsWith(retryMarker));
   assert.notEqual(retryMarker, oldMarker);
   assert.ok(!retryMarker.includes(oldMarker));
 });

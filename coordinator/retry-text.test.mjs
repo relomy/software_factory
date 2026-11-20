@@ -31,7 +31,7 @@ const state = {
   ],
   diagnosticsRunIds: ["22222222-2222-4222-8222-222222222222"],
   runNumber: 2,
-  startingCommit: "abc123",
+  startingCommit: "a".repeat(40),
   stateDirectory: "/DISTINCTIVE_STATE_DIRECTORY",
   implementationReport: {},
 };
@@ -46,6 +46,19 @@ test("retry report lines name the prior run and avoid private paths and model te
     /DISTINCTIVE_ARCHIVE_PATH|archive\/|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/
   );
   assert.deepEqual(retryReportLines({}), []);
+});
+
+test("retry report substitutes closed placeholders for invalid saved facts", () => {
+  const invalid = "/DISTINCTIVE_PRIVATE_PATH";
+  const lines = retryReportLines({
+    ...state,
+    retryOf: { runId: invalid, status: invalid, reasonKind: invalid },
+    startingCommit: invalid,
+    runNumber: invalid,
+    events: [{ type: "retry", previousImplementationEdited: invalid }],
+  }).join("\n");
+  assert.match(lines, /Retry of run unknown \(ended unknown\/unknown\)/);
+  assert.doesNotMatch(lines, /DISTINCTIVE_PRIVATE_PATH|Its edits/);
 });
 
 test("retry lines lead the report without including archived model text", () => {

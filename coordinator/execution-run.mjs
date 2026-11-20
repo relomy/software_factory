@@ -13,6 +13,8 @@ export const TERMINAL_STATUSES = new Set([
 
 // The shape of a coordinator task id (also the saved record's file name).
 export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+export const RUN_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 // The longest operator-supplied free text (abandonment reason or evidence, repair acknowledgement) that is saved.
 export const OPERATOR_TEXT_LIMIT = 2000;
