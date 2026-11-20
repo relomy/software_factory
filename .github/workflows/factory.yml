@@ -101,16 +101,17 @@ jobs:
       - name: Run the coordinator
         id: coordinator
         if: github.event_name == 'workflow_dispatch' || steps.consume.outputs.consumed == 'true'
-        # Provider, model, runner and auth are constants; changing them is a
-        # reviewed commit. Inputs reach the shell only through env.
+        # Provider, runner and auth are constants; the model is chosen per
+        # operation in the case below (review uses the stronger model). Changing
+        # any of them is a reviewed commit. Inputs reach the shell only through env.
         env:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
           case "$OPERATION" in
-            implement) command=run; target=--issue ;;
-            explore) command=explore; target=--issue ;;
-            review) command=review; target=--pr ;;
+            implement) command=run; target=--issue; model=gpt-6-luna ;;
+            explore) command=explore; target=--issue; model=gpt-6-luna ;;
+            review) command=review; target=--pr; model=gpt-6.1-terra ;;
           esac
           writer_args=()
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
@@ -120,7 +121,7 @@ jobs:
             writer_args+=(--route-saved-state)
           fi
           node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
-            --runner sandcastle --provider codex --model gpt-6-luna \
+            --runner sandcastle --provider codex --model "$model" \
             --deadline-minutes 30 \
             --codex-home "$HOME/.local/share/software-factory/codex-home" \
             "${writer_args[@]}"
