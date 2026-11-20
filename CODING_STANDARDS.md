@@ -18,6 +18,7 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 When a file exceeds the 300-line limit, including blank and comment lines and tests, split it along module seams. Each new file should be a deep module: a small interface hides substantial behaviour from callers. Never split by position or create grab-bag `utils` or `helpers` files; name files for their responsibility.
 
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
+- Prove a pure test move with `node scripts/test-inventory.ts --base origin/main --pure-move <old and new test paths>`: it fails on a lost, renamed, skipped or added test and on any added line that matches no removed line (imports, blank lines and a leading `export ` aside). Put its output in the PR.
 - Keep tests with the module they test. When extracting a module, move its tests to that module's test file; split large test files by module or behaviour, never by position.
 - Split documentation by topic and link the parts.
 

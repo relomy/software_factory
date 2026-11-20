@@ -50,8 +50,8 @@ jobs:
         run: npm run format:check
       - name: Lint the whole tree
         run: npm run lint
-      - name: Typecheck the ratchet scripts
-        run: npm run typecheck:ratchet
+      - name: Typecheck the scripts
+        run: npm run typecheck
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
