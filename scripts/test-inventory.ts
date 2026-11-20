@@ -2,6 +2,8 @@
 //   node scripts/test-inventory.ts [--base <ref>] [--pure-move] [paths or globs...]
 // Compares the inventory (full test name plus outcome) at the base ref with the
 // working tree. Give the old and the new paths when files were renamed or split.
+// --pure-move ignores leading whitespace while matching lines, but reports
+// unmatched lines as they appear in the file.
 // The final output line is RESULT: PASS, RESULT: FAIL (exit 1): <reasons>, or
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
@@ -10,7 +12,8 @@ import { runTestInventory } from "./test-inventory-run.ts";
 const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   --pure-move   also require every added line to match a removed line,
-                ignoring import and blank lines and a leading "export "
+                ignoring leading whitespace, import and blank lines, and a
+                leading "export "
   no paths      compares the whole unit suite
   output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR`;
 

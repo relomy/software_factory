@@ -42,23 +42,24 @@ export function formatReport(input: {
 // Every line a move adds must match a line it removes. Equivalent to a
 // multiset check of the head lines against the base lines: unchanged lines
 // cancel, moved lines cancel across places. Import lines and blank lines are
-// dropped and a leading `export ` is stripped, since splits add or change them.
+// dropped, leading whitespace is ignored, and a leading `export ` is stripped,
+// since splits add or change them. Reported unmatched lines retain their text.
 export function unmatchedAddedLines(base: string, head: string): string[] {
   const available = new Map<string, number>();
-  for (const line of significantLines(base)) {
-    available.set(line, (available.get(line) ?? 0) + 1);
+  for (const { key: normalized } of significantLines(base)) {
+    available.set(normalized, (available.get(normalized) ?? 0) + 1);
   }
   const unmatched: string[] = [];
-  for (const line of significantLines(head)) {
-    const left = available.get(line) ?? 0;
-    if (left > 0) available.set(line, left - 1);
-    else unmatched.push(line);
+  for (const { key: normalized, text } of significantLines(head)) {
+    const left = available.get(normalized) ?? 0;
+    if (left > 0) available.set(normalized, left - 1);
+    else unmatched.push(text);
   }
   return unmatched;
 }
 
-function significantLines(source: string): string[] {
-  const kept: string[] = [];
+function significantLines(source: string): { key: string; text: string }[] {
+  const kept: { key: string; text: string }[] = [];
   let inImport = false;
   for (const line of source.split("\n")) {
     if (inImport) {
@@ -70,7 +71,10 @@ function significantLines(source: string): string[] {
       continue;
     }
     if (line.trim() === "") continue;
-    kept.push(line.replace(/^(\s*)export /, "$1"));
+    kept.push({
+      key: line.trimStart().replace(/^export /, ""),
+      text: line,
+    });
   }
   return kept;
 }
