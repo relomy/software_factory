@@ -35,7 +35,6 @@
     "eslint/prefer-promise-reject-errors": "error",
     "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "oxc/no-map-spread": "error",
-    // Prevent Object.assign copies from getting past no-map-spread.
     "eslint/prefer-object-spread": "error",
     "test-portability/portable-test-commands": "error",
     "typescript/ban-ts-comment": "error",
