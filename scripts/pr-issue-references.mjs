@@ -2,6 +2,7 @@
 // keyword or an explicit non-closing marker (see issue #235).
 //
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // How far back from a reference to look for its keyword or marker.
@@ -84,11 +85,32 @@ export async function checkIssueReferences(body, isPullRequest) {
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
 }
 
+// Local mode (`npm run check:pr-body -- <file>`): no GitHub API, so a pull
+// request number cannot be told from an issue and every reference needs a marker.
+function checkBodyFile(file, error) {
+  let body;
+  try {
+    body = readFileSync(file, "utf8");
+  } catch (failure) {
+    error(`Could not read ${file}: ${failure.message}`);
+    return 1;
+  }
+  const unmarked = parseIssueReferences(body).filter(({ marked }) => !marked);
+  for (const { number } of unmarked) {
+    error(
+      `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`
+    );
+  }
+  return unmarked.length ? 1 : 0;
+}
+
 export async function main({
+  argv = process.argv.slice(2),
   env = process.env,
   fetchJson = fetch,
   error = console.error,
 } = {}) {
+  if (argv[0]) return checkBodyFile(argv[0], error);
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
   const get = (path) =>
     fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {

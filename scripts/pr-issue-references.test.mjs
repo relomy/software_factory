@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -212,5 +215,70 @@ test("running the script as a process fails on a bad body", async () => {
 test("running the script as a process passes on a marked body", async () => {
   await withApi({ body: "Fixes #212" }, async (apiUrl) => {
     assert.equal((await runScript(apiUrl)).code, 0);
+  });
+});
+
+async function withBodyFile(body, run) {
+  const directory = await mkdtemp(join(tmpdir(), "pr-body-"));
+  try {
+    const file = join(directory, "body.md");
+    await writeFile(file, body);
+    return await run(file);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+const noApi = () => assert.fail("must not call the GitHub API");
+
+test("main checks a body file without GitHub API access", async () => {
+  await withBodyFile("Related work: #212", async (file) => {
+    const errors = [];
+    const code = await main({
+      argv: [file],
+      env: {},
+      fetchJson: noApi,
+      error: (message) => errors.push(message),
+    });
+    assert.equal(code, 1);
+    assert.match(errors.join("\n"), /#212 must use a closing keyword/);
+  });
+});
+
+test("main passes a marked body file and ignores code references", async () => {
+  await withBodyFile("Fixes #212\nRefs #3\n`#4`", async (file) => {
+    const code = await main({ argv: [file], env: {}, fetchJson: noApi });
+    assert.equal(code, 0);
+  });
+});
+
+test("main reports an unreadable body file", async () => {
+  const errors = [];
+  const code = await main({
+    argv: ["/nonexistent/pr-body.md"],
+    env: {},
+    fetchJson: noApi,
+    error: (message) => errors.push(message),
+  });
+  assert.equal(code, 1);
+  assert.match(errors.join("\n"), /Could not read \/nonexistent\/pr-body\.md/);
+});
+
+test("running the script with a file argument checks it locally", async () => {
+  await withBodyFile("See #9", async (file) => {
+    const script = fileURLToPath(
+      new URL("./pr-issue-references.mjs", import.meta.url)
+    );
+    const result = await new Promise((resolve) => {
+      execFile(
+        process.execPath,
+        [script, file],
+        { env: { PATH: process.env.PATH } },
+        (failure, stdout, stderr) =>
+          resolve({ code: failure?.code ?? 0, stderr })
+      );
+    });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /#9 must use a closing keyword/);
   });
 });
