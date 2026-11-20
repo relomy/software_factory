@@ -154,7 +154,9 @@ export function runRatchet(input: RatchetInput): RatchetResult {
   // file may grow. Deleting the entry while the violation remains fails.
   const failures = violations
     .filter(({ file, rule }) => (input.allowance[file]?.[rule] ?? 0) < 1)
-    .map((violation): Failure => ({ ...violation, kind: "violation" }))
+    .map((violation): Failure =>
+      Object.assign({}, violation, { kind: "violation" as const })
+    )
     .sort(
       (a, b) =>
         a.file.localeCompare(b.file) ||

@@ -33,7 +33,7 @@ export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
     ...checks,
     failures: findings.map((finding) => {
       const check = checkName(finding);
-      return { check, finding, ...attribute(check, baseline) };
+      return Object.assign({ check, finding }, attribute(check, baseline));
     }),
   };
 }

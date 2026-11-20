@@ -41,7 +41,7 @@ export function parseOxlintJson(output: string, root?: string): Violation[] {
     }
     const file =
       root && isAbsolute(filename) ? relative(root, filename) : filename;
-    return { file, rule: code, message, ...position(fields) };
+    return Object.assign({ file, rule: code, message }, position(fields));
   });
 }
 
