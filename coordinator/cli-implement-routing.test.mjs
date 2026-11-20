@@ -2,7 +2,14 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,7 +24,7 @@ const oldRun = "123e4567-e89b-12d3-a456-426614174000";
 
 async function fixture(body, kind) {
   const root = join(
-    tmpdir(),
+    await realpath(tmpdir()),
     `factory-route-${process.pid}-${Date.now()}-${Math.random()}`
   );
   await mkdir(root, { recursive: true });
@@ -33,7 +40,8 @@ async function fixture(body, kind) {
     );
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "seed");
-    let head = git(repo, "rev-parse", "HEAD");
+    const startingCommit = git(repo, "rev-parse", "HEAD");
+    let head = startingCommit;
     if (kind === "pre-existing") {
       await writeFile(join(repo, "main-change.txt"), "main moved\n");
       git(repo, "add", ".");
@@ -63,8 +71,8 @@ async function fixture(body, kind) {
           status: "initialized",
           repositoryPath: join(oldRuntime, "repository"),
         },
-        startingCommit: "a".repeat(40),
-        currentHead: "a".repeat(40),
+        startingCommit,
+        currentHead: startingCommit,
         request: { comments: ["old comment"] },
         diagnosticsRunIds: [oldRun],
         events: [
@@ -113,7 +121,7 @@ for (const kind of ["question", "pre-existing"])
             title: "Task",
             body: "Do it",
             comments:
-              kind === "no-new"
+              kind === "pre-existing"
                 ? ["old comment"]
                 : ["old comment", "new comment"],
           }),
@@ -182,70 +190,71 @@ for (const kind of ["question", "pre-existing"])
       );
     }, kind));
 
-test("a no-new-input refusal preserves the live record and writes its closed job summary", () =>
-  fixture(async ({ repo, stateDir, taskId }) => {
-    const statePath = join(stateDir, `${taskId}.json`);
-    const before = await readFile(statePath);
-    const summaryPath = join(stateDir, "summary.md");
-    const previous = {
-      actions: process.env.GITHUB_ACTIONS,
-      summary: process.env.GITHUB_STEP_SUMMARY,
-      enabled: process.env.FACTORY_ACTIONS_SUMMARY,
-    };
-    process.env.GITHUB_ACTIONS = "true";
-    process.env.GITHUB_STEP_SUMMARY = summaryPath;
-    process.env.FACTORY_ACTIONS_SUMMARY = "1";
-    try {
-      await assert.rejects(
-        main(
-          [
-            "run",
-            "--issue",
-            "1",
-            "--repo",
-            repo,
-            "--state-dir",
-            stateDir,
-            "--route-saved-state",
-            "--runner",
-            "sandcastle",
-            "--model",
-            "new-model",
-            "--codex-home",
-            join(stateDir, "codex"),
-          ],
-          {
-            coordinatorIdentity,
-            fetchIssue: async () => ({
-              title: "Task",
-              body: "Do it",
-              comments: ["old comment"],
-            }),
-            createWriters: () => {
-              throw new Error("writers must not be created");
-            },
-          }
-        ),
-        /post a comment on the issue/
-      );
-      assert.deepEqual(await readFile(statePath), before);
-      await assert.rejects(readdir(join(stateDir, "archive")), {
-        code: "ENOENT",
-      });
-      await assert.rejects(readdir(join(stateDir, "runtime")), {
-        code: "ENOENT",
-      });
-      const summary = await readFile(summaryPath, "utf8");
-      assert.match(summary, /Refusal: no-new-input/);
-      assert.match(summary, /Next action: Post a comment on the issue/);
-    } finally {
-      for (const [key, value] of [
-        ["GITHUB_ACTIONS", previous.actions],
-        ["GITHUB_STEP_SUMMARY", previous.summary],
-        ["FACTORY_ACTIONS_SUMMARY", previous.enabled],
-      ]) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
+for (const kind of ["no-new", "unmoved-main"])
+  test(`a no-new-input refusal for ${kind} preserves the live record and writes its closed job summary`, () =>
+    fixture(async ({ repo, stateDir, taskId }) => {
+      const statePath = join(stateDir, `${taskId}.json`);
+      const before = await readFile(statePath);
+      const summaryPath = join(stateDir, "summary.md");
+      const previous = {
+        actions: process.env.GITHUB_ACTIONS,
+        summary: process.env.GITHUB_STEP_SUMMARY,
+        enabled: process.env.FACTORY_ACTIONS_SUMMARY,
+      };
+      process.env.GITHUB_ACTIONS = "true";
+      process.env.GITHUB_STEP_SUMMARY = summaryPath;
+      process.env.FACTORY_ACTIONS_SUMMARY = "1";
+      try {
+        await assert.rejects(
+          main(
+            [
+              "run",
+              "--issue",
+              "1",
+              "--repo",
+              repo,
+              "--state-dir",
+              stateDir,
+              "--route-saved-state",
+              "--runner",
+              "sandcastle",
+              "--model",
+              "new-model",
+              "--codex-home",
+              join(stateDir, "codex"),
+            ],
+            {
+              coordinatorIdentity,
+              fetchIssue: async () => ({
+                title: "Task",
+                body: "Do it",
+                comments: ["old comment"],
+              }),
+              createWriters: () => {
+                throw new Error("writers must not be created");
+              },
+            }
+          ),
+          /post a comment on the issue/
+        );
+        assert.deepEqual(await readFile(statePath), before);
+        await assert.rejects(readdir(join(stateDir, "archive")), {
+          code: "ENOENT",
+        });
+        await assert.rejects(readdir(join(stateDir, "runtime")), {
+          code: "ENOENT",
+        });
+        const summary = await readFile(summaryPath, "utf8");
+        assert.match(summary, /Refusal: no-new-input/);
+        assert.match(summary, /Next action: Post a comment on the issue/);
+      } finally {
+        for (const [key, value] of [
+          ["GITHUB_ACTIONS", previous.actions],
+          ["GITHUB_STEP_SUMMARY", previous.summary],
+          ["FACTORY_ACTIONS_SUMMARY", previous.enabled],
+        ]) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
       }
-    }
-  }, "no-new"));
+    }, kind));

@@ -387,6 +387,9 @@ async function runWithOptions(
         { repo: resolvedRepository, issue: options.issue, noWriters: false },
         { fetchIssue }
       );
+      routedTask.input.head = resolveMainTip({
+        repositoryPath: resolve(options.repositoryPath),
+      });
       requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
     }
     if (requestRoute.route === "refuse") {
@@ -466,7 +469,8 @@ async function runWithOptions(
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
   const startingCommit =
     options.implementFromMain && !resumePublication
-      ? resolveMainTip({ repositoryPath: resolve(options.repositoryPath) })
+      ? (routedTask?.input.head ??
+        resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }))
       : undefined;
   const retryEnded = requestRoute?.route === "retry";
   if (startingCommit)
