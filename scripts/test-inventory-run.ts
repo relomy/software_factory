@@ -39,18 +39,15 @@ export function runTestInventory(options: InventoryOptions): {
           insideRepo(root, realpathSync(options.cwd), p)
         )
       : SUITE_GLOBS;
-  const head = scope(root, patterns);
-  const headEntries = collect(
-    root,
-    head.filter((f) => TEST_FILE.test(f))
-  );
-  const { base, baseEntries, baseSources } = withBaseWorktree(
+  const { files: head, unmatched: headUnmatched } = scope(root, patterns);
+  const { base, baseUnmatched, baseEntries, baseSources } = withBaseWorktree(
     root,
     options.baseRef,
     (baseRoot) => {
-      const files = scope(baseRoot, patterns);
+      const { files, unmatched } = scope(baseRoot, patterns);
       return {
         base: files,
+        baseUnmatched: unmatched,
         baseEntries: collect(
           baseRoot,
           files.filter((f) => TEST_FILE.test(f))
@@ -59,6 +56,20 @@ export function runTestInventory(options: InventoryOptions): {
       };
     }
   );
+  // A typo'd path must not pass as "no difference"; the suite globs may match nothing.
+  if (options.patterns.length > 0) {
+    const missing = headUnmatched.filter((p) => baseUnmatched.includes(p));
+    if (missing.length > 0) {
+      throw new Error(`${missing.join(", ")} matches no file at base or head`);
+    }
+  }
+  const headEntries = collect(
+    root,
+    head.filter((f) => TEST_FILE.test(f))
+  );
+  if (baseEntries.length === 0 && headEntries.length === 0) {
+    throw new Error("no tests in scope at base or head");
+  }
   const report = formatReport({
     baseLabel: options.baseRef,
     base: baseEntries,
@@ -86,11 +97,17 @@ function insideRepo(root: string, cwd: string, pattern: string): string {
   return path;
 }
 
-function scope(root: string, patterns: string[]): string[] {
-  const files = patterns.flatMap((pattern) =>
+function scope(
+  root: string,
+  patterns: string[]
+): { files: string[]; unmatched: string[] } {
+  const matches = patterns.map((pattern) =>
     globSync(pattern, { cwd: root, exclude: (name) => name === "node_modules" })
   );
-  return [...new Set(files)].sort();
+  return {
+    files: [...new Set(matches.flat())].sort(),
+    unmatched: patterns.filter((_, i) => matches[i]?.length === 0),
+  };
 }
 
 function read(root: string, files: string[]): string {

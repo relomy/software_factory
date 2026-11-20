@@ -49,6 +49,16 @@ test("one file at base may become several at head", (t) => {
   );
 });
 
+test("a pattern matching no file at base or head, or a scope with no tests, is an error", (t) => {
+  const f = fixture(t, { "a.test.mjs": testFile("one") });
+  assert.throws(
+    () => compare(f, ["a.test.mjs", "typo.test.mjs"]),
+    /typo\.test\.mjs matches no file at base or head/
+  );
+  f.write({ "notes.md": "text\n" });
+  assert.throws(() => compare(f, ["notes.md"]), /no tests in scope/);
+});
+
 test("reports a dropped test, a renamed test, a skip, a todo and a removed duplicate", (t) => {
   const f = fixture(t, {
     "a.test.mjs": `import test from "node:test";
