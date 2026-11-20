@@ -11,10 +11,19 @@ const state = {
     runId: "11111111-1111-4111-8111-111111111111",
     status: "needs-human",
     reasonKind: "question",
-    archivePath: "/secret/archive/path",
+    archivePath: "/DISTINCTIVE_ARCHIVE_PATH/previous.json",
+    implementationReport: {
+      question: "DISTINCTIVE_OLD_QUESTION",
+      summary: "DISTINCTIVE_OLD_SUMMARY",
+      blocker: "DISTINCTIVE_OLD_BLOCKER",
+    },
   },
   events: [
-    { type: "retry", basis: "question" },
+    {
+      type: "retry",
+      basis: "question",
+      previousImplementationEdited: true,
+    },
     {
       type: "diagnostics-linked",
       runId: "22222222-2222-4222-8222-222222222222",
@@ -23,7 +32,7 @@ const state = {
   diagnosticsRunIds: ["22222222-2222-4222-8222-222222222222"],
   runNumber: 2,
   startingCommit: "abc123",
-  stateDirectory: "/secret/state",
+  stateDirectory: "/DISTINCTIVE_STATE_DIRECTORY",
   implementationReport: {},
 };
 
@@ -31,12 +40,21 @@ test("retry report lines name the prior run and avoid private paths and model te
   const lines = retryReportLines(state);
   assert.match(lines[0], /Retry of run 11111111-1111-4111-8111-111111111111/);
   assert.match(lines.join("\n"), /Run 2 of 3/);
-  assert.doesNotMatch(lines.join("\n"), /\/secret|archive\/|stateDirectory/);
+  assert.match(lines.join("\n"), /Its edits were not carried over/);
+  assert.doesNotMatch(
+    lines.join("\n"),
+    /DISTINCTIVE_ARCHIVE_PATH|archive\/|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/
+  );
   assert.deepEqual(retryReportLines({}), []);
 });
 
 test("retry lines lead the report without including archived model text", () => {
   const body = buildRunReport(state);
+  assert.match(body, /Retry of run/);
+  assert.match(body, /Run 2 of 3/);
   assert.ok(body.indexOf("Retry of run") < body.indexOf("## Factory run"));
-  assert.doesNotMatch(body, /\/secret|archive\/path/);
+  assert.doesNotMatch(
+    body,
+    /DISTINCTIVE_ARCHIVE_PATH|DISTINCTIVE_STATE_DIRECTORY|DISTINCTIVE_OLD_(QUESTION|SUMMARY|BLOCKER)/
+  );
 });

@@ -123,7 +123,7 @@ function requestRouteLine({ route, code, runId, status, reason, runNumber }) {
   }
   if (route === "refuse")
     return `refused: \`${Object.hasOwn(REQUEST_NEXT_ACTION, code) ? code : "not-retryable"}\``;
-  return "first implementation";
+  return "unknown route";
 }
 
 function confirmed(sync) {

@@ -10,7 +10,7 @@ export function retryReportLines(state) {
     ["pre-existing", "setup"].includes(retryEvent?.basis)
       ? retryEvent.basis
       : "unknown");
-  const editNote = previous.implementationReport?.edited
+  const editNote = retryEvent?.previousImplementationEdited
     ? " Its edits were not carried over."
     : "";
   return [

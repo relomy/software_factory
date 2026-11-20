@@ -6,8 +6,6 @@ test("retry reports create a run-specific comment and update only themselves", a
   const oldMarker = reportMarker("task");
   const runId = "11111111-1111-4111-8111-111111111111";
   const retryMarker = reportMarker("task", runId);
-  assert.notEqual(retryMarker, oldMarker);
-  assert.ok(!retryMarker.includes(oldMarker));
   const comments = [{ id: 1, body: `${oldMarker}\noriginal` }];
   const calls = [];
   const reporter = createIssueReporter({
@@ -41,4 +39,6 @@ test("retry reports create a run-specific comment and update only themselves", a
   });
   assert.deepEqual(calls, ["create", "update:2"]);
   assert.match(comments[0].body, /original/);
+  assert.notEqual(retryMarker, oldMarker);
+  assert.ok(!retryMarker.includes(oldMarker));
 });

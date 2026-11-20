@@ -147,6 +147,7 @@ export async function archiveRetryCandidate({
       type: "retry",
       fromRunId: archived.runId,
       basis: eligibility.basis,
+      previousImplementationEdited: saved.implementationReport?.edited === true,
       at: new Date().toISOString(),
     },
   };
