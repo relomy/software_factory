@@ -3,7 +3,6 @@ import {
   lstat,
   mkdir,
   mkdtemp,
-  open,
   readFile,
   writeFile,
   realpath,
@@ -63,35 +62,20 @@ import {
   hostDarwinTempDirectory,
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
-import { reopenRunRepository, containsPath } from "./run-repository.mjs";
+import { reopenRunRepository } from "./run-repository.mjs";
 import { observeResolvedModel } from "./resolved-model-observation.mjs";
-import { constants } from "node:fs";
+import {
+  DISALLOWED_PROVIDER_ENV,
+  assertNoApiKeysInSandcastleEnv,
+  readClaudeToken,
+  realpathOrOriginal,
+} from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
 import {
   createModelFailureCapture,
   retainModelFailure,
 } from "./model-failure-output.mjs";
 
-const DISALLOWED_PROVIDER_ENV = [
-  "OPENAI_API_KEY",
-  "CODEX_API_KEY",
-  "ANTHROPIC_API_KEY",
-  "AZURE_OPENAI_API_KEY",
-  "OPENAI_BASE_URL",
-  "OPENAI_API_BASE",
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_CUSTOM_HEADERS",
-  "ANTHROPIC_FOUNDRY_API_KEY",
-  "ANTHROPIC_FOUNDRY_BASE_URL",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-  "CLAUDE_CONFIG_DIR",
-  "CLAUDE_CODE_TMPDIR",
-  "CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB",
-];
 const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
@@ -352,12 +336,12 @@ export class SandcastlePhaseRunner {
       throw new Error(
         `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
       );
-    await this.assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
+    await assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
     if (
       this.modelSelection?.provider === "claude" &&
       this.runRepository?.sourcePath
     )
-      await this.assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
+      await assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
     await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
     await chmod(this.diagnosticsDirectory, 0o700);
     await mkdir(this.cacheDirectory, { recursive: true, mode: 0o700 });
@@ -564,86 +548,16 @@ export class SandcastlePhaseRunner {
     return this.guard;
   }
 
-  async assertNoApiKeysInSandcastleEnv(repositoryPath) {
-    const envFile = join(repositoryPath, ".sandcastle", ".env");
-    let contents;
-    try {
-      contents = await readFile(envFile, "utf8");
-    } catch (error) {
-      if (error?.code === "ENOENT") return;
-      throw error;
-    }
-    const keys = new Set(
-      [
-        ...contents.matchAll(
-          /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gmu
-        ),
-      ].map((match) => match[1])
-    );
-    const configured = DISALLOWED_PROVIDER_ENV.filter((name) => keys.has(name));
-    if (configured.length > 0) {
-      throw new Error(
-        `Remove provider credentials/overrides from .sandcastle/.env before running: ${configured.join(", ")}`
-      );
-    }
-  }
-
   async readClaudeToken({ validateOnly = false } = {}) {
-    if (!this.claudeTokenFile)
-      throw new Error(
-        "Claude requires --claude-token-file pointing to privately provisioned subscription setup-token; no API fallback"
-      );
-    const path = await realpath(this.claudeTokenFile);
-    const entry = await lstat(this.claudeTokenFile);
-    const parent = await stat(dirname(path));
-    if (
-      !entry.isFile() ||
-      entry.isSymbolicLink() ||
-      parent.mode & 0o077 ||
-      (process.getuid && parent.uid !== process.getuid())
-    )
-      throw new Error(
-        "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
-      );
-    for (const root of [
-      "/tmp",
-      "/var/tmp",
-      this.sourceRepositoryPath,
-      this.runRepository?.sourcePath,
-      this.runtimeDirectory,
-      this.cacheDirectory,
-      this.diagnosticsDirectory,
-    ].filter(Boolean)) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-      if (containsPath(await realpathOrOriginal(root), path))
-        throw new Error(
-          "Claude subscription token must be outside repositories, host temporary directories and sandbox/evidence storage"
-        );
-    }
-    const file = await open(
-      this.claudeTokenFile,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-      const info = await file.stat();
-      if (
-        !info.isFile() ||
-        info.mode & 0o077 ||
-        (process.getuid && info.uid !== process.getuid())
-      )
-        throw new Error(
-          "Claude subscription token file and parent must be owner-only and operator-owned; symlinks are refused"
-        );
-      if (validateOnly) return;
-      const token = (await file.readFile("utf8")).trim();
-      if (!token || /\s|\0/u.test(token))
-        throw new Error(
-          "Claude subscription token file must contain one nonblank token"
-        );
-      return token;
-    } finally {
-      await file.close();
-    }
+    return readClaudeToken({
+      claudeTokenFile: this.claudeTokenFile,
+      sourceRepositoryPath: this.sourceRepositoryPath,
+      runRepositorySourcePath: this.runRepository?.sourcePath,
+      runtimeDirectory: this.runtimeDirectory,
+      cacheDirectory: this.cacheDirectory,
+      diagnosticsDirectory: this.diagnosticsDirectory,
+      validateOnly,
+    });
   }
 
   async nativeFailure(error, signal, phase, count) {
@@ -1521,14 +1435,5 @@ async function chmodIfPresent(path) {
     await chmod(path, 0o600);
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
-  }
-}
-
-async function realpathOrOriginal(path) {
-  try {
-    return await realpath(path);
-  } catch (error) {
-    if (error?.code === "ENOENT") return path;
-    throw error;
   }
 }
