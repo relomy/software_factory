@@ -70,13 +70,14 @@ export async function writeRequestSummary({
   append = appendFile,
 }) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
-  const next =
-    REQUEST_NEXT_ACTION[code] ?? REQUEST_NEXT_ACTION["not-retryable"];
+  const refusal = Object.hasOwn(REQUEST_NEXT_ACTION, code)
+    ? code
+    : "not-retryable";
   const lines = [
     "### Implementation request",
     "",
-    `Refusal: ${code}`,
-    `Next action: ${next}`,
+    `Refusal: ${refusal}`,
+    `Next action: ${REQUEST_NEXT_ACTION[refusal]}`,
   ];
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>
     console.error("Could not write the Actions request summary")

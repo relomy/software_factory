@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main, makePhaseRunner } from "./cli.mjs";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { issueTaskId } from "./issue-task.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
@@ -56,10 +56,10 @@ async function fixture(body, kind) {
       join(stateDir, `${taskId}.json`),
       JSON.stringify({
         taskId,
-        status: ["question", "no-new"].includes(kind)
+        status: ["question", "no-new", "race"].includes(kind)
           ? "needs-human"
           : "checks-failed",
-        ...(["question", "no-new"].includes(kind)
+        ...(["question", "no-new", "race"].includes(kind)
           ? { reasonKind: "question" }
           : {
               checkAttempts: [
@@ -73,6 +73,12 @@ async function fixture(body, kind) {
         },
         startingCommit,
         currentHead: startingCommit,
+        executionConfig: {
+          runner: "sandcastle",
+          model: "old-model",
+          modelSelection: { provider: "codex", model: "old-model" },
+          checkCommands: ["false"],
+        },
         request: { comments: ["old comment"] },
         diagnosticsRunIds: [oldRun],
         events: [
@@ -93,6 +99,7 @@ for (const kind of ["question", "pre-existing"])
     fixture(async ({ repo, stateDir, taskId, head, oldRuntime }) => {
       let runnerOptions;
       let correlation;
+      let runner;
       const args = [
         "run",
         "--issue",
@@ -130,22 +137,15 @@ for (const kind of ["question", "pre-existing"])
             report: { local: true },
             publication: {},
           }),
-          createPhaseRunner: (
-            options,
-            _task,
-            _state,
-            _checks,
-            _setup,
-            context
-          ) => {
-            runnerOptions = options;
-            correlation = context;
-            return {
-              async run(phase) {
-                assert.equal(phase, "implementation");
-                return { result: "question", questions: ["Need a decision"] };
-              },
+          createPhaseRunner: async (...runnerArgs) => {
+            runnerOptions = runnerArgs[0];
+            correlation = runnerArgs[5];
+            runner = await makePhaseRunner(...runnerArgs);
+            runner.run = async (phase) => {
+              assert.equal(phase, "implementation");
+              return { result: "question", questions: ["Need a decision"] };
             };
+            return runner;
           },
         });
       } finally {
@@ -161,6 +161,15 @@ for (const kind of ["question", "pre-existing"])
         await readFile(join(stateDir, `${taskId}.json`), "utf8")
       );
       assert.equal(saved.status, "needs-human");
+      assert.equal(runner.model, "new-model");
+      assert.deepEqual(runner.checks, ["true"]);
+      assert.equal(saved.executionConfig.model, "new-model");
+      assert.deepEqual(
+        saved.executionConfig.modelSelection,
+        runner.modelSelection
+      );
+      assert.deepEqual(saved.executionConfig.checkCommands, ["true"]);
+      assert.equal(saved.executionConfig.factoryConfigCommit, head);
       assert.equal(saved.startingCommit, head);
       assert.equal(
         saved.retryOf.status,
@@ -177,6 +186,8 @@ for (const kind of ["question", "pre-existing"])
         join(runtime, "repository")
       );
       assert.equal(correlation.retry, true);
+      assert.equal(runner.runtimeDirectory, runtime);
+      assert.notEqual(runtime, oldRuntime);
       assert.ok(!runtime.startsWith(`${oldRuntime}/`));
       assert.ok(!oldRuntime.startsWith(`${runtime}/`));
       const archived = await readdir(join(stateDir, "archive", taskId));
@@ -190,11 +201,13 @@ for (const kind of ["question", "pre-existing"])
       );
     }, kind));
 
-for (const kind of ["no-new", "unmoved-main"])
-  test(`a no-new-input refusal for ${kind} preserves the live record and writes its closed job summary`, () =>
+for (const kind of ["no-new", "unmoved-main", "race"])
+  test(`a refusal for ${kind} preserves the live record and writes its closed job summary`, () =>
     fixture(async ({ repo, stateDir, taskId }) => {
       const statePath = join(stateDir, `${taskId}.json`);
       const before = await readFile(statePath);
+      const race = kind === "race";
+      const changed = JSON.stringify({ ...JSON.parse(before), runNumber: 3 });
       const summaryPath = join(stateDir, "summary.md");
       const previous = {
         actions: process.env.GITHUB_ACTIONS,
@@ -228,16 +241,31 @@ for (const kind of ["no-new", "unmoved-main"])
               fetchIssue: async () => ({
                 title: "Task",
                 body: "Do it",
-                comments: ["old comment"],
+                comments: race
+                  ? ["old comment", "new comment"]
+                  : ["old comment"],
               }),
               createWriters: () => {
+                if (race) return { identity: { mode: "gh-fallback" } };
                 throw new Error("writers must not be created");
+              },
+              createPhaseRunner: async () => {
+                assert.ok(race);
+                await writeFile(statePath, changed);
+                return {
+                  run() {
+                    assert.fail("the refused retry must not run a phase");
+                  },
+                };
               },
             }
           ),
-          /post a comment on the issue/
+          race ? { code: "cap-reached" } : /post a comment on the issue/
         );
-        assert.deepEqual(await readFile(statePath), before);
+        assert.deepEqual(
+          await readFile(statePath),
+          race ? Buffer.from(changed) : before
+        );
         await assert.rejects(readdir(join(stateDir, "archive")), {
           code: "ENOENT",
         });
@@ -245,8 +273,16 @@ for (const kind of ["no-new", "unmoved-main"])
           code: "ENOENT",
         });
         const summary = await readFile(summaryPath, "utf8");
-        assert.match(summary, /Refusal: no-new-input/);
-        assert.match(summary, /Next action: Post a comment on the issue/);
+        assert.match(
+          summary,
+          race ? /Refusal: cap-reached/ : /Refusal: no-new-input/
+        );
+        assert.match(
+          summary,
+          race
+            ? /Next action: Start a new task/
+            : /Next action: Post a comment on the issue/
+        );
       } finally {
         for (const [key, value] of [
           ["GITHUB_ACTIONS", previous.actions],

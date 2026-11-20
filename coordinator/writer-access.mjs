@@ -82,7 +82,7 @@ async function sandboxReadRoots() {
 // Only these exact strings are reported; anything else falls back to `api request`.
 const API_OPERATION_LABELS = ["explore issue read", "explore reference read"];
 
-export async function writerAccess(args, { gh, stateDirectory }) {
+export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   let unattended = false;
   let file;
   const remaining = [];
@@ -94,6 +94,7 @@ export async function writerAccess(args, { gh, stateDirectory }) {
         throw new Error("--writer-token-file requires a value");
     } else remaining.push(args[i]);
   }
+  preflight?.(remaining);
   if (!unattended && !file) return { args: remaining };
   if (!["run", "review", "explore", "repair-activity"].includes(args[0]))
     throw new Error(

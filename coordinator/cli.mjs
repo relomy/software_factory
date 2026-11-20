@@ -27,6 +27,7 @@ import {
   runTask,
 } from "./engine.mjs";
 import {
+  publicationIntent,
   publicationNeedsOperator,
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
@@ -65,7 +66,11 @@ import {
   reviewTask,
 } from "./review-request.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
-import { routeImplementRequest } from "./implement-routing.mjs";
+import {
+  needsCurrentTask,
+  routeImplementRequest,
+} from "./implement-routing.mjs";
+import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
 
 import {
@@ -105,13 +110,16 @@ export async function main(
     coordinatorIdentity,
   } = {}
 ) {
-  if (args[0] === "run")
-    validateRouteFlagUsage(
-      parseOptions(routePreflightArguments(args.slice(1)))
-    );
+  let routedOptions;
   const session = await writerAccess(args, {
     gh,
     stateDirectory: defaultStateDirectory(),
+    preflight: ([command, ...commandArgs]) => {
+      if (command !== "run" || !commandArgs.includes("--route-saved-state"))
+        return;
+      routedOptions = parseOptions(commandArgs);
+      validateRouteFlagUsage(routedOptions);
+    },
   });
   args = session.args;
   const hostAccess = session.access;
@@ -171,28 +179,19 @@ export async function main(
       `Usage: node coordinator/cli.mjs run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
-  return runWithOptions(parseOptions(args.slice(1)), undefined, {
-    createWriters,
-    createPhaseRunner,
-    createActivityTracker,
-    coordinatorIdentity,
-    fetchIssue,
-    reportProcessLifecycle,
-    hostAccess,
-  });
-}
-
-function routePreflightArguments(args) {
-  const filtered = [];
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--unattended") continue;
-    if (args[index] === "--writer-token-file") {
-      index += 1;
-      continue;
+  return runWithOptions(
+    routedOptions ?? parseOptions(args.slice(1)),
+    undefined,
+    {
+      createWriters,
+      createPhaseRunner,
+      createActivityTracker,
+      coordinatorIdentity,
+      fetchIssue,
+      reportProcessLifecycle,
+      hostAccess,
     }
-    filtered.push(args[index]);
-  }
-  return filtered;
+  );
 }
 
 function validateRouteFlagUsage(options) {
@@ -287,19 +286,6 @@ async function runWithOptions(
       "--recover-publication requires --issue and --repo with publication writers"
     );
   if (
-    options.routeSavedState &&
-    (!options.implementFromMain ||
-      !options.repositoryPath ||
-      options.noWriters ||
-      options.resumeChecks ||
-      options.recoverPublication ||
-      !Number.isSafeInteger(options.issue) ||
-      options.issue < 1)
-  )
-    throw new Error(
-      "--route-saved-state requires --issue and --repo with publication writers and cannot be combined with resume options"
-    );
-  if (
     !Number.isInteger(options.deadlineMinutes) ||
     options.deadlineMinutes < 1 ||
     options.deadlineMinutes > 120
@@ -373,20 +359,19 @@ async function runWithOptions(
     : undefined;
   let requestRoute;
   let routedTask;
+  const fetchIssueTask = () =>
+    taskFromIssue(
+      {
+        repo: resolvedRepository,
+        issue: options.issue,
+        noWriters: options.noWriters,
+      },
+      { fetchIssue }
+    );
   if (options.routeSavedState) {
-    if (
-      savedRecord?.events?.some(
-        (event) => event?.type === "publication-started"
-      )
-    ) {
-      requestRoute = routeImplementRequest(savedRecord);
-    } else if (!savedRecord) {
-      requestRoute = routeImplementRequest(undefined);
-    } else {
-      routedTask = await taskFromIssue(
-        { repo: resolvedRepository, issue: options.issue, noWriters: false },
-        { fetchIssue }
-      );
+    requestRoute = routeImplementRequest(savedRecord);
+    if (needsCurrentTask(requestRoute)) {
+      routedTask = await fetchIssueTask();
       routedTask.input.head = resolveMainTip({
         repositoryPath: resolve(options.repositoryPath),
       });
@@ -402,7 +387,7 @@ async function runWithOptions(
     options.recoverPublication || requestRoute?.route === "recover-publication"
       ? savedRecord
       : undefined;
-  if (savedPublication) {
+  if (options.recoverPublication && savedPublication) {
     const problem = publicationRecoveryProblem(savedPublication);
     if (problem) {
       if (summarizeInActions)
@@ -443,14 +428,7 @@ async function runWithOptions(
         }
       : (routedTask ??
         (options.issue !== undefined
-          ? await taskFromIssue(
-              {
-                repo: resolvedRepository,
-                issue: options.issue,
-                noWriters: options.noWriters,
-              },
-              { fetchIssue }
-            )
+          ? await fetchIssueTask()
           : await loadTask(resolve(options.task), {
               headOptional:
                 options.implementFromMain ||
@@ -729,6 +707,10 @@ async function runWithOptions(
       name: error instanceof Error ? error.name : "Error",
       message: error instanceof Error ? error.message : String(error),
     });
+    if (retryEnded && error instanceof RetryRefusal) {
+      if (summarizeInActions) await writeRequestSummary({ code: error.code });
+      throw error;
+    }
     // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
     // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
     // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
@@ -798,9 +780,7 @@ async function runWithOptions(
 }
 
 function retainedPublicationCommit(state) {
-  const intent = state?.events?.findLast(
-    (event) => event.type === "publication-started"
-  );
+  const intent = publicationIntent(state);
   if (!intent) return "could not be determined";
   if (
     state.runRepository?.currentHead !== state.currentHead ||
@@ -1141,7 +1121,7 @@ function ensureCommitAvailable(
   }
 }
 
-async function makePhaseRunner(
+export async function makePhaseRunner(
   options,
   task,
   stateDirectory,

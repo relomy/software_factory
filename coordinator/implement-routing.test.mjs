@@ -48,7 +48,11 @@ test("routes first, publication recovery before retry rules, and every retry bas
     currentHead: head,
     runRepository: { status: "initialized", currentHead: head },
   });
-  for (const candidate of [publication, { ...publication, runNumber: 3 }])
+  for (const candidate of [
+    publication,
+    { ...publication, runNumber: 3 },
+    { ...publication, events: [...publication.events, null] },
+  ])
     assert.deepEqual(
       routeImplementRequest(candidate, { task: task(["old"], head) }),
       { route: "recover-publication" }
@@ -68,6 +72,16 @@ test("routes first, publication recovery before retry rules, and every retry bas
 
 test("retry refusals use fixed closed messages", () => {
   const cases = [
+    [
+      "non-array events",
+      record("question", { events: {} }),
+      "unavailable-record",
+    ],
+    [
+      "null event",
+      record("question", { events: [null] }),
+      "unavailable-record",
+    ],
     ["running", record("question", { status: "running" }), "running"],
     [
       "human-review",

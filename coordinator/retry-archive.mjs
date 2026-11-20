@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.mjs";
 import { assertSourceAssociation } from "./activity.mjs";
-import { retryProblem } from "./retry.mjs";
+import { retryProblem, RetryRefusal } from "./retry.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const STAGING =
@@ -117,7 +117,7 @@ export async function archiveRetryCandidate({
   const text = await fs.readFile(statePath);
   const saved = JSON.parse(text);
   const eligibility = retryProblem(saved, { task });
-  if (eligibility.refusal) throw new Error(eligibility.message);
+  if (eligibility.refusal) throw new RetryRefusal(eligibility);
   assertSourceAssociation({
     saved: saved.sourceAssociation,
     supplied: suppliedSource,

@@ -69,7 +69,7 @@ test("saved-state routing usage failures happen before reading state or writer f
     // Invalid option combinations must fail before writer access or saved-state reads.
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep usage checks serial and isolated.
     await assert.rejects(
-      main(["run", ...args]),
+      main(["run", ...args, "--writer-token-file", "/missing/token"]),
       /--route-saved-state requires/u
     );
   }

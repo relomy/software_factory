@@ -26,7 +26,7 @@ const REFUSAL_MESSAGES = {
 };
 
 export function routeImplementRequest(saved, { task } = {}) {
-  if (!saved) return { route: "first" };
+  if (saved === undefined) return { route: "first" };
   if (publicationIntent(saved)) {
     const message = publicationRecoveryProblem(saved);
     return message
@@ -42,4 +42,8 @@ export function routeImplementRequest(saved, { task } = {}) {
           REFUSAL_MESSAGES[result.refusal] ?? REFUSAL_MESSAGES["not-retryable"],
       }
     : { route: "retry", basis: result.basis };
+}
+
+export function needsCurrentTask(decision) {
+  return decision.route === "retry" || decision.code === "no-new-input";
 }

@@ -11,6 +11,13 @@ function refusal(code, message) {
   return { refusal: code, message };
 }
 
+export class RetryRefusal extends Error {
+  constructor({ refusal: code, message }) {
+    super(message);
+    this.code = code;
+  }
+}
+
 function isSetupFailure(failure, startingCommit) {
   const { command, output, commit, timedOut, exitCode, timeoutMs } =
     failure ?? {};

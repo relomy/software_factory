@@ -12,6 +12,7 @@ import {
 } from "./coordinator-identity.mjs";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
+import { RetryRefusal } from "./retry.mjs";
 import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
@@ -857,9 +858,7 @@ export async function runTask(
         at: new Date().toISOString(),
       };
       if (resumePublication) {
-        const saved = state.events.findLast(
-          (event) => event.type === "publication-started"
-        );
+        const saved = publicationIntent(state);
         if (
           (saved.branch && saved.branch !== intent.branch) ||
           (saved.base && saved.base !== intent.base)
@@ -903,7 +902,7 @@ export async function runTask(
       }
       if (resumePublication) {
         const recovery = state.events.findLast(
-          (event) => event.type === "resume"
+          (event) => event?.type === "resume"
         );
         await acceptOnce();
         const checks = await phase("checks", { head: state.currentHead });
@@ -1102,10 +1101,7 @@ export async function runTask(
     } finally {
       try {
         // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
-        if (
-          !state?.cleanupError ||
-          !state.events.some((event) => event.type === "publication-started")
-        )
+        if (!state?.cleanupError || !publicationIntent(state))
           await activity?.finalize();
       } finally {
         try {
@@ -1371,7 +1367,10 @@ async function loadOrStartState(
   if (resumeChecks)
     throw new Error(`No saved checks-failed state exists for task ${task.id}`);
   if (retryEnded && !hasSavedState)
-    throw new Error(`No saved ended run exists to retry for task ${task.id}`);
+    throw new RetryRefusal({
+      refusal: "unavailable-record",
+      message: `No saved ended run exists to retry for task ${task.id}`,
+    });
 
   const state = {
     taskId: task.id,
@@ -1442,7 +1441,7 @@ async function finish(statePath, state, status, details = {}) {
     if (
       state.report.status === "failed" &&
       state.publication?.pullRequest &&
-      state.events.some((event) => event.type === "publication-started")
+      publicationIntent(state)
     )
       state.publicationNeedsAttention = true;
     await persist(statePath, state);
