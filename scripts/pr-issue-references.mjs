@@ -61,6 +61,9 @@ function maskCode(body) {
 const MARKER =
   /(?:(?<![A-Za-z0-9])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|refs|part\s+of))[*_]*:?[*_]*\s*$/i;
 
+// A `#N` right after "PR" or "pull request" names a pull request, not an issue.
+const PR_MENTION = /(?<![A-Za-z0-9])(?:PRs?|pull\s+requests?)\s*:?\s*$/i;
+
 export function parseIssueReferences(body) {
   const text = maskCode(body);
   const references = [];
@@ -70,7 +73,11 @@ export function parseIssueReferences(body) {
       Math.max(0, match.index - MARKER_WINDOW),
       match.index
     );
-    references.push({ number: Number(match[1]), marked: MARKER.test(prefix) });
+    references.push({
+      number: Number(match[1]),
+      marked: MARKER.test(prefix),
+      mentionsPullRequest: PR_MENTION.test(prefix),
+    });
   }
   return references;
 }
@@ -86,7 +93,8 @@ export async function checkIssueReferences(body, isPullRequest) {
 }
 
 // Local mode (`npm run check:pr-body -- <file>`): no GitHub API, so a pull
-// request number cannot be told from an issue and every reference needs a marker.
+// request number cannot be looked up: a reference needs a marker or a `PR` /
+// `pull request` mention directly before it.
 function checkBodyFile(file, error) {
   let body;
   try {
@@ -95,10 +103,12 @@ function checkBodyFile(file, error) {
     error(`Could not read ${file}: ${failure.message}`);
     return 1;
   }
-  const unmarked = parseIssueReferences(body).filter(({ marked }) => !marked);
+  const unmarked = parseIssueReferences(body).filter(
+    ({ marked, mentionsPullRequest }) => !marked && !mentionsPullRequest
+  );
   for (const { number } of unmarked) {
     error(
-      `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`
+      `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of), or follow "PR" or "pull request" if it is a pull request.`
     );
   }
   return unmarked.length ? 1 : 0;
@@ -110,6 +120,10 @@ export async function main({
   fetchJson = fetch,
   error = console.error,
 } = {}) {
+  if (argv[0]?.startsWith("-")) {
+    error("Usage: pr-issue-references.mjs <body-file>");
+    return 2;
+  }
   if (argv[0]) return checkBodyFile(argv[0], error);
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
   const get = (path) =>
