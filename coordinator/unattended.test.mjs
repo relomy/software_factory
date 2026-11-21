@@ -272,6 +272,31 @@ test("real gh 404s on activity label existence reads leave unattended access ope
     await session.gh(["api", "repos/example/fixture/issues/1/comments"]);
   }));
 
+for (const status of [403, 500])
+  test(`activity label existence HTTP ${status} still stops unattended access`, () =>
+    fixture(async ({ args, state }) => {
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          throw Object.assign(new Error(`HTTP ${status}`), {
+            status,
+            exitCode: 1,
+          });
+        },
+      });
+      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      await assert.rejects(
+        tracker.addIssueLabel({
+          repo: "o/r",
+          issue: 7,
+          label: "agent:in-progress",
+        }),
+        new RegExp(`HTTP status ${status}`)
+      );
+      assert.equal(session.access.signal.aborted, true);
+      await assert.rejects(session.gh(["api", "later call"]), /stopped/u);
+    }));
+
 for (const operation of ["add", "remove"])
   test(`activity label ${operation} HTTP 404 leaves unattended access open`, () =>
     fixture(async ({ args, state }) => {
