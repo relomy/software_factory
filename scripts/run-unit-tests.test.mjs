@@ -69,8 +69,31 @@ test(
   }
 );
 
-test("the suite deadline kills the primary process group when ps fails", () => {
-  const result = runFixture(10000, process.env, true);
+test("the suite deadline kills the primary process group when ps fails", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pidFile = join(root, "pid");
+  const result = runFixture(
+    30000,
+    { ...process.env, UNIT_TEST_FIXTURE_PRIMARY_PID_FILE: pidFile },
+    true
+  );
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  let alive = true;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === "EPERM") {
+      t.skip("permission denied when checking fixture process liveness");
+      return;
+    }
+    if (error.code !== "ESRCH") throw error;
+    alive = false;
+  }
+  if (alive) {
+    t.after(() => process.kill(pid, "SIGKILL"));
+    assert.fail(`hung fixture process ${pid} survived the suite deadline`);
+  }
   assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.ok(
