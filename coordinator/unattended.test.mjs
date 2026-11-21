@@ -14,8 +14,9 @@ import fs, {
   mkdir,
   symlink,
   readFile,
+  realpath,
 } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createImplementationWriters, createGhRunner } from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
@@ -524,8 +525,16 @@ test("an unattended Explore reference to another repository issues no gh call an
     assert.equal(await session.gh(["api", "user"]), "fixture-writer");
   }));
 
-async function fixture(body, parent = homedir()) {
-  const root = await mkdtemp(join(parent, ".factory-writer-test-"));
+// `root` is canonical: macOS tmpdir() is a symlink, and sandboxReadRoots lstat's
+// entries under realpaths, so path-exact fs.lstat mocks must see the same form.
+// The token lives under `tokenParent`, which decides which read root holds it.
+async function fixture(body, parent = tmpdir(), tokenParent = homedir()) {
+  const root = await realpath(
+    await mkdtemp(join(parent, ".factory-writer-test-"))
+  );
+  const writerRoot = await mkdtemp(
+    join(tokenParent, ".factory-writer-token-test-")
+  );
   try {
     const repo = join(root, "source");
     git(root, "init", "-q", "-b", "main", repo);
@@ -544,7 +553,7 @@ async function fixture(body, parent = homedir()) {
     );
     git(repo, "add", ".");
     git(repo, "commit", "-qm", "seed");
-    const file = join(root, "writer");
+    const file = join(writerRoot, "writer");
     await writeFile(file, "synthetic-writer-canary\n", { mode: 0o600 });
     const state = join(root, "state");
     const args = [
@@ -562,6 +571,7 @@ async function fixture(body, parent = homedir()) {
     await body({ root, repo, file, state, args });
   } finally {
     await rm(root, { recursive: true, force: true });
+    await rm(writerRoot, { recursive: true, force: true });
   }
 }
 
@@ -962,12 +972,17 @@ test("duplicate sandbox path options refuse before any GitHub access", () =>
 
 test("writer files under sandbox toolchain read roots refuse before GitHub access", () =>
   fixture(async ({ args, root }) => {
+    const file = join(root, "toolchain-writer");
+    await writeFile(file, "synthetic-writer-canary\n", { mode: 0o600 });
+    const localArgs = args.map((arg) =>
+      arg === args[args.indexOf("--writer-token-file") + 1] ? file : arg
+    );
     const previous = process.env.PATH;
     process.env.PATH = `${root}:${previous}`;
     let calls = 0;
     try {
       await assert.rejects(
-        main(args, {
+        main(localArgs, {
           gh: async () => {
             calls++;
             throw new Error("unexpected GitHub access");
@@ -996,19 +1011,23 @@ test(
       t.skip("no writable Homebrew system read fixture location");
       return;
     }
-    await fixture(async ({ args }) => {
-      let calls = 0;
-      await assert.rejects(
-        main(args, {
-          gh: async () => {
-            calls++;
-            throw new Error("unexpected access");
-          },
-        }),
-        /sandbox.*read/i
-      );
-      assert.equal(calls, 0);
-    }, "/opt/homebrew");
+    await fixture(
+      async ({ args }) => {
+        let calls = 0;
+        await assert.rejects(
+          main(args, {
+            gh: async () => {
+              calls++;
+              throw new Error("unexpected access");
+            },
+          }),
+          /sandbox.*read/i
+        );
+        assert.equal(calls, 0);
+      },
+      tmpdir(),
+      "/opt/homebrew"
+    );
   }
 );
 
@@ -1509,9 +1528,7 @@ test(
   },
   () =>
     fixture(async ({ root, repo, file }) => {
-      const privateProxies = await mkdtemp(
-        join(homedir(), ".factory-push-hooks-")
-      );
+      const privateProxies = await mkdtemp(join(root, ".factory-push-hooks-"));
       const proxy = join(privateProxies, "pre-push");
       await writeFile(proxy, "#!/bin/sh\nexit 0\n", {
         mode: 0o700,

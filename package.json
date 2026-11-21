@@ -13,8 +13,10 @@
     "ratchet:report": "node scripts/ratchet-cli.ts --report",
     "acceptance:independent": "node scripts/independent-acceptance.mjs",
     "acceptance": "npm run format:check && npm test && npm run acceptance:independent",
-    "test": "npm run lint && npm run typecheck && npm run test:unit",
-    "test:unit": "node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=./scripts/test-summary-reporter.mjs --test-reporter-destination=stdout coordinator/*.test.mjs scripts/*.test.mjs scripts/*.test.ts",
+    "test": "node scripts/run-tests.mjs",
+    "test:inner": "npm run lint && npm run typecheck && npm run test:unit",
+    "test:unit": "node scripts/run-unit-tests.mjs",
+    "test:unit:inner": "node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=./scripts/test-summary-reporter.mjs --test-reporter-destination=stdout coordinator/*.test.mjs scripts/*.test.mjs scripts/*.test.ts",
     "mutation:staged": "node scripts/mutation.mjs staged",
     "mutation:diff": "node scripts/mutation.mjs diff",
     "mutation:paths": "node scripts/mutation.mjs paths"
