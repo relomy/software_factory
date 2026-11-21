@@ -30,6 +30,30 @@ test("a cancelled coordinator stops a GitHub command through its abort signal", 
   });
 });
 
+test("a GitHub command does not inherit Langfuse variables", async () => {
+  const names = [
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_ENABLED",
+  ];
+  const saved = Object.fromEntries(
+    names.map((name) => [name, process.env[name]])
+  );
+  for (const name of names) process.env[name] = "synthetic-value";
+  try {
+    const gh = createGhRunner({ command: process.execPath });
+    const out = await gh([
+      "-e",
+      "process.stdout.write(Object.keys(process.env).filter((k) => k.startsWith('LANGFUSE_')).join(','))",
+    ]);
+    assert.equal(out, "");
+  } finally {
+    for (const name of names)
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+  }
+});
+
 // Fake gh: a command runner `(args, { env, input }) -> stdout`. No real gh, no network.
 function fakeGh(handlers = {}) {
   const calls = [];
