@@ -17,7 +17,36 @@ Create one observer per engine invocation. Collect all observations before its s
 
 The adapter sends OTLP JSON over HTTPS to `/api/public/otel/v1/traces`, using project-key Basic Auth and `x-langfuse-ingestion-version: 4`. It does not follow redirects, retry, instrument SDKs or capture responses. There is one shutdown request, at most 128 spans and 256 KiB, with overflow dropped. Its deadline is 1.8 seconds; the engine contains the entire observer flush within 1.95 seconds after publication, report, cleanup, activity finalization and lease disposition settle. Adapter timers and sockets are unreferenced; the engine's bounded deadline remains referenced so the caller can finalize its result and exit status. Crashes have no flush guarantee; losses, duplicates and reordering are possible. No disk queue, replay or historical export exists.
 
-Only completed lifecycle intervals are observed. `factory.attempt` children may precede a `factory.run` root; a later root uses the same deterministic IDs. IDs are derived from persisted diagnostics IDs, with no source IDs exported. Missing identity or invalid timing drops the span. Hashing is pseudonymization, not secrecy. Metadata is restricted to schema/kind, opaque correlation IDs, invocation kind, phase/attempt, outcome, result repair and correction. No prompts, outputs, errors, paths, repositories, models, sessions, token usage or costs are exported. Error status has no message.
+For Codex engine runs, a phase attempt can contain these additional spans:
+
+| Span             | Evidence                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `factory.setup`  | Host-measured setup command interval and outcome, with a sequence number and model, head or baseline scope.                                                          |
+| `factory.check`  | Host-measured check command interval and outcome, with the check's ordinal and head or baseline scope. A baseline uses the check attempt that triggered attribution. |
+| `factory.turn`   | Host-measured Sandcastle invocation interval. A continuation has its own turn ordinal.                                                                               |
+| `factory.action` | A sequenced Codex exec action under its turn. The reviewed action label, outcome and exit code depend on structured evidence.                                        |
+
+Actions are read from the native rollout within the measured turn. The reader is capped at 4 MiB and 32 exec calls per turn. It matches a tool result by call ID and requires an unambiguous structured command completion consistent with the call to report an exit code. Only reviewed exact command forms have recognizable labels, including the smoke fixture check, Git status and diff, and npm test and lint. Other action names and unverifiable outcomes are marked `unknown`. `call-to-result` measures the interval between the recorded call and result. Unknown timing uses a point at the call timestamp. Repeated actions each receive a sequence number. Action coverage is partial even when the rollout was readable. Claude retains run and attempt observations.
+
+`factory.attempt` children may precede a `factory.run` root; a later root uses the same deterministic IDs. IDs are derived from persisted diagnostics IDs, with no source IDs exported. Missing identity or invalid timing drops the span. Hashing is pseudonymization, not secrecy. Prompts, command arguments, outputs, errors, paths, repositories, models, sessions, token usage and costs stay local. Error status has no message.
+
+## Read a trace by Run ID
+
+Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation:
+
+```sh
+node --input-type=module -e 'import { traceIdForRun } from "./coordinator/observation.mjs"; console.log(traceIdForRun(process.argv[1]))' "$RUN_ID"
+```
+
+In a trusted host shell with the configured Langfuse API environment, substitute that value and choose UTC bounds around the run. The following pinned CLI command uses the read-only Observations v2 list operation and requests just the fields needed to explain timing and outcomes. Install or run the CLI outside the checkout if repository npm settings prevent package downloads.
+
+```sh
+npx --yes langfuse-cli@1.4.0 api observations list --trace-id "$TRACE_ID" \
+  --from-start-time "$FROM_UTC" --to-start-time "$TO_UTC" \
+  --limit 128 --fields core,basic,metadata --json
+```
+
+Group by parent observation ID and order action children by their sequence. Subtract start time from end time for the observed interval. A response with a cursor is partial. Compare check ordinals with the saved check configuration and diagnostics, setup with the local setup diagnostics, and actions with the native rollout referenced by the phase evidence.
 
 ## Synthetic manual verification
 

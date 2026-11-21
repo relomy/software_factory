@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
+import { codexActionNames } from "./codex-actions.mjs";
 
 const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
 
@@ -90,6 +91,41 @@ const hash = (domain, ...parts) =>
   createHash("sha256")
     .update(JSON.stringify([domain, ...parts]))
     .digest("hex");
+export function traceIdForRun(runId) {
+  if (typeof runId !== "string" || !uuid.test(runId))
+    throw new Error("Expected a Run ID UUID");
+  return hash("trace", runId).slice(0, 32);
+}
+
+const detailKinds = new Set(["setup", "check", "turn", "action"]);
+const ordinal = (value) =>
+  Number.isInteger(value) && value >= 1 && value <= 10000;
+function detailMetadata(facts) {
+  if (!detailKinds.has(facts.kind) || !ordinal(facts.sequence)) return null;
+  const metadata = { sequence: facts.sequence };
+  if (facts.kind === "action") {
+    if (![1, 2].includes(facts.turn)) return null;
+    metadata.turn = facts.turn;
+    metadata.action = codexActionNames.includes(facts.action)
+      ? facts.action
+      : "unknown";
+    metadata.timing =
+      facts.timing === "call-to-result" ? facts.timing : "unknown";
+  } else if (facts.kind === "turn") {
+    metadata.action_coverage =
+      facts.coverage === "available" ? "available" : "unknown";
+  } else {
+    if (!["head", "baseline", "model"].includes(facts.scope)) return null;
+    metadata.scope = facts.scope;
+  }
+  if (
+    Number.isInteger(facts.exitCode) &&
+    facts.exitCode >= 0 &&
+    facts.exitCode <= 255
+  )
+    metadata.exit_code = facts.exitCode;
+  return metadata;
+}
 const attr = (key, value) => ({
   key,
   value:
@@ -121,20 +157,26 @@ export function createObserver({
       end < start
     )
       return;
-    if (
-      kind === "attempt" &&
-      (!Number.isInteger(facts.attempt) ||
-        facts.attempt < 1 ||
-        facts.attempt > 10000)
-    )
-      return;
+    if (kind !== "run" && !ordinal(facts.attempt)) return;
     const phase = phases.has(facts.phase) ? facts.phase : "other";
     const outcome = outcomes.has(facts.outcome) ? facts.outcome : "unknown";
-    const traceId = hash("trace", facts.runId).slice(0, 32);
+    const traceId = traceIdForRun(facts.runId);
     const root = hash("root", facts.runId).slice(0, 16);
+    const attemptSpan = hash(
+      "attempt-span",
+      facts.runId,
+      facts.invocationId,
+      phase,
+      facts.attempt
+    ).slice(0, 16);
+    const detail = kind === "detail" ? detailMetadata(facts) : null;
+    if (kind === "detail" && !detail) return;
+    const name = detail ? facts.kind : kind;
+    const turnSpan = (sequence) =>
+      hash("turn", attemptSpan, sequence).slice(0, 16);
     const metadata = {
-      schema_version: 1,
-      observation_kind: kind,
+      schema_version: detail ? 2 : 1,
+      observation_kind: name,
       run_id: hash("run", facts.runId).slice(0, 32),
       invocation_id: hash("invocation", facts.invocationId).slice(0, 32),
       correlation_status: "known",
@@ -143,7 +185,7 @@ export function createObserver({
         : "unknown",
       outcome,
     };
-    if (kind === "attempt")
+    if (kind !== "run")
       Object.assign(metadata, {
         attempt_id: hash(
           "attempt-correlation",
@@ -153,6 +195,10 @@ export function createObserver({
         ).slice(0, 32),
         phase,
         attempt_number: facts.attempt,
+      });
+    if (detail) Object.assign(metadata, detail);
+    if (kind === "attempt")
+      Object.assign(metadata, {
         result_repair: ["observed", "not-observed"].includes(facts.repair)
           ? facts.repair
           : "unknown",
@@ -163,15 +209,28 @@ export function createObserver({
       spanId:
         kind === "run"
           ? root
-          : hash(
-              "attempt-span",
-              facts.runId,
-              facts.invocationId,
-              phase,
-              facts.attempt
-            ).slice(0, 16),
-      ...(kind === "attempt" ? { parentSpanId: root } : {}),
-      name: `factory.${kind}`,
+          : kind === "attempt"
+            ? attemptSpan
+            : name === "turn"
+              ? turnSpan(detail.sequence)
+              : hash(
+                  name,
+                  attemptSpan,
+                  detail.scope ?? null,
+                  detail.turn ?? null,
+                  detail.sequence
+                ).slice(0, 16),
+      ...(kind !== "run"
+        ? {
+            parentSpanId:
+              kind === "attempt"
+                ? root
+                : name === "action"
+                  ? turnSpan(detail.turn)
+                  : attemptSpan,
+          }
+        : {}),
+      name: `factory.${name}`,
       kind: 1,
       startTimeUnixNano: (BigInt(start) * 1000000n).toString(),
       endTimeUnixNano: (BigInt(end) * 1000000n).toString(),
@@ -191,6 +250,7 @@ export function createObserver({
   return {
     run: (facts) => observe("run", facts),
     attempt: (facts) => observe("attempt", facts),
+    detail: (facts) => observe("detail", facts),
     flush() {
       flushing ??= deliver();
       return flushing;
