@@ -8,6 +8,6 @@ Reviews: `docs/agents/review-dispositions.md` after addressing PR review finding
 Labels: `docs/agents/triage-labels.md` when triaging.
 CI: `docs/ci.md` when touching `.github/workflows/` or `CI_RUNNER_MODE`; Seatbelt tests need macOS.
 Work when implementing: stop and report evidence plus options when evidence contradicts the ticket's mechanism or a settled decision, or an acceptance gate fails.
-PRs: end at a ready-for-review PR; the operator merges.
+PRs: write the body from `coordinator/prompts/pr-template.md`; end at a ready-for-review PR; the operator merges.
 Tickets: cite code by symbol name (function, test title, constant), not line number, in issues and ticket text; lines drift when other PRs merge.
 Reviewing a PR: `docs/agents/pr-review.md`.
