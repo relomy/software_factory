@@ -3,6 +3,7 @@ import fs, { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { hostGit } from "./host-git.mjs";
+import { safeApiOperation, writerFailureReason } from "./writer-failure.mjs";
 
 function assertGitAuth(repositoryPath) {
   // GIT_CONFIG redirects `git config` itself, hiding the transport repository's config.
@@ -78,10 +79,6 @@ async function sandboxReadRoots() {
 
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables.
-// Constant labels a call site may attach to an `api` call so a failure names its operation.
-// Only these exact strings are reported; anything else falls back to `api request`.
-const API_OPERATION_LABELS = ["explore issue read", "explore reference read"];
-
 export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   let unattended = false;
   let file;
@@ -173,11 +170,12 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
       );
   }
   let stopped = false;
+  let rejection;
   const controller = new AbortController();
   const assertActive = (repositoryPath) => {
     if (stopped)
       throw new Error(
-        "Unattended GitHub access stopped after credential rejection"
+        `Unattended GitHub access stopped after ${rejection?.category ?? "failure"}${rejection?.detail ? `: ${rejection.detail}` : ""}`
       );
     if (repositoryPath) {
       try {
@@ -191,9 +189,18 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   };
   const reject = (detail) => {
     stopped = true;
+    const message = typeof detail === "string" ? detail : "";
+    // A closed reason leads the detail (`hook failure`, `credential rejection`, `HTTP status <code>`). Later calls name
+    // it once, then any remaining detail.
+    const [lead, ...rest] = message.split("; ");
+    const named =
+      /^(?:hook failure|credential rejection|HTTP status \d{3})$/u.test(lead);
+    const category = named ? lead : "GitHub access failure";
+    const remainder = named ? rest.join("; ") : message;
     const error = new Error(
-      `Unattended GitHub access failed${detail ? ` (${detail})` : ""}; no further GitHub calls permitted`
+      `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`
     );
+    rejection = { category, detail: remainder };
     controller.abort(error);
     return error;
   };
@@ -255,21 +262,7 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
         if (unattended) {
           // Only allowlisted metadata crosses this boundary: no raw error, output,
           // endpoint, argument, credential or path is retained, even as a cause.
-          const operation = [
-            "issue view",
-            "pr view",
-            "pr list",
-            "pr create",
-            "pr edit",
-            "pr ready",
-            "api user",
-          ].includes(`${commandArgs[0]} ${commandArgs[1]}`)
-            ? `${commandArgs[0]} ${commandArgs[1]}`
-            : commandArgs[0] === "api"
-              ? // A call site's constant label, never the endpoint or any runtime input.
-                (API_OPERATION_LABELS.find((known) => known === label) ??
-                "api request")
-              : "command";
+          const operation = safeApiOperation(commandArgs, label);
           const exit =
             Number.isInteger(error?.exitCode) &&
             error.exitCode >= 0 &&
@@ -286,7 +279,10 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
               MISSING_LOGIN: "missing-login",
             }[error?.code] ??
             (exit !== "unknown" ? "process-exit" : "command-failure");
-          throw reject(`gh ${operation}; category=${category}; exit=${exit}`);
+          const reason =
+            writerFailureReason(error) ??
+            `gh ${operation}; category=${category}; exit=${exit}`;
+          throw reject(reason);
         }
         // oxlint-disable-next-line eslint/preserve-caught-error -- The original command error can contain credentials; this boundary deliberately discards it.
         throw new Error("GitHub access with writer token failed");

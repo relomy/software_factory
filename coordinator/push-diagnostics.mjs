@@ -2,7 +2,10 @@ import { spawn, execFile } from "node:child_process";
 import { constants } from "node:fs";
 import {
   access,
+  chmod,
+  open,
   mkdtemp,
+  mkdir,
   readdir,
   rm,
   stat,
@@ -13,6 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gitChildEnv } from "./git-env.mjs";
+import { createOutputTail, failureReason } from "./push-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -21,9 +25,14 @@ const supervisor = fileURLToPath(
 );
 const unknown = "hook-exit=unknown; hook-signal=unknown";
 
-// Only unattended pushes use this adapter. No raw push output is collected. The
-// private pipe contains a bounded protocol, never Git trace or hook stdout/stderr.
-export async function runObservedPush({ args, cwd, env }) {
+// Only unattended pushes use this adapter. The private pipe contains a bounded
+// protocol, never Git trace; ordinary push output is retained only on failure.
+export async function runObservedPush({
+  args,
+  cwd,
+  env,
+  diagnosticsDirectory,
+}) {
   let directory;
   let prePush = `unknown; ${unknown}`;
   try {
@@ -80,12 +89,15 @@ export async function runObservedPush({ args, cwd, env }) {
     }
     let wire = "";
     let oversized = false;
+    const outputTail = createOutputTail();
     const result = await new Promise((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
         env: gitChildEnv(childEnv),
-        stdio: ["ignore", "ignore", "ignore", "pipe"],
+        stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
+      child.stdout.on("data", outputTail.retain);
+      child.stderr.on("data", outputTail.retain);
       child.stdio[3].on("data", (chunk) => {
         if (oversized) return;
         if (wire.length + chunk.length > 128) {
@@ -115,11 +127,43 @@ export async function runObservedPush({ args, cwd, env }) {
         prePush = `completed; hook-exit=unknown; hook-signal=${wire.slice(15).trim()}`;
       else if (oversized || wire !== "") prePush = `unknown; ${unknown}`;
     }
-    if (result.code !== 0 || result.signal) {
+    const failed = result.code !== 0 || result.signal;
+    if (failed) {
+      const hookFailed =
+        /completed; hook-exit=(?:[1-9]\d*|unknown); hook-signal=(?:none|terminated|killed|interrupted|other)/u.test(
+          prePush
+        );
+      // The retained tail is hook output (#339). A push that failed after its hook passed leaves transport output unretained.
+      let hookOutputPath;
+      const tail = outputTail.redacted(env);
+      if (hookFailed && diagnosticsDirectory && tail) {
+        await mkdir(diagnosticsDirectory, { recursive: true, mode: 0o700 });
+        await chmod(diagnosticsDirectory, 0o700);
+        hookOutputPath = join(
+          diagnosticsDirectory,
+          "push-hook-output-tail.log"
+        );
+        const output = await open(
+          hookOutputPath,
+          constants.O_WRONLY |
+            constants.O_CREAT |
+            constants.O_TRUNC |
+            constants.O_NOFOLLOW,
+          0o600
+        );
+        try {
+          await output.chmod(0o600);
+          await output.writeFile(tail);
+        } finally {
+          await output.close();
+        }
+      }
       throw Object.assign(new Error("Git push failed"), {
         code: result.code,
         signal: result.signal,
         prePush,
+        hookOutputPath,
+        reason: hookFailed ? "hook failure" : failureReason(outputTail.text()),
       });
     }
     return { prePush };
@@ -134,6 +178,8 @@ export async function runObservedPush({ args, cwd, env }) {
     throw Object.assign(new Error("Git push diagnostics failed"), {
       code,
       prePush,
+      hookOutputPath: error.hookOutputPath,
+      reason: error.reason,
     });
   } finally {
     if (directory)

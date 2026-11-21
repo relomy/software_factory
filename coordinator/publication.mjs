@@ -410,6 +410,7 @@ export function createGitPublisher({
   repo,
   env = {},
   access,
+  diagnosticsDirectory,
 }) {
   const run = async (args, cwd = repositoryPath) => {
     const network = ["push", "ls-remote"].includes(args[0]);
@@ -449,6 +450,7 @@ export function createGitPublisher({
             ...env,
             ...access.env,
           }),
+          diagnosticsDirectory,
         });
       return await execFileAsync("git", args, {
         cwd,
@@ -476,8 +478,12 @@ export function createGitPublisher({
             ABORT_ERR: "aborted",
           }[error?.code] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
+        const reason = error.reason ? `${error.reason}; ` : "";
+        const diagnostics = error.hookOutputPath
+          ? `; hook-output=${error.hookOutputPath}`
+          : "";
         throw access.reject(
-          `git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}`
+          `${reason}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
         );
       }
       throw error;
@@ -706,6 +712,7 @@ export function createProductionPublication({
   allowGhFallback = false,
   closes,
   access,
+  diagnosticsDirectory,
 }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker)
@@ -718,6 +725,7 @@ export function createProductionPublication({
     repo,
     remote,
     access,
+    diagnosticsDirectory,
     env: !token
       ? {}
       : {

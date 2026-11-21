@@ -414,6 +414,7 @@ export async function createGhWriters({
   base = "main",
   strictIdentity = false,
   access,
+  diagnosticsDirectory,
   gh = createGhRunner(),
 }) {
   const token = credentialToken(credential);
@@ -443,6 +444,7 @@ export async function createGhWriters({
     allowGhFallback,
     closes,
     access,
+    diagnosticsDirectory,
   });
   const discussionReader = ({ pullRequest } = {}) =>
     tracker.readDiscussion({ issue, pullRequest });
@@ -486,6 +488,7 @@ export async function createImplementationWriters({
   env = process.env,
   strictIdentity = false,
   access,
+  diagnosticsDirectory,
   gh,
   repo,
   base = "main",
@@ -499,6 +502,7 @@ export async function createImplementationWriters({
     credential: env[WRITER_TOKEN_ENV],
     strictIdentity,
     access,
+    diagnosticsDirectory,
     repositoryPath,
     base,
     ...(gh ? { gh } : {}),

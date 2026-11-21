@@ -16,12 +16,16 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
+import { createImplementationWriters } from "./gh.mjs";
 import { runMarker } from "./publication.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
+
+// withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
+const operatorHome = homedir();
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -167,6 +171,10 @@ async function withReviewRequest(
       }),
     };
     await body({
+      root,
+      repository,
+      remote,
+      prHead,
       tracker,
       created,
       phases,
@@ -488,3 +496,90 @@ test("repeated review requests mint new review task ids and modify no existing r
     for (const key of Object.keys(before))
       assert.equal(after[key], before[key], `${key} is unchanged`);
   }));
+
+// The fixture's origin is a local bare repository. This `git` stand-in sends the GitHub URL (and a fetch of `origin`)
+// there and hands descriptor 3, the hook supervisor's pipe, through to the real git.
+const gitStandIn = (remote) => `#!${process.execPath}
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === 'fetch' && args.includes('origin'))
+  args[args.indexOf('origin')] = ${JSON.stringify(remote)};
+if (args[0] === 'push')
+  args[args.indexOf('https://github.com/o/r.git')] = ${JSON.stringify(remote)};
+const result = spawnSync('/usr/bin/git', args, {
+  stdio: args[0] === 'push' ? [0, 1, 2, 3] : 'inherit',
+});
+process.exit(result.status ?? 1);
+`;
+
+test("review --pr gives its writers the review task's diagnostics directory, so a hook-rejected push keeps its output tail", () =>
+  withReviewRequest(
+    {},
+    async ({ root, repository, remote, prHead, deps, canonical, args }) => {
+      git(
+        repository,
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/o/r.git"
+      );
+      const bin = join(root, "bin");
+      await mkdir(bin);
+      await writeFile(join(bin, "git"), gitStandIn(remote), { mode: 0o700 });
+      await writeFile(
+        join(repository, ".git", "hooks", "pre-push"),
+        `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
+        { mode: 0o700 }
+      );
+      // writerAccess refuses a token under a temporary directory, so it lives in the operator's real home.
+      const tokenDirectory = await mkdtemp(
+        join(operatorHome, ".factory-review-token-test-")
+      );
+      const tokenFile = join(tokenDirectory, "token");
+      await writeFile(tokenFile, "synthetic-writer-canary\n", { mode: 0o600 });
+      let writers;
+      const unattended = {
+        ...deps,
+        gh: async () => "fixture-writer",
+        // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
+        createWriters: async (options) => {
+          writers = await createImplementationWriters(options);
+          return { ...writers, tracker: (await deps.createWriters()).tracker };
+        },
+      };
+      const previous = process.env.PATH;
+      process.env.PATH = `${bin}:${previous}`;
+      try {
+        const out = await runCli(
+          args("--unattended", "--writer-token-file", tokenFile),
+          unattended
+        );
+        assert.equal(out.thrown, undefined);
+        let tailPath;
+        await assert.rejects(
+          writers.publication.git.publishBranch({
+            branch: "factory/diagnostic",
+            commit: prHead,
+            startingCommit: git(repository, "rev-parse", "main"),
+          }),
+          (error) => {
+            assert.match(error.message, /hook failure; git push/u);
+            tailPath = /hook-output=(\S+)\)/u.exec(error.message)?.[1];
+            return true;
+          }
+        );
+        assert.ok(tailPath, "the failure reports hook-output=");
+        assert.match(
+          tailPath,
+          new RegExp(
+            `^${join(canonical, "diagnostics", "review-7-").replaceAll(".", "\\.")}[0-9a-f]{8}/push-hook-output-tail\\.log$`,
+            "u"
+          )
+        );
+        assert.match(await readFile(tailPath, "utf8"), /hook-tail-marker/u);
+      } finally {
+        process.env.PATH = previous;
+        await rm(tokenDirectory, { recursive: true, force: true });
+      }
+    }
+  ));
