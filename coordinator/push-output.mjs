@@ -1,0 +1,73 @@
+export const OUTPUT_LIMIT = 8192;
+// Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
+const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
+const REDACTED = "[REDACTED]";
+// Base64 of `x-access-token:` at the start of an encoded credential.
+const BASIC_CREDENTIAL_PREFIX = "eC1hY2Nlc3MtdG9rZW46";
+
+// Captures push output as a bounded window and yields a redacted tail of at most OUTPUT_LIMIT bytes.
+export function createOutputTail() {
+  let window = Buffer.alloc(0);
+  let discarded = false;
+  return {
+    retain(chunk) {
+      window = Buffer.concat([window, chunk]);
+      if (window.length > CAPTURE_LIMIT) {
+        window = window.subarray(-CAPTURE_LIMIT);
+        discarded = true;
+      }
+    },
+    // The window may begin inside a secret. Drop everything up to the first line break; with no break, nothing is trusted.
+    text() {
+      if (!discarded) return window.toString("utf8");
+      const lineBreak = window.findIndex((byte) => byte === 10 || byte === 13);
+      return lineBreak < 0
+        ? ""
+        : window.subarray(lineBreak + 1).toString("utf8");
+    },
+    // Redacts the whole window first, then enforces the bound on the redacted text.
+    redacted(env) {
+      const authorization = env.GIT_CONFIG_VALUE_2?.replace(
+        /^Authorization:\s*/iu,
+        ""
+      );
+      const credential = authorization?.startsWith("Basic ")
+        ? Buffer.from(authorization.slice(6), "base64")
+            .toString("utf8")
+            .split(":")
+            .slice(1)
+            .join(":")
+        : undefined;
+      let output = this.text();
+      for (const secret of [
+        env.FACTORY_WRITER_TOKEN,
+        authorization,
+        credential,
+      ].filter(Boolean))
+        output = output.replaceAll(secret, REDACTED);
+      output = output
+        .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
+        // No word boundaries: a token glued to other text is still a token.
+        .replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/giu, REDACTED)
+        .replace(
+          new RegExp(`${BASIC_CREDENTIAL_PREFIX}[A-Za-z0-9+/_=-]*`, "gu"),
+          REDACTED
+        );
+      return Buffer.from(output).subarray(-OUTPUT_LIMIT).toString("utf8");
+    },
+  };
+}
+
+// Only Git's and curl's own status forms count; a number elsewhere in the output (a progress percentage, a port) is not a status.
+const HTTP_STATUS =
+  /(?:\bHTTP\/\d(?:\.\d)?\s+|\berror: RPC failed; HTTP\s+|\bThe requested URL returned error:\s+)(\d{3})\b/u;
+const CREDENTIAL_REJECTION =
+  /authentication failed|invalid username or password|remote: Permission to \S+ denied to/iu;
+
+// A closed reason from a failed push that no hook rejected: `HTTP status <code>`, `credential rejection`, or undefined.
+export function failureReason(text) {
+  const status = HTTP_STATUS.exec(text)?.[1];
+  if (status) return `HTTP status ${status}`;
+  if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
+  return undefined;
+}

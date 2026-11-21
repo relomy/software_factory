@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gitChildEnv } from "./git-env.mjs";
+import { createOutputTail, failureReason } from "./push-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -23,35 +24,6 @@ const supervisor = fileURLToPath(
   new URL("./push-hook-supervisor.mjs", import.meta.url)
 );
 const unknown = "hook-exit=unknown; hook-signal=unknown";
-const OUTPUT_LIMIT = 8192;
-
-function redactOutput(value, env) {
-  const authorization = env.GIT_CONFIG_VALUE_2?.replace(
-    /^Authorization:\s*/iu,
-    ""
-  );
-  const credential = authorization?.startsWith("Basic ")
-    ? Buffer.from(authorization.slice(6), "base64")
-        .toString("utf8")
-        .split(":")
-        .slice(1)
-        .join(":")
-    : undefined;
-  let output = value;
-  for (const secret of [
-    env.FACTORY_WRITER_TOKEN,
-    authorization,
-    credential,
-  ].filter(Boolean))
-    output = output.replaceAll(secret, "[REDACTED]");
-  output = output
-    .replace(/(Authorization:\s*)[^\r\n]+/giu, "$1[REDACTED]")
-    .replace(
-      /\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
-      "[REDACTED]"
-    );
-  return Buffer.from(output).subarray(-OUTPUT_LIMIT).toString("utf8");
-}
 
 // Only unattended pushes use this adapter. The private pipe contains a bounded
 // protocol, never Git trace; ordinary push output is retained only on failure.
@@ -117,18 +89,15 @@ export async function runObservedPush({
     }
     let wire = "";
     let oversized = false;
-    let outputTail = Buffer.alloc(0);
+    const outputTail = createOutputTail();
     const result = await new Promise((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
         env: gitChildEnv(childEnv),
         stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
-      const retain = (chunk) => {
-        outputTail = Buffer.concat([outputTail, chunk]).subarray(-OUTPUT_LIMIT);
-      };
-      child.stdout.on("data", retain);
-      child.stderr.on("data", retain);
+      child.stdout.on("data", outputTail.retain);
+      child.stderr.on("data", outputTail.retain);
       child.stdio[3].on("data", (chunk) => {
         if (oversized) return;
         if (wire.length + chunk.length > 128) {
@@ -159,50 +128,42 @@ export async function runObservedPush({
       else if (oversized || wire !== "") prePush = `unknown; ${unknown}`;
     }
     const failed = result.code !== 0 || result.signal;
-    let hookOutputPath;
-    if (failed && diagnosticsDirectory && outputTail.length) {
-      await mkdir(diagnosticsDirectory, { recursive: true, mode: 0o700 });
-      await chmod(diagnosticsDirectory, 0o700);
-      hookOutputPath = join(diagnosticsDirectory, "push-hook-output-tail.log");
-      const tail = redactOutput(outputTail.toString("utf8"), env);
-      const output = await open(
-        hookOutputPath,
-        constants.O_WRONLY |
-          constants.O_CREAT |
-          constants.O_TRUNC |
-          constants.O_NOFOLLOW,
-        0o600
-      );
-      try {
-        await output.chmod(0o600);
-        await output.writeFile(tail);
-      } finally {
-        await output.close();
-      }
-    }
     if (failed) {
       const hookFailed =
         /completed; hook-exit=(?:[1-9]\d*|unknown); hook-signal=(?:none|terminated|killed|interrupted|other)/u.test(
           prePush
         );
-      const status = /\b(?:HTTP|remote:).*?\b(\d{3})\b/iu.exec(
-        outputTail.toString("utf8")
-      )?.[1];
-      let reason;
-      if (hookFailed) reason = "hook failure";
-      else if (status) reason = `HTTP status ${status}`;
-      else if (
-        /(?:authentication failed|invalid username or password|access denied|permission denied)/iu.test(
-          outputTail.toString("utf8")
-        )
-      )
-        reason = "credential rejection";
+      // The retained tail is hook output (#339). A push that failed after its hook passed leaves transport output unretained.
+      let hookOutputPath;
+      const tail = outputTail.redacted(env);
+      if (hookFailed && diagnosticsDirectory && tail) {
+        await mkdir(diagnosticsDirectory, { recursive: true, mode: 0o700 });
+        await chmod(diagnosticsDirectory, 0o700);
+        hookOutputPath = join(
+          diagnosticsDirectory,
+          "push-hook-output-tail.log"
+        );
+        const output = await open(
+          hookOutputPath,
+          constants.O_WRONLY |
+            constants.O_CREAT |
+            constants.O_TRUNC |
+            constants.O_NOFOLLOW,
+          0o600
+        );
+        try {
+          await output.chmod(0o600);
+          await output.writeFile(tail);
+        } finally {
+          await output.close();
+        }
+      }
       throw Object.assign(new Error("Git push failed"), {
         code: result.code,
         signal: result.signal,
         prePush,
         hookOutputPath,
-        reason,
+        reason: hookFailed ? "hook failure" : failureReason(outputTail.text()),
       });
     }
     return { prePush };

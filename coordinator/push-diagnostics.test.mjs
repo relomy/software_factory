@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runObservedPush } from "./push-diagnostics.mjs";
+import { failureReason } from "./push-output.mjs";
+
+const TAIL_FILE = "push-hook-output-tail.log";
+const TOKEN_BODY = "AbCdEfGhIjKlMnOpQrStUvWz0123456789";
+const TOKEN = `ghp_${TOKEN_BODY}`;
+
+const git = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+// A node script that writes `output` to stderr and exits with `exitCode`.
+const nodeHook = (output, exitCode) =>
+  `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(output)});\nprocess.exitCode = ${exitCode};\n`;
+
+// A work repository with one commit and a bare remote. `prePush` and `preReceive` are optional hook scripts.
+async function pushFixture({ prePush, preReceive } = {}, body) {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), ".factory-push-output-test-"))
+  );
+  try {
+    const repo = join(root, "work");
+    const remote = join(root, "remote.git");
+    git(root, "init", "-q", "-b", "main", repo);
+    git(
+      repo,
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "user.name=Test",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "seed"
+    );
+    git(root, "init", "-q", "--bare", remote);
+    if (prePush) {
+      await mkdir(join(repo, ".hooks"));
+      await writeFile(join(repo, ".hooks", "pre-push"), prePush, {
+        mode: 0o700,
+      });
+      git(repo, "config", "core.hooksPath", ".hooks");
+    }
+    if (preReceive)
+      await writeFile(join(remote, "hooks", "pre-receive"), preReceive, {
+        mode: 0o700,
+      });
+    const diagnosticsDirectory = join(root, "diagnostics", "task");
+    const push = (url = remote, env = {}) =>
+      runObservedPush({
+        args: ["push", url, "HEAD:refs/heads/factory/diagnostic"],
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_CONFIG_COUNT: "0",
+          GIT_TERMINAL_PROMPT: "0",
+          ...env,
+        },
+        diagnosticsDirectory,
+      });
+    await body({ push, diagnosticsDirectory });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+const failure = async (promise) => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return assert.fail("push unexpectedly succeeded");
+};
+
+// Every four-character window of the token body: any one surviving is a leaked fragment.
+const bodyFragments = [...TOKEN_BODY]
+  .slice(3)
+  .map((_, index) => TOKEN_BODY.slice(index, index + 4));
+const assertNoFragment = (output) => {
+  for (const fragment of bodyFragments)
+    assert.ok(
+      !output.includes(fragment),
+      `token fragment ${fragment} survived`
+    );
+};
+
+// Bytes Git itself appends after a rejecting hook's own output.
+async function gitOwnOutputLength() {
+  let length;
+  await pushFixture({ prePush: nodeHook("", 1) }, async ({ push }) => {
+    const error = await failure(push());
+    length = Buffer.byteLength(await readFile(error.hookOutputPath, "utf8"));
+  });
+  return length;
+}
+
+for (const offset of [1, 4, 17, 30, 35])
+  test(`a token split ${offset} bytes into the 8 KiB window edge leaves no fragment`, async () => {
+    const gitOutput = await gitOwnOutputLength();
+    // The window edge falls `offset` bytes inside the token.
+    const trailer = 8192 - gitOutput - TOKEN.length + offset;
+    await pushFixture(
+      {
+        prePush: nodeHook(
+          `${"p".repeat(100)}${TOKEN}${"t".repeat(trailer)}`,
+          1
+        ),
+      },
+      async ({ push }) => {
+        const error = await failure(push());
+        const output = await readFile(error.hookOutputPath, "utf8");
+        assert.ok(Buffer.byteLength(output) <= 8192);
+        assertNoFragment(output);
+      }
+    );
+  });
+
+test("a token cut by the capture window of very long output leaves no fragment", () => {
+  // A token every 60 bytes in 600-byte lines, so every window edge lands inside a token or on a line.
+  const unit = `${"-".repeat(20)}${TOKEN}`;
+  const line = `${unit.repeat(10)}\n`;
+  return pushFixture(
+    { prePush: nodeHook(line.repeat(200), 1) },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.hookOutputPath, "utf8");
+      assert.ok(Buffer.byteLength(output) <= 8192);
+      assert.match(output, /\[REDACTED\]/u);
+      assertNoFragment(output);
+    }
+  );
+});
+
+test("a remote progress line is not read as an HTTP status", () =>
+  pushFixture(
+    {
+      preReceive:
+        "#!/bin/sh\necho 'Resolving deltas: 100% (3/3)' >&2\nexit 1\n",
+    },
+    async ({ push }) => {
+      const error = await failure(push());
+      assert.equal(error.reason, undefined);
+    }
+  ));
+
+// A real local HTTP server answering every request with `status`, so Git prints its own wording.
+async function withHttpRemote(status, body) {
+  const server = createServer((request, response) => {
+    response.writeHead(
+      status,
+      status === 401 ? { "WWW-Authenticate": 'Basic realm="fixture"' } : {}
+    );
+    response.end("rejected");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    await body(`http://127.0.0.1:${server.address().port}/example/fixture.git`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test("a Git HTTP failure names the response status, not a number from the URL", () =>
+  pushFixture({}, ({ push }) =>
+    withHttpRemote(403, async (url) => {
+      const error = await failure(push(url));
+      assert.equal(error.reason, "HTTP status 403");
+    })
+  ));
+
+test("a rejected credential is named when Git reports authentication failure", () =>
+  pushFixture({}, ({ push }) =>
+    withHttpRemote(401, async (url) => {
+      const error = await failure(
+        push(url, {
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "credential.helper",
+          GIT_CONFIG_VALUE_0: "!f() { echo username=u; echo password=p; }; f",
+        })
+      );
+      assert.equal(error.reason, "credential rejection");
+    })
+  ));
+
+test("a failed push whose hook passed leaves no output tail file", () =>
+  pushFixture(
+    {
+      prePush: nodeHook("hook ran fine\n", 0),
+      preReceive: "#!/bin/sh\necho 'rejected by policy' >&2\nexit 1\n",
+    },
+    async ({ push, diagnosticsDirectory }) => {
+      const error = await failure(push());
+      assert.equal(error.hookOutputPath, undefined);
+      await assert.rejects(readFile(join(diagnosticsDirectory, TAIL_FILE)), {
+        code: "ENOENT",
+      });
+    }
+  ));
+
+test("token prefixes are redacted in any letter case", () =>
+  pushFixture(
+    {
+      prePush: nodeHook(
+        `remote: GHP_${TOKEN_BODY}\nremote: Github_Pat_${TOKEN_BODY}\n`,
+        1
+      ),
+    },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.hookOutputPath, "utf8");
+      assert.match(output, /\[REDACTED\]/u);
+      assertNoFragment(output);
+    }
+  ));
+
+test("a base64 x-access-token credential is redacted outside an Authorization line", () => {
+  const encoded = Buffer.from(`x-access-token:opaque-${TOKEN_BODY}`).toString(
+    "base64"
+  );
+  return pushFixture(
+    { prePush: nodeHook(`trace: extraHeader=Basic ${encoded}\n`, 1) },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.hookOutputPath, "utf8");
+      assert.ok(!output.includes(encoded.slice(8, 28)));
+      assert.match(output, /trace: extraHeader=Basic \[REDACTED\]/u);
+    }
+  );
+});
+
+test("a local permission error is not a credential rejection", () =>
+  assert.equal(
+    failureReason("error: cannot open '.git/FETCH_HEAD': Permission denied"),
+    undefined
+  ));
+
+test("GitHub's refusal of the token's access is a credential rejection", () =>
+  assert.equal(
+    failureReason(
+      "remote: Permission to example/fixture.git denied to fixture-user."
+    ),
+    "credential rejection"
+  ));
