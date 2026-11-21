@@ -214,8 +214,25 @@ test("a missing attention label warns and leaves unattended GitHub access availa
         clearAttention: true,
         createTracker: () => createGhTracker({ repo: "o/r", gh: session.gh }),
       });
-      const { result } = await run("needs-human", state, { activity });
+      const runner = scenario("needs-human");
+      let startDetail;
+      const result = await runTask(
+        taskNamed("activity-task"),
+        {
+          async run(phase, context) {
+            const saved = await savedState(state, "activity-task");
+            startDetail = saved.activity.sync.detail;
+            return runner.run(phase, context);
+          },
+        },
+        state,
+        { activity, coordinatorIdentity }
+      );
       assert.equal(result.status, "needs-human");
+      assert.match(
+        startDetail,
+        /agent:in-progress.*gh label create agent:in-progress/u
+      );
       const saved = await savedState(state, "activity-task");
       assert.match(
         saved.activity.attentionSync.detail,

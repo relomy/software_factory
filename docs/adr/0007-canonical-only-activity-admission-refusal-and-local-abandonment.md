@@ -2,7 +2,7 @@
 
 Status: accepted 2026-11-15 (#153, with #154–#159); revisit if the factory gains more than one operator host or a real scheduler.
 
-2026-11-21: A per-run label preflight (#340) was rejected in favour of one-time label setup documentation and a best-effort missing-label warning; the warning does not stop unattended GitHub access.
+On 2026-11-21, we rejected a per-run label preflight in favour of one-time label setup documentation and a best-effort missing-label warning that preserves unattended GitHub access (Refs #340).
 
 ## Context
 

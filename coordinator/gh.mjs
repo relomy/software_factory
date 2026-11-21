@@ -230,7 +230,7 @@ export function createGhTracker({
           label
         );
       } catch (error) {
-        if (signal?.aborted) throw error;
+        if (signal?.aborted || error?.status !== 404) throw error;
         // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
         throw new Error(
           `Repository label ${label} could not be added; create it with gh label create ${label} (${error.message})`

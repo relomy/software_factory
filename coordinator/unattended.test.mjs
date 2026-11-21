@@ -18,7 +18,11 @@ import fs, {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createImplementationWriters, createGhRunner } from "./gh.mjs";
+import {
+  createGhTracker,
+  createImplementationWriters,
+  createGhRunner,
+} from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
@@ -225,11 +229,9 @@ for (const [label, status] of [
           );
         },
       });
+      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
       await assert.rejects(
-        session.gh(["api", "repos/o/r/labels/test"], {
-          operation: "activity label existence read",
-          activityLabel: label,
-        }),
+        tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
         new RegExp(`HTTP status ${status}`)
       );
       await assert.rejects(session.gh(["api", "user"]), /stopped/u);

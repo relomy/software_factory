@@ -1,16 +1,14 @@
+const ACTIVITY_LABEL_OPERATIONS = [
+  "activity label existence read",
+  "activity label add",
+  "activity label remove",
+];
 // Constant labels a call site may attach to an `api` call so a failure names its operation.
 // Only these exact strings are reported; anything else falls back to `api request`.
 const API_OPERATION_LABELS = [
   "explore issue read",
   "explore reference read",
-  "activity label existence read",
-  "activity label add",
-  "activity label remove",
-];
-export const ACTIVITY_LABEL_OPERATIONS = [
-  "activity label existence read",
-  "activity label add",
-  "activity label remove",
+  ...ACTIVITY_LABEL_OPERATIONS,
 ];
 export function isMissingActivityLabel(error, operation, label) {
   return (

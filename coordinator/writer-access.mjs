@@ -271,7 +271,10 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
           // Only allowlisted metadata crosses this boundary: no raw error, output,
           // endpoint, argument, credential or path is retained, even as a cause.
           const operation = safeApiOperation(commandArgs, label);
-          if (isMissingActivityLabel(error, label, activityLabel))
+          if (
+            !options.signal?.aborted &&
+            isMissingActivityLabel(error, operation, activityLabel)
+          )
             throw missingActivityLabelError();
           const reason = safeWriterFailureReason(error, operation);
           throw reject(reason);
