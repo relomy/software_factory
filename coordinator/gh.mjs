@@ -42,15 +42,21 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
       child.on("error", reject);
       child.on("close", (code) => {
         if (code === 0) resolve(stdout);
-        else
+        else {
+          const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
+          const parsedStatus = /\bHTTP(?: error)?\s+(\d{3})\b/iu.exec(
+            message
+          )?.[1];
+          const status = Number(parsedStatus);
           reject(
-            Object.assign(
-              new Error(
-                `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`
-              ),
-              { exitCode: code }
-            )
+            Object.assign(new Error(message), {
+              exitCode: code,
+              ...(Number.isInteger(status) && status >= 100 && status <= 599
+                ? { status }
+                : {}),
+            })
           );
+        }
       });
       child.stdin.on("error", () => {});
       child.stdin.end(options.input ?? "");
@@ -210,7 +216,9 @@ export function createGhTracker({
         if (signal?.aborted) throw error;
         // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the label failure summary without retaining raw transport fields or nested causes.
         throw new Error(
-          `Repository label ${label} does not exist or cannot be read; it is not created. Create it with gh label create ${label} (${error.message})`
+          error?.status === 404
+            ? `Repository label ${label} does not exist; it is not created. Create it with gh label create ${label} (${error.message})`
+            : `Repository label ${label} cannot be read; it is not created (${error.message})`
         );
       }
       try {
@@ -257,7 +265,7 @@ export function createGhTracker({
         if (signal?.aborted || error?.status !== 404) throw error;
         // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
         throw new Error(
-          `Repository label ${label} does not exist; create it with gh label create ${label} (${error.message})`
+          `Repository label ${label} is not on the issue or does not exist (${error.message})`
         );
       }
     },

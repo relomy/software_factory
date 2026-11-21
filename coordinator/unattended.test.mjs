@@ -205,8 +205,10 @@ for (const [name, stderr, wording] of [
       const session = await writerAccess(args, {
         stateDirectory: state,
         gh: async () => {
+          const status = /HTTP(?: error)? (\d{3})/u.exec(stderr)?.[1];
           throw Object.assign(new Error(`gh api failed (exit 1): ${stderr}`), {
             exitCode: 1,
+            ...(status ? { status: Number(status) } : {}),
           });
         },
       });
@@ -237,6 +239,113 @@ for (const [label, status] of [
       await assert.rejects(session.gh(["api", "user"]), /stopped/u);
       assert.equal(session.access.signal.aborted, true);
     }));
+
+test("real gh 404s on activity label existence reads leave unattended access open", () =>
+  fixture(async ({ args, state, root }) => {
+    const script = join(root, "gh-404");
+    await writeFile(
+      script,
+      `#!${process.execPath}\nconst args = process.argv.slice(2).join(' ');\nif (args.includes('/labels/agent%3A')) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\nconsole.log('{}');\n`
+    );
+    await chmod(script, 0o700);
+    const runner = createGhRunner({ command: script });
+    const session = await writerAccess(args, {
+      stateDirectory: state,
+      gh: runner,
+    });
+    const tracker = createGhTracker({
+      repo: "example/fixture",
+      gh: session.gh,
+    });
+    for (const label of ["agent:in-progress", "agent:needs-attention"]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep each label request ordered through one unattended session.
+      await assert.rejects(
+        tracker.addIssueLabel({ repo: "example/fixture", issue: 1, label }),
+        (error) => {
+          assert.match(error.message, new RegExp(label));
+          assert.match(error.message, /gh label create/);
+          return true;
+        }
+      );
+    }
+    assert.equal(session.access.signal.aborted, false);
+    await session.gh(["api", "repos/example/fixture/issues/1/comments"]);
+  }));
+
+for (const operation of ["add", "remove"])
+  test(`activity label ${operation} HTTP 404 leaves unattended access open`, () =>
+    fixture(async ({ args, state }) => {
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async (argv) => {
+          const command = argv.join(" ");
+          if (
+            command.includes("/labels/agent%3A") &&
+            !command.includes("issues/1/labels")
+          )
+            return "{}";
+          if (
+            command.includes("--method POST") ||
+            command.includes("--method DELETE")
+          )
+            throw Object.assign(new Error("HTTP 404"), {
+              status: 404,
+              exitCode: 1,
+            });
+          return "{}";
+        },
+      });
+      const tracker = createGhTracker({
+        repo: "example/fixture",
+        gh: session.gh,
+      });
+      const request =
+        operation === "add"
+          ? tracker.addIssueLabel({
+              repo: "example/fixture",
+              issue: 1,
+              label: "agent:in-progress",
+            })
+          : tracker.removeIssueLabel({
+              repo: "example/fixture",
+              issue: 1,
+              label: "agent:in-progress",
+            });
+      await assert.rejects(
+        request,
+        operation === "add"
+          ? /could not be added/
+          : /not on the issue or does not exist/
+      );
+      assert.equal(session.access.signal.aborted, false);
+      await session.gh(["api", "later call"]);
+    }));
+
+test("activity label HTTP 401 still stops unattended access", () =>
+  fixture(async ({ args, state }) => {
+    const session = await writerAccess(args, {
+      stateDirectory: state,
+      gh: async () => {
+        throw Object.assign(new Error("gh: Bad credentials (HTTP 401)"), {
+          status: 401,
+          exitCode: 1,
+        });
+      },
+    });
+    const tracker = createGhTracker({
+      repo: "example/fixture",
+      gh: session.gh,
+    });
+    await assert.rejects(
+      tracker.addIssueLabel({
+        repo: "example/fixture",
+        issue: 1,
+        label: "agent:in-progress",
+      }),
+      /HTTP status 401/
+    );
+    assert.equal(session.access.signal.aborted, true);
+  }));
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
