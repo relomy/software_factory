@@ -2,6 +2,8 @@
 
 Status: accepted 2026-11-15 (#153, with #154–#159); revisit if the factory gains more than one operator host or a real scheduler.
 
+2026-11-21: A per-run label preflight (#340) was rejected in favour of one-time label setup documentation and a best-effort missing-label warning; the warning does not stop unattended GitHub access.
+
 ## Context
 
 An operator cannot see from a source issue whether a factory execution is in progress. A crash leaves a saved `running` record and a stale label, and a saved terminal outcome does not prove that the coordinator's descendants (sandbox, model, checks) stopped. The factory has one or a few runs, not a distributed scheduling problem, so any answer has to stay small, keep retained work, and never turn a successful execution into a failure.

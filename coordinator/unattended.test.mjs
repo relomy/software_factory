@@ -210,6 +210,32 @@ for (const [name, stderr, wording] of [
       await assert.rejects(session.gh(["api", "user"]), wording);
     }));
 
+for (const [label, status] of [
+  ["release", 404],
+  ["agent:in-progress", 403],
+])
+  test(`activity label ${label} HTTP ${status} still stops unattended access`, () =>
+    fixture(async ({ args, state }) => {
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          throw Object.assign(
+            new Error(`gh api failed (exit 1): HTTP ${status}`),
+            { exitCode: 1, status }
+          );
+        },
+      });
+      await assert.rejects(
+        session.gh(["api", "repos/o/r/labels/test"], {
+          operation: "activity label existence read",
+          activityLabel: label,
+        }),
+        new RegExp(`HTTP status ${status}`)
+      );
+      await assert.rejects(session.gh(["api", "user"]), /stopped/u);
+      assert.equal(session.access.signal.aborted, true);
+    }));
+
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
