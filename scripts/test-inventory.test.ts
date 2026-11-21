@@ -177,6 +177,39 @@ test("a changed lockfile gets its own install at base; an unchanged one is share
 test("leaves the caller's checkout, the worktree list and the temp directory as found", (t) => {
   const f = fixture(t, { "a.test.mjs": testFile("one") });
   f.write({ "a.test.mjs": testFile("one", "two") });
+  assertLeavesNothingBehind(t, f, () => {
+    compare(f, ["a.test.mjs"]);
+    assert.throws(() =>
+      withBaseWorktree(f.root, "HEAD", () => {
+        throw new Error("boom");
+      })
+    );
+  });
+  assert.equal(git(f.root, ["config", "core.bare"]).trim(), "false");
+});
+
+test("the leak check fails when the tool leaves its own scratch directory behind", (t) => {
+  const f = fixture(t, { "a.test.mjs": testFile("one") });
+  assert.throws(
+    () =>
+      assertLeavesNothingBehind(t, f, () =>
+        withBaseWorktree(f.root, "HEAD", () => {
+          // The same name and parent withBaseWorktree gives its scratch directory.
+          mkdtempSync(join(tmpdir(), "test-inventory-"));
+        })
+      ),
+    (error: Error) =>
+      error.name === "AssertionError" && /test-inventory-/.test(error.message)
+  );
+});
+
+// Points the tool's TMPDIR at a directory only this call uses, so a process
+// elsewhere in the shared temp directory cannot change what is listed.
+function assertLeavesNothingBehind(
+  t: TestContext,
+  f: Fixture,
+  action: () => void
+): void {
   const privateTmp = mkdtempSync(join(tmpdir(), "test-inventory-test-"));
   const previousTmpdir = process.env.TMPDIR;
   process.env.TMPDIR = privateTmp;
@@ -185,27 +218,15 @@ test("leaves the caller's checkout, the worktree list and the temp directory as 
     else process.env.TMPDIR = previousTmpdir;
     rmSync(privateTmp, { recursive: true, force: true });
   });
-  const before = {
+  const snapshot = () => ({
     status: f.status(),
     worktrees: git(f.root, ["worktree", "list"]),
     temp: scratchDirs(privateTmp),
-  };
-  compare(f, ["a.test.mjs"]);
-  assert.throws(() =>
-    withBaseWorktree(f.root, "HEAD", () => {
-      throw new Error("boom");
-    })
-  );
-  assert.deepEqual(
-    {
-      status: f.status(),
-      worktrees: git(f.root, ["worktree", "list"]),
-      temp: scratchDirs(privateTmp),
-    },
-    before
-  );
-  assert.equal(git(f.root, ["config", "core.bare"]).trim(), "false");
-});
+  });
+  const before = snapshot();
+  action();
+  assert.deepEqual(snapshot(), before);
+}
 
 function scratchDirs(directory: string): string[] {
   return readdirSync(directory).filter(
