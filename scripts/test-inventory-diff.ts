@@ -43,7 +43,9 @@ export function formatReport(input: {
 // multiset check of the head lines against the base lines: unchanged lines
 // cancel, moved lines cancel across places. Import lines and blank lines are
 // dropped, leading whitespace is ignored, and a leading `export ` is stripped,
-// since splits add or change them. Reported unmatched lines retain their text.
+// since splits add or change them. This can hide a changed string value when a
+// continuation line in a multi-line template literal is dedented. Reported
+// unmatched lines retain their text.
 export function unmatchedAddedLines(base: string, head: string): string[] {
   const available = new Map<string, number>();
   for (const { key: normalized } of significantLines(base)) {

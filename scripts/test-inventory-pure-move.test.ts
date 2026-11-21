@@ -38,6 +38,48 @@ test("pure move ignores leading whitespace when a function is dedented", (t) => 
   assert.equal(result.exitCode, 0, result.output);
 });
 
+test("pure move accepts tabs in place of leading spaces", (t) => {
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "source.ts": "function help() {\n  const value = 1;\n  return value;\n}\n",
+  });
+  f.write({
+    "source.ts": "",
+    "helper.ts": "function help() {\n\tconst value = 1;\n\treturn value;\n}\n",
+  });
+  const result = compare(f, ["a.test.ts", "source.ts", "helper.ts"]);
+  assert.equal(result.exitCode, 0, result.output);
+});
+
+test("pure move rejects changed interior whitespace", (t) => {
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "source.ts": 'const value = "x  y";\n',
+  });
+  f.write({
+    "source.ts": "",
+    "helper.ts": 'const value = "x   y";\n',
+  });
+  const result = compare(f, ["a.test.ts", "source.ts", "helper.ts"]);
+  assert.equal(result.exitCode, 1, result.output);
+  assert.deepEqual(unmatchedLines(result.output), [
+    '  + const value = "x   y";',
+  ]);
+});
+
+test("pure move can miss changed template literal content after dedenting", (t) => {
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "source.ts": "const text = `first\n    second\n`;\n",
+  });
+  f.write({
+    "source.ts": "",
+    "helper.ts": "const text = `first\nsecond\n`;\n",
+  });
+  const result = compare(f, ["a.test.ts", "source.ts", "helper.ts"]);
+  assert.equal(result.exitCode, 0, result.output);
+});
+
 test("pure move reports only the declaration when a class method moves", (t) => {
   const f = fixture(t, {
     "a.test.ts": testFile("one"),
