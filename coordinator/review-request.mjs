@@ -70,10 +70,11 @@ const SAVED_PULL_REQUEST_URL =
  * facts, never from pull request text: the pull request supplies only the task id marker that locates the record,
  * which the record's own facts must then confirm.
  *   tracker.getPullRequest({ number }) -> { number, state, branch, head, crossRepository, body, ... }
- *   -> { taskId, source, branch }   (`taskId` is a fresh review task id; `source` the saved association)
+ *   -> { source, branch }   (`source` is the saved association; `branch` belongs to the caller's review `taskId`)
  */
 export async function prepareReviewRequest({
   pullRequest: number,
+  taskId,
   tracker,
   repository,
   stateDirectory,
@@ -138,8 +139,13 @@ export async function prepareReviewRequest({
       `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`
     );
 
-  const taskId = `review-${number}-${randomBytes(4).toString("hex")}`;
-  return { taskId, source, branch: publicationBranch(taskId) };
+  return { source, branch: publicationBranch(taskId) };
+}
+
+// A fresh review task id. The caller mints it before reading anything, so writers can be given the task's own diagnostics
+// directory.
+export function newReviewTaskId(pullRequest) {
+  return `review-${pullRequest}-${randomBytes(4).toString("hex")}`;
 }
 
 // The factory run marker names the saved run. Several different markers are ambiguous; a marker that is not a valid

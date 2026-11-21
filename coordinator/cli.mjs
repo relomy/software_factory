@@ -63,6 +63,7 @@ import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
   REVIEW_USAGE,
   parseReviewArguments,
+  newReviewTaskId,
   prepareReviewRequest,
   reviewTask,
 } from "./review-request.mjs";
@@ -226,13 +227,16 @@ async function prepareReview(args, { createWriters }) {
   const stateDirectory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
+  const taskId = newReviewTaskId(pullRequest);
   const writers = await createWriters({
     repositoryPath,
     issue: pullRequest,
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
     closesIssue: undefined,
   });
-  const { taskId, source, branch } = await prepareReviewRequest({
+  const { source, branch } = await prepareReviewRequest({
     pullRequest,
+    taskId,
     tracker: writers.tracker,
     repository: repositorySlug(repositoryPath),
     stateDirectory,
