@@ -192,6 +192,16 @@ export async function runTask(
     invocationId: diagnosticsRunId,
     invocationKind: resumeChecks || resumePublication ? "recovery" : "initial",
   });
+  const phaseObservation = (phase, attempt) =>
+    typeof options.observer?.detail === "function"
+      ? (facts) =>
+          observe("detail", {
+            ...facts,
+            ...observationIdentity(),
+            phase,
+            attempt,
+          })
+      : undefined;
 
   try {
     // Issue activity: scope and admission are decided under the lease, before anything is saved or accepted.
@@ -363,6 +373,7 @@ export async function runTask(
         }
         if (!phaseRunner.reportsReadiness) await acceptOnce();
         const rawResult = await phaseRunner.run(name, {
+          observation: phaseObservation(name, historyEntry.attempt),
           readyForFirstTurn: acceptOnce,
           ...(discussion ? { discussion } : {}),
           task,
@@ -545,6 +556,11 @@ export async function runTask(
           const result = await phaseRunner.run("checks", {
             task,
             baseline: true,
+            observation: phaseObservation(
+              "checks",
+              state.history.findLast((entry) => entry.phase === "checks")
+                ?.attempt
+            ),
             head: commit,
             currentHead: commit,
             startingCommit: state.startingCommit,

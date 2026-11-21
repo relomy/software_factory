@@ -25,6 +25,7 @@ export async function openTaskSandboxes({
   setupCommands = [],
   setupTimeoutMs,
   recordSetup,
+  recordModelSetup,
   prepareWorktree,
   signal,
   preserveWorktree = false,
@@ -64,7 +65,7 @@ export async function openTaskSandboxes({
     }
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
-  const open = async (scope, on = worktree) => {
+  const open = async (scope, on = worktree, observeSetup) => {
     const sandbox = await on.createSandbox({
       sandbox: sandboxProvider(optionsFor(scope)),
     });
@@ -79,7 +80,10 @@ export async function openTaskSandboxes({
           workingDirectory: on.worktreePath ?? cwd,
           setupTimeoutMs,
           signal,
-          recordSetup,
+          recordSetup(record) {
+            observeSetup?.(record);
+            return recordSetup?.(record);
+          },
         });
     } catch (error) {
       await closeSandbox(sandbox);
@@ -90,7 +94,7 @@ export async function openTaskSandboxes({
 
   let model;
   try {
-    model = await open("model");
+    model = await open("model", worktree, recordModelSetup);
   } catch (error) {
     // Nothing is left open: the sandbox is already closed, so only the worktree remains.
     if (!preserveWorktree && !cleanupFailure) await worktree.close();
@@ -103,8 +107,8 @@ export async function openTaskSandboxes({
     // A fresh checks sandbox (setup run in it) for one checks attempt, closed when `use` settles. Nothing is
     // cached: a failed open leaves nothing behind, and the next attempt sets up again against the current head.
     // Opened only for checks, so model phases never get a /tmp-capable sandbox.
-    async withChecks(use) {
-      const sandbox = await open("checks");
+    async withChecks(use, observeSetup) {
+      const sandbox = await open("checks", worktree, observeSetup);
       activeChecks = sandbox;
       try {
         return await use(sandbox);
@@ -121,7 +125,12 @@ export async function openTaskSandboxes({
     // commits and files are untouched. `aroundChecks` covers setup, use and sandbox close, after host ref
     // creation and before host disposal. Retained baseline refs remain protected during sandbox execution.
     // Unless preservation is requested, `discardWorktree` removes the worktree and branch after use.
-    async withBaselineChecks(commit, use, aroundChecks = (work) => work()) {
+    async withBaselineChecks(
+      commit,
+      use,
+      aroundChecks = (work) => work(),
+      observeSetup
+    ) {
       const baselineBranch = `${branch}-baseline`;
       const baseline = await createWorktree({
         cwd,
@@ -133,7 +142,7 @@ export async function openTaskSandboxes({
       });
       try {
         return await aroundChecks(async () => {
-          const sandbox = await open("checks", baseline);
+          const sandbox = await open("checks", baseline, observeSetup);
           try {
             return await use(sandbox);
           } finally {

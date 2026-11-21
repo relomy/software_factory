@@ -35,6 +35,11 @@ import {
 } from "./sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import {
+  observeCodexTurn,
+  observeOperation,
+  observeSetup,
+} from "./phase-observations.mjs";
 import { setupFinding } from "./sandbox-setup.mjs";
 import {
   buildPhasePrompt,
@@ -213,6 +218,10 @@ export class SandcastlePhaseRunner {
   }
 
   async run(phase, context) {
+    const observation =
+      this.modelSelection?.provider === "codex"
+        ? context.observation
+        : undefined;
     if (phase !== "checks") {
       assertModelSelection(this.modelSelection);
       if (
@@ -232,6 +241,7 @@ export class SandcastlePhaseRunner {
     await this.open(context.signal, context.currentHead, {
       recordSandboxHooks: context.recordSandboxHooks,
       recordSandcastleIgnore: context.recordSandcastleIgnore,
+      observation,
     });
     if (phase === "checks") {
       // Checks run model-authored code, so they get the same source-git detection as a model phase.
@@ -241,15 +251,17 @@ export class SandcastlePhaseRunner {
         guard.around(work, { onInformational: context.recordSourceGitNotes });
       // Baseline ref creation/retention belongs to the host, outside the guarded sandbox lifetime.
       return context.baseline
-        ? await this.runChecks(context, aroundChecks)
-        : await aroundChecks(() => this.runChecks(context));
+        ? await this.runChecks(context, aroundChecks, observation)
+        : await aroundChecks(() =>
+            this.runChecks(context, undefined, observation)
+          );
     }
     if (
       !["implementation", "review", "correction", "exploration"].includes(phase)
     ) {
       throw new Error(`Unsupported Sandcastle phase: ${phase}`);
     }
-    return await this.runAgentPhase(phase, context);
+    return await this.runAgentPhase(phase, { ...context, observation });
   }
 
   // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
@@ -287,7 +299,7 @@ export class SandcastlePhaseRunner {
   async open(
     signal,
     expectedHead = this.task.input.head,
-    { recordSandboxHooks, recordSandcastleIgnore } = {}
+    { recordSandboxHooks, recordSandcastleIgnore, observation } = {}
   ) {
     if (this.closing)
       throw new Error("Execution cleanup has started; start a new run");
@@ -393,6 +405,8 @@ export class SandcastlePhaseRunner {
         setupCommands: this.setup,
         setupTimeoutMs: this.commandTimeoutMs,
         recordSetup: (record) => this.writeSetupDiagnostic(record),
+        recordModelSetup: (record) =>
+          observeSetup(observation, "model", record),
         // Host-side, before setup: the hooks the model's commits need (see sandbox-hooks.mjs).
         prepareWorktree: (worktreePath) =>
           this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
@@ -579,16 +593,20 @@ export class SandcastlePhaseRunner {
   // Every checks attempt runs in a checks sandbox of its own with the repo's setup run in it first; a baseline
   // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
   // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
-  async runChecks(context, aroundBaselineChecks) {
-    const run = (sandbox) => this.runChecksIn(context, sandbox);
+  async runChecks(context, aroundBaselineChecks, observation) {
+    const scope = context.baseline ? "baseline" : "head";
+    const setup = (record) => observeSetup(observation, scope, record);
+    const run = (sandbox) =>
+      this.runChecksIn(context, sandbox, observation, scope);
     try {
       return context.baseline
         ? await this.taskSandboxes.withBaselineChecks(
             context.head,
             run,
-            aroundBaselineChecks
+            aroundBaselineChecks,
+            setup
           )
-        : await this.taskSandboxes.withChecks(run);
+        : await this.taskSandboxes.withChecks(run, setup);
     } catch (error) {
       if (!error?.setupFailure) throw error;
       return {
@@ -599,7 +617,7 @@ export class SandcastlePhaseRunner {
     }
   }
 
-  async runChecksIn(context, sandbox) {
+  async runChecksIn(context, sandbox, observation, scope) {
     const checkTempRoot = await this.prepareCheckEnvironment(sandbox);
     const failures = [];
     const diagnostics = [];
@@ -618,11 +636,17 @@ export class SandcastlePhaseRunner {
         let result;
         try {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          result = await this.execWithDeadline(
-            `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
-            this.commandTimeoutMs,
-            context.signal,
-            sandbox
+          result = await observeOperation(
+            observation,
+            { kind: "check", scope, sequence: index + 1 },
+            () =>
+              this.execWithDeadline(
+                `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
+                this.commandTimeoutMs,
+                context.signal,
+                sandbox
+              ),
+            (execution) => (execution.exitCode === 0 ? "completed" : "failed")
           );
         } catch (error) {
           const failure =
@@ -800,40 +824,47 @@ export class SandcastlePhaseRunner {
       // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
       result = await guard.around(
         async () => {
-          const first = (turn = await this.sandbox
-            .run({
-              name: `factory-${phase}`,
-              // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-              agent:
-                this.modelSelection.provider === "claude"
-                  ? claudeCode(this.model, {
-                      captureSessions: true,
-                      sessionStorage: this.claudeSessionStorage,
-                      permissionMode: "bypassPermissions",
-                      env: {
-                        ...agentTempEnvironment(agentTempDirectory),
-                        CLAUDE_CODE_TMPDIR: agentTempDirectory,
-                        CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
-                        CLAUDE_CODE_OAUTH_TOKEN: await this.readClaudeToken(),
-                      },
-                    })
-                  : codex(this.model, {
-                      captureSessions: true,
-                      sessionStorage: this.codexSessionStorage,
-                      ...(agentTempDirectory
-                        ? { env: agentTempEnvironment(agentTempDirectory) }
-                        : {}),
-                    }),
-              promptFile: built.promptFile,
-              promptArgs: built.arguments,
-              maxIterations: 1,
-              // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
-              idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
-              completionTimeoutSeconds: 15,
-              signal: context.signal,
-              logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
-            })
-            .catch(invocationFailure));
+          const first = (turn = await observeCodexTurn(
+            context.observation,
+            1,
+            async () =>
+              this.sandbox
+                .run({
+                  name: `factory-${phase}`,
+                  // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+                  agent:
+                    this.modelSelection.provider === "claude"
+                      ? claudeCode(this.model, {
+                          captureSessions: true,
+                          sessionStorage: this.claudeSessionStorage,
+                          permissionMode: "bypassPermissions",
+                          env: {
+                            ...agentTempEnvironment(agentTempDirectory),
+                            CLAUDE_CODE_TMPDIR: agentTempDirectory,
+                            CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
+                            CLAUDE_CODE_OAUTH_TOKEN:
+                              await this.readClaudeToken(),
+                          },
+                        })
+                      : codex(this.model, {
+                          captureSessions: true,
+                          sessionStorage: this.codexSessionStorage,
+                          ...(agentTempDirectory
+                            ? { env: agentTempEnvironment(agentTempDirectory) }
+                            : {}),
+                        }),
+                  promptFile: built.promptFile,
+                  promptArgs: built.arguments,
+                  maxIterations: 1,
+                  // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
+                  idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+                  completionTimeoutSeconds: 15,
+                  signal: context.signal,
+                  logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
+                })
+                .catch(invocationFailure),
+            this.findCodexSession
+          ));
           const firstRead = (read = readAgentResult(first.stdout, phase));
           if (firstRead.kind === "valid" || typeof first.resume !== "function")
             return first;
@@ -857,18 +888,24 @@ export class SandcastlePhaseRunner {
           });
           let resumed;
           try {
-            resumed = await first
-              .resume(
-                firstRead.kind === "invalid"
-                  ? invalidResultPrompt(firstRead)
-                  : CONTINUATION_PROMPT,
-                {
-                  logging: modelLogging(
-                    continuationLogPath.replace(/\.log$/, ".raw.log")
-                  ),
-                }
-              )
-              .catch(invocationFailure);
+            resumed = await observeCodexTurn(
+              context.observation,
+              2,
+              () =>
+                first
+                  .resume(
+                    firstRead.kind === "invalid"
+                      ? invalidResultPrompt(firstRead)
+                      : CONTINUATION_PROMPT,
+                    {
+                      logging: modelLogging(
+                        continuationLogPath.replace(/\.log$/, ".raw.log")
+                      ),
+                    }
+                  )
+                  .catch(invocationFailure),
+              this.findCodexSession
+            );
           } catch (error) {
             // An abort ends the phase as it does in the first turn.
             if (context.signal?.aborted) throw error;

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
+import { detailMetadata, ordinal } from "./observation-detail.mjs";
 
 const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
 
@@ -90,6 +91,12 @@ const hash = (domain, ...parts) =>
   createHash("sha256")
     .update(JSON.stringify([domain, ...parts]))
     .digest("hex");
+export function traceIdForRun(runId) {
+  if (typeof runId !== "string" || !uuid.test(runId))
+    throw new Error("Expected a Run ID UUID");
+  return hash("trace", runId).slice(0, 32);
+}
+
 const attr = (key, value) => ({
   key,
   value:
@@ -108,6 +115,10 @@ export function createObserver({
   const capacity = Number.isInteger(limit)
     ? Math.max(0, Math.min(limit, 128))
     : 128;
+  const attemptReserve = Math.min(32, capacity);
+  let rootQueued = false;
+  let attempts = 0;
+  let dropped = 0;
   let flushing;
   function observe(kind, facts) {
     if (!uuid.test(facts.runId ?? "") || !uuid.test(facts.invocationId ?? ""))
@@ -121,20 +132,26 @@ export function createObserver({
       end < start
     )
       return;
-    if (
-      kind === "attempt" &&
-      (!Number.isInteger(facts.attempt) ||
-        facts.attempt < 1 ||
-        facts.attempt > 10000)
-    )
-      return;
+    if (kind !== "run" && !ordinal(facts.attempt)) return;
     const phase = phases.has(facts.phase) ? facts.phase : "other";
     const outcome = outcomes.has(facts.outcome) ? facts.outcome : "unknown";
-    const traceId = hash("trace", facts.runId).slice(0, 32);
+    const traceId = traceIdForRun(facts.runId);
     const root = hash("root", facts.runId).slice(0, 16);
+    const attemptSpan = hash(
+      "attempt-span",
+      facts.runId,
+      facts.invocationId,
+      phase,
+      facts.attempt
+    ).slice(0, 16);
+    const detail = kind === "detail" ? detailMetadata(facts) : null;
+    if (kind === "detail" && !detail) return;
+    const name = detail ? facts.kind : kind;
+    const turnSpan = (sequence) =>
+      hash("turn", attemptSpan, sequence).slice(0, 16);
     const metadata = {
-      schema_version: 1,
-      observation_kind: kind,
+      schema_version: detail ? 2 : 1,
+      observation_kind: name,
       run_id: hash("run", facts.runId).slice(0, 32),
       invocation_id: hash("invocation", facts.invocationId).slice(0, 32),
       correlation_status: "known",
@@ -143,7 +160,7 @@ export function createObserver({
         : "unknown",
       outcome,
     };
-    if (kind === "attempt")
+    if (kind !== "run")
       Object.assign(metadata, {
         attempt_id: hash(
           "attempt-correlation",
@@ -153,6 +170,10 @@ export function createObserver({
         ).slice(0, 32),
         phase,
         attempt_number: facts.attempt,
+      });
+    if (detail) Object.assign(metadata, detail);
+    if (kind === "attempt")
+      Object.assign(metadata, {
         result_repair: ["observed", "not-observed"].includes(facts.repair)
           ? facts.repair
           : "unknown",
@@ -163,15 +184,28 @@ export function createObserver({
       spanId:
         kind === "run"
           ? root
-          : hash(
-              "attempt-span",
-              facts.runId,
-              facts.invocationId,
-              phase,
-              facts.attempt
-            ).slice(0, 16),
-      ...(kind === "attempt" ? { parentSpanId: root } : {}),
-      name: `factory.${kind}`,
+          : kind === "attempt"
+            ? attemptSpan
+            : name === "turn"
+              ? turnSpan(detail.sequence)
+              : hash(
+                  name,
+                  attemptSpan,
+                  detail.scope ?? null,
+                  detail.turn ?? null,
+                  detail.sequence
+                ).slice(0, 16),
+      ...(kind !== "run"
+        ? {
+            parentSpanId:
+              kind === "attempt"
+                ? root
+                : name === "action"
+                  ? turnSpan(detail.turn)
+                  : attemptSpan,
+          }
+        : {}),
+      name: `factory.${name}`,
       kind: 1,
       startTimeUnixNano: (BigInt(start) * 1000000n).toString(),
       endTimeUnixNano: (BigInt(end) * 1000000n).toString(),
@@ -186,11 +220,27 @@ export function createObserver({
         ? { status: { code: 2 } }
         : {}),
     };
-    if (queue.length < capacity) queue.push(span);
+    // The root and attempts frame every trace, so detail spans may not take their slots. The root is emitted last.
+    const rootPending = rootQueued ? 0 : 1;
+    const attemptsPending = Math.max(0, attemptReserve - attempts);
+    const room =
+      kind === "run"
+        ? 0
+        : kind === "attempt"
+          ? rootPending
+          : rootPending + attemptsPending;
+    if (queue.length + room >= capacity) {
+      dropped += 1;
+      return;
+    }
+    if (kind === "run") rootQueued = true;
+    if (kind === "attempt") attempts += 1;
+    queue.push(span);
   }
   return {
     run: (facts) => observe("run", facts),
     attempt: (facts) => observe("attempt", facts),
+    detail: (facts) => observe("detail", facts),
     flush() {
       flushing ??= deliver();
       return flushing;
@@ -198,6 +248,13 @@ export function createObserver({
   };
   async function deliver() {
     if (!queue.length || typeof send !== "function") return;
+    // Truncation is visible on the structural spans, which are never dropped for detail.
+    if (dropped)
+      for (const span of queue)
+        if (span.name === "factory.run" || span.name === "factory.attempt")
+          span.attributes.push(
+            attr("langfuse.observation.metadata.spans_dropped", dropped)
+          );
     const body = {
       resourceSpans: [
         {
