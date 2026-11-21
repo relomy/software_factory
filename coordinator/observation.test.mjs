@@ -486,9 +486,14 @@ test("queue overflow, transport throw and rejection are bounded", async () => {
   });
   for (let attempt = 1; attempt < 1000; attempt++)
     observer.attempt({ ...facts, attempt });
+  observer.run(facts);
   await Promise.all([observer.flush(), observer.flush()]);
   assert.equal(bodies.length, 1);
-  assert.equal(spansIn(bodies).length, 2);
+  // One slot stays reserved for the root, which is emitted after the attempts.
+  assert.deepEqual(
+    spansIn(bodies).map((span) => span.name),
+    ["factory.attempt", "factory.run"]
+  );
 });
 
 test("stalled delivery aborts within the overall deadline", async (t) => {

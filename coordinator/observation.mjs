@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
-import { codexActionNames } from "./codex-actions.mjs";
+import { detailMetadata, ordinal } from "./observation-detail.mjs";
 
 const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
 
@@ -97,35 +97,6 @@ export function traceIdForRun(runId) {
   return hash("trace", runId).slice(0, 32);
 }
 
-const detailKinds = new Set(["setup", "check", "turn", "action"]);
-const ordinal = (value) =>
-  Number.isInteger(value) && value >= 1 && value <= 10000;
-function detailMetadata(facts) {
-  if (!detailKinds.has(facts.kind) || !ordinal(facts.sequence)) return null;
-  const metadata = { sequence: facts.sequence };
-  if (facts.kind === "action") {
-    if (![1, 2].includes(facts.turn)) return null;
-    metadata.turn = facts.turn;
-    metadata.action = codexActionNames.includes(facts.action)
-      ? facts.action
-      : "unknown";
-    metadata.timing =
-      facts.timing === "call-to-result" ? facts.timing : "unknown";
-  } else if (facts.kind === "turn") {
-    metadata.action_coverage =
-      facts.coverage === "available" ? "available" : "unknown";
-  } else {
-    if (!["head", "baseline", "model"].includes(facts.scope)) return null;
-    metadata.scope = facts.scope;
-  }
-  if (
-    Number.isInteger(facts.exitCode) &&
-    facts.exitCode >= 0 &&
-    facts.exitCode <= 255
-  )
-    metadata.exit_code = facts.exitCode;
-  return metadata;
-}
 const attr = (key, value) => ({
   key,
   value:
@@ -144,6 +115,10 @@ export function createObserver({
   const capacity = Number.isInteger(limit)
     ? Math.max(0, Math.min(limit, 128))
     : 128;
+  const attemptReserve = Math.min(32, capacity);
+  let rootQueued = false;
+  let attempts = 0;
+  let dropped = 0;
   let flushing;
   function observe(kind, facts) {
     if (!uuid.test(facts.runId ?? "") || !uuid.test(facts.invocationId ?? ""))
@@ -245,7 +220,22 @@ export function createObserver({
         ? { status: { code: 2 } }
         : {}),
     };
-    if (queue.length < capacity) queue.push(span);
+    // The root and attempts frame every trace, so detail spans may not take their slots. The root is emitted last.
+    const rootPending = rootQueued ? 0 : 1;
+    const attemptsPending = Math.max(0, attemptReserve - attempts);
+    const room =
+      kind === "run"
+        ? 0
+        : kind === "attempt"
+          ? rootPending
+          : rootPending + attemptsPending;
+    if (queue.length + room >= capacity) {
+      dropped += 1;
+      return;
+    }
+    if (kind === "run") rootQueued = true;
+    if (kind === "attempt") attempts += 1;
+    queue.push(span);
   }
   return {
     run: (facts) => observe("run", facts),
@@ -258,6 +248,13 @@ export function createObserver({
   };
   async function deliver() {
     if (!queue.length || typeof send !== "function") return;
+    // Truncation is visible on the structural spans, which are never dropped for detail.
+    if (dropped)
+      for (const span of queue)
+        if (span.name === "factory.run" || span.name === "factory.attempt")
+          span.attributes.push(
+            attr("langfuse.observation.metadata.spans_dropped", dropped)
+          );
     const body = {
       resourceSpans: [
         {
