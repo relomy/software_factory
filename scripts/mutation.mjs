@@ -73,8 +73,8 @@ const mutationRunnerFiles = new Set([
 export function eligible(path) {
   return (
     !mutationRunnerFiles.has(path) &&
-    /^(coordinator|scripts)\/[\s\S]+\.mjs$/.test(path) &&
-    !/\.(test|spec)\.mjs$/.test(path) &&
+    /^(coordinator|scripts)\/[\s\S]+\.(mjs|ts)$/.test(path) &&
+    !/\.(test|spec)\.(mjs|ts)$|\.d\.ts$/.test(path) &&
     !/(^|\/)(fixtures?|test-support|tests?|__tests__|diagnostics|generated|node_modules|dist|build|coverage|reports)(\/|$)/.test(
       path
     )

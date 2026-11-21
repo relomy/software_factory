@@ -181,7 +181,7 @@ export default {
   rules: {
     "portable-test-commands": {
       create(context) {
-        if (!context.filename.endsWith(".test.mjs")) return {};
+        if (!/\.test\.(mjs|ts)$/.test(context.filename)) return {};
         const namedImports = new Map();
         const moduleImports = new Set();
         return {
