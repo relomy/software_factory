@@ -17,7 +17,15 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
   `agent:needs-attention` under the same lease. Accepting an implementation or
   publication recovery clears attention. It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
-  on the repository. If the writer stops, run the task-specific
+  on the repository. A missing label produces a best-effort warning and does
+  not stop unattended GitHub access. Create the labels once in the repository:
+
+  ```sh
+  gh label create agent:in-progress --repo owner/name
+  gh label create agent:needs-attention --repo owner/name
+  ```
+
+  If another writer failure stops access, run the task-specific
   `repair-activity` command manually to reconcile the latest attempt.
 
 ## Direct invocation
@@ -31,7 +39,7 @@ The normalized source repository and issue (`sourceAssociation` in run state) co
 
 Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
 
-The GitHub operations are: list the issue's labels (all pages), check that the repository label exists, add the named label (`POST .../issues/{n}/labels` with `{"labels":["agent:in-progress"]}`, which appends) and remove it (`DELETE .../issues/{n}/labels/agent%3Ain-progress`). The token needs Issues (or Pull requests) write access to the repository. GitHub's reference does not say what a missing label does on add, so the coordinator checks first rather than relying on it.
+The GitHub operations are: list the issue's labels (all pages), check that the repository label exists, add the named label (`POST .../issues/{n}/labels` with `{"labels":["agent:in-progress"]}`, which appends) and remove it (`DELETE .../issues/{n}/labels/agent%3Ain-progress`). The token needs Issues (or Pull requests) write access to the repository. A missing activity label is reported with its `gh label create` command; its 404 does not close unattended GitHub access. Other GitHub failures keep their existing behavior.
 
 ## Visible skips
 

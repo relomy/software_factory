@@ -92,11 +92,12 @@ export function createGhTracker({
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const token = credentialToken(credential);
   const env = token ? { GH_TOKEN: token } : undefined;
-  const call = (args, input, signal) =>
+  const call = (args, input, signal, operation, activityLabel) =>
     gh(args, {
       ...(env ? { env } : {}),
       ...(input !== undefined ? { input } : {}),
       ...(signal ? { signal } : {}),
+      ...(operation ? { operation, activityLabel } : {}),
     });
   const json = async (args) => JSON.parse((await call(args)) || "null");
   const pages = async (path) => {
@@ -150,12 +151,19 @@ export function createGhTracker({
   // Issue activity labels: complete observation and one named label added or removed, nothing else. GitHub
   // documents POST .../labels as adding to the existing labels (PUT is the replacing form, never used here) but
   // does not say a missing label is refused, so the label's existence is checked first and it is never created.
-  const labelCall = async (repoName, args, input, signal) => {
+  const labelCall = async (
+    repoName,
+    args,
+    input,
+    signal,
+    operation,
+    activityLabel
+  ) => {
     // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
     if (String(repoName).toLowerCase() !== repo.toLowerCase())
       throw new Error(`This tracker writes to ${repo}, not ${repoName}`);
     try {
-      return await call(args, input, signal);
+      return await call(args, input, signal, operation, activityLabel);
     } catch (error) {
       // gh stderr must never carry the credential into a diagnostic.
       if (token && error instanceof Error && error.message.includes(token))
@@ -194,42 +202,64 @@ export function createGhTracker({
           repoName,
           ["api", `repos/${repo}/labels/${encodeURIComponent(label)}`],
           undefined,
-          signal
+          signal,
+          "activity label existence read",
+          label
         );
       } catch (error) {
         if (signal?.aborted) throw error;
         // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the label failure summary without retaining raw transport fields or nested causes.
         throw new Error(
-          `Repository label ${label} does not exist or cannot be read; it is not created (${error.message})`
+          `Repository label ${label} does not exist or cannot be read; it is not created. Create it with gh label create ${label} (${error.message})`
         );
       }
-      await labelCall(
-        repoName,
-        [
-          "api",
-          "--method",
-          "POST",
-          `repos/${repo}/issues/${issue}/labels`,
-          "--input",
-          "-",
-        ],
-        JSON.stringify({ labels: [label] }),
-        signal
-      );
+      try {
+        await labelCall(
+          repoName,
+          [
+            "api",
+            "--method",
+            "POST",
+            `repos/${repo}/issues/${issue}/labels`,
+            "--input",
+            "-",
+          ],
+          JSON.stringify({ labels: [label] }),
+          signal,
+          "activity label add",
+          label
+        );
+      } catch (error) {
+        if (signal?.aborted || error?.status !== 404) throw error;
+        // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
+        throw new Error(
+          `Repository label ${label} could not be added; create it with gh label create ${label} (${error.message})`
+        );
+      }
     },
 
     async removeIssueLabel({ repo: repoName, issue, label, signal }) {
-      await labelCall(
-        repoName,
-        [
-          "api",
-          "--method",
-          "DELETE",
-          `repos/${repo}/issues/${issue}/labels/${encodeURIComponent(label)}`,
-        ],
-        undefined,
-        signal
-      );
+      try {
+        await labelCall(
+          repoName,
+          [
+            "api",
+            "--method",
+            "DELETE",
+            `repos/${repo}/issues/${issue}/labels/${encodeURIComponent(label)}`,
+          ],
+          undefined,
+          signal,
+          "activity label remove",
+          label
+        );
+      } catch (error) {
+        if (signal?.aborted || error?.status !== 404) throw error;
+        // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
+        throw new Error(
+          `Repository label ${label} does not exist; create it with gh label create ${label} (${error.message})`
+        );
+      }
     },
 
     async findPullRequest({ branch, marker, recovery }) {

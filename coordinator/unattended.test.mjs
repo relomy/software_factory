@@ -18,7 +18,11 @@ import fs, {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createImplementationWriters, createGhRunner } from "./gh.mjs";
+import {
+  createGhTracker,
+  createImplementationWriters,
+  createGhRunner,
+} from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
@@ -208,6 +212,30 @@ for (const [name, stderr, wording] of [
       });
       await assert.rejects(session.gh(["api", "user"]));
       await assert.rejects(session.gh(["api", "user"]), wording);
+    }));
+
+for (const [label, status] of [
+  ["release", 404],
+  ["agent:in-progress", 403],
+])
+  test(`activity label ${label} HTTP ${status} still stops unattended access`, () =>
+    fixture(async ({ args, state }) => {
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          throw Object.assign(
+            new Error(`gh api failed (exit 1): HTTP ${status}`),
+            { exitCode: 1, status }
+          );
+        },
+      });
+      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      await assert.rejects(
+        tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
+        new RegExp(`HTTP status ${status}`)
+      );
+      await assert.rejects(session.gh(["api", "user"]), /stopped/u);
+      assert.equal(session.access.signal.aborted, true);
     }));
 
 const git = (cwd, ...args) =>

@@ -3,7 +3,12 @@ import fs, { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { hostGit } from "./host-git.mjs";
-import { safeApiOperation, writerFailureReason } from "./writer-failure.mjs";
+import {
+  isMissingActivityLabel,
+  missingActivityLabelError,
+  safeWriterFailureReason,
+  safeApiOperation,
+} from "./writer-failure.mjs";
 
 function assertGitAuth(repositoryPath) {
   // GIT_CONFIG redirects `git config` itself, hiding the transport repository's config.
@@ -235,7 +240,10 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
     env: { FACTORY_WRITER_TOKEN: token },
     access,
     strictIdentity: unattended,
-    gh: async (commandArgs, { operation: label, ...options } = {}) => {
+    gh: async (
+      commandArgs,
+      { operation: label, activityLabel, ...options } = {}
+    ) => {
       if (unattended) assertActive();
       try {
         const result = await gh(commandArgs, {
@@ -263,25 +271,12 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
           // Only allowlisted metadata crosses this boundary: no raw error, output,
           // endpoint, argument, credential or path is retained, even as a cause.
           const operation = safeApiOperation(commandArgs, label);
-          const exit =
-            Number.isInteger(error?.exitCode) &&
-            error.exitCode >= 0 &&
-            error.exitCode <= 255
-              ? error.exitCode
-              : "unknown";
-          const category =
-            {
-              __proto__: null,
-              ENOENT: "unavailable",
-              EACCES: "unavailable",
-              ETIMEDOUT: "timeout",
-              ABORT_ERR: "aborted",
-              MISSING_LOGIN: "missing-login",
-            }[error?.code] ??
-            (exit !== "unknown" ? "process-exit" : "command-failure");
-          const reason =
-            writerFailureReason(error) ??
-            `gh ${operation}; category=${category}; exit=${exit}`;
+          if (
+            !options.signal?.aborted &&
+            isMissingActivityLabel(error, operation, activityLabel)
+          )
+            throw missingActivityLabelError();
+          const reason = safeWriterFailureReason(error, operation);
           throw reject(reason);
         }
         // oxlint-disable-next-line eslint/preserve-caught-error -- The original command error can contain credentials; this boundary deliberately discards it.

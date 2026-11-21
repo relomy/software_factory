@@ -1,6 +1,49 @@
+const ACTIVITY_LABEL_OPERATIONS = [
+  "activity label existence read",
+  "activity label add",
+  "activity label remove",
+];
 // Constant labels a call site may attach to an `api` call so a failure names its operation.
 // Only these exact strings are reported; anything else falls back to `api request`.
-const API_OPERATION_LABELS = ["explore issue read", "explore reference read"];
+const API_OPERATION_LABELS = [
+  "explore issue read",
+  "explore reference read",
+  ...ACTIVITY_LABEL_OPERATIONS,
+];
+export function isMissingActivityLabel(error, operation, label) {
+  return (
+    writerFailureReason(error) === "HTTP status 404" &&
+    ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
+    ["agent:in-progress", "agent:needs-attention"].includes(label)
+  );
+}
+export function missingActivityLabelError() {
+  // oxlint-disable-next-line eslint/preserve-caught-error -- The safe 404 metadata is preserved without raw transport fields or a cause.
+  return Object.assign(new Error("GitHub returned HTTP status 404"), {
+    status: 404,
+  });
+}
+export function safeWriterFailureReason(error, operation) {
+  const exit =
+    Number.isInteger(error?.exitCode) &&
+    error.exitCode >= 0 &&
+    error.exitCode <= 255
+      ? error.exitCode
+      : "unknown";
+  const category =
+    {
+      __proto__: null,
+      ENOENT: "unavailable",
+      EACCES: "unavailable",
+      ETIMEDOUT: "timeout",
+      ABORT_ERR: "aborted",
+      MISSING_LOGIN: "missing-login",
+    }[error?.code] ?? (exit !== "unknown" ? "process-exit" : "command-failure");
+  return (
+    writerFailureReason(error) ??
+    `gh ${operation}; category=${category}; exit=${exit}`
+  );
+}
 // The only `gh <command> <subcommand>` pairs a failure may name; any other command is reported as `command`.
 const COMMAND_OPERATIONS = [
   "issue view",

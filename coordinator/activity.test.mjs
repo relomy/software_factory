@@ -164,7 +164,7 @@ test("implementation attention follows the ended outcome and clears when a repla
   }));
 
 // A real unattended session over a stand-in `gh` that answers the way gh does: a missing label is a 404.
-test("a missing attention label keeps the HTTP status of the rejected gh call in the attentionSync detail", () =>
+test("a missing attention label warns and leaves unattended GitHub access available", () =>
   withDirectories(async ({ root, state }) => {
     const repo = join(root, "source");
     execFileSync("git", ["init", "-q", repo]);
@@ -196,26 +196,54 @@ test("a missing attention label keeps the HTTP status of the rejected gh call in
         {
           stateDirectory: state,
           gh: async (args) => {
-            if (args.join(" ").includes("labels/agent%3Aneeds-attention"))
+            if (
+              ["agent%3Aneeds-attention", "agent%3Ain-progress"].some((label) =>
+                args.join(" ").includes(`labels/${label}`)
+              ) &&
+              !args.join(" ").includes("issues/7/labels")
+            )
               throw Object.assign(
                 new Error("gh api failed (exit 1): gh: Not Found (HTTP 404)"),
-                { exitCode: 1 }
+                { exitCode: 1, status: 404 }
               );
             return args.includes("--slurp") ? "[[]]" : "{}";
           },
         }
       );
-      const { activity } = activityFor(state, undefined, {
+      const { activity, warnings } = activityFor(state, undefined, {
         clearAttention: true,
         createTracker: () => createGhTracker({ repo: "o/r", gh: session.gh }),
       });
-      const { result } = await run("needs-human", state, { activity });
+      const runner = scenario("needs-human");
+      let startDetail;
+      const result = await runTask(
+        taskNamed("activity-task"),
+        {
+          async run(phase, context) {
+            const saved = await savedState(state, "activity-task");
+            startDetail = saved.activity.sync.detail;
+            return runner.run(phase, context);
+          },
+        },
+        state,
+        { activity, coordinatorIdentity }
+      );
       assert.equal(result.status, "needs-human");
+      assert.match(
+        startDetail,
+        /agent:in-progress.*gh label create agent:in-progress/u
+      );
       const saved = await savedState(state, "activity-task");
       assert.match(
         saved.activity.attentionSync.detail,
-        /stopped after HTTP status 404$/u
+        /agent:needs-attention.*gh label create agent:needs-attention/u
       );
+      assert.match(
+        warnings.join(" "),
+        /agent:needs-attention.*gh label create agent:needs-attention/u
+      );
+      assert.equal(session.access.signal.aborted, false);
+      await session.gh(["api", "repos/o/r/issues/7/comments"]);
     } finally {
       await rm(tokenDirectory, { recursive: true, force: true });
     }

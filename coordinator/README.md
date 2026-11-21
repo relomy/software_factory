@@ -219,8 +219,8 @@ pull request state.
 
 For a failed publication that needs operator action, the coordinator clears
 `agent:in-progress` and sets `agent:needs-attention` when its writer can still
-access GitHub. Create the repository label `agent:needs-attention` before using
-this projection. If label reconciliation fails, use the task-specific
+access GitHub. [Create both activity labels once per repository](../docs/coordinator/issue-activity.md#what-the-label-means).
+If label reconciliation fails, use the task-specific
 `repair-activity` command in the Actions summary on the factory host after
 verifying the execution stopped. For unattended repair, point
 `FACTORY_WRITER_TOKEN_FILE` at the private writer credential file when running
