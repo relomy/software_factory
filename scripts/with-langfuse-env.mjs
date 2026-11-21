@@ -68,9 +68,16 @@ function main(argv) {
   const overlay = langfuseEnvFor(file, (message) =>
     process.stderr.write(`${message}\n`)
   );
+  // Inherited LANGFUSE_* variables never reach the command: with a usable file
+  // the file's keys replace them, otherwise the command runs without telemetry.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !name.startsWith("LANGFUSE_")
+    )
+  );
   const child = spawn(command, args, {
     stdio: "inherit",
-    env: { ...process.env, ...overlay },
+    env: { ...inherited, ...overlay },
   });
   // The coordinator handles these itself; forward them rather than dying first.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])

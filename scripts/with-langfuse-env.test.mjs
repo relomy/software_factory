@@ -42,8 +42,8 @@ function withDir(fn) {
   }
 }
 
-function run(file, childArgs) {
-  const env = { PATH: process.env.PATH };
+function run(file, childArgs, inherited = {}) {
+  const env = { PATH: process.env.PATH, ...inherited };
   return spawnSync(
     process.execPath,
     [wrapper, file, "--", process.execPath, ...childArgs],
@@ -135,6 +135,47 @@ test("an incomplete file warns by key name and runs without telemetry", () =>
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stderr.includes("LANGFUSE_PUBLIC_KEY"));
     assertNoValues(result, SECRET);
+  }));
+
+const INHERITED = {
+  LANGFUSE_SECRET_KEY: "inherited-secret-value-0003",
+  LANGFUSE_PUBLIC_KEY: "inherited-public-value-0004",
+  LANGFUSE_BASE_URL: "https://inherited.example.invalid",
+  LANGFUSE_ENABLED: "1",
+};
+
+test("a missing file removes inherited Langfuse variables from the command", () =>
+  withDir((dir) => {
+    const result = run(join(dir, "absent"), ["-e", ABSENT_CHILD], INHERITED);
+    assert.equal(result.status, 0, result.stderr);
+  }));
+
+test("an unreadable path removes inherited Langfuse variables from the command", () =>
+  withDir((dir) => {
+    const result = run(dir, ["-e", ABSENT_CHILD], INHERITED);
+    assert.equal(result.status, 0, result.stderr);
+  }));
+
+test("an incomplete file removes inherited Langfuse variables from the command", () =>
+  withDir((dir) => {
+    const file = join(dir, "env");
+    writeFileSync(file, `LANGFUSE_SECRET_KEY=${SECRET}\n`);
+    const result = run(file, ["-e", ABSENT_CHILD], INHERITED);
+    assert.equal(result.status, 0, result.stderr);
+  }));
+
+test("the file's keys replace inherited Langfuse variables", () =>
+  withDir((dir) => {
+    const file = join(dir, "env");
+    writeFileSync(
+      file,
+      `LANGFUSE_SECRET_KEY=${SECRET}\nLANGFUSE_PUBLIC_KEY=${PUBLIC}\nLANGFUSE_BASE_URL=${BASE}\n`
+    );
+    const result = run(file, ["-e", CHILD, SECRET, PUBLIC, BASE], {
+      ...INHERITED,
+      LANGFUSE_OTHER: "inherited",
+    });
+    assert.equal(result.status, 0, result.stderr);
   }));
 
 test("the command's exit status passes through", () =>
