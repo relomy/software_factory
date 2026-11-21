@@ -311,10 +311,18 @@ function renderRunReport(state, marker) {
         : undefined;
     let attemptNote = "";
     if (check.attempt !== undefined) {
-      if (previous?.result === "passed")
+      const reviewCommit = state.reviewedHeads?.some(
+        (review) =>
+          review.head === previous?.head &&
+          review.resultHead === check.head &&
+          review.head !== review.resultHead
+      );
+      if (previous?.result === "passed" && reviewCommit)
         attemptNote = ` (re-checked after review commit; attempt ${previous.attempt} passed on ${previous.head})`;
-      else if (previous)
+      else if (previous?.result === "failed")
         attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
+      else if (previous)
+        attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
       else attemptNote = ` (coordinator check attempt ${check.attempt})`;
     }
     lines.push(

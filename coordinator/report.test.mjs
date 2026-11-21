@@ -242,12 +242,28 @@ test("later passing check attempt explains a re-check after a passing attempt", 
       { attempt: 1, result: "passed", head: HEAD },
       { attempt: 2, result: "passed", head: NEXT },
     ],
+    reviewedHeads: [{ head: HEAD, resultHead: NEXT }],
   });
   assert.ok(
     body.includes(
       `Checks passed for commit ${NEXT} (re-checked after review commit; attempt 1 passed on ${HEAD})`
     )
   );
+});
+
+test("later checks describe prior outcomes without inventing a review or failure", () => {
+  for (const result of ["passed", "error", "question"]) {
+    const body = buildRunReport({
+      taskId: "report-task",
+      status: "human-review",
+      checkAttempts: [
+        { attempt: 1, result, head: HEAD },
+        { attempt: 2, result: "passed", head: NEXT },
+      ],
+    });
+    assert.ok(body.includes(`after attempt 1 ${result} on ${HEAD}`), body);
+    assert.ok(!body.includes("after review commit"));
+  }
 });
 
 test("later passing check attempt says it follows a failed attempt", () => {
