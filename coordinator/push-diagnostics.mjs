@@ -188,20 +188,21 @@ export async function runObservedPush({
       const status = /\b(?:HTTP|remote:).*?\b(\d{3})\b/iu.exec(
         outputTail.toString("utf8")
       )?.[1];
+      let reason;
+      if (hookFailed) reason = "hook failure";
+      else if (status) reason = `HTTP status ${status}`;
+      else if (
+        /(?:authentication failed|invalid username or password|access denied|permission denied)/iu.test(
+          outputTail.toString("utf8")
+        )
+      )
+        reason = "credential rejection";
       throw Object.assign(new Error("Git push failed"), {
         code: result.code,
         signal: result.signal,
         prePush,
         hookOutputPath,
-        reason: hookFailed
-          ? "hook failure"
-          : status
-            ? `HTTP status ${status}`
-            : /(?:authentication failed|invalid username or password|access denied|permission denied)/iu.test(
-                  outputTail.toString("utf8")
-                )
-              ? "credential rejection"
-              : undefined,
+        reason,
       });
     }
     return { prePush };

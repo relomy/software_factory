@@ -189,13 +189,11 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   };
   const reject = (detail) => {
     stopped = true;
-    const category = detail?.startsWith("hook failure")
-      ? "hook failure"
-      : detail?.startsWith("HTTP status ")
-        ? "HTTP status"
-        : detail?.startsWith("credential rejection")
-          ? "credential rejection"
-          : "GitHub access failure";
+    let category = "GitHub access failure";
+    if (detail?.startsWith("hook failure")) category = "hook failure";
+    else if (detail?.startsWith("HTTP status ")) category = "HTTP status";
+    else if (detail?.startsWith("credential rejection"))
+      category = "credential rejection";
     const message = typeof detail === "string" ? detail : "";
     const error = new Error(
       `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`
