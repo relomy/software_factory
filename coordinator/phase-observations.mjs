@@ -58,9 +58,13 @@ export async function observeCodexTurn(observe, sequence, work, findSession) {
       start,
       end: end ?? now(),
       outcome: result ? "completed" : "failed",
-      coverage: actions ? "available" : "unknown",
+      coverage: actions
+        ? actions.partial
+          ? "partial"
+          : "available"
+        : "unknown",
     });
-    for (const action of actions ?? [])
+    for (const action of actions?.actions ?? [])
       observe({ kind: "action", turn: sequence, ...action });
   }
 }

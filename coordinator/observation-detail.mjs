@@ -17,8 +17,9 @@ export function detailMetadata(facts) {
     metadata.timing =
       facts.timing === "call-to-result" ? facts.timing : "unknown";
   } else if (facts.kind === "turn") {
-    metadata.action_coverage =
-      facts.coverage === "available" ? "available" : "unknown";
+    metadata.action_coverage = ["available", "partial"].includes(facts.coverage)
+      ? facts.coverage
+      : "unknown";
   } else {
     if (!["head", "baseline", "model"].includes(facts.scope)) return null;
     metadata.scope = facts.scope;

@@ -125,6 +125,13 @@ test("detail metadata admits only closed values and drops everything else", asyn
   assert.ok(!JSON.stringify(bodies).includes("PRIVATE"));
 });
 
+test("a turn exports partial action coverage and nothing outside the closed set", async () => {
+  const { bodies, observer } = collect();
+  observer.detail({ ...facts, kind: "turn", sequence: 1, coverage: "partial" });
+  await observer.flush();
+  assert.equal(metadata(spansIn(bodies)[0]).action_coverage, "partial");
+});
+
 test("a detail with an unrecognized kind, ordinal, turn or scope is rejected", async () => {
   const { bodies, observer } = collect();
   const bad = [

@@ -20,6 +20,7 @@ const commands = new Map([
   ["npm run lint", "npm-lint"],
 ]);
 
+// Reads at most the last 4 MiB, skipping lines that are not JSON. Either shortfall makes the result partial.
 export async function readCodexActions(path, window) {
   let file;
   try {
@@ -28,16 +29,30 @@ export async function readCodexActions(path, window) {
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
     );
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > maxBytes) return null;
-    const buffer = Buffer.alloc(stat.size + 1);
-    const { bytesRead } = await file.read(buffer);
-    if (bytesRead !== stat.size) return null;
-    const records = buffer
-      .toString("utf8", 0, bytesRead)
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    return codexActions(records, window);
+    if (!stat.isFile()) return null;
+    const position = Math.max(0, stat.size - maxBytes);
+    const buffer = Buffer.alloc(stat.size - position);
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, position);
+    const lines = buffer.toString("utf8", 0, bytesRead).split("\n");
+    // A tail window begins inside a line that cannot be parsed.
+    if (position > 0) lines.shift();
+    let skipped = false;
+    const records = [];
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        records.push(JSON.parse(line));
+      } catch {
+        skipped = true;
+      }
+    }
+    const reaches =
+      Date.parse(records[0]?.timestamp) <= Date.parse(window.start);
+    const result = codexActions(records, window);
+    return {
+      actions: result.actions,
+      partial: result.partial || skipped || (position > 0 && !reaches),
+    };
   } catch {
     return null;
   } finally {
@@ -50,6 +65,8 @@ export function codexActions(records, window) {
   const end = Date.parse(window.end);
   const calls = new Map();
   let current;
+  // Set when a tool call in the window is not reported: over the cap, not exec, or without a usable call ID.
+  let partial = false;
   for (const record of records) {
     const at = Date.parse(record?.timestamp);
     if (!Number.isFinite(at) || at < start || at > end) continue;
@@ -60,13 +77,18 @@ export function codexActions(records, window) {
     ) {
       if (current && !current.output) current.ambiguous = true;
       current = undefined;
-      if (payload.name !== "exec" || typeof payload.call_id !== "string")
+      if (payload.name !== "exec" || typeof payload.call_id !== "string") {
+        partial = true;
         continue;
+      }
       if (calls.has(payload.call_id)) {
         calls.get(payload.call_id).ambiguous = true;
         continue;
       }
-      if (calls.size >= maxActions) continue;
+      if (calls.size >= maxActions) {
+        partial = true;
+        continue;
+      }
       current = { call: payload, at: record.timestamp, completions: [] };
       calls.set(payload.call_id, current);
     } else if (
@@ -88,7 +110,7 @@ export function codexActions(records, window) {
       else match.output = record.timestamp;
     }
   }
-  return Array.from(calls.values(), (entry, index) => {
+  const actions = Array.from(calls.values(), (entry, index) => {
     const [item] = entry.completions;
     const command = item?.command?.[2];
     const verified =
@@ -120,4 +142,5 @@ export function codexActions(records, window) {
       timing: entry.output ? "call-to-result" : "unknown",
     };
   });
+  return { actions, partial };
 }
