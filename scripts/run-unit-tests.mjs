@@ -13,7 +13,11 @@ const reporter = fileURLToPath(
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
 export async function runUnitTests(
   files,
-  { testTimeoutMs = 90_000, suiteTimeoutMs = 300_000 } = {}
+  {
+    testTimeoutMs = 90_000,
+    suiteTimeoutMs = 300_000,
+    listProcesses = listProcessTable,
+  } = {}
 ) {
   const root = mkdtempSync(join(tmpdir(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
@@ -56,7 +60,7 @@ export async function runUnitTests(
       if (stopped) return;
       stopped = true;
       try {
-        killTestTree(runner.pid);
+        killTestTree(runner.pid, listProcesses);
       } catch (error) {
         console.error(`Unit suite cleanup failed: ${error.message}`);
       }
@@ -87,14 +91,27 @@ export async function runUnitTests(
   }
 }
 
-function killTestTree(pid) {
+function listProcessTable() {
+  return execFileSync("/bin/ps", ["-axo", "pid=,ppid=,pgid="], {
+    encoding: "utf8",
+    timeout: 1000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function killTestTree(pid, listProcesses) {
   if (pid === undefined) return;
   try {
     // Include fixture subprocesses that created their own process group.
-    const output = execFileSync("ps", ["-axo", "pid=,ppid=,pgid="], {
-      encoding: "utf8",
-      timeout: 1000,
-    });
+    let output;
+    try {
+      output = listProcesses();
+    } catch (error) {
+      console.error(
+        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`
+      );
+      return;
+    }
     const children = new Map();
     for (const line of output.trim().split("\n")) {
       const [child, parent, group] = line.trim().split(/\s+/).map(Number);

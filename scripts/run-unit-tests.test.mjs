@@ -6,10 +6,12 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { psAvailable } from "../coordinator/test-capabilities.mjs";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
 const hang = fixture("unit-test-hang.mjs");
 const failure = fixture("unit-test-failure.mjs");
+const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
 
 function fixture(name) {
   return relative(
@@ -18,7 +20,7 @@ function fixture(name) {
   );
 }
 
-function runFixture(testTimeoutMs, env = process.env) {
+function runFixture(testTimeoutMs, env = process.env, denyPs = false) {
   const childEnv = { ...env };
   delete childEnv.NODE_TEST_CONTEXT;
   return spawnSync(
@@ -29,7 +31,8 @@ function runFixture(testTimeoutMs, env = process.env) {
       `import { runUnitTests } from ${JSON.stringify(runner.href)};
        process.exitCode = await runUnitTests(process.argv.slice(1), {
          testTimeoutMs: ${testTimeoutMs},
-         suiteTimeoutMs: 2500
+         suiteTimeoutMs: 2500,
+         ${denyPs ? 'listProcesses: () => { throw new Error("spawnSync /bin/ps EPERM"); }' : ""}
        });`,
       hang,
       failure,
@@ -38,60 +41,86 @@ function runFixture(testTimeoutMs, env = process.env) {
   );
 }
 
-test("reports the assertion and the named test timeout before killing a stalled file", () => {
-  const result = runFixture(1000);
+test(
+  "reports the assertion and the named test timeout before killing a stalled file",
+  { skip: skipWithoutPs },
+  () => {
+    const result = runFixture(1000);
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.ok(
+      result.stderr.includes(
+        `${failure} — fixture fails immediately\n  fixture assertion\n`
+      ),
+      result.stderr
+    );
+    assert.ok(
+      result.stderr.includes(
+        `${hang} — fixture never resolves\n  test timed out after 1000ms\n`
+      ),
+      result.stderr
+    );
+    assert.ok(
+      result.stderr.endsWith(
+        `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
+      ),
+      result.stderr
+    );
+  }
+);
+
+test("the suite deadline kills the primary process group when ps fails", () => {
+  const result = runFixture(10000, process.env, true);
   assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.ok(
     result.stderr.includes(
-      `${failure} — fixture fails immediately\n  fixture assertion\n`
-    ),
-    result.stderr
-  );
-  assert.ok(
-    result.stderr.includes(
-      `${hang} — fixture never resolves\n  test timed out after 1000ms\n`
-    ),
-    result.stderr
-  );
-  assert.ok(
-    result.stderr.endsWith(
       `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
     ),
     result.stderr
+  );
+  assert.deepEqual(
+    result.stderr
+      .split("\n")
+      .filter((line) => line.includes("tree walk skipped")),
+    ["Unit suite process tree walk skipped: spawnSync /bin/ps EPERM"]
   );
 });
 
-test("the suite deadline kills descendants in detached process groups", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pidFile = join(root, "pid");
-  const result = runFixture(10000, {
-    ...process.env,
-    UNIT_TEST_FIXTURE_PID_FILE: pidFile,
-  });
-  const pid = Number(readFileSync(pidFile, "utf8"));
-  t.after(() => {
-    if (isRunning(pid)) process.kill(pid, "SIGKILL");
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 1);
-  assert.ok(
-    result.stderr.endsWith(
-      `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
-    ),
-    result.stderr
-  );
-  if (isRunning(pid)) await setTimeout(250);
-  assert.equal(
-    isRunning(pid),
-    false,
-    "detached fixture child survived the deadline"
-  );
-});
+test(
+  "the suite deadline kills descendants in detached process groups",
+  { skip: skipWithoutPs },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const pidFile = join(root, "pid");
+    const result = runFixture(10000, {
+      ...process.env,
+      UNIT_TEST_FIXTURE_PID_FILE: pidFile,
+    });
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    t.after(() => {
+      if (isRunning(pid)) process.kill(pid, "SIGKILL");
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.ok(
+      result.stderr.endsWith(
+        `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
+      ),
+      result.stderr
+    );
+    if (isRunning(pid)) await setTimeout(250);
+    assert.equal(
+      isRunning(pid),
+      false,
+      "detached fixture child survived the deadline"
+    );
+  }
+);
 
 function isRunning(pid) {
-  const result = spawnSync("ps", ["-p", String(pid), "-o", "stat="], {
+  const result = spawnSync("/bin/ps", ["-p", String(pid), "-o", "stat="], {
     encoding: "utf8",
   });
   assert.ifError(result.error);
