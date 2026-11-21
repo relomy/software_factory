@@ -27,7 +27,7 @@ When a file exceeds the 300-line limit, including blank and comment lines and te
 Source: https://github.com/relomy/software_factory/pull/17.
 
 - Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first.
-- Flag unformatted files. CI runs `npm run format:check` on code changes only (`ci.yml` skips markdown and `docs/`); the commit-time lint-staged hook formats markdown.
+- Flag unformatted files. CI runs `npm run format:check` on the whole tree; the commit-time lint-staged hook also formats staged Markdown.
 
 ## Commit subjects
 
