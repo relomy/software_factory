@@ -189,16 +189,18 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   };
   const reject = (detail) => {
     stopped = true;
-    let category = "GitHub access failure";
-    if (detail?.startsWith("hook failure")) category = "hook failure";
-    else if (detail?.startsWith("HTTP status ")) category = "HTTP status";
-    else if (detail?.startsWith("credential rejection"))
-      category = "credential rejection";
     const message = typeof detail === "string" ? detail : "";
+    // A closed reason leads the detail (`hook failure`, `credential rejection`, `HTTP status <code>`). Later calls name
+    // it once, then any remaining detail.
+    const [lead, ...rest] = message.split("; ");
+    const named =
+      /^(?:hook failure|credential rejection|HTTP status \d{3})$/u.test(lead);
+    const category = named ? lead : "GitHub access failure";
+    const remainder = named ? rest.join("; ") : message;
     const error = new Error(
       `Unattended GitHub access failed${message ? ` (${message})` : ""}; no further GitHub calls permitted`
     );
-    rejection = { category, detail: message };
+    rejection = { category, detail: remainder };
     controller.abort(error);
     return error;
   };

@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
   chmod,
   mkdir,
@@ -9,12 +10,15 @@ import {
   rm,
   stat,
   symlink,
+  writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
+import { createGhTracker } from "./gh.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
+import { writerAccess } from "./writer-access.mjs";
 import {
   SOURCE,
   coordinatorIdentity,
@@ -159,24 +163,62 @@ test("implementation attention follows the ended outcome and clears when a repla
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
 
-test("missing attention label keeps its HTTP cause in attentionSync detail", () =>
-  withDirectories(async ({ state }) => {
-    const tracker = fakeTracker({
-      hooks: {
-        add: async ({ label }) => {
-          if (label === "agent:needs-attention")
-            throw new Error(
-              "Repository label agent:needs-attention does not exist (HTTP status 404)"
-            );
-        },
-      },
-    });
-    const { activity } = activityFor(state, tracker, { clearAttention: true });
-    const { result } = await run("needs-human", state, { activity });
-    assert.equal(result.status, "needs-human");
-    const saved = await savedState(state, "activity-task");
-    assert.match(saved.activity.attentionSync.detail, /HTTP status 404/u);
-    assert.match(saved.activity.attentionSync.detail, /agent:needs-attention/u);
+// A real unattended session over a stand-in `gh` that answers the way gh does: a missing label is a 404.
+test("a missing attention label keeps the HTTP status of the rejected gh call in the attentionSync detail", () =>
+  withDirectories(async ({ root, state }) => {
+    const repo = join(root, "source");
+    execFileSync("git", ["init", "-q", repo]);
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/o/r.git"],
+      { cwd: repo }
+    );
+    // writerAccess refuses a token under a temporary directory, so it lives in the operator's home.
+    const tokenDirectory = await mkdtemp(
+      join(homedir(), ".factory-activity-token-test-")
+    );
+    try {
+      const tokenFile = join(tokenDirectory, "token");
+      await writeFile(tokenFile, "synthetic-writer-canary\n", { mode: 0o600 });
+      const session = await writerAccess(
+        [
+          "run",
+          "--repo",
+          repo,
+          "--issue",
+          "7",
+          "--state-dir",
+          state,
+          "--unattended",
+          "--writer-token-file",
+          tokenFile,
+        ],
+        {
+          stateDirectory: state,
+          gh: async (args) => {
+            if (args.join(" ").includes("labels/agent%3Aneeds-attention"))
+              throw Object.assign(
+                new Error("gh api failed (exit 1): gh: Not Found (HTTP 404)"),
+                { exitCode: 1 }
+              );
+            return args.includes("--slurp") ? "[[]]" : "{}";
+          },
+        }
+      );
+      const { activity } = activityFor(state, undefined, {
+        clearAttention: true,
+        createTracker: () => createGhTracker({ repo: "o/r", gh: session.gh }),
+      });
+      const { result } = await run("needs-human", state, { activity });
+      assert.equal(result.status, "needs-human");
+      const saved = await savedState(state, "activity-task");
+      assert.match(
+        saved.activity.attentionSync.detail,
+        /stopped after HTTP status 404$/u
+      );
+    } finally {
+      await rm(tokenDirectory, { recursive: true, force: true });
+    }
   }));
 
 test("a label that is already present needs no add, and one already absent at the end needs no remove", () =>

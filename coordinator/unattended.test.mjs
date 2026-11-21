@@ -183,19 +183,27 @@ for (const [failure, category] of [
       assert.equal(calls, 1);
     }));
 
-for (const [failure, wording] of [
+// The wording `gh` itself prints, carried by the error the runner throws.
+for (const [name, stderr, wording] of [
   [
-    Object.assign(new Error("HTTP 404 Not Found"), { status: 404 }),
-    /stopped after HTTP status: HTTP status 404/,
+    "a missing resource",
+    "gh: Not Found (HTTP 404)",
+    /stopped after HTTP status 404$/,
   ],
-  [new Error("credential rejection"), /stopped after credential rejection/],
+  [
+    "a rejected token",
+    "gh: Bad credentials (HTTP 401)",
+    /stopped after HTTP status 401$/,
+  ],
 ])
-  test(`unattended stop preserves ${wording.source} as the later-call reason`, () =>
+  test(`unattended stop names ${name} as the later-call reason`, () =>
     fixture(async ({ args, state }) => {
       const session = await writerAccess(args, {
         stateDirectory: state,
         gh: async () => {
-          throw failure;
+          throw Object.assign(new Error(`gh api failed (exit 1): ${stderr}`), {
+            exitCode: 1,
+          });
         },
       });
       await assert.rejects(session.gh(["api", "user"]));
@@ -685,6 +693,8 @@ for (const scenario of [
   "invalid-metadata",
   "oversized-metadata",
   "remote-rejection",
+  "http-failure",
+  "credential-failure",
   "up-to-date",
   "husky",
 ])
@@ -708,7 +718,7 @@ ${scenario === "up-to-date" ? "assert.equal(input, '');" : "assert.ok(input.incl
 // The original hook receives no writable telemetry descriptor.
 assert.throws(() => fs.writeSync(3, 'entered\\nexit=0\\n'));
 fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
-// Deliberately imitate telemetry on ordinary output; it must never be parsed.
+// Deliberately imitate telemetry on ordinary output; the observation comes only from the private pipe, never from this output.
 console.log('entered\\nexit=99\\nAuthorization: synthetic-writer-canary /Users/diagnostic-canary/operator');
 console.error(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stderr');
 ${scenario === "hook-failure" ? "console.error('excess-marker' + 'x'.repeat(12000)); console.error('Authorization: Bearer synthetic-writer-canary');" : ""}
@@ -804,6 +814,9 @@ if (${JSON.stringify(scenario)} === 'husky') {
 const parentConfig = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^GIT_CONFIG_/.test(name)));
 console.error('Authorization: synthetic-writer-canary /Users/diagnostic-canary/operator');
 if (${JSON.stringify(scenario)} === 'before-hook') process.exit(1);
+// Wording Git itself prints for these failures; the push never reaches the hook.
+if (${JSON.stringify(scenario)} === 'http-failure') { console.error("fatal: unable to access 'https://github.com/example/fixture.git/': The requested URL returned error: 403"); process.exit(128); }
+if (${JSON.stringify(scenario)} === 'credential-failure') { console.error("remote: Invalid username or password.\\nfatal: Authentication failed for 'https://github.com/example/fixture.git/'"); process.exit(128); }
 if (${JSON.stringify(scenario)} === 'invalid-metadata') { fs.writeSync(3, 'Authorization: synthetic-writer-canary /Users/diagnostic-canary/operator'); process.exit(1); }
 if (${JSON.stringify(scenario)} === 'oversized-metadata') { fs.writeSync(3, 'x'.repeat(1024)); process.exit(1); }
 if (args[args.length - 2] !== 'https://github.com/example/fixture.git') process.exit(92);
@@ -845,6 +858,9 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
         "hook-signal": "completed; hook-exit=unknown; hook-signal=terminated",
         incomplete: "entered; hook-exit=unknown; hook-signal=unknown",
         "before-hook": "not-entered; hook-exit=unknown; hook-signal=unknown",
+        "http-failure": "not-entered; hook-exit=unknown; hook-signal=unknown",
+        "credential-failure":
+          "not-entered; hook-exit=unknown; hook-signal=unknown",
         "after-hook": "completed; hook-exit=0; hook-signal=none",
         absent: "absent; hook-exit=unknown; hook-signal=unknown",
         "non-executable": "absent; hook-exit=unknown; hook-signal=unknown",
@@ -857,16 +873,25 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       try {
         if (success) assert.equal((await invoke()).prePush, observation);
         else {
+          const hookRejected = ["hook-failure", "hook-signal"].includes(
+            scenario
+          );
+          const tailFile = join(
+            state,
+            "diagnostics",
+            "push-test",
+            "push-hook-output-tail.log"
+          );
           let outputPath;
           await assert.rejects(invoke(), (error) => {
             assert.match(error.message, new RegExp(`pre-push=${observation}`));
-            if (scenario === "hook-failure") {
+            if (hookRejected) {
               outputPath = /hook-output=([^) ;\s]+)/u.exec(error.message)?.[1];
               assert.ok(
                 outputPath,
                 "failure includes the retained output path"
               );
-            }
+            } else assert.doesNotMatch(error.message, /hook-output=/u);
             assert.equal(error.cause, undefined);
             assert.equal(session.access.signal.reason, error);
             assert.doesNotMatch(
@@ -875,7 +900,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
             );
             return true;
           });
-          if (scenario === "hook-failure") {
+          if (hookRejected) {
             const output = await readFile(outputPath, "utf8");
             assert.ok(Buffer.byteLength(output) <= 8192);
             assert.doesNotMatch(
@@ -883,14 +908,19 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
               /excess-marker|synthetic-writer-canary/
             );
             assert.match(output, /\[REDACTED\]/u);
-          }
+            if (scenario === "hook-failure")
+              assert.match(output, /excess-marker|x{100}/u);
+          } else
+            // The retained tail is hook output; a push that failed without a hook failure leaves none.
+            await assert.rejects(readFile(tailFile), { code: "ENOENT" });
           await assert.rejects(
             session.gh(["api", "user"]),
-            scenario === "hook-failure"
-              ? /stopped after hook failure/
-              : scenario === "hook-signal"
-                ? /stopped after hook failure/
-                : /stopped after GitHub access failure/
+            {
+              "hook-failure": /stopped after hook failure/,
+              "hook-signal": /stopped after hook failure/,
+              "http-failure": /stopped after HTTP status 403: git push/,
+              "credential-failure": /stopped after credential rejection/,
+            }[scenario] ?? /stopped after GitHub access failure/
           );
           await assert.rejects(invoke(), /stopped/);
           assert.equal(ghCalls, 0);
@@ -898,6 +928,8 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
         assert.equal(await readFile(attempts, "utf8"), "attempt\n");
         const invoked = ![
           "before-hook",
+          "http-failure",
+          "credential-failure",
           "absent",
           "non-executable",
           "invalid-metadata",
