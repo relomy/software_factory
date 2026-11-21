@@ -58,3 +58,19 @@ test("checks relative inline and reference-style Markdown links", () => {
     ]
   );
 });
+
+test("keeps a fence open until a matching closing marker", () => {
+  const hits = scanMarkdown(
+    "guide.md",
+    "````text\n```\ncoordinator/missing.mjs\n```` trailing\ncoordinator/also-missing.mjs\n````",
+    files
+  );
+  assert.deepEqual(
+    hits.map(({ line }) => line),
+    [3, 5]
+  );
+});
+
+test("accepts relative links to the repository root", () => {
+  assert.deepEqual(scanMarkdown("docs/guide.md", "[root](..)", files), []);
+});

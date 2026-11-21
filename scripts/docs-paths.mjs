@@ -82,9 +82,18 @@ export function scanMarkdown(source, text, files) {
       return;
     }
     const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0];
-      if (!fence || fence === marker) fence = fence ? null : marker;
+    if (fenceMatch && !fence) {
+      fence = fenceMatch[1];
+      return;
+    }
+    if (
+      fenceMatch &&
+      fence &&
+      fenceMatch[1][0] === fence[0] &&
+      fenceMatch[1].length >= fence.length &&
+      line.slice(fenceMatch[0].length).trim() === ""
+    ) {
+      fence = null;
       return;
     }
     const context = fence ? "fenced" : "prose";
