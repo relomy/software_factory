@@ -2,10 +2,8 @@ name: CI
 
 on:
   pull_request:
-    paths-ignore: ["**/*.md", "docs/**"]
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
@@ -52,6 +50,8 @@ jobs:
         run: npm run lint
       - name: Typecheck the scripts
         run: npm run typecheck
+      - name: Check documentation paths
+        run: npm run docs:paths
       - name: Install coordinator dependencies
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests

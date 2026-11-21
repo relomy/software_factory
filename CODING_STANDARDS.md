@@ -20,7 +20,6 @@ When a file exceeds the 300-line limit, including blank and comment lines and te
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove a pure test move with `node scripts/test-inventory.ts --base origin/main --pure-move <old and new test paths>`: it fails on a lost, renamed, skipped or added test and on any added line that matches no removed line (imports, blank lines, leading whitespace and a leading `export ` aside). Put its output in the PR.
 - Keep tests with the module they test. When extracting a module, move its tests to that module's test file; split large test files by module or behaviour, never by position.
-- After moving code or renaming a file, search the whole repo for the old name (`git grep -n <name>` with no pathspec) and update every doc that names the old location, including `docs/`, coordinator READMEs and ADRs. When only a pointer changes, amend the ADR in place.
 - Split documentation by topic and link the parts.
 
 ## Process
