@@ -231,7 +231,7 @@ test("contradictory model counts remain unverified beside the recorded passing c
   assert.ok(
     body.includes(`Model-reported summary (unverified).\n\n${summary}`)
   );
-  assert.ok(body.includes(`Checks passed for commit ${NEXT}`));
+  assert.ok(body.split("\n").includes(`- Checks passed for commit ${NEXT}`));
 });
 
 test("later passing check attempt explains a re-check after a passing attempt", () => {

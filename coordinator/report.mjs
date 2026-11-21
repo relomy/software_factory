@@ -309,14 +309,14 @@ function renderRunReport(state, marker) {
             .reverse()
             .find((attempt) => attempt.attempt === check.attempt - 1)
         : undefined;
-    const attemptNote =
-      check.attempt === undefined
-        ? ""
-        : previous?.result === "passed"
-          ? ` (re-checked after review commit; attempt ${previous.attempt} passed on ${previous.head})`
-          : previous
-            ? ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`
-            : ` (coordinator check attempt ${check.attempt})`;
+    let attemptNote = "";
+    if (check.attempt !== undefined) {
+      if (previous?.result === "passed")
+        attemptNote = ` (re-checked after review commit; attempt ${previous.attempt} passed on ${previous.head})`;
+      else if (previous)
+        attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
+      else attemptNote = ` (coordinator check attempt ${check.attempt})`;
+    }
     lines.push(
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
     );
