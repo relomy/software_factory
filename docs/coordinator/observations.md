@@ -32,19 +32,24 @@ Actions are read from the native rollout within the measured turn. The reader ke
 
 ## Read a trace by Run ID
 
-Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation:
+Use the opted-in run's **Run ID** from its summary or saved status. For a recovered run, use the original Run ID in the saved diagnostics IDs. The exporter and the following command use the same trace ID derivation. Run it from a checkout that includes this change: the `traceIdForRun` export in `coordinator/observation.mjs` exists only once this change is merged, so an older checkout fails to import it.
 
 ```sh
 node --input-type=module -e 'import { traceIdForRun } from "./coordinator/observation.mjs"; console.log(traceIdForRun(process.argv[1]))' "$RUN_ID"
 ```
 
-In a trusted host shell with the configured Langfuse API environment, substitute that value and choose UTC bounds around the run. The following pinned CLI command uses the read-only Observations v2 list operation and requests just the fields needed to explain timing and outcomes. Install or run the CLI outside the checkout if repository npm settings prevent package downloads.
+In a trusted host shell, set `TRACE_ID` to that value. Choose UTC bounds with padding: the root span can start well before the factory job's visible start (observed: about 70 seconds before), so a window tied to the visible start can return zero observations. Set `FROM_UTC` to 10 minutes before the run's recorded start and `TO_UTC` to 10 minutes after its recorded end (or the current time if the run is still active).
+
+The following pinned CLI command (`langfuse-cli@1.4.0`) uses the read-only Observations v2 list operation and requests just the fields needed to explain timing and outcomes. Install or run the CLI outside the checkout if repository npm settings prevent package downloads. The CLI reads these variables by name: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (falls back to `LANGFUSE_HOST`), and optionally `LANGFUSE_API_VERSION`. Their values come from the private env file named by `FACTORY_LANGFUSE_ENV_FILE`. Pass that file with the CLI's `--env` flag, as shown, so the values are loaded without being printed. Do not `cat` or `echo` the file, and do not enable shell tracing (`set -x`) while it is loaded.
 
 ```sh
 npx --yes langfuse-cli@1.4.0 api observations list --trace-id "$TRACE_ID" \
   --from-start-time "$FROM_UTC" --to-start-time "$TO_UTC" \
-  --limit 128 --fields core,basic,metadata --json
+  --limit 128 --fields core,basic,metadata --json \
+  --env "$FACTORY_LANGFUSE_ENV_FILE" | jq '.body'
 ```
+
+With `--json`, the CLI prints a `{status, headers, body}` wrapper rather than the bare Observations v2 response. The `.body` filter above extracts the response body; check `.status` (for example, `jq '.status'` on the same output) before trusting it.
 
 Group by parent observation ID and order action children by their sequence. Subtract start time from end time for the observed interval. A response with a cursor is partial. Compare check ordinals with the saved check configuration and diagnostics, setup with the local setup diagnostics, and actions with the native rollout described below.
 
