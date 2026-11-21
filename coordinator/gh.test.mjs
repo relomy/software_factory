@@ -359,6 +359,43 @@ test("real runner executes the configured gh executable with env and stdin", asy
   }
 });
 
+test("real runner exposes a bounded HTTP status without changing the failure message or exit code", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-"));
+  try {
+    const failing = join(dir, "bad");
+    await writeFile(
+      failing,
+      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n"
+    );
+    await chmod(failing, 0o755);
+    await assert.rejects(
+      createGhRunner({ command: failing })(["api"]),
+      (error) => {
+        assert.equal(error.status, 404);
+        assert.equal(error.exitCode, 1);
+        assert.match(error.message, /gh: Not Found \(HTTP 404\)/);
+        return true;
+      }
+    );
+    const noCode = join(dir, "no-code");
+    await writeFile(
+      noCode,
+      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n"
+    );
+    await chmod(noCode, 0o755);
+    await assert.rejects(
+      createGhRunner({ command: noCode })(["api"]),
+      (error) => {
+        assert.equal(Object.hasOwn(error, "status"), false);
+        assert.equal(error.exitCode, 1);
+        return true;
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
   const dir = await mkdtemp(join(tmpdir(), "wiring-"));
   try {

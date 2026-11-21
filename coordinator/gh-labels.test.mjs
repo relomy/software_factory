@@ -97,14 +97,15 @@ test("adding names one label that must already exist, appends it, and never repl
 
 test("a missing repository label is reported and never created", async () => {
   const gh = fakeGh({
-    [`repos/o/r/labels/${encoded}`]: new Error(
-      "gh api failed (exit 1): HTTP 404"
+    [`repos/o/r/labels/${encoded}`]: Object.assign(
+      new Error("gh api failed (exit 1): HTTP 404"),
+      { status: 404, exitCode: 1 }
     ),
   });
   const tracker = createGhTracker({ repo: "o/r", gh });
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
-    /does not exist.*not created/s
+    /could not be found or accessed.*not created.*If missing.*gh label create/s
   );
   assert.equal(gh.calls.length, 1);
 });
@@ -122,16 +123,56 @@ test("a label lookup failure drops raw transport fields and nested causes", asyn
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     (error) => {
-      assert.match(
-        error.message,
-        /does not exist.*not created.*lookup failed/s
-      );
+      assert.match(error.message, /cannot be read.*lookup failed/s);
+      assert.doesNotMatch(error.message, /gh label create/);
       assert.equal(error.cause, undefined);
       assert.equal(inspect(error, { depth: null }).includes(canary), false);
       return true;
     }
   );
   assert.equal(gh.calls.length, 1);
+});
+
+for (const status of [403, 500])
+  test(`a label existence HTTP ${status} failure has no create hint`, async () => {
+    const gh = fakeGh({
+      [`repos/o/r/labels/${encoded}`]: Object.assign(
+        new Error(`gh api failed (exit 1): HTTP ${status}`),
+        { status, exitCode: 1 }
+      ),
+    });
+    const tracker = createGhTracker({ repo: "o/r", gh });
+    await assert.rejects(
+      tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
+      (error) => {
+        assert.match(error.message, /cannot be read/);
+        assert.match(error.message, new RegExp(`HTTP ${status}`));
+        assert.doesNotMatch(error.message, /gh label create/);
+        return true;
+      }
+    );
+    assert.equal(gh.calls.length, 1);
+  });
+
+test("a remove 404 says the label may be absent from the issue", async () => {
+  const gh = fakeGh({
+    [`issues/7/labels/${encoded}`]: Object.assign(
+      new Error("gh api failed (exit 1): HTTP 404"),
+      { status: 404, exitCode: 1 }
+    ),
+  });
+  const tracker = createGhTracker({ repo: "o/r", gh });
+  await assert.rejects(
+    tracker.removeIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
+    (error) => {
+      assert.match(
+        error.message,
+        /could not be removed.*may not be on the issue or may not exist/
+      );
+      assert.doesNotMatch(error.message, /gh label create/);
+      return true;
+    }
+  );
 });
 
 test("removing deletes only the named label with its name encoded", async () => {

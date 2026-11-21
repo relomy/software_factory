@@ -70,7 +70,7 @@ export function writerFailureReason(error) {
     error.status >= 100 &&
     error.status <= 599
       ? error.status
-      : /\bHTTP(?: error)?\s+(\d{3})\b/iu.exec(error?.message ?? "")?.[1];
+      : undefined;
   if (status !== undefined) return `HTTP status ${status}`;
   if (
     /(?:credential|authentication|authorization).{0,30}(?:reject|denied|invalid)|(?:reject|denied|invalid).{0,30}(?:credential|authentication|authorization)/iu.test(
