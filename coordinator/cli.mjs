@@ -554,6 +554,7 @@ async function executeRun(
       ? await createWriters({
           repositoryPath: resolve(options.repositoryPath),
           issue: reportIssue,
+          diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
           // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
           closesIssue: options.implementFromMain ? options.issue : undefined,
         })

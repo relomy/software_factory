@@ -102,8 +102,14 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
         return true;
       }
     );
-    await assert.rejects(session.gh(["api", "user"]), /stopped/);
-    assert.throws(() => session.access.assertActive(), /stopped/);
+    await assert.rejects(
+      session.gh(["api", "user"]),
+      /stopped after GitHub access failure/
+    );
+    assert.throws(
+      () => session.access.assertActive(),
+      /stopped after GitHub access failure/
+    );
     assert.equal(calls, 1);
   }));
 
@@ -175,6 +181,25 @@ for (const [failure, category] of [
       });
       await assert.rejects(session.gh(["pr", "create"]), /stopped/);
       assert.equal(calls, 1);
+    }));
+
+for (const [failure, wording] of [
+  [
+    Object.assign(new Error("HTTP 404 Not Found"), { status: 404 }),
+    /stopped after HTTP status: HTTP status 404/,
+  ],
+  [new Error("credential rejection"), /stopped after credential rejection/],
+])
+  test(`unattended stop preserves ${wording.source} as the later-call reason`, () =>
+    fixture(async ({ args, state }) => {
+      const session = await writerAccess(args, {
+        stateDirectory: state,
+        gh: async () => {
+          throw failure;
+        },
+      });
+      await assert.rejects(session.gh(["api", "user"]));
+      await assert.rejects(session.gh(["api", "user"]), wording);
     }));
 
 const git = (cwd, ...args) =>
@@ -686,6 +711,7 @@ fs.writeFileSync(${JSON.stringify(reached)}, 'reached');
 // Deliberately imitate telemetry on ordinary output; it must never be parsed.
 console.log('entered\\nexit=99\\nAuthorization: synthetic-writer-canary /Users/diagnostic-canary/operator');
 console.error(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stderr');
+${scenario === "hook-failure" ? "console.error('excess-marker' + 'x'.repeat(12000)); console.error('Authorization: Bearer synthetic-writer-canary');" : ""}
 ${scenario === "incomplete" ? "process.kill(process.ppid, 'SIGKILL');" : ""}
 ${scenario === "hook-signal" ? "process.kill(process.pid, 'SIGTERM');" : ""}
 process.exit(${scenario === "hook-failure" ? 7 : 0});
@@ -795,6 +821,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       const publisher = createGitPublisher({
         repositoryPath: repo,
         access: session.access,
+        diagnosticsDirectory: join(state, "diagnostics", "push-test"),
       });
       const invoke = () =>
         publisher.publishBranch({
@@ -830,8 +857,16 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       try {
         if (success) assert.equal((await invoke()).prePush, observation);
         else {
+          let outputPath;
           await assert.rejects(invoke(), (error) => {
             assert.match(error.message, new RegExp(`pre-push=${observation}`));
+            if (scenario === "hook-failure") {
+              outputPath = /hook-output=([^) ;\s]+)/u.exec(error.message)?.[1];
+              assert.ok(
+                outputPath,
+                "failure includes the retained output path"
+              );
+            }
             assert.equal(error.cause, undefined);
             assert.equal(session.access.signal.reason, error);
             assert.doesNotMatch(
@@ -840,7 +875,23 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
             );
             return true;
           });
-          await assert.rejects(session.gh(["api", "user"]), /stopped/);
+          if (scenario === "hook-failure") {
+            const output = await readFile(outputPath, "utf8");
+            assert.ok(Buffer.byteLength(output) <= 8192);
+            assert.doesNotMatch(
+              output,
+              /excess-marker|synthetic-writer-canary/
+            );
+            assert.match(output, /\[REDACTED\]/u);
+          }
+          await assert.rejects(
+            session.gh(["api", "user"]),
+            scenario === "hook-failure"
+              ? /stopped after hook failure/
+              : scenario === "hook-signal"
+                ? /stopped after hook failure/
+                : /stopped after GitHub access failure/
+          );
           await assert.rejects(invoke(), /stopped/);
           assert.equal(ghCalls, 0);
         }

@@ -159,6 +159,26 @@ test("implementation attention follows the ended outcome and clears when a repla
     assert.deepEqual(tracker.labels, ["bug"]);
   }));
 
+test("missing attention label keeps its HTTP cause in attentionSync detail", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker({
+      hooks: {
+        add: async ({ label }) => {
+          if (label === "agent:needs-attention")
+            throw new Error(
+              "Repository label agent:needs-attention does not exist (HTTP status 404)"
+            );
+        },
+      },
+    });
+    const { activity } = activityFor(state, tracker, { clearAttention: true });
+    const { result } = await run("needs-human", state, { activity });
+    assert.equal(result.status, "needs-human");
+    const saved = await savedState(state, "activity-task");
+    assert.match(saved.activity.attentionSync.detail, /HTTP status 404/u);
+    assert.match(saved.activity.attentionSync.detail, /agent:needs-attention/u);
+  }));
+
 test("a label that is already present needs no add, and one already absent at the end needs no remove", () =>
   withDirectories(async ({ root, state }) => {
     const present = fakeTracker({ labels: ["bug", LABEL] });
