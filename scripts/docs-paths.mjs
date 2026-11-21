@@ -38,27 +38,7 @@ function existsPath(candidate, files) {
 }
 
 function pathCandidate(raw) {
-  return raw.replace(/[),.;:!?]+$/, "").replace(/[`'"]+$/, "");
-}
-
-function check(candidate, files, topDirectories, source, line, context, hits) {
-  const value = pathCandidate(candidate);
-  if (!value || PLACEHOLDER.test(value)) return;
-  if (context === "prose" && !TOP_LEVEL.test(value)) return;
-  if (context === "link") {
-    if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(value)) return;
-    const local = normalize(join(dirname(source), value.split(/[?#]/, 1)[0]))
-      .split(sep)
-      .join("/");
-    if (local.startsWith("../") || local === "..") return;
-    if (!existsPath(local, files))
-      hits.push({ line, path: value, context: "prose" });
-    return;
-  }
-  const root = value.replace(/^[./]+/, "");
-  if (!topDirectories.has(root.split("/")[0]) || existsPath(root, files))
-    return;
-  hits.push({ line, path: value, context });
+  return raw.replace(/^[`'"]+/, "").replace(/[),.;:!?`'"]+$/, "");
 }
 
 export function scanMarkdown(source, text, files) {
@@ -70,6 +50,27 @@ export function scanMarkdown(source, text, files) {
   );
   const lines = text.split(/\r?\n/);
   const hits = [];
+  function check(candidate, line, context) {
+    const value = pathCandidate(candidate);
+    if (!value || PLACEHOLDER.test(value)) return;
+    if (context === "prose" && !TOP_LEVEL.test(value)) return;
+    if (context === "link") {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(value)) return;
+      const local = normalize(join(dirname(source), value.split(/[?#]/, 1)[0]))
+        .split(sep)
+        .join("/");
+      if (local.startsWith("../") || local === "..") return;
+      if (!existsPath(local, files))
+        hits.push({ line, path: value, context: "prose" });
+      return;
+    }
+    const root = value
+      .replace(/^(?:(?:\.\.?)[/])+/, "")
+      .replace(/(?::\d+(?::\d+)?|#L\d+(?:-L\d+)?)$/, "");
+    if (!topDirectories.has(root.split("/")[0]) || existsPath(root, files))
+      return;
+    hits.push({ line, path: value, context });
+  }
   let fence = null;
   let ignored = false;
   lines.forEach((line, index) => {
@@ -97,45 +98,26 @@ export function scanMarkdown(source, text, files) {
       return;
     }
     const context = fence ? "fenced" : "prose";
-    for (const match of line.matchAll(
-      /\[([^\]]*)\]\(([^\s)]*)(?:\s+[^)]*)?\)/g
-    ))
-      check(match[2], tracked, topDirectories, source, index + 1, "link", hits);
-    const reference = line.match(/^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/);
-    if (reference)
-      check(
-        reference[1],
-        tracked,
-        topDirectories,
-        source,
-        index + 1,
-        "link",
-        hits
-      );
-    for (const match of line.matchAll(/`+([^`\n]+)`+/g)) {
-      const candidate = match[1].trim().split(/\s+/)[0];
-      check(
-        candidate,
-        tracked,
-        topDirectories,
-        source,
-        index + 1,
-        context,
-        hits
-      );
+    let remaining = line;
+    remaining = remaining.replace(
+      /\[([^\]]*)\]\(([^\s)]*)(?:\s+[^)]*)?\)/g,
+      (whole, _label, target) => {
+        check(target, index + 1, "link");
+        return " ".repeat(whole.length);
+      }
+    );
+    const reference = remaining.match(/^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/);
+    if (reference) {
+      check(reference[1], index + 1, "link");
+      remaining = "";
     }
-    if (fence) {
-      for (const match of line.matchAll(/(?:^|\s)([^\s`]+)/g))
-        check(
-          match[1],
-          tracked,
-          topDirectories,
-          source,
-          index + 1,
-          "fenced",
-          hits
-        );
-    }
+    remaining = remaining.replace(/`+([^`\n]+)`+/g, (whole, span) => {
+      for (const token of span.trim().split(/\s+/))
+        check(token, index + 1, context);
+      return " ".repeat(whole.length);
+    });
+    for (const match of remaining.matchAll(/(?:^|\s)([^\s`]+)/g))
+      check(match[1], index + 1, context);
   });
   return hits;
 }

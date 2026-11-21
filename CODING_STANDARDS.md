@@ -20,6 +20,7 @@ When a file exceeds the 300-line limit, including blank and comment lines and te
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove a pure test move with `node scripts/test-inventory.ts --base origin/main --pure-move <old and new test paths>`: it fails on a lost, renamed, skipped or added test and on any added line that matches no removed line (imports, blank lines, leading whitespace and a leading `export ` aside). Put its output in the PR.
 - Keep tests with the module they test. When extracting a module, move its tests to that module's test file; split large test files by module or behaviour, never by position.
+- Run `npm run docs:paths` after moving code or renaming files; it does not check symbols or bare filenames.
 - Split documentation by topic and link the parts.
 
 ## Process
@@ -64,4 +65,5 @@ Source: https://github.com/relomy/software_factory/issues/3 (story 16).
 - Flag a behaviour change without a test written first.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.
-- Flag a test that depends on untracked or generated checkout files (`.husky/_`, `.env`) or on CI-only environment variables (`GITHUB_HEAD_REF`). It must pass in a clean `npm ci --ignore-scripts` checkout.
+
+- Flag a test that depends on untracked or generated checkout files (`.husky/_`, `.env`) or on CI-only environment variables (`GITHUB_HEAD_REF`). It must pass in a clean `npm ci --ignore-scripts` checkout. <!-- docs-paths: ignore-next-line -->

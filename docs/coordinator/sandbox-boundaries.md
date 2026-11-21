@@ -98,7 +98,7 @@ Tests: `coordinator/source-git-guard.test.mjs` (throwaway repositories), `coordi
 
 ## Git hooks in the model sandbox
 
-A model commit runs the repository's hooks only if git can find them from the task workspace. husky's generated, gitignored hooks directory (`.husky/_`) is made by `husky`, which first writes `core.hooksPath` to the shared git config; the sandbox denies that write, so husky stops before generating the directory, and git silently runs no hook.
+A model commit runs the repository's hooks only if git can find them from the task workspace. husky's generated, gitignored hooks directory (`.husky/_`) is made by `husky`, which first writes `core.hooksPath` to the shared git config; the sandbox denies that write, so husky stops before generating the directory, and git silently runs no hook. <!-- docs-paths: ignore-next-line -->
 
 After the task workspace exists and before setup runs in the model sandbox, the coordinator (`coordinator/sandbox-hooks.mjs`) resolves the run repository's hooks directory (`resolveHooksDirectory`, shared with the hook gate) on the host and copies it into the worktree when all of these hold:
 
