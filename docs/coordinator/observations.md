@@ -46,10 +46,10 @@ The following pinned CLI command (`langfuse-cli@1.4.0`) uses the read-only Obser
 npx --yes langfuse-cli@1.4.0 api observations list --trace-id "$TRACE_ID" \
   --from-start-time "$FROM_UTC" --to-start-time "$TO_UTC" \
   --limit 128 --fields core,basic,metadata --json \
-  --env "$FACTORY_LANGFUSE_ENV_FILE" | jq '.body'
+  --env "$FACTORY_LANGFUSE_ENV_FILE" | jq 'if .status == 200 then .body else error("langfuse-cli status \(.status)") end'
 ```
 
-With `--json`, the CLI prints a `{status, headers, body}` wrapper rather than the bare Observations v2 response. The `.body` filter above extracts the response body; check `.status` (for example, `jq '.status'` on the same output) before trusting it.
+With `--json`, the CLI prints a `{status, headers, body}` wrapper rather than the bare Observations v2 response. The filter above checks `.status` and extracts `.body` in one pass: it prints the body only for status 200 and otherwise exits nonzero (jq exit 5) without printing data. Use `set -o pipefail` so a CLI failure is not masked by the pipeline.
 
 Group by parent observation ID and order action children by their sequence. Subtract start time from end time for the observed interval. A response with a cursor is partial. Compare check ordinals with the saved check configuration and diagnostics, setup with the local setup diagnostics, and actions with the native rollout described below.
 
