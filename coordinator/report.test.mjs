@@ -226,15 +226,108 @@ test("contradictory model counts remain unverified beside the recorded passing c
     taskId: "truthful-report",
     status: "human-review",
     implementationReport: { summary },
-    checkAttempts: [{ attempt: 2, result: "passed", head: NEXT }],
+    checkAttempts: [{ result: "passed", head: NEXT }],
   });
   assert.ok(
     body.includes(`Model-reported summary (unverified).\n\n${summary}`)
   );
+  assert.ok(body.split("\n").includes(`- Checks passed for commit ${NEXT}`));
+});
+
+test("later passing check attempt explains a re-check after a passing attempt", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [
+      { attempt: 1, result: "passed", head: HEAD },
+      { attempt: 2, result: "passed", head: NEXT },
+    ],
+    reviewedHeads: [{ head: HEAD, resultHead: NEXT }],
+  });
   assert.ok(
     body.includes(
-      `Checks passed for commit ${NEXT} (coordinator check attempt 2)`
+      `Checks passed for commit ${NEXT} (re-checked after review commit; attempt 1 passed on ${HEAD})`
     )
+  );
+});
+
+test("a passing check on a new commit reports a re-check without a linked review commit", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [
+      { attempt: 1, result: "passed", head: HEAD },
+      { attempt: 2, result: "passed", head: NEXT },
+    ],
+    reviewedHeads: [{ head: HEAD }],
+  });
+  assert.ok(
+    body
+      .split("\n")
+      .includes(
+        `- Checks passed for commit ${NEXT} (re-checked; attempt 1 passed on ${HEAD})`
+      ),
+    body
+  );
+});
+
+test("later checks describe prior outcomes without inventing a review or failure", () => {
+  for (const result of ["error", "question"]) {
+    const body = buildRunReport({
+      taskId: "report-task",
+      status: "human-review",
+      checkAttempts: [
+        { attempt: 1, result, head: HEAD },
+        { attempt: 2, result: "passed", head: NEXT },
+      ],
+    });
+    assert.ok(body.includes(`after attempt 1 ${result} on ${HEAD}`), body);
+    assert.ok(!body.includes("after review commit"));
+  }
+});
+
+test("later passing check attempt says it follows a failed attempt", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [
+      { attempt: 1, result: "failed", head: HEAD },
+      { attempt: 2, result: "passed", head: NEXT },
+    ],
+  });
+  assert.ok(
+    body.includes(
+      `Checks passed for commit ${NEXT} (coordinator check attempt 2, after failed attempt 1)`
+    )
+  );
+});
+
+test("first check attempt keeps the coordinator attempt wording", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
+  });
+  assert.ok(
+    body.includes(
+      `Checks passed for commit ${NEXT} (coordinator check attempt 1)`
+    )
+  );
+});
+
+test("a numbered check without a predecessor reports its attempt number", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [{ attempt: 2, result: "passed", head: NEXT }],
+  });
+  assert.ok(
+    body
+      .split("\n")
+      .includes(
+        `- Checks passed for commit ${NEXT} (coordinator check attempt 2)`
+      ),
+    body
   );
 });
 

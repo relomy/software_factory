@@ -302,11 +302,36 @@ function renderRunReport(state, marker) {
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
   const check = state.checkAttempts?.at(-1);
-  if (check)
+  if (check) {
+    const previous =
+      check.attempt > 1
+        ? [...(state.checkAttempts ?? [])]
+            .reverse()
+            .find((attempt) => attempt.attempt === check.attempt - 1)
+        : undefined;
+    let attemptNote = "";
+    if (check.attempt !== undefined) {
+      const reviewCommit = state.reviewedHeads?.some(
+        (review) =>
+          review.head === previous?.head &&
+          review.resultHead === check.head &&
+          review.head !== review.resultHead
+      );
+      if (previous?.result === "passed" && previous.head !== check.head) {
+        const reason = reviewCommit
+          ? "re-checked after review commit"
+          : "re-checked";
+        attemptNote = ` (${reason}; attempt ${previous.attempt} passed on ${previous.head})`;
+      } else if (previous?.result === "failed")
+        attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
+      else if (previous)
+        attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
+      else attemptNote = ` (coordinator check attempt ${check.attempt})`;
+    }
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${check.attempt === undefined ? "" : ` (coordinator check attempt ${check.attempt})`}`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
     );
-  else lines.push("- Checks were not run.");
+  } else lines.push("- Checks were not run.");
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {

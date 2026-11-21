@@ -44,9 +44,7 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
         if (code === 0) resolve(stdout);
         else {
           const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
-          const parsedStatus = /\bHTTP(?: error)?\s+(\d{3})\b/iu.exec(
-            message
-          )?.[1];
+          const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
           const status = Number(parsedStatus);
           reject(
             Object.assign(new Error(message), {
