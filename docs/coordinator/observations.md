@@ -11,13 +11,23 @@ Set these variables in the host environment explicitly:
 | `LANGFUSE_PUBLIC_KEY` | Dedicated project's public key                                                      |
 | `LANGFUSE_SECRET_KEY` | Dedicated project's secret key                                                      |
 
-No environment file is loaded by the observer. Use private host credential provisioning; never put these keys in a task, repository configuration, command argument, saved state or report. `LANGFUSE_*` variables are removed from host git children (including publication) and direct hook-gate children; model and checks sandboxes receive an explicit environment without them. This does not promise filtering for every trusted host child. Provider authentication and sandbox permissions are unchanged.
+The observer itself loads no environment file. Factory requests (GitHub Actions) supply the variables from a private file instead; see [Factory requests](#factory-requests). Otherwise use private host credential provisioning; never put these keys in a task, repository configuration, command argument, saved state or report. `LANGFUSE_*` variables are removed from host git children (including publication) and direct hook-gate children; model and checks sandboxes receive an explicit environment without them. This does not promise filtering for every trusted host child. Provider authentication and sandbox permissions are unchanged.
 
 Create one observer per engine invocation. Collect all observations before its single shutdown flush: `flush()` is one-shot and idempotent, including when the first call has no observations. Concurrent or later calls share that first delivery; observations added afterward are not delivered. Do not reuse the observer for another invocation. There is no background delivery.
 
 The adapter sends OTLP JSON over HTTPS to `/api/public/otel/v1/traces`, using project-key Basic Auth and `x-langfuse-ingestion-version: 4`. It does not follow redirects, retry, instrument SDKs or capture responses. There is one shutdown request, at most 128 spans and 256 KiB, with overflow dropped. Its deadline is 1.8 seconds; the engine contains the entire observer flush within 1.95 seconds after publication, report, cleanup, activity finalization and lease disposition settle. Adapter timers and sockets are unreferenced; the engine's bounded deadline remains referenced so the caller can finalize its result and exit status. Crashes have no flush guarantee; losses, duplicates and reordering are possible. No disk queue, replay or historical export exists.
 
 Only completed lifecycle intervals are observed. `factory.attempt` children may precede a `factory.run` root; a later root uses the same deterministic IDs. IDs are derived from persisted diagnostics IDs, with no source IDs exported. Missing identity or invalid timing drops the span. Hashing is pseudonymization, not secrecy. Metadata is restricted to schema/kind, opaque correlation IDs, invocation kind, phase/attempt, outcome, result repair and correction. No prompts, outputs, errors, paths, repositories, models, sessions, token usage or costs are exported. Error status has no message.
+
+## Factory requests
+
+The operator provisions one private file outside every checkout, `~/.software-factory-langfuse/env`, mode 0600 in a 0700 directory. It holds `KEY=value` lines for `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_BASE_URL`. The repository variable `FACTORY_LANGFUSE_ENV_FILE` holds its absolute path (a path, not a secret). The [Factory dispatch workflow](../ci.md#factory-requests) passes that variable to its "Run the coordinator" step only, and `scripts/with-langfuse-env.mjs` wraps the coordinator command:
+
+- The file is parsed as data and never executed or sourced. Only the three keys are read; other lines are ignored. The wrapper sets `LANGFUSE_ENABLED=1` for the coordinator and nothing else.
+- Values are never printed. The wrapper does not trace the shell.
+- A missing or unreadable file, or one lacking a key, warns by path or key name only. The request then runs without telemetry. Telemetry never fails a request.
+- With the variable unset the command runs unchanged.
+- Other workflow steps, including label consumption, never see the keys. The coordinator removes `LANGFUSE_*` from git (including publication), hook-gate and sandbox children, as described above.
 
 ## Synthetic manual verification
 

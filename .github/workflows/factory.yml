@@ -106,6 +106,7 @@ jobs:
         # any of them is a reviewed commit. Inputs reach the shell only through env.
         env:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
+          LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
           case "$OPERATION" in
@@ -120,7 +121,13 @@ jobs:
           if [ "$OPERATION" = implement ]; then
             writer_args+=(--route-saved-state)
           fi
-          node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
+          # Optional telemetry: the wrapper parses the private env file as data and
+          # gives only this command the three Langfuse keys (docs/coordinator/observations.md).
+          langfuse_prefix=()
+          if [ -n "$LANGFUSE_ENV_FILE" ]; then
+            langfuse_prefix=(node scripts/with-langfuse-env.mjs "$LANGFUSE_ENV_FILE" --)
+          fi
+          "${langfuse_prefix[@]}" node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model "$model" \
             --deadline-minutes 30 \
             --codex-home "$HOME/.local/share/software-factory/codex-home" \

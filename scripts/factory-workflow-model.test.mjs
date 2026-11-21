@@ -66,3 +66,59 @@ test("the coordinator receives the per-operation model, not a literal", () => {
   assert.match(script, /--model "\$model"/);
   assert.doesNotMatch(script, /--model\s+gpt-/);
 });
+
+// The Langfuse env file path is passed to the coordinator step only, the way the
+// writer token file is, and wrapped around the coordinator command only when set.
+function prefixFor(langfuseEnvFile) {
+  const begin = script.indexOf("langfuse_prefix=()");
+  assert.notEqual(begin, -1, "the coordinator script has no langfuse prefix");
+  const end = script.indexOf("\nfi", begin) + "\nfi".length;
+  const env = { PATH: process.env.PATH };
+  if (langfuseEnvFile !== undefined) env.LANGFUSE_ENV_FILE = langfuseEnvFile;
+  const result = spawnSync(
+    "bash",
+    [
+      "-c",
+      `${script.slice(begin, end)}\nprintf '%s\\n' "\${langfuse_prefix[@]}"`,
+    ],
+    { encoding: "utf8", env }
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test("the Langfuse env file variable reaches only the coordinator step", () => {
+  assert.equal(
+    workflow.match(/FACTORY_LANGFUSE_ENV_FILE/g)?.length,
+    1,
+    "the variable must appear once, in the coordinator step"
+  );
+  const stepAt = workflow.indexOf("- name: Run the coordinator");
+  const nextAt = workflow.indexOf("- name: Summarize the outcome");
+  const variableAt = workflow.indexOf("vars.FACTORY_LANGFUSE_ENV_FILE");
+  assert.ok(stepAt < variableAt && variableAt < nextAt);
+  assert.match(
+    workflow,
+    /LANGFUSE_ENV_FILE: \$\{\{ vars\.FACTORY_LANGFUSE_ENV_FILE \}\}/
+  );
+});
+
+test("a set Langfuse env file wraps the coordinator with the loader", () => {
+  assert.equal(
+    prefixFor("/synthetic/env"),
+    "node\nscripts/with-langfuse-env.mjs\n/synthetic/env\n--\n"
+  );
+  assert.match(
+    script,
+    /"\$\{langfuse_prefix\[@\]\}" node coordinator\/cli\.mjs/
+  );
+});
+
+test("an unset or empty Langfuse env file leaves the command unchanged", () => {
+  assert.equal(prefixFor(undefined), "\n");
+  assert.equal(prefixFor(""), "\n");
+});
+
+test("the coordinator step never traces its shell or sources a file", () => {
+  assert.doesNotMatch(script, /set -x|set -o xtrace|\bsource\b|^\s*\. /m);
+});
