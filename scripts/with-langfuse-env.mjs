@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 
 // Runs a command with the Langfuse settings from a private env file, for the
 // factory workflow's coordinator step (docs/ci.md "Factory requests"). The file
@@ -15,13 +15,15 @@ const KEYS = [
   "LANGFUSE_BASE_URL",
 ];
 
-// Returns the allowed keys found in `KEY=value` lines. Blank lines, comments,
-// other keys and lines without `=` are ignored; one pair of matching quotes
-// around a value is removed.
+// Returns the allowed keys found in `KEY=value` lines, each optionally
+// prefixed with `export `. Blank lines, comments, other keys and lines without
+// `=` are ignored; one pair of matching quotes around a value is removed. A
+// `#` after the value is part of the value, not a comment: only whole lines
+// starting with `#` are comments.
 function parseLangfuseEnv(text) {
   const found = {};
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+    const line = raw.trim().replace(/^export\s+/, "");
     const at = line.indexOf("=");
     if (line.startsWith("#") || at === -1) continue;
     const key = line.slice(0, at).trim();
@@ -38,13 +40,34 @@ function parseLangfuseEnv(text) {
 // cannot be enabled.
 function langfuseEnvFor(path, warn) {
   let text;
+  let mode;
+  let owner;
   try {
-    text = readFileSync(path, "utf8");
+    // One open file: the mode and owner checked are those of the content read.
+    const fd = openSync(path, "r");
+    try {
+      ({ mode, uid: owner } = fstatSync(fd));
+      text = readFileSync(fd, "utf8");
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     warn(
       `warning: Langfuse env file ${path} is missing or unreadable; running without telemetry`
     );
     return {};
+  }
+  if (typeof process.getuid === "function" && owner !== process.getuid()) {
+    warn(
+      `warning: Langfuse env file ${path} is owned by another user; running without telemetry`
+    );
+    return {};
+  }
+  if ((mode & 0o077) !== 0) {
+    // The mode only: never the content.
+    warn(
+      `warning: Langfuse env file ${path} has mode 0${(mode & 0o777).toString(8)}, readable beyond its owner; loading it anyway`
+    );
   }
   const found = parseLangfuseEnv(text);
   const missing = KEYS.filter((key) => !(key in found));

@@ -1,67 +1,29 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import {
+  ABSENT_CHILD,
+  assertNoValues,
+  BASE,
+  CHILD,
+  INHERITED,
+  PUBLIC,
+  run,
+  SECRET,
+  withDir,
+  wrapper,
+  writePrivate,
+} from "./with-langfuse-env-fixtures.mjs";
 
-const wrapper = fileURLToPath(
-  new URL("./with-langfuse-env.mjs", import.meta.url)
-);
-
-// Synthetic values only. The child checks them and exits 0 or 1 without
-// printing, so a leaking wrapper is the only way a value reaches the output.
-const SECRET = "synthetic-secret-value-0001";
-const PUBLIC = "synthetic-public-value-0002";
-const BASE = "https://langfuse.example.invalid";
-
-const CHILD = `
-const e = process.env;
-const ok =
-  e.LANGFUSE_ENABLED === "1" &&
-  e.LANGFUSE_SECRET_KEY === process.argv[1] &&
-  e.LANGFUSE_PUBLIC_KEY === process.argv[2] &&
-  e.LANGFUSE_BASE_URL === process.argv[3] &&
-  e.UNRELATED_KEY === undefined;
-process.exit(ok ? 0 : 1);
-`;
-
-const ABSENT_CHILD = `
-const e = process.env;
-const set = Object.keys(e).filter((k) => k.startsWith("LANGFUSE_"));
-process.exit(set.length === 0 ? 0 : 1);
-`;
-
-function withDir(fn) {
-  const dir = mkdtempSync(join(tmpdir(), "with-langfuse-env-"));
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function run(file, childArgs, inherited = {}) {
-  const env = { PATH: process.env.PATH, ...inherited };
-  return spawnSync(
-    process.execPath,
-    [wrapper, file, "--", process.execPath, ...childArgs],
-    { encoding: "utf8", env }
-  );
-}
-
-function assertNoValues(result, ...values) {
-  for (const value of values) {
-    assert.ok(!result.stdout.includes(value), "stdout leaked a value");
-    assert.ok(!result.stderr.includes(value), "stderr leaked a value");
-  }
-}
+// The wrapper's environment handling and process behavior. Line and permission
+// parsing is in with-langfuse-env-file.test.mjs.
 
 test("exports the three keys, enables telemetry and ignores other keys", () =>
   withDir((dir) => {
     const file = join(dir, "env");
-    writeFileSync(
+    writePrivate(
       file,
       [
         "# a comment",
@@ -81,7 +43,7 @@ test("exports the three keys, enables telemetry and ignores other keys", () =>
 test("accepts CRLF lines and one pair of surrounding quotes", () =>
   withDir((dir) => {
     const file = join(dir, "env");
-    writeFileSync(
+    writePrivate(
       file,
       `LANGFUSE_SECRET_KEY="${SECRET}"\r\nLANGFUSE_PUBLIC_KEY='${PUBLIC}'\r\nLANGFUSE_BASE_URL=${BASE}\r\n`
     );
@@ -94,7 +56,7 @@ test("shell metacharacters in values are data, never executed", () =>
     const marker = join(dir, "executed");
     const secret = `a$(touch ${marker});touch ${marker}\`touch ${marker}\`b`;
     const file = join(dir, "env");
-    writeFileSync(
+    writePrivate(
       file,
       [
         `LANGFUSE_SECRET_KEY=${secret}`,
@@ -130,19 +92,12 @@ test("an unreadable path warns and runs without telemetry", () =>
 test("an incomplete file warns by key name and runs without telemetry", () =>
   withDir((dir) => {
     const file = join(dir, "env");
-    writeFileSync(file, `LANGFUSE_SECRET_KEY=${SECRET}\n`);
+    writePrivate(file, `LANGFUSE_SECRET_KEY=${SECRET}\n`);
     const result = run(file, ["-e", ABSENT_CHILD]);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(result.stderr.includes("LANGFUSE_PUBLIC_KEY"));
     assertNoValues(result, SECRET);
   }));
-
-const INHERITED = {
-  LANGFUSE_SECRET_KEY: "inherited-secret-value-0003",
-  LANGFUSE_PUBLIC_KEY: "inherited-public-value-0004",
-  LANGFUSE_BASE_URL: "https://inherited.example.invalid",
-  LANGFUSE_ENABLED: "1",
-};
 
 test("a missing file removes inherited Langfuse variables from the command", () =>
   withDir((dir) => {
@@ -159,7 +114,7 @@ test("an unreadable path removes inherited Langfuse variables from the command",
 test("an incomplete file removes inherited Langfuse variables from the command", () =>
   withDir((dir) => {
     const file = join(dir, "env");
-    writeFileSync(file, `LANGFUSE_SECRET_KEY=${SECRET}\n`);
+    writePrivate(file, `LANGFUSE_SECRET_KEY=${SECRET}\n`);
     const result = run(file, ["-e", ABSENT_CHILD], INHERITED);
     assert.equal(result.status, 0, result.stderr);
   }));
@@ -167,7 +122,7 @@ test("an incomplete file removes inherited Langfuse variables from the command",
 test("the file's keys replace inherited Langfuse variables", () =>
   withDir((dir) => {
     const file = join(dir, "env");
-    writeFileSync(
+    writePrivate(
       file,
       `LANGFUSE_SECRET_KEY=${SECRET}\nLANGFUSE_PUBLIC_KEY=${PUBLIC}\nLANGFUSE_BASE_URL=${BASE}\n`
     );
@@ -191,3 +146,35 @@ test("a call without a command is a usage error", () => {
   });
   assert.equal(result.status, 2);
 });
+
+test("SIGTERM to the wrapper reaches the command", () =>
+  withDir(
+    (dir) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          [
+            wrapper,
+            join(dir, "absent"),
+            "--",
+            process.execPath,
+            "-e",
+            "process.on('SIGTERM', () => process.exit(42)); console.log('ready'); setTimeout(() => process.exit(1), 10000);",
+          ],
+          {
+            stdio: ["ignore", "pipe", "ignore"],
+            env: { PATH: process.env.PATH },
+          }
+        );
+        child.on("error", reject);
+        child.stdout.once("data", () => child.kill("SIGTERM"));
+        child.on("exit", (code) => {
+          try {
+            assert.equal(code, 42);
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        });
+      })
+  ));
