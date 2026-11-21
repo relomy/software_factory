@@ -255,4 +255,5 @@ test("the command line reports usage and run errors, and help has no result", (t
   });
   assert.equal(help.status, 0);
   assert.doesNotMatch(help.stdout, /^RESULT:/m);
+  assert.match(help.stdout, /ignoring leading whitespace/);
 });
