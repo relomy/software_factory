@@ -14,6 +14,7 @@ import fs, {
   mkdir,
   symlink,
   readFile,
+  realpath,
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -524,10 +525,15 @@ test("an unattended Explore reference to another repository issues no gh call an
     assert.equal(await session.gh(["api", "user"]), "fixture-writer");
   }));
 
-async function fixture(body, parent = tmpdir()) {
-  const root = await mkdtemp(join(parent, ".factory-writer-test-"));
+// `root` is canonical: macOS tmpdir() is a symlink, and sandboxReadRoots lstat's
+// entries under realpaths, so path-exact fs.lstat mocks must see the same form.
+// The token lives under `tokenParent`, which decides which read root holds it.
+async function fixture(body, parent = tmpdir(), tokenParent = homedir()) {
+  const root = await realpath(
+    await mkdtemp(join(parent, ".factory-writer-test-"))
+  );
   const writerRoot = await mkdtemp(
-    join(homedir(), ".factory-writer-token-test-")
+    join(tokenParent, ".factory-writer-token-test-")
   );
   try {
     const repo = join(root, "source");
@@ -1005,19 +1011,23 @@ test(
       t.skip("no writable Homebrew system read fixture location");
       return;
     }
-    await fixture(async ({ args }) => {
-      let calls = 0;
-      await assert.rejects(
-        main(args, {
-          gh: async () => {
-            calls++;
-            throw new Error("unexpected access");
-          },
-        }),
-        /sandbox.*read/i
-      );
-      assert.equal(calls, 0);
-    }, "/opt/homebrew");
+    await fixture(
+      async ({ args }) => {
+        let calls = 0;
+        await assert.rejects(
+          main(args, {
+            gh: async () => {
+              calls++;
+              throw new Error("unexpected access");
+            },
+          }),
+          /sandbox.*read/i
+        );
+        assert.equal(calls, 0);
+      },
+      tmpdir(),
+      "/opt/homebrew"
+    );
   }
 );
 
