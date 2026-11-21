@@ -13,6 +13,7 @@ import {
   createProductionPublication,
 } from "./publication.mjs";
 import { repositorySlug } from "./host-git.mjs";
+import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.mjs";
 import { findByMarker } from "./markers.mjs";
 
@@ -22,7 +23,7 @@ export function createGhRunner({ command = "gh", env = {} } = {}) {
       const child = spawn(command, args, {
         signal: options.signal,
         env: {
-          ...process.env,
+          ...withoutLangfuseEnv(process.env),
           GH_PROMPT_DISABLED: "1",
           GIT_TERMINAL_PROMPT: "0",
           ...env,
