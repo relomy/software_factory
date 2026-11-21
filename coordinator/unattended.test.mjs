@@ -340,7 +340,7 @@ for (const operation of ["add", "remove"])
         request,
         operation === "add"
           ? /could not be added/
-          : /not on the issue or does not exist/
+          : /may not be on the issue or may not exist/
       );
       assert.equal(session.access.signal.aborted, false);
       await session.gh(["api", "later call"]);

@@ -105,7 +105,7 @@ test("a missing repository label is reported and never created", async () => {
   const tracker = createGhTracker({ repo: "o/r", gh });
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
-    /does not exist.*not created.*gh label create/s
+    /could not be found or accessed.*not created.*If missing.*gh label create/s
   );
   assert.equal(gh.calls.length, 1);
 });
@@ -165,7 +165,10 @@ test("a remove 404 says the label may be absent from the issue", async () => {
   await assert.rejects(
     tracker.removeIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     (error) => {
-      assert.match(error.message, /not on the issue or does not exist/);
+      assert.match(
+        error.message,
+        /could not be removed.*may not be on the issue or may not exist/
+      );
       assert.doesNotMatch(error.message, /gh label create/);
       return true;
     }
