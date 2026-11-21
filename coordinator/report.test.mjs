@@ -226,14 +226,55 @@ test("contradictory model counts remain unverified beside the recorded passing c
     taskId: "truthful-report",
     status: "human-review",
     implementationReport: { summary },
-    checkAttempts: [{ attempt: 2, result: "passed", head: NEXT }],
+    checkAttempts: [{ result: "passed", head: NEXT }],
   });
   assert.ok(
     body.includes(`Model-reported summary (unverified).\n\n${summary}`)
   );
+  assert.ok(body.includes(`Checks passed for commit ${NEXT}`));
+});
+
+test("later passing check attempt explains a re-check after a passing attempt", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [
+      { attempt: 1, result: "passed", head: HEAD },
+      { attempt: 2, result: "passed", head: NEXT },
+    ],
+  });
   assert.ok(
     body.includes(
-      `Checks passed for commit ${NEXT} (coordinator check attempt 2)`
+      `Checks passed for commit ${NEXT} (re-checked after review commit; attempt 1 passed on ${HEAD})`
+    )
+  );
+});
+
+test("later passing check attempt says it follows a failed attempt", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [
+      { attempt: 1, result: "failed", head: HEAD },
+      { attempt: 2, result: "passed", head: NEXT },
+    ],
+  });
+  assert.ok(
+    body.includes(
+      `Checks passed for commit ${NEXT} (coordinator check attempt 2, after failed attempt 1)`
+    )
+  );
+});
+
+test("first check attempt keeps the coordinator attempt wording", () => {
+  const body = buildRunReport({
+    taskId: "report-task",
+    status: "human-review",
+    checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
+  });
+  assert.ok(
+    body.includes(
+      `Checks passed for commit ${NEXT} (coordinator check attempt 1)`
     )
   );
 });

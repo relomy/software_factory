@@ -396,6 +396,42 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
   }
 });
 
+test("real runner parses only a trailing bounded HTTP marker", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-trailing-"));
+  try {
+    await Promise.all(
+      [
+        ["mention", "see http 404 docs\\ngh: Forbidden (HTTP 403)", 403],
+        [
+          "earlier-marker",
+          "Earlier (HTTP 404)\\ngh: Forbidden (HTTP 403)",
+          403,
+        ],
+        ["missing-marker", "see HTTP 404 docs", undefined],
+        ["out-of-range", "gh: Error (HTTP 999)", undefined],
+      ].map(async ([name, stderr, expected]) => {
+        const failing = join(dir, name);
+        await writeFile(
+          failing,
+          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`
+        );
+        await chmod(failing, 0o755);
+        await assert.rejects(
+          createGhRunner({ command: failing })(["api"]),
+          (error) => {
+            if (expected === undefined)
+              assert.equal(Object.hasOwn(error, "status"), false);
+            else assert.equal(error.status, expected);
+            return true;
+          }
+        );
+      })
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
   const dir = await mkdtemp(join(tmpdir(), "wiring-"));
   try {

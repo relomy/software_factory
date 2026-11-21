@@ -302,11 +302,25 @@ function renderRunReport(state, marker) {
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
   const check = state.checkAttempts?.at(-1);
-  if (check)
+  if (check) {
+    const previous =
+      check.attempt > 1
+        ? [...(state.checkAttempts ?? [])]
+            .reverse()
+            .find((attempt) => attempt.attempt === check.attempt - 1)
+        : undefined;
+    const attemptNote =
+      check.attempt === undefined
+        ? ""
+        : previous?.result === "passed"
+          ? ` (re-checked after review commit; attempt ${previous.attempt} passed on ${previous.head})`
+          : previous
+            ? ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`
+            : ` (coordinator check attempt ${check.attempt})`;
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${check.attempt === undefined ? "" : ` (coordinator check attempt ${check.attempt})`}`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
     );
-  else lines.push("- Checks were not run.");
+  } else lines.push("- Checks were not run.");
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {
