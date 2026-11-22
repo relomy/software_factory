@@ -1,5 +1,5 @@
-// The comparisons behind the test inventory proof: test inventories as
-// multisets, and the line-level check that a move changed nothing else.
+// The comparison behind the test inventory proof: test inventories as multisets.
+// The check that a move changed nothing else is test-inventory-pairs.ts.
 import type { Outcome } from "./test-inventory-reporter.ts";
 
 export type Entry = { names: string[]; outcome: Outcome };
@@ -37,53 +37,6 @@ export function formatReport(input: {
   const equal = missing.length === 0 && added.length === 0;
   if (equal) lines.push("no difference");
   return { equal, text: `${lines.join("\n")}\n`, missing, added };
-}
-
-// Every line a move adds must match a line it removes. Equivalent to a
-// multiset check of the head lines against the base lines: unchanged lines
-// cancel, moved lines cancel across places. Import lines and blank lines are
-// dropped, leading whitespace is ignored, and a leading `export ` is stripped,
-// since splits add or change them. This can hide a changed string value when a
-// continuation line in a multi-line template literal is dedented. Reported
-// unmatched lines retain their text.
-export function unmatchedAddedLines(base: string, head: string): string[] {
-  const available = new Map<string, number>();
-  for (const { key: normalized } of significantLines(base)) {
-    available.set(normalized, (available.get(normalized) ?? 0) + 1);
-  }
-  const unmatched: string[] = [];
-  for (const { key: normalized, text } of significantLines(head)) {
-    const left = available.get(normalized) ?? 0;
-    if (left > 0) available.set(normalized, left - 1);
-    else unmatched.push(text);
-  }
-  return unmatched;
-}
-
-function significantLines(source: string): { key: string; text: string }[] {
-  const kept: { key: string; text: string }[] = [];
-  let inImport = false;
-  for (const line of source.split("\n")) {
-    if (inImport) {
-      inImport = !endsImport(line);
-      continue;
-    }
-    if (/^\s*import\b(?!\s*[(.])/.test(line)) {
-      inImport = !endsImport(line);
-      continue;
-    }
-    if (line.trim() === "") continue;
-    kept.push({
-      key: line.trimStart().replace(/^export /, ""),
-      text: line,
-    });
-  }
-  return kept;
-}
-
-// An import statement ends on the line that names its module specifier.
-function endsImport(line: string): boolean {
-  return /["'][^"']*["']\s*(with\s*\{[^}]*\}\s*)?;?\s*$/.test(line);
 }
 
 function key({ names, outcome }: Entry): string {

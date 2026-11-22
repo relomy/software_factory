@@ -133,10 +133,10 @@ test("pure move passes with new exports and imports, fails on one edited line", 
   assert.equal(fail.exitCode, 1);
   assert.match(
     fail.output.trimEnd().split("\n").at(-1)!,
-    /^RESULT: FAIL \(exit 1\): pure move: 1 unmatched line$/
+    /^RESULT: FAIL \(exit 1\): move proof: 1 difference$/
   );
-  assert.match(fail.output, /1 added lines match no removed line/);
-  assert.match(fail.output, / {2}\+ {3}assert\.ok\(2\);/);
+  assert.match(fail.output, / {4}- a\.test\.mjs:\d+: {3}assert\.ok\(1\);/);
+  assert.match(fail.output, / {4}\+ b\.test\.mjs:\d+: {3}assert\.ok\(2\);/);
 });
 
 test("a changed lockfile gets its own install at base; an unchanged one is shared", (t) => {
@@ -284,5 +284,5 @@ test("the command line reports usage and run errors, and help has no result", (t
   });
   assert.equal(help.status, 0);
   assert.doesNotMatch(help.stdout, /^RESULT:/m);
-  assert.match(help.stdout, /ignoring leading whitespace/);
+  assert.match(help.stdout, /whitespace outside literals/);
 });

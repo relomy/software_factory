@@ -27,18 +27,23 @@ const REPOSITORY_ENV_VARS = [
 // Each install is decided separately by its own lockfile.
 const INSTALL_DIRS = [".", "coordinator"];
 
-export function cleanEnv(): NodeJS.ProcessEnv {
+export function cleanEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
   for (const name of REPOSITORY_ENV_VARS) delete env[name];
+  Object.assign(env, extra);
   // Inside `node --test` this would make a nested run behave as a subtest.
   delete env.NODE_TEST_CONTEXT;
   return env;
 }
 
-export function git(cwd: string, args: string[]): string {
+export function git(
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {}
+): string {
   return execFileSync("git", args, {
     cwd,
-    env: cleanEnv(),
+    env: cleanEnv(env),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],

@@ -3,11 +3,14 @@
 import { spawnSync } from "node:child_process";
 import { globSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { formatReport, type Entry } from "./test-inventory-diff.ts";
 import {
-  formatReport,
-  unmatchedAddedLines,
-  type Entry,
-} from "./test-inventory-diff.ts";
+  proveMoves,
+  type MoveProof,
+  type PairSpec,
+} from "./test-inventory-pairs.ts";
+import { detectRenames } from "./test-inventory-renames.ts";
+import { proveScopedMove, type SourceFile } from "./test-inventory-scoped.ts";
 import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
 
 // The globs `npm run test:unit` runs; test-inventory.test.ts checks they match.
@@ -26,7 +29,10 @@ export type InventoryOptions = {
   baseRef: string;
   /** Paths or globs, matched at base and at head; empty means the whole suite. */
   patterns: string[];
+  /** `--pure-move`: without pairs, compares the scoped files as one pair. */
   pureMove: boolean;
+  /** Explicit pairs for the ordered, two-sided move proof. */
+  pairs?: PairSpec[];
 };
 
 export function runTestInventory(options: InventoryOptions): {
@@ -34,12 +40,74 @@ export function runTestInventory(options: InventoryOptions): {
   output: string;
 } {
   const root = git(options.cwd, ["rev-parse", "--show-toplevel"]).trim();
+  const cwd = realpathSync(options.cwd);
+  const pairs = (options.pairs ?? []).map((pair) => ({
+    base: insideRepo(root, cwd, pair.base),
+    head: insideRepo(root, cwd, pair.head),
+    symbols: pair.symbols,
+    tests: pair.tests,
+  }));
+  const pairResult =
+    pairs.length > 0
+      ? proveMoves(pairs, pairSources(root, options.baseRef))
+      : undefined;
+  const explicit = options.patterns.map((p) => insideRepo(root, cwd, p));
+  const pairPaths = pairs.flatMap((pair) => [pair.base, pair.head]);
   const patterns =
-    options.patterns.length > 0
-      ? options.patterns.map((p) =>
-          insideRepo(root, realpathSync(options.cwd), p)
-        )
+    explicit.length > 0 || pairs.length > 0
+      ? [...new Set([...explicit, ...pairPaths])]
       : SUITE_GLOBS;
+  // A production-only pair needs no test run, and so no base checkout.
+  const inventory =
+    pairs.length === 0 ||
+    explicit.length > 0 ||
+    pairPaths.some((path) => TEST_FILE.test(path))
+      ? compareScope(
+          root,
+          options,
+          patterns,
+          explicit.length > 0 || pairs.length === 0
+        )
+      : undefined;
+  let output =
+    inventory?.text ?? "inventory: no test files in scope; skipped\n";
+  const reasons = inventory?.reasons ?? [];
+  let ok = inventory?.ok ?? true;
+  const move: MoveProof | undefined =
+    pairResult ??
+    (options.pureMove && inventory?.scoped
+      ? proveScopedMove(
+          inventory.scoped.base,
+          inventory.scoped.head,
+          detectRenames(root, options.baseRef)
+        )
+      : undefined);
+  if (move) {
+    output += move.text;
+    reasons.push(...move.reasons);
+    ok &&= move.ok;
+  }
+  output += ok
+    ? "RESULT: PASS\n"
+    : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
+  return { exitCode: ok ? 0 : 1, output };
+}
+
+type Scope = {
+  text: string;
+  ok: boolean;
+  reasons: string[];
+  scoped?: { base: SourceFile[]; head: SourceFile[] };
+};
+
+// The tests at the base ref against the tests in the working tree. Without
+// explicit paths, a scope with no tests is an error; with pairs it is skipped.
+function compareScope(
+  root: string,
+  options: InventoryOptions,
+  patterns: string[],
+  strict: boolean
+): Scope {
   const { files: head, unmatched: headUnmatched } = scope(root, patterns);
   const { base, baseUnmatched, baseEntries, baseSources } = withBaseWorktree(
     root,
@@ -53,7 +121,7 @@ export function runTestInventory(options: InventoryOptions): {
           baseRoot,
           files.filter((f) => TEST_FILE.test(f))
         ),
-        baseSources: options.pureMove ? read(baseRoot, files) : "",
+        baseSources: options.pureMove ? read(baseRoot, files) : [],
       };
     }
   );
@@ -69,14 +137,18 @@ export function runTestInventory(options: InventoryOptions): {
     head.filter((f) => TEST_FILE.test(f))
   );
   if (baseEntries.length === 0 && headEntries.length === 0) {
-    throw new Error("no tests in scope at base or head");
+    if (strict) throw new Error("no tests in scope at base or head");
+    return {
+      text: "inventory: no test files in scope; skipped\n",
+      ok: true,
+      reasons: [],
+    };
   }
   const report = formatReport({
     baseLabel: options.baseRef,
     base: baseEntries,
     head: headEntries,
   });
-  let output = `${report.text}scoped files: ${base.length} at base, ${head.length} at head\n`;
   const reasons: string[] = [];
   const missing = report.missing.reduce((sum, entry) => sum + entry.count, 0);
   const added = report.added.reduce((sum, entry) => sum + entry.count, 0);
@@ -86,24 +158,39 @@ export function runTestInventory(options: InventoryOptions): {
     );
   }
   if (added > 0) reasons.push(`${added} added at head`);
-  let ok = report.equal;
-  if (options.pureMove) {
-    const unmatched = unmatchedAddedLines(baseSources, read(root, head));
-    ok &&= unmatched.length === 0;
-    if (unmatched.length > 0) {
-      reasons.push(
-        `pure move: ${unmatched.length} unmatched line${unmatched.length === 1 ? "" : "s"}`
-      );
-    }
-    output +=
-      unmatched.length === 0
-        ? "pure move: every added line matches a removed line\n"
-        : `pure move: ${unmatched.length} added lines match no removed line:\n${unmatched.map((l) => `  + ${l}`).join("\n")}\n`;
-  }
-  output += ok
-    ? "RESULT: PASS\n"
-    : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
-  return { exitCode: ok ? 0 : 1, output };
+  return {
+    text: `${report.text}scoped files: ${base.length} at base, ${head.length} at head\n`,
+    ok: report.equal,
+    reasons,
+    scoped: { base: baseSources, head: read(root, head) },
+  };
+}
+
+// Sources for the explicit pairs: the base file from the ref, the head file from
+// the working tree.
+function pairSources(root: string, baseRef: string) {
+  const commit = git(root, [
+    "rev-parse",
+    "--verify",
+    `${baseRef}^{commit}`,
+  ]).trim();
+  return {
+    baseRef,
+    readBase(path: string): string | undefined {
+      try {
+        return git(root, ["show", `${commit}:${path}`]);
+      } catch {
+        return undefined;
+      }
+    },
+    readHead(path: string): string | undefined {
+      try {
+        return readFileSync(join(root, path), "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+  };
 }
 
 // Patterns are relative to the caller's directory but matched from each root.
@@ -128,8 +215,11 @@ function scope(
   };
 }
 
-function read(root: string, files: string[]): string {
-  return files.map((file) => readFileSync(join(root, file), "utf8")).join("\n");
+function read(root: string, files: string[]): SourceFile[] {
+  return files.map((path) => ({
+    path,
+    text: readFileSync(join(root, path), "utf8"),
+  }));
 }
 
 function collect(root: string, files: string[]): Entry[] {
