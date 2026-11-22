@@ -89,6 +89,8 @@ Configured checks:
 
 # EXECUTION
 
+The coordinator already ran the repository's setup commands in this task workspace. Skip setup, even if the repository instructions call for it, and run the configured checks directly. Git config is read-only in the sandbox. If you need to verify the installed hooks, run `git config --get core.hooksPath` and list that directory, then commit with the hooks enabled.
+
 Save redirected check output and temporary logs under the existing `$TMPDIR`, outside the repository. A growing in-tree log changes the repository contents while checks run.
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
