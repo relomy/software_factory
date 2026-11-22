@@ -117,8 +117,8 @@ test(
       assert.equal(recorded[0].directory, ".husky/_");
 
       const sandbox = runner.sandbox;
-      await sandbox.exec(`printf 'debugger;\\n' > probe.js`);
-      await sandbox.exec("git add probe.js");
+      await sandbox.exec(`printf 'debugger;\\n' > probe.ts`);
+      await sandbox.exec("git add probe.ts");
       const commit = (subject) =>
         sandbox.exec(
           `git -c user.name=T -c user.email=t@example.com commit -m '${subject}'`
@@ -131,8 +131,8 @@ test(
         /no-debugger/
       );
 
-      await sandbox.exec(`printf 'export const   a  =  {b:1}\\n' > probe.js`);
-      await sandbox.exec("git add probe.js");
+      await sandbox.exec(`printf 'export const   a  =  {b:1}\\n' > probe.ts`);
+      await sandbox.exec("git add probe.ts");
 
       const rejected = await commit("bad subject here");
       assert.notEqual(rejected.exitCode, 0, rejected.stdout);
@@ -149,7 +149,7 @@ test(
       );
       // lint-staged ran prettier on the staged file before the commit was made.
       assert.equal(
-        (await sandbox.exec("git show HEAD:probe.js")).stdout,
+        (await sandbox.exec("git show HEAD:probe.ts")).stdout,
         "export const a = { b: 1 };\n"
       );
       // The host-side copy is ignored, so it did not dirty the worktree, and the source's config is untouched.

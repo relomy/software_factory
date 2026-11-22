@@ -1,1 +1,1 @@
-npx lint-staged
+npx lint-staged && node scripts/ratchet-cli.ts --staged

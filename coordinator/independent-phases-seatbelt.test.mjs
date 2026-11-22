@@ -125,7 +125,7 @@ test(
       const sourceConfig = git(source, "config", "--list", "--local");
       const runner = makeRunner([
         `touch '${source}/forbidden' && exit 1 || true`,
-        "printf 'export const   a  =  {b:1}\\n' > probe.js && git add probe.js",
+        "printf 'export const   a  =  {b:1}\\n' > probe.ts && git add probe.ts",
         `${commit("bad subject here")} && exit 1 || true`,
         commit("feat: add probe file"),
         'test -z "$(git status --porcelain)"',
@@ -149,7 +149,7 @@ test(
       );
       assert.notEqual(taskHead, head);
       assert.equal(
-        git(runRepository.repositoryPath, "show", `${taskHead}:probe.js`),
+        git(runRepository.repositoryPath, "show", `${taskHead}:probe.ts`),
         "export const a = { b: 1 };"
       );
       assert.throws(() =>

@@ -411,7 +411,7 @@ test("native runner stops a mutant at the first failing covering test file", asy
   const body = (assertion) =>
     `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("t", () => { ${assertion} });\n`;
   const alive = 'assert.ok(!process.env.__STRYKER_ACTIVE_MUTANT__, "killed");';
-  writeFileSync(join(root, "scripts/a.test.mjs"), body(alive));
+  writeFileSync(join(root, "scripts/a.test.ts"), body(alive));
   writeFileSync(join(root, "scripts/b.test.mjs"), body(alive));
   writeFileSync(join(root, "scripts/c.test.mjs"), body("assert.ok(true);"));
   const { NativeNodeRunner } = await import("./mutation-node-runner.mjs");

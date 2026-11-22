@@ -1,8 +1,11 @@
 // The single writer-credential check shared by reporting, publication, and the gh adapters.
 
 // Returns the usable token (string or `{ token }`), or undefined when none was supplied.
-export function credentialToken(credential) {
-  const token = typeof credential === "string" ? credential : credential?.token;
+export function credentialToken(credential: unknown) {
+  const token =
+    typeof credential === "string"
+      ? credential
+      : (credential as { token?: unknown } | null | undefined)?.token;
   return typeof token === "string" && token.trim() !== "" ? token : undefined;
 }
 
@@ -10,7 +13,7 @@ export function credentialToken(credential) {
 // 2026-11-09: issue #1 deferred, so production wiring falls back to the current `gh` identity and records it).
 // Returns the token, or null when the explicit fallback applies.
 export function requireWriterCredential(
-  credential,
+  credential: unknown,
   { allowGhFallback = false } = {}
 ) {
   const token = credentialToken(credential);

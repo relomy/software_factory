@@ -13,6 +13,7 @@ import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
 // The globs `npm run test:unit` runs; test-inventory.test.ts checks they match.
 export const SUITE_GLOBS = [
   "coordinator/*.test.mjs",
+  "coordinator/*.test.ts",
   "scripts/*.test.mjs",
   "scripts/*.test.ts",
 ];

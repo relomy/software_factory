@@ -4,9 +4,9 @@
 //   client.listComments(issue) -> [{ id, body }]
 //   client.createComment(issue, body) -> { id }
 //   client.updateComment(issue, id, body) -> { id }
-// The reporter itself only enforces the writer-credential policy (credential.mjs); it never shells out to
+// The reporter itself only enforces the writer-credential policy (credential.ts); it never shells out to
 // `gh` and never reads ambient credentials.
-import { requireWriterCredential } from "./credential.mjs";
+import { requireWriterCredential } from "./credential.ts";
 import {
   savedCommitCommands,
   unreadableReviewNote,

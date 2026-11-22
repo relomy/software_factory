@@ -32,7 +32,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-          # The ratchet reads the allowance at the merge-base with origin/main.
+          # Check the PR head against its base, and pushes against the pre-push tip.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -47,7 +48,9 @@ jobs:
       - name: Check formatting of the whole tree
         run: npm run format:check
       - name: Lint the whole tree
-        run: npm run lint
+        env:
+          RATCHET_COMPARISON: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: npm run lint -- --committed "$RATCHET_COMPARISON"
       - name: Typecheck the scripts
         run: npm run typecheck
       - name: Check documentation paths

@@ -1,6 +1,6 @@
 // Ratchet command line: node scripts/ratchet-cli.ts [--init] [files...]
 // Wires the oxlint source and the checked-in allowance to the pure core.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
@@ -8,12 +8,24 @@ import {
   BaseAllowanceError,
   readBaseAllowance,
   readRenames,
+  type GitRun,
 } from "./ratchet-base-allowance.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 import { formatRatchetFailures } from "./ratchet-hints.ts";
+import {
+  allowanceFile,
+  checkTypeScript,
+  committedSeed,
+  lintAllowance,
+  reviewedSeed,
+  trackedJavaScript,
+  typescriptAllowance,
+  typescriptRule,
+  typescriptSource,
+} from "./ratchet-typescript.ts";
 
 const root = join(import.meta.dirname, "..");
-const allowancePath = join(root, "scripts", "ratchet-allowance.json");
+const allowancePath = join(root, allowanceFile);
 
 const runOxlint: OxlintRun = (args) => {
   const result = spawnSync(join(root, "node_modules", ".bin", "oxlint"), args, {
@@ -31,8 +43,10 @@ const runOxlint: OxlintRun = (args) => {
   return result.stdout;
 };
 
-function readAllowance(): Allowance {
-  const parsed: unknown = JSON.parse(readFileSync(allowancePath, "utf8"));
+function readAllowance(
+  contents = readFileSync(allowancePath, "utf8")
+): Allowance {
+  const parsed: unknown = JSON.parse(contents);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${allowancePath} must be an object of files`);
   }
@@ -52,11 +66,19 @@ function readAllowance(): Allowance {
   return parsed as Allowance;
 }
 
-function main(argv: string[]): number {
+function main(argv: string[], git: GitRun): number {
   const modes = argv.filter((arg) => arg.startsWith("--"));
   if (
     modes.some(
-      (arg) => !["--init", "--shrink", "--transfer", "--report"].includes(arg)
+      (arg) =>
+        ![
+          "--init",
+          "--shrink",
+          "--transfer",
+          "--report",
+          "--staged",
+          "--committed",
+        ].includes(arg)
     ) ||
     modes.length > 1
   ) {
@@ -65,6 +87,13 @@ function main(argv: string[]): number {
   }
   const mode = modes[0] ?? "--check";
   const args = argv.filter((arg) => !arg.startsWith("--"));
+  if (
+    (mode === "--committed" && args.length !== 1) ||
+    (mode === "--staged" && args.length !== 0)
+  ) {
+    console.error("usage: --staged or --committed <comparison-revision>");
+    return 2;
+  }
   if (mode === "--transfer" && args.length !== 2) {
     console.error("usage: --transfer <from> <to>");
     return 2;
@@ -73,8 +102,9 @@ function main(argv: string[]): number {
     console.error(`${mode} does not take file paths`);
     return 2;
   }
-  const files = args;
-  const sources = [oxlintSource({ run: runOxlint, root })];
+  const files = mode === "--committed" ? [] : args;
+  const sources =
+    mode === "--staged" ? [] : [oxlintSource({ run: runOxlint, root })];
   const scope =
     files.length > 0
       ? files.map((file) => (isAbsolute(file) ? relative(root, file) : file))
@@ -86,7 +116,9 @@ function main(argv: string[]): number {
       sources,
       allowance: {},
     });
-    writeAllowance(nextAllowance ?? {});
+    writeAllowance(
+      mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance()))
+    );
     console.log(
       `Wrote ${Object.keys(nextAllowance ?? {}).length} allowance entries.`
     );
@@ -94,11 +126,12 @@ function main(argv: string[]): number {
   }
   if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
     const allowance = readAllowance();
+    const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
     const result = runRatchet({
       mode: mode.slice(2) as "shrink" | "report" | "transfer",
       files: mode === "--shrink" ? scope : undefined,
-      sources,
-      allowance,
+      sources: [...sources, typescriptSource(paths)],
+      allowance: mode === "--transfer" ? lintAllowance(allowance) : allowance,
       transfer:
         mode === "--transfer" ? { from: files[0]!, to: files[1]! } : undefined,
     });
@@ -106,9 +139,28 @@ function main(argv: string[]): number {
       if (result.reason) console.error(`ratchet: ${result.reason}`);
       return 1;
     }
-    if (result.report) console.log(JSON.stringify(result.report));
-    else if (result.nextAllowance) {
-      writeAllowance(result.nextAllowance);
+    if (result.report) {
+      const row = result.report.rules[typescriptRule] ?? {
+        files: 0,
+        violations: 0,
+      };
+      console.log(
+        JSON.stringify({
+          rules: {
+            ...result.report.rules,
+            [typescriptRule]: { ...row, paths },
+          },
+        })
+      );
+    } else if (result.nextAllowance) {
+      writeAllowance(
+        mode === "--transfer"
+          ? mergeAllowances(
+              result.nextAllowance,
+              typescriptAllowance(allowance)
+            )
+          : result.nextAllowance
+      );
       console.log(
         mode === "--transfer"
           ? `Transferred ${files[0]} to ${files[1]}: ${Object.entries(
@@ -121,9 +173,18 @@ function main(argv: string[]): number {
     }
     return 0;
   }
+  const revision = mode === "--committed" ? "HEAD" : undefined;
+  const staged = mode === "--staged";
   const baseOptions = {
     root,
+    git,
     baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
+    comparison: revision ? args[0] : staged ? "HEAD" : undefined,
+    snapshot: revision
+      ? ("committed" as const)
+      : staged
+        ? ("index" as const)
+        : undefined,
   };
   let baseAllowance;
   let renames;
@@ -135,19 +196,81 @@ function main(argv: string[]): number {
     console.error(error.message);
     return 1;
   }
-  const allowance = readAllowance();
-  const { ok, failures } = runRatchet({
+  const allowance = readAllowance(
+    revision
+      ? git("show", `HEAD:${allowanceFile}`)
+      : staged
+        ? git("show", `:${allowanceFile}`)
+        : undefined
+  );
+  const { failures } = runRatchet({
     mode: "check",
     files: scope,
     sources,
-    allowance,
-    baseAllowance,
+    allowance: lintAllowance(allowance),
+    baseAllowance: lintAllowance(baseAllowance),
     renames,
   });
-  if (!ok) {
-    console.error(formatRatchetFailures(failures, renames, allowance));
+  if (scope === undefined) {
+    const head =
+      mode === "--check"
+        ? readBaseAllowance({ root, git, snapshot: "index" })
+        : baseAllowance;
+    const seed =
+      Object.keys(typescriptAllowance(baseAllowance)).length === 0 &&
+      Object.keys(typescriptAllowance(allowance)).length > 0
+        ? mode === "--check"
+          ? committedSeed(git, baseOptions.baseRef)
+          : reviewedSeed(
+              git,
+              allowance,
+              baseOptions.comparison ?? "HEAD",
+              revision
+            )
+        : undefined;
+    failures.push(
+      ...checkTypeScript(
+        trackedJavaScript(git, revision),
+        allowance,
+        mode === "--check"
+          ? intersectTypeScriptAllowances(seed ?? baseAllowance, head)
+          : (seed ?? baseAllowance)
+      )
+    );
   }
-  return ok ? 0 : 1;
+  if (failures.length) {
+    console.error(
+      formatRatchetFailures(failures, renames, lintAllowance(allowance))
+    );
+  }
+  return failures.length ? 1 : 0;
+}
+
+function intersectTypeScriptAllowances(
+  base: Allowance,
+  head: Allowance
+): Allowance {
+  return Object.fromEntries(
+    Object.entries(typescriptAllowance(base)).flatMap(([path, rules]) => {
+      const count = head[path]?.[typescriptRule];
+      return count === undefined
+        ? []
+        : [
+            [
+              path,
+              { [typescriptRule]: Math.min(count, rules[typescriptRule]!) },
+            ],
+          ];
+    })
+  );
+}
+
+function mergeAllowances(lint: Allowance, typescript: Allowance): Allowance {
+  return Object.fromEntries(
+    [...new Set([...Object.keys(lint), ...Object.keys(typescript)])]
+      .sort()
+      .map((file) => [file, { ...lint[file], ...typescript[file] }])
+  );
 }
 
 function writeAllowance(allowance: Allowance): void {
@@ -157,5 +280,11 @@ function writeAllowance(allowance: Allowance): void {
 }
 
 if (import.meta.main) {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = main(process.argv.slice(2), (...args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+  );
 }
