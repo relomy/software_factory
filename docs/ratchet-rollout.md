@@ -15,6 +15,8 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 ## Transfer, shrink, report
 
 - Move an Allowance after a file rename with `npm run ratchet:transfer -- <from> <to>`. A renamed count-rule file is still compared with its pre-move content; see [Count rules](#count-rules).
+- Stage the rename (`git mv`) before transferring. When transfer carries an Allowance entry to the destination, the staged and pull request checks require Git to detect the rename in their respective comparisons.
+- When `<to>` is TypeScript, transfer drops the `typescript-only` entry of `<from>` and carries the other rules' entries across. If `typescript-only` is the sole entry, transfer requires a `.ts` destination and verifies the Git-detected rename from the merge-base before deleting the entry. The deletion leaves no source-to-destination record, so later staged and committed checks cannot distinguish that transfer from an independent deletion and addition. A JavaScript destination never receives a `typescript-only` entry.
 - Tighten entries after fixes with `npm run ratchet:shrink`.
 - Review counts with `npm run ratchet:report`.
 
@@ -47,7 +49,8 @@ the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
   fails closed when Git cannot list the changes.
 - **Renames:** when Git reports a rename, the base content is read from the
   renamed-from path, so a move never reads as growth. Run
-  `npm run ratchet:transfer` as usual to carry the entry.
+  `npm run ratchet:transfer` as usual to carry the entry. The rename must be
+  one Git detects; `--transfer` cannot make it so.
 - **No base content:** a file over the limit that has no content at the base
   (a new file, or a rename edited past Git's similarity threshold) gets no free
   pass, even when the base Allowance already lists its path. A new entry fails
@@ -70,10 +73,13 @@ unit, its limit, and a function from file content to the count.
 The `typescript-only` rule covers tracked `.js`, `.mjs`, `.cjs`, and `.jsx`
 files, including tests and fixtures. Existing JavaScript stays editable. Use
 TypeScript for every new code path, including copies, moves, and extractions.
-Remove the JavaScript Allowance entry when converting or deleting a file. Use
-`npm run ratchet:shrink` to remove obsolete entries and `npm run ratchet:report`
-to list the live JavaScript paths under the rule's `paths` field. Other rules
-can still transfer their allowances when a file moves.
+When converting a file, rename it with `git mv` and run
+`npm run ratchet:transfer -- <old>.mjs <new>.ts` once: it removes the
+`typescript-only` entry and carries the file's other entries. Remove the
+JavaScript Allowance entry when deleting a file. A conversion lands as its own
+PR, never inside a feature PR. Use `npm run ratchet:shrink` to remove obsolete
+entries and `npm run ratchet:report` to list the live JavaScript paths under the
+rule's `paths` field.
 
 The rollout verifies the exact seed using the JavaScript inventory from
 `1c10d626678b760b9bd3b8a35920d229b9c9c797`, after the TypeScript tooling

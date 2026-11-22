@@ -11,6 +11,9 @@ const growthHint =
   "ratchet hint: An allowance cannot grow. See docs/ratchet-rollout.md#transfer-shrink-report.";
 const countHint =
   "ratchet hint: A listed file may not grow past its merge-base count. Reduce it or split along seams; see docs/ratchet-rollout.md#count-rules.";
+// Printed after a transfer: it edits the Allowance only and never asks Git.
+export const transferNote =
+  "Git must detect the move as a rename (similarity threshold) in the staged index and in the pull request comparison; --transfer cannot override that.";
 const transferDoc = "docs/ratchet-rollout.md#transfer-shrink-report";
 const maxTransfers = 3;
 const ruleHints = new Map([["eslint(max-lines)", maxLinesHint]]);

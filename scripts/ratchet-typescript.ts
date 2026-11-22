@@ -233,3 +233,48 @@ export function reviewedSeed(
     ? undefined
     : entries;
 }
+
+export function intersectTypeScriptAllowances(
+  base: Allowance,
+  head: Allowance
+): Allowance {
+  return Object.fromEntries(
+    Object.entries(typescriptAllowance(base)).flatMap(([path, rules]) => {
+      const count = head[path]?.[typescriptRule];
+      return count === undefined
+        ? []
+        : [
+            [
+              path,
+              { [typescriptRule]: Math.min(count, rules[typescriptRule]!) },
+            ],
+          ];
+    })
+  );
+}
+
+export function mergeAllowances(
+  lint: Allowance,
+  typescript: Allowance
+): Allowance {
+  return Object.fromEntries(
+    [...new Set([...Object.keys(lint), ...Object.keys(typescript)])]
+      .sort()
+      .map((file) => [file, { ...lint[file], ...typescript[file] }])
+  );
+}
+
+export function isJavaScriptPath(path: string): boolean {
+  return extensions.has(extname(path));
+}
+
+// The TypeScript-only entries that survive a transfer. The rule does not apply
+// to a TypeScript path, so the source's entry drops with the move.
+export function transferredTypeScript(
+  allowance: Allowance,
+  from: string,
+  to: string
+): Allowance {
+  const { [from]: _source, ...rest } = typescriptAllowance(allowance);
+  return isJavaScriptPath(to) ? typescriptAllowance(allowance) : rest;
+}

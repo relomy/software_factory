@@ -14,6 +14,7 @@ export const hookFixturePaths = [
   "scripts/ratchet-base-allowance.ts",
   "scripts/ratchet-oxlint.ts",
   "scripts/ratchet-count-rules.ts",
+  "scripts/ratchet-transfer.ts",
   "scripts/ratchet-hints.ts",
   "scripts/ratchet-typescript.ts",
   "scripts/ratchet-cli.ts",
