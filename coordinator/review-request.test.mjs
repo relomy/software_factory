@@ -242,6 +242,11 @@ async function assertRefused(fixture, reason, extraArgs = []) {
 
 const refusals = [
   {
+    name: "a malformed factory marker",
+    options: { pr: { body: "<!-- software-factory-run:broken marker -->" } },
+    reason: /malformed factory run marker/u,
+  },
+  {
     name: "a closed pull request",
     options: { pr: { state: "closed" } },
     reason: /Pull request #7 is closed/u,

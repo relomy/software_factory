@@ -341,7 +341,7 @@ Sequence, complete when the pull request is ready or the run has ended:
 - The run executes the checks on that head.
 - It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch and one review comment. Only verified factory publications receive body updates and automatic readiness; other PRs keep their body byte-for-byte and their draft status.
 - The reviewer receives the current PR title read-only and the body with the task and discussion. A reviewer who thinks the title is wrong reports it in `summary`.
-- A pull request whose diff is empty gets a comment saying there was nothing to review, and still goes ready.
+- A pull request whose diff is empty gets a comment saying there was nothing to review, and verified factory publications still go ready.
 - The run reports to the pull request itself and follows the same writer identity rules.
 
 Review diff:

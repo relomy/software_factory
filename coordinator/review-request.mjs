@@ -97,12 +97,19 @@ export async function prepareReviewRequest({
       source: undefined,
       branch: publicationBranch(taskId),
       factoryOwned: false,
+      pullRequest: pr,
     };
   let saved;
   try {
     saved = await readSavedRecord(stateDirectory, savedTaskId);
   } catch (error) {
-    throw new ReviewRefusal("unverified-marker", error.message);
+    if (
+      !error.cause ||
+      error.cause?.code === "ENOENT" ||
+      error.cause instanceof SyntaxError
+    )
+      throw new ReviewRefusal("unverified-marker", error.message);
+    throw error;
   }
   const prefix = `Saved run ${savedTaskId}`;
 
@@ -174,7 +181,12 @@ export async function prepareReviewRequest({
       `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`
     );
 
-  return { source, branch: publicationBranch(taskId), factoryOwned: true };
+  return {
+    source,
+    branch: publicationBranch(taskId),
+    factoryOwned: true,
+    pullRequest: pr,
+  };
 }
 
 export class ReviewRefusal extends Error {
@@ -201,6 +213,11 @@ function markedTaskId(body, number) {
     throw new ReviewRefusal(
       "unverified-marker",
       `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`
+    );
+  if (!ids.length && /<!--[ \t]*software-factory-run:/iu.test(body ?? ""))
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `Pull request #${number} carries a malformed factory run marker`
     );
   if (!ids.length) return undefined;
   if (!ids[0] || !TASK_ID.test(ids[0]))

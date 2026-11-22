@@ -55,10 +55,7 @@ import {
   sameSourceIssue,
   taskSourceIssue,
 } from "./activity.mjs";
-import {
-  resolveFactoryPullRequest,
-  publicationBranch,
-} from "./publication.mjs";
+import { publicationBranch } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
   REVIEW_USAGE,
@@ -243,18 +240,19 @@ async function prepareReview(args, { createWriters }) {
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
     closesIssue: undefined,
   });
-  const { source, branch } = await prepareReviewRequest({
+  const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
     tracker: writers.tracker,
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
   });
-  options.branch = branch;
-  if (source) options.sourceIssue = describeSourceIssue(source);
+  options.branch = provenance.branch;
+  if (provenance.source)
+    options.sourceIssue = describeSourceIssue(provenance.source);
   return {
     options,
-    request: { task: reviewTask({ taskId, pullRequest }), writers },
+    request: { task: reviewTask({ taskId, pullRequest }), writers, provenance },
   };
 }
 
@@ -580,17 +578,16 @@ async function executeRun(
   let reviewPullRequest;
   if (options.reviewPullRequest !== undefined) {
     // The run starts from the pull request's current head, whatever it is now.
-    const provenance = await prepareReviewRequest({
-      tracker: writers.tracker,
-      pullRequest: options.reviewPullRequest,
-      taskId: task.id,
-      repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
-      stateDirectory,
-    });
-    reviewPullRequest = await resolveFactoryPullRequest({
-      tracker: writers.tracker,
-      number: options.reviewPullRequest,
-    });
+    const provenance =
+      request?.provenance ??
+      (await prepareReviewRequest({
+        tracker: writers.tracker,
+        pullRequest: options.reviewPullRequest,
+        taskId: task.id,
+        repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
+        stateDirectory,
+      }));
+    reviewPullRequest = provenance.pullRequest;
     reviewPullRequest.factoryOwned = provenance.factoryOwned;
     ensureCommitAvailable(
       resolve(options.repositoryPath),
