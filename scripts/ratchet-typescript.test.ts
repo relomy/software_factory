@@ -4,6 +4,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   readFileSync,
   symlinkSync,
@@ -44,12 +45,9 @@ function fixture(t: TestContext) {
     "package.json",
     "scripts/package.json",
     "scripts/test-portability.mjs",
-    "scripts/ratchet-cli.ts",
-    "scripts/ratchet.ts",
-    "scripts/ratchet-base-allowance.ts",
-    "scripts/ratchet-oxlint.ts",
-    "scripts/ratchet-hints.ts",
-    "scripts/ratchet-typescript.ts",
+    ...readdirSync(join(root, "scripts"))
+      .filter((name) => /^ratchet(-[a-z-]+)?\.ts$/.test(name))
+      .map((name) => `scripts/${name}`),
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
@@ -143,6 +141,9 @@ test("the exact seed activates once across a README-only base advance", (t) => {
   git("commit", "-qm", "advance the base");
   const advanced = git("rev-parse", "HEAD");
   const seed = JSON.parse(git("show", `${inventory}:${allowance}`));
+  // Only the TypeScript rule seeds: max-lines entries would compare lengths across the base.
+  for (const rules of Object.values<Record<string, number>>(seed))
+    for (const id of Object.keys(rules)) if (id !== rule) delete rules[id];
   const paths = git("ls-tree", "-rz", "--name-only", inventory).split("\0");
   for (const path of paths) {
     if (/\.(?:js|mjs|cjs|jsx)$/.test(path)) (seed[path] ??= {})[rule] = 1;

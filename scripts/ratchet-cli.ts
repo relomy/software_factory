@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
+import { baseCountCheck, countCheck } from "./ratchet-count-rules.ts";
 import {
   BaseAllowanceError,
   readBaseAllowance,
@@ -115,6 +116,7 @@ function main(argv: string[], git: GitRun): number {
       files: scope,
       sources,
       allowance: {},
+      counts: countCheck({ git, root, base: () => undefined }),
     });
     writeAllowance(
       mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance()))
@@ -188,9 +190,11 @@ function main(argv: string[], git: GitRun): number {
   };
   let baseAllowance;
   let renames;
+  let counts;
   try {
     baseAllowance = readBaseAllowance(baseOptions);
     renames = readRenames(baseOptions);
+    counts = baseCountCheck(baseOptions);
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
     console.error(error.message);
@@ -210,6 +214,7 @@ function main(argv: string[], git: GitRun): number {
     allowance: lintAllowance(allowance),
     baseAllowance: lintAllowance(baseAllowance),
     renames,
+    counts,
   });
   if (scope === undefined) {
     const head =
@@ -284,6 +289,7 @@ if (import.meta.main) {
     execFileSync("git", args, {
       cwd: root,
       encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     })
   );

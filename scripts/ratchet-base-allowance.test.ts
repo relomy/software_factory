@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   BaseAllowanceError,
   readBaseAllowance,
+  readChangedFiles,
   readRenames,
 } from "./ratchet-base-allowance.ts";
 
@@ -132,5 +133,54 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
       error.message.includes("cannot find a merge-base with origin/main")
+  );
+});
+
+test("lists the files that differ from the base in the tree being checked", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = gitAt(root);
+  const base = git("rev-parse", "HEAD").trim();
+  const options = { git, root, comparison: base };
+  git("mv", "scripts/ratchet-allowance.json", "scripts/moved.json");
+  git("commit", "-qm", "move the allowance");
+  writeFileSync(join(root, "staged.ts"), "export {};\n");
+  git("add", "staged.ts");
+  writeFileSync(join(root, "untracked.ts"), "export {};\n");
+  const committed = readChangedFiles({ ...options, snapshot: "committed" });
+  assert.deepEqual([...(committed ?? [])], ["scripts/moved.json"]);
+  const index = readChangedFiles({ ...options, snapshot: "index" });
+  assert.deepEqual([...(index ?? [])].sort(), [
+    "scripts/moved.json",
+    "staged.ts",
+  ]);
+  const worktree = readChangedFiles(options);
+  assert.deepEqual([...(worktree ?? [])].sort(), [
+    "scripts/moved.json",
+    "staged.ts",
+    "untracked.ts",
+  ]);
+});
+
+test("the changed files are unknown without a base and fail closed when Git cannot list them", (t) => {
+  const empty = mkdtempSync(join(tmpdir(), "ratchet-base-empty-"));
+  const root = repository();
+  t.after(() => {
+    rmSync(empty, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  });
+  execFileSync("git", ["init", "-b", "main"], { cwd: empty });
+  assert.equal(readChangedFiles({ git: gitAt(empty), root: empty }), undefined);
+  const git = gitAt(root);
+  const broken = (...args: string[]) => {
+    if (args[0] === "diff") throw new Error("diff failed");
+    return git(...args);
+  };
+  assert.throws(
+    () => readChangedFiles({ git: broken, root, comparison: "HEAD" }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("cannot list the files changed")
   );
 });
