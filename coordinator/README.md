@@ -48,7 +48,7 @@ node coordinator/cli.mjs review --pr 45 --repo /path/to/project --runner sandcas
   --model <model> --codex-home <codex-home>
 ```
 
-`review` takes the same `--repo`, `--runner`, provider, model, auth, `--state-dir` and `--deadline-minutes` options as `run`; it takes no `--task`, `--source-issue`, `--branch`, `--no-writers` or resume option. It is a thin wrapper: it validates the request, then runs the existing `--review-pr` path unchanged (lease, managed admission, activity label, the reviewer never pushing, the run repository pinned at the pull request head, checks from the target branch tip). Review runs against the pull request's current base branch.
+`review` takes the same `--repo`, `--runner`, provider, model, auth, `--state-dir` and `--deadline-minutes` options as `run`; it takes no `--task`, `--source-issue`, `--branch`, `--no-writers` or resume option. It reviews any open same-repository PR on any branch. Verified factory publications inherit their saved source association; unmarked PRs run with a visible `missing-association` skip. Review pushes fixes with an expected-SHA guard and reports its verdict in a review comment. Human and delegate PR descriptions and draft status are preserved.
 
 - **Identity comes from the saved run record, never from pull request text.** The pull request must be open, carry the factory marker (`software-factory-run:<task id>`) and have its head in the same repository (not a fork). The record for that task id in the state directory must hold a source association and saved publication facts: `publication.pullRequest.number` and `url` must name pull request 45 in the `--repo` origin, and `publication.branch` must equal both `factory/<task id>` and the pull request's current head branch. The saved head commit and base branch are not compared. The saved association becomes the review's source issue (`Closes #N` and other text are never read).
 - **Refusals** (a closed or merged pull request, no factory marker, no record, no association, missing or mismatched publication facts, a fork, a branch mismatch) name the reason and happen before the lease or any record exists: no `runId`, no ended-run summary ([Ended-run output](#ended-run-output)).
@@ -114,14 +114,15 @@ coordinator revision gate is not relaxed. No crash model restart is added.
 
 The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.
 
-| Exit code | End status                                                                                |
-| --------- | ----------------------------------------------------------------------------------------- |
-| 0         | `human-review`, any completed status (including legacy `readiness-complete` and `triage`) |
-| 1         | `failed` (also any thrown error)                                                          |
-| 2         | `checks-failed`                                                                           |
-| 3         | `needs-human` (every reason kind)                                                         |
+| Exit code | End status                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| 0         | `human-review`, any completed status (including legacy `readiness-complete` and `triage`)        |
+| 1         | `failed` (also any thrown error)                                                                 |
+| 2         | `checks-failed`                                                                                  |
+| 3         | `needs-human` (every reason kind)                                                                |
+| 4         | Review request refused before a run starts (`not-open`, `cross-repository`, `unverified-marker`) |
 
-Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
+Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
 ## State directory and lease
 

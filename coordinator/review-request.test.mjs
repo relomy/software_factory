@@ -227,7 +227,8 @@ async function assertRefused(fixture, reason, extraArgs = []) {
   const { deps, canonical, created, phases, args } = fixture;
   const before = await snapshot(canonical);
   const out = await runCli(args(...extraArgs), deps);
-  assert.match(out.thrown?.message ?? "", reason);
+  assert.equal(out.code, 4);
+  assert.match(out.err.join("\n"), reason);
   assert.deepEqual(out.out, [], "no summary or runId is printed");
   assert.doesNotMatch(out.err.join("\n"), /runId|"taskId"/u);
   assert.deepEqual(phases, [], "no phase ran");
@@ -241,6 +242,20 @@ async function assertRefused(fixture, reason, extraArgs = []) {
 
 const refusals = [
   {
+    name: "a valid factory marker alongside a malformed marker",
+    options: {
+      pr: {
+        body: `${runMarker(SAVED_ID)}\n<!-- software-factory-run:broken marker -->`,
+      },
+    },
+    reason: /malformed factory run marker/u,
+  },
+  {
+    name: "a malformed factory marker",
+    options: { pr: { body: "<!-- software-factory-run:broken marker -->" } },
+    reason: /malformed factory run marker/u,
+  },
+  {
     name: "a closed pull request",
     options: { pr: { state: "closed" } },
     reason: /Pull request #7 is closed/u,
@@ -249,11 +264,6 @@ const refusals = [
     name: "a merged pull request",
     options: { pr: { state: "merged" } },
     reason: /Pull request #7 is merged/u,
-  },
-  {
-    name: "a pull request without the factory marker",
-    options: { pr: { body: "Closes #12\n" } },
-    reason: /not a factory pull request/u,
   },
   {
     name: "a marker that is not a valid task id (no path is built from it)",
@@ -273,17 +283,6 @@ const refusals = [
     name: "a marker with no saved run record",
     options: { record: null },
     reason: /no saved run record for task impl-1/u,
-  },
-  {
-    name: "a record without a source association",
-    options: {
-      record: (head) => {
-        const saved = savedRecord(head);
-        delete saved.sourceAssociation;
-        return saved;
-      },
-    },
-    reason: /no saved source issue/u,
   },
   {
     name: "a record without saved publication",
@@ -366,7 +365,7 @@ const refusals = [
   {
     name: "a pull request head in a different repository (a fork)",
     options: { pr: { crossRepository: true } },
-    reason: /head is in a different repository \(a fork\)/u,
+    reason: /head is in a different repository/u,
   },
   {
     name: "a saved branch that is not factory/<task id>",

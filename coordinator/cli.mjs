@@ -2,7 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { appendFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
@@ -55,10 +55,7 @@ import {
   sameSourceIssue,
   taskSourceIssue,
 } from "./activity.mjs";
-import {
-  resolveFactoryPullRequest,
-  publicationBranch,
-} from "./publication.mjs";
+import { publicationBranch } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
   REVIEW_USAGE,
@@ -66,6 +63,7 @@ import {
   newReviewTaskId,
   prepareReviewRequest,
   reviewTask,
+  ReviewRefusal,
 } from "./review-request.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
 import {
@@ -167,7 +165,15 @@ export async function main(
       hostAccess,
     });
   if (args[0] === "review") {
-    const prepared = await prepareReview(args.slice(1), { createWriters });
+    let prepared;
+    try {
+      prepared = await prepareReview(args.slice(1), { createWriters });
+    } catch (error) {
+      if (!(error instanceof ReviewRefusal)) throw error;
+      console.error(error.message);
+      await writeReviewRefusalSummary(error);
+      return 4;
+    }
     return runWithOptions(prepared.options, prepared.request, {
       createWriters,
       createPhaseRunner,
@@ -234,24 +240,25 @@ async function prepareReview(args, { createWriters }) {
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
     closesIssue: undefined,
   });
-  const { source, branch } = await prepareReviewRequest({
+  const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
     tracker: writers.tracker,
-    repository: repositorySlug(repositoryPath),
+    repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
   });
-  options.branch = branch;
-  options.sourceIssue = describeSourceIssue(source);
+  options.branch = provenance.branch;
+  if (provenance.source)
+    options.sourceIssue = describeSourceIssue(provenance.source);
   return {
     options,
-    request: { task: reviewTask({ taskId, pullRequest }), writers },
+    request: { task: reviewTask({ taskId, pullRequest }), writers, provenance },
   };
 }
 
 async function runWithOptions(options, request, dependencies) {
   const summarizeInActions =
-    options.issue !== undefined &&
+    (options.issue !== undefined || options.reviewPullRequest !== undefined) &&
     process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
     process.env.GITHUB_ACTIONS === "true" &&
     Boolean(process.env.GITHUB_STEP_SUMMARY);
@@ -264,6 +271,11 @@ async function runWithOptions(options, request, dependencies) {
         requestSummary = facts;
       },
     });
+  } catch (error) {
+    if (!(error instanceof ReviewRefusal)) throw error;
+    console.error(error.message);
+    if (summarizeInActions) await writeReviewRefusalSummary(error);
+    return 4;
   } finally {
     if (summarizeInActions && requestSummary)
       await writeRequestSummary(requestSummary);
@@ -566,10 +578,17 @@ async function executeRun(
   let reviewPullRequest;
   if (options.reviewPullRequest !== undefined) {
     // The run starts from the pull request's current head, whatever it is now.
-    reviewPullRequest = await resolveFactoryPullRequest({
-      tracker: writers.tracker,
-      number: options.reviewPullRequest,
-    });
+    const provenance =
+      request?.provenance ??
+      (await prepareReviewRequest({
+        tracker: writers.tracker,
+        pullRequest: options.reviewPullRequest,
+        taskId: task.id,
+        repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
+        stateDirectory,
+      }));
+    reviewPullRequest = provenance.pullRequest;
+    reviewPullRequest.factoryOwned = provenance.factoryOwned;
     ensureCommitAvailable(
       resolve(options.repositoryPath),
       reviewPullRequest.head,
@@ -920,6 +939,27 @@ function resolveSourceIssue({ options, task, resolvedRepository }) {
 
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
+
+function repositorySlugOrUndefined(repositoryPath) {
+  try {
+    return repositorySlug(repositoryPath);
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeReviewRefusalSummary(refusal) {
+  if (
+    process.env.FACTORY_ACTIONS_SUMMARY !== "1" ||
+    process.env.GITHUB_ACTIONS !== "true" ||
+    !process.env.GITHUB_STEP_SUMMARY
+  )
+    return;
+  await appendFile(
+    process.env.GITHUB_STEP_SUMMARY,
+    `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
+  ).catch(() => console.error("Could not write the Review request summary"));
+}
 
 // The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
 // (or a transport built for the source repository) and a real runner; every other run saves and prints a visible

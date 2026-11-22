@@ -8,7 +8,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
-import { runMarker } from "./publication.mjs";
 
 const cli = new URL("./cli.mjs", import.meta.url).pathname;
 const git = (cwd, ...args) =>
@@ -1023,7 +1022,8 @@ async function reviewPrEnvironment(body, { baseConfig }) {
       branch: "factory/original",
       head: prHead,
       baseBranch: "main",
-      body: `${runMarker("x")}\nbody`,
+      crossRepository: false,
+      body: "Unmarked pull request description",
     };
     const tracker = {
       getPullRequest: async () => pullRequest,
