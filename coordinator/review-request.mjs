@@ -79,67 +79,110 @@ export async function prepareReviewRequest({
   repository,
   stateDirectory,
 }) {
-  const pr = await resolveFactoryPullRequest({ tracker, number });
+  let pr;
+  try {
+    pr = await resolveFactoryPullRequest({ tracker, number });
+  } catch (error) {
+    if (/only an open pull request can be reviewed/u.test(error.message))
+      throw new ReviewRefusal("not-open", error.message);
+    if (
+      /only same-repository pull requests can be reviewed/u.test(error.message)
+    )
+      throw new ReviewRefusal("cross-repository", error.message);
+    throw error;
+  }
   const savedTaskId = markedTaskId(pr.body, number);
-  const saved = await readSavedRecord(stateDirectory, savedTaskId);
+  if (!savedTaskId)
+    return {
+      source: undefined,
+      branch: publicationBranch(taskId),
+      factoryOwned: false,
+    };
+  let saved;
+  try {
+    saved = await readSavedRecord(stateDirectory, savedTaskId);
+  } catch (error) {
+    throw new ReviewRefusal("unverified-marker", error.message);
+  }
   const prefix = `Saved run ${savedTaskId}`;
 
   let source;
   try {
-    if (saved.sourceAssociation === undefined) throw new Error("missing");
-    source = normalizeSourceIssue(
-      saved.sourceAssociation,
-      "saved source issue"
-    );
+    if (saved.sourceAssociation !== undefined)
+      source = normalizeSourceIssue(
+        saved.sourceAssociation,
+        "saved source issue"
+      );
   } catch {
-    throw new Error(
-      `${prefix} has no saved source issue (sourceAssociation); a review needs the run's recorded source issue`
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `${prefix} has an invalid saved source association`
     );
   }
   const publication = saved.publication;
   if (!publication || typeof publication !== "object")
-    throw new Error(
-      `${prefix} has no saved publication; only a published factory run's pull request can be reviewed`
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `${prefix} has no saved publication`
     );
   const savedPullRequest = publication.pullRequest;
   if (!Number.isSafeInteger(savedPullRequest?.number))
-    throw new Error(`${prefix} has no saved publication.pullRequest.number`);
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `${prefix} has no saved publication.pullRequest.number`
+    );
   if (typeof savedPullRequest.url !== "string" || !savedPullRequest.url)
-    throw new Error(`${prefix} has no saved publication.pullRequest.url`);
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `${prefix} has no saved publication.pullRequest.url`
+    );
   if (typeof publication.branch !== "string" || !publication.branch)
-    throw new Error(`${prefix} has no saved publication.branch`);
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `${prefix} has no saved publication.branch`
+    );
 
   if (savedPullRequest.number !== number)
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `${prefix}: publication.pullRequest.number is ${savedPullRequest.number}, not #${number}`
     );
   const url = SAVED_PULL_REQUEST_URL.exec(savedPullRequest.url);
   if (!url)
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `${prefix}: publication.pullRequest.url ${savedPullRequest.url} is not a GitHub pull request URL`
     );
   if (Number(url[2]) !== savedPullRequest.number)
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`
     );
-  if (url[1].toLowerCase() !== repository.toLowerCase())
-    throw new Error(
+  if (!repository || url[1].toLowerCase() !== repository.toLowerCase())
+    throw new ReviewRefusal(
+      "unverified-marker",
       `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`
     );
-  if (pr.crossRepository !== false)
-    throw new Error(
-      `Pull request #${number} head is in a different repository (a fork) or its repository could not be confirmed; only a same-repository factory branch can be reviewed`
-    );
   if (publication.branch !== publicationBranch(savedTaskId))
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `${prefix}: publication.branch ${publication.branch} is not ${publicationBranch(savedTaskId)}`
     );
   if (pr.branch !== publication.branch)
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `Pull request #${number} head branch ${pr.branch} is not the saved branch ${publication.branch}`
     );
 
-  return { source, branch: publicationBranch(taskId) };
+  return { source, branch: publicationBranch(taskId), factoryOwned: true };
+}
+
+export class ReviewRefusal extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = "ReviewRefusal";
+    this.code = code;
+  }
 }
 
 // A fresh review task id. The caller mints it before reading anything, so writers can be given the task's own diagnostics
@@ -155,11 +198,14 @@ function markedTaskId(body, number) {
     ...new Set([...(body ?? "").matchAll(RUN_MARKER)].map((match) => match[1])),
   ];
   if (ids.length > 1)
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`
     );
+  if (!ids.length) return undefined;
   if (!ids[0] || !TASK_ID.test(ids[0]))
-    throw new Error(
+    throw new ReviewRefusal(
+      "unverified-marker",
       `Pull request #${number} carries an invalid task id in its factory run marker`
     );
   return ids[0];

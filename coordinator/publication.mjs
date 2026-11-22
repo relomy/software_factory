@@ -196,15 +196,13 @@ export async function publishDraftPullRequest({
 //   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, baseBranch, crossRepository, body }
 export async function resolveFactoryPullRequest({ tracker, number }) {
   const pr = await tracker.getPullRequest({ number });
-  if (
-    !pr.body?.includes("<!-- software-factory-run:") ||
-    !pr.branch?.startsWith("factory/")
-  ) {
-    throw new Error(`Pull request #${number} is not a factory pull request`);
-  }
   if (pr.state !== "open")
     throw new Error(
-      `Pull request #${number} is ${pr.state}; only an open factory pull request can be reviewed`
+      `Pull request #${number} is ${pr.state}; only an open pull request can be reviewed`
+    );
+  if (pr.crossRepository !== false)
+    throw new Error(
+      `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`
     );
   return {
     number: pr.number,
@@ -341,10 +339,12 @@ function reportLocation(state, reportTarget) {
 export async function completeReview({ publication, task, state }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
+  const factoryOwned = state.pullRequestReview?.factoryOwned !== false;
   const headChanged =
     priorPublication !== undefined &&
     state.currentHead !== priorPublication.commit;
-  const editRequired = Boolean(state.prEditRequired || headChanged);
+  const editRequired =
+    factoryOwned && Boolean(state.prEditRequired || headChanged);
   if (editRequired && !tracker.updatePullRequest)
     throw new Error(
       "Publication tracker cannot update the reviewed pull request"
@@ -384,9 +384,9 @@ export async function completeReview({ publication, task, state }) {
       ? `${marker}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${summary}`
       : `${marker}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${summary}`,
   });
-  const pullRequest = await tracker.markReady({
-    pullRequest: published.pullRequest,
-  });
+  const pullRequest = factoryOwned
+    ? await tracker.markReady({ pullRequest: published.pullRequest })
+    : published.pullRequest;
   return {
     ...published,
     pullRequest,

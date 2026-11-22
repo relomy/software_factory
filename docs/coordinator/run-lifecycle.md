@@ -334,12 +334,12 @@ Invocation:
 - The other flag restrictions are in the `run` option validation in `cli.mjs`.
 - The task id must be new for each such run.
 
-Eligibility: the pull request is open, carries a factory run marker and lives on a `factory/` branch.
+Eligibility: the pull request is open and GitHub confirms both its head and base are in the requested repository. Any base and head branch are allowed. If a factory run marker is present, its saved publication must verify the PR repository, number and head branch; an absent, malformed, ambiguous or mismatched record is refused before lease acquisition. An unmarked PR is eligible. Both `review --pr` and `run --review-pr` use these same checks.
 
 Sequence, complete when the pull request is ready or the run has ended:
 
 - The run executes the checks on that head.
-- It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch, one review comment and the ready transition.
+- It then runs the final review sequence: fresh review, re-checks of any reviewer commit, a guarded expected-SHA push to the pull request's branch and one review comment. Only verified factory publications receive body updates and automatic readiness; other PRs keep their body byte-for-byte and their draft status.
 - The reviewer receives the current PR title read-only and the body with the task and discussion. A reviewer who thinks the title is wrong reports it in `summary`.
 - A pull request whose diff is empty gets a comment saying there was nothing to review, and still goes ready.
 - The run reports to the pull request itself and follows the same writer identity rules.
@@ -353,9 +353,9 @@ Review diff:
 
 Edits and failures:
 
-- On edits, the coordinator preserves the original run marker, closing directive and starting commit, and updates the footer's `Head`.
+- On verified factory publication edits, the coordinator preserves the original run marker, closing directive and starting commit, and updates the footer's `Head`. Other PR descriptions are never edited.
 - When a reviewer commit or final-check correction changes the published head, the body is updated even when its model-written text is unchanged.
-- A missing update capability is checked before pushing.
+- A missing update capability is checked before pushing when a verified factory PR needs a metadata edit.
 - If GitHub rejects a metadata edit after a successful push, the run fails. It retains the pushed commit in `publication` state and does not mark the pull request ready.
 
 Rescue:

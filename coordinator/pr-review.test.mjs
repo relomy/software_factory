@@ -138,7 +138,7 @@ function fakeTracker(events, comments = []) {
 }
 
 for (const provider of ["codex", "claude"])
-  test(`${provider}: a PR-head run starts from the pull request's current head and goes through the review sequence`, () =>
+  test(`${provider}: a factory PR-head run starts from the pull request's current head and goes through the review sequence`, () =>
     environment(
       async ({ remote, work, prHead, comparisonFor, stateDirectory }) => {
         const phases = [];
@@ -194,15 +194,7 @@ for (const provider of ["codex", "claude"])
           events.map((event) => (Array.isArray(event) ? event[0] : event)),
           ["edit", "comment", "ready"]
         );
-        assert.equal("title" in events[0][1], false);
-        assert.ok(events[0][1].body.startsWith(prText.prBody));
-        assert.match(
-          events[0][1].body,
-          new RegExp(
-            `${runMarker("original-run")}\\nCloses #39\\nStarting commit: ${prHead}\\nHead: ${reviewed}\\n$`,
-            "u"
-          )
-        );
+        assert.equal(state.pullRequestReview.factoryOwned, true);
         assert.equal(state.publication.pullRequest.number, 7);
       }
     ));
@@ -416,7 +408,7 @@ function fakeGh(pr) {
   };
 }
 
-test("only an open factory pull request can be reviewed, resolved at its current head", async () => {
+test("only open same-repository pull requests can be reviewed, resolved at their current head", async () => {
   const head = "9".repeat(40);
   const factoryPr = {
     number: 7,
@@ -446,19 +438,27 @@ test("only an open factory pull request can be reviewed, resolved at its current
     title: "feat: review me",
     body: `${runMarker("x")}\nbody`,
   });
-  assert.equal(
-    (await resolve({ ...factoryPr, isCrossRepository: true })).crossRepository,
-    true
+  await assert.rejects(
+    resolve({ ...factoryPr, isCrossRepository: true }),
+    /same-repository/u
   );
   await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
   await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);
-  await assert.rejects(
-    resolve({ ...factoryPr, body: "human PR" }),
-    /not a factory pull request/i
+  assert.equal(
+    (await resolve({ ...factoryPr, body: "human PR" })).body,
+    "human PR"
   );
-  await assert.rejects(
-    resolve({ ...factoryPr, headRefName: "feature/y" }),
-    /not a factory pull request/i
+  assert.equal(
+    (
+      await resolve({
+        ...factoryPr,
+        headRefName: "feature/y",
+        headRefOid: head,
+        headRepository: { nameWithOwner: "o/r" },
+        branch: "feature/y",
+      })
+    ).branch,
+    "feature/y"
   );
 });
 

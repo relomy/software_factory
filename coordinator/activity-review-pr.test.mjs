@@ -17,7 +17,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.mjs";
-import { runMarker } from "./publication.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
 
 const git = (cwd, ...args) =>
@@ -38,7 +37,8 @@ async function withReview(body) {
   try {
     process.env.HOME = join(root, "home");
     const repository = join(root, "repo");
-    const remote = join(root, "remote.git");
+    const remote = join(root, "github.com", "o", "r.git");
+    await mkdir(join(root, "github.com", "o"), { recursive: true });
     git(root, "init", "-q", "--bare", "-b", "main", remote);
     git(root, "init", "-q", "-b", "main", repository);
     git(repository, "config", "user.email", "factory@example.invalid");
@@ -77,7 +77,8 @@ async function withReview(body) {
       branch: "factory/original",
       head: prHead,
       baseBranch: "main",
-      body: `${runMarker("x")}\nbody`,
+      crossRepository: false,
+      body: "Human authored PR description with Closes #999\n",
     };
     const writeTracker = {
       ...tracker,
@@ -168,7 +169,7 @@ test("a PR review with an explicit --source-issue reports activity for that issu
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 12 });
     assert.equal(saved.activity.policy, "enabled");
     assert.equal(saved.activity.sync.status, "confirmed");
-    assert.deepEqual(created, [{ repo: "o/r", issue: 12 }]);
+    assert.deepEqual(created, []);
     assert.deepEqual(
       [...new Set(tracker.calls.map((call) => call.issue))],
       [12]

@@ -122,3 +122,18 @@ test("an unset or empty Langfuse env file leaves the command unchanged", () => {
 test("the coordinator step never traces its shell or sources a file", () => {
   assert.doesNotMatch(script, /set -x|set -o xtrace|\bsource\b|^\s*\. /m);
 });
+
+test("label-triggered Review keeps the owner and request-label gates", () => {
+  assert.match(workflow, /github\.actor == github\.repository_owner/);
+  assert.match(workflow, /github\.event\.label\.name == 'agent:review'/);
+  assert.match(script, /review\) command=review; target=--pr/);
+});
+
+test("only label-triggered Review turns eligibility refusal into job success", () => {
+  assert.match(
+    script,
+    /status.*-eq 4.*GITHUB_EVENT_NAME.*pull_request_target/s
+  );
+  assert.match(script, /exit 0/);
+  assert.match(script, /exit "\$status"/);
+});

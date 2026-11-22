@@ -281,6 +281,7 @@ export async function runTask(
       state.pullRequestReview = {
         number: reviewPullRequest.number,
         branch: reviewPullRequest.branch,
+        factoryOwned: reviewPullRequest.factoryOwned !== false,
         ...reviewPullRequest.comparison,
       };
       state.publication = {

@@ -127,11 +127,18 @@ jobs:
           if [ -n "$LANGFUSE_ENV_FILE" ]; then
             langfuse_prefix=(node scripts/with-langfuse-env.mjs "$LANGFUSE_ENV_FILE" --)
           fi
+          set +e
           "${langfuse_prefix[@]}" node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model "$model" \
             --deadline-minutes 30 \
             --codex-home "$HOME/.local/share/software-factory/codex-home" \
             "${writer_args[@]}"
+          status=$?
+          if [ "$status" -eq 4 ] && [ "$GITHUB_EVENT_NAME" = pull_request_target ]; then
+            echo "The agent:review label was consumed; reapply it after resolving the refusal." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$status"
       - name: Summarize the outcome
         # Display only: it never decides the job result, which is the coordinator
         # step's own exit status.
