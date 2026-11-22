@@ -63,7 +63,7 @@ export function compareImportOrder(
   return findings;
 }
 
-function firstRequests(
+export function firstRequests(
   imports: ImportDeclaration[],
   renames?: ReadonlyMap<string, string>
 ) {

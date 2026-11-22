@@ -5,13 +5,11 @@
 // the place where its code starts in the base; the order inside every file is
 // still compared.
 import type { MoveProof } from "./test-inventory-move-report.ts";
-import type { Token } from "./test-inventory-lexer.ts";
 import { compareMove } from "./test-inventory-move.ts";
+import { pairHead, type BaseSide } from "./test-inventory-pairing.ts";
 import { headSourceText, Tally, wholeSide } from "./test-inventory-pairs.ts";
 
 export type SourceFile = { path: string; text: string };
-
-type HeadFile = ReturnType<typeof wholeSide>;
 
 export function proveScopedMove(
   base: SourceFile[],
@@ -24,15 +22,19 @@ export function proveScopedMove(
   const baseBody = baseSide.side.tokens.filter(
     (token) => token.role !== "export"
   );
-  const baseKeys = baseBody.map((token) => token.key);
-  const basePaths = new Set(base.map((file) => file.path));
+  const pairBase: BaseSide = {
+    body: baseBody,
+    keys: baseBody.map((token) => token.key),
+    paths: new Set(base.map((file) => file.path)),
+    imports: baseSide.side.imports,
+  };
   const heads = head
     .map((file) =>
       wholeSide([{ ...file, text: headSourceText(file.path, file.text) }])
     )
     .map((file, index) => {
-      const pairing = pairHead(file, baseBody, baseKeys, basePaths, renames);
-      return { file, index, origin: pairing.origin, at: pairing.at };
+      const { origin, at, findings } = pairHead(file, pairBase, renames);
+      return { file, index, origin, at, findings };
     })
     .sort((a, b) => a.at - b.at || a.index - b.index);
   const headSide = {
@@ -49,7 +51,14 @@ export function proveScopedMove(
       scopedOrigins.set(path, origin);
     }
   }
-  const result = compareMove(baseSide.side, headSide.side, { scopedOrigins });
+  const compared = compareMove(baseSide.side, headSide.side, { scopedOrigins });
+  const result = {
+    ...compared,
+    findings: [
+      ...heads.flatMap(({ findings }) => findings),
+      ...compared.findings,
+    ],
+  };
   const name = (paths: string[]) => paths.join(", ") || "(none)";
   const run = new Tally();
   run.add(
@@ -59,41 +68,4 @@ export function proveScopedMove(
     headSide.parsed
   );
   return run.summary([], 1);
-}
-
-// The base file a head file continues, and where its code starts in the base.
-// Code decides when the file has any: a module keeps its own imports wherever
-// its path moved. A file of imports alone has no code to follow, so Git's
-// detected rename decides, then the same path.
-function pairHead(
-  head: HeadFile,
-  base: Token[],
-  baseKeys: string[],
-  basePaths: Set<string>,
-  renames: ReadonlyMap<string, string>
-): { origin?: string; at: number } {
-  const path = head.parsed[0]?.file;
-  const needle = head.side.tokens
-    .filter((token) => token.role !== "export")
-    .slice(0, 12)
-    .map((token) => token.key);
-  const starts: number[] = [];
-  for (
-    let at = 0;
-    needle.length > 0 && at + needle.length <= baseKeys.length;
-    at += 1
-  ) {
-    if (needle.every((key, i) => baseKeys[at + i] === key)) starts.push(at);
-  }
-  const files = starts.map((at) => base[at]?.file);
-  const at = starts.find((_, i) => files[i] === path) ?? starts[0];
-  if (at !== undefined) return { origin: base[at]?.file, at };
-  const renamed = path === undefined ? undefined : renames.get(path);
-  const origin =
-    renamed !== undefined && basePaths.has(renamed)
-      ? renamed
-      : path !== undefined && basePaths.has(path)
-        ? path
-        : undefined;
-  return { origin, at: baseKeys.length };
 }
