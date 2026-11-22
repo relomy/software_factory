@@ -12,14 +12,18 @@ import {
   type GitRun,
 } from "./ratchet-base-allowance.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
-import { formatRatchetFailures } from "./ratchet-hints.ts";
+import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
   allowanceFile,
   checkTypeScript,
   committedSeed,
+  intersectTypeScriptAllowances,
+  isJavaScriptPath,
   lintAllowance,
+  mergeAllowances,
   reviewedSeed,
   trackedJavaScript,
+  transferredTypeScript,
   typescriptAllowance,
   typescriptRule,
   typescriptSource,
@@ -128,6 +132,23 @@ function main(argv: string[], git: GitRun): number {
   }
   if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
     const allowance = readAllowance();
+    const [from, to] = files;
+    if (
+      mode === "--transfer" &&
+      !lintAllowance(allowance)[from!] &&
+      allowance[from!]?.[typescriptRule] &&
+      !isJavaScriptPath(to!)
+    ) {
+      // Only the TypeScript-only entry: nothing else to carry across.
+      writeAllowance(
+        mergeAllowances(
+          lintAllowance(allowance),
+          transferredTypeScript(allowance, from!, to!)
+        )
+      );
+      console.log(`Dropped ${typescriptRule} for ${from}. ${transferNote}`);
+      return 0;
+    }
     const paths = mode === "--transfer" ? [] : trackedJavaScript(git);
     const result = runRatchet({
       mode: mode.slice(2) as "shrink" | "report" | "transfer",
@@ -159,7 +180,7 @@ function main(argv: string[], git: GitRun): number {
         mode === "--transfer"
           ? mergeAllowances(
               result.nextAllowance,
-              typescriptAllowance(allowance)
+              transferredTypeScript(allowance, from!, to!)
             )
           : result.nextAllowance
       );
@@ -169,7 +190,7 @@ function main(argv: string[], git: GitRun): number {
               result.moved ?? {}
             )
               .map(([rule, amount]) => `${rule}=${amount}`)
-              .join(", ")}.`
+              .join(", ")}. ${transferNote}`
           : "Shrank ratchet allowance."
       );
     }
@@ -249,33 +270,6 @@ function main(argv: string[], git: GitRun): number {
     );
   }
   return failures.length ? 1 : 0;
-}
-
-function intersectTypeScriptAllowances(
-  base: Allowance,
-  head: Allowance
-): Allowance {
-  return Object.fromEntries(
-    Object.entries(typescriptAllowance(base)).flatMap(([path, rules]) => {
-      const count = head[path]?.[typescriptRule];
-      return count === undefined
-        ? []
-        : [
-            [
-              path,
-              { [typescriptRule]: Math.min(count, rules[typescriptRule]!) },
-            ],
-          ];
-    })
-  );
-}
-
-function mergeAllowances(lint: Allowance, typescript: Allowance): Allowance {
-  return Object.fromEntries(
-    [...new Set([...Object.keys(lint), ...Object.keys(typescript)])]
-      .sort()
-      .map((file) => [file, { ...lint[file], ...typescript[file] }])
-  );
 }
 
 function writeAllowance(allowance: Allowance): void {

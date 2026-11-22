@@ -278,7 +278,7 @@ test("report lists live JavaScript paths independently of Allowance entries", (t
   });
 });
 
-test("a conversion can still transfer a max-lines Allowance", (t) => {
+test("a conversion transfers a max-lines Allowance and drops typescript-only", (t) => {
   const { cwd, git, write, run } = fixture(t);
   const maxLines = "eslint(max-lines)";
   write("old.mjs", "// existing comment\n".repeat(301));
@@ -290,10 +290,7 @@ test("a conversion can still transfer a max-lines Allowance", (t) => {
   assert.equal(transfer.status, 0, transfer.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(cwd, allowance), "utf8")), {
     "new.ts": { [maxLines]: 1 },
-    "old.mjs": { [rule]: 1 },
   });
-  const shrink = run("--shrink");
-  assert.equal(shrink.status, 0, shrink.stderr);
   git("add", allowance);
   const checked = run("--staged");
   assert.equal(checked.status, 0, checked.stderr);
