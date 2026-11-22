@@ -14,6 +14,7 @@ export const hookFixturePaths = [
   "scripts/ratchet-base-allowance.ts",
   "scripts/ratchet-oxlint.ts",
   "scripts/ratchet-hints.ts",
+  "scripts/ratchet-typescript.ts",
   "scripts/ratchet-cli.ts",
   ".prettierrc",
   ".husky/commit-msg",
@@ -28,6 +29,8 @@ export async function copyHookFixtureFiles(repositoryRoot, source) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
     await cp(join(repositoryRoot, path), join(source, path));
   }
-  // An empty allowance: every diagnostic in a staged file is a ratchet failure.
-  await writeFile(join(source, "scripts/ratchet-allowance.json"), "{}\n");
+  await writeFile(
+    join(source, "scripts/ratchet-allowance.json"),
+    '{"scripts/test-portability.mjs":{"typescript-only":1}}\n'
+  );
 }

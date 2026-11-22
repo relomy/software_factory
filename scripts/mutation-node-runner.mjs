@@ -36,7 +36,7 @@ export class NativeNodeRunner {
       const path = join(this.root, directory);
       return existsSync(path)
         ? readdirSync(path)
-            .filter((file) => file.endsWith(".test.mjs"))
+            .filter((file) => /\.test\.(mjs|ts)$/.test(file))
             .map((file) => join(path, file))
         : [];
     });

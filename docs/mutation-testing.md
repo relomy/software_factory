@@ -37,7 +37,7 @@ the workflow fetches full history. The selector never fetches or changes source 
 Paths mode runs a baseline on existing code, module by module, with no diff:
 
 ```sh
-npm run mutation:paths -- coordinator/credential.mjs [more files...]
+npm run mutation:paths -- coordinator/credential.ts [more files...]
 ```
 
 It snapshots HEAD exactly as diff mode does (`--head COMMIT` may name another commit)
@@ -62,7 +62,7 @@ index is checked again after selection to detect concurrent staging.
 
 ## Targets and tests
 
-Only added/modified `.mjs` production files under `coordinator/` and `scripts/`
+Only added/modified `.mjs` and `.ts` production files under `coordinator/` and `scripts/`
 are mutation targets. Git's NUL-delimited paths are passed as arguments, never
 expanded by a shell. Rename detection is disabled: a rename selects its added
 destination; a deletion has no executable destination and is excluded. Stryker's
@@ -71,7 +71,7 @@ checked against the selection.
 
 Excluded targets:
 
-- `*.test.mjs`, `*.spec.mjs`, `test`, `tests`, `__tests__`, fixtures and
+- Test and spec files, TypeScript declarations, `test`, `tests`, `__tests__`, fixtures and
   `test-support`: test machinery must remain an independent detector.
 - `scripts/mutation-node-runner.mjs`, `scripts/mutation-node-preload.mjs` and
   `scripts/mutation-node-reporter.mjs`: the Stryker test-runner plugin. They run only
@@ -85,8 +85,8 @@ Excluded targets:
   shell scripts, documents and configuration retain their existing checks.
 
 These exclusions affect mutation targets only. All tracked files remain in the
-snapshot. Tests are the same top-level `coordinator/*.test.mjs` and
-`scripts/*.test.mjs` files used by `test:unit`. First the gate runs a clean
+snapshot. Tests are the same top-level `*.test.mjs` and `*.test.ts` files in
+`coordinator/` and `scripts/` used by `test:unit`. First the gate runs a clean
 `npm run test:unit` baseline. A failed, empty or unrecognized test summary stops
 mutation testing with a baseline diagnostic. Lint and formatting never evaluate
 mutants.
@@ -177,7 +177,7 @@ or infrastructure), using fast in-process unit tests (`scripts/mutation-policy.t
 quickly in those tests; a hang that ends as a timeout or cancelled test is never a
 kill and fails the gate.
 
-Measured on a 12-core macOS host (2026-11-18), with `coordinator/credential.mjs`
+Measured on a 12-core macOS host (2026-11-18), with the credential module
 and `coordinator/result-shape.mjs` changed: 177 mutants, 86.4% killed, 0 timeouts.
 Clean `test:unit` baseline about 60 s, instrumented coverage run about 60 s; the
 whole run took 15.2 min with two workers and 10.3 min with four. Running every

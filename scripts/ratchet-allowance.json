@@ -1,158 +1,930 @@
 {
   "coordinator/abandon-processes.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/abandon.mjs": {
+    "typescript-only": 1
   },
   "coordinator/abandon.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/actions-summary.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/actions-summary.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/activity-abandonment.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/activity-admission.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/activity-cli.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/activity-entry-paths.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/activity-entry-processes.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/activity-failures.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/activity-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-process-child.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-process-fixture.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-processes.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-records.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-repair-child.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-repair-command.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/activity-repair-fixtures.mjs": {
+    "typescript-only": 1
   },
   "coordinator/activity-repair-processes.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/activity-repair.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/activity-repair.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/activity-review-pr.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/activity.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/activity.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/agent-phase-harness.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/agent-result-reading.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/check-attribution.mjs": {
+    "typescript-only": 1
   },
   "coordinator/check-attribution.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/check-correction.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/check-temp-seatbelt.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/claude-project-path.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/claude-seatbelt.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/cli-factory-config.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/cli-fixture-identity.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/cli-implement-routing.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/cli-independent-task.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/cli-output.mjs": {
+    "typescript-only": 1
   },
   "coordinator/cli-output.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/cli-recovery-isolation.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/cli-routing-failure.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/cli-run-id.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/cli-usage.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/cli-writers.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/cli.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/codex-actions-file.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/codex-actions-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/codex-actions.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/codex-actions.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/continuation-seatbelt.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/coordinator-identity.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/direct-run.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/ended-run-text.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-failure-evidence.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-hook-gate.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-no-writers.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-provider-runs.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-resume-checks.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-resume-corrections.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-retry-storage.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-retry.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-evidence.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-records.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-repository-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-repository-publication.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-repository-reopen.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-repository-resume.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-run-repository.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/engine-source-git.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/engine.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/engine.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/error-output.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/execution-cleanup.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/execution-cleanup.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/execution-run.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/explore-abandonment.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/explore-activity-child.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/explore-activity-fixtures.mjs": {
+    "typescript-only": 1
   },
   "coordinator/explore-activity-processes.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/explore-activity.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/explore-context.mjs": {
+    "typescript-only": 1
   },
   "coordinator/explore-context.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/explore-evidence.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/explore-publish.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/explore-repair.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/explore.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/explore.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/factory-config-fake.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/factory-config.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/factory-config.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/file-barrier.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/file-barrier.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/final-review.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/fixture-runner.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/fixtures/barrier-process.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/fixtures/explore.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/gh-labels.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/gh.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/gh.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/git-env-guard.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/git-env.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/git-env.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/hook-fixture-source.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/hook-gate.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/hook-gate.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/host-git-tool.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/host-git.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/host-git.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/implement-routing.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/implement-routing.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/independent-acceptance-witness.cjs": {
+    "typescript-only": 1
+  },
+  "coordinator/independent-acceptance.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/independent-acceptance.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/independent-phases-seatbelt.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/invalid-result-error.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/invalid-result.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/issue-task.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/issue-task.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/keychain-probe.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/keychain-probe.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/lease.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/markers.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/model-failure-output.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/model-failure-output.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/model-failure-surfaces.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/model-selection-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/model-selection.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/native-sandbox-options.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/native-templating.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/native-worktree-check.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/observation-detail.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/observation-detail.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/observation.mjs": {
+    "typescript-only": 1
   },
   "coordinator/observation.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/phase-observations.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/phase-observations.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/phase-outcome.mjs": {
+    "typescript-only": 1
   },
   "coordinator/pr-review.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/private-files.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/process-diagnostics.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/process-diagnostics.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/prompts.mjs": {
+    "typescript-only": 1
   },
   "coordinator/prompts.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/provider-credentials.mjs": {
+    "typescript-only": 1
   },
   "coordinator/publication-independent.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/publication.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/publication.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/push-diagnostics.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/push-diagnostics.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/push-hook-supervisor.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/push-output.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/readiness-retirement.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/reason-kind.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/recovery-classification.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/recovery-classification.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/report-marker.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/report-sections.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/report.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/report.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/resolved-model-observation.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/result-shape.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/result-shape.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry-archive.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry-guards.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry-text.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry-text.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/retry.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/review-comparison.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/review-comparison.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/review-request.mjs": {
+    "typescript-only": 1
   },
   "coordinator/review-request.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/run-persistence.mjs": {
+    "typescript-only": 1
   },
   "coordinator/run-repository-phases.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/run-repository-reconcile.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/run-repository-verification.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/run-repository.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/run-repository.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/run-storage-directory.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/run-storage-directory.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandbox-hooks-seatbelt.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandbox-hooks.mjs": {
+    "typescript-only": 1
   },
   "coordinator/sandbox-hooks.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/sandbox-setup.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-ignore.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-ignore.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-agent-preflight.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-checks-setup.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-checks.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-continuation-blocks.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-continuation-evidence.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-continuation-prompts.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-continuation.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-evidence.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-invalid-result.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-native-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-native-open.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-observation.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-phase-results.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-prompt-example-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-prompt-examples.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-provider-auth.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-sandbox-mounts.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-source-git-guard.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-turn-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-turn-logs.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-unreadable-review.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner-workspace-setup.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/sandcastle-runner.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/sandcastle-runner.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/save-record.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/save-record.test.mjs": {
+    "typescript-only": 1
   },
   "coordinator/setup-seatbelt.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/source-git-guard.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/source-git-guard.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/source-git-seatbelt.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status-abandon-suggestion.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status-inspection.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status-ownership.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status-ownership.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/status.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-sandboxes-checks.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-sandboxes-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-sandboxes-setup.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-sandboxes.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-sandboxes.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/task-validation.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/termination-seatbelt-probe.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/test-capabilities.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/test-capabilities.test.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/test-claude-project-path.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/test-git-env.mjs": {
+    "typescript-only": 1
   },
   "coordinator/unattended.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "coordinator/unreadable-review.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "coordinator/writer-access.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/writer-failure.mjs": {
+    "typescript-only": 1
+  },
+  "coordinator/writer-identity.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/check-commit-subject.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/claude-acceptance.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/claude-acceptance.test.mjs": {
+    "typescript-only": 1
   },
   "scripts/claude-failure-acceptance.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "scripts/claude-failure-acceptance.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "scripts/claude-task-acceptance.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "scripts/claude-task-acceptance.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/clone-product.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/coordinator-supervisor.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/coordinator-supervisor.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/credential-probe.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/credential-probe.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/docs-paths.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/docs-paths.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/factory-workflow-model.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/fixtures/unit-test-failure.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/fixtures/unit-test-hang.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/independent-acceptance.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/langfuse-live-smoke.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/langfuse-smoke-verify.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/langfuse-smoke-verify.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/langfuse-synthetic.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/manual-product-auth.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/manual-product-ci.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/mutation-node-preload.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/mutation-node-reporter.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/mutation-node-runner.mjs": {
+    "typescript-only": 1
   },
   "scripts/mutation-orchestration.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "scripts/mutation-policy.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "scripts/mutation.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
   },
   "scripts/mutation.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "scripts/npmrc.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/pr-issue-references.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/pr-issue-references.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/prepare-handoff.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/run-tests.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/run-unit-tests.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/run-unit-tests.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/task-workspace.mjs": {
+    "typescript-only": 1
   },
   "scripts/task-workspace.test.mjs": {
-    "eslint(max-lines)": 1
+    "eslint(max-lines)": 1,
+    "typescript-only": 1
+  },
+  "scripts/test-portability.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/test-portability.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/test-summary-reporter.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/test-summary-reporter.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/test-support/fake-token.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/verify-workspace.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/verify-workspace.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/with-langfuse-env-file.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/with-langfuse-env-fixtures.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/with-langfuse-env.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/with-langfuse-env.test.mjs": {
+    "typescript-only": 1
+  },
+  "scripts/workflow-runner.test.mjs": {
+    "typescript-only": 1
   }
 }

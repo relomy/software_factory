@@ -10,6 +10,11 @@ import {
   readRenames,
 } from "./ratchet-base-allowance.ts";
 
+const gitAt =
+  (cwd: string) =>
+  (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" });
+
 function repository(): string {
   const root = mkdtempSync(join(tmpdir(), "ratchet-base-"));
   execFileSync("git", ["init", "-b", "main"], { cwd: root });
@@ -45,9 +50,12 @@ test("reads the allowance from the configured ref merge-base", (t) => {
   execFileSync("git", ["update-ref", "refs/remotes/origin/main", base], {
     cwd: root,
   });
-  assert.deepEqual(readBaseAllowance({ root, baseRef: "target" }), {
-    "a.ts": { rule: 1 },
-  });
+  assert.deepEqual(
+    readBaseAllowance({ git: gitAt(root), root, baseRef: "target" }),
+    {
+      "a.ts": { rule: 1 },
+    }
+  );
 });
 
 test("falls back to the starting commit when there is no remote", (t) => {
@@ -62,9 +70,12 @@ test("falls back to the starting commit when there is no remote", (t) => {
     '{"a.ts":{"rule":2}}\n'
   );
   execFileSync("git", ["commit", "-am", "grow allowance"], { cwd: root });
-  assert.deepEqual(readBaseAllowance({ root, startingCommit: base }), {
-    "a.ts": { rule: 1 },
-  });
+  assert.deepEqual(
+    readBaseAllowance({ git: gitAt(root), root, startingCommit: base }),
+    {
+      "a.ts": { rule: 1 },
+    }
+  );
 });
 
 test("detects a committed rename from the starting commit", (t) => {
@@ -82,9 +93,10 @@ test("detects a committed rename from the starting commit", (t) => {
     }
   );
   execFileSync("git", ["commit", "-am", "move allowance"], { cwd: root });
-  assert.deepEqual(readRenames({ root, startingCommit: base }), [
-    { from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" },
-  ]);
+  assert.deepEqual(
+    readRenames({ git: gitAt(root), root, startingCommit: base }),
+    [{ from: "scripts/ratchet-allowance.json", to: "scripts/moved.json" }]
+  );
 });
 
 test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
@@ -96,7 +108,9 @@ test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
     join(root, "scripts/ratchet-allowance.json"),
     '{"a.ts":{"rule":2}}\n'
   );
-  assert.deepEqual(readBaseAllowance({ root }), { "a.ts": { rule: 2 } });
+  assert.deepEqual(readBaseAllowance({ git: gitAt(root), root }), {
+    "a.ts": { rule: 2 },
+  });
 });
 
 test("fails closed with a one-line message when the base ref is missing", (t) => {
@@ -104,7 +118,7 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync("git", ["remote", "add", "origin", root], { cwd: root });
   assert.throws(
-    () => readBaseAllowance({ root, baseRef: "origin/main" }),
+    () => readBaseAllowance({ git: gitAt(root), root, baseRef: "origin/main" }),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
@@ -113,7 +127,7 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
       error.message.includes("fetch")
   );
   assert.throws(
-    () => readRenames({ root, baseRef: "origin/main" }),
+    () => readRenames({ git: gitAt(root), root, baseRef: "origin/main" }),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&

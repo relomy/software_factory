@@ -27,7 +27,7 @@ import {
 } from "./gh.mjs";
 import { resultShapeError } from "./result-shape.mjs";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
-import { credentialToken } from "./credential.mjs";
+import { credentialToken } from "./credential.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { admitActivity } from "./activity.mjs";
 import { saveRecordAtomically } from "./save-record.mjs";

@@ -18,7 +18,7 @@
     "test:inner": "npm run lint && npm run typecheck && npm run docs:paths && npm run test:unit",
     "docs:paths": "node scripts/docs-paths.mjs",
     "test:unit": "npm run test:unit:inner",
-    "test:unit:inner": "node scripts/run-unit-tests.mjs coordinator/*.test.mjs scripts/*.test.mjs scripts/*.test.ts",
+    "test:unit:inner": "node scripts/run-unit-tests.mjs coordinator/*.test.mjs coordinator/*.test.ts scripts/*.test.mjs scripts/*.test.ts",
     "mutation:staged": "node scripts/mutation.mjs staged",
     "mutation:diff": "node scripts/mutation.mjs diff",
     "mutation:paths": "node scripts/mutation.mjs paths"

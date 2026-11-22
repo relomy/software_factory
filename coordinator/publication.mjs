@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { requireWriterCredential } from "./credential.mjs";
+import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";

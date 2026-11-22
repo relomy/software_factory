@@ -23,11 +23,15 @@ test("eligibility accepts production modules and rejects test machinery", () => 
     "coordinator/cli.mjs",
     "scripts/mutation.mjs",
     "scripts/nested/deep.mjs",
+    "coordinator/credential.ts",
   ])
     assert.equal(eligible(path), true, path);
   for (const path of [
     "coordinator/cli.test.mjs",
     "scripts/a.spec.mjs",
+    "coordinator/credential.test.ts",
+    "scripts/a.spec.ts",
+    "scripts/a.d.ts",
     "coordinator/fixtures/x.mjs",
     "coordinator/fixture/x.mjs",
     "scripts/test-support/x.mjs",

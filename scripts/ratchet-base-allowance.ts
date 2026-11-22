@@ -1,27 +1,33 @@
 // Reads the allowance at the merge-base so checked-in allowance changes can
 // only tighten the ratchet. Repositories without remotes use their starting
 // commit, as factory run repositories are deliberately remote-free.
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Allowance } from "./ratchet.ts";
 
 export class BaseAllowanceError extends Error {}
 
-export function readBaseAllowance(options: {
+export type GitRun = (...args: string[]) => string;
+
+type BaseOptions = {
+  git: GitRun;
   root: string;
   baseRef?: string;
   startingCommit?: string;
-}): Allowance {
-  const git = gitFor(options.root);
-  const base = resolveBase(options, git);
+  comparison?: string;
+  snapshot?: "index" | "committed";
+};
+
+export function readBaseAllowance(options: BaseOptions): Allowance {
+  const git = options.git;
+  const base = resolveBase(options);
   if (!base)
     return JSON.parse(
       readFileSync(allowancePath(options.root), "utf8")
     ) as Allowance;
   let serialized: string;
   try {
-    serialized = git(["show", `${base}:scripts/ratchet-allowance.json`]);
+    serialized = git("show", `${base}:scripts/ratchet-allowance.json`);
   } catch {
     return {};
   }
@@ -32,27 +38,29 @@ export function readBaseAllowance(options: {
   return parsed as Allowance;
 }
 
-export function readRenames(options: {
-  root: string;
-  baseRef?: string;
-  startingCommit?: string;
-}): { from: string; to: string }[] {
-  const git = gitFor(options.root);
+export function readRenames(
+  options: BaseOptions
+): { from: string; to: string }[] {
+  const git = options.git;
   let base: string | undefined;
   try {
-    base = resolveBase(options, git);
+    base = resolveBase(options);
   } catch (error) {
     if (error instanceof BaseAllowanceError) throw error;
     throw renameFailure();
   }
   if (!base) return [];
   try {
-    return git(["diff", "-M", "--name-status", base])
-      .split("\n")
-      .flatMap((line) => {
-        const match = /^R\d+\t([^\t]+)\t([^\t]+)$/.exec(line);
-        return match ? [{ from: match[1]!, to: match[2]! }] : [];
-      });
+    const args = ["diff", "-M", "--diff-filter=R", "--name-status", "-z"];
+    if (options.snapshot === "index") args.push("--cached");
+    args.push(base);
+    if (options.snapshot === "committed") args.push("HEAD");
+    const fields = git(...args).split("\0");
+    const renames = [];
+    for (let index = 0; index + 2 < fields.length; index += 3) {
+      renames.push({ from: fields[index + 1]!, to: fields[index + 2]! });
+    }
+    return renames;
   } catch {
     throw renameFailure();
   }
@@ -64,25 +72,53 @@ function renameFailure(): BaseAllowanceError {
   );
 }
 
-function gitFor(root: string) {
-  return (args: string[]) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
-
-function resolveBase(
-  options: { baseRef?: string; startingCommit?: string },
-  git: (args: string[]) => string
-): string | undefined {
+function resolveBase(options: BaseOptions): string | undefined {
+  const { git } = options;
+  if (options.comparison) {
+    let comparison: string;
+    try {
+      comparison = git(
+        "rev-parse",
+        "--verify",
+        "--end-of-options",
+        `${options.comparison}^{commit}`
+      ).trim();
+    } catch {
+      throw new BaseAllowanceError(
+        `ratchet: cannot resolve comparison revision ${options.comparison}; fetch the comparison history`
+      );
+    }
+    if (
+      options.snapshot === "committed" &&
+      comparison === git("rev-parse", "HEAD").trim()
+    ) {
+      throw new BaseAllowanceError(
+        "ratchet: the committed comparison revision must differ from HEAD"
+      );
+    }
+    return comparison;
+  }
   let starting = options.startingCommit;
   try {
-    starting ??= git(["rev-parse", "HEAD"]);
+    starting ??= git("rev-parse", "HEAD").trim();
   } catch {
     return undefined;
   }
-  if (!git(["remote"])) return starting;
+  if (options.snapshot === "index") return starting;
   const baseRef = options.baseRef ?? "origin/main";
   try {
-    return git(["merge-base", starting, baseRef]);
+    git(
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      baseRef + "^{commit}"
+    );
+  } catch {
+    if (!git("remote").trim()) return starting;
+  }
+  try {
+    return git("merge-base", starting, baseRef).trim();
   } catch {
     throw new BaseAllowanceError(
       `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`

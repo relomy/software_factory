@@ -1,4 +1,5 @@
 import type { Allowance, Failure } from "./ratchet.ts";
+import { typescriptRule } from "./ratchet-typescript.ts";
 
 type Rename = { from: string; to: string };
 
@@ -45,6 +46,10 @@ function hints(
   const kinds = new Set<string>();
   const moves = new Map<string, Rename>();
   for (const failure of failures) {
+    if (failure.rule === typescriptRule) {
+      if (failure.kind === "growth") kinds.add(typescriptRule);
+      continue;
+    }
     const move = untransferred(failure, renames, allowance);
     if (move) moves.set(`${move.from} ${move.to}`, move);
     if (move) kinds.add("transfer");
@@ -53,11 +58,15 @@ function hints(
     else kinds.add("generic");
   }
   return [...kinds].map((kind) => {
+    if (kind === typescriptRule)
+      return "ratchet hint: Remove the added TypeScript-only allowance entry and use TypeScript at the new code path.";
     if (ruleHints.has(kind)) return ruleHints.get(kind)!;
     if (kind === "transfer") return transferHint([...moves.values()]);
     if (kind === "growth") {
-      return failures.some((failure) =>
-        renames.some(({ to }) => to === failure.file)
+      return failures.some(
+        (failure) =>
+          failure.rule !== typescriptRule &&
+          renames.some(({ to }) => to === failure.file)
       )
         ? `${growthHint} If renamed, run npm run ratchet:transfer -- <from> <to>.`
         : growthHint;
