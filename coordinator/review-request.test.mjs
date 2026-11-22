@@ -242,6 +242,15 @@ async function assertRefused(fixture, reason, extraArgs = []) {
 
 const refusals = [
   {
+    name: "a valid factory marker alongside a malformed marker",
+    options: {
+      pr: {
+        body: `${runMarker(SAVED_ID)}\n<!-- software-factory-run:broken marker -->`,
+      },
+    },
+    reason: /malformed factory run marker/u,
+  },
+  {
     name: "a malformed factory marker",
     options: { pr: { body: "<!-- software-factory-run:broken marker -->" } },
     reason: /malformed factory run marker/u,

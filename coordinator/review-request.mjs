@@ -206,18 +206,20 @@ export function newReviewTaskId(pullRequest) {
 // The factory run marker names the saved run. Several different markers are ambiguous; a marker that is not a valid
 // task id never reaches a path.
 function markedTaskId(body, number) {
-  const ids = [
-    ...new Set([...(body ?? "").matchAll(RUN_MARKER)].map((match) => match[1])),
+  const markers = [...(body ?? "").matchAll(RUN_MARKER)];
+  const candidates = [
+    ...(body ?? "").matchAll(/<!--[ \t]*software-factory-run:/giu),
   ];
+  if (candidates.length !== markers.length)
+    throw new ReviewRefusal(
+      "unverified-marker",
+      `Pull request #${number} carries a malformed factory run marker`
+    );
+  const ids = [...new Set(markers.map((match) => match[1]))];
   if (ids.length > 1)
     throw new ReviewRefusal(
       "unverified-marker",
       `Pull request #${number} carries more than one factory run marker; refusing to guess which run it belongs to`
-    );
-  if (!ids.length && /<!--[ \t]*software-factory-run:/iu.test(body ?? ""))
-    throw new ReviewRefusal(
-      "unverified-marker",
-      `Pull request #${number} carries a malformed factory run marker`
     );
   if (!ids.length) return undefined;
   if (!ids[0] || !TASK_ID.test(ids[0]))
