@@ -1,20 +1,42 @@
-// Proves that a test split, move or rename lost no test:
-//   node scripts/test-inventory.ts [--base <ref>] [--pure-move] [paths or globs...]
+// Proves that a test split, move or rename lost no test, and that a move changed
+// nothing else:
+//   node scripts/test-inventory.ts [--base <ref>] [--pure-move]
+//     [--pair <base path>=<head path> [--symbol <name>]... [--test <title>]...]...
+//     [paths or globs...]
 // Compares the inventory (full test name plus outcome) at the base ref with the
 // working tree. Give the old and the new paths when files were renamed or split.
-// --pure-move ignores leading whitespace while matching lines, but reports
-// unmatched lines as they appear in the file.
+// Each --pair is an ordered, two-sided comparison of a base file (at the base
+// ref) with a head file (in the working tree): whitespace outside literals is
+// ignored, an added `export` and added imports are tolerated and listed, and
+// every other difference is reported. --symbol and --test after a --pair select
+// the top-level declarations or test( titles of the base file that moved, so one
+// base file can pair with several head files. --pure-move without pairs treats
+// all scoped files at base and at head as one pair, each side in path order.
+// A pair of production files needs no test path; the inventory is skipped when
+// no test file is in scope.
 // The final output line is RESULT: PASS, RESULT: FAIL (exit 1): <reasons>, or
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
+import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--pair <base>=<head> [--symbol <name>]... [--test <title>]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
-  --pure-move   also require every added line to match a removed line,
-                ignoring leading whitespace, import and blank lines, and a
-                leading "export "
-  no paths      compares the whole unit suite
+  --pair <base path>=<head path>
+                ordered, two-sided move proof of the base file at the base ref
+                against the head file in the working tree; repeatable. Ignores
+                whitespace outside literals, tolerates and lists an added
+                "export" and added imports, and reports every other difference
+                (reordered, removed or added statements, edited strings and
+                import specifiers)
+  --symbol <name>  with the preceding --pair: only this top-level declaration of
+                the base file moved; repeatable
+  --test <title>   with the preceding --pair: only this top-level test( of the
+                base file moved; repeatable. A base test title in no head file
+                or in more than one is reported
+  --pure-move   without --pair, one pair of all scoped files at base and head,
+                each side in path order
+  no paths      compares the whole unit suite (a --pair alone scopes to its files)
   output ends with a RESULT line stating PASS, FAIL with reasons, or ERROR`;
 
 function oneLineMessage(error: unknown): string {
@@ -26,18 +48,59 @@ function oneLineMessage(error: unknown): string {
     .join("; ");
 }
 
+// --symbol and --test belong to the --pair before them.
+function collectPairs(
+  tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"]
+): PairSpec[] {
+  const pairs: PairSpec[] = [];
+  for (const token of tokens ?? []) {
+    if (token.kind !== "option") continue;
+    const value = String(token.value);
+    if (token.name === "pair") {
+      const at = value.indexOf("=");
+      if (at <= 0 || at === value.length - 1) {
+        throw new Error("--pair takes <base path>=<head path>");
+      }
+      pairs.push({
+        base: value.slice(0, at),
+        head: value.slice(at + 1),
+        symbols: [],
+        tests: [],
+      });
+    } else if (token.name === "symbol" || token.name === "test") {
+      const pair = pairs.at(-1);
+      if (!pair) throw new Error(`--${token.name} must follow a --pair`);
+      (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
+    }
+  }
+  return pairs;
+}
+
+const OPTIONS = {
+  base: { type: "string", default: "origin/main" },
+  "pure-move": { type: "boolean", default: false },
+  pair: { type: "string", multiple: true },
+  symbol: { type: "string", multiple: true },
+  test: { type: "string", multiple: true },
+  help: { type: "boolean", default: false },
+} as const;
+type ParseConfig = {
+  options: typeof OPTIONS;
+  tokens: true;
+  allowPositionals: true;
+};
+
 function main(argv: string[]): number {
   let parsed;
+  let pairs: PairSpec[];
   try {
     parsed = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: {
-        base: { type: "string", default: "origin/main" },
-        "pure-move": { type: "boolean", default: false },
-        help: { type: "boolean", default: false },
-      },
+      tokens: true,
+      options: OPTIONS,
     });
+    pairs = collectPairs(parsed.tokens);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(
@@ -55,6 +118,7 @@ function main(argv: string[]): number {
       baseRef: parsed.values.base,
       patterns: parsed.positionals,
       pureMove: parsed.values["pure-move"],
+      pairs,
     });
     process.stdout.write(output);
     return exitCode;

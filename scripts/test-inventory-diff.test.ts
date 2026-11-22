@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  compareInventories,
-  formatReport,
-  unmatchedAddedLines,
-} from "./test-inventory-diff.ts";
+import { compareInventories, formatReport } from "./test-inventory-diff.ts";
 import type { Outcome } from "./test-inventory-reporter.ts";
 
 const t = (name: string, outcome: Outcome = "pass") => ({
@@ -67,39 +63,4 @@ test("an equal report says so", () => {
   });
   assert.equal(report.equal, true);
   assert.match(report.text, /no difference/);
-});
-
-const block = ["test('x', () => {", "  assert.ok(1);", "});"];
-
-test("pure move: moved lines that gain export and imports match", () => {
-  const base = [
-    `import test from "node:test";`,
-    "",
-    ...block,
-    "function h() {}",
-  ];
-  const head = [
-    `import test from "node:test";`,
-    `import {`,
-    `  a,`,
-    `  b,`,
-    `} from "./helper.mjs";`,
-    `import "./side.mjs";`,
-    "",
-    ...block,
-    "export function h() {}",
-  ];
-  assert.deepEqual(unmatchedAddedLines(base.join("\n"), head.join("\n")), []);
-});
-
-test("pure move: an edited line is reported", () => {
-  const edited = block.map((l) => l.replace("ok(1)", "ok(2)"));
-  assert.deepEqual(unmatchedAddedLines(block.join("\n"), edited.join("\n")), [
-    "  assert.ok(2);",
-  ]);
-});
-
-test("pure move: lines are a multiset", () => {
-  assert.deepEqual(unmatchedAddedLines("a\nb\n", "a\nb\nb\n"), ["b"]);
-  assert.deepEqual(unmatchedAddedLines("a\nb\nb\n", "b\na\n"), []);
 });
