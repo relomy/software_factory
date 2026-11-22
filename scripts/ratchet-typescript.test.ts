@@ -141,7 +141,7 @@ test("the exact seed activates once across a README-only base advance", (t) => {
   git("commit", "-qm", "advance the base");
   const advanced = git("rev-parse", "HEAD");
   const seed = JSON.parse(git("show", `${inventory}:${allowance}`));
-  // Only the TypeScript rule seeds; max-lines entries would compare file lengths across the fabricated base.
+  // Only the TypeScript rule seeds: max-lines entries would compare lengths across the base.
   for (const rules of Object.values<Record<string, number>>(seed))
     for (const id of Object.keys(rules)) if (id !== rule) delete rules[id];
   const paths = git("ls-tree", "-rz", "--name-only", inventory).split("\0");

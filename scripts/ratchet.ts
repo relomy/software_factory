@@ -41,6 +41,9 @@ export type CountCheck = {
   head: (file: string) => string | undefined;
   // The file's content at the merge-base, or undefined when it has none.
   base: (file: string) => string | undefined;
+  // The files that differ from the base, when known; the others cannot have
+  // grown, so they are not compared. Undefined compares every listed file.
+  changed?: ReadonlySet<string>;
 };
 
 export type RatchetInput = {
@@ -116,32 +119,40 @@ function sorted(allowance: Allowance): Allowance {
 
 // Compares each listed file of a count-valued rule with its content at the
 // merge-base, read from the renamed-from path after a rename. A file that no
-// longer violates (absent, or at or under the limit) is an obsolete entry, and
-// a file with no base content is left to the Allowance growth guard.
+// longer violates (absent, or at or under the limit) is an obsolete entry and is
+// not compared. A violating file with no base content (new, or renamed past the
+// similarity threshold) gets no free pass, even when the base Allowance already
+// lists its path.
 function countGrowth(input: RatchetInput): Failure[] {
   const { counts } = input;
   if (!counts) return [];
   const failures: Failure[] = [];
   for (const [file, rules] of Object.entries(input.allowance)) {
     if (input.files !== undefined && !input.files.includes(file)) continue;
+    if (counts.changed !== undefined && !counts.changed.has(file)) continue;
     const from = input.renames?.find(({ to }) => to === file)?.from ?? file;
     for (const rule of Object.keys(rules)) {
       const spec = counts.rules[rule];
-      const content = spec && counts.head(file);
-      const baseContent = content === undefined ? undefined : counts.base(from);
-      if (!spec || content === undefined || baseContent === undefined) continue;
+      if (!spec) continue;
+      const content = counts.head(file);
+      if (content === undefined) continue;
       const head = spec.measure(content);
-      const base = spec.measure(baseContent);
-      if (head > spec.limit && head > base) {
-        failures.push({
-          kind: "count",
-          file,
-          rule,
-          line: 1,
-          column: 1,
-          message: `grew from ${base} to ${head} ${spec.unit}`,
-        });
-      }
+      if (head <= spec.limit) continue;
+      const baseContent = counts.base(from);
+      const base =
+        baseContent === undefined ? undefined : spec.measure(baseContent);
+      if (base !== undefined && head <= base) continue;
+      failures.push({
+        kind: "count",
+        file,
+        rule,
+        line: 1,
+        column: 1,
+        message:
+          base === undefined
+            ? `${head} ${spec.unit} and no content at the merge-base`
+            : `grew from ${base} to ${head} ${spec.unit}`,
+      });
     }
   }
   return failures;
@@ -265,7 +276,15 @@ export function runRatchet(input: RatchetInput): RatchetResult {
       }
     }
   }
-  growth.push(...countGrowth(input));
+  // A new Allowance entry already fails the growth guard; report it once.
+  growth.push(
+    ...countGrowth(input).filter(
+      (failure) =>
+        !growth.some(
+          ({ file, rule }) => file === failure.file && rule === failure.rule
+        )
+    )
+  );
   growth.sort(
     (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule)
   );

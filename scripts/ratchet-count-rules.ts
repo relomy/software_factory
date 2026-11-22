@@ -4,7 +4,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CountCheck, CountRule } from "./ratchet.ts";
-import { gitFile, type GitRun } from "./ratchet-base-allowance.ts";
+import {
+  gitFile,
+  readBaseFile,
+  readChangedFiles,
+  type BaseOptions,
+  type GitRun,
+} from "./ratchet-base-allowance.ts";
 
 export const maxLinesRule = "eslint(max-lines)";
 
@@ -33,11 +39,13 @@ export function countCheck(options: {
   root: string;
   snapshot?: "index" | "committed";
   base: CountCheck["base"];
+  changed?: CountCheck["changed"];
 }): CountCheck {
   const { git, root, snapshot } = options;
   return {
     rules: countRules,
     base: options.base,
+    changed: options.changed,
     head: (file) => {
       if (snapshot === "committed") return gitFile(git, `HEAD:${file}`);
       if (snapshot === "index") return gitFile(git, `:${file}`);
@@ -50,4 +58,14 @@ export function countCheck(options: {
       }
     },
   };
+}
+
+// The check against the comparison base resolved from `options`; fails closed
+// like the Allowance base when the merge-base or the changed files are unknown.
+export function baseCountCheck(options: BaseOptions): CountCheck {
+  return countCheck({
+    ...options,
+    base: readBaseFile(options),
+    changed: readChangedFiles(options),
+  });
 }

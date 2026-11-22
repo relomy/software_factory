@@ -9,7 +9,7 @@ export class BaseAllowanceError extends Error {}
 
 export type GitRun = (...args: string[]) => string;
 
-type BaseOptions = {
+export type BaseOptions = {
   git: GitRun;
   root: string;
   baseRef?: string;
@@ -49,8 +49,9 @@ export function readBaseFile(
   return (path) => gitFile(options.git, `${base}:${path}`);
 }
 
-// A tree-ish path such as `HEAD:a.ts` or `:a.ts` (the index), or undefined when
-// the tree has no such file. Only absence is swallowed; a failed read throws.
+// A tree-ish path such as `HEAD:a.ts` or `:a.ts` (the index). Returns undefined
+// when the tree has no such file, which `cat-file -e` reports by failing; any
+// other failure surfaces from `show`.
 export function gitFile(git: GitRun, spec: string): string | undefined {
   try {
     git("cat-file", "-e", spec);
@@ -58,6 +59,34 @@ export function gitFile(git: GitRun, spec: string): string | undefined {
     return undefined;
   }
   return git("show", spec);
+}
+
+// The files that differ from the comparison base in the tree being checked: the
+// worktree (plus untracked files that are not ignored), the index for `--staged`
+// or HEAD for `--committed`. Renamed-to paths are included. Undefined when there
+// is no base, so every listed file is compared. Fails closed when Git cannot list
+// the changes.
+export function readChangedFiles(
+  options: BaseOptions
+): Set<string> | undefined {
+  const base = resolveBase(options);
+  if (!base) return undefined;
+  try {
+    const args = ["diff", "-M", "--name-only", "-z"];
+    if (options.snapshot === "index") args.push("--cached");
+    args.push(base);
+    if (options.snapshot === "committed") args.push("HEAD");
+    const names = options.git(...args).split("\0");
+    if (!options.snapshot) {
+      const untracked = ["ls-files", "--others", "--exclude-standard", "-z"];
+      names.push(...options.git(...untracked).split("\0"));
+    }
+    return new Set(names.filter(Boolean));
+  } catch {
+    throw new BaseAllowanceError(
+      "ratchet: cannot list the files changed since the merge-base; ensure history is available"
+    );
+  }
 }
 
 export function readRenames(

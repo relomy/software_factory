@@ -4,11 +4,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
-import { countCheck } from "./ratchet-count-rules.ts";
+import { baseCountCheck, countCheck } from "./ratchet-count-rules.ts";
 import {
   BaseAllowanceError,
   readBaseAllowance,
-  readBaseFile,
   readRenames,
   type GitRun,
 } from "./ratchet-base-allowance.ts";
@@ -191,11 +190,11 @@ function main(argv: string[], git: GitRun): number {
   };
   let baseAllowance;
   let renames;
-  let baseFile;
+  let counts;
   try {
     baseAllowance = readBaseAllowance(baseOptions);
     renames = readRenames(baseOptions);
-    baseFile = readBaseFile(baseOptions);
+    counts = baseCountCheck(baseOptions);
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
     console.error(error.message);
@@ -215,7 +214,7 @@ function main(argv: string[], git: GitRun): number {
     allowance: lintAllowance(allowance),
     baseAllowance: lintAllowance(baseAllowance),
     renames,
-    counts: countCheck({ ...baseOptions, base: baseFile }),
+    counts,
   });
   if (scope === undefined) {
     const head =

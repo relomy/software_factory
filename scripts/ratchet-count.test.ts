@@ -69,8 +69,8 @@ test("each rule of a file is compared with its own measure", () => {
   const allowance = { "a.mjs": { [rule]: 1, [wordsRule]: 1 } };
   const result = check(
     allowance,
-    { "a.mjs": `${"a b c ".repeat(1)}\n`.repeat(301) },
-    { "a.mjs": `${"a b ".repeat(1)}\n`.repeat(301) }
+    { "a.mjs": "a b c\n".repeat(301) },
+    { "a.mjs": "a b\n".repeat(301) }
   );
   assert.deepEqual(
     result.failures.map(({ rule: id }) => id),
@@ -118,6 +118,24 @@ test("a new file has no free pass: the Allowance growth guard rejects its entry"
   );
 });
 
+test("a stale base entry gives a new file over the limit no free pass", () => {
+  const allowance = { "gone.mjs": { [rule]: 1 } };
+  const run = (head: string) =>
+    check(allowance, { "gone.mjs": head }, {}, { baseAllowance: allowance });
+  const result = run(lines(500));
+  assert.deepEqual(result.failures, [
+    {
+      file: "gone.mjs",
+      rule,
+      kind: "count",
+      line: 1,
+      column: 1,
+      message: "500 lines and no content at the merge-base",
+    },
+  ]);
+  assert.equal(run(lines(300)).ok, true);
+});
+
 test("a new file without an entry is an ordinary violation", () => {
   const result = check(
     {},
@@ -153,7 +171,7 @@ test("a leftover entry on a file that never violated does not make growth fail",
   assert.equal(result.ok, true);
 });
 
-test("an entry whose base content is over the limit is compared even when the base count is the limit", () => {
+test("a file whose base count is exactly the limit fails once it grows past it", () => {
   const allowance = { "a.mjs": { [rule]: 1 } };
   assert.equal(
     check(allowance, { "a.mjs": lines(301) }, { "a.mjs": lines(300) }).ok,
@@ -165,6 +183,32 @@ test("an allowance-only edit adds no count failure", () => {
   const base = { "a.mjs": lines(400) };
   const result = check({ "a.mjs": { [rule]: 1 } }, base, base);
   assert.deepEqual(result, { ok: true, failures: [] });
+});
+
+test("only files that differ from the base are compared", () => {
+  const allowance = { "a.mjs": { [rule]: 1 }, "b.mjs": { [rule]: 1 } };
+  const head: Record<string, string> = {
+    "a.mjs": lines(401),
+    "b.mjs": lines(401),
+  };
+  const base: Record<string, string> = {
+    "a.mjs": lines(400),
+    "b.mjs": lines(400),
+  };
+  const run = (changed: string[]) =>
+    check(allowance, head, base, {
+      counts: {
+        rules,
+        head: (f) => head[f],
+        base: (f) => base[f],
+        changed: new Set(changed),
+      },
+    });
+  assert.deepEqual(run([]), { ok: true, failures: [] });
+  assert.deepEqual(
+    run(["b.mjs"]).failures.map(({ file }) => file),
+    ["b.mjs"]
+  );
 });
 
 test("a file list evaluates the count of the listed files only", () => {

@@ -35,16 +35,24 @@ the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
   count at the comparison base. A count at or under the base passes, and a
   reduction locks in when the PR merges. A branch cut before a reduction can
   regrow only to its own base length.
-- **Which tree:** the check reads the worktree for scoped and default runs, the
-  index for `--staged` (partially staged files use their staged content), and
-  `HEAD` for `--committed <comparison-revision>`, against the merge-base with
-  `RATCHET_BASE_REF`, `HEAD` for `--staged`, or the comparison revision.
+- **Which tree:** the check reads the worktree for default and scoped runs, the
+  index for `--staged`, and `HEAD` for `--committed <comparison-revision>`.
+  Partially staged files use their staged content under `--staged`.
+- **Compared with:** the merge-base with `RATCHET_BASE_REF` for default and
+  scoped runs, `HEAD` for `--staged`, and the comparison revision for
+  `--committed`.
+- **Changed files only:** only files that differ from that base are compared,
+  since an unchanged file cannot have grown. The worktree run counts untracked
+  files that are not ignored, and renamed-to paths count as changed. The check
+  fails closed when Git cannot list the changes.
 - **Renames:** when Git reports a rename, the base content is read from the
   renamed-from path, so a move never reads as growth. Run
   `npm run ratchet:transfer` as usual to carry the entry.
-- **No base content:** a new file, or a rename edited past Git's similarity
-  threshold, has no base content and gets no free pass. Its entry is new, so the
-  Allowance growth guard rejects it; split the file instead.
+- **No base content:** a file over the limit that has no content at the base
+  (a new file, or a rename edited past Git's similarity threshold) gets no free
+  pass, even when the base Allowance already lists its path. A new entry fails
+  the Allowance growth guard; a stale base entry fails the count check with
+  "no content at the merge-base". Split the file instead.
 - **Obsolete entries:** an entry whose file is deleted or no longer violates is
   not compared. Remove it with `npm run ratchet:shrink`.
 - **Report:** `--report` keeps its diagnostic counts.
