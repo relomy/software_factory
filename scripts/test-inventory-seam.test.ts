@@ -82,6 +82,34 @@ test("a seam whose remainder is untouched passes, with the import back listed", 
   assert.match(output, /remainder of cli\.mjs/);
 });
 
+test("the remainder must import a moved symbol from its paired module", (t) => {
+  const { exitCode, output } = seam(
+    t,
+    REMAINDER.replace("./cli-options.ts", "./unpaired.ts")
+  );
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /\[import specifier edit\].*unpaired/);
+});
+
+test("a moved function must import a retained dependency from its original module", (t) => {
+  const f = fixture(t, {
+    "cli.mjs": "export function helper() {}\nfunction moved() { helper(); }\n",
+  });
+  const pairs = [pair("cli.mjs", "moved.ts", { symbols: ["moved"] })];
+  const write = (from: string) =>
+    f.write({
+      "cli.mjs": "export function helper() {}\n",
+      "moved.ts": `import { helper } from "${from}";\nexport function moved() { helper(); }\n`,
+    });
+  write("./unpaired.ts");
+  const changed = prove(f, pairs);
+  assert.equal(changed.exitCode, 1, changed.output);
+  assert.match(changed.output, /\[import specifier edit\].*unpaired/);
+  write("./cli.mjs");
+  const kept = prove(f, pairs);
+  passes(kept.output, kept.exitCode);
+});
+
 const PLANTED: [string, (text: string) => string, RegExp][] = [
   [
     "a changed call site",

@@ -27,6 +27,20 @@ const lastLine = (output: string) => output.trimEnd().split("\n").at(-1)!;
 const reported = (output: string) =>
   output.split("\n").filter((line) => /^ {4}[-+] /.test(line));
 
+test("pure move compares import order within each source file", (t) => {
+  const left =
+    'import { readFile } from "node:fs";\nimport { join } from "node:path";\n';
+  const right =
+    'import { resolve } from "node:path";\nimport { writeFile } from "node:fs";\n';
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "left.ts": left + "readFile(join());\n",
+    "right.ts": right + "writeFile(resolve());\n",
+  });
+  const result = compare(f, ["a.test.ts", "left.ts", "right.ts"]);
+  assert.equal(result.exitCode, 0, result.output);
+});
+
 test("pure move ignores leading whitespace when a function is dedented", (t) => {
   const f = fixture(t, {
     "a.test.ts": testFile("one"),

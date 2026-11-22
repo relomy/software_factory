@@ -25,7 +25,7 @@ export type Side = {
 /** What the proof knows beyond the two sides; see ImportContext. */
 export type MoveContext = Pick<
   ImportContext,
-  "renames" | "lookup" | "elsewhere"
+  "renames" | "lookup" | "elsewhere" | "declarationTargets" | "scopedOrigins"
 >;
 
 export type MoveComparison = {
@@ -40,13 +40,17 @@ const LITERAL = new Set(["string", "template", "regex"]);
 export function compareMove(
   base: Side,
   head: Side,
-  context: MoveContext = { renames: new Map(), lookup: false, elsewhere: [] }
+  context: Partial<MoveContext> = {}
 ): MoveComparison {
   const ops = editScript(
     base.tokens.map((token) => token.key),
     head.tokens.map((token) => token.key)
   );
   const importFindings = compareImports(base.imports, head.imports, {
+    renames: new Map(),
+    lookup: false,
+    elsewhere: [],
+    declarationTargets: new Map(),
     ...context,
     headWords: new Set(
       head.tokens.filter((t) => t.kind === "word").map((t) => t.text)

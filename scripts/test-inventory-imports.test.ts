@@ -171,6 +171,36 @@ test("a new binding on a kept import is tolerated and listed", (t) => {
   );
 });
 
+test("an extra declaration cannot move a module's first evaluation earlier", (t) => {
+  const f = fixture(t, {
+    "a.mjs": 'import "./one.mjs";\nimport { two } from "./two.mjs";\ntwo();\n',
+  });
+  f.write({
+    "b.mjs":
+      'import { extra } from "./two.mjs";\nimport "./one.mjs";\nimport { two } from "./two.mjs";\ntwo();\n',
+  });
+  const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /\[import order edit\]/);
+});
+
+test("consolidating declarations must preserve first evaluation order", (t) => {
+  const f = fixture(t, {
+    "a.mjs":
+      'import { first } from "./one.mjs";\nimport "./two.mjs";\nimport { last } from "./one.mjs";\nfirst(last);\n',
+  });
+  const pairs = [pair("a.mjs", "b.mjs")];
+  const combined = 'import { last, first } from "./one.mjs";\n';
+  const other = 'import "./two.mjs";\n';
+  f.write({ "b.mjs": other + combined + "first(last);\n" });
+  const changed = prove(f, pairs);
+  assert.equal(changed.exitCode, 1, changed.output);
+  assert.match(changed.output, /\[import order edit\]/);
+  f.write({ "b.mjs": combined + other + "first(last);\n" });
+  const kept = prove(f, pairs);
+  passes(kept.output, kept.exitCode);
+});
+
 test("an added import that shadows a name the base uses but does not declare is a difference", (t) => {
   const f = fixture(t, {
     "a.mjs": "const limit = 3;\nfunction f() {\n  console.log(limit);\n}\n",

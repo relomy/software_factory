@@ -84,17 +84,27 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
   );
   const run = new Tally();
   const taken = new Map<string, Set<Statement>>();
+  const targets = new Map<string, Map<string, string>>();
+  const selected = pairs.map((pair) => {
+    const parsed = baseOf(pair.base);
+    if (!isSelection(pair)) return undefined;
+    const statements = selectStatements(parsed, pair);
+    const all = taken.get(pair.base) ?? new Set<Statement>();
+    const byName =
+      targets.get(pair.base) ??
+      new Map(declaredIn([parsed]).map((name) => [name, pair.base]));
+    for (const statement of statements) {
+      all.add(statement);
+      for (const name of statement.symbols) byName.set(name, pair.head);
+    }
+    taken.set(pair.base, all);
+    targets.set(pair.base, byName);
+    return statements;
+  });
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);
-    const statements = isSelection(pair)
-      ? selectStatements(parsed, pair)
-      : undefined;
-    if (statements) {
-      const all = taken.get(pair.base) ?? new Set<Statement>();
-      statements.forEach((statement) => all.add(statement));
-      taken.set(pair.base, all);
-    }
+    const statements = selected[index];
     const base = statements
       ? sideOfStatements(parsed, statements)
       : remainderSide(parsed, new Set());
@@ -102,6 +112,7 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
       renames,
       lookup: statements !== undefined,
       elsewhere: [],
+      declarationTargets: targets.get(pair.base) ?? new Map(),
     });
     run.add(
       `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
@@ -121,6 +132,7 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
       {
         renames,
         lookup: false,
+        declarationTargets: targets.get(path) ?? new Map(),
         elsewhere: pairs
           .filter((p) => p.base === path)
           .flatMap((p) => headOf(p.head).side.imports),
@@ -193,7 +205,15 @@ export function proveScopedMove(
     },
     parsed: heads.flatMap(({ side }) => side.parsed),
   };
-  const result = compareMove(baseSide.side, headSide.side);
+  const basePaths = new Set(base.map((file) => file.path));
+  const scopedOrigins = new Map<string, string>();
+  for (const { side, at } of heads) {
+    const file = side.parsed[0]?.file;
+    if (file === undefined) continue;
+    const origin = basePaths.has(file) ? file : baseSide.side.tokens[at]?.file;
+    if (origin !== undefined) scopedOrigins.set(file, origin);
+  }
+  const result = compareMove(baseSide.side, headSide.side, { scopedOrigins });
   const name = (paths: string[]) => paths.join(", ") || "(none)";
   const run = new Tally();
   run.add(

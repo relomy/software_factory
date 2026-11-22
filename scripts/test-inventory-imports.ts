@@ -3,12 +3,16 @@
 // different module, or binds it differently, is a difference. Relative
 // specifiers are resolved against each file's directory, so a path that changed
 // only because the module lives elsewhere still reaches the same target.
-import { posix } from "node:path";
 import type { Finding } from "./test-inventory-finding.ts";
 import type {
   Binding,
   ImportDeclaration,
 } from "./test-inventory-import-syntax.ts";
+import {
+  compareImportOrder,
+  localImportPath,
+  targetOf,
+} from "./test-inventory-import-order.ts";
 import { unquote } from "./test-inventory-unquote.ts";
 
 export type ImportContext = {
@@ -22,6 +26,10 @@ export type ImportContext = {
   baseUsed: Set<string>;
   /** Names the base files declare at top level. */
   baseDeclared: Set<string>;
+  /** Head paths that hold declarations from the paired base file. */
+  declarationTargets: ReadonlyMap<string, string>;
+  /** For a scoped proof, the base file whose code starts each head file. */
+  scopedOrigins?: ReadonlyMap<string, string>;
   /** Imports of the other head files that took part of the same base file. */
   elsewhere: ImportDeclaration[];
 };
@@ -48,11 +56,11 @@ export function compareImports(
   }
   // The same file reached at a new name: a rename that is a pair of this proof.
   const renamed = (b: ImportDeclaration, h: ImportDeclaration) =>
-    context.renames.get(resolve(b)) === resolve(h) &&
-    b.attributes === h.attributes;
+    targetOf(b, context.renames) === targetOf(h);
 
-  // Matched imports keep their relative order, per head file and base file.
-  const lastMatched = new Map<string, number>();
+  findings.push(
+    ...compareImportOrder(base, head, context.renames, context.scopedOrigins)
+  );
   for (const declaration of head) {
     const failures: string[] = [];
     const missing: Binding[] = [];
@@ -110,6 +118,21 @@ export function compareImports(
     }
     reportEdits(add, counterpart, declaration, failures, rewrites);
     for (const binding of missing) {
+      const expected = context.declarationTargets.get(binding.local);
+      if (
+        expected &&
+        context.baseUsed.has(binding.local) &&
+        (localImportPath(declaration) !== expected ||
+          binding.imported !== binding.local)
+      ) {
+        add({
+          label: "import specifier edit",
+          fails: true,
+          detail: `${binding.local}: expected ${binding.local} from ${expected}, found ${binding.imported} from ${unquote(declaration.specifier)}`,
+          removed: [],
+          added: declaration.tokens,
+        });
+      }
       const known =
         byLocal.has(binding.local) || context.baseDeclared.has(binding.local);
       if (context.baseUsed.has(binding.local) && !known) {
@@ -121,17 +144,6 @@ export function compareImports(
           added: declaration.tokens,
         });
       }
-    }
-    if (counterpart) {
-      const key = `${declaration.file}|${counterpart.file}`;
-      const index = base.indexOf(counterpart);
-      if (index < (lastMatched.get(key) ?? -1)) {
-        add(
-          edit("import order edit", true, declaration, counterpart, {
-            detail: unquote(declaration.specifier),
-          })
-        );
-      } else lastMatched.set(key, index);
     }
     if (!fresh && missing.length > 0) {
       add({
@@ -265,13 +277,3 @@ function sameComments(a: ImportDeclaration, b: ImportDeclaration): boolean {
   const keys = (d: ImportDeclaration) => d.comments.map((c) => c.key);
   return JSON.stringify(keys(a)) === JSON.stringify(keys(b));
 }
-
-function resolve(declaration: ImportDeclaration): string {
-  const specifier = unquote(declaration.specifier);
-  return specifier.startsWith(".")
-    ? posix.normalize(posix.join(posix.dirname(declaration.file), specifier))
-    : specifier;
-}
-
-const targetOf = (declaration: ImportDeclaration) =>
-  `${resolve(declaration)}|${declaration.attributes}`;
