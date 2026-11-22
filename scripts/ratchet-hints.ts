@@ -9,6 +9,8 @@ const genericHint =
   "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md.";
 const growthHint =
   "ratchet hint: An allowance cannot grow. See docs/ratchet-rollout.md#transfer-shrink-report.";
+const countHint =
+  "ratchet hint: A listed file may not grow past its merge-base count. Reduce it or split along seams; see docs/ratchet-rollout.md#count-rules.";
 const transferDoc = "docs/ratchet-rollout.md#transfer-shrink-report";
 const maxTransfers = 3;
 const ruleHints = new Map([["eslint(max-lines)", maxLinesHint]]);
@@ -50,6 +52,10 @@ function hints(
       if (failure.kind === "growth") kinds.add(typescriptRule);
       continue;
     }
+    if (failure.kind === "count") {
+      kinds.add("count");
+      continue;
+    }
     const move = untransferred(failure, renames, allowance);
     if (move) moves.set(`${move.from} ${move.to}`, move);
     if (move) kinds.add("transfer");
@@ -60,6 +66,7 @@ function hints(
   return [...kinds].map((kind) => {
     if (kind === typescriptRule)
       return "ratchet hint: Remove the added TypeScript-only allowance entry and use TypeScript at the new code path.";
+    if (kind === "count") return countHint;
     if (ruleHints.has(kind)) return ruleHints.get(kind)!;
     if (kind === "transfer") return transferHint([...moves.values()]);
     if (kind === "growth") {

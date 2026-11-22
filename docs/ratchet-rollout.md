@@ -14,9 +14,56 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 
 ## Transfer, shrink, report
 
-- Move an Allowance after a file rename with `npm run ratchet:transfer -- <from> <to>`.
+- Move an Allowance after a file rename with `npm run ratchet:transfer -- <from> <to>`. A renamed count-rule file is still compared with its pre-move content; see [Count rules](#count-rules).
 - Tighten entries after fixes with `npm run ratchet:shrink`.
 - Review counts with `npm run ratchet:report`.
+
+## Count rules
+
+A rule whose violations carry a per-file count (a measure) is a count rule.
+`eslint(max-lines)` is the first: it counts lines the way Oxlint does, with
+blank and comment lines counted, and exempts files of 300 lines or fewer.
+`scripts/ratchet-count-rules.ts` defines each count rule's measure and limit;
+the limit must equal the rule's setting in `.oxlintrc.json`, and a test checks
+that.
+
+The Allowance entry for a count rule stays `1`. It stores no number: it exempts
+the file only while its count does not grow past the count of the same file at
+the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
+
+- **Check:** a listed file that still violates fails when its count exceeds its
+  count at the comparison base. A count at or under the base passes, and a
+  reduction locks in when the PR merges. A branch cut before a reduction can
+  regrow only to its own base length.
+- **Which tree:** the check reads the worktree for default and scoped runs, the
+  index for `--staged`, and `HEAD` for `--committed <comparison-revision>`.
+  Partially staged files use their staged content under `--staged`.
+- **Compared with:** the merge-base with `RATCHET_BASE_REF` for default and
+  scoped runs, `HEAD` for `--staged`, and the comparison revision for
+  `--committed`.
+- **Changed files only:** only files that differ from that base are compared,
+  since an unchanged file cannot have grown. The worktree run counts untracked
+  files that are not ignored, and renamed-to paths count as changed. The check
+  fails closed when Git cannot list the changes.
+- **Renames:** when Git reports a rename, the base content is read from the
+  renamed-from path, so a move never reads as growth. Run
+  `npm run ratchet:transfer` as usual to carry the entry.
+- **No base content:** a file over the limit that has no content at the base
+  (a new file, or a rename edited past Git's similarity threshold) gets no free
+  pass, even when the base Allowance already lists its path. A new entry fails
+  the Allowance growth guard; a stale base entry fails the count check with
+  "no content at the merge-base". Split the file instead.
+- **Obsolete entries:** an entry whose file is deleted or no longer violates is
+  not compared. Remove it with `npm run ratchet:shrink`.
+- **Report:** `--report` keeps its diagnostic counts.
+- **Fail closed:** when the merge-base cannot be found the check fails, as for
+  the Allowance growth guard.
+
+Every other rule keeps its current meaning: its entry exempts the file as a
+whole, and its count is a tolerated number of violations.
+
+A new count rule needs a definition in `scripts/ratchet-count-rules.ts`: its
+unit, its limit, and a function from file content to the count.
 
 ## TypeScript for new paths
 
