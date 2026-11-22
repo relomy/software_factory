@@ -21,9 +21,27 @@ export type Source = (
 // Per file, per rule: how many violations are tolerated.
 export type Allowance = Record<string, Record<string, number>>;
 
-// What the ratchet rejected: a violation the allowance does not cover, or an
-// allowance entry that grew past its base.
-export type Failure = Violation & { kind: "violation" | "growth" };
+// What the ratchet rejected: a violation the allowance does not cover, an
+// allowance entry that grew past its base, or a listed file of a count-valued
+// rule whose count grew past the merge-base.
+export type Failure = Violation & { kind: "violation" | "growth" | "count" };
+
+// A rule whose violations carry a per-file count. A file violates it when its
+// count passes `limit`; its Allowance entry then exempts the file only while
+// the count does not grow past the same file's count at the merge-base.
+export type CountRule = {
+  unit: string;
+  limit: number;
+  measure: (content: string) => number;
+};
+
+export type CountCheck = {
+  rules: Record<string, CountRule>;
+  // The file's content in the checked tree, or undefined when it is absent.
+  head: (file: string) => string | undefined;
+  // The file's content at the merge-base, or undefined when it has none.
+  base: (file: string) => string | undefined;
+};
 
 export type RatchetInput = {
   mode: "check" | "init" | "shrink" | "transfer" | "report";
@@ -34,6 +52,7 @@ export type RatchetInput = {
   baseAllowance?: Allowance;
   renames?: { from: string; to: string }[];
   transfer?: { from: string; to: string };
+  counts?: CountCheck;
 };
 
 export type RatchetResult = {
@@ -66,6 +85,22 @@ function count(violations: readonly Violation[]): Allowance {
   return counts;
 }
 
+// A count-valued rule's entry is an exemption, not a stored number: it stays 1.
+function exemptions(allowance: Allowance, counts?: CountCheck): Allowance {
+  if (!counts) return allowance;
+  return Object.fromEntries(
+    Object.entries(allowance).map(([file, rules]) => [
+      file,
+      Object.fromEntries(
+        Object.entries(rules).map(([rule, amount]) => [
+          rule,
+          rule in counts.rules ? 1 : amount,
+        ])
+      ),
+    ])
+  );
+}
+
 function sorted(allowance: Allowance): Allowance {
   const result: Allowance = {};
   for (const file of Object.keys(allowance).sort()) {
@@ -79,10 +114,47 @@ function sorted(allowance: Allowance): Allowance {
   return result;
 }
 
+// Compares each listed file of a count-valued rule with its content at the
+// merge-base, read from the renamed-from path after a rename. A file that no
+// longer violates (absent, or at or under the limit) is an obsolete entry, and
+// a file with no base content is left to the Allowance growth guard.
+function countGrowth(input: RatchetInput): Failure[] {
+  const { counts } = input;
+  if (!counts) return [];
+  const failures: Failure[] = [];
+  for (const [file, rules] of Object.entries(input.allowance)) {
+    if (input.files !== undefined && !input.files.includes(file)) continue;
+    const from = input.renames?.find(({ to }) => to === file)?.from ?? file;
+    for (const rule of Object.keys(rules)) {
+      const spec = counts.rules[rule];
+      const content = spec && counts.head(file);
+      const baseContent = content === undefined ? undefined : counts.base(from);
+      if (!spec || content === undefined || baseContent === undefined) continue;
+      const head = spec.measure(content);
+      const base = spec.measure(baseContent);
+      if (head > spec.limit && head > base) {
+        failures.push({
+          kind: "count",
+          file,
+          rule,
+          line: 1,
+          column: 1,
+          message: `grew from ${base} to ${head} ${spec.unit}`,
+        });
+      }
+    }
+  }
+  return failures;
+}
+
 export function runRatchet(input: RatchetInput): RatchetResult {
   const violations = collect(input.sources, input.files);
   if (input.mode === "init") {
-    return { ok: true, failures: [], nextAllowance: sorted(count(violations)) };
+    return {
+      ok: true,
+      failures: [],
+      nextAllowance: sorted(exemptions(count(violations), input.counts)),
+    };
   }
   const live = count(violations);
   if (input.mode === "report") {
@@ -193,6 +265,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
       }
     }
   }
+  growth.push(...countGrowth(input));
   growth.sort(
     (a, b) => a.file.localeCompare(b.file) || a.rule.localeCompare(b.rule)
   );

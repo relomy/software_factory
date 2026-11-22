@@ -38,6 +38,28 @@ export function readBaseAllowance(options: BaseOptions): Allowance {
   return parsed as Allowance;
 }
 
+// Reads a file's content at the comparison base, or undefined when the base has
+// no such file. Resolves the base like `readBaseAllowance`, so it fails closed
+// the same way when the merge-base cannot be found.
+export function readBaseFile(
+  options: BaseOptions
+): (path: string) => string | undefined {
+  const base = resolveBase(options);
+  if (!base) return () => undefined;
+  return (path) => gitFile(options.git, `${base}:${path}`);
+}
+
+// A tree-ish path such as `HEAD:a.ts` or `:a.ts` (the index), or undefined when
+// the tree has no such file. Only absence is swallowed; a failed read throws.
+export function gitFile(git: GitRun, spec: string): string | undefined {
+  try {
+    git("cat-file", "-e", spec);
+  } catch {
+    return undefined;
+  }
+  return git("show", spec);
+}
+
 export function readRenames(
   options: BaseOptions
 ): { from: string; to: string }[] {
