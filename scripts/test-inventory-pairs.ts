@@ -46,8 +46,6 @@ export type PairSources = {
   readHead(path: string): string | undefined;
 };
 
-export type SourceFile = { path: string; text: string };
-
 // The only place the text compared on the head side is prepared. It is the text
 // as written today; a pre-step that strips types from a `.ts` head belongs here.
 export function headSourceText(_path: string, text: string): string {
@@ -151,7 +149,7 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
 }
 
 // Counts and text of the compared blocks of one proof.
-class Tally {
+export class Tally {
   blocks: string[] = [];
   failures = 0;
   tolerated = 0;
@@ -182,63 +180,7 @@ class Tally {
   }
 }
 
-// `--pure-move` without pairs: all scoped files at base against all scoped files
-// at head. The base files are in path order. The order of statements across
-// separate modules is not observable, so each head file takes the place where
-// its code starts in the base; the order inside every file is still compared.
-export function proveScopedMove(
-  base: SourceFile[],
-  head: SourceFile[]
-): MoveProof {
-  const baseSide = wholeSide(base);
-  const baseKeys = baseSide.side.tokens.map((token) => token.key);
-  const heads = head
-    .map((file) =>
-      wholeSide([{ ...file, text: headSourceText(file.path, file.text) }])
-    )
-    .map((side, index) => ({ side, index, at: startsAt(baseKeys, side.side) }))
-    .sort((a, b) => a.at - b.at || a.index - b.index);
-  const headSide = {
-    side: {
-      tokens: heads.flatMap(({ side }) => side.side.tokens),
-      imports: heads.flatMap(({ side }) => side.side.imports),
-    },
-    parsed: heads.flatMap(({ side }) => side.parsed),
-  };
-  const basePaths = new Set(base.map((file) => file.path));
-  const scopedOrigins = new Map<string, string>();
-  for (const { side, at } of heads) {
-    const file = side.parsed[0]?.file;
-    if (file === undefined) continue;
-    const origin = basePaths.has(file) ? file : baseSide.side.tokens[at]?.file;
-    if (origin !== undefined) scopedOrigins.set(file, origin);
-  }
-  const result = compareMove(baseSide.side, headSide.side, { scopedOrigins });
-  const name = (paths: string[]) => paths.join(", ") || "(none)";
-  const run = new Tally();
-  run.add(
-    `pair 1: ${name(base.map((f) => f.path))} -> ${name(headSide.parsed.map((p) => p.file))}`,
-    result,
-    baseSide.parsed,
-    headSide.parsed
-  );
-  return run.summary([], 1);
-}
-
-// Where the first tokens of a head file occur in the base, or past its end.
-function startsAt(baseKeys: string[], head: Side): number {
-  const needle = head.tokens
-    .filter((token) => token.role !== "export")
-    .slice(0, 12)
-    .map((token) => token.key);
-  if (needle.length === 0) return baseKeys.length;
-  for (let at = 0; at + needle.length <= baseKeys.length; at += 1) {
-    if (needle.every((key, i) => baseKeys[at + i] === key)) return at;
-  }
-  return baseKeys.length;
-}
-
-function wholeSide(files: SourceFile[]): {
+export function wholeSide(files: { path: string; text: string }[]): {
   side: Side;
   parsed: ParsedSource[];
 } {

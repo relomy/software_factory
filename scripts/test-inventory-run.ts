@@ -6,11 +6,11 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { formatReport, type Entry } from "./test-inventory-diff.ts";
 import {
   proveMoves,
-  proveScopedMove,
   type MoveProof,
   type PairSpec,
-  type SourceFile,
 } from "./test-inventory-pairs.ts";
+import { detectRenames } from "./test-inventory-renames.ts";
+import { proveScopedMove, type SourceFile } from "./test-inventory-scoped.ts";
 import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
 
 // The globs `npm run test:unit` runs; test-inventory.test.ts checks they match.
@@ -76,7 +76,11 @@ export function runTestInventory(options: InventoryOptions): {
   const move: MoveProof | undefined =
     pairResult ??
     (options.pureMove && inventory?.scoped
-      ? proveScopedMove(inventory.scoped.base, inventory.scoped.head)
+      ? proveScopedMove(
+          inventory.scoped.base,
+          inventory.scoped.head,
+          detectRenames(root, options.baseRef)
+        )
       : undefined);
   if (move) {
     output += move.text;

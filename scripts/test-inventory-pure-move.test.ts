@@ -164,3 +164,56 @@ test("pure move fails when a function moves out of a class static block", (t) =>
     "    - source.ts:7:   }",
   ]);
 });
+
+const SIDE_EFFECTS = 'import "./one.mjs";\nimport "./two.mjs";\n';
+const REVERSED = 'import "./two.mjs";\nimport "./one.mjs";\n';
+
+test("pure move rejects reordered imports in a renamed file that has only imports", (t) => {
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "side.ts": SIDE_EFFECTS,
+  });
+  f.move("side.ts", "renamed.ts");
+  const files = ["a.test.ts", "side.ts", "renamed.ts"];
+  const kept = compare(f, files);
+  assert.equal(kept.exitCode, 0, kept.output);
+
+  f.write({ "renamed.ts": REVERSED });
+  const changed = compare(f, files);
+  assert.equal(changed.exitCode, 1, changed.output);
+  assert.match(changed.output, /\[import order edit\]/);
+});
+
+test("pure move passes two complete modules swapped between existing paths", (t) => {
+  const first = SIDE_EFFECTS + "export function one() {\n  return 1;\n}\n";
+  const second = REVERSED + "export function two() {\n  return 2;\n}\n";
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "first.ts": first,
+    "second.ts": second,
+  });
+  f.write({ "first.ts": second, "second.ts": first });
+  const files = ["a.test.ts", "first.ts", "second.ts"];
+  const swapped = compare(f, files);
+  assert.equal(swapped.exitCode, 0, swapped.output);
+
+  // The same swap with one module's imports reversed is still a difference.
+  f.write({ "second.ts": REVERSED + first.slice(SIDE_EFFECTS.length) });
+  const changed = compare(f, files);
+  assert.equal(changed.exitCode, 1, changed.output);
+  assert.match(changed.output, /\[import order edit\]/);
+});
+
+test("pure move pairs a renamed module that starts with an export by its code", (t) => {
+  const body = "export function one() {\n  return 1;\n}\n";
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "other.ts": "export const other = 1;\n",
+    "side.ts": SIDE_EFFECTS + body,
+  });
+  f.move("side.ts", "renamed.ts");
+  f.write({ "renamed.ts": REVERSED + body });
+  const result = compare(f, ["a.test.ts", "other.ts", "side.ts", "renamed.ts"]);
+  assert.equal(result.exitCode, 1, result.output);
+  assert.match(result.output, /\[import order edit\]/);
+});
