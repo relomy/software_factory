@@ -11,6 +11,7 @@ import {
   readRenames,
   type GitRun,
 } from "./ratchet-base-allowance.ts";
+import { typeScriptTransferRefusal } from "./ratchet-transfer.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
@@ -18,7 +19,6 @@ import {
   checkTypeScript,
   committedSeed,
   intersectTypeScriptAllowances,
-  isJavaScriptPath,
   lintAllowance,
   mergeAllowances,
   reviewedSeed,
@@ -136,17 +136,22 @@ function main(argv: string[], git: GitRun): number {
     if (
       mode === "--transfer" &&
       !lintAllowance(allowance)[from!] &&
-      allowance[from!]?.[typescriptRule] &&
-      !isJavaScriptPath(to!)
+      allowance[from!]?.[typescriptRule]
     ) {
-      // Only the TypeScript-only entry: nothing else to carry across.
-      writeAllowance(
-        mergeAllowances(
-          lintAllowance(allowance),
-          transferredTypeScript(allowance, from!, to!)
-        )
+      const refusal = typeScriptTransferRefusal(from!, to!, {
+        root,
+        git,
+        baseRef: process.env.RATCHET_BASE_REF,
+      });
+      if (refusal) {
+        console.error(refusal);
+        return 1;
+      }
+      delete allowance[from!];
+      writeAllowance(allowance);
+      console.log(
+        `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`
       );
-      console.log(`Dropped ${typescriptRule} for ${from}. ${transferNote}`);
       return 0;
     }
     const paths = mode === "--transfer" ? [] : trackedJavaScript(git);

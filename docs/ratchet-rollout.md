@@ -15,8 +15,8 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 ## Transfer, shrink, report
 
 - Move an Allowance after a file rename with `npm run ratchet:transfer -- <from> <to>`. A renamed count-rule file is still compared with its pre-move content; see [Count rules](#count-rules).
-- Transfer needs a Git-detected rename. It edits the Allowance only and cannot override Git: stage the rename (`git mv`) first, and the rename must stay above Git's similarity threshold in the staged index and in the pull request comparison, or the check fails. The command prints this reminder.
-- When `<to>` is TypeScript, transfer drops the `typescript-only` entry of `<from>` (the rule does not apply there) and carries every other rule's entry across. A file whose only entry is `typescript-only` transfers the same way. Run it once; `ratchet:shrink` is not needed. A JavaScript `<to>` keeps the old behaviour: the `typescript-only` entry does not carry.
+- Stage the rename (`git mv`) before transferring. When transfer carries an Allowance entry to the destination, the staged and pull request checks require Git to detect the rename in their respective comparisons.
+- When `<to>` is TypeScript, transfer drops the `typescript-only` entry of `<from>` and carries the other rules' entries across. If `typescript-only` is the sole entry, transfer requires a `.ts` destination and verifies the Git-detected rename from the merge-base before deleting the entry. The deletion leaves no source-to-destination record, so later staged and committed checks cannot distinguish that transfer from an independent deletion and addition. A JavaScript destination never receives a `typescript-only` entry.
 - Tighten entries after fixes with `npm run ratchet:shrink`.
 - Review counts with `npm run ratchet:report`.
 

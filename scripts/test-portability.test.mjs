@@ -73,6 +73,7 @@ function fixture(t) {
     "ratchet-base-allowance.ts",
     "ratchet-oxlint.ts",
     "ratchet-count-rules.ts",
+    "ratchet-transfer.ts",
     "ratchet-hints.ts",
     "ratchet-typescript.ts",
     "ratchet-cli.ts",

@@ -68,6 +68,7 @@ export function fixture(t: TestContext) {
     "scripts/ratchet-hints.ts",
     "scripts/ratchet-typescript.ts",
     "scripts/ratchet-count-rules.ts",
+    "scripts/ratchet-transfer.ts",
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }

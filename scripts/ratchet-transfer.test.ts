@@ -2,7 +2,7 @@
 // in a real repository: the stale typescript-only entry goes, every other rule's
 // entry comes along, and a rename Git does not detect is not rescued.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -57,7 +57,7 @@ test("one transfer after a rename to .ts moves max-lines and drops typescript-on
 });
 
 test("one transfer converts a file whose only entry is typescript-only", (t) => {
-  const { git, run, stored } = oldMjs(t, "export const a = 1;\n", {
+  const { git, run, stored, base } = oldMjs(t, "export const a = 1;\n", {
     [only]: 1,
   });
   git("mv", "old.mjs", "new.ts");
@@ -67,6 +67,64 @@ test("one transfer converts a file whose only entry is typescript-only", (t) => 
   assert.equal(stored()["new.ts"], undefined);
   git("add", allowance);
   ok(run("--staged"));
+  git("commit", "-qm", "convert old.mjs");
+  ok(run("--committed", base));
+});
+
+test("sole typescript-only transfer refuses a dissimilar delete and add before writing", (t) => {
+  const { git, run, write, cwd, base } = oldMjs(t, lines(20), { [only]: 1 });
+  const path = join(cwd, allowance);
+  const before = readFileSync(path, "utf8");
+  git("rm", "old.mjs");
+  write("new.ts", lines(20, "rewritten"));
+  git("add", "new.ts");
+  assert.equal(
+    git("diff", "--cached", "-M", "--diff-filter=R", "--name-only"),
+    ""
+  );
+  const transfer = run("--transfer", "old.mjs", "new.ts");
+  assert.equal(transfer.status, 1, transfer.stderr);
+  assert.match(
+    transfer.stderr,
+    /Git must detect old\.mjs as a rename to new\.ts/
+  );
+  assert.equal(readFileSync(path, "utf8"), before);
+  // The later checks cannot see the pairing: a hand-deleted entry passes, so the
+  // transfer-time refusal is the only enforcement.
+  writeFileSync(path, entries({ "big.ts": { [maxLines]: 1 } }));
+  git("add", allowance);
+  ok(run("--staged"));
+  git("commit", "-qm", "delete old module and add unrelated TypeScript");
+  ok(run("--committed", base));
+});
+
+test("sole typescript-only transfer refuses a Git rename to a non-TypeScript file", (t) => {
+  const { git, run, stored } = oldMjs(t, lines(20), { [only]: 1 });
+  git("mv", "old.mjs", "new.txt");
+  const before = stored();
+  const transfer = run("--transfer", "old.mjs", "new.txt");
+  assert.equal(transfer.status, 1, transfer.stderr);
+  assert.match(transfer.stderr, /destination must end in \.ts/);
+  assert.deepEqual(stored(), before);
+});
+
+test("sole typescript-only transfer refuses an absent destination", (t) => {
+  const { run, stored } = oldMjs(t, lines(20), { [only]: 1 });
+  const before = stored();
+  for (const to of ["absent.txt", "absent.ts"]) {
+    const transfer = run("--transfer", "old.mjs", to);
+    assert.equal(transfer.status, 1, transfer.stderr);
+    assert.deepEqual(stored(), before);
+  }
+});
+
+test("sole typescript-only transfer refuses the same file", (t) => {
+  const { run, stored } = oldMjs(t, lines(20), { [only]: 1 });
+  const before = stored();
+  const transfer = run("--transfer", "old.mjs", "old.mjs");
+  assert.equal(transfer.status, 1, transfer.stderr);
+  assert.match(transfer.stderr, /same file/);
+  assert.deepEqual(stored(), before);
 });
 
 test("transfer carries every other rule's entry to the new path", (t) => {
