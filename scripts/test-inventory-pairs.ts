@@ -15,6 +15,7 @@ import {
 } from "./test-inventory-move-report.ts";
 import {
   accountForTests,
+  declaredIn,
   isSelection,
   remainderSide,
   selectStatements,
@@ -230,6 +231,7 @@ function wholeSide(files: SourceFile[]): {
         ...p.trailing,
       ]),
       imports: parsed.flatMap((p) => p.imports),
+      declared: declaredIn(parsed),
     },
   };
 }

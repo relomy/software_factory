@@ -21,6 +21,7 @@ export function describePair(
     "added export",
     "added import",
     "added import comment",
+    "added import binding",
     "import path edit",
     "removed import",
   ];

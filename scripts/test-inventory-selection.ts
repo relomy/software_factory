@@ -47,6 +47,7 @@ export function sideOfStatements(
   return {
     tokens: statements.flatMap((s) => s.tokens),
     imports: parsed.imports,
+    declared: declaredIn([parsed]),
   };
 }
 
@@ -63,7 +64,12 @@ export function remainderSide(
       ...parsed.trailing,
     ],
     imports: parsed.imports,
+    declared: declaredIn([parsed]),
   };
+}
+
+export function declaredIn(files: ParsedSource[]): string[] {
+  return files.flatMap((p) => p.statements.flatMap((s) => s.symbols));
 }
 
 export type TextOf = (path: string) => string | undefined;

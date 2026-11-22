@@ -9,7 +9,7 @@ import type {
   Binding,
   ImportDeclaration,
 } from "./test-inventory-import-syntax.ts";
-import { unquote } from "./test-inventory-lexer.ts";
+import { unquote } from "./test-inventory-unquote.ts";
 
 export type ImportContext = {
   /** Resolved base path to resolved head path, for each whole-file pair. */
@@ -18,6 +18,10 @@ export type ImportContext = {
   lookup: boolean;
   /** Identifiers the head code uses. */
   headWords: Set<string>;
+  /** Identifiers the base side uses, other than as a property name. */
+  baseUsed: Set<string>;
+  /** Names the base files declare at top level. */
+  baseDeclared: Set<string>;
   /** Imports of the other head files that took part of the same base file. */
   elsewhere: ImportDeclaration[];
 };
@@ -47,8 +51,11 @@ export function compareImports(
     context.renames.get(resolve(b)) === resolve(h) &&
     b.attributes === h.attributes;
 
+  // Matched imports keep their relative order, per head file and base file.
+  const lastMatched = new Map<string, number>();
   for (const declaration of head) {
     const failures: string[] = [];
+    const missing: Binding[] = [];
     const rewrites: string[] = [];
     let fresh = true;
     let counterpart: ImportDeclaration | undefined;
@@ -86,7 +93,10 @@ export function compareImports(
         ) ??
         sameName[0] ??
         candidates[0];
-      if (!found) continue;
+      if (!found) {
+        missing.push(binding);
+        continue;
+      }
       spent.add(found.binding);
       if (found.binding.imported !== binding.imported) {
         fresh = false;
@@ -99,6 +109,39 @@ export function compareImports(
       } else reached(found.declaration);
     }
     reportEdits(add, counterpart, declaration, failures, rewrites);
+    for (const binding of missing) {
+      const known =
+        byLocal.has(binding.local) || context.baseDeclared.has(binding.local);
+      if (context.baseUsed.has(binding.local) && !known) {
+        add({
+          label: "import shadows a name the base uses",
+          fails: true,
+          detail: binding.local,
+          removed: [],
+          added: declaration.tokens,
+        });
+      }
+    }
+    if (counterpart) {
+      const key = `${declaration.file}|${counterpart.file}`;
+      const index = base.indexOf(counterpart);
+      if (index < (lastMatched.get(key) ?? -1)) {
+        add(
+          edit("import order edit", true, declaration, counterpart, {
+            detail: unquote(declaration.specifier),
+          })
+        );
+      } else lastMatched.set(key, index);
+    }
+    if (!fresh && missing.length > 0) {
+      add({
+        label: "added import binding",
+        fails: false,
+        detail: `${missing.map((b) => b.local).join(", ")} from ${unquote(declaration.specifier)}`,
+        removed: [],
+        added: declaration.tokens,
+      });
+    }
     if (fresh) {
       add({
         label: "added import",

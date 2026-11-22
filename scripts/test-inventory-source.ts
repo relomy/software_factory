@@ -7,7 +7,8 @@ import {
   asImport,
   type ImportDeclaration,
 } from "./test-inventory-import-syntax.ts";
-import { lex, unquote, type Token } from "./test-inventory-lexer.ts";
+import { lex, type Token } from "./test-inventory-lexer.ts";
+import { unquote } from "./test-inventory-unquote.ts";
 
 export type Statement = {
   /** Code and comments, in source order, including leading comments. */

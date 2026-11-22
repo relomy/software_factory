@@ -65,7 +65,14 @@ const OPERATORS = [
   "**",
 ];
 // A line break after one of these words ends the statement (ASI), so it counts.
-const RESTRICTED = new Set(["return", "throw", "break", "continue", "yield"]);
+const RESTRICTED = new Set([
+  "return",
+  "throw",
+  "break",
+  "continue",
+  "yield",
+  "async",
+]);
 // After one of these a slash could divide or start a regular expression.
 const AMBIGUOUS_BEFORE_SLASH = new Set([")", "]", "}", "++", "--"]);
 // After one of these words a slash starts a regular expression.
@@ -270,29 +277,4 @@ function blockCommentKey(comment: string): string {
     .split("\n")
     .map((line, index) => (index === 0 ? line.trimEnd() : line.trim()))
     .join("\n");
-}
-
-// The value of a string or substitution-free template literal.
-export function unquote(literal: string): string {
-  return literal
-    .slice(1, -1)
-    .replace(
-      /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\n)|(.))/gs,
-      (_match, braced, unicode, hex, continuation, other) => {
-        if (braced ?? unicode ?? hex) {
-          return String.fromCodePoint(parseInt(braced ?? unicode ?? hex, 16));
-        }
-        if (continuation !== undefined) return "";
-        const simple: Record<string, string> = {
-          n: "\n",
-          t: "\t",
-          r: "\r",
-          b: "\b",
-          f: "\f",
-          v: "\v",
-          "0": "\0",
-        };
-        return simple[other as string] ?? (other as string);
-      }
-    );
 }

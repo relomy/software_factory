@@ -133,3 +133,57 @@ test("a dropped import name still used in the head is a difference", (t) => {
   assert.match(output, /\[import removed \(still used\)\] .*h/);
   assert.match(lastLine(output)!, /move proof: 1 difference/);
 });
+
+test("matched imports must keep their relative order", (t) => {
+  const f = fixture(t, {
+    "a.mjs":
+      'import { one } from "./one.mjs";\nimport { two } from "./two.mjs";\none(two);\n',
+  });
+  f.write({
+    "b.mjs":
+      'import { two } from "./two.mjs";\nimport { one } from "./one.mjs";\none(two);\n',
+  });
+  const swapped = prove(f, [pair("a.mjs", "b.mjs")]);
+  assert.equal(swapped.exitCode, 1, swapped.output);
+  assert.match(swapped.output, /\[import order edit\] \.\/one\.mjs/);
+  f.write({
+    "b.mjs":
+      'import { added } from "./added.mjs";\nimport { one } from "./one.mjs";\nimport { more } from "./more.mjs";\nimport { two } from "./two.mjs";\none(two);\n',
+  });
+  const added = prove(f, [pair("a.mjs", "b.mjs")]);
+  passes(added.output, added.exitCode);
+});
+
+test("a new binding on a kept import is tolerated and listed", (t) => {
+  const f = fixture(t, {
+    "a.mjs": 'import { gitChildEnv } from "./git-env.mjs";\ngitChildEnv();\n',
+  });
+  f.write({
+    "b.mjs":
+      'import { gitChildEnv, setTimeout } from "./git-env.mjs";\ngitChildEnv();\n',
+  });
+  const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
+  passes(output, exitCode);
+  assert.match(output, /tolerated: 1 added import binding/);
+  assert.match(
+    output,
+    /\[added import binding\] setTimeout from \.\/git-env\.mjs/
+  );
+});
+
+test("an added import that shadows a name the base uses but does not declare is a difference", (t) => {
+  const f = fixture(t, {
+    "a.mjs": "const limit = 3;\nfunction f() {\n  console.log(limit);\n}\n",
+  });
+  f.write({
+    "a.mjs": "const limit = 3;\n",
+    "b.ts":
+      'import { console } from "./fake-console.mjs";\nimport { limit } from "./a.mjs";\n\nexport function f() {\n  console.log(limit);\n}\n',
+  });
+  const { exitCode, output } = prove(f, [
+    pair("a.mjs", "b.ts", { symbols: ["f"] }),
+  ]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /\[import shadows a name the base uses\] console/);
+  assert.doesNotMatch(output, /shadows a name the base uses\] limit/);
+});

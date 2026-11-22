@@ -21,12 +21,12 @@ test("a move may add export and imports, and both are listed", (t) => {
   const f = fixture(t, { "a.mjs": "function f() {\n  return g();\n}\n" });
   f.write({
     "b.ts":
-      'import { g } from "./g.ts";\n\nexport function f() {\n  return g();\n}\n',
+      'import { h } from "./h.ts";\n\nexport function f() {\n  return g();\n}\n',
   });
   const { exitCode, output } = prove(f, [pair("a.mjs", "b.ts")]);
   passes(output, exitCode);
   assert.match(output, /tolerated: 1 added export, 1 added import/);
-  assert.match(output, /import \{ g \} from "\.\/g\.ts";/);
+  assert.match(output, /import \{ h \} from "\.\/h\.ts";/);
 });
 
 test("reordered statements are reported as moved", (t) => {
@@ -230,4 +230,12 @@ test("a line break after return, throw, break, continue or yield, or before a pr
   assert.equal(exitCode, 1, output);
   assert.match(output, /return value;/);
   assert.match(output, /b\.mjs:5: let a = b \+\+c;/);
+});
+
+test("a line break after async changes the statement and is kept", (t) => {
+  const f = fixture(t, { "a.mjs": "async function f() {}\n" });
+  f.write({ "b.mjs": "async\nfunction f() {}\n" });
+  const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /\+ b\.mjs:2: function f\(\) \{\}/);
 });

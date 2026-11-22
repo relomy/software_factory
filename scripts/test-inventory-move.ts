@@ -15,7 +15,12 @@ import {
 } from "./test-inventory-imports.ts";
 import type { ImportDeclaration } from "./test-inventory-import-syntax.ts";
 
-export type Side = { tokens: Token[]; imports: ImportDeclaration[] };
+export type Side = {
+  tokens: Token[];
+  imports: ImportDeclaration[];
+  /** Top-level names of the whole file the tokens come from. */
+  declared?: string[];
+};
 
 /** What the proof knows beyond the two sides; see ImportContext. */
 export type MoveContext = Pick<
@@ -46,6 +51,16 @@ export function compareMove(
     headWords: new Set(
       head.tokens.filter((t) => t.kind === "word").map((t) => t.text)
     ),
+    baseUsed: new Set(
+      base.tokens
+        .filter(
+          (token, i) =>
+            token.kind === "word" &&
+            ![".", "?."].includes(base.tokens[i - 1]?.text ?? "")
+        )
+        .map((token) => token.text)
+    ),
+    baseDeclared: new Set(base.declared ?? []),
   });
   if (!ops) {
     return {
