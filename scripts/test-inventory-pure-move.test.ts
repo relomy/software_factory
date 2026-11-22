@@ -22,6 +22,8 @@ function compare(f: Fixture, patterns: string[]) {
   });
 }
 
+const lastLine = (output: string) => output.trimEnd().split("\n").at(-1)!;
+
 const reported = (output: string) =>
   output.split("\n").filter((line) => /^ {4}[-+] /.test(line));
 
@@ -79,6 +81,11 @@ test("pure move rejects changed template literal content after dedenting", (t) =
   });
   const result = compare(f, ["a.test.ts", "source.ts", "helper.ts"]);
   assert.equal(result.exitCode, 1, result.output);
+  assert.match(result.output, /\[string literal edit\]/);
+  assert.deepEqual(reported(result.output), [
+    "    - source.ts:1: const text = `first",
+    "    + helper.ts:1: const text = `first",
+  ]);
 });
 
 test("pure move reports a class method that moved out of its class", (t) => {
@@ -90,7 +97,56 @@ test("pure move reports a class method that moved out of its class", (t) => {
     "source.ts": "",
     "helper.ts": `function help() {\n  const value = 1;\n  return value;\n}\n`,
   });
+  const files = ["a.test.ts", "source.ts", "helper.ts"];
+  const declaration = compare(f, files);
+  assert.equal(declaration.exitCode, 1, declaration.output);
+  assert.match(
+    lastLine(declaration.output),
+    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/
+  );
+  assert.deepEqual(reported(declaration.output), [
+    "    - source.ts:1: class Helper {",
+    "    + helper.ts:1: function help() {",
+    "    - source.ts:5:   }",
+  ]);
+
+  f.write({
+    "helper.ts": `function help() {\n  const value = 2;\n  return value;\n}\n`,
+  });
+  const edited = compare(f, files);
+  assert.equal(edited.exitCode, 1, edited.output);
+  assert.match(
+    lastLine(edited.output),
+    /^RESULT: FAIL \(exit 1\): move proof: 3 differences$/
+  );
+  assert.deepEqual(reported(edited.output), [
+    "    - source.ts:1: class Helper {",
+    "    + helper.ts:1: function help() {",
+    "    - source.ts:3:     const value = 1;",
+    "    + helper.ts:2:   const value = 2;",
+    "    - source.ts:5:   }",
+  ]);
+});
+
+test("pure move fails when a function moves out of a class static block", (t) => {
+  const f = fixture(t, {
+    "a.test.ts": testFile("one"),
+    "source.ts": `class Helper {\n  static {\n    function help() {\n      const value = 1;\n      return value;\n    }\n  }\n}\n`,
+  });
+  f.write({
+    "source.ts": "",
+    "helper.ts": `function help() {\n  const value = 1;\n  return value;\n}\n`,
+  });
   const result = compare(f, ["a.test.ts", "source.ts", "helper.ts"]);
   assert.equal(result.exitCode, 1, result.output);
-  assert.ok(reported(result.output).length > 0, result.output);
+  assert.match(
+    lastLine(result.output),
+    /^RESULT: FAIL \(exit 1\): move proof: 2 differences$/
+  );
+  assert.deepEqual(reported(result.output), [
+    "    - source.ts:1: class Helper {",
+    "    - source.ts:2:   static {",
+    "    - source.ts:6:     }",
+    "    - source.ts:7:   }",
+  ]);
 });

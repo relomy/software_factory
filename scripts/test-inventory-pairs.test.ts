@@ -20,6 +20,7 @@ test("a seam pair compares the selected symbols with the whole head file", (t) =
       "function other() {\n  return 0;\n}\n\nconst limit = 3;\n\nfunction parse(args) {\n  return args.length + limit;\n}\n\nfunction validate(options) {\n  return options;\n}\n",
   });
   f.write({
+    "cli.mjs": "function other() {\n  return 0;\n}\n\nconst limit = 3;\n",
     "options.ts":
       'import { x } from "./x.ts";\n\nexport function parse(args) {\n  return args.length + limit;\n}\n\nexport function validate(options) {\n  return options;\n}\n',
   });
@@ -140,7 +141,10 @@ test("the command line takes pairs with symbols and tests, and rejects a selecti
   const f = fixture(t, {
     "a.mjs": "function f() {\n  return 1;\n}\nconst y = 2;\n",
   });
-  f.write({ "b.ts": "export function f() {\n  return 1;\n}\n" });
+  f.write({
+    "a.mjs": "const y = 2;\n",
+    "b.ts": "export function f() {\n  return 1;\n}\n",
+  });
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [cli, "--base", "HEAD", ...args], {
       cwd: f.root,

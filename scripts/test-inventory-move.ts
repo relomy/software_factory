@@ -8,18 +8,20 @@ import {
   type Op,
 } from "./test-inventory-edit-script.ts";
 import type { Token } from "./test-inventory-lexer.ts";
-import { unquote, type ImportDeclaration } from "./test-inventory-source.ts";
+import type { Finding } from "./test-inventory-finding.ts";
+import {
+  compareImports,
+  type ImportContext,
+} from "./test-inventory-imports.ts";
+import type { ImportDeclaration } from "./test-inventory-import-syntax.ts";
 
 export type Side = { tokens: Token[]; imports: ImportDeclaration[] };
 
-export type Finding = {
-  label: string;
-  /** A tolerated finding is listed and does not fail the proof. */
-  fails: boolean;
-  detail?: string;
-  removed: Token[];
-  added: Token[];
-};
+/** What the proof knows beyond the two sides; see ImportContext. */
+export type MoveContext = Pick<
+  ImportContext,
+  "renames" | "lookup" | "elsewhere"
+>;
 
 export type MoveComparison = {
   findings: Finding[];
@@ -30,12 +32,21 @@ export type MoveComparison = {
 const USAGE = /\busage:|(?:^|[\s"'`[(])--[a-z][\w-]*/i;
 const LITERAL = new Set(["string", "template", "regex"]);
 
-export function compareMove(base: Side, head: Side): MoveComparison {
+export function compareMove(
+  base: Side,
+  head: Side,
+  context: MoveContext = { renames: new Map(), lookup: false, elsewhere: [] }
+): MoveComparison {
   const ops = editScript(
     base.tokens.map((token) => token.key),
     head.tokens.map((token) => token.key)
   );
-  const importFindings = compareImports(base.imports, head.imports);
+  const importFindings = compareImports(base.imports, head.imports, {
+    ...context,
+    headWords: new Set(
+      head.tokens.filter((t) => t.kind === "word").map((t) => t.text)
+    ),
+  });
   if (!ops) {
     return {
       findings: importFindings,
@@ -151,74 +162,4 @@ function sameKeys(a: Token[], b: Token[]): boolean {
   return (
     a.length === b.length && a.every((token, i) => token.key === b[i]?.key)
   );
-}
-
-function compareImports(
-  base: ImportDeclaration[],
-  head: ImportDeclaration[]
-): Finding[] {
-  const whole = (d: ImportDeclaration) =>
-    `${d.clause}|${d.specifier}|${d.attributes}`;
-  const left = [...base];
-  const right = [...head];
-  for (const declaration of [...left]) {
-    const match = right.findIndex(
-      (other) => whole(other) === whole(declaration)
-    );
-    if (match < 0) continue;
-    right.splice(match, 1);
-    left.splice(left.indexOf(declaration), 1);
-  }
-  const findings: Finding[] = [];
-  const pair = (
-    matches: (b: ImportDeclaration, h: ImportDeclaration) => boolean,
-    report: (b: ImportDeclaration, h: ImportDeclaration) => Finding
-  ) => {
-    for (const before of [...left]) {
-      const at = right.findIndex((after) => matches(before, after));
-      if (at < 0) continue;
-      findings.push(report(before, right[at] as ImportDeclaration));
-      right.splice(at, 1);
-      left.splice(left.indexOf(before), 1);
-    }
-  };
-  pair(
-    (b, h) => b.clause === h.clause && b.attributes === h.attributes,
-    (b, h) => ({
-      label: "import specifier edit",
-      fails: true,
-      detail: `${unquote(b.specifier)} -> ${unquote(h.specifier)}`,
-      removed: b.tokens,
-      added: h.tokens,
-    })
-  );
-  pair(
-    (b, h) => b.specifier === h.specifier && !b.sideEffect && !h.sideEffect,
-    (b, h) => ({
-      label: "import names edit",
-      fails: false,
-      detail: `${unquote(b.specifier)}: ${b.clause} -> ${h.clause}`,
-      removed: b.tokens,
-      added: h.tokens,
-    })
-  );
-  for (const added of right) {
-    findings.push({
-      label: "added import",
-      fails: false,
-      detail: unquote(added.specifier),
-      removed: [],
-      added: added.tokens,
-    });
-  }
-  for (const removed of left) {
-    findings.push({
-      label: removed.sideEffect ? "import removed" : "removed import",
-      fails: removed.sideEffect,
-      detail: unquote(removed.specifier),
-      removed: removed.tokens,
-      added: [],
-    });
-  }
-  return findings;
 }

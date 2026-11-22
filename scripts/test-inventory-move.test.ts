@@ -137,8 +137,7 @@ test("a dropped import name or an unused import is listed but tolerated, a dropp
   f.write({ "b.mjs": 'import { g } from "./g.mjs";\ng();\n' });
   const tolerated = prove(f, [pair("a.mjs", "b.mjs")]);
   passes(tolerated.output, tolerated.exitCode);
-  assert.match(tolerated.output, /import names edit/);
-  assert.match(tolerated.output, /removed import/);
+  assert.match(tolerated.output, /2 removed imports/);
 
   f.write({ "a.mjs": 'import "./side.mjs";\ng();\n' });
   f.run("git", ["add", "."]);
@@ -190,6 +189,11 @@ test("files that differ throughout are reported as not lined up", (t) => {
   const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
   assert.equal(exitCode, 1, output);
   assert.match(output, /differ by more than \d+ tokens; nothing is lined up/);
+  assert.match(
+    lastLine(output)!,
+    /^RESULT: FAIL \(exit 1\): move proof: 1 pair not lined up$/
+  );
+  assert.doesNotMatch(output, /\b0 differences/);
 });
 
 test("an in-place edit of one file is a pair of that file with itself", (t) => {
@@ -199,4 +203,31 @@ test("an in-place edit of one file is a pair of that file with itself", (t) => {
   assert.equal(exitCode, 1, output);
   assert.match(output, /- a\.mjs:2: two\(\);/);
   assert.match(output, /\+ a\.mjs:2: three\(\);/);
+});
+
+test("a slash that may start a regular expression keeps the rest of its line exact", (t) => {
+  const f = fixture(t, {
+    "a.mjs": "if (x) /a  b/.test(y);\nconst half = (a + b) / 2;\n",
+  });
+  f.write({ "b.mjs": "if (x) /a b/.test(y);\nconst half = (a + b) / 2;\n" });
+  const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /- a\.mjs:1: if \(x\) \/a {2}b\/\.test\(y\);/);
+  assert.doesNotMatch(output, /half/);
+  f.write({ "b.mjs": "if (x) /a  b/.test(y);\nconst half = (a + b) / 2;\n" });
+  const same = prove(f, [pair("a.mjs", "b.mjs")]);
+  passes(same.output, same.exitCode);
+});
+
+test("a line break after return, throw, break, continue or yield, or before a prefix increment, is kept", (t) => {
+  const f = fixture(t, {
+    "a.mjs": "function f() {\n  return value;\n}\nlet a = b\n++c;\n",
+  });
+  f.write({
+    "b.mjs": "function f() {\n  return\n  value;\n}\nlet a = b ++c;\n",
+  });
+  const { exitCode, output } = prove(f, [pair("a.mjs", "b.mjs")]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /return value;/);
+  assert.match(output, /b\.mjs:5: let a = b \+\+c;/);
 });

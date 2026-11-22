@@ -1,7 +1,8 @@
 // The text of a move proof: one block per pair listing tolerated additions and
 // every difference with its source lines, then a summary and the reasons a run
 // fails.
-import type { Finding, MoveComparison } from "./test-inventory-move.ts";
+import type { Finding } from "./test-inventory-finding.ts";
+import type { MoveComparison } from "./test-inventory-move.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
 
 export type MoveProof = { ok: boolean; text: string; reasons: string[] };
@@ -10,18 +11,17 @@ export type MoveProof = { ok: boolean; text: string; reasons: string[] };
 const MAX_LISTED = 40;
 
 export function describePair(
-  number: number,
-  baseLabel: string,
-  headLabel: string,
+  title: string,
   result: MoveComparison,
   baseParsed: ParsedSource[],
   headParsed: ParsedSource[]
 ): string {
-  const lines = [`pair ${number}: ${baseLabel} -> ${headLabel}`];
+  const lines = [title];
   const order = [
     "added export",
     "added import",
-    "import names edit",
+    "added import comment",
+    "import path edit",
     "removed import",
   ];
   const tolerated = result.findings.filter((f) => !f.fails);
@@ -72,31 +72,39 @@ function sideLines(
   return lines;
 }
 
-export function summarize(
-  blocks: string[],
-  problems: string[],
-  failures: number,
-  tolerated: number,
-  pairs: number
-): MoveProof {
-  const unaligned = blocks.some((block) =>
-    block.includes("nothing is lined up")
-  );
+export function summarize(input: {
+  blocks: string[];
+  problems: string[];
+  failures: number;
+  tolerated: number;
+  pairs: number;
+  unaligned: number;
+}): MoveProof {
+  const { blocks, problems, failures, tolerated, pairs, unaligned } = input;
+  const plural = (n: number, word: string) =>
+    `${n} ${word}${n === 1 ? "" : "s"}`;
   const reasons: string[] = [];
-  if (failures > 0 || unaligned) {
-    reasons.push(
-      `move proof: ${failures} ${failures === 1 ? "difference" : "differences"}`
-    );
+  if (failures > 0)
+    reasons.push(`move proof: ${plural(failures, "difference")}`);
+  if (unaligned > 0) {
+    reasons.push(`move proof: ${plural(unaligned, "pair")} not lined up`);
   }
   if (problems.length > 0) {
     reasons.push(
       `move proof: ${problems.length} base ${problems.length === 1 ? "test" : "tests"} not in exactly one head file`
     );
   }
+  const counts = [
+    ...(failures > 0 || unaligned === 0
+      ? [plural(failures, "difference")]
+      : []),
+    ...(unaligned > 0 ? [`${unaligned} not lined up`] : []),
+    `${tolerated} tolerated`,
+  ];
   const lines = [
     ...blocks,
     ...problems,
-    `move proof: ${pairs} ${pairs === 1 ? "pair" : "pairs"}, ${failures} ${failures === 1 ? "difference" : "differences"}, ${tolerated} tolerated`,
+    `move proof: ${plural(pairs, "pair")}, ${counts.join(", ")}`,
   ];
   return { ok: reasons.length === 0, text: `${lines.join("\n")}\n`, reasons };
 }

@@ -13,6 +13,9 @@ export type Token = {
   /** What two tokens must share to count as equal. */
   key: string;
   file: string;
+  /** Offsets in the text with CRLF and CR read as LF. */
+  start: number;
+  end: number;
   /** 1-based, JavaScript line terminators (LF, CR, LS, PS; CRLF counts once). */
   line: number;
   endLine: number;
@@ -61,6 +64,10 @@ const OPERATORS = [
   ">>",
   "**",
 ];
+// A line break after one of these words ends the statement (ASI), so it counts.
+const RESTRICTED = new Set(["return", "throw", "break", "continue", "yield"]);
+// After one of these a slash could divide or start a regular expression.
+const AMBIGUOUS_BEFORE_SLASH = new Set([")", "]", "}", "++", "--"]);
 // After one of these words a slash starts a regular expression.
 const REGEX_AFTER_WORD = new Set([
   "return",
@@ -102,19 +109,39 @@ export function lex(source: string, file: string): Token[] {
   const braces: boolean[] = [];
   let pos = 0;
 
+  let lastEnd = 0;
+  // While a slash may have started a regular expression, whitespace until the
+  // end of its line counts, so a misread can only produce a difference.
+  let exactUntil = 0;
+  const lastCode = () => tokens.findLast((token) => token.kind !== "comment");
   const push = (kind: TokenKind, start: number, end: number, key?: string) => {
     const raw = text.slice(start, end);
+    const previous = lastCode();
+    const gap = text.slice(previous?.end ?? 0, start);
+    let prefix = "";
+    if (kind !== "comment" && start < exactUntil) {
+      prefix += `\u0001${text.slice(lastEnd, start)}\u0001`;
+    }
+    const lineBreak = TERMINATOR.test(gap);
+    if (kind !== "comment" && lineBreak && previous?.kind === "word") {
+      if (RESTRICTED.has(previous.text)) prefix += "\n";
+    }
+    if (lineBreak && kind === "punct" && (raw === "++" || raw === "--")) {
+      prefix += "\n";
+    }
     tokens.push({
       kind,
       text: raw,
-      key: key ?? raw,
+      key: prefix + (key ?? raw),
       file,
+      start,
+      end,
       line: lineAt(start),
       endLine: lineAt(Math.max(start, end - 1)),
     });
+    lastEnd = end;
     pos = end;
   };
-  const lastCode = () => tokens.findLast((token) => token.kind !== "comment");
 
   while (pos < text.length) {
     const char = text[pos] as string;
@@ -154,7 +181,10 @@ export function lex(source: string, file: string): Token[] {
       const end = pos + (operator?.length ?? 1);
       if (char === "{") braces.push(false);
       else if (char === "}") braces.pop();
+      const ambiguous =
+        char === "/" && AMBIGUOUS_BEFORE_SLASH.has(lastCode()?.text ?? "");
       push("punct", pos, end);
+      if (ambiguous) exactUntil = endOfLine(text, end);
     }
   }
   return tokens;
@@ -240,4 +270,29 @@ function blockCommentKey(comment: string): string {
     .split("\n")
     .map((line, index) => (index === 0 ? line.trimEnd() : line.trim()))
     .join("\n");
+}
+
+// The value of a string or substitution-free template literal.
+export function unquote(literal: string): string {
+  return literal
+    .slice(1, -1)
+    .replace(
+      /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\n)|(.))/gs,
+      (_match, braced, unicode, hex, continuation, other) => {
+        if (braced ?? unicode ?? hex) {
+          return String.fromCodePoint(parseInt(braced ?? unicode ?? hex, 16));
+        }
+        if (continuation !== undefined) return "";
+        const simple: Record<string, string> = {
+          n: "\n",
+          t: "\t",
+          r: "\r",
+          b: "\b",
+          f: "\f",
+          v: "\v",
+          "0": "\0",
+        };
+        return simple[other as string] ?? (other as string);
+      }
+    );
 }

@@ -9,6 +9,7 @@ import {
   proveScopedMove,
   type MoveProof,
   type PairSpec,
+  type SourceFile,
 } from "./test-inventory-pairs.ts";
 import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
 
@@ -94,7 +95,6 @@ type Scope = {
   reasons: string[];
   scoped?: { base: SourceFile[]; head: SourceFile[] };
 };
-type SourceFile = { path: string; text: string };
 
 // The tests at the base ref against the tests in the working tree. Without
 // explicit paths, a scope with no tests is an error; with pairs it is skipped.

@@ -3,19 +3,30 @@
 // moved, so one base file can pair with several head files. Each pair is
 // compared in order on both sides (test-inventory-move.ts); the titles of a base
 // file that is split across head files are accounted for exactly once.
-import { compareMove, type Finding, type Side } from "./test-inventory-move.ts";
+import {
+  compareMove,
+  type MoveComparison,
+  type Side,
+} from "./test-inventory-move.ts";
 import {
   describePair,
   summarize,
   type MoveProof,
 } from "./test-inventory-move-report.ts";
-
-export type { MoveProof };
+import {
+  accountForTests,
+  isSelection,
+  remainderSide,
+  selectStatements,
+  sideOfStatements,
+} from "./test-inventory-selection.ts";
 import {
   parseSource,
   type ParsedSource,
   type Statement,
 } from "./test-inventory-source.ts";
+
+export type { MoveProof };
 
 export type PairSpec = {
   base: string;
@@ -34,7 +45,7 @@ export type PairSources = {
   readHead(path: string): string | undefined;
 };
 
-type SourceFile = { path: string; text: string };
+export type SourceFile = { path: string; text: string };
 
 // The only place the text compared on the head side is prepared. It is the text
 // as written today; a pre-step that strips types from a `.ts` head belongs here.
@@ -43,43 +54,119 @@ export function headSourceText(_path: string, text: string): string {
 }
 
 export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
-  const blocks: string[] = [];
-  const problems: string[] = [];
-  let failures = 0;
-  let tolerated = 0;
+  const readHead = (path: string) => {
+    const text = sources.readHead(path);
+    return text === undefined ? undefined : headSourceText(path, text);
+  };
+  const parsedBases = new Map<string, ParsedSource>();
+  const baseOf = (path: string): ParsedSource => {
+    const cached = parsedBases.get(path);
+    if (cached) return cached;
+    const text = sources.readBase(path);
+    if (text === undefined) {
+      throw new Error(`${path} is not in ${sources.baseRef}`);
+    }
+    const parsed = parseSource(path, text);
+    parsedBases.set(path, parsed);
+    return parsed;
+  };
+  const headOf = (path: string) => {
+    const text = readHead(path);
+    if (text === undefined) {
+      throw new Error(`${path} is not in the working tree`);
+    }
+    return wholeSide([{ path, text }]);
+  };
+  // A whole-file pair renames its base file, so an import of it may follow.
+  const renames = new Map(
+    pairs.filter((p) => !isSelection(p)).map((p) => [p.base, p.head])
+  );
+  const run = new Tally();
+  const taken = new Map<string, Set<Statement>>();
   pairs.forEach((pair, index) => {
-    const base = sources.readBase(pair.base);
-    if (base === undefined) {
-      throw new Error(`${pair.base} is not in ${sources.baseRef}`);
+    const parsed = baseOf(pair.base);
+    const head = headOf(pair.head);
+    const statements = isSelection(pair)
+      ? selectStatements(parsed, pair)
+      : undefined;
+    if (statements) {
+      const all = taken.get(pair.base) ?? new Set<Statement>();
+      statements.forEach((statement) => all.add(statement));
+      taken.set(pair.base, all);
     }
-    const head = sources.readHead(pair.head);
-    if (head === undefined) {
-      throw new Error(`${pair.head} is not in the working tree`);
-    }
-    const parsedBase = parseSource(pair.base, base);
-    const headSide = wholeSide([
-      { path: pair.head, text: headSourceText(pair.head, head) },
-    ]);
-    const result = compareMove(
-      sideOf(selected(parsedBase, pair)),
-      headSide.side
-    );
-    const counts = count(result.findings);
-    failures += counts.failures;
-    tolerated += counts.tolerated;
-    blocks.push(
-      describePair(
-        index + 1,
-        label(pair),
-        pair.head,
-        result,
-        [parsedBase],
-        headSide.parsed
-      )
+    const base = statements
+      ? sideOfStatements(parsed, statements)
+      : remainderSide(parsed, new Set());
+    const result = compareMove(base, head.side, {
+      renames,
+      lookup: statements !== undefined,
+      elsewhere: [],
+    });
+    run.add(
+      `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
+      result,
+      [parsed],
+      head.parsed
     );
   });
-  problems.push(...accountForTests(pairs, sources));
-  return summarize(blocks, problems, failures, tolerated, pairs.length);
+  // What a seam or split leaves behind is compared like what it moves.
+  for (const [path, statements] of taken) {
+    const parsed = baseOf(path);
+    const text = readHead(path);
+    const head = text === undefined ? undefined : wholeSide([{ path, text }]);
+    const result = compareMove(
+      remainderSide(parsed, statements),
+      head?.side ?? { tokens: [], imports: [] },
+      {
+        renames,
+        lookup: false,
+        elsewhere: pairs
+          .filter((p) => p.base === path)
+          .flatMap((p) => headOf(p.head).side.imports),
+      }
+    );
+    const where = head ? path : `${path} (deleted at head)`;
+    run.add(
+      `remainder of ${path} -> ${where}`,
+      result,
+      [parsed],
+      head?.parsed ?? []
+    );
+  }
+  const problems = accountForTests(pairs, sources.readBase, readHead);
+  return run.summary(problems, pairs.length);
+}
+
+// Counts and text of the compared blocks of one proof.
+class Tally {
+  blocks: string[] = [];
+  failures = 0;
+  tolerated = 0;
+  unaligned = 0;
+
+  add(
+    title: string,
+    result: MoveComparison,
+    baseParsed: ParsedSource[],
+    headParsed: ParsedSource[]
+  ): void {
+    const failures = result.findings.filter((f) => f.fails).length;
+    this.failures += failures;
+    this.tolerated += result.findings.length - failures;
+    if (result.unaligned) this.unaligned += 1;
+    this.blocks.push(describePair(title, result, baseParsed, headParsed));
+  }
+
+  summary(problems: string[], pairs: number): MoveProof {
+    return summarize({
+      blocks: this.blocks,
+      problems,
+      failures: this.failures,
+      tolerated: this.tolerated,
+      pairs,
+      unaligned: this.unaligned,
+    });
+  }
 }
 
 // `--pure-move` without pairs: all scoped files at base against all scoped files
@@ -106,24 +193,15 @@ export function proveScopedMove(
     parsed: heads.flatMap(({ side }) => side.parsed),
   };
   const result = compareMove(baseSide.side, headSide.side);
-  const counts = count(result.findings);
   const name = (paths: string[]) => paths.join(", ") || "(none)";
-  return summarize(
-    [
-      describePair(
-        1,
-        name(base.map((f) => f.path)),
-        name(headSide.parsed.map((p) => p.file)),
-        result,
-        baseSide.parsed,
-        headSide.parsed
-      ),
-    ],
-    [],
-    counts.failures,
-    counts.tolerated,
-    1
+  const run = new Tally();
+  run.add(
+    `pair 1: ${name(base.map((f) => f.path))} -> ${name(headSide.parsed.map((p) => p.file))}`,
+    result,
+    baseSide.parsed,
+    headSide.parsed
   );
+  return run.summary([], 1);
 }
 
 // Where the first tokens of a head file occur in the base, or past its end.
@@ -156,48 +234,6 @@ function wholeSide(files: SourceFile[]): {
   };
 }
 
-type Selection = { parsed: ParsedSource; statements?: Statement[] };
-
-function selected(parsed: ParsedSource, pair: PairSpec): Selection {
-  if (pair.symbols.length === 0 && pair.tests.length === 0) return { parsed };
-  for (const symbol of pair.symbols) {
-    if (!parsed.statements.some((s) => s.symbols.includes(symbol))) {
-      throw new Error(
-        `symbol ${symbol} is not declared at top level in ${pair.base}`
-      );
-    }
-  }
-  for (const title of pair.tests) {
-    if (!parsed.statements.some((s) => s.title === title)) {
-      throw new Error(
-        `test ${JSON.stringify(title)} is not a top-level test in ${pair.base}`
-      );
-    }
-  }
-  return {
-    parsed,
-    statements: parsed.statements.filter(
-      (s) =>
-        s.symbols.some((name) => pair.symbols.includes(name)) ||
-        (s.title !== undefined && pair.tests.includes(s.title))
-    ),
-  };
-}
-
-function sideOf(selection: Selection): Side {
-  const { parsed, statements } = selection;
-  if (!statements) {
-    return {
-      tokens: [
-        ...parsed.statements.flatMap((s) => s.tokens),
-        ...parsed.trailing,
-      ],
-      imports: parsed.imports,
-    };
-  }
-  return { tokens: statements.flatMap((s) => s.tokens), imports: [] };
-}
-
 function label(pair: PairSpec): string {
   const parts = [
     pair.symbols.length > 0 ? `symbols ${pair.symbols.join(", ")}` : "",
@@ -206,52 +242,4 @@ function label(pair: PairSpec): string {
       : "",
   ].filter(Boolean);
   return parts.length > 0 ? `${pair.base} (${parts.join("; ")})` : pair.base;
-}
-
-function count(findings: Finding[]): { failures: number; tolerated: number } {
-  const failures = findings.filter((finding) => finding.fails).length;
-  return { failures, tolerated: findings.length - failures };
-}
-
-// Every title of a base file that was split by test title must end up in
-// exactly one head file: one of the pairs' head files, or the base file itself
-// when it still exists with its remaining tests.
-function accountForTests(pairs: PairSpec[], sources: PairSources): string[] {
-  const problems: string[] = [];
-  const bases = [
-    ...new Set(pairs.filter((p) => p.tests.length > 0).map((p) => p.base)),
-  ];
-  for (const base of bases) {
-    const text = sources.readBase(base);
-    if (text === undefined) continue;
-    const locations = [
-      ...new Set(pairs.filter((p) => p.base === base).map((p) => p.head)),
-    ];
-    if (!locations.includes(base) && sources.readHead(base) !== undefined) {
-      locations.push(base);
-    }
-    const titlesAt = new Map(
-      locations.map((path) => [path, titlesOf(path, sources.readHead(path))])
-    );
-    for (const title of new Set(titlesOf(base, text))) {
-      const where = locations.filter((path) =>
-        titlesAt.get(path)?.includes(title)
-      );
-      const name = `test ${JSON.stringify(title)} (${base})`;
-      if (where.length === 0) problems.push(`${name} appears in no head file`);
-      else if (where.length > 1) {
-        problems.push(
-          `${name} appears in more than one head file: ${where.join(", ")}`
-        );
-      }
-    }
-  }
-  return problems;
-}
-
-function titlesOf(path: string, text: string | undefined): string[] {
-  if (text === undefined) return [];
-  return parseSource(path, text).statements.flatMap((s) =>
-    s.title === undefined ? [] : [s.title]
-  );
 }

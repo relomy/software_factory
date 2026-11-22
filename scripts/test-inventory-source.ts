@@ -3,29 +3,29 @@
 // statement ends at a `;` or at the `}` that closes a block-bodied declaration,
 // which holds for formatted code (the repository runs Prettier). A statement
 // found wrongly shows up as a difference in the comparison, never as a pass.
-import { lex, type Token } from "./test-inventory-lexer.ts";
+import {
+  asImport,
+  type ImportDeclaration,
+} from "./test-inventory-import-syntax.ts";
+import { lex, unquote, type Token } from "./test-inventory-lexer.ts";
 
 export type Statement = {
   /** Code and comments, in source order, including leading comments. */
   tokens: Token[];
   code: Token[];
   symbols: string[];
-  /** The title when the statement is a top-level `test(...)` call. */
-  title?: string;
-};
-
-export type ImportDeclaration = {
-  specifier: string;
-  /** Everything between `import` and the module specifier, `from` included. */
-  clause: string;
-  /** Import attributes after the module specifier. */
-  attributes: string;
-  tokens: Token[];
-  sideEffect: boolean;
+  /**
+   * Titles of the `test(...)` calls the statement holds: its own when it is one,
+   * or those inside a top-level `for` loop. A template title is as written in
+   * the source, so `${provider}: works` selects a loop over providers.
+   */
+  titles: string[];
 };
 
 export type ParsedSource = {
   file: string;
+  /** The text with CRLF and CR read as LF. */
+  text: string;
   lines: string[];
   statements: Statement[];
   imports: ImportDeclaration[];
@@ -60,6 +60,7 @@ const OPENERS = new Set(["{", "(", "["]);
 const CLOSERS = new Set(["}", ")", "]"]);
 
 export function parseSource(file: string, source: string): ParsedSource {
+  const text = source.replace(/\r\n?/g, "\n");
   const tokens = lex(source, file);
   const statements: Statement[] = [];
   let pending: Token[] = [];
@@ -79,7 +80,7 @@ export function parseSource(file: string, source: string): ParsedSource {
   const finish = () => {
     takeTrailing();
     const code = current.filter((token) => token.kind !== "comment");
-    statements.push(buildStatement([...pending, ...current], code));
+    statements.push(buildStatement([...pending, ...current], code, text));
     pending = [];
     current = [];
   };
@@ -108,21 +109,20 @@ export function parseSource(file: string, source: string): ParsedSource {
   takeTrailing();
 
   const imports: ImportDeclaration[] = [];
-  const kept: Statement[] = [];
   for (const statement of statements) {
-    const declaration = asImport(statement.code);
-    if (declaration) {
-      imports.push(declaration);
-      // Its comments stay in the comparison; only its code is compared apart.
-      statement.tokens = statement.tokens.filter((t) => t.kind === "comment");
-      statement.code = [];
-    }
-    kept.push(statement);
+    const declaration = asImport(statement.code, file);
+    if (!declaration) continue;
+    // The comments travel with the import, which is compared apart.
+    declaration.comments = statement.tokens.filter((t) => t.kind === "comment");
+    imports.push(declaration);
+    statement.tokens = [];
+    statement.code = [];
   }
   return {
     file,
-    lines: source.replace(/\r\n?/g, "\n").split(/[\n\u2028\u2029]/),
-    statements: kept,
+    text,
+    lines: text.split(/[\n\u2028\u2029]/),
+    statements,
     imports,
     trailing: pending,
   };
@@ -132,7 +132,11 @@ function previousEndLine(previous: Statement): number {
   return previous.tokens.at(-1)?.endLine ?? 0;
 }
 
-function buildStatement(tokens: Token[], code: Token[]): Statement {
+function buildStatement(
+  tokens: Token[],
+  code: Token[],
+  text: string
+): Statement {
   const first = code[0];
   const second = code[1];
   if (
@@ -142,10 +146,12 @@ function buildStatement(tokens: Token[], code: Token[]): Statement {
   ) {
     first.role = "export";
   }
-  const statement: Statement = { tokens, code, symbols: declaredNames(code) };
-  const title = testTitle(code);
-  if (title !== undefined) statement.title = title;
-  return statement;
+  return {
+    tokens,
+    code,
+    symbols: declaredNames(code),
+    titles: testTitles(code, text),
+  };
 }
 
 function headWord(code: Token[]): { word: string | undefined; at: number } {
@@ -194,62 +200,42 @@ function declaredNames(code: Token[]): string[] {
   return names;
 }
 
-function testTitle(code: Token[]): string | undefined {
-  const root = code[0];
+// A statement that is a `test(...)` call has that title; one that starts with
+// `for` has the titles of the test calls in its body.
+function testTitles(code: Token[], text: string): string[] {
+  const loop = headWord(code).word === "for";
+  const titles: string[] = [];
+  for (let at = 0; at < code.length; at += 1) {
+    if (!loop && at > 0) break;
+    const title = titleAt(code, at, text);
+    if (title !== undefined) titles.push(title);
+  }
+  return titles;
+}
+
+function titleAt(
+  code: Token[],
+  from: number,
+  text: string
+): string | undefined {
+  const root = code[from];
   if (root?.kind !== "word" || !TEST_CALLEES.has(root.text)) return undefined;
-  let at = 1;
+  if (code[from - 1]?.text === ".") return undefined;
+  let at = from + 1;
   while (code[at]?.text === "." && code[at + 1]?.kind === "word") at += 2;
   const title = code[at + 1];
   if (code[at]?.text !== "(" || !title) return undefined;
   if (title.kind === "string") return unquote(title.text);
-  if (title.kind === "template" && !title.text.endsWith("${")) {
-    return unquote(title.text);
+  if (title.kind !== "template") return undefined;
+  if (!title.text.endsWith("${")) return unquote(title.text);
+  // A template with substitutions: its text between the backticks, as written.
+  let level = 1;
+  for (let j = at + 2; j < code.length; j += 1) {
+    const piece = code[j] as Token;
+    if (piece.kind !== "template") continue;
+    if (piece.text.startsWith("}")) level -= 1;
+    if (piece.text.endsWith("${")) level += 1;
+    if (level === 0) return text.slice(title.start + 1, piece.end - 1);
   }
   return undefined;
-}
-
-// The value of a string or substitution-free template literal.
-export function unquote(literal: string): string {
-  return literal
-    .slice(1, -1)
-    .replace(
-      /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|x([\da-fA-F]{2})|(\n)|(.))/gs,
-      (_match, braced, unicode, hex, continuation, other) => {
-        if (braced ?? unicode ?? hex) {
-          return String.fromCodePoint(parseInt(braced ?? unicode ?? hex, 16));
-        }
-        if (continuation !== undefined) return "";
-        const simple: Record<string, string> = {
-          n: "\n",
-          t: "\t",
-          r: "\r",
-          b: "\b",
-          f: "\f",
-          v: "\v",
-          "0": "\0",
-        };
-        return simple[other as string] ?? (other as string);
-      }
-    );
-}
-
-function asImport(code: Token[]): ImportDeclaration | undefined {
-  if (code[0]?.text !== "import") return undefined;
-  const second = code[1];
-  if (!second || second.text === "(" || second.text === ".") return undefined;
-  const at = code.findIndex((token, i) => i > 0 && token.kind === "string");
-  const specifier = code[at];
-  if (!specifier) return undefined;
-  const clauseTokens = code.slice(1, at);
-  return {
-    specifier: specifier.text,
-    clause: clauseTokens.map((token) => token.key).join(" "),
-    attributes: code
-      .slice(at + 1)
-      .filter((token) => token.text !== ";")
-      .map((token) => token.key)
-      .join(" "),
-    tokens: code,
-    sideEffect: clauseTokens.length === 0,
-  };
 }
