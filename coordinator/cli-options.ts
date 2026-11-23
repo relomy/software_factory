@@ -106,3 +106,89 @@ export function parseOptions(args: string[]): CliOptions {
   }
   return options;
 }
+
+export function validateRunOptions(
+  options: CliOptions,
+  { hasRequest }: { hasRequest: boolean }
+) {
+  if (!hasRequest) {
+    if (options.task && options.issue !== undefined)
+      throw new Error("--task and --issue cannot be combined");
+    if (!options.task && options.issue === undefined)
+      throw new Error("--task or --issue is required");
+  }
+  if (options.issue !== undefined && options.sourceIssue !== undefined)
+    throw new Error(
+      "--source-issue cannot be combined with --issue (direct execution supplies its own source issue)"
+    );
+  if (options.issue !== undefined) options.implementFromMain = true;
+  if (
+    options.recoverPublication &&
+    (!options.implementFromMain ||
+      !options.repositoryPath ||
+      options.noWriters ||
+      options.resumeChecks ||
+      !Number.isSafeInteger(options.issue) ||
+      options.issue! < 1)
+  )
+    throw new Error(
+      "--recover-publication requires --issue and --repo with publication writers"
+    );
+  if (
+    !Number.isInteger(options.deadlineMinutes) ||
+    options.deadlineMinutes < 1 ||
+    options.deadlineMinutes > 120
+  ) {
+    throw new Error("--deadline-minutes must be an integer from 1 to 120");
+  }
+
+  if (options.reviewPullRequest !== undefined) {
+    if (
+      !Number.isInteger(options.reviewPullRequest) ||
+      options.reviewPullRequest < 1
+    )
+      throw new Error("--review-pr requires a pull request number");
+    if (!options.repositoryPath) throw new Error("--review-pr requires --repo");
+    if (options.noWriters)
+      throw new Error(
+        "--review-pr cannot be combined with --no-writers (the review publishes to the pull request)"
+      );
+    if (
+      options.implementFromMain ||
+      options.resumeChecks ||
+      options.issue !== undefined
+    ) {
+      throw new Error(
+        "--review-pr cannot be combined with --implement-from-main, --issue, or resume options"
+      );
+    }
+  }
+  if (
+    options.implementFromMain &&
+    (!options.repositoryPath || options.resumeChecks)
+  ) {
+    throw new Error(
+      "--implement-from-main requires --repo and cannot be combined with resume options"
+    );
+  }
+  if (
+    options.implementFromMain &&
+    !options.noWriters &&
+    !Number.isInteger(options.issue)
+  ) {
+    throw new Error(
+      "--implement-from-main requires --issue <number> (the report target), or --no-writers to skip all GitHub writes"
+    );
+  }
+  if (
+    !options.implementFromMain &&
+    options.reviewPullRequest === undefined &&
+    (options.issue !== undefined || options.noWriters)
+  ) {
+    throw new Error(
+      "--issue and --no-writers apply only to --implement-from-main"
+    );
+  }
+  if (options.branch && options.implementFromMain)
+    throw new Error("--branch is not supported for implementation runs");
+}
