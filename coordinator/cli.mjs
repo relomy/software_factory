@@ -15,19 +15,10 @@ import {
   runExploreCommand,
 } from "./explore.mjs";
 import { createLangfuseObserver } from "./observation.mjs";
-import { hostGit, repositorySlug } from "./host-git.mjs";
+import { hostGit } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import {
-  defaultStateDirectory,
-  loadTask,
-  resolveMainTip,
-  runTask,
-} from "./engine.mjs";
-import {
-  publicationNeedsOperator,
-  publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
+import { defaultStateDirectory, runTask } from "./engine.mjs";
 import { checkCommitHooks } from "./hook-gate.mjs";
 import {
   initializeRunRepository,
@@ -43,17 +34,9 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.mjs";
-import { issueNeedsAttention } from "./activity.mjs";
-import { publicationBranch } from "./publication.mjs";
 import { REVIEW_USAGE, ReviewRefusal } from "./review-request.mjs";
-import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
-import {
-  needsCurrentTask,
-  routeImplementRequest,
-} from "./implement-routing.mjs";
 import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
-import { executionRun } from "./execution-run.mjs";
 import { savedRetryFacts } from "./retry-text.mjs";
 import {
   parseOptions,
@@ -71,10 +54,8 @@ import {
   resolveReviewPullRequest,
   writeReviewRefusalSummary,
 } from "./review-admission.ts";
-import {
-  issueActivity,
-  resolveSourceIssue,
-} from "./source-association-request.ts";
+import { admitRun } from "./run-admission.ts";
+import { issueActivity } from "./source-association-request.ts";
 
 import {
   createProcessDiagnostics,
@@ -244,140 +225,20 @@ async function executeRun(
   }
 ) {
   validateRunOptions(options, { hasRequest: Boolean(request) });
-  // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
-  const routingInputUnavailable = {
-    route: "refuse",
-    code: "routing-input-unavailable",
-  };
-  if (options.routeSavedState) setRequestSummary(routingInputUnavailable);
-  // Only direct issue input names a source issue; a task name, text or report destination never does.
-  const resolvedRepository =
-    options.issue !== undefined
-      ? repositorySlug(resolve(options.repositoryPath))
-      : undefined;
-  const stateDirectory = options.stateDir
-    ? resolve(options.stateDir)
-    : defaultStateDirectory();
-  const recoveryTaskId =
-    options.recoverPublication || options.routeSavedState
-      ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
-      : undefined;
-  if (options.routeSavedState)
-    setRequestSummary({ route: "refuse", code: "unavailable-record" });
-  const savedRecord = recoveryTaskId
-    ? await readSavedState(stateDirectory, recoveryTaskId)
-    : undefined;
-  let requestRoute;
-  let routedTask;
-  const fetchIssueTask = () =>
-    taskFromIssue(
-      {
-        repo: resolvedRepository,
-        issue: options.issue,
-        noWriters: options.noWriters,
-      },
-      { fetchIssue }
-    );
-  if (options.routeSavedState) {
-    requestRoute = routeImplementRequest(savedRecord);
-    if (needsCurrentTask(requestRoute)) {
-      setRequestSummary(routingInputUnavailable);
-      routedTask = await fetchIssueTask();
-      routedTask.input.head = resolveMainTip({
-        repositoryPath: resolve(options.repositoryPath),
-      });
-      requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
-    }
-    if (requestRoute.route === "refuse") {
-      setRequestSummary(requestRoute);
-      throw new Error(requestRoute.message);
-    }
-  }
-  setRequestSummary(
-    requestRoute?.route === "retry"
-      ? {
-          route: "retry",
-          runId: executionRun(savedRecord, recoveryTaskId).runId,
-          status: savedRecord.status,
-          reason: requestRoute.basis,
-          runNumber: (savedRecord.runNumber ?? 1) + 1,
-        }
-      : {
-          route:
-            requestRoute?.route ??
-            (options.recoverPublication ? "recover-publication" : "first"),
-        }
-  );
-  const savedPublication =
-    options.recoverPublication || requestRoute?.route === "recover-publication"
-      ? savedRecord
-      : undefined;
-  if (options.recoverPublication && savedPublication) {
-    const problem = publicationRecoveryProblem(savedPublication);
-    if (problem) {
-      if (summarizeInActions)
-        await writePublicationSummary({
-          taskId: savedPublication.taskId,
-          state: savedPublication,
-          stoppedAt: "recovery admission",
-          recoverability: retainedPublicationCommit(savedPublication),
-          needsAttention:
-            issueNeedsAttention(savedPublication) ||
-            publicationNeedsOperator(savedPublication),
-          next: "Inspect the saved run and restore retained storage if needed before requesting recovery again.",
-          unattended: Boolean(hostAccess),
-        });
-      throw new Error(problem);
-    }
-  }
-  const resumePublication = Boolean(savedPublication);
-  if (
-    resumePublication &&
-    (options.runner !== "sandcastle" ||
-      savedPublication.executionConfig?.runner !== "sandcastle")
-  )
-    throw new Error(
-      "Publication recovery requires the Sandcastle runner and the saved check commands"
-    );
-  const suppliedTask = request
-    ? request.task
-    : savedPublication
-      ? {
-          id: recoveryTaskId,
-          title: savedPublication.inputIdentity?.title,
-          request: savedPublication.inputIdentity?.request,
-          input: {
-            head: savedPublication.inputIdentity?.head,
-            comments: savedPublication.request?.comments,
-          },
-        }
-      : (routedTask ??
-        (options.issue !== undefined
-          ? await fetchIssueTask()
-          : await loadTask(resolve(options.task), {
-              headOptional:
-                options.implementFromMain ||
-                options.reviewPullRequest !== undefined,
-            })));
-  // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
-  // must agree). A task name, text, PR number or report destination never supplies it.
-  const sourceIssue = resolveSourceIssue({
-    options,
-    task: suppliedTask,
-    resolvedRepository,
+  let {
+    task,
+    savedPublication,
+    resumePublication,
+    retryEnded,
+    startingCommit,
+    sourceIssue,
+    stateDirectory,
+  } = await admitRun(options, request, {
+    fetchIssue,
+    setRequestSummary,
+    summarizeInActions,
+    hostAccess,
   });
-  if (options.implementFromMain)
-    options.branch = publicationBranch(suppliedTask.id);
-  let task = suppliedTask;
-  // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
-  const startingCommit =
-    options.implementFromMain && !resumePublication
-      ? (routedTask?.input.head ??
-        resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }))
-      : undefined;
-  const retryEnded = requestRoute?.route === "retry";
-  if (startingCommit)
-    task = { ...task, input: { ...task.input, head: startingCommit } };
 
   let { commands, savedExecution } = await resolveExecutionInputs({
     options,
