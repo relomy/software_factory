@@ -113,10 +113,51 @@ export function parseOptions(args: string[]): CliOptions {
   return options;
 }
 
+// `--issue` implies `--implement-from-main`, which requires `--repo`; `--route-saved-state` and
+// `--recover-publication` require `--issue` (`validateRouteFlagUsage`, `validateRunOptions`).
+type AdmissionOptions =
+  | (CliOptions & {
+      issue: number;
+      implementFromMain: true;
+      repositoryPath: string;
+    })
+  | (CliOptions & {
+      issue?: undefined;
+      routeSavedState?: false | undefined;
+      recoverPublication?: false | undefined;
+      implementFromMain: true;
+      repositoryPath: string;
+    })
+  | (CliOptions & {
+      issue?: undefined;
+      routeSavedState?: false | undefined;
+      recoverPublication?: false | undefined;
+      implementFromMain?: false | undefined;
+    });
+
+// `--review-pr` and `--implement-from-main` require `--repo`, so a run that reads a pull request or creates writers
+// always has a repository path.
+type ReviewOptions =
+  | (CliOptions & { reviewPullRequest: number; repositoryPath: string })
+  | (CliOptions & { implementFromMain: true; repositoryPath: string })
+  | (CliOptions & {
+      reviewPullRequest?: undefined;
+      implementFromMain?: false | undefined;
+    });
+
+// `makePhaseRunner` refuses any runner but these two, and `SandcastlePhaseRunner` refuses a missing `--repo`, both
+// before `runTask` starts; the fixture runner needs no repository.
+type ExecutionOptions = Omit<CliOptions, "runner"> &
+  ({ runner: "sandcastle"; repositoryPath: string } | { runner: "fixture" });
+
+// The options of a run that `validateRunOptions` has accepted, in the terms of every stage that reads them.
+export type RunOptions = AdmissionOptions & ReviewOptions & ExecutionOptions;
+
+// Throws unless the options are consistent; on return they are `RunOptions`.
 export function validateRunOptions(
   options: CliOptions,
   { hasRequest }: { hasRequest: boolean }
-) {
+): asserts options is RunOptions {
   if (!hasRequest) {
     if (options.task && options.issue !== undefined)
       throw new Error("--task and --issue cannot be combined");

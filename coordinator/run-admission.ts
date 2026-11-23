@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
 import { issueNeedsAttention } from "./activity.mjs";
-import type { CliOptions } from "./cli-options.ts";
+import type { RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.mjs";
 import { readSavedState, type HostAccess } from "./execution-inputs.ts";
 import { executionRun } from "./execution-run.mjs";
@@ -41,27 +41,14 @@ export interface RunAdmission {
   stateDirectory: string;
 }
 
-// `validateRunOptions` (called first in `executeRun`) makes `--issue` imply `--implement-from-main`, which requires
-// `--repo`; `validateRouteFlagUsage` makes `--route-saved-state` require `--issue` and `--repo`.
-type AdmissionOptions =
-  | (CliOptions & {
-      issue: number;
-      implementFromMain: true;
-      repositoryPath: string;
-    })
-  | (CliOptions & {
-      issue?: undefined;
-      routeSavedState?: false | undefined;
-      recoverPublication?: false | undefined;
-      implementFromMain: true;
-      repositoryPath: string;
-    })
-  | (CliOptions & {
-      issue?: undefined;
-      routeSavedState?: false | undefined;
-      recoverPublication?: false | undefined;
-      implementFromMain?: false | undefined;
-    });
+// `kind` is an in-memory discriminant, never persisted: derived from `--review-pr`, it says whether the task has its
+// head yet. A PR-head review has none until `resolveReviewPullRequest` reads the pull request; any other run has it
+// (`loadTask` and `startingCommit` supply it).
+export type Admission = Omit<RunAdmission, "task"> &
+  (
+    | { kind: "run"; task: AdmittedTask & { input: { head: string } } }
+    | { kind: "review"; task: AdmittedTask }
+  );
 
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
 // Two non-null assertions, each a link the types cannot express across separate values (a runtime guard would be new
@@ -69,7 +56,7 @@ type AdmissionOptions =
 // sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage) and `options.task!` (a run with no prebuilt
 // `request` and no `--issue` has `--task`: validateRunOptions refuses it otherwise).
 export async function admitRun(
-  options: AdmissionOptions,
+  options: RunOptions,
   request: { task: AdmittedTask } | undefined,
   {
     fetchIssue,
@@ -82,7 +69,7 @@ export async function admitRun(
     summarizeInActions: boolean;
     hostAccess?: HostAccess;
   }
-): Promise<RunAdmission> {
+): Promise<Admission> {
   // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
   const routingInputUnavailable = {
     route: "refuse",
@@ -218,6 +205,7 @@ export async function admitRun(
   if (startingCommit)
     task = { ...task, input: { ...task.input, head: startingCommit } };
   return {
+    kind: options.reviewPullRequest !== undefined ? "review" : "run",
     task,
     savedPublication,
     resumePublication,

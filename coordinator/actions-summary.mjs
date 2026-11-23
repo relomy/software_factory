@@ -67,6 +67,7 @@ const REQUEST_NEXT_ACTION = {
     "Inspect the saved publication outcome on the factory host.",
 };
 
+/** @param {unknown} facts The closed request facts; the callers pass partial records (route and code only, or a retry's run facts). */
 export async function writeRequestSummary({
   code,
   route,

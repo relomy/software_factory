@@ -136,7 +136,6 @@
     "typescript-only": 1
   },
   "coordinator/cli.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/codex-actions-file.test.mjs": {

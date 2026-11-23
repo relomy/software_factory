@@ -166,79 +166,48 @@ async function runWithOptions(options, request, dependencies) {
 async function executeRun(
   options,
   request,
-  {
-    createWriters,
-    createPhaseRunner,
-    createActivityTracker,
-    coordinatorIdentity,
-    fetchIssue,
-    reportProcessLifecycle,
-    hostAccess,
-    summarizeInActions,
-    setRequestSummary,
-  }
+  { createWriters, fetchIssue, ...execution }
 ) {
+  const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
-  let {
-    task,
-    savedPublication,
-    resumePublication,
-    retryEnded,
-    startingCommit,
-    sourceIssue,
-    stateDirectory,
-  } = await admitRun(options, request, {
+  const admitted = await admitRun(options, request, {
     fetchIssue,
-    setRequestSummary,
-    summarizeInActions,
-    hostAccess,
+    ...execution,
   });
+  const { stateDirectory } = admitted;
 
-  let { commands, savedExecution } = await resolveExecutionInputs({
+  const { commands, savedExecution } = await resolveExecutionInputs({
+    ...admitted,
     options,
-    task,
-    savedPublication,
-    resumePublication,
-    stateDirectory,
     hostAccess,
   });
 
   const writers = await createRunWriters({
     options,
     request,
-    task,
+    task: admitted.task,
     stateDirectory,
     createWriters,
   });
-  let reviewPullRequest = ({ task, commands } = await resolveReviewPullRequest({
+  const resolved = await resolveReviewPullRequest({
     options,
     request,
-    task,
+    task: admitted.task,
     commands,
     writers,
     stateDirectory,
     hostAccess,
-  })).reviewPullRequest;
+  });
   return executeAdmittedRun(
+    { ...admitted, task: resolved.task },
     {
-      task,
-      savedPublication,
-      resumePublication,
-      retryEnded,
-      startingCommit,
-      sourceIssue,
-      stateDirectory,
+      options,
+      commands: resolved.commands,
+      savedExecution,
+      writers,
+      reviewPullRequest: resolved.reviewPullRequest,
     },
-    { options, commands, savedExecution, writers, reviewPullRequest },
-    {
-      createPhaseRunner,
-      createActivityTracker,
-      coordinatorIdentity,
-      reportProcessLifecycle,
-      hostAccess,
-      summarizeInActions,
-      setRequestSummary,
-    }
+    execution
   );
 }
 
