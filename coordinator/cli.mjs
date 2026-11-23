@@ -28,7 +28,6 @@ import {
   runTask,
 } from "./engine.mjs";
 import {
-  publicationIntent,
   publicationNeedsOperator,
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
@@ -47,14 +46,7 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.mjs";
-import {
-  parseSourceIssueFlag,
-  describeSourceIssue,
-  issueNeedsAttention,
-  normalizeSourceIssue,
-  sameSourceIssue,
-  taskSourceIssue,
-} from "./activity.mjs";
+import { describeSourceIssue, issueNeedsAttention } from "./activity.mjs";
 import { publicationBranch } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
@@ -74,6 +66,15 @@ import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
 import { executionRun } from "./execution-run.mjs";
 import { savedRetryFacts } from "./retry-text.mjs";
+import { parseOptions, validateRouteFlagUsage } from "./cli-options.ts";
+import {
+  publicationSummary,
+  retainedPublicationCommit,
+} from "./publication-summary.ts";
+import {
+  issueActivity,
+  resolveSourceIssue,
+} from "./source-association-request.ts";
 
 import {
   resolveModelSelection,
@@ -202,21 +203,6 @@ export async function main(
       hostAccess,
     }
   );
-}
-
-function validateRouteFlagUsage(options) {
-  if (
-    options.routeSavedState &&
-    (!options.repositoryPath ||
-      !Number.isSafeInteger(options.issue) ||
-      options.issue < 1 ||
-      options.noWriters ||
-      options.resumeChecks ||
-      options.recoverPublication)
-  )
-    throw new Error(
-      "--route-saved-state requires --issue and --repo with publication writers and cannot be combined with --recover-publication or --resume-checks"
-    );
 }
 
 // `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
@@ -848,95 +834,6 @@ async function executeRun(
   return exitCode;
 }
 
-function retainedPublicationCommit(state) {
-  const intent = publicationIntent(state);
-  if (!intent) return "could not be determined";
-  if (
-    state.runRepository?.currentHead !== state.currentHead ||
-    (state.currentHead !== intent.commit &&
-      state.currentHead !== state.publication?.commit)
-  )
-    return "unavailable for recovery";
-  try {
-    reopenRunRepository(state.runRepository, {
-      git: hostGit,
-      full: false,
-      retainedRef:
-        state.currentHead === intent.commit ? intent.retainedRef : undefined,
-    });
-    return "available";
-  } catch {
-    return "unavailable for recovery in the recorded run repository";
-  }
-}
-
-function publicationSummary(state) {
-  const recoverability = retainedPublicationCommit(state);
-  if (state.publicationNeedsAttention)
-    return {
-      stoppedAt:
-        state.failedPhase === "publication"
-          ? "branch or draft pull request publication"
-          : state.report?.status === "failed" &&
-              state.publication?.pullRequest &&
-              !state.failedPhase &&
-              !state.failedStage
-            ? "outcome reporting"
-            : "checks before publication",
-      recoverability,
-      next:
-        recoverability === "available" && !publicationRecoveryProblem(state)
-          ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
-          : "Inspect the saved run and restore retained storage if needed before requesting recovery.",
-    };
-  const stoppedAt =
-    state.failedPhase ?? state.failedStage ?? state.history?.at(-1)?.phase;
-  const knownPhase = [
-    "repository-initialization",
-    "setup",
-    "implementation",
-    "checks",
-    "correction",
-    "review",
-    "final-checks",
-  ].includes(stoppedAt);
-  return {
-    stoppedAt: state.publicationRecovered
-      ? "draft publication and outcome reporting"
-      : state.status === "human-review"
-        ? "completed"
-        : knownPhase
-          ? stoppedAt
-          : "before completion",
-    recoverability,
-    next: state.publicationRecovered
-      ? "Request Review on the draft pull request."
-      : state.status === "human-review"
-        ? "See the pull request for the outcome."
-        : "Inspect the coordinator log for the saved outcome.",
-  };
-}
-
-function resolveSourceIssue({ options, task, resolvedRepository }) {
-  if (options.issue !== undefined)
-    return normalizeSourceIssue({
-      repo: resolvedRepository,
-      issue: options.issue,
-    });
-  const fromTask = taskSourceIssue(task);
-  if (options.sourceIssue === undefined) return fromTask;
-  const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
-    options.repositoryPath
-      ? repositorySlug(resolve(options.repositoryPath))
-      : undefined
-  );
-  if (fromTask && !sameSourceIssue(fromTask, fromFlag))
-    throw new Error(
-      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`
-    );
-  return fromFlag;
-}
-
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
 
@@ -959,55 +856,6 @@ async function writeReviewRefusalSummary(refusal) {
     process.env.GITHUB_STEP_SUMMARY,
     `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
   ).catch(() => console.error("Could not write the Review request summary"));
-}
-
-// The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
-// (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
-// skip. The tracker is built lazily, so a skipped run never looks up a credential for it.
-function issueActivity({
-  options,
-  writers,
-  sourceIssue: source,
-  createActivityTracker,
-  unattended,
-}) {
-  const skipReason = options.noWriters
-    ? "no-writers"
-    : options.runner === "fixture"
-      ? "fixture"
-      : undefined;
-  let built;
-  return {
-    ...(source ? { source } : {}),
-    ...(options.issue !== undefined ? { clearAttention: true } : {}),
-    ...(skipReason ? { skipReason } : {}),
-    unattended,
-    // One transport serves the add and the removal; a failed construction is never cached.
-    createTracker: async (effective) => {
-      built ??= Promise.resolve(
-        buildTracker(effective?.source ?? source)
-      ).catch((error) => {
-        built = undefined;
-        throw error;
-      });
-      return built;
-    },
-    canonicalDirectory: defaultStateDirectory(),
-    warn: (message) => console.error(message),
-  };
-  function buildTracker(target) {
-    // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
-    if (writers?.tracker && target && options.repositoryPath) {
-      let checkout;
-      try {
-        checkout = repositorySlug(resolve(options.repositoryPath));
-      } catch {
-        checkout = undefined;
-      }
-      if (checkout?.toLowerCase() === target.repo) return writers.tracker;
-    }
-    return createActivityTracker({ repo: target.repo, issue: target.issue });
-  }
 }
 
 // Status observes only process existence and start time; never capture arguments or environment.
@@ -1072,77 +920,6 @@ function historicalCodexSelection(state) {
   } catch {
     return null;
   }
-}
-
-function parseOptions(args) {
-  const options = {
-    runner: "fixture",
-    deadlineMinutes: 15,
-  };
-  const setters = new Map([
-    ["--task", (value) => (options.task = value)],
-    ["--state-dir", (value) => (options.stateDir = value)],
-    ["--runner", (value) => (options.runner = value)],
-    ["--repo", (value) => (options.repositoryPath = value)],
-    ["--issue", (value) => (options.issue = Number(value))],
-    ["--source-issue", (value) => (options.sourceIssue = value)],
-    ["--branch", (value) => (options.branch = value)],
-    ["--model", (value) => (options.model = value)],
-    ["--provider", (value) => (options.provider = value)],
-    ["--codex-home", (value) => (options.codexHome = value)],
-    ["--claude-token-file", (value) => (options.claudeTokenFile = value)],
-    [
-      "--deadline-minutes",
-      (value) => (options.deadlineMinutes = Number(value)),
-    ],
-  ]);
-  for (let index = 0; index < args.length; index += 1) {
-    const option = args[index];
-    if (option === "--resume-checks") {
-      options.resumeChecks = true;
-      continue;
-    }
-    if (option === "--recover-publication") {
-      options.recoverPublication = true;
-      continue;
-    }
-    if (option === "--route-saved-state") {
-      options.routeSavedState = true;
-      continue;
-    }
-    if (option === "--review-pr") {
-      const value = args[index + 1];
-      if (!value || value.startsWith("--"))
-        throw new Error("--review-pr requires a pull request number");
-      options.reviewPullRequest = Number(value);
-      index += 1;
-      continue;
-    }
-    if (option === "--no-writers") {
-      options.noWriters = true;
-      continue;
-    }
-    if (option === "--implement-from-main") {
-      options.implementFromMain = true;
-      continue;
-    }
-    if (option === "--intervention") {
-      const value = args[index + 1];
-      if (!value || value.startsWith("--"))
-        throw new Error("--intervention requires a short operator note");
-      options.intervention = value;
-      index += 1;
-      continue;
-    }
-    const setOption = setters.get(option);
-    if (!setOption) throw new Error(`Unknown option: ${option}`);
-    const value = args[index + 1];
-    if (!value || value.startsWith("--"))
-      throw new Error(`${option} requires a value`);
-    setOption(value);
-    index += 1;
-  }
-  return options;
 }
 
 // The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused,
