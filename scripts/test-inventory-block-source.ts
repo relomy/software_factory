@@ -74,11 +74,17 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
     if (key(before) !== key(after)) {
       findings.push(failing("changed", before, after));
     }
-    const taken = new Set(mine.flatMap((b) => b.statements));
-    const outside = inner.filter((s) => !taken.has(s));
+    // Selections can group the same body independently, even across pairs.
+    const taken = new Set<number>();
+    for (const { start, end } of mine) {
+      for (let index = start; index <= end; index += 1) taken.add(index);
+    }
+    const outside = inner.filter((_, index) => !taken.has(index));
     const slots = new Map<number, Block[]>();
     for (const block of mine) {
-      const at = inner.slice(0, block.start).filter((s) => !taken.has(s));
+      const at = inner
+        .slice(0, block.start)
+        .filter((_, index) => !taken.has(index));
       slots.set(at.length, [...(slots.get(at.length) ?? []), block]);
     }
     const plan = align(outside.map(plain), now.inner.map(plain));

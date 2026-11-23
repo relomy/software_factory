@@ -151,3 +151,84 @@ test("a block with no call site at its place fails", (t) => {
   assert.match(output, /\[block without call site\] executeRun/);
   assert.match(output, /- cli\.mjs:3: {3}const first = prepare\(options\);/);
 });
+
+test("two blocks in one pair each need a call site in their original slot", (t) => {
+  const f = fixture(t, {
+    "cli.mjs": `function run() {
+  prepare();
+  audit();
+  finish();
+}
+`,
+  });
+  const head = `import { first, second } from "./extract.mjs";
+function run() {
+  first();
+  audit();
+  second();
+}
+`;
+  const extract = `export function first() { prepare(); }
+export function second() { finish(); }
+`;
+  const pairs = [
+    pair("cli.mjs", "extract.mjs", {
+      blocks: [
+        { symbol: "run", first: "prepare();", last: "prepare();" },
+        { symbol: "run", first: "finish();", last: "finish();" },
+      ],
+    }),
+  ];
+  const run = (source: string) => {
+    f.write({ "cli.mjs": source, "extract.mjs": extract });
+    return prove(f, pairs);
+  };
+  const correct = run(head);
+  passes(correct.output, correct.exitCode);
+  assert.equal(correct.output.match(/\[added call site\]/g)?.length, 2);
+
+  const missing = run(head.replace("  second();\n", ""));
+  assert.equal(missing.exitCode, 1, missing.output);
+  assert.match(missing.output, /\[block without call site\]/);
+
+  const swapped = run(
+    head.replace(
+      "first();\n  audit();\n  second();",
+      "second();\n  audit();\n  first();"
+    )
+  );
+  assert.equal(swapped.exitCode, 1, swapped.output);
+  assert.equal(swapped.output.match(/\[block without call site\]/g)?.length, 2);
+});
+
+test("an awaited object destructuring declaration is one call site", (t) => {
+  const { exitCode, output } = steps(
+    t,
+    `export async function extract(options) {
+${STEPS_BODY}  return { second };
+}
+`,
+    STEPS_HEAD.replace(
+      "const second = extract(options);",
+      "let { second } = await extract({ ...options });"
+    )
+  );
+  passes(output, exitCode);
+  assert.match(output, /\[added call site\]/);
+});
+
+test("a parenthesized destructuring assignment in an initializer is one call site", (t) => {
+  const { exitCode, output } = steps(
+    t,
+    `export async function extract(options) {
+${STEPS_BODY}  return { second, task, commands };
+}
+`,
+    STEPS_HEAD.replace(
+      "const second = extract(options);",
+      "let second = ({ task, commands } = await extract({ ...options })).second;"
+    )
+  );
+  passes(output, exitCode);
+  assert.match(output, /\[added call site\]/);
+});
