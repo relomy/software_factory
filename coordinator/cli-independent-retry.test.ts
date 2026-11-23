@@ -42,9 +42,11 @@ test("an Implement request retries a rejected push and reconciles lost responses
     const gitPublisher = createGitPublisher({
       repositoryPath: source,
       remote: "fixture",
-    } as Parameters<typeof createGitPublisher>[0]) as ReturnType<
-      typeof createGitPublisher
-    > & { remoteBranchSha(input: { branch: string }): Promise<string | null> };
+      repo: undefined,
+      env: undefined,
+      access: undefined,
+      diagnosticsDirectory: undefined,
+    });
     const publication = {
       git: {
         ...gitPublisher,
@@ -176,7 +178,11 @@ test("an Implement request retries a rejected push and reconciles lost responses
       (event: { type: string }) => event.type === "publication-started"
     );
     assert.equal(
-      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      await gitPublisher.remoteBranchSha({
+        branch: intent.branch,
+        recovery: undefined,
+        runRepository: undefined,
+      }),
       null
     );
     assert.match(original.error, /private diagnostic/u);
@@ -201,7 +207,11 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(await quiet(recoveryArgs, dependencies), 2);
     assert.equal(git(repositoryPath, "rev-parse", taskRef), head);
     assert.equal(
-      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      await gitPublisher.remoteBranchSha({
+        branch: intent.branch,
+        recovery: undefined,
+        runRepository: undefined,
+      }),
       null
     );
     assert.equal(pullRequest, undefined);
@@ -209,7 +219,11 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
     assert.equal((await saved()).publication, undefined);
     assert.equal(
-      await gitPublisher.remoteBranchSha({ branch: intent.branch }),
+      await gitPublisher.remoteBranchSha({
+        branch: intent.branch,
+        recovery: undefined,
+        runRepository: undefined,
+      }),
       head
     );
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
