@@ -55,14 +55,19 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 declared --rename. The source function must hold, in the
                 block's place, exactly one statement that calls the extracted
                 function (listed as "added call site"); the head function may
-                add only its signature, a destructuring of its parameters
-                before the block and a return after it (listed as "added
+                add only its signature, a destructuring of one of its own
+                parameters before the block (defaults only literals) and a
+                final return of plain names after it (listed as "added
                 extraction code"). Repeatable; not with --symbol or --test
   --rename <from>=<to>
                 with the preceding --pair: the block reads <to> where the source
-                read <from> (e.g. options.values=values); every occurrence in
-                the block is replaced before the comparison, and a rename that
-                matches nothing is an error. Repeatable; needs a --block
+                read <from> (e.g. options.values=values); each is an identifier
+                or a dotted path. An undotted <from> matches names, never a
+                property after "." or an object key; <to> may not already occur
+                in the block as a name. Every occurrence in the block is
+                replaced before the comparison and each rename applied is listed
+                with its count; one that matches nothing is an error.
+                Repeatable; needs a --block
   --strip-types strip the types of every .ts base and head file (module.stripTypeScriptTypes,
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,

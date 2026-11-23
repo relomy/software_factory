@@ -8,7 +8,7 @@ import type { Finding } from "./test-inventory-finding.ts";
 import type { ImportDeclaration } from "./test-inventory-import-syntax.ts";
 import { firstRequests } from "./test-inventory-import-order.ts";
 import type { Token } from "./test-inventory-lexer.ts";
-import type { wholeSide } from "./test-inventory-pairs.ts";
+import type { wholeSide } from "./test-inventory-selection.ts";
 
 type HeadFile = ReturnType<typeof wholeSide>;
 

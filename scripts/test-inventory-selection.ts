@@ -130,3 +130,22 @@ function titlesOf(path: string, text: string | undefined): string[] {
   if (text === undefined) return [];
   return parseSource(path, text).statements.flatMap((s) => s.titles);
 }
+
+/** A side of whole files: every statement and trailing comment, in order. */
+export function wholeSide(files: { path: string; text: string }[]): {
+  side: Side;
+  parsed: ParsedSource[];
+} {
+  const parsed = files.map((file) => parseSource(file.path, file.text));
+  return {
+    parsed,
+    side: {
+      tokens: parsed.flatMap((p) => [
+        ...p.statements.flatMap((s) => s.tokens),
+        ...p.trailing,
+      ]),
+      imports: parsed.flatMap((p) => p.imports),
+      declared: declaredIn(parsed),
+    },
+  };
+}

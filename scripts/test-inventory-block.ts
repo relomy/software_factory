@@ -2,8 +2,9 @@
 // whole top-level declaration. `--block "<function>: <first> .. <last>"` selects
 // the body statements of the function from the one that starts with <first> to
 // the one that starts with <last>. Its two comparisons live in
-// test-inventory-block-compare.ts: the block against the head function that now
-// holds it, and the source function against its remainder.
+// test-inventory-block-extraction.ts (the block against the head function that
+// now holds it) and test-inventory-block-source.ts (the source function against
+// its remainder).
 import { lex, type Token } from "./test-inventory-lexer.ts";
 import {
   groupStatements,
@@ -61,10 +62,16 @@ export function parseBlockSpec(value: string): BlockSpec {
   return { symbol, first, last };
 }
 
+const PATH = /^[\w$]+(\.[\w$]+)*$/;
+
 export function parseSubstitution(value: string): Substitution {
   const at = value.indexOf("=");
   const [from, to] = [value.slice(0, at).trim(), value.slice(at + 1).trim()];
-  if (at <= 0 || !from || !to) throw new Error("--rename takes <from>=<to>");
+  if (at <= 0 || !PATH.test(from) || !PATH.test(to)) {
+    throw new Error(
+      "--rename takes <from>=<to>, each an identifier or a dotted path"
+    );
+  }
   return { from, to };
 }
 
