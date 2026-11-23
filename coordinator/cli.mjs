@@ -28,7 +28,6 @@ import {
   runTask,
 } from "./engine.mjs";
 import {
-  publicationIntent,
   publicationNeedsOperator,
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
@@ -68,6 +67,10 @@ import { runStorageDirectory } from "./run-storage-directory.mjs";
 import { executionRun } from "./execution-run.mjs";
 import { savedRetryFacts } from "./retry-text.mjs";
 import { parseOptions, validateRouteFlagUsage } from "./cli-options.ts";
+import {
+  publicationSummary,
+  retainedPublicationCommit,
+} from "./publication-summary.ts";
 import {
   issueActivity,
   resolveSourceIssue,
@@ -829,75 +832,6 @@ async function executeRun(
     phase: state.currentPhase ?? null,
   });
   return exitCode;
-}
-
-function retainedPublicationCommit(state) {
-  const intent = publicationIntent(state);
-  if (!intent) return "could not be determined";
-  if (
-    state.runRepository?.currentHead !== state.currentHead ||
-    (state.currentHead !== intent.commit &&
-      state.currentHead !== state.publication?.commit)
-  )
-    return "unavailable for recovery";
-  try {
-    reopenRunRepository(state.runRepository, {
-      git: hostGit,
-      full: false,
-      retainedRef:
-        state.currentHead === intent.commit ? intent.retainedRef : undefined,
-    });
-    return "available";
-  } catch {
-    return "unavailable for recovery in the recorded run repository";
-  }
-}
-
-function publicationSummary(state) {
-  const recoverability = retainedPublicationCommit(state);
-  if (state.publicationNeedsAttention)
-    return {
-      stoppedAt:
-        state.failedPhase === "publication"
-          ? "branch or draft pull request publication"
-          : state.report?.status === "failed" &&
-              state.publication?.pullRequest &&
-              !state.failedPhase &&
-              !state.failedStage
-            ? "outcome reporting"
-            : "checks before publication",
-      recoverability,
-      next:
-        recoverability === "available" && !publicationRecoveryProblem(state)
-          ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
-          : "Inspect the saved run and restore retained storage if needed before requesting recovery.",
-    };
-  const stoppedAt =
-    state.failedPhase ?? state.failedStage ?? state.history?.at(-1)?.phase;
-  const knownPhase = [
-    "repository-initialization",
-    "setup",
-    "implementation",
-    "checks",
-    "correction",
-    "review",
-    "final-checks",
-  ].includes(stoppedAt);
-  return {
-    stoppedAt: state.publicationRecovered
-      ? "draft publication and outcome reporting"
-      : state.status === "human-review"
-        ? "completed"
-        : knownPhase
-          ? stoppedAt
-          : "before completion",
-    recoverability,
-    next: state.publicationRecovered
-      ? "Request Review on the draft pull request."
-      : state.status === "human-review"
-        ? "See the pull request for the outcome."
-        : "Inspect the coordinator log for the saved outcome.",
-  };
 }
 
 const commandUsage = (usage) =>
