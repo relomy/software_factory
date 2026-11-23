@@ -25,7 +25,8 @@ export function describePair(
     "import path edit",
     "removed import",
   ];
-  const tolerated = result.findings.filter((f) => !f.fails);
+  const advisory = result.findings.filter((f) => f.advisory);
+  const tolerated = result.findings.filter((f) => !f.fails && !f.advisory);
   const summary = order
     .map(
       (name) =>
@@ -37,14 +38,31 @@ export function describePair(
   const baseLines = linesByFile(baseParsed);
   const headLines = linesByFile(headParsed);
   const failing = result.findings.filter((f) => f.fails);
-  for (const finding of [...tolerated, ...failing.slice(0, MAX_LISTED)]) {
+  const lineOf = (finding: Finding) => {
     const detail = finding.detail ? ` ${finding.detail}` : "";
-    lines.push(`${finding.fails ? "  " : "    "}[${finding.label}]${detail}`);
+    const margin = finding.fails || finding.advisory ? "  " : "    ";
+    return `${margin}[${finding.label}]${detail}`;
+  };
+  const list = (findings: Finding[]) => {
+    for (const finding of findings) {
+      lines.push(
+        lineOf(finding),
+        ...sideLines("-", finding.removed, baseLines),
+        ...sideLines("+", finding.added, headLines)
+      );
+    }
+  };
+  list(tolerated);
+  if (advisory.length > 0) {
     lines.push(
-      ...sideLines("-", finding.removed, baseLines),
-      ...sideLines("+", finding.added, headLines)
+      `  advisory, not a gate (${advisory.length}): justify each runtime difference in the PR body`
     );
+    list(advisory.slice(0, MAX_LISTED));
+    if (advisory.length > MAX_LISTED) {
+      lines.push(`  ... and ${advisory.length - MAX_LISTED} more advisories`);
+    }
   }
+  list(failing.slice(0, MAX_LISTED));
   if (failing.length > MAX_LISTED) {
     lines.push(`  ... and ${failing.length - MAX_LISTED} more differences`);
   }
@@ -78,10 +96,14 @@ export function summarize(input: {
   problems: string[];
   failures: number;
   tolerated: number;
+  advisory?: number;
+  /** Heads whose types could not be stripped, reported apart from any diff. */
+  stripErrors?: string[];
   pairs: number;
   unaligned: number;
 }): MoveProof {
   const { blocks, problems, failures, tolerated, pairs, unaligned } = input;
+  const { advisory = 0, stripErrors = [] } = input;
   const plural = (n: number, word: string) =>
     `${n} ${word}${n === 1 ? "" : "s"}`;
   const reasons: string[] = [];
@@ -90,20 +112,28 @@ export function summarize(input: {
   if (unaligned > 0) {
     reasons.push(`move proof: ${plural(unaligned, "pair")} not lined up`);
   }
+  if (stripErrors.length > 0) {
+    reasons.push(`type strip: ${plural(stripErrors.length, "error")}`);
+  }
   if (problems.length > 0) {
     reasons.push(
       `move proof: ${problems.length} base ${problems.length === 1 ? "test" : "tests"} not in exactly one head file`
     );
   }
   const counts = [
-    ...(failures > 0 || unaligned === 0
+    ...(stripErrors.length > 0
+      ? [`${plural(stripErrors.length, "type strip error")}, not compared`]
+      : []),
+    ...(failures > 0 || (unaligned === 0 && stripErrors.length === 0)
       ? [plural(failures, "difference")]
       : []),
     ...(unaligned > 0 ? [`${unaligned} not lined up`] : []),
     `${tolerated} tolerated`,
+    ...(advisory > 0 ? [`${advisory} advisory`] : []),
   ];
   const lines = [
     ...blocks,
+    ...stripErrors.map((error) => `type strip error: ${error}`),
     ...problems,
     `move proof: ${plural(pairs, "pair")}, ${counts.join(", ")}`,
   ];

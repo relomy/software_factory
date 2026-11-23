@@ -12,13 +12,19 @@ export function fixture(t: TestContext, base: Record<string, string>): Fixture {
   return f;
 }
 
-export function prove(f: Fixture, pairs: PairSpec[], patterns: string[] = []) {
+export function prove(
+  f: Fixture,
+  pairs: PairSpec[],
+  patterns: string[] = [],
+  extra: { stripTypes?: boolean; pureMove?: boolean } = {}
+) {
   return runTestInventory({
     cwd: f.root,
     baseRef: "HEAD",
     patterns,
     pureMove: false,
     pairs,
+    ...extra,
   });
 }
 

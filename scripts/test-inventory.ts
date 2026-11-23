@@ -12,6 +12,8 @@
 // the top-level declarations or test( titles of the base file that moved, so one
 // base file can pair with several head files. --pure-move without pairs treats
 // all scoped files at base and at head as one pair, each side in path order.
+// --strip-types first strips the types of each .ts head file, for a typed copy
+// of untyped code; runtime differences then are advisory, not a gate.
 // A pair of production files needs no test path; the inventory is skipped when
 // no test file is in scope.
 // The final output line is RESULT: PASS, RESULT: FAIL (exit 1): <reasons>, or
@@ -20,7 +22,7 @@ import { parseArgs } from "node:util";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--pair <base>=<head> [--symbol <name>]... [--test <title>]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   --pair <base path>=<head path>
                 ordered, two-sided move proof of the base file at the base ref
@@ -34,6 +36,11 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
+  --strip-types strip the types of every .ts head file (module.stripTypeScriptTypes,
+                experimental) before the proof. A file with syntax that cannot
+                be stripped (enum, parameter property) is a type strip error,
+                reported apart from any diff. What then differs is advisory:
+                listed, not a gate; "!" and "satisfies" are flagged
   --pure-move   without --pair, one pair of all scoped files at base and head,
                 each side in path order
   no paths      compares the whole unit suite (a --pair alone scopes to its files)
@@ -79,6 +86,7 @@ function collectPairs(
 const OPTIONS = {
   base: { type: "string", default: "origin/main" },
   "pure-move": { type: "boolean", default: false },
+  "strip-types": { type: "boolean", default: false },
   pair: { type: "string", multiple: true },
   symbol: { type: "string", multiple: true },
   test: { type: "string", multiple: true },
@@ -118,6 +126,7 @@ function main(argv: string[]): number {
       baseRef: parsed.values.base,
       patterns: parsed.positionals,
       pureMove: parsed.values["pure-move"],
+      stripTypes: parsed.values["strip-types"],
       pairs,
     });
     process.stdout.write(output);
