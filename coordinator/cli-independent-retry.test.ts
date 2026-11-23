@@ -1,131 +1,13 @@
-// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { fakeOf } from "./cli-config-fixtures.ts";
+import type { CreateWriters, RunnerArguments } from "./cli-config-fixtures.ts";
+import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
+import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { createGitPublisher } from "./publication.mjs";
 import { createIssueReporter } from "./report.mjs";
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-
-async function withSource(body) {
-  const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-cli-independent-task-"))
-  );
-  try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
-    await writeFile(
-      join(source, ".factory.json"),
-      JSON.stringify({ checks: ["true"], setup: ["true"] })
-    );
-    git(source, "add", ".");
-    git(source, "commit", "-q", "-m", "seed");
-    const head = git(source, "rev-parse", "HEAD");
-    const taskPath = join(root, "task.json");
-    await writeFile(
-      taskPath,
-      JSON.stringify({ id: "task-one", request: "Do it.", input: { head } })
-    );
-    const stateDir = join(root, "state");
-    await body({
-      root,
-      source,
-      taskPath,
-      stateDir,
-      args: (...extra) => [
-        "run",
-        "--task",
-        taskPath,
-        "--repo",
-        source,
-        "--state-dir",
-        stateDir,
-        "--runner",
-        "sandcastle",
-        "--model",
-        "m",
-        "--codex-home",
-        join(root, "codex"),
-        "--branch",
-        "factory/task-one",
-        ...extra,
-      ],
-    });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}
-
-async function quiet(args, deps) {
-  const log = console.log;
-  const error = console.error;
-  console.log = () => {};
-  console.error = () => {};
-  try {
-    return await main(args, deps);
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
-}
-
-// A phase runner that records the context each phase was given.
-function runners(handlers = {}) {
-  const phases = [];
-  return {
-    phases,
-    createPhaseRunner: () => ({
-      async run(phase, context) {
-        phases.push({ phase, context });
-        if (handlers[phase]) return handlers[phase](context);
-
-        if (phase === "implementation")
-          return { result: "implemented", head: context.currentHead };
-        if (phase === "checks") return { result: "passed" };
-        return { result: "approved", reviewedHead: context.currentHead };
-      },
-    }),
-  };
-}
-
-const readState = async (stateDir) =>
-  JSON.parse(await readFile(join(stateDir, "task-one.json"), "utf8"));
-
-test("a new task-file run roots every phase in its run repository, never the source", () =>
-  withSource(async ({ source, stateDir, args, root }) => {
-    const recorded = runners();
-    const code = await quiet(args(), {
-      createPhaseRunner: recorded.createPhaseRunner,
-    });
-    assert.equal(code, 0);
-    assert.deepEqual(
-      [...new Set(recorded.phases.map(({ phase }) => phase))],
-      ["implementation", "checks", "review"]
-    );
-    const repositoryPath = join(
-      root,
-      "state",
-      "runtime",
-      "task-one",
-      "repository"
-    );
-    for (const { context } of recorded.phases) {
-      assert.equal(context.runRepository.repositoryPath, repositoryPath);
-      assert.notEqual(context.runRepository.repositoryPath, source);
-    }
-    assert.equal(
-      (await readState(stateDir)).runRepository.status,
-      "initialized"
-    );
-  }));
 
 test("an Implement request retries a rejected push and reconciles lost responses at the retained commit", () =>
   withSource(async ({ source, stateDir, root }) => {
@@ -151,24 +33,31 @@ test("an Implement request retries a rejected push and reconciles lost responses
       stateDir,
       "--recover-publication",
     ];
-    const phases = [];
-    const comments = [];
-    let head;
-    let pullRequest;
+    const phases: string[] = [];
+    const comments: { id: number; body: string }[] = [];
+    let head: string | undefined;
+    let pullRequest: object | undefined;
     let failChecks = false;
     let reportResponseLost = true;
     const gitPublisher = createGitPublisher({
       repositoryPath: source,
       remote: "fixture",
-    });
+    } as Parameters<typeof createGitPublisher>[0]) as ReturnType<
+      typeof createGitPublisher
+    > & { remoteBranchSha(input: { branch: string }): Promise<string | null> };
     const publication = {
       git: {
         ...gitPublisher,
-        async publishBranch(input) {
+        async publishBranch(
+          input: Parameters<typeof gitPublisher.publishBranch>[0]
+        ) {
           try {
             await gitPublisher.publishBranch(input);
           } catch (error) {
-            assert.match(error.stderr, /pre-receive hook declined/u);
+            assert.match(
+              (error as { stderr: string }).stderr,
+              /pre-receive hook declined/u
+            );
             throw new Error("rejected push: private diagnostic", {
               cause: error,
             });
@@ -195,14 +84,14 @@ test("an Implement request retries a rejected push and reconciles lost responses
       allowGhFallback: true,
       client: {
         listComments: async () => comments,
-        async createComment(_issue, body) {
+        async createComment(_issue: number, body: string) {
           const comment = { id: 1, body };
           comments.push(comment);
           throw new Error("report creation response lost");
         },
-        async updateComment(_issue, id, body) {
+        async updateComment(_issue: number, id: number, body: string) {
           assert.equal(id, 1);
-          comments[0].body = body;
+          comments[0]!.body = body;
           if (body.includes("Publication recovered") && reportResponseLost) {
             reportResponseLost = false;
             throw new Error("report update response lost");
@@ -210,20 +99,23 @@ test("an Implement request retries a rejected push and reconciles lost responses
           return comments[0];
         },
       },
-    });
+    } as Parameters<typeof createIssueReporter>[0]);
     const dependencies = {
-      createWriters: () => ({ publication, report: { reporter, issue: 29 } }),
+      createWriters: fakeOf<CreateWriters>(() => ({
+        publication,
+        report: { reporter, issue: 29 },
+      })),
       fetchIssue: async () => {
         assert.equal(head, undefined, "recovery uses saved issue input");
         return { title: "Improve behavior", body: "Do it." };
       },
-      createPhaseRunner: (
-        options,
-        _task,
-        _directory,
-        checks,
-        setup,
-        runnerContext
+      createPhaseRunner: async (
+        options: RunnerArguments[0],
+        _task: RunnerArguments[1],
+        _directory: RunnerArguments[2],
+        checks: RunnerArguments[3],
+        setup: RunnerArguments[4],
+        runnerContext: { checksOnly?: boolean } | undefined
       ) => {
         assert.deepEqual(checks, ["true"]);
         assert.deepEqual(setup, ["true"]);
@@ -231,9 +123,9 @@ test("an Implement request retries a rejected push and reconciles lost responses
           provider: "codex",
           model: "m",
         });
-        assert.equal(runnerContext.checksOnly, head !== undefined);
+        assert.equal(runnerContext!.checksOnly, head !== undefined);
         return {
-          async run(phase, context) {
+          async run(phase: string, context: RunContext) {
             phases.push(phase);
             if (phase === "implementation") {
               const { repositoryPath, taskRef } = context.runRepository;
@@ -281,15 +173,15 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(await quiet(args, dependencies), 1);
     const original = await saved();
     const intent = original.events.find(
-      (event) => event.type === "publication-started"
+      (event: { type: string }) => event.type === "publication-started"
     );
     assert.equal(
       await gitPublisher.remoteBranchSha({ branch: intent.branch }),
       null
     );
     assert.match(original.error, /private diagnostic/u);
-    assert.doesNotMatch(comments[0].body, /private diagnostic/u);
-    assert.match(comments[0].body, /Actions job summary/u);
+    assert.doesNotMatch(comments[0]!.body, /private diagnostic/u);
+    assert.match(comments[0]!.body, /Actions job summary/u);
     assert.equal(
       git(
         original.runRepository.repositoryPath,
@@ -300,7 +192,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
     );
     git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
     const { repositoryPath, taskRef } = original.runRepository;
-    git(repositoryPath, "update-ref", "-d", taskRef, head);
+    git(repositoryPath, "update-ref", "-d", taskRef, head!);
     await rm(rejection);
     const recoveryArgs = args.map((arg) => (arg === "m" ? "new-model" : arg));
     recoveryArgs.push("--provider", "claude");
@@ -332,7 +224,9 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.deepEqual(recovered.executionConfig, original.executionConfig);
     assert.equal(comments.length, 1);
     assert.ok(
-      recovered.reportHistory.some((entry) => entry.status === "failed")
+      recovered.reportHistory.some(
+        (entry: { status: string }) => entry.status === "failed"
+      )
     );
     assert.deepEqual(phases, [
       "implementation",
