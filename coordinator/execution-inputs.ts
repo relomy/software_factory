@@ -11,8 +11,9 @@ import {
   resolveModelSelection,
 } from "./model-selection.mjs";
 
-interface ExecutionConfig {
+export interface ExecutionConfig {
   runner?: string;
+  provider?: string;
   model?: string;
   modelSelection?: ModelSelection | null;
   readinessOnly?: boolean;
@@ -28,6 +29,7 @@ interface SavedState {
 
 export interface HostAccess {
   env?: Record<string, string | undefined>;
+  signal: AbortSignal;
   assertActive(repositoryPath: string): unknown;
   reject(): unknown;
 }
@@ -36,6 +38,54 @@ export interface Commands {
   setup: unknown;
   checks: unknown;
   commit: string | null;
+}
+
+export interface Writers {
+  tracker: unknown;
+  report?: unknown;
+  publication?: unknown;
+  discussionReader?: unknown;
+  identity?: unknown;
+}
+
+// `makePhaseRunner` refuses any runner but these two, and `SandcastlePhaseRunner` refuses a missing `--repo`, both
+// before `runTask` starts; the fixture runner needs no repository.
+export type ExecutionOptions = Omit<CliOptions, "runner"> &
+  ({ runner: "sandcastle"; repositoryPath: string } | { runner: "fixture" });
+
+// The engine's request to initialize a run repository: `runTask` hands this to its `initializeRunRepository` option.
+export interface RunRepositoryStart {
+  startingCommit: string;
+  taskId: string;
+  record: unknown;
+}
+
+// What `executeAdmittedRun` takes besides the admitted run: the options, and what execution inputs, writers and review
+// admission produced.
+export interface RunInputs {
+  options: ExecutionOptions;
+  commands: Commands;
+  savedExecution: ExecutionConfig | undefined;
+  writers: Writers | undefined;
+  reviewPullRequest: unknown;
+}
+
+// The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.mjs`) and the run's summary callbacks.
+export interface ExecutionDeps {
+  createPhaseRunner: (
+    options: ExecutionOptions,
+    task: { id: string },
+    stateDirectory: string,
+    checks: unknown,
+    setup: unknown,
+    correlation: { runId: string; checksOnly: boolean; retry: boolean }
+  ) => Promise<unknown>;
+  createActivityTracker: (target: { repo: string; issue: number }) => unknown;
+  coordinatorIdentity?: unknown;
+  reportProcessLifecycle: boolean;
+  hostAccess?: HostAccess;
+  summarizeInActions: boolean;
+  setRequestSummary: (facts: unknown) => void;
 }
 
 export async function readSavedState(stateDirectory: string, taskId: string) {

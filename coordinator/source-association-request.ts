@@ -27,7 +27,7 @@ export function resolveSourceIssue({
 }: {
   options: CliOptions;
   task: unknown;
-  resolvedRepository: string;
+  resolvedRepository: string | undefined;
 }) {
   if (options.issue !== undefined)
     return normalizeSourceIssue({

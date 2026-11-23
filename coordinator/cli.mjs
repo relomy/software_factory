@@ -5,35 +5,13 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
-import { errorExcerpt, errorMessageText } from "./error-output.mjs";
-import {
-  writePublicationSummary,
-  writeRequestSummary,
-} from "./actions-summary.mjs";
+import { writeRequestSummary } from "./actions-summary.mjs";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
 } from "./explore.mjs";
-import { createLangfuseObserver } from "./observation.mjs";
-import { hostGit, repositorySlug } from "./host-git.mjs";
-import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import {
-  defaultStateDirectory,
-  loadTask,
-  resolveMainTip,
-  runTask,
-} from "./engine.mjs";
-import {
-  publicationNeedsOperator,
-  publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
-import { checkCommitHooks } from "./hook-gate.mjs";
-import {
-  initializeRunRepository,
-  reconcileRunRepository,
-  reopenRunRepository,
-} from "./run-repository.mjs";
+import { defaultStateDirectory } from "./engine.mjs";
 
 import { runStatusCommand } from "./status.mjs";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
@@ -43,43 +21,22 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.mjs";
-import { issueNeedsAttention } from "./activity.mjs";
-import { publicationBranch } from "./publication.mjs";
 import { REVIEW_USAGE, ReviewRefusal } from "./review-request.mjs";
-import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
-import {
-  needsCurrentTask,
-  routeImplementRequest,
-} from "./implement-routing.mjs";
-import { RetryRefusal } from "./retry.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
-import { executionRun } from "./execution-run.mjs";
-import { savedRetryFacts } from "./retry-text.mjs";
 import {
   parseOptions,
   validateRouteFlagUsage,
   validateRunOptions,
 } from "./cli-options.ts";
-import {
-  publicationSummary,
-  retainedPublicationCommit,
-} from "./publication-summary.ts";
-import { readSavedState, resolveExecutionInputs } from "./execution-inputs.ts";
+import { resolveExecutionInputs } from "./execution-inputs.ts";
 import {
   createRunWriters,
   prepareReview,
   resolveReviewPullRequest,
   writeReviewRefusalSummary,
 } from "./review-admission.ts";
-import {
-  issueActivity,
-  resolveSourceIssue,
-} from "./source-association-request.ts";
-
-import {
-  createProcessDiagnostics,
-  installProcessReporters,
-} from "./process-diagnostics.mjs";
+import { admitRun } from "./run-admission.ts";
+import { executeAdmittedRun } from "./run-execution.ts";
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -244,140 +201,20 @@ async function executeRun(
   }
 ) {
   validateRunOptions(options, { hasRequest: Boolean(request) });
-  // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
-  const routingInputUnavailable = {
-    route: "refuse",
-    code: "routing-input-unavailable",
-  };
-  if (options.routeSavedState) setRequestSummary(routingInputUnavailable);
-  // Only direct issue input names a source issue; a task name, text or report destination never does.
-  const resolvedRepository =
-    options.issue !== undefined
-      ? repositorySlug(resolve(options.repositoryPath))
-      : undefined;
-  const stateDirectory = options.stateDir
-    ? resolve(options.stateDir)
-    : defaultStateDirectory();
-  const recoveryTaskId =
-    options.recoverPublication || options.routeSavedState
-      ? issueTaskId(resolvedRepository.replaceAll("/", "-"), options.issue)
-      : undefined;
-  if (options.routeSavedState)
-    setRequestSummary({ route: "refuse", code: "unavailable-record" });
-  const savedRecord = recoveryTaskId
-    ? await readSavedState(stateDirectory, recoveryTaskId)
-    : undefined;
-  let requestRoute;
-  let routedTask;
-  const fetchIssueTask = () =>
-    taskFromIssue(
-      {
-        repo: resolvedRepository,
-        issue: options.issue,
-        noWriters: options.noWriters,
-      },
-      { fetchIssue }
-    );
-  if (options.routeSavedState) {
-    requestRoute = routeImplementRequest(savedRecord);
-    if (needsCurrentTask(requestRoute)) {
-      setRequestSummary(routingInputUnavailable);
-      routedTask = await fetchIssueTask();
-      routedTask.input.head = resolveMainTip({
-        repositoryPath: resolve(options.repositoryPath),
-      });
-      requestRoute = routeImplementRequest(savedRecord, { task: routedTask });
-    }
-    if (requestRoute.route === "refuse") {
-      setRequestSummary(requestRoute);
-      throw new Error(requestRoute.message);
-    }
-  }
-  setRequestSummary(
-    requestRoute?.route === "retry"
-      ? {
-          route: "retry",
-          runId: executionRun(savedRecord, recoveryTaskId).runId,
-          status: savedRecord.status,
-          reason: requestRoute.basis,
-          runNumber: (savedRecord.runNumber ?? 1) + 1,
-        }
-      : {
-          route:
-            requestRoute?.route ??
-            (options.recoverPublication ? "recover-publication" : "first"),
-        }
-  );
-  const savedPublication =
-    options.recoverPublication || requestRoute?.route === "recover-publication"
-      ? savedRecord
-      : undefined;
-  if (options.recoverPublication && savedPublication) {
-    const problem = publicationRecoveryProblem(savedPublication);
-    if (problem) {
-      if (summarizeInActions)
-        await writePublicationSummary({
-          taskId: savedPublication.taskId,
-          state: savedPublication,
-          stoppedAt: "recovery admission",
-          recoverability: retainedPublicationCommit(savedPublication),
-          needsAttention:
-            issueNeedsAttention(savedPublication) ||
-            publicationNeedsOperator(savedPublication),
-          next: "Inspect the saved run and restore retained storage if needed before requesting recovery again.",
-          unattended: Boolean(hostAccess),
-        });
-      throw new Error(problem);
-    }
-  }
-  const resumePublication = Boolean(savedPublication);
-  if (
-    resumePublication &&
-    (options.runner !== "sandcastle" ||
-      savedPublication.executionConfig?.runner !== "sandcastle")
-  )
-    throw new Error(
-      "Publication recovery requires the Sandcastle runner and the saved check commands"
-    );
-  const suppliedTask = request
-    ? request.task
-    : savedPublication
-      ? {
-          id: recoveryTaskId,
-          title: savedPublication.inputIdentity?.title,
-          request: savedPublication.inputIdentity?.request,
-          input: {
-            head: savedPublication.inputIdentity?.head,
-            comments: savedPublication.request?.comments,
-          },
-        }
-      : (routedTask ??
-        (options.issue !== undefined
-          ? await fetchIssueTask()
-          : await loadTask(resolve(options.task), {
-              headOptional:
-                options.implementFromMain ||
-                options.reviewPullRequest !== undefined,
-            })));
-  // The one explicit source issue: direct --issue, or --source-issue and/or the task file's input.sourceIssue (which
-  // must agree). A task name, text, PR number or report destination never supplies it.
-  const sourceIssue = resolveSourceIssue({
-    options,
-    task: suppliedTask,
-    resolvedRepository,
+  let {
+    task,
+    savedPublication,
+    resumePublication,
+    retryEnded,
+    startingCommit,
+    sourceIssue,
+    stateDirectory,
+  } = await admitRun(options, request, {
+    fetchIssue,
+    setRequestSummary,
+    summarizeInActions,
+    hostAccess,
   });
-  if (options.implementFromMain)
-    options.branch = publicationBranch(suppliedTask.id);
-  let task = suppliedTask;
-  // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
-  const startingCommit =
-    options.implementFromMain && !resumePublication
-      ? (routedTask?.input.head ??
-        resolveMainTip({ repositoryPath: resolve(options.repositoryPath) }))
-      : undefined;
-  const retryEnded = requestRoute?.route === "retry";
-  if (startingCommit)
-    task = { ...task, input: { ...task.input, head: startingCommit } };
 
   let { commands, savedExecution } = await resolveExecutionInputs({
     options,
@@ -404,245 +241,27 @@ async function executeRun(
     stateDirectory,
     hostAccess,
   })).reviewPullRequest;
-  const lifecycle = createProcessDiagnostics({
-    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
-    taskId: task.id,
-  });
-  lifecycle.record("run-started", {
-    runner: options.runner,
-    modelSelection: options.modelSelection,
-    model: options.runner === "sandcastle" ? options.model : null,
-  });
-  let phaseRunner;
-  try {
-    phaseRunner = await createPhaseRunner(
-      options,
+  return executeAdmittedRun(
+    {
       task,
-      stateDirectory,
-      commands.checks,
-      commands.setup,
-      {
-        runId: lifecycle.runId,
-        checksOnly: resumePublication,
-        retry: retryEnded,
-      }
-    );
-  } catch (error) {
-    lifecycle.record("cli-error", {
-      name: error instanceof Error ? error.name : "Error",
-      message: error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
-  const removeUncaughtReporter = reportProcessLifecycle
-    ? installProcessReporters((event, details) =>
-        lifecycle.record(event, details)
-      )
-    : () => {};
-  const controller = new AbortController();
-  const abort = (signalName) =>
-    controller.abort(new Error(`Received ${signalName}`));
-  const onInterrupt = () => {
-    lifecycle.record("signal-received", { signal: "SIGINT" });
-    abort("SIGINT");
-  };
-  const onTerminate = () => {
-    lifecycle.record("signal-received", { signal: "SIGTERM" });
-    abort("SIGTERM");
-  };
-  process.once("SIGINT", onInterrupt);
-  process.once("SIGTERM", onTerminate);
-  const deadline = setTimeout(
-    () => controller.abort(new Error("Run exceeded its deadline")),
-    options.deadlineMinutes * 60_000
-  );
-
-  let state;
-  let runError;
-  try {
-    state = await runTask(task, phaseRunner, stateDirectory, {
-      coordinatorIdentity,
-      signal: hostAccess
-        ? AbortSignal.any([controller.signal, hostAccess.signal])
-        : controller.signal,
-      resumeChecks: options.resumeChecks,
+      savedPublication,
       resumePublication,
       retryEnded,
-      startFromMain: startingCommit
-        ? { repositoryPath: resolve(options.repositoryPath) }
-        : undefined,
-      reviewPullRequest,
-      // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
-      // the source repository (a legacy run's Sandcastle worktrees share its object store).
-      hookGate:
-        options.runner === "sandcastle"
-          ? (range) =>
-              checkCommitHooks({
-                repositoryPath: resolve(options.repositoryPath),
-                ...range,
-              })
-          : undefined,
-      // Every new run (implementation, PR review, task file) executes every phase in an independent
-      // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
-      // saved legacy run keeps its source-repository behavior.
-      initializeRunRepository:
-        options.runner === "sandcastle" &&
-        !options.resumeChecks &&
-        !resumePublication
-          ? ({ startingCommit: pinned, taskId, record }) =>
-              initializeRunRepository({
-                sourcePath: resolve(options.repositoryPath),
-                startingCommit: pinned,
-                runId: lifecycle.runId,
-                taskId,
-                taskRef: `refs/heads/${options.branch}`,
-                directory: runStorageDirectory({
-                  stateDirectory,
-                  taskId,
-                  runId: lifecycle.runId,
-                  retry: retryEnded,
-                }),
-                git: hostGit,
-                record,
-              })
-          : undefined,
-      // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
-      reopenRunRepository: (metadata, retainedRef) =>
-        resumePublication
-          ? reopenRunRepository(metadata, {
-              git: hostGit,
-              retainedRef,
-              restoreTaskRef: true,
-            })
-          : reconcileRunRepository(metadata, { git: hostGit }),
-      intervention: options.intervention,
-      ...(writers
-        ? {
-            report: writers.report,
-            publication: writers.publication,
-            discussionReader: writers.discussionReader,
-            writerIdentity: writers.identity,
-          }
-        : {}),
-      // --no-writers: nothing is published; the report is kept in state and printed, identity recorded as none.
-      ...(options.implementFromMain && options.noWriters
-        ? { report: { local: true }, writerIdentity: { mode: "none" } }
-        : {}),
-      executionConfig: resumePublication
-        ? savedExecution
-        : {
-            runner: options.runner,
-            ...(options.resumeChecks &&
-            Object.hasOwn(savedExecution ?? {}, "provider")
-              ? { provider: savedExecution.provider }
-              : {}),
-            ...(!options.resumeChecks ||
-            Object.hasOwn(savedExecution ?? {}, "modelSelection")
-              ? { modelSelection: options.modelSelection }
-              : {}),
-            model: options.runner === "sandcastle" ? options.model : null,
-            authDirectory:
-              options.runner === "sandcastle" && options.codexHome
-                ? resolve(options.codexHome)
-                : null,
-            repositoryPath: options.repositoryPath ?? null,
-            branch: options.branch ?? null,
-            checkCommands: commands.checks,
-            setupCommands: commands.setup,
-            factoryConfigCommit: commands.commit,
-            deadlineMinutes: options.deadlineMinutes,
-          },
-      diagnosticsRunId: lifecycle.runId,
-      observer: createLangfuseObserver({
-        diagnostic: (message) => console.error(message),
-      }),
-      modelSelection: options.modelSelection,
-      activity: issueActivity({
-        options,
-        writers,
-        sourceIssue,
-        createActivityTracker,
-        unattended: Boolean(hostAccess),
-      }),
-    });
-  } catch (error) {
-    runError = error;
-    lifecycle.record("run-error", {
-      name: error instanceof Error ? error.name : "Error",
-      message: errorExcerpt(errorMessageText(error)),
-    });
-    if (retryEnded && error instanceof RetryRefusal) {
-      setRequestSummary({ route: "refuse", code: error.code });
-      throw error;
+      startingCommit,
+      sourceIssue,
+      stateDirectory,
+    },
+    { options, commands, savedExecution, writers, reviewPullRequest },
+    {
+      createPhaseRunner,
+      createActivityTracker,
+      coordinatorIdentity,
+      reportProcessLifecycle,
+      hostAccess,
+      summarizeInActions,
+      setRequestSummary,
     }
-    // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has
-    // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
-    // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
-    // a record for this execution (a lease conflict, a refusal) only the error is printed.
-    const saved = await readSavedState(stateDirectory, task.id);
-    state = saved?.diagnosticsRunIds?.includes(lifecycle.runId)
-      ? saved
-      : undefined;
-    if (!state) {
-      lifecycle.record("cli-error", {
-        name: error instanceof Error ? error.name : "Error",
-        message: error instanceof Error ? error.message : String(error),
-      });
-      if (summarizeInActions)
-        await writePublicationSummary({
-          taskId: task.id,
-          state: savedPublication,
-          stoppedAt: "run admission",
-          recoverability: retainedPublicationCommit(savedPublication),
-          next: "Inspect the coordinator log and saved run on the factory host before submitting another request.",
-          unattended: Boolean(hostAccess),
-        });
-      throw error;
-    }
-  } finally {
-    clearTimeout(deadline);
-    process.off("SIGINT", onInterrupt);
-    process.off("SIGTERM", onTerminate);
-    removeUncaughtReporter();
-  }
-  if (retryEnded && state.retryOf)
-    setRequestSummary({ route: "retry", ...savedRetryFacts(state) });
-  console.log(
-    JSON.stringify(
-      describeEndedRun({
-        state,
-        stateDirectory,
-        options,
-        runId: lifecycle.runId,
-      }),
-      null,
-      2
-    )
   );
-  if (state.report?.status === "not-published")
-    console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
-  if (runError) {
-    console.error(
-      runError instanceof Error ? runError.message : String(runError)
-    );
-  }
-  if (summarizeInActions)
-    await writePublicationSummary({
-      taskId: task.id,
-      state,
-      ...publicationSummary(state),
-      unattended: Boolean(hostAccess),
-    });
-  const exitCode = runError
-    ? exitCodeForStatus(state.status) || 1
-    : exitCodeForStatus(state.status) ||
-      (state.publicationNeedsAttention ? 1 : 0);
-  lifecycle.record("run-ended", {
-    exitCode,
-    status: state.status,
-    phase: state.currentPhase ?? null,
-  });
-  return exitCode;
 }
 
 const commandUsage = (usage) =>
