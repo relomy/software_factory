@@ -3,7 +3,8 @@
 // moved, so one base file can pair with several head files. Each pair is
 // compared in order on both sides (test-inventory-move.ts); the titles of a base
 // file that is split across head files are accounted for exactly once.
-import { proveExtraction } from "./test-inventory-block-extraction.ts";
+import { settle } from "./test-inventory-block-align.ts";
+import { compareExtraction } from "./test-inventory-block-extraction.ts";
 import { proveSource } from "./test-inventory-block-source.ts";
 import {
   guardBlockConflicts,
@@ -13,6 +14,7 @@ import {
   type BlockSpec,
   type Substitution,
 } from "./test-inventory-block.ts";
+import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
 import { Tally } from "./test-inventory-tally.ts";
@@ -103,12 +105,18 @@ export function proveMoves(
     return entry;
   };
   const baseOf = (path: string): ParsedSource => baseEntry(path).parsed;
-  const headOf = (path: string) => {
+  // One parse per head file, so pairs of the same head file share its statements.
+  const heads = new Map<string, ReturnType<typeof headFile>>();
+  const headFile = (path: string) => {
     const head = prepare(path);
     if (head === undefined) {
       throw new Error(`${path} is not in the working tree`);
     }
     return { ...wholeSide([{ path, text: head.text }]), prepared: head };
+  };
+  const headOf = (path: string) => {
+    if (!heads.has(path)) heads.set(path, headFile(path));
+    return heads.get(path) as ReturnType<typeof headFile>;
   };
   // A whole-file pair renames its base file, so an import of it may follow.
   const renames = new Map(
@@ -137,6 +145,19 @@ export function proveMoves(
     return { statements, blocks };
   });
   for (const [path, blocks] of blocksOf) guardBlockOverlaps(path, blocks);
+  const extractions = pairs.map((pair, index) => {
+    const blocks = selected[index]?.blocks ?? [];
+    return blocks.length > 0
+      ? compareExtraction(blocks, pair.renames, headOf(pair.head).parsed[0]!)
+      : undefined;
+  });
+  const claimed = claimedByOthers(
+    pairs.map((pair, index) => ({
+      pair,
+      head: headOf(pair.head).parsed[0]!,
+      homes: extractions[index]?.homes ?? [],
+    }))
+  );
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);
@@ -155,10 +176,10 @@ export function proveMoves(
       lookup: choice !== undefined,
       elsewhere: [],
       declarationTargets: targets.get(pair.base) ?? new Map(),
+      claimed: claimed[index],
     });
-    const settled = choice?.blocks.length
-      ? proveExtraction(compared, choice.blocks, pair.renames, head.parsed[0]!)
-      : undefined;
+    const extraction = extractions[index];
+    const settled = extraction ? settle(compared, extraction) : undefined;
     const result = advise(
       settled?.result ?? compared,
       [head.prepared],
