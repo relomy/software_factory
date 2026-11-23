@@ -47,14 +47,7 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.mjs";
-import {
-  parseSourceIssueFlag,
-  describeSourceIssue,
-  issueNeedsAttention,
-  normalizeSourceIssue,
-  sameSourceIssue,
-  taskSourceIssue,
-} from "./activity.mjs";
+import { describeSourceIssue, issueNeedsAttention } from "./activity.mjs";
 import { publicationBranch } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import {
@@ -75,6 +68,10 @@ import { runStorageDirectory } from "./run-storage-directory.mjs";
 import { executionRun } from "./execution-run.mjs";
 import { savedRetryFacts } from "./retry-text.mjs";
 import { parseOptions, validateRouteFlagUsage } from "./cli-options.ts";
+import {
+  issueActivity,
+  resolveSourceIssue,
+} from "./source-association-request.ts";
 
 import {
   resolveModelSelection,
@@ -903,26 +900,6 @@ function publicationSummary(state) {
   };
 }
 
-function resolveSourceIssue({ options, task, resolvedRepository }) {
-  if (options.issue !== undefined)
-    return normalizeSourceIssue({
-      repo: resolvedRepository,
-      issue: options.issue,
-    });
-  const fromTask = taskSourceIssue(task);
-  if (options.sourceIssue === undefined) return fromTask;
-  const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
-    options.repositoryPath
-      ? repositorySlug(resolve(options.repositoryPath))
-      : undefined
-  );
-  if (fromTask && !sameSourceIssue(fromTask, fromFlag))
-    throw new Error(
-      `--source-issue ${describeSourceIssue(fromFlag)} differs from the task file's input.sourceIssue ${describeSourceIssue(fromTask)}`
-    );
-  return fromFlag;
-}
-
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
 
@@ -945,55 +922,6 @@ async function writeReviewRefusalSummary(refusal) {
     process.env.GITHUB_STEP_SUMMARY,
     `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
   ).catch(() => console.error("Could not write the Review request summary"));
-}
-
-// The issue-activity request for the engine. Labels are enabled only for a run with an explicit source issue, writers
-// (or a transport built for the source repository) and a real runner; every other run saves and prints a visible
-// skip. The tracker is built lazily, so a skipped run never looks up a credential for it.
-function issueActivity({
-  options,
-  writers,
-  sourceIssue: source,
-  createActivityTracker,
-  unattended,
-}) {
-  const skipReason = options.noWriters
-    ? "no-writers"
-    : options.runner === "fixture"
-      ? "fixture"
-      : undefined;
-  let built;
-  return {
-    ...(source ? { source } : {}),
-    ...(options.issue !== undefined ? { clearAttention: true } : {}),
-    ...(skipReason ? { skipReason } : {}),
-    unattended,
-    // One transport serves the add and the removal; a failed construction is never cached.
-    createTracker: async (effective) => {
-      built ??= Promise.resolve(
-        buildTracker(effective?.source ?? source)
-      ).catch((error) => {
-        built = undefined;
-        throw error;
-      });
-      return built;
-    },
-    canonicalDirectory: defaultStateDirectory(),
-    warn: (message) => console.error(message),
-  };
-  function buildTracker(target) {
-    // The writers' tracker is bound to the checkout's repository; any other source repository needs its own.
-    if (writers?.tracker && target && options.repositoryPath) {
-      let checkout;
-      try {
-        checkout = repositorySlug(resolve(options.repositoryPath));
-      } catch {
-        checkout = undefined;
-      }
-      if (checkout?.toLowerCase() === target.repo) return writers.tracker;
-    }
-    return createActivityTracker({ repo: target.repo, issue: target.issue });
-  }
 }
 
 // Status observes only process existence and start time; never capture arguments or environment.
