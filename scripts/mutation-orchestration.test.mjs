@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { hangBounds } from "./hang-bounds.ts";
 import {
   assertIndexUnchanged,
   command as rawCommand,
@@ -28,34 +29,13 @@ import {
   workerCount,
 } from "./mutation.mjs";
 
-// A mutant that hangs the code under test must fail an assertion here: a hung
-// promise would end as a cancelled test or a Stryker timeout, neither of which
-// is credited as a kill.
-// After the first hang every later call fails at once, so a hung mutant costs
-// one bound, not one per test.
-let hung = false;
-function bounded(operation, milliseconds = 2000) {
-  return (...args) => {
-    if (hung) return Promise.reject(new Error("an earlier call hung"));
-    let timer;
-    const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        hung = true;
-        reject(new Error(`hung after ${milliseconds}ms`));
-      }, milliseconds);
-    });
-    return Promise.race([operation(...args), deadline]).finally(() =>
-      clearTimeout(timer)
-    );
-  };
-}
+// A mutant that hangs the code under test must fail an assertion here; see
+// hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
+const { bounded, quick, commandDeadline } = hangBounds();
 const command = bounded(rawCommand);
 const evaluate = bounded(rawEvaluate);
 const main = bounded(rawMain);
 const runMutation = bounded(rawRunMutation, 6000);
-
-// A hung command must fail its test, not hang it: every await is bounded.
-const quick = { timeout: 8000 };
 
 function directory(t, prefix = "mutation-orchestration-") {
   const path = mkdtempSync(join(tmpdir(), prefix));
@@ -91,7 +71,7 @@ test(
       process.execPath,
       ["-e", "console.log('hello'); console.error('warn')"],
       dir,
-      1000,
+      commandDeadline,
       log
     );
     const text = readFileSync(log, "utf8");
@@ -100,7 +80,7 @@ test(
       process.execPath,
       ["-e", "process.stdout.write('a'.repeat(1_200_000) + 'END')"],
       dir,
-      1000,
+      commandDeadline,
       log
     );
     const big = readFileSync(log, "utf8");
@@ -116,7 +96,13 @@ test(
     const dir = directory(t);
     const log = join(dir, "out.log");
     await assert.rejects(
-      command(process.execPath, ["-e", "process.exit(3)"], dir, 1000, log),
+      command(
+        process.execPath,
+        ["-e", "process.exit(3)"],
+        dir,
+        commandDeadline,
+        log
+      ),
       (error) =>
         /failed \(3\); see /.test(error.message) && error.message.includes(log)
     );
@@ -125,13 +111,13 @@ test(
         process.execPath,
         ["-e", "process.kill(process.pid, 'SIGKILL')"],
         dir,
-        1000,
+        commandDeadline,
         log
       ),
       /failed \(SIGKILL\)/
     );
     await assert.rejects(
-      command("definitely-not-a-program-xyz", [], dir, 1000, log),
+      command("definitely-not-a-program-xyz", [], dir, commandDeadline, log),
       /ENOENT/
     );
   }
