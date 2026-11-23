@@ -12,8 +12,9 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import type {
-  MainDeps,
+  CreateWriters,
   PhaseContext,
+  PhaseRunner,
   RunnerArguments,
 } from "./cli-config-fixtures.ts";
 
@@ -77,10 +78,10 @@ test("model commands reject unknown providers, omitted models and fixture provid
             stateDir,
             ...flags,
           ],
-          fakeOf<MainDeps>({
+          {
             createPhaseRunner: () =>
               assert.fail("invalid selection invoked a runner"),
-          })
+          }
         ),
         error
       );
@@ -123,10 +124,10 @@ for (const provider of ["codex", "claude"])
               ]
             : []),
         ],
-        fakeOf<MainDeps>({
+        {
           createPhaseRunner: (options: RunnerArguments[0]) => {
             assert.deepEqual(options.modelSelection, selection);
-            return {
+            return fakeOf<PhaseRunner>({
               async run(phase: string, context: PhaseContext) {
                 assert.equal(phase, "implementation");
                 const saved = JSON.parse(
@@ -143,9 +144,9 @@ for (const provider of ["codex", "claude"])
                 assert.deepEqual(context.modelSelection, selection);
                 return { result: "question", questions: ["Which behavior?"] };
               },
-            };
+            });
           },
-        })
+        }
       );
       assert.equal(code, 3);
     }));
@@ -166,11 +167,11 @@ for (const provider of ["codex", "claude"])
             "--model",
             "review-alias",
           ],
-          fakeOf<MainDeps>({
-            createWriters,
+          {
+            createWriters: fakeOf<CreateWriters>(createWriters),
             createPhaseRunner(options: RunnerArguments[0]) {
               assert.deepEqual(options.modelSelection, selection);
-              return {
+              return fakeOf<PhaseRunner>({
                 async run(phase: string, context: PhaseContext) {
                   phases.push(phase);
                   if (phase === "checks") return { result: "passed" };
@@ -181,9 +182,9 @@ for (const provider of ["codex", "claude"])
                     questions: ["Review decision?"],
                   };
                 },
-              };
+              });
             },
-          })
+          }
         );
         assert.equal(code, 3);
         assert.deepEqual(phases, ["checks", "review"]);

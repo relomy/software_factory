@@ -11,6 +11,8 @@ export type MainDeps = Parameters<typeof main>[1];
 type CreatePhaseRunner = NonNullable<
   NonNullable<MainDeps>["createPhaseRunner"]
 >;
+export type PhaseRunner = ReturnType<CreatePhaseRunner>;
+export type CreateWriters = NonNullable<NonNullable<MainDeps>["createWriters"]>;
 export type RunnerArguments = Parameters<CreatePhaseRunner>;
 export type PhaseContext = Record<string, unknown>;
 type PhaseHandlers = Record<string, (context: PhaseContext) => unknown>;
@@ -26,8 +28,9 @@ type ReviewPrEnvironment = {
 };
 
 // The one `as unknown as` in these CLI config tests. The types `allowJs` infers for `main` reject the
-// partial writers and the synchronous phase-runner fakes, so each test wraps its fakes at the call site
-// instead of copying the production types. Remove it once `main`'s dependencies are explicitly typed.
+// partial writers and the synchronous phase-runner fakes, so each test casts only the value that
+// needs it (`fakeOf<PhaseRunner>`, `fakeOf<CreateWriters>`) and every other dependency stays type-checked.
+// Remove it once `main`'s dependencies are explicitly typed.
 export const fakeOf = <T>(value: unknown): T => value as unknown as T;
 
 export const git = (cwd: string, ...args: string[]) =>
@@ -78,7 +81,8 @@ export async function runCli(args: string[], deps?: MainDeps) {
   console.log = () => {};
   console.error = () => {};
   try {
-    return await main(args, fakeOf<MainDeps>({ coordinatorIdentity, ...deps }));
+    const merged = { coordinatorIdentity, ...deps };
+    return await main(args, merged);
   } finally {
     console.log = log;
     console.error = error;
