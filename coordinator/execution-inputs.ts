@@ -26,13 +26,13 @@ interface SavedState {
   coordinatorIdentity?: { dirty?: boolean; commit?: string };
 }
 
-interface HostAccess {
+export interface HostAccess {
   env?: Record<string, string | undefined>;
   assertActive(repositoryPath: string): unknown;
   reject(): unknown;
 }
 
-interface Commands {
+export interface Commands {
   setup: unknown;
   checks: unknown;
   commit: string | null;

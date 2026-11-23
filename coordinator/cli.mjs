@@ -2,7 +2,6 @@
 
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
@@ -44,17 +43,9 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.mjs";
-import { describeSourceIssue, issueNeedsAttention } from "./activity.mjs";
+import { issueNeedsAttention } from "./activity.mjs";
 import { publicationBranch } from "./publication.mjs";
-import { resolveReviewComparison } from "./review-comparison.mjs";
-import {
-  REVIEW_USAGE,
-  parseReviewArguments,
-  newReviewTaskId,
-  prepareReviewRequest,
-  reviewTask,
-  ReviewRefusal,
-} from "./review-request.mjs";
+import { REVIEW_USAGE, ReviewRefusal } from "./review-request.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
 import {
   needsCurrentTask,
@@ -73,12 +64,13 @@ import {
   publicationSummary,
   retainedPublicationCommit,
 } from "./publication-summary.ts";
+import { readSavedState, resolveExecutionInputs } from "./execution-inputs.ts";
 import {
-  ensureCommitAvailable,
-  loadConfig,
-  readSavedState,
-  resolveExecutionInputs,
-} from "./execution-inputs.ts";
+  createRunWriters,
+  prepareReview,
+  resolveReviewPullRequest,
+  writeReviewRefusalSummary,
+} from "./review-admission.ts";
 import {
   issueActivity,
   resolveSourceIssue,
@@ -207,43 +199,6 @@ export async function main(
       hostAccess,
     }
   );
-}
-
-// `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
-// with the saved association as its source issue. Everything here is a read; a refusal throws before any lease.
-async function prepareReview(args, { createWriters }) {
-  const { pullRequest, runArguments } = parseReviewArguments(args);
-  const options = parseOptions([
-    ...runArguments,
-    "--review-pr",
-    String(pullRequest),
-  ]);
-  if (!options.repositoryPath) throw new Error("review requires --repo");
-  const repositoryPath = resolve(options.repositoryPath);
-  const stateDirectory = options.stateDir
-    ? resolve(options.stateDir)
-    : defaultStateDirectory();
-  const taskId = newReviewTaskId(pullRequest);
-  const writers = await createWriters({
-    repositoryPath,
-    issue: pullRequest,
-    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
-    closesIssue: undefined,
-  });
-  const provenance = await prepareReviewRequest({
-    pullRequest,
-    taskId,
-    tracker: writers.tracker,
-    repository: repositorySlugOrUndefined(repositoryPath),
-    stateDirectory,
-  });
-  options.branch = provenance.branch;
-  if (provenance.source)
-    options.sourceIssue = describeSourceIssue(provenance.source);
-  return {
-    options,
-    request: { task: reviewTask({ taskId, pullRequest }), writers, provenance },
-  };
 }
 
 async function runWithOptions(options, request, dependencies) {
@@ -433,53 +388,22 @@ async function executeRun(
     hostAccess,
   });
 
-  // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
-  // A PR-head run reports to the pull request itself.
-  const reportIssue = options.reviewPullRequest ?? options.issue;
-  const writers = request
-    ? request.writers
-    : (options.implementFromMain || options.reviewPullRequest !== undefined) &&
-        !options.noWriters
-      ? await createWriters({
-          repositoryPath: resolve(options.repositoryPath),
-          issue: reportIssue,
-          diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
-          // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
-          closesIssue: options.implementFromMain ? options.issue : undefined,
-        })
-      : undefined;
-  let reviewPullRequest;
-  if (options.reviewPullRequest !== undefined) {
-    // The run starts from the pull request's current head, whatever it is now.
-    const provenance =
-      request?.provenance ??
-      (await prepareReviewRequest({
-        tracker: writers.tracker,
-        pullRequest: options.reviewPullRequest,
-        taskId: task.id,
-        repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
-        stateDirectory,
-      }));
-    reviewPullRequest = provenance.pullRequest;
-    reviewPullRequest.factoryOwned = provenance.factoryOwned;
-    ensureCommitAvailable(
-      resolve(options.repositoryPath),
-      reviewPullRequest.head,
-      "Pull request head",
-      hostAccess
-    );
-    task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
-    // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still
-    // run on the head) and its merge-base with the head is what the reviewer compares against.
-    const comparison = resolveReviewComparison({
-      repositoryPath: resolve(options.repositoryPath),
-      head: reviewPullRequest.head,
-      baseBranch: reviewPullRequest.baseBranch,
-      access: hostAccess,
-    });
-    reviewPullRequest = { ...reviewPullRequest, comparison };
-    commands = await loadConfig(options.repositoryPath, comparison.targetTip);
-  }
+  const writers = await createRunWriters({
+    options,
+    request,
+    task,
+    stateDirectory,
+    createWriters,
+  });
+  let reviewPullRequest = ({ task, commands } = await resolveReviewPullRequest({
+    options,
+    request,
+    task,
+    commands,
+    writers,
+    stateDirectory,
+    hostAccess,
+  })).reviewPullRequest;
   const lifecycle = createProcessDiagnostics({
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
     taskId: task.id,
@@ -723,27 +647,6 @@ async function executeRun(
 
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
-
-function repositorySlugOrUndefined(repositoryPath) {
-  try {
-    return repositorySlug(repositoryPath);
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeReviewRefusalSummary(refusal) {
-  if (
-    process.env.FACTORY_ACTIONS_SUMMARY !== "1" ||
-    process.env.GITHUB_ACTIONS !== "true" ||
-    !process.env.GITHUB_STEP_SUMMARY
-  )
-    return;
-  await appendFile(
-    process.env.GITHUB_STEP_SUMMARY,
-    `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
-  ).catch(() => console.error("Could not write the Review request summary"));
-}
 
 // Status observes only process existence and start time; never capture arguments or environment.
 function observeStatusProcess(pid) {

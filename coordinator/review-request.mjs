@@ -71,6 +71,13 @@ const SAVED_PULL_REQUEST_URL =
  * which the record's own facts must then confirm.
  *   tracker.getPullRequest({ number }) -> { number, state, branch, head, crossRepository, body, ... }
  *   -> { source, branch }   (`source` is the saved association; `branch` belongs to the caller's review `taskId`)
+ * `factoryOwned` is true only when a saved record confirmed the pull request; the caller copies it onto the pull request.
+ * @returns {Promise<{
+ *   source: ReturnType<typeof normalizeSourceIssue> | undefined,
+ *   branch: string,
+ *   factoryOwned: boolean,
+ *   pullRequest: Awaited<ReturnType<typeof resolveFactoryPullRequest>> & { factoryOwned?: boolean },
+ * }>}
  */
 export async function prepareReviewRequest({
   pullRequest: number,
