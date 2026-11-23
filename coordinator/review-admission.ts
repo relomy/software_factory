@@ -9,6 +9,7 @@ import {
   loadConfig,
   type Commands,
   type HostAccess,
+  type Writers,
 } from "./execution-inputs.ts";
 import { repositorySlug } from "./host-git.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
@@ -20,14 +21,6 @@ import {
 } from "./review-request.mjs";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
-
-interface Writers {
-  tracker: unknown;
-  report?: unknown;
-  publication?: unknown;
-  discussionReader?: unknown;
-  identity?: unknown;
-}
 
 type CreateWriters = (options: {
   repositoryPath: string;

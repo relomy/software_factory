@@ -32,6 +32,7 @@ function sendHttp(endpoint, headers, body, signal) {
   });
 }
 
+/** @param {{ env?: Record<string, string | undefined>, transport?: typeof sendHttp, diagnostic?: (message: string) => void }} [options] */
 export function createLangfuseObserver({
   env = process.env,
   transport = sendHttp,
