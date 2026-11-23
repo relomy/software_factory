@@ -44,6 +44,15 @@ Oxlint is pinned in the lockfile; see the [ratchet rollout procedure](ratchet-ro
 
 `tsconfig.scripts.json` sets `allowJs: true` and `checkJs: false`, so a `.ts` file importing a `.mjs` module sees its inferred signatures instead of failing with TS7016. The `include` globs still name only `.ts` files and `noEmit` is in force; the `.mjs` files join the program only when a `.ts` file imports them, are not themselves checked, and infer `any` for unannotated parameters. Oxlint and the tracked-JavaScript list use their own inputs. `scripts/test-support/allowjs-consumer-probe.ts` is the checked consumer probe: it calls a `.mjs` export wrongly under `@ts-expect-error`, so `npm run typecheck` fails if `allowJs` is removed (TS7016) or the export's type is lost (TS2578, unused directive). Cost at 2026-11-22 (`tsc --noEmit -p tsconfig.scripts.json --extendedDiagnostics`, TypeScript 7.0.2, three runs each): 229 files and about 65.8 MB before, the same with `allowJs` and no importer, 231 files (the probe plus `pr-issue-references.mjs`) and about 66.0 MB with the probe, and 260 files and about 70.6 MB with a temporary `.ts` importing `coordinator/engine.mjs`. `npm run typecheck` took about 0.18 s wall time with the probe. Re-measure when the first typed seam imports a large `.mjs` module.
 
+## Unit-test time budgets
+
+The unit tests assume a busy shared host: the Mac that runs CI also runs agents' `npm test` runs and the factory, and its load average has reached 33 during CI. Spawning `npm` there took 1.2 to 3 s per call against about 0.3 s idle, so a fixed wall-clock bound of a few seconds fails a correct test. Budget policy, owned by `hangBounds` in `scripts/hang-bounds.ts`:
+
+- **Ordinary run (`npm test`, CI):** a bound on one awaited call is 50 s and a test using bounded calls has an 80 s timeout, both below the 90 s default per-test timeout so a real hang still fails an assertion. There is no latch: one slow call is one failure, not a cascade of "an earlier call hung" failures. A command that a test expects to finish gets a 30 s deadline.
+- **Mutation run (`MUTATION_COVERAGE_DIRECTORY` set, which `scripts/mutation-node-runner.mjs` does for every native test process):** 2 s per call (6 s for `runMutation`) and 8 s per test, so a mutant that hangs the subject fails an assertion before Stryker's own timeout, which is never credited as a kill. After the first hang every later call fails at once, so a hung mutant costs one bound.
+
+Use `hangBounds` for any test file that is a mutation subject and spawns `npm` or other processes; do not hard-code a short bound. `scripts/hang-bounds.test.ts` proves the policy with a stub `npm` that starts in 2.5 s, which the mutation-run bound rejects and the ordinary bound accepts. Other fixed budgets are still load-sensitive and untouched here: the 90 s and 120 s timeouts in the seatbelt and `scripts/mutation.test.mjs` tests, the 15 s assertion in `coordinator/setup-seatbelt.test.mjs`, and the 1000 ms `/bin/ps` timeout in `listProcessTable` (`scripts/run-unit-tests.mjs`).
+
 ## Runner selection
 
 `ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
