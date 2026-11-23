@@ -2,7 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { appendFile, readFile } from "node:fs/promises";
+import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
@@ -15,12 +15,10 @@ import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
 } from "./explore.mjs";
-import { gitChildEnv } from "./git-env.mjs";
 import { createLangfuseObserver } from "./observation.mjs";
 import { hostGit, repositorySlug } from "./host-git.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import {
   defaultStateDirectory,
   loadTask,
@@ -76,14 +74,16 @@ import {
   retainedPublicationCommit,
 } from "./publication-summary.ts";
 import {
+  ensureCommitAvailable,
+  loadConfig,
+  readSavedState,
+  resolveExecutionInputs,
+} from "./execution-inputs.ts";
+import {
   issueActivity,
   resolveSourceIssue,
 } from "./source-association-request.ts";
 
-import {
-  resolveModelSelection,
-  assertModelSelection,
-} from "./model-selection.mjs";
 import {
   createProcessDiagnostics,
   installProcessReporters,
@@ -424,52 +424,14 @@ async function executeRun(
   if (startingCommit)
     task = { ...task, input: { ...task.input, head: startingCommit } };
 
-  // The check and setup commands come from .factory.json at the run's starting commit, validated before any
-  // writer, worktree or sandbox exists. A resume uses the commands saved with the run; runs using
-  // the fixture runner without --repo use none.
-  const loadConfig = async (commit) => ({
-    ...(await loadFactoryConfig(
-      { commit },
-      {
-        readFileAtCommit: gitFileReader({
-          repositoryPath: resolve(options.repositoryPath),
-        }),
-      }
-    )),
-    commit,
+  let { commands, savedExecution } = await resolveExecutionInputs({
+    options,
+    task,
+    savedPublication,
+    resumePublication,
+    stateDirectory,
+    hostAccess,
   });
-  let commands = { setup: [], checks: [], commit: null };
-  const savedState =
-    savedPublication ??
-    (options.resumeChecks
-      ? await readSavedState(stateDirectory, task.id)
-      : undefined);
-  const savedExecution = savedState?.executionConfig;
-  options.modelSelection = resumePublication
-    ? (savedExecution.modelSelection ?? null)
-    : resolveModelSelection(options, {
-        saved: savedExecution,
-        recovery: Boolean(options.resumeChecks),
-        historicalSelection: historicalCodexSelection(savedState),
-      });
-  if (options.modelSelection) {
-    assertModelSelection(options.modelSelection);
-    options.model = options.modelSelection.model;
-  } else if (options.resumeChecks || resumePublication)
-    options.model = savedExecution?.model;
-  if (options.resumeChecks || resumePublication)
-    commands = savedCommands(savedState, task.id);
-  else if (options.repositoryPath && options.reviewPullRequest === undefined) {
-    // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
-    if (!options.implementFromMain)
-      ensureCommitAvailable(
-        resolve(options.repositoryPath),
-        task.input.head,
-        "Task head",
-        hostAccess
-      );
-    commands = await loadConfig(task.input.head);
-  }
 
   // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
   // A PR-head run reports to the pull request itself.
@@ -516,7 +478,7 @@ async function executeRun(
       access: hostAccess,
     });
     reviewPullRequest = { ...reviewPullRequest, comparison };
-    commands = await loadConfig(comparison.targetTip);
+    commands = await loadConfig(options.repositoryPath, comparison.targetTip);
   }
   const lifecycle = createProcessDiagnostics({
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
@@ -797,119 +759,6 @@ function observeStatusProcess(pid) {
     };
   } catch {
     return { exists: null, startedAt: null };
-  }
-}
-
-async function readSavedState(stateDirectory, taskId) {
-  try {
-    return JSON.parse(
-      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8")
-    );
-  } catch (error) {
-    if (error?.code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-// A clean recorded coordinator revision with this exact runner blob proves Codex-only
-// execution. Unknown revisions (and dirty code) prove nothing. No saved record is rewritten.
-function historicalCodexSelection(state) {
-  if (
-    state?.executionConfig?.modelSelection ||
-    state?.executionConfig?.runner !== "sandcastle" ||
-    typeof state.executionConfig.model !== "string" ||
-    !state.executionConfig.model.trim() ||
-    state.coordinatorIdentity?.dirty !== false ||
-    !/^[a-f0-9]{40}$/u.test(state.coordinatorIdentity?.commit ?? "")
-  )
-    return null;
-  try {
-    const blob = execFileSync(
-      "git",
-      [
-        "rev-parse",
-        "--verify",
-        `${state.coordinatorIdentity.commit}:coordinator/sandcastle-runner.mjs`,
-      ],
-      {
-        cwd: fileURLToPath(new URL("..", import.meta.url)),
-        env: gitChildEnv(),
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }
-    ).trim();
-    // Codex-only runner shipped at the #163 integration baseline.
-    return blob === "bd5b0a8c01b071076765c0398393a7d2a9f75003"
-      ? { provider: "codex", model: state.executionConfig.model }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-// The commands saved with a checks-failed run. A state from before .factory.json (no `setupCommands`) is refused,
-// and so is one that records no check commands.
-function savedCommands(saved, taskId) {
-  if (!saved)
-    throw new Error(`No saved checks-failed state exists for task ${taskId}`);
-  if (saved.executionConfig?.readinessOnly === true)
-    throw new Error(
-      "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
-    );
-  const { checkCommands, setupCommands, factoryConfigCommit } =
-    saved.executionConfig ?? {};
-  if (!Array.isArray(setupCommands))
-    throw new Error(
-      `Saved state for task ${taskId} predates .factory.json and records no setup commands; --resume-checks cannot use it`
-    );
-  if (!Array.isArray(checkCommands))
-    throw new Error(
-      `Saved state for task ${taskId} records no check commands; --resume-checks cannot use it`
-    );
-  return {
-    setup: setupCommands,
-    checks: checkCommands,
-    commit: factoryConfigCommit ?? null,
-  };
-}
-
-// The commit is in the source checkout, fetched from origin when it is not; otherwise a clear error, not a raw
-// git failure from whatever reads it first.
-function ensureCommitAvailable(
-  repositoryPath,
-  commit,
-  label = "Commit",
-  access
-) {
-  try {
-    execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], {
-      cwd: repositoryPath,
-      env: gitChildEnv(),
-      stdio: "ignore",
-    });
-  } catch {
-    try {
-      access?.assertActive(repositoryPath);
-      execFileSync(
-        "git",
-        [
-          "fetch",
-          ...(access ? ["--no-recurse-submodules"] : []),
-          "origin",
-          commit,
-        ],
-        {
-          cwd: repositoryPath,
-          env: gitChildEnv({ ...process.env, ...access?.env }),
-          stdio: "ignore",
-        }
-      );
-    } catch {
-      if (access) throw access.reject();
-      throw new Error(
-        `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
-      );
-    }
   }
 }
 

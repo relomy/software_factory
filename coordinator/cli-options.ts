@@ -1,4 +1,9 @@
 // The CLI option grammar: which flags `main` accepts, and the flag combinations the route flags forbid.
+export interface ModelSelection {
+  provider?: string;
+  model?: string;
+}
+
 export interface CliOptions {
   runner: string;
   deadlineMinutes: number;
@@ -10,6 +15,7 @@ export interface CliOptions {
   branch?: string;
   model?: string;
   provider?: string;
+  modelSelection?: ModelSelection | null;
   codexHome?: string;
   claudeTokenFile?: string;
   resumeChecks?: boolean;
