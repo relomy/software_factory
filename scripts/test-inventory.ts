@@ -1,7 +1,8 @@
 // Proves that a test split, move or rename lost no test, and that a move changed
 // nothing else:
 //   node scripts/test-inventory.ts [--base <ref>] [--pure-move]
-//     [--pair <base path>=<head path> [--symbol <name>]... [--test <title>]...]...
+//     [--pair <base path>=<head path> [--symbol <name>]... [--test <title>]...
+//       [--block "<function>: <first> .. <last>" [--rename <from>=<to>]...]...]...
 //     [paths or globs...]
 // Compares the inventory (full test name plus outcome) at the base ref with the
 // working tree. Give the old and the new paths when files were renamed or split.
@@ -10,8 +11,14 @@
 // ignored, an added `export` and added imports are tolerated and listed, and
 // every other difference is reported. --symbol and --test after a --pair select
 // the top-level declarations or test( titles of the base file that moved, so one
-// base file can pair with several head files. --pure-move without pairs treats
-// all scoped files at base and at head as one pair, each side in path order.
+// base file can pair with several head files. --block selects statements inside
+// a function instead: the body statements of <function> from the one starting
+// with <first> to the one starting with <last>, compared with the head function
+// that holds them. For a block every difference fails, with or without
+// --strip-types, except a --rename <from>=<to> the author declared; the block's
+// place in the source function must hold exactly one statement that calls the
+// extracted function, and nothing else in either function may change.
+// --pure-move without pairs treats all scoped files at base and at head as one pair, each side in path order.
 // --strip-types first strips the types of each .ts base and head file, for a
 // typed copy of untyped code; runtime differences then are advisory, not a gate.
 // A pair of production files needs no test path; the inventory is skipped when
@@ -20,10 +27,11 @@
 // advisories were listed), RESULT: FAIL (exit 1): <reasons>, or
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
+import { parseBlockSpec, parseSubstitution } from "./test-inventory-block.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   --pair <base path>=<head path>
                 ordered, two-sided move proof of the base file at the base ref
@@ -37,6 +45,33 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
+  --block "<function>: <first> .. <last>"
+                with the preceding --pair: only the statements of the body of
+                this top-level function, from the one that starts with <first>
+                to the one that starts with <last> (source text, whitespace
+                ignored; each must match one statement; no ".." is one
+                statement), moved to the head function that holds it. Every
+                difference fails, with or without --strip-types, except a
+                declared --rename. The source function must hold, in the
+                block's place, exactly one statement that calls the extracted
+                function (listed as "added call site"); the head function may
+                add only its signature, a destructuring of one of its own
+                parameters before the block (defaults only literals) and a
+                final return of plain names after it (listed as "added
+                extraction code"; a default in its own parameter list may only be a
+                literal). Repeatable; not with --symbol or --test
+  --rename <from>=<to>
+                with the preceding --pair: the block reads <to> where the source
+                read <from> (e.g. options.values=values); each is an identifier
+                or a dotted path. An undotted <from> matches names, never a
+                property after ".", an object key or a method name, and a
+                shorthand property keeps its key ({ a } becomes { a: to });
+                <to> may not already occur in the block as a name, nor be the
+                <to> or <from> of another rename. Every occurrence in the block
+                is replaced before the comparison; each rename applied is
+                listed with its count and is one advisory; one that matches
+                nothing is an error.
+                Repeatable; needs a --block
   --strip-types strip the types of every .ts base and head file (module.stripTypeScriptTypes,
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
@@ -56,7 +91,7 @@ function oneLineMessage(error: unknown): string {
     .join("; ");
 }
 
-// --symbol and --test belong to the --pair before them.
+// --symbol, --test and --block belong to the --pair before them.
 function collectPairs(
   tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"]
 ): PairSpec[] {
@@ -74,11 +109,21 @@ function collectPairs(
         head: value.slice(at + 1),
         symbols: [],
         tests: [],
+        blocks: [],
+        renames: [],
       });
-    } else if (token.name === "symbol" || token.name === "test") {
+    } else if (["symbol", "test", "block", "rename"].includes(token.name)) {
       const pair = pairs.at(-1);
       if (!pair) throw new Error(`--${token.name} must follow a --pair`);
-      (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
+      if (token.name === "block") pair.blocks.push(parseBlockSpec(value));
+      else if (token.name === "rename") {
+        pair.renames.push(parseSubstitution(value));
+      } else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
+    }
+  }
+  for (const pair of pairs) {
+    if (pair.renames.length > 0 && pair.blocks.length === 0) {
+      throw new Error("--rename needs a --block on the same --pair");
     }
   }
   return pairs;
@@ -91,6 +136,8 @@ const OPTIONS = {
   pair: { type: "string", multiple: true },
   symbol: { type: "string", multiple: true },
   test: { type: "string", multiple: true },
+  block: { type: "string", multiple: true },
+  rename: { type: "string", multiple: true },
   help: { type: "boolean", default: false },
 } as const;
 type ParseConfig = {

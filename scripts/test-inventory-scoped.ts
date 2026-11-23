@@ -7,7 +7,8 @@
 import type { MoveProof } from "./test-inventory-move-report.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import { pairHead, type BaseSide } from "./test-inventory-pairing.ts";
-import { Tally, wholeSide } from "./test-inventory-pairs.ts";
+import { wholeSide } from "./test-inventory-selection.ts";
+import { Tally } from "./test-inventory-tally.ts";
 import { advise, prepareHead } from "./test-inventory-type-strip.ts";
 
 export type SourceFile = { path: string; text: string };

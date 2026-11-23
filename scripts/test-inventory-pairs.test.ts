@@ -160,3 +160,17 @@ test("the command line takes pairs with symbols and tests, and rejects a selecti
   assert.equal(malformed.status, 2);
   assert.match(malformed.stderr, /--pair takes <base path>=<head path>/);
 });
+
+test("an import inserted after a shebang is not a comment edit of the next import", (t) => {
+  const f = fixture(t, {
+    "cli.mjs":
+      '#!/usr/bin/env node\n\nimport { a } from "./a.mjs";\n\nexport function f() {\n  return a();\n}\n',
+  });
+  f.write({
+    "cli.mjs":
+      '#!/usr/bin/env node\n\nimport { g } from "./g.ts";\nimport { a } from "./a.mjs";\n\nexport function f() {\n  return a();\n}\n',
+  });
+  const { exitCode, output } = prove(f, [pair("cli.mjs", "cli.mjs")]);
+  passes(output, exitCode);
+  assert.match(output, /\[added import\] \.\/g\.ts/);
+});

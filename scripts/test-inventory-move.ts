@@ -30,6 +30,8 @@ export type MoveContext = Pick<
 
 export type MoveComparison = {
   findings: Finding[];
+  /** The import findings among `findings`, which a block comparison leaves alone. */
+  importFindings?: Finding[];
   /** Set when the sides differ by more than the aligner will try. */
   unaligned?: string;
 };
@@ -69,6 +71,7 @@ export function compareMove(
   if (!ops) {
     return {
       findings: importFindings,
+      importFindings,
       unaligned: `the files differ by more than ${MAX_EDITS} tokens; nothing is lined up`,
     };
   }
@@ -77,6 +80,7 @@ export function compareMove(
       ...classify(hunks(ops, base.tokens, head.tokens)),
       ...importFindings,
     ],
+    importFindings,
   };
 }
 

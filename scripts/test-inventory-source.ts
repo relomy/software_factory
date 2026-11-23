@@ -60,9 +60,15 @@ const TEST_CALLEES = new Set(["test", "it", "describe", "suite"]);
 const OPENERS = new Set(["{", "(", "["]);
 const CLOSERS = new Set(["}", ")", "]"]);
 
-export function parseSource(file: string, source: string): ParsedSource {
-  const text = source.replace(/\r\n?/g, "\n");
-  const tokens = lex(source, file);
+/**
+ * Groups tokens into statements. `text` is the source the tokens were lexed
+ * from, with line terminators read as LF; the tokens may be those inside a
+ * function body.
+ */
+export function groupStatements(
+  tokens: Token[],
+  text: string
+): { statements: Statement[]; trailing: Token[] } {
   const statements: Statement[] = [];
   let pending: Token[] = [];
   let current: Token[] = [];
@@ -109,6 +115,26 @@ export function parseSource(file: string, source: string): ParsedSource {
   if (current.length > 0) finish();
   takeTrailing();
 
+  return { statements, trailing: pending };
+}
+
+export function parseSource(file: string, source: string): ParsedSource {
+  const text = source.replace(/\r\n?/g, "\n");
+  const all = lex(source, file);
+  // A shebang is not a comment of the first import: an import inserted after
+  // it must not move it.
+  const [first] = all;
+  const shebang =
+    first?.kind === "comment" &&
+    first.start === 0 &&
+    first.text.startsWith("#!")
+      ? first
+      : undefined;
+  const { statements, trailing } = groupStatements(
+    shebang ? all.slice(1) : all,
+    text
+  );
+
   const imports: ImportDeclaration[] = [];
   for (const statement of statements) {
     const declaration = asImport(statement.code, file);
@@ -125,7 +151,7 @@ export function parseSource(file: string, source: string): ParsedSource {
     lines: text.split(/[\n\u2028\u2029]/),
     statements,
     imports,
-    trailing: pending,
+    trailing: shebang ? [shebang, ...trailing] : trailing,
   };
 }
 

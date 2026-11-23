@@ -48,6 +48,8 @@ export function runTestInventory(options: InventoryOptions): {
     head: insideRepo(root, cwd, pair.head),
     symbols: pair.symbols,
     tests: pair.tests,
+    blocks: pair.blocks,
+    renames: pair.renames,
   }));
   const pairResult =
     pairs.length > 0

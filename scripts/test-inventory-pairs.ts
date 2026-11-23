@@ -3,16 +3,18 @@
 // moved, so one base file can pair with several head files. Each pair is
 // compared in order on both sides (test-inventory-move.ts); the titles of a base
 // file that is split across head files are accounted for exactly once.
+import { proveExtraction } from "./test-inventory-block-extraction.ts";
+import { proveSource } from "./test-inventory-block-source.ts";
 import {
-  compareMove,
-  type MoveComparison,
-  type Side,
-} from "./test-inventory-move.ts";
-import {
-  describePair,
-  summarize,
-  type MoveProof,
-} from "./test-inventory-move-report.ts";
+  guardBlockConflicts,
+  selectBlocks,
+  type Block,
+  type BlockSpec,
+  type Substitution,
+} from "./test-inventory-block.ts";
+import { compareMove } from "./test-inventory-move.ts";
+import type { MoveProof } from "./test-inventory-move-report.ts";
+import { Tally } from "./test-inventory-tally.ts";
 import {
   accountForTests,
   declaredIn,
@@ -20,6 +22,7 @@ import {
   remainderSide,
   selectStatements,
   sideOfStatements,
+  wholeSide,
 } from "./test-inventory-selection.ts";
 import {
   advise,
@@ -41,6 +44,10 @@ export type PairSpec = {
   symbols: string[];
   /** Titles of the top-level `test(` calls moved from the base file. */
   tests: string[];
+  /** Blocks of statements moved out of a function of the base file. */
+  blocks: BlockSpec[];
+  /** Substitutions the blocks of this pair are expected to make (`--rename`). */
+  renames: Substitution[];
 };
 
 export type PairSources = {
@@ -61,6 +68,7 @@ export function proveMoves(
   sources: PairSources,
   options: ProveOptions = {}
 ): MoveProof {
+  guardBlockConflicts(pairs);
   // The text compared on the head side: as written, or stripped of its types.
   const prepared = new Map<string, HeadText | undefined>();
   const prepare = (path: string): HeadText | undefined => {
@@ -108,10 +116,13 @@ export function proveMoves(
   const run = new Tally();
   const taken = new Map<string, Set<Statement>>();
   const targets = new Map<string, Map<string, string>>();
+  const blocksOf = new Map<string, Block[]>();
   const selected = pairs.map((pair) => {
     const parsed = baseOf(pair.base);
     if (!isSelection(pair)) return undefined;
     const statements = selectStatements(parsed, pair);
+    const blocks = selectBlocks(parsed, pair);
+    blocksOf.set(pair.base, [...(blocksOf.get(pair.base) ?? []), ...blocks]);
     const all = taken.get(pair.base) ?? new Set<Statement>();
     const byName =
       targets.get(pair.base) ??
@@ -122,7 +133,7 @@ export function proveMoves(
     }
     taken.set(pair.base, all);
     targets.set(pair.base, byName);
-    return statements;
+    return { statements, blocks };
   });
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
@@ -133,18 +144,23 @@ export function proveMoves(
       run.stripError(head.prepared.error);
     }
     if (baseError !== undefined || head.prepared.error !== undefined) return;
-    const statements = selected[index];
-    const base = statements
-      ? sideOfStatements(parsed, statements)
+    const choice = selected[index];
+    const base = choice
+      ? sideOfStatements(parsed, choice.statements, choice.blocks)
       : remainderSide(parsed, new Set());
+    const compared = compareMove(base, head.side, {
+      renames,
+      lookup: choice !== undefined,
+      elsewhere: [],
+      declarationTargets: targets.get(pair.base) ?? new Map(),
+    });
+    const settled = choice?.blocks.length
+      ? proveExtraction(compared, choice.blocks, pair.renames, head.parsed[0]!)
+      : undefined;
     const result = advise(
-      compareMove(base, head.side, {
-        renames,
-        lookup: statements !== undefined,
-        elsewhere: [],
-        declarationTargets: targets.get(pair.base) ?? new Map(),
-      }),
-      [head.prepared]
+      settled?.result ?? compared,
+      [head.prepared],
+      settled?.gated
     );
     run.add(
       `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
@@ -163,20 +179,27 @@ export function proveMoves(
     if (baseError !== undefined || kept?.error !== undefined) continue;
     const head =
       kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
+    const blocks = blocksOf.get(path) ?? [];
+    const compared = compareMove(
+      remainderSide(parsed, statements, blocks),
+      head?.side ?? { tokens: [], imports: [] },
+      {
+        renames,
+        lookup: false,
+        declarationTargets: targets.get(path) ?? new Map(),
+        elsewhere: pairs
+          .filter((p) => p.base === path)
+          .flatMap((p) => headOf(p.head).side.imports),
+      }
+    );
+    const settled =
+      blocks.length > 0 && head
+        ? proveSource(compared, blocks, head.parsed[0]!)
+        : undefined;
     const result = advise(
-      compareMove(
-        remainderSide(parsed, statements),
-        head?.side ?? { tokens: [], imports: [] },
-        {
-          renames,
-          lookup: false,
-          declarationTargets: targets.get(path) ?? new Map(),
-          elsewhere: pairs
-            .filter((p) => p.base === path)
-            .flatMap((p) => headOf(p.head).side.imports),
-        }
-      ),
-      kept ? [kept] : []
+      settled?.result ?? compared,
+      kept ? [kept] : [],
+      settled?.gated
     );
     const where = head ? path : `${path} (deleted at head)`;
     run.add(
@@ -190,68 +213,16 @@ export function proveMoves(
   return run.summary(problems, pairs.length);
 }
 
-// Counts and text of the compared blocks of one proof.
-export class Tally {
-  blocks: string[] = [];
-  failures = 0;
-  tolerated = 0;
-  advisory = 0;
-  unaligned = 0;
-  stripErrors = new Set<string>();
-
-  stripError(message: string): void {
-    this.stripErrors.add(message);
-  }
-
-  add(
-    title: string,
-    result: MoveComparison,
-    baseParsed: ParsedSource[],
-    headParsed: ParsedSource[]
-  ): void {
-    const failures = result.findings.filter((f) => f.fails).length;
-    const advisory = result.findings.filter((f) => f.advisory).length;
-    this.failures += failures;
-    this.advisory += advisory;
-    this.tolerated += result.findings.length - failures - advisory;
-    if (result.unaligned) this.unaligned += 1;
-    this.blocks.push(describePair(title, result, baseParsed, headParsed));
-  }
-
-  summary(problems: string[], pairs: number): MoveProof {
-    return summarize({
-      blocks: this.blocks,
-      problems,
-      failures: this.failures,
-      tolerated: this.tolerated,
-      advisory: this.advisory,
-      stripErrors: [...this.stripErrors],
-      pairs,
-      unaligned: this.unaligned,
-    });
-  }
-}
-
-export function wholeSide(files: { path: string; text: string }[]): {
-  side: Side;
-  parsed: ParsedSource[];
-} {
-  const parsed = files.map((file) => parseSource(file.path, file.text));
-  return {
-    parsed,
-    side: {
-      tokens: parsed.flatMap((p) => [
-        ...p.statements.flatMap((s) => s.tokens),
-        ...p.trailing,
-      ]),
-      imports: parsed.flatMap((p) => p.imports),
-      declared: declaredIn(parsed),
-    },
-  };
-}
-
 function label(pair: PairSpec): string {
+  const blocks = pair.blocks.map((block) => {
+    const ends =
+      block.last === block.first
+        ? block.first
+        : `${block.first} .. ${block.last}`;
+    return `block ${block.symbol}: ${ends}`;
+  });
   const parts = [
+    ...blocks,
     pair.symbols.length > 0 ? `symbols ${pair.symbols.join(", ")}` : "",
     pair.tests.length > 0
       ? `tests ${pair.tests.map((t) => JSON.stringify(t)).join(", ")}`

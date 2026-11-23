@@ -33,7 +33,15 @@ export function pair(
   head: string,
   rest: Partial<PairSpec> = {}
 ): PairSpec {
-  return { base, head, symbols: [], tests: [], ...rest };
+  return {
+    base,
+    head,
+    symbols: [],
+    tests: [],
+    blocks: [],
+    renames: [],
+    ...rest,
+  };
 }
 
 export const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);

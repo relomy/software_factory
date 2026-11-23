@@ -72,17 +72,21 @@ export function prepareHead(
   }
 }
 
-/** What differs after stripping is advisory; the flags are added to the list. */
+/**
+ * What differs after stripping is advisory; the flags are added to the list.
+ * A finding in `gated` (a block comparison's) keeps failing.
+ */
 export function advise(
   result: MoveComparison,
-  heads: HeadText[]
+  heads: HeadText[],
+  gated: ReadonlySet<Finding> = new Set()
 ): MoveComparison {
   if (!heads.some((head) => head.stripped)) return result;
   return {
     ...result,
     findings: [
       ...result.findings.map((finding) =>
-        finding.fails
+        finding.fails && !gated.has(finding)
           ? {
               ...finding,
               fails: false,
