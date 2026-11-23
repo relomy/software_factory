@@ -22,6 +22,11 @@ import {
   sideOfStatements,
 } from "./test-inventory-selection.ts";
 import {
+  advise,
+  prepareHead,
+  type HeadText,
+} from "./test-inventory-type-strip.ts";
+import {
   parseSource,
   type ParsedSource,
   type Statement,
@@ -46,35 +51,55 @@ export type PairSources = {
   readHead(path: string): string | undefined;
 };
 
-// The only place the text compared on the head side is prepared. It is the text
-// as written today; a pre-step that strips types from a `.ts` head belongs here.
-export function headSourceText(_path: string, text: string): string {
-  return text;
-}
+export type ProveOptions = {
+  /** Strip types from `.ts` heads first; see test-inventory-type-strip.ts. */
+  stripTypes?: boolean;
+};
 
-export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
-  const readHead = (path: string) => {
-    const text = sources.readHead(path);
-    return text === undefined ? undefined : headSourceText(path, text);
+export function proveMoves(
+  pairs: PairSpec[],
+  sources: PairSources,
+  options: ProveOptions = {}
+): MoveProof {
+  // The text compared on the head side: as written, or stripped of its types.
+  const prepared = new Map<string, HeadText | undefined>();
+  const prepare = (path: string): HeadText | undefined => {
+    if (!prepared.has(path)) {
+      const text = sources.readHead(path);
+      prepared.set(
+        path,
+        text === undefined
+          ? undefined
+          : prepareHead(path, text, options.stripTypes === true)
+      );
+    }
+    return prepared.get(path);
   };
-  const parsedBases = new Map<string, ParsedSource>();
-  const baseOf = (path: string): ParsedSource => {
+  const readHead = (path: string) => prepare(path)?.text;
+  // A `.ts` base is stripped like its head, so both sides are stripped code.
+  const parsedBases = new Map<
+    string,
+    { parsed: ParsedSource; error?: string }
+  >();
+  const baseEntry = (path: string) => {
     const cached = parsedBases.get(path);
     if (cached) return cached;
     const text = sources.readBase(path);
     if (text === undefined) {
       throw new Error(`${path} is not in ${sources.baseRef}`);
     }
-    const parsed = parseSource(path, text);
-    parsedBases.set(path, parsed);
-    return parsed;
+    const base = prepareHead(path, text, options.stripTypes === true);
+    const entry = { parsed: parseSource(path, base.text), error: base.error };
+    parsedBases.set(path, entry);
+    return entry;
   };
+  const baseOf = (path: string): ParsedSource => baseEntry(path).parsed;
   const headOf = (path: string) => {
-    const text = readHead(path);
-    if (text === undefined) {
+    const head = prepare(path);
+    if (head === undefined) {
       throw new Error(`${path} is not in the working tree`);
     }
-    return wholeSide([{ path, text }]);
+    return { ...wholeSide([{ path, text: head.text }]), prepared: head };
   };
   // A whole-file pair renames its base file, so an import of it may follow.
   const renames = new Map(
@@ -102,16 +127,25 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);
+    const baseError = baseEntry(pair.base).error;
+    if (baseError !== undefined) run.stripError(baseError);
+    if (head.prepared.error !== undefined) {
+      run.stripError(head.prepared.error);
+    }
+    if (baseError !== undefined || head.prepared.error !== undefined) return;
     const statements = selected[index];
     const base = statements
       ? sideOfStatements(parsed, statements)
       : remainderSide(parsed, new Set());
-    const result = compareMove(base, head.side, {
-      renames,
-      lookup: statements !== undefined,
-      elsewhere: [],
-      declarationTargets: targets.get(pair.base) ?? new Map(),
-    });
+    const result = advise(
+      compareMove(base, head.side, {
+        renames,
+        lookup: statements !== undefined,
+        elsewhere: [],
+        declarationTargets: targets.get(pair.base) ?? new Map(),
+      }),
+      [head.prepared]
+    );
     run.add(
       `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
       result,
@@ -122,19 +156,27 @@ export function proveMoves(pairs: PairSpec[], sources: PairSources): MoveProof {
   // What a seam or split leaves behind is compared like what it moves.
   for (const [path, statements] of taken) {
     const parsed = baseOf(path);
-    const text = readHead(path);
-    const head = text === undefined ? undefined : wholeSide([{ path, text }]);
-    const result = compareMove(
-      remainderSide(parsed, statements),
-      head?.side ?? { tokens: [], imports: [] },
-      {
-        renames,
-        lookup: false,
-        declarationTargets: targets.get(path) ?? new Map(),
-        elsewhere: pairs
-          .filter((p) => p.base === path)
-          .flatMap((p) => headOf(p.head).side.imports),
-      }
+    const kept = prepare(path);
+    const baseError = baseEntry(path).error;
+    if (baseError !== undefined) run.stripError(baseError);
+    if (kept?.error !== undefined) run.stripError(kept.error);
+    if (baseError !== undefined || kept?.error !== undefined) continue;
+    const head =
+      kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
+    const result = advise(
+      compareMove(
+        remainderSide(parsed, statements),
+        head?.side ?? { tokens: [], imports: [] },
+        {
+          renames,
+          lookup: false,
+          declarationTargets: targets.get(path) ?? new Map(),
+          elsewhere: pairs
+            .filter((p) => p.base === path)
+            .flatMap((p) => headOf(p.head).side.imports),
+        }
+      ),
+      kept ? [kept] : []
     );
     const where = head ? path : `${path} (deleted at head)`;
     run.add(
@@ -153,7 +195,13 @@ export class Tally {
   blocks: string[] = [];
   failures = 0;
   tolerated = 0;
+  advisory = 0;
   unaligned = 0;
+  stripErrors = new Set<string>();
+
+  stripError(message: string): void {
+    this.stripErrors.add(message);
+  }
 
   add(
     title: string,
@@ -162,8 +210,10 @@ export class Tally {
     headParsed: ParsedSource[]
   ): void {
     const failures = result.findings.filter((f) => f.fails).length;
+    const advisory = result.findings.filter((f) => f.advisory).length;
     this.failures += failures;
-    this.tolerated += result.findings.length - failures;
+    this.advisory += advisory;
+    this.tolerated += result.findings.length - failures - advisory;
     if (result.unaligned) this.unaligned += 1;
     this.blocks.push(describePair(title, result, baseParsed, headParsed));
   }
@@ -174,6 +224,8 @@ export class Tally {
       problems,
       failures: this.failures,
       tolerated: this.tolerated,
+      advisory: this.advisory,
+      stripErrors: [...this.stripErrors],
       pairs,
       unaligned: this.unaligned,
     });

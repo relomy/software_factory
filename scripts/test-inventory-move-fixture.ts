@@ -12,13 +12,19 @@ export function fixture(t: TestContext, base: Record<string, string>): Fixture {
   return f;
 }
 
-export function prove(f: Fixture, pairs: PairSpec[], patterns: string[] = []) {
+export function prove(
+  f: Fixture,
+  pairs: PairSpec[],
+  patterns: string[] = [],
+  extra: { stripTypes?: boolean; pureMove?: boolean } = {}
+) {
   return runTestInventory({
     cwd: f.root,
     baseRef: "HEAD",
     patterns,
     pureMove: false,
     pairs,
+    ...extra,
   });
 }
 
@@ -32,7 +38,11 @@ export function pair(
 
 export const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
 
-export function passes(output: string, exitCode: number) {
+/** The run passed; `advisory` is the count the final line must show. */
+export function passes(output: string, exitCode: number, advisory = 0) {
   assert.equal(exitCode, 0, output);
-  assert.equal(lastLine(output), "RESULT: PASS");
+  assert.equal(
+    lastLine(output),
+    advisory > 0 ? `RESULT: PASS (${advisory} advisory)` : "RESULT: PASS"
+  );
 }

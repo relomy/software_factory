@@ -7,7 +7,8 @@
 import type { MoveProof } from "./test-inventory-move-report.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import { pairHead, type BaseSide } from "./test-inventory-pairing.ts";
-import { headSourceText, Tally, wholeSide } from "./test-inventory-pairs.ts";
+import { Tally, wholeSide } from "./test-inventory-pairs.ts";
+import { advise, prepareHead } from "./test-inventory-type-strip.ts";
 
 export type SourceFile = { path: string; text: string };
 
@@ -15,9 +16,20 @@ export function proveScopedMove(
   base: SourceFile[],
   head: SourceFile[],
   /** Renames Git detected between base and head, as head path -> base path. */
-  renames: ReadonlyMap<string, string> = new Map()
+  renames: ReadonlyMap<string, string> = new Map(),
+  /** Strip types from `.ts` heads first; what then differs is advisory. */
+  stripTypes = false
 ): MoveProof {
-  const baseSide = wholeSide(base);
+  // A `.ts` base is stripped like its head, so both sides are stripped code.
+  const preparedBase = base.map((file) =>
+    prepareHead(file.path, file.text, stripTypes)
+  );
+  const baseSide = wholeSide(
+    base.map((file, index) => ({
+      path: file.path,
+      text: preparedBase[index]?.text ?? file.text,
+    }))
+  );
   // `export` is tolerated on either side, so it takes no part in the search.
   const baseBody = baseSide.side.tokens.filter(
     (token) => token.role !== "export"
@@ -28,9 +40,20 @@ export function proveScopedMove(
     paths: new Set(base.map((file) => file.path)),
     imports: baseSide.side.imports,
   };
+  const prepared = head.map((file) =>
+    prepareHead(file.path, file.text, stripTypes)
+  );
+  const errors = [...preparedBase, ...prepared].flatMap(
+    (file) => file.error ?? []
+  );
+  if (errors.length > 0) {
+    const run = new Tally();
+    errors.forEach((error) => run.stripError(error));
+    return run.summary([], 1);
+  }
   const heads = head
-    .map((file) =>
-      wholeSide([{ ...file, text: headSourceText(file.path, file.text) }])
+    .map((file, index) =>
+      wholeSide([{ path: file.path, text: prepared[index]?.text ?? "" }])
     )
     .map((file, index) => {
       const { origin, at, findings } = pairHead(file, pairBase, renames);
@@ -51,7 +74,10 @@ export function proveScopedMove(
       scopedOrigins.set(path, origin);
     }
   }
-  const compared = compareMove(baseSide.side, headSide.side, { scopedOrigins });
+  const compared = advise(
+    compareMove(baseSide.side, headSide.side, { scopedOrigins }),
+    prepared
+  );
   const result = {
     ...compared,
     findings: [

@@ -33,6 +33,8 @@ export type InventoryOptions = {
   pureMove: boolean;
   /** Explicit pairs for the ordered, two-sided move proof. */
   pairs?: PairSpec[];
+  /** Strip types from `.ts` heads before the move proof; see test-inventory-type-strip.ts. */
+  stripTypes?: boolean;
 };
 
 export function runTestInventory(options: InventoryOptions): {
@@ -49,7 +51,9 @@ export function runTestInventory(options: InventoryOptions): {
   }));
   const pairResult =
     pairs.length > 0
-      ? proveMoves(pairs, pairSources(root, options.baseRef))
+      ? proveMoves(pairs, pairSources(root, options.baseRef), {
+          stripTypes: options.stripTypes,
+        })
       : undefined;
   const explicit = options.patterns.map((p) => insideRepo(root, cwd, p));
   const pairPaths = pairs.flatMap((pair) => [pair.base, pair.head]);
@@ -79,7 +83,8 @@ export function runTestInventory(options: InventoryOptions): {
       ? proveScopedMove(
           inventory.scoped.base,
           inventory.scoped.head,
-          detectRenames(root, options.baseRef)
+          detectRenames(root, options.baseRef),
+          options.stripTypes
         )
       : undefined);
   if (move) {
@@ -87,8 +92,9 @@ export function runTestInventory(options: InventoryOptions): {
     reasons.push(...move.reasons);
     ok &&= move.ok;
   }
+  const advisory = move?.advisory ?? 0;
   output += ok
-    ? "RESULT: PASS\n"
+    ? `RESULT: PASS${advisory > 0 ? ` (${advisory} advisory)` : ""}\n`
     : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
   return { exitCode: ok ? 0 : 1, output };
 }
