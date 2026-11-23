@@ -1,0 +1,172 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import type { TestContext } from "node:test";
+import { retainedPublicationCommit } from "./publication-summary.ts";
+import { initializeRunRepository } from "./run-repository.mjs";
+
+type SavedState = Parameters<typeof retainedPublicationCommit>[0] & {
+  events?: unknown[];
+};
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+const otherCommit = "b".repeat(40);
+
+// A saved run whose publication started at a real commit of a real run repository: the task ref and the
+// retained publication ref both hold it, and the state and the run repository both record it as the head.
+async function publishedRun(t: TestContext) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "factory-pub-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = join(root, "source");
+  git(root, "init", "-q", "-b", "main", source);
+  git(source, "config", "user.email", "factory@example.invalid");
+  git(source, "config", "user.name", "Factory Test");
+  await writeFile(join(source, "f.txt"), "one\n");
+  git(source, "add", ".");
+  git(source, "commit", "-q", "-m", "one");
+  const taskRef = "refs/heads/factory-work";
+  const storage = await initializeRunRepository({
+    sourcePath: source,
+    startingCommit: git(source, "rev-parse", "HEAD"),
+    runId: "run-1",
+    taskId: "issue-8",
+    taskRef,
+    directory: join(root, "runtime"),
+    git,
+    record: async () => {},
+  });
+  const { repositoryPath } = storage;
+  git(repositoryPath, "config", "user.email", "factory@example.invalid");
+  git(repositoryPath, "config", "user.name", "Factory Test");
+  git(repositoryPath, "commit", "-q", "--allow-empty", "-m", "implementation");
+  const head = git(repositoryPath, "rev-parse", "HEAD");
+  const retainedRef = `refs/factory/publication/${head}`;
+  git(repositoryPath, "update-ref", taskRef, head);
+  git(repositoryPath, "update-ref", retainedRef, head);
+  const state: SavedState = {
+    currentHead: head,
+    runRepository: { ...storage, currentHead: head },
+    events: [
+      {
+        type: "publication-started",
+        branch: "factory/work",
+        commit: head,
+        retainedRef,
+      },
+    ],
+  };
+  const dropTaskRef = () =>
+    git(repositoryPath, "update-ref", "-d", taskRef, head);
+  const dropRetainedRef = () =>
+    git(repositoryPath, "update-ref", "-d", retainedRef, head);
+  const intentAt = (commit: string, ref = retainedRef): SavedState => ({
+    ...state,
+    events: [
+      {
+        type: "publication-started",
+        branch: "factory/work",
+        commit,
+        retainedRef: ref,
+      },
+    ],
+  });
+  return { state, head, retainedRef, dropTaskRef, dropRetainedRef, intentAt };
+}
+
+const COULD_NOT_BE_DETERMINED = "could not be determined";
+const UNAVAILABLE = "unavailable for recovery";
+const UNAVAILABLE_IN_REPOSITORY =
+  "unavailable for recovery in the recorded run repository";
+
+test("a saved run with no publication-started event has a retained commit that could not be determined", async (t) => {
+  const { state } = await publishedRun(t);
+  for (const events of [undefined, [], [{ type: "resume" }]]) {
+    const saved: SavedState = { ...state, events };
+    assert.equal(retainedPublicationCommit(saved), COULD_NOT_BE_DETERMINED);
+  }
+});
+
+test("a run repository that records another head than the saved run, or none, is unavailable for recovery", async (t) => {
+  const { state } = await publishedRun(t);
+  assert.equal(
+    retainedPublicationCommit({
+      ...state,
+      runRepository: { ...state.runRepository, currentHead: otherCommit },
+    }),
+    UNAVAILABLE
+  );
+  assert.equal(
+    retainedPublicationCommit({ ...state, runRepository: undefined }),
+    UNAVAILABLE
+  );
+});
+
+test("a saved head that is neither the publication intent's commit nor the published commit is unavailable for recovery", async (t) => {
+  const { intentAt } = await publishedRun(t);
+  // No published commit at all: only the intent can vouch for the head.
+  assert.equal(retainedPublicationCommit(intentAt(otherCommit)), UNAVAILABLE);
+  assert.equal(
+    retainedPublicationCommit({
+      ...intentAt(otherCommit),
+      publication: { commit: "c".repeat(40) },
+    }),
+    UNAVAILABLE
+  );
+});
+
+test("a saved head at the publication intent's commit is available while the task ref holds it, whatever commit was published", async (t) => {
+  const { state } = await publishedRun(t);
+  assert.equal(retainedPublicationCommit(state), "available");
+  assert.equal(
+    retainedPublicationCommit({
+      ...state,
+      publication: { commit: otherCommit },
+    }),
+    "available"
+  );
+});
+
+test("a saved head at the published commit is available when it differs from the intent's commit", async (t) => {
+  const { head, intentAt } = await publishedRun(t);
+  assert.equal(
+    retainedPublicationCommit({
+      ...intentAt(otherCommit),
+      publication: { commit: head },
+    }),
+    "available"
+  );
+});
+
+test("with the task ref gone, the intent's retained ref keeps its commit available", async (t) => {
+  const { state, dropTaskRef } = await publishedRun(t);
+  dropTaskRef();
+  assert.equal(retainedPublicationCommit(state), "available");
+});
+
+test("with the task ref gone, a head that is only the published commit is offered no retained ref", async (t) => {
+  const { head, retainedRef, intentAt, dropTaskRef } = await publishedRun(t);
+  dropTaskRef();
+  // The intent names the retained ref of the head, but its commit is another one: the ref belongs to the intent's
+  // commit, so it is not offered for a head that is merely the published commit.
+  assert.equal(
+    retainedPublicationCommit({
+      ...intentAt(otherCommit, retainedRef),
+      publication: { commit: head },
+    }),
+    UNAVAILABLE_IN_REPOSITORY
+  );
+});
+
+test("a run repository that cannot be reopened is unavailable for recovery in the recorded run repository", async (t) => {
+  const { state, dropTaskRef, dropRetainedRef } = await publishedRun(t);
+  dropTaskRef();
+  dropRetainedRef();
+  assert.equal(retainedPublicationCommit(state), UNAVAILABLE_IN_REPOSITORY);
+});
