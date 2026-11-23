@@ -49,18 +49,7 @@ export async function main(
     createExploreGithub,
     createActivityTracker = createProductionActivityTracker,
     gh = createGhRunner(),
-    fetchIssue = async (repo, issue) =>
-      JSON.parse(
-        await gh([
-          "issue",
-          "view",
-          String(issue),
-          "--repo",
-          repo,
-          "--json",
-          "title,body,comments,url",
-        ])
-      ),
+    fetchIssue = issueFetcher(gh),
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
@@ -91,18 +80,7 @@ export async function main(
     createWriters = bind(createWriters);
     createActivityTracker = bind(createActivityTracker);
     createExploreGithub = bind(createExploreGithub ?? productionExploreGithub);
-    fetchIssue = async (repo, issue) =>
-      JSON.parse(
-        await session.gh([
-          "issue",
-          "view",
-          String(issue),
-          "--repo",
-          repo,
-          "--json",
-          "title,body,comments,url",
-        ])
-      );
+    fetchIssue = issueFetcher(session.gh);
   }
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
@@ -263,6 +241,19 @@ async function executeRun(
     }
   );
 }
+
+const issueFetcher = (run) => async (repo, issue) =>
+  JSON.parse(
+    await run([
+      "issue",
+      "view",
+      String(issue),
+      "--repo",
+      repo,
+      "--json",
+      "title,body,comments,url",
+    ])
+  );
 
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
