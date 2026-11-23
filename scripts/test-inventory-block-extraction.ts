@@ -10,11 +10,9 @@ import {
   failing,
   keyOf,
   plain,
-  settle,
   tolerated,
   type Alignment,
   type Comparison,
-  type Settled,
 } from "./test-inventory-block-align.ts";
 import {
   functionsOf,
@@ -35,18 +33,7 @@ import {
   returns,
   unsafeDefaults,
 } from "./test-inventory-block-wrapper.ts";
-import type { MoveComparison } from "./test-inventory-move.ts";
 import type { ParsedSource, Statement } from "./test-inventory-source.ts";
-
-/** Settles a pair's comparison with its blocks; sets each block's callee. */
-export function proveExtraction(
-  compared: MoveComparison,
-  blocks: Block[],
-  substitutions: Substitution[],
-  head: ParsedSource
-): Settled {
-  return settle(compared, compareExtraction(blocks, substitutions, head));
-}
 
 /** The block against the head function that holds it; sets each block's callee. */
 export function compareExtraction(
@@ -57,6 +44,7 @@ export function compareExtraction(
   const rules = compileRules(substitutions, blocks);
   const findings: Finding[] = [];
   const inside = new Set<Token>();
+  const homes = new Set<Statement>();
   for (const block of blocks) {
     block.tokens.forEach((token) => inside.add(token));
     const wanted = block.statements.map((s) => substitute(s, rules));
@@ -75,9 +63,14 @@ export function compareExtraction(
     }
     block.callee = found.fn.name;
     found.fn.declaration.tokens.forEach((token) => inside.add(token));
+    homes.add(found.fn.declaration);
     findings.push(...extraction(wanted, found.fn, found.plan));
   }
-  return { findings: [...appliedRenames(rules), ...findings], inside };
+  return {
+    findings: [...appliedRenames(rules), ...findings],
+    inside,
+    homes: [...homes],
+  };
 }
 
 function extraction(

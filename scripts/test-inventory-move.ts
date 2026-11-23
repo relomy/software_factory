@@ -26,7 +26,13 @@ export type Side = {
 export type MoveContext = Pick<
   ImportContext,
   "renames" | "lookup" | "elsewhere" | "declarationTargets" | "scopedOrigins"
->;
+> & {
+  /**
+   * Head tokens another pair of the head file accounts for: left out of the
+   * comparison, but still the words the head's imports are checked against.
+   */
+  claimed?: ReadonlySet<Token>;
+};
 
 export type MoveComparison = {
   findings: Finding[];
@@ -44,9 +50,10 @@ export function compareMove(
   head: Side,
   context: Partial<MoveContext> = {}
 ): MoveComparison {
+  const own = head.tokens.filter((token) => !context.claimed?.has(token));
   const ops = editScript(
     base.tokens.map((token) => token.key),
-    head.tokens.map((token) => token.key)
+    own.map((token) => token.key)
   );
   const importFindings = compareImports(base.imports, head.imports, {
     renames: new Map(),
@@ -76,10 +83,7 @@ export function compareMove(
     };
   }
   return {
-    findings: [
-      ...classify(hunks(ops, base.tokens, head.tokens)),
-      ...importFindings,
-    ],
+    findings: [...classify(hunks(ops, base.tokens, own)), ...importFindings],
     importFindings,
   };
 }

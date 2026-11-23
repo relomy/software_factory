@@ -7,7 +7,12 @@ import type { MoveComparison } from "./test-inventory-move.ts";
 import type { Statement } from "./test-inventory-source.ts";
 
 /** What a block comparison found: its findings, and the code it accounted for. */
-export type Comparison = { findings: Finding[]; inside: Set<Token> };
+export type Comparison = {
+  findings: Finding[];
+  inside: Set<Token>;
+  /** The head functions that hold the blocks, once the extraction is found. */
+  homes?: Statement[];
+};
 
 /** The merged result, and the failing findings that stay failing under a strip. */
 export type Settled = { result: MoveComparison; gated: Set<Finding> };
