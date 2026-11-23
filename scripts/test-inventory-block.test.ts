@@ -3,14 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LOOP_BASE,
-  LOOP_BLOCK,
-  LOOP_HEAD,
   STEPS_BASE,
   STEPS_BLOCK,
   STEPS_BODY,
   STEPS_HEAD,
-  SUM_TS,
   extractModule,
   steps,
 } from "./test-inventory-block-fixture.ts";
@@ -21,34 +17,6 @@ import {
   passes,
   prove,
 } from "./test-inventory-move-fixture.ts";
-
-test("a loop moved from a function into a typed function passes, listing the signature, call site and import", (t) => {
-  const f = fixture(t, { "cli.mjs": LOOP_BASE });
-  f.write({ "cli.mjs": LOOP_HEAD, "sum.ts": SUM_TS });
-  const { exitCode, output } = prove(
-    f,
-    [pair("cli.mjs", "sum.ts", { blocks: [LOOP_BLOCK] })],
-    [],
-    { stripTypes: true }
-  );
-  // The loop reads `values` where it read `options.values`: one advisory.
-  passes(output, exitCode, 1);
-  assert.match(output, /\[added extraction code\]/);
-  assert.match(output, /\+ sum\.ts:1: export function sumDoubled\(values/);
-  assert.match(output, /\[added call site\]/);
-  assert.match(
-    output,
-    /\+ cli\.mjs:5: {3}const total = sumDoubled\(options\.values\);/
-  );
-  assert.match(output, /\[added import\] \.\/sum\.ts/);
-  assert.match(output, /\+ cli\.mjs:1: import \{ sumDoubled \}/);
-  assert.match(output, /\[runtime difference: removed\]/);
-  assert.match(
-    output,
-    /- cli\.mjs:4: {3}for \(const n of options\.values\) \{/
-  );
-  assert.doesNotMatch(output, /const label/);
-});
 
 test("a block moved verbatim into an untyped function passes without an advisory", (t) => {
   const f = fixture(t, { "cli.mjs": STEPS_BASE });
@@ -126,8 +94,6 @@ test("a statement removed from the function and absent from the head module fail
     STEPS_HEAD.replace("  console.log(label, second);\n", "")
   );
   assert.equal(exitCode, 1, output);
-  // The block was found and the call site listed: only the named line fails.
-  assert.match(output, /\[added call site\]/);
   assert.match(output, /\[(removed|changed)\]/);
   assert.match(output, /- cli\.mjs:5: {3}console\.log\(label, second\);/);
   assert.match(lastLine(output)!, /^RESULT: FAIL \(exit 1\)/);

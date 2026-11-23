@@ -120,7 +120,20 @@ export function groupStatements(
 
 export function parseSource(file: string, source: string): ParsedSource {
   const text = source.replace(/\r\n?/g, "\n");
-  const { statements, trailing } = groupStatements(lex(source, file), text);
+  const all = lex(source, file);
+  // A shebang is not a comment of the first import: an import inserted after
+  // it must not move it.
+  const [first] = all;
+  const shebang =
+    first?.kind === "comment" &&
+    first.start === 0 &&
+    first.text.startsWith("#!")
+      ? first
+      : undefined;
+  const { statements, trailing } = groupStatements(
+    shebang ? all.slice(1) : all,
+    text
+  );
 
   const imports: ImportDeclaration[] = [];
   for (const statement of statements) {
@@ -138,7 +151,7 @@ export function parseSource(file: string, source: string): ParsedSource {
     lines: text.split(/[\n\u2028\u2029]/),
     statements,
     imports,
-    trailing,
+    trailing: shebang ? [shebang, ...trailing] : trailing,
   };
 }
 

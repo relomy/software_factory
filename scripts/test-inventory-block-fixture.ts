@@ -38,6 +38,9 @@ export const LOOP_BLOCK = {
   last: "for (const n of options.values)",
 };
 
+/** The loop reads `values` where the source function read `options.values`. */
+export const LOOP_RENAMES = [{ from: "options.values", to: "values" }];
+
 // Two statements that must stay in order, for the untyped, strict cases.
 export const STEPS_BASE = `export async function executeRun(options) {
   const label = options.label;

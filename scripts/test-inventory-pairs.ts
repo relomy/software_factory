@@ -3,12 +3,14 @@
 // moved, so one base file can pair with several head files. Each pair is
 // compared in order on both sides (test-inventory-move.ts); the titles of a base
 // file that is split across head files are accounted for exactly once.
+import { proveExtraction } from "./test-inventory-block-extraction.ts";
+import { proveSource } from "./test-inventory-block-source.ts";
 import {
+  guardBlockConflicts,
   selectBlocks,
-  settleRemainder,
-  tolerateWrapper,
   type Block,
   type BlockSpec,
+  type Substitution,
 } from "./test-inventory-block.ts";
 import {
   compareMove,
@@ -50,6 +52,8 @@ export type PairSpec = {
   tests: string[];
   /** Blocks of statements moved out of a function of the base file. */
   blocks: BlockSpec[];
+  /** Substitutions the blocks of this pair are expected to make (`--rename`). */
+  renames: Substitution[];
 };
 
 export type PairSources = {
@@ -70,6 +74,7 @@ export function proveMoves(
   sources: PairSources,
   options: ProveOptions = {}
 ): MoveProof {
+  guardBlockConflicts(pairs);
   // The text compared on the head side: as written, or stripped of its types.
   const prepared = new Map<string, HeadText | undefined>();
   const prepare = (path: string): HeadText | undefined => {
@@ -155,9 +160,13 @@ export function proveMoves(
       elsewhere: [],
       declarationTargets: targets.get(pair.base) ?? new Map(),
     });
+    const settled = choice?.blocks.length
+      ? proveExtraction(compared, choice.blocks, pair.renames, head.parsed[0]!)
+      : undefined;
     const result = advise(
-      choice?.blocks.length ? tolerateWrapper(compared, head.side) : compared,
-      [head.prepared]
+      settled?.result ?? compared,
+      [head.prepared],
+      settled?.gated
     );
     run.add(
       `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
@@ -189,11 +198,14 @@ export function proveMoves(
           .flatMap((p) => headOf(p.head).side.imports),
       }
     );
+    const settled =
+      blocks.length > 0 && head
+        ? proveSource(compared, blocks, head.parsed[0]!)
+        : undefined;
     const result = advise(
-      blocks.length > 0
-        ? settleRemainder(compared, blocks, head?.parsed ?? [])
-        : compared,
-      kept ? [kept] : []
+      settled?.result ?? compared,
+      kept ? [kept] : [],
+      settled?.gated
     );
     const where = head ? path : `${path} (deleted at head)`;
     run.add(

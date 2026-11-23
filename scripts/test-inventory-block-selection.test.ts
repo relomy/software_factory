@@ -88,7 +88,7 @@ test("a block names a declared function and anchors that each match one statemen
 test("the command line takes a block as <function>: <first> .. <last>", (t) => {
   const f = fixture(t, { "cli.mjs": LOOP_BASE });
   f.write({ "cli.mjs": LOOP_HEAD, "sum.ts": SUM_TS });
-  const run = (block: string) =>
+  const run = (block: string, rename: string[] = []) =>
     spawnSync(
       process.execPath,
       [
@@ -99,15 +99,32 @@ test("the command line takes a block as <function>: <first> .. <last>", (t) => {
         "cli.mjs=sum.ts",
         "--block",
         block,
+        ...rename,
         "--strip-types",
       ],
       { cwd: f.root, encoding: "utf8" }
     );
   const ok = run(
-    "executeRun: let total = 0; .. for (const n of options.values)"
+    "executeRun: let total = 0; .. for (const n of options.values)",
+    ["--rename", "options.values=values"]
   );
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.equal(lastLine(ok.stdout), "RESULT: PASS (1 advisory)");
+  assert.equal(lastLine(ok.stdout), "RESULT: PASS");
+  const unrenamed = run(
+    "executeRun: let total = 0; .. for (const n of options.values)"
+  );
+  assert.equal(unrenamed.status, 1, unrenamed.stdout);
+  assert.match(lastLine(unrenamed.stdout)!, /^RESULT: FAIL \(exit 1\)/);
+  const noBlock = spawnSync(
+    process.execPath,
+    [CLI, "--base", "HEAD", "--pair", "cli.mjs=sum.ts", "--rename", "a=b"],
+    { cwd: f.root, encoding: "utf8" }
+  );
+  assert.equal(noBlock.status, 2);
+  assert.match(noBlock.stderr, /--rename needs a --block on the same --pair/);
+  const noEquals = run("executeRun: let total = 0;", ["--rename", "options"]);
+  assert.equal(noEquals.status, 2);
+  assert.match(noEquals.stderr, /--rename takes <from>=<to>/);
   const bad = run("executeRun");
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /--block takes <function>: <first statement>/);
@@ -118,4 +135,62 @@ test("the command line takes a block as <function>: <first> .. <last>", (t) => {
   );
   assert.equal(orphan.status, 2);
   assert.match(orphan.stderr, /--block must follow a --pair/);
+  const orphanRename = spawnSync(
+    process.execPath,
+    [CLI, "--base", "HEAD", "--rename", "a=b"],
+    { cwd: f.root, encoding: "utf8" }
+  );
+  assert.equal(orphanRename.status, 2);
+  assert.match(orphanRename.stderr, /--rename must follow a --pair/);
+});
+
+test("a block end that matches several statements after the start is ambiguous", (t) => {
+  const f = fixture(t, { "cli.mjs": STEPS_BASE });
+  f.write({
+    "cli.mjs": STEPS_HEAD,
+    "extract.mjs": extractModule(STEPS_BODY),
+  });
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("cli.mjs", "extract.mjs", {
+          blocks: [{ ...STEPS_BLOCK, last: "const" }],
+        }),
+      ]),
+    /block end `const` matches 2 statements after the block start in executeRun; lengthen it/
+  );
+});
+
+test("a block cannot share a pair or a base file's function with --symbol", (t) => {
+  const f = fixture(t, { "cli.mjs": STEPS_BASE });
+  f.write({
+    "cli.mjs": STEPS_HEAD,
+    "extract.mjs": extractModule(STEPS_BODY),
+  });
+  const block = { blocks: [STEPS_BLOCK] };
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("cli.mjs", "extract.mjs", { ...block, symbols: ["executeRun"] }),
+      ]),
+    /block in executeRun: the whole function is also selected by --symbol/
+  );
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("cli.mjs", "extract.mjs", block),
+        pair("cli.mjs", "extract.mjs", { symbols: ["executeRun"] }),
+      ]),
+    /block in executeRun: the whole function is also selected by --symbol/
+  );
+  assert.throws(
+    () =>
+      prove(f, [
+        pair("cli.mjs", "extract.mjs", {
+          ...block,
+          symbols: ["other"],
+        }),
+      ]),
+    /--block cannot share a --pair with --symbol or --test/
+  );
 });
