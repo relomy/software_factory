@@ -76,18 +76,24 @@ export function proveMoves(
     return prepared.get(path);
   };
   const readHead = (path: string) => prepare(path)?.text;
-  const parsedBases = new Map<string, ParsedSource>();
-  const baseOf = (path: string): ParsedSource => {
+  // A `.ts` base is stripped like its head, so both sides are stripped code.
+  const parsedBases = new Map<
+    string,
+    { parsed: ParsedSource; error?: string }
+  >();
+  const baseEntry = (path: string) => {
     const cached = parsedBases.get(path);
     if (cached) return cached;
     const text = sources.readBase(path);
     if (text === undefined) {
       throw new Error(`${path} is not in ${sources.baseRef}`);
     }
-    const parsed = parseSource(path, text);
-    parsedBases.set(path, parsed);
-    return parsed;
+    const base = prepareHead(path, text, options.stripTypes === true);
+    const entry = { parsed: parseSource(path, base.text), error: base.error };
+    parsedBases.set(path, entry);
+    return entry;
   };
+  const baseOf = (path: string): ParsedSource => baseEntry(path).parsed;
   const headOf = (path: string) => {
     const head = prepare(path);
     if (head === undefined) {
@@ -121,10 +127,12 @@ export function proveMoves(
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);
+    const baseError = baseEntry(pair.base).error;
+    if (baseError !== undefined) run.stripError(baseError);
     if (head.prepared.error !== undefined) {
       run.stripError(head.prepared.error);
-      return;
     }
+    if (baseError !== undefined || head.prepared.error !== undefined) return;
     const statements = selected[index];
     const base = statements
       ? sideOfStatements(parsed, statements)
@@ -149,10 +157,10 @@ export function proveMoves(
   for (const [path, statements] of taken) {
     const parsed = baseOf(path);
     const kept = prepare(path);
-    if (kept?.error !== undefined) {
-      run.stripError(kept.error);
-      continue;
-    }
+    const baseError = baseEntry(path).error;
+    if (baseError !== undefined) run.stripError(baseError);
+    if (kept?.error !== undefined) run.stripError(kept.error);
+    if (baseError !== undefined || kept?.error !== undefined) continue;
     const head =
       kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
     const result = advise(

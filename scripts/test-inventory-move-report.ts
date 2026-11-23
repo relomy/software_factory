@@ -5,7 +5,13 @@ import type { Finding } from "./test-inventory-finding.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
 
-export type MoveProof = { ok: boolean; text: string; reasons: string[] };
+export type MoveProof = {
+  ok: boolean;
+  text: string;
+  reasons: string[];
+  /** Advisory lines listed (not gated); the final RESULT line shows the count. */
+  advisory: number;
+};
 
 /** Differences listed per pair; the count in the summary stays complete. */
 const MAX_LISTED = 40;
@@ -137,5 +143,10 @@ export function summarize(input: {
     ...problems,
     `move proof: ${plural(pairs, "pair")}, ${counts.join(", ")}`,
   ];
-  return { ok: reasons.length === 0, text: `${lines.join("\n")}\n`, reasons };
+  return {
+    ok: reasons.length === 0,
+    text: `${lines.join("\n")}\n`,
+    reasons,
+    advisory,
+  };
 }

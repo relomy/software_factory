@@ -92,8 +92,9 @@ export function runTestInventory(options: InventoryOptions): {
     reasons.push(...move.reasons);
     ok &&= move.ok;
   }
+  const advisory = move?.advisory ?? 0;
   output += ok
-    ? "RESULT: PASS\n"
+    ? `RESULT: PASS${advisory > 0 ? ` (${advisory} advisory)` : ""}\n`
     : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
   return { exitCode: ok ? 0 : 1, output };
 }

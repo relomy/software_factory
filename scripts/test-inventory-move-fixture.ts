@@ -38,7 +38,11 @@ export function pair(
 
 export const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
 
-export function passes(output: string, exitCode: number) {
+/** The run passed; `advisory` is the count the final line must show. */
+export function passes(output: string, exitCode: number, advisory = 0) {
   assert.equal(exitCode, 0, output);
-  assert.equal(lastLine(output), "RESULT: PASS");
+  assert.equal(
+    lastLine(output),
+    advisory > 0 ? `RESULT: PASS (${advisory} advisory)` : "RESULT: PASS"
+  );
 }

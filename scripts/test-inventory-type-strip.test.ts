@@ -46,7 +46,7 @@ test("a typed copy with a generic argument, ! and as is proven equal to the unty
   const f = fixture(t, { "a.mjs": UNTYPED });
   f.write({ "a.mjs": "", "a.ts": TYPED });
   const { exitCode, output } = prove(f, [pair("a.mjs", "a.ts")]);
-  passes(output, exitCode);
+  passes(output, exitCode, 1);
   assert.match(
     output,
     /move proof: 1 pair, 0 differences, 1 tolerated, 1 advisory/
@@ -109,7 +109,7 @@ test("a runtime difference is listed as advisory and does not fail the run", (t)
     "a.ts": TYPED.replace("index += 1", "index += 2"),
   });
   const { exitCode, output } = prove(f, [pair("a.mjs", "a.ts")]);
-  passes(output, exitCode);
+  passes(output, exitCode, 2);
   assert.match(output, /\[runtime difference: changed\]/);
   assert.match(output, /\+ a\.ts:\d+: .*index \+= 2/);
   assert.match(output, /- a\.mjs:\d+: .*index \+= 1/);
@@ -130,7 +130,7 @@ test("! and satisfies are flagged with their source lines", (t) => {
       "const size = items!.length;\nconst config = { a: 1 } satisfies Config;\nconst left = !value;\n",
   });
   const { exitCode, output } = prove(f, [pair("a.mjs", "a.ts")]);
-  passes(output, exitCode);
+  passes(output, exitCode, 3);
   assert.match(
     output,
     /\[erased non-null assertion\] a\.ts:1: .*items!\.length/
@@ -209,4 +209,47 @@ test("--pure-move reports a head that cannot be stripped as a strip error", (t) 
   assert.equal(exitCode, 1, output);
   assert.match(output, /type strip error: a\.ts: .*enum/);
   assert.match(lastLine(output) ?? "", /type strip: 1 error/);
+});
+
+const TYPED_BASE = `export function total(items: number[]): number {
+  let sum = 0;
+  for (const item of items) sum += item;
+  return sum;
+}
+
+export function label(name: string | undefined): string {
+  return (name ?? "").trim();
+}
+`;
+
+test("a typed .ts base is stripped like its head, so a real change is one advisory and not an annotation per line", (t) => {
+  const f = fixture(t, { "a.ts": TYPED_BASE });
+  f.write({
+    "a.ts": "",
+    "b.ts": TYPED_BASE.replace("sum += item", "sum -= item"),
+  });
+  const { exitCode, output } = prove(f, [pair("a.ts", "b.ts")]);
+  passes(output, exitCode, 1);
+  assert.equal(output.match(/\[runtime difference/g)?.length, 1, output);
+  assert.match(output, /\+ b\.ts:\d+: .*sum -= item/);
+  assert.match(output, /- a\.ts:\d+: .*sum \+= item/);
+});
+
+test("a typed .ts to .ts pair with only a moved block passes with no advisory", (t) => {
+  const f = fixture(t, { "a.ts": TYPED_BASE });
+  const [total, label] = TYPED_BASE.trimEnd().split("\n\n");
+  f.write({ "a.ts": `${total}\n`, "b.ts": `${label}\n` });
+  const { exitCode, output } = prove(f, [
+    pair("a.ts", "b.ts", { symbols: ["label"] }),
+  ]);
+  passes(output, exitCode);
+  assert.doesNotMatch(output, /advisory/);
+});
+
+test("a typed .ts base that cannot be stripped is a strip error", (t) => {
+  const f = fixture(t, { "a.ts": "export enum Mode {\n  A,\n}\n" });
+  f.write({ "a.ts": "", "b.ts": "export const run = 1;\n" });
+  const { exitCode, output } = prove(f, [pair("a.ts", "b.ts")]);
+  assert.equal(exitCode, 1, output);
+  assert.match(output, /type strip error: a\.ts: .*enum/);
 });

@@ -20,7 +20,16 @@ export function proveScopedMove(
   /** Strip types from `.ts` heads first; what then differs is advisory. */
   stripTypes = false
 ): MoveProof {
-  const baseSide = wholeSide(base);
+  // A `.ts` base is stripped like its head, so both sides are stripped code.
+  const preparedBase = base.map((file) =>
+    prepareHead(file.path, file.text, stripTypes)
+  );
+  const baseSide = wholeSide(
+    base.map((file, index) => ({
+      path: file.path,
+      text: preparedBase[index]?.text ?? file.text,
+    }))
+  );
   // `export` is tolerated on either side, so it takes no part in the search.
   const baseBody = baseSide.side.tokens.filter(
     (token) => token.role !== "export"
@@ -34,7 +43,9 @@ export function proveScopedMove(
   const prepared = head.map((file) =>
     prepareHead(file.path, file.text, stripTypes)
   );
-  const errors = prepared.flatMap((file) => file.error ?? []);
+  const errors = [...preparedBase, ...prepared].flatMap(
+    (file) => file.error ?? []
+  );
   if (errors.length > 0) {
     const run = new Tally();
     errors.forEach((error) => run.stripError(error));

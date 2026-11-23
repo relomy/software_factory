@@ -12,11 +12,12 @@
 // the top-level declarations or test( titles of the base file that moved, so one
 // base file can pair with several head files. --pure-move without pairs treats
 // all scoped files at base and at head as one pair, each side in path order.
-// --strip-types first strips the types of each .ts head file, for a typed copy
-// of untyped code; runtime differences then are advisory, not a gate.
+// --strip-types first strips the types of each .ts base and head file, for a
+// typed copy of untyped code; runtime differences then are advisory, not a gate.
 // A pair of production files needs no test path; the inventory is skipped when
 // no test file is in scope.
-// The final output line is RESULT: PASS, RESULT: FAIL (exit 1): <reasons>, or
+// The final output line is RESULT: PASS (RESULT: PASS (N advisory) when N > 0
+// advisories were listed), RESULT: FAIL (exit 1): <reasons>, or
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
 import type { PairSpec } from "./test-inventory-pairs.ts";
@@ -36,7 +37,7 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
-  --strip-types strip the types of every .ts head file (module.stripTypeScriptTypes,
+  --strip-types strip the types of every .ts base and head file (module.stripTypeScriptTypes,
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
                 reported apart from any diff. What then differs is advisory:
