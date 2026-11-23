@@ -7,17 +7,24 @@ import test from "node:test";
 import { main } from "./cli.mjs";
 import {
   commitFile,
-  exists,
   factoryJson,
   recordingRunners,
-  reviewPrEnvironment,
   runCli,
   withRoot,
   writeTask,
 } from "./cli-config-fixtures.ts";
+import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 
-async function checksFailedRun({ root, repository, stateDir }) {
+async function checksFailedRun({
+  root,
+  repository,
+  stateDir,
+}: {
+  root: string;
+  repository: string;
+  stateDir: string;
+}) {
   const head = await commitFile(
     repository,
     ".factory.json",
@@ -62,7 +69,7 @@ test("a recorded historical provider retains its alias without adding resolved i
     let created = false;
     assert.equal(
       await runCli([...args, "--runner", "sandcastle", "--resume-checks"], {
-        createPhaseRunner: (options) => {
+        createPhaseRunner: async (options: RunnerArguments[0]) => {
           created = true;
           assert.deepEqual(options.modelSelection, {
             provider: "codex",
@@ -89,12 +96,12 @@ test("legacy checks remain available but sandcastle and a replacement model cann
     saved.executionConfig.model = "old-alias";
     await writeFile(statePath, JSON.stringify(saved));
     const recovery = [...args, "--runner", "sandcastle", "--resume-checks"];
-    const phases = [];
+    const phases: string[] = [];
     let pass = false;
-    const createPhaseRunner = (options) => {
+    const createPhaseRunner = async (options: RunnerArguments[0]) => {
       assert.equal(options.modelSelection, null);
       return {
-        run: async (phase) => {
+        run: async (phase: string) => {
           phases.push(phase);
           return pass
             ? { result: "passed" }
@@ -130,7 +137,7 @@ for (const provider of ["codex", "claude"])
       await writeFile(statePath, JSON.stringify(saved));
       const before = await readFile(statePath, "utf8");
       let created = false;
-      const createPhaseRunner = (options) => {
+      const createPhaseRunner = async (options: RunnerArguments[0]) => {
         created = true;
         assert.deepEqual(
           options.modelSelection,
@@ -209,17 +216,18 @@ test("--resume-checks on a saved independent run reopens its recorded repository
     const before = await readFile(statePath, "utf8");
 
     const resumed = recordingRunners();
-    const errors = [];
+    const errors: string[] = [];
     const logError = console.error;
     console.error = (message) => errors.push(String(message));
     let code;
     try {
-      code = await main([...args, "--resume-checks"], {
+      const deps = {
         coordinatorIdentity,
         createPhaseRunner: resumed.createPhaseRunner,
-      });
+      };
+      code = await main([...args, "--resume-checks"], deps);
     } catch (error) {
-      errors.push(error.message);
+      errors.push((error as Error).message);
     } finally {
       console.error = logError;
     }
@@ -266,104 +274,3 @@ test("--resume-checks refuses a saved state that records no check commands", () 
     );
     assert.deepEqual(resumed.created, []);
   }));
-
-test("--review-pr takes its commands from the base branch tip on origin, and checks the PR head", () =>
-  reviewPrEnvironment(
-    async ({
-      args,
-      createWriters,
-      writes,
-      stateDir,
-      baseTip,
-      branchPoint,
-      prHead,
-    }) => {
-      const runners = recordingRunners({
-        checks: () => ({ result: "failed", findings: ["red"] }),
-      });
-      await runCli(args, {
-        createWriters,
-        createPhaseRunner: runners.createPhaseRunner,
-      });
-      assert.deepEqual(runners.created, [{ checks: ["base-check"] }]);
-      const checks = runners.phases.find(({ phase }) => phase === "checks");
-      assert.equal(checks.context.currentHead, prHead);
-      const saved = JSON.parse(
-        await readFile(join(stateDir, "review-7.json"), "utf8")
-      );
-      assert.deepEqual(saved.executionConfig.checkCommands, ["base-check"]);
-      assert.equal(saved.executionConfig.factoryConfigCommit, baseTip);
-      assert.equal(saved.startingCommit, prHead);
-      // The review compares against the merge-base with the fetched base tip, wired through the CLI.
-      assert.deepEqual(
-        {
-          targetBranch: saved.pullRequestReview.targetBranch,
-          targetTip: saved.pullRequestReview.targetTip,
-          mergeBase: saved.pullRequestReview.mergeBase,
-          head: saved.pullRequestReview.head,
-          diffEmpty: saved.pullRequestReview.diffEmpty,
-        },
-        {
-          targetBranch: "main",
-          targetTip: baseTip,
-          mergeBase: branchPoint,
-          head: prHead,
-          diffEmpty: false,
-        }
-      );
-      assert.equal(checks.context.reviewBase, branchPoint);
-      assert.deepEqual(writes, []);
-    },
-    { baseConfig: factoryJson({ checks: ["base-check"] }) }
-  ));
-
-test("--review-pr with an invalid config at the base tip makes no GitHub write and no state", () =>
-  reviewPrEnvironment(
-    async ({ args, createWriters, writes, stateDir }) => {
-      const runners = recordingRunners();
-      await assert.rejects(
-        runCli(args, {
-          createWriters,
-          createPhaseRunner: runners.createPhaseRunner,
-        }),
-        /\.factory\.json at .{7}: not valid JSON/
-      );
-      assert.deepEqual(runners.created, []);
-      assert.deepEqual(writes, []);
-      assert.equal(await exists(stateDir), false);
-    },
-    { baseConfig: "{ nope" }
-  ));
-
-test("--review-pr whose pull request head is neither local nor fetchable from origin fails with a clear message before any state or runner", () =>
-  reviewPrEnvironment(
-    async ({ args, createWriters, writes, stateDir }) => {
-      const missingHead = "9".repeat(40);
-      const runners = recordingRunners();
-      await assert.rejects(
-        runCli(args, {
-          createWriters: async (options) => {
-            const writers = await createWriters(options);
-            return {
-              ...writers,
-              tracker: {
-                ...writers.tracker,
-                getPullRequest: async (number) => ({
-                  ...(await writers.tracker.getPullRequest(number)),
-                  head: missingHead,
-                }),
-              },
-            };
-          },
-          createPhaseRunner: runners.createPhaseRunner,
-        }),
-        new RegExp(
-          `Pull request head ${missingHead} is not available in .* and could not be fetched from origin`
-        )
-      );
-      assert.deepEqual(runners.created, []);
-      assert.deepEqual(writes, []);
-      assert.equal(await exists(stateDir), false);
-    },
-    { baseConfig: factoryJson({ checks: ["base-check"] }) }
-  ));

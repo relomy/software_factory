@@ -19,7 +19,7 @@ type PhaseHandlers = Record<string, (context: PhaseContext) => unknown>;
 type RootPaths = { root: string; repository: string; stateDir: string };
 type ReviewPrEnvironment = {
   args: string[];
-  createWriters: () => Promise<unknown>;
+  createWriters: CreateWriters;
   writes: string[];
   stateDir: string;
   baseTip: string;
@@ -211,7 +211,7 @@ export async function reviewPrEnvironment(
         "--state-dir",
         stateDir,
       ],
-      createWriters,
+      createWriters: fakeOf<CreateWriters>(createWriters),
       writes,
       stateDir,
       baseTip,
