@@ -117,10 +117,6 @@
   "coordinator/cli-implement-routing.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/cli-independent-task.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/cli-output.mjs": {
     "typescript-only": 1
   },
