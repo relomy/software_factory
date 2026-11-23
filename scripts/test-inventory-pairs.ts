@@ -4,6 +4,13 @@
 // compared in order on both sides (test-inventory-move.ts); the titles of a base
 // file that is split across head files are accounted for exactly once.
 import {
+  selectBlocks,
+  settleRemainder,
+  tolerateWrapper,
+  type Block,
+  type BlockSpec,
+} from "./test-inventory-block.ts";
+import {
   compareMove,
   type MoveComparison,
   type Side,
@@ -41,6 +48,8 @@ export type PairSpec = {
   symbols: string[];
   /** Titles of the top-level `test(` calls moved from the base file. */
   tests: string[];
+  /** Blocks of statements moved out of a function of the base file. */
+  blocks: BlockSpec[];
 };
 
 export type PairSources = {
@@ -108,10 +117,13 @@ export function proveMoves(
   const run = new Tally();
   const taken = new Map<string, Set<Statement>>();
   const targets = new Map<string, Map<string, string>>();
+  const blocksOf = new Map<string, Block[]>();
   const selected = pairs.map((pair) => {
     const parsed = baseOf(pair.base);
     if (!isSelection(pair)) return undefined;
     const statements = selectStatements(parsed, pair);
+    const blocks = selectBlocks(parsed, pair);
+    blocksOf.set(pair.base, [...(blocksOf.get(pair.base) ?? []), ...blocks]);
     const all = taken.get(pair.base) ?? new Set<Statement>();
     const byName =
       targets.get(pair.base) ??
@@ -122,7 +134,7 @@ export function proveMoves(
     }
     taken.set(pair.base, all);
     targets.set(pair.base, byName);
-    return statements;
+    return { statements, blocks };
   });
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
@@ -133,17 +145,18 @@ export function proveMoves(
       run.stripError(head.prepared.error);
     }
     if (baseError !== undefined || head.prepared.error !== undefined) return;
-    const statements = selected[index];
-    const base = statements
-      ? sideOfStatements(parsed, statements)
+    const choice = selected[index];
+    const base = choice
+      ? sideOfStatements(parsed, choice.statements, choice.blocks)
       : remainderSide(parsed, new Set());
+    const compared = compareMove(base, head.side, {
+      renames,
+      lookup: choice !== undefined,
+      elsewhere: [],
+      declarationTargets: targets.get(pair.base) ?? new Map(),
+    });
     const result = advise(
-      compareMove(base, head.side, {
-        renames,
-        lookup: statements !== undefined,
-        elsewhere: [],
-        declarationTargets: targets.get(pair.base) ?? new Map(),
-      }),
+      choice?.blocks.length ? tolerateWrapper(compared, head.side) : compared,
       [head.prepared]
     );
     run.add(
@@ -163,19 +176,23 @@ export function proveMoves(
     if (baseError !== undefined || kept?.error !== undefined) continue;
     const head =
       kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
+    const blocks = blocksOf.get(path) ?? [];
+    const compared = compareMove(
+      remainderSide(parsed, statements, blocks),
+      head?.side ?? { tokens: [], imports: [] },
+      {
+        renames,
+        lookup: false,
+        declarationTargets: targets.get(path) ?? new Map(),
+        elsewhere: pairs
+          .filter((p) => p.base === path)
+          .flatMap((p) => headOf(p.head).side.imports),
+      }
+    );
     const result = advise(
-      compareMove(
-        remainderSide(parsed, statements),
-        head?.side ?? { tokens: [], imports: [] },
-        {
-          renames,
-          lookup: false,
-          declarationTargets: targets.get(path) ?? new Map(),
-          elsewhere: pairs
-            .filter((p) => p.base === path)
-            .flatMap((p) => headOf(p.head).side.imports),
-        }
-      ),
+      blocks.length > 0
+        ? settleRemainder(compared, blocks, head?.parsed ?? [])
+        : compared,
       kept ? [kept] : []
     );
     const where = head ? path : `${path} (deleted at head)`;
@@ -251,7 +268,15 @@ export function wholeSide(files: { path: string; text: string }[]): {
 }
 
 function label(pair: PairSpec): string {
+  const blocks = pair.blocks.map((block) => {
+    const ends =
+      block.last === block.first
+        ? block.first
+        : `${block.first} .. ${block.last}`;
+    return `block ${block.symbol}: ${ends}`;
+  });
   const parts = [
+    ...blocks,
     pair.symbols.length > 0 ? `symbols ${pair.symbols.join(", ")}` : "",
     pair.tests.length > 0
       ? `tests ${pair.tests.map((t) => JSON.stringify(t)).join(", ")}`

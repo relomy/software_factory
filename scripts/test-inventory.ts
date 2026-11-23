@@ -1,7 +1,8 @@
 // Proves that a test split, move or rename lost no test, and that a move changed
 // nothing else:
 //   node scripts/test-inventory.ts [--base <ref>] [--pure-move]
-//     [--pair <base path>=<head path> [--symbol <name>]... [--test <title>]...]...
+//     [--pair <base path>=<head path> [--symbol <name>]... [--test <title>]...
+//       [--block "<function>: <first> .. <last>"]...]...
 //     [paths or globs...]
 // Compares the inventory (full test name plus outcome) at the base ref with the
 // working tree. Give the old and the new paths when files were renamed or split.
@@ -10,7 +11,11 @@
 // ignored, an added `export` and added imports are tolerated and listed, and
 // every other difference is reported. --symbol and --test after a --pair select
 // the top-level declarations or test( titles of the base file that moved, so one
-// base file can pair with several head files. --pure-move without pairs treats
+// base file can pair with several head files. --block selects statements inside
+// a function instead: the body statements of <function> from the one starting
+// with <first> to the one starting with <last>, compared with the head file that
+// holds them; the code the function gained is its call site and is listed.
+// --pure-move without pairs treats
 // all scoped files at base and at head as one pair, each side in path order.
 // --strip-types first strips the types of each .ts base and head file, for a
 // typed copy of untyped code; runtime differences then are advisory, not a gate.
@@ -20,10 +25,11 @@
 // advisories were listed), RESULT: FAIL (exit 1): <reasons>, or
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
+import { parseBlockSpec } from "./test-inventory-block.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   --pair <base path>=<head path>
                 ordered, two-sided move proof of the base file at the base ref
@@ -37,6 +43,14 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
+  --block "<function>: <first> .. <last>"
+                with the preceding --pair: only the statements of the body of
+                this top-level function, from the one that starts with <first>
+                to the one that starts with <last> (source text, whitespace
+                ignored; each must match one statement; no ".." is one
+                statement), moved to the head file, which the block is compared
+                with. What the function gained is its call site, listed as
+                tolerated; any other token it lost is a difference. Repeatable
   --strip-types strip the types of every .ts base and head file (module.stripTypeScriptTypes,
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
@@ -56,7 +70,7 @@ function oneLineMessage(error: unknown): string {
     .join("; ");
 }
 
-// --symbol and --test belong to the --pair before them.
+// --symbol, --test and --block belong to the --pair before them.
 function collectPairs(
   tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"]
 ): PairSpec[] {
@@ -74,11 +88,13 @@ function collectPairs(
         head: value.slice(at + 1),
         symbols: [],
         tests: [],
+        blocks: [],
       });
-    } else if (token.name === "symbol" || token.name === "test") {
+    } else if (["symbol", "test", "block"].includes(token.name)) {
       const pair = pairs.at(-1);
       if (!pair) throw new Error(`--${token.name} must follow a --pair`);
-      (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
+      if (token.name === "block") pair.blocks.push(parseBlockSpec(value));
+      else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
     }
   }
   return pairs;
@@ -91,6 +107,7 @@ const OPTIONS = {
   pair: { type: "string", multiple: true },
   symbol: { type: "string", multiple: true },
   test: { type: "string", multiple: true },
+  block: { type: "string", multiple: true },
   help: { type: "boolean", default: false },
 } as const;
 type ParseConfig = {
