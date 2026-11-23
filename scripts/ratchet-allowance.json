@@ -111,10 +111,6 @@
   "coordinator/claude-seatbelt.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/cli-factory-config.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/cli-fixture-identity.mjs": {
     "typescript-only": 1
   },
