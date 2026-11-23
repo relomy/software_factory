@@ -57,7 +57,7 @@ const PULL = [{ from: "pull", to: "pr" }];
 
 test("an undotted rename changes bindings and references, not properties or keys, and is printed with its count", (t) => {
   const { exitCode, output } = admit(t, PULL);
-  passes(output, exitCode);
+  passes(output, exitCode, 1);
   assert.match(output, /\[applied rename\] pull -> pr \(3 occurrences\)/);
 });
 
@@ -158,7 +158,7 @@ function paths(t: test.TestContext, base: string, from: string) {
 
 test("a dotted rename replaces a whole member-expression path and keeps the rest of it", (t) => {
   const { exitCode, output } = paths(t, PATHS_BASE, "options.values");
-  passes(output, exitCode);
+  passes(output, exitCode, 1);
   assert.match(
     output,
     /\[applied rename\] options\.values -> values \(2 occurrences\)/
@@ -197,4 +197,90 @@ test("a rename takes an identifier or a dotted path on each side", () => {
   ]) {
     assert.throws(() => parseSubstitution(bad), /--rename takes <from>=<to>/);
   }
+});
+
+test("two renames may not share a <to>, and a <to> may not be another rename's <from>", (t) => {
+  assert.throws(
+    () =>
+      admit(t, [
+        { from: "pull", to: "z" },
+        { from: "issue", to: "z" },
+      ]),
+    /--rename pull=z and --rename issue=z share <to> z/
+  );
+  assert.throws(
+    () =>
+      admit(t, [
+        { from: "pull", to: "issue" },
+        { from: "issue", to: "x" },
+      ]),
+    /--rename pull=issue: issue is also the <from> of --rename issue=x/
+  );
+});
+
+const SHORT_BASE = `export async function run(options, hostAccess, stateDirectory) {
+  let seen;
+  if (ready) {
+    seen = go({ stateDirectory, hostAccess });
+  }
+  return seen;
+}
+`;
+const SHORT_HEAD = `import { admit } from "./admit.mjs";
+
+export async function run(options, hostAccess, stateDirectory) {
+  const admitted = admit(ready, stateDirectory, hostAccess);
+  return seen;
+}
+`;
+const shortModule = (
+  object: string
+) => `export function admit(ready, dir, hostAccess) {
+  let seen;
+  if (ready) {
+    seen = go(${object});
+  }
+  return { seen };
+}
+`;
+
+function shorthand(
+  t: test.TestContext,
+  renames: { from: string; to: string }[],
+  object = "{ stateDirectory: dir, hostAccess }"
+) {
+  const f = fixture(t, { "cli.mjs": SHORT_BASE });
+  f.write({ "cli.mjs": SHORT_HEAD, "admit.mjs": shortModule(object) });
+  return prove(f, [
+    pair("cli.mjs", "admit.mjs", {
+      blocks: [{ symbol: "run", first: "let seen;", last: "if (ready)" }],
+      renames,
+    }),
+  ]);
+}
+
+test("a shorthand object key is a name: a <to> equal to it collides", (t) => {
+  assert.throws(
+    () => shorthand(t, [{ from: "hostAccess", to: "stateDirectory" }]),
+    /--rename hostAccess=stateDirectory: stateDirectory already occurs in the block/
+  );
+});
+
+test("a shorthand object key is matchable and keeps its key", (t) => {
+  const renames = [{ from: "stateDirectory", to: "dir" }];
+  const { exitCode, output } = shorthand(t, renames);
+  passes(output, exitCode, 1);
+  assert.match(
+    output,
+    /\[applied rename\] stateDirectory -> dir \(1 occurrence\)/
+  );
+  const wrongKey = shorthand(t, renames, "{ dir, hostAccess }");
+  assert.equal(wrongKey.exitCode, 1, wrongKey.output);
+  assert.match(wrongKey.output, /stateDirectory/);
+});
+
+test("a rename in a block body is not mistaken for a shorthand", (t) => {
+  const { exitCode, output } = admit(t, PULL);
+  passes(output, exitCode, 1);
+  assert.match(output, /pull -> pr \(3 occurrences\)/);
 });

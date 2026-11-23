@@ -42,6 +42,55 @@ export function parameters({ code }: Statement): Set<string> {
   return names;
 }
 
+// A default that is a literal: after the `=` at `at`, how many tokens it
+// takes, or 0 when it is anything that can run code (a call, a name, a member,
+// a regular expression, a template with expressions, a tagged template).
+function literalDefault(tokens: Token[], at: number): number {
+  const [first, second] = [tokens[at + 1], tokens[at + 2]];
+  let length = 0;
+  if (!first) length = 0;
+  else if (first.kind === "number" || first.kind === "string") length = 1;
+  else if (first.kind === "template" && !first.text.endsWith("${")) length = 1;
+  else if (first.kind === "word" && LITERAL_WORDS.has(first.text)) length = 1;
+  else if (first.text === "-" && second?.kind === "number") length = 2;
+  else if (first.text === "[" && second?.text === "]") length = 2;
+  else if (first.text === "{" && second?.text === "}") length = 2;
+  const after = tokens[at + 1 + length]?.text;
+  return length > 0 && [",", ")", "}", "]", undefined].includes(after)
+    ? length
+    : 0;
+}
+
+/** The defaults in the function's parameter list that are not literals. */
+export function unsafeDefaults({ code }: Statement): Token[][] {
+  const open = code.findIndex((token) => token.text === "(");
+  const found: Token[][] = [];
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    const token = code[i] as Token;
+    if (["(", "{", "["].includes(token.text)) depth += 1;
+    else if ([")", "}", "]"].includes(token.text)) depth -= 1;
+    if (depth === 0) break;
+    if (
+      token.kind !== "punct" ||
+      token.text !== "=" ||
+      literalDefault(code, i)
+    ) {
+      continue;
+    }
+    let level = 0;
+    let end = i + 1;
+    for (; end < code.length; end += 1) {
+      const next = code[end] as Token;
+      if (["(", "{", "["].includes(next.text)) level += 1;
+      else if ([")", "}", "]"].includes(next.text)) level -= 1;
+      if (level < 0 || (level === 0 && next.text === ",")) break;
+    }
+    found.push(code.slice(i, end));
+  }
+  return found;
+}
+
 /** `const { a, b: c, d = 0 } = param;` with `param` a parameter of the function. */
 export function destructures(
   { code }: Statement,
@@ -70,18 +119,9 @@ export function destructures(
   for (let i = 0; i < pattern.length; i += 1) {
     const token = pattern[i] as Token;
     if (token.text === "=") {
-      const value = pattern[i + 1];
-      const literal =
-        value?.kind === "number" ||
-        value?.kind === "string" ||
-        (value?.kind === "word" && LITERAL_WORDS.has(value.text));
-      if (
-        !literal ||
-        ![",", "}", "]", undefined].includes(pattern[i + 2]?.text)
-      ) {
-        return false;
-      }
-      i += 1;
+      const length = literalDefault(pattern, i);
+      if (length === 0) return false;
+      i += length;
     } else if (
       token.kind !== "word" &&
       ![",", ":", "{", "}", "[", "]", "..."].includes(token.text)

@@ -42,12 +42,17 @@ function typed(
 function fails(result: { exitCode: number; output: string }) {
   assert.equal(result.exitCode, 1, result.output);
   assert.match(lastLine(result.output)!, /^RESULT: FAIL \(exit 1\)/);
-  assert.doesNotMatch(result.output, /advisory/);
+  assert.doesNotMatch(result.output, /\[runtime difference/);
 }
 
 test("a correct move with its declared rename is a clean PASS, listing the signature, call site and import", (t) => {
   const { exitCode, output } = typed(t);
-  passes(output, exitCode);
+  // The declared rename is one advisory, so the verdict is never a bare PASS.
+  passes(output, exitCode, 1);
+  assert.match(
+    output,
+    /\[applied rename\] options\.values -> values \(1 occurrence\)/
+  );
   assert.match(output, /\+ sum\.ts:1: export function sumDoubled\(values/);
   assert.match(output, /\[added call site\]/);
   assert.match(
@@ -162,7 +167,7 @@ test("destructuring the parameter and returning the result are the only wrapper 
 }
 `;
   const { exitCode, output } = typed(t, { sum });
-  passes(output, exitCode);
+  passes(output, exitCode, 1);
   const destructured = `export function sumDoubled(options: { values: number[] }): number {
   const { values } = options;
   let total = 0;
@@ -173,5 +178,5 @@ test("destructuring the parameter and returning the result are the only wrapper 
 }
 `;
   const second = typed(t, { sum: destructured });
-  passes(second.output, second.exitCode);
+  passes(second.output, second.exitCode, 1);
 });

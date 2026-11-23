@@ -21,43 +21,92 @@ const words = (text: string) =>
   lex(text, "rename").filter((token) => token.kind !== "comment");
 const keysOf = (tokens: Token[]) => tokens.map((token) => token.key);
 
-// The opener each token sits directly inside, to tell an object key from a name.
-function openers(tokens: Token[]): (string | undefined)[] {
-  const stack: string[] = [];
-  return tokens.map((token) => {
+type Inside = ("object" | "block" | "paren" | "bracket" | undefined)[];
+
+// A `{` after one of these opens an object (a literal or a pattern); after any
+// other token it opens a block.
+const BEFORE_OBJECT = new Set([
+  "=",
+  "(",
+  ",",
+  ":",
+  "[",
+  "return",
+  "const",
+  "let",
+  "var",
+  "?",
+  "||",
+  "&&",
+  "??",
+  "...",
+  "await",
+  "yield",
+  "in",
+  "of",
+  "throw",
+  "case",
+]);
+
+// The kind of bracket each token sits directly inside, to tell an object key
+// or a shorthand property from a name.
+function openers(tokens: Token[]): Inside {
+  const stack: ("object" | "block" | "paren" | "bracket")[] = [];
+  return tokens.map((token, i) => {
     const inside = stack.at(-1);
     if (token.kind === "punct") {
-      if (["{", "(", "["].includes(token.text)) stack.push(token.text);
+      if (token.text === "{") {
+        const before = tokens[i - 1]?.text ?? "";
+        stack.push(BEFORE_OBJECT.has(before) ? "object" : "block");
+      } else if (token.text === "(") stack.push("paren");
+      else if (token.text === "[") stack.push("bracket");
       else if (["}", ")", "]"].includes(token.text)) stack.pop();
     }
     return inside;
   });
 }
 
+type Match = "name" | "shorthand" | undefined;
+
+// Whether `from` starts at `at` as a name, as a shorthand property (`{ a }`,
+// which reads and binds `a`), or not at all: after a `.` it is a property,
+// before a `:` in an object it is a key, before a `(` in an object a method.
 function matches(
   tokens: Token[],
-  inside: (string | undefined)[],
+  inside: Inside,
   at: number,
   from: string[]
-): boolean {
-  if (!from.every((key, j) => tokens[at + j]?.key === key)) return false;
+): Match {
+  if (!from.every((key, j) => tokens[at + j]?.key === key)) return undefined;
   const [before, after] = [
     tokens[at - 1]?.text,
     tokens[at + from.length]?.text,
   ];
-  // Not the tail of a longer path, and not a property name.
-  if (before === "." || before === "?.") return false;
-  const key =
-    inside[at] === "{" &&
-    (before === "{" || before === ",") &&
-    [":", ",", "}"].includes(after ?? "");
-  return from.length > 1 || !key;
+  if (before === "." || before === "?.") return undefined;
+  const member = inside[at] === "object" && (before === "{" || before === ",");
+  if (from.length > 1 || !member) return "name";
+  if (after === ":" || after === "(") return undefined;
+  return [",", "}", "="].includes(after ?? "") ? "shorthand" : "name";
 }
 
 export function compileRules(
   substitutions: Substitution[],
   blocks: Block[]
 ): Rules {
+  substitutions.forEach((a, i) =>
+    substitutions.forEach((b, j) => {
+      if (i < j && a.to === b.to) {
+        throw new Error(
+          `--rename ${a.from}=${a.to} and --rename ${b.from}=${b.to} share <to> ${a.to}`
+        );
+      }
+      if (i !== j && a.to === b.from) {
+        throw new Error(
+          `--rename ${a.from}=${a.to}: ${a.to} is also the <from> of --rename ${b.from}=${b.to}`
+        );
+      }
+    })
+  );
   const rules = substitutions.map(({ from, to }) => {
     const target = words(to);
     const taken = blocks
@@ -84,9 +133,11 @@ export function substitute(statement: Statement, rules: Rules): Token[] {
   const inside = openers(tokens);
   const result: Token[] = [];
   for (let i = 0; i < tokens.length;) {
-    const hit = rules.rules.findIndex((rule) =>
-      matches(tokens, inside, i, rule.from)
-    );
+    let mode: Match;
+    const hit = rules.rules.findIndex((rule) => {
+      mode = matches(tokens, inside, i, rule.from);
+      return mode !== undefined;
+    });
     const rule = rules.rules[hit];
     const at = tokens[i] as Token;
     if (!rule) {
@@ -96,15 +147,25 @@ export function substitute(statement: Statement, rules: Rules): Token[] {
     }
     rules.counts[hit] = (rules.counts[hit] ?? 0) + 1;
     const { file, start, end, line, endLine } = at;
-    result.push(
-      ...rule.to.map((token) => ({ ...token, file, start, end, line, endLine }))
-    );
+    const place = (token: Token) => ({
+      ...token,
+      file,
+      start,
+      end,
+      line,
+      endLine,
+    });
+    // A shorthand property keeps its key: `{ a }` becomes `{ a: to }`.
+    if (mode === "shorthand") {
+      result.push(at, ...words(":").map(place));
+    }
+    result.push(...rule.to.map(place));
     i += rule.from.length;
   }
   return result;
 }
 
-/** Every rename applied, for the reviewer; a rename that matched nothing is an error. */
+/** Every rename applied, one advisory each so a verdict never hides it; a rename that matched nothing is an error. */
 export function appliedRenames(rules: Rules): Finding[] {
   return rules.substitutions.map(({ from, to }, i) => {
     const count = rules.counts[i] ?? 0;
@@ -114,6 +175,7 @@ export function appliedRenames(rules: Rules): Finding[] {
     return {
       label: "applied rename",
       fails: false,
+      advisory: true,
       detail: `${from} -> ${to} (${count} occurrence${count === 1 ? "" : "s"})`,
       removed: [],
       added: [],

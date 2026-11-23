@@ -33,6 +33,7 @@ import {
   destructures,
   parameters,
   returns,
+  unsafeDefaults,
 } from "./test-inventory-block-wrapper.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
 import type { ParsedSource, Statement } from "./test-inventory-source.ts";
@@ -114,6 +115,7 @@ function extraction(
   const frame = fn.declaration.tokens.filter((token) => !body.has(token));
   return [
     tolerated("added extraction code", frame),
+    ...unsafeDefaults(fn.declaration).map((run) => failing("added", [], run)),
     ...(wrapper.length > 0
       ? [tolerated("added extraction code", wrapper)]
       : []),

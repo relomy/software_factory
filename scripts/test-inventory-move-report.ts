@@ -29,7 +29,6 @@ export function describePair(
     "added import comment",
     "added extraction code",
     "added call site",
-    "applied rename",
     "added import binding",
     "import path edit",
     "removed import",

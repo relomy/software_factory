@@ -76,3 +76,31 @@ test("a final statement that is not a return does not count as one", (t) => {
   assert.equal(exitCode, 1, output);
   assert.match(output, /\+ extract\.mjs:\d: +audit\(second\);/);
 });
+
+for (const params of [
+  "options, loadConfig = audit()",
+  "options, loadConfig = `${audit()}`",
+  "options, { commands = audit() } = {}",
+  "options, loadConfig = tag`a`",
+  "options, pattern = /a/",
+  "options, other = globalThis.y",
+  "options, other = options",
+  "options, loadConfig = () => audit()",
+]) {
+  test(
+    `a signature default that can run code fails: ${params}`,
+    fails(around("", "", params))
+  );
+}
+
+for (const params of [
+  "options, count = 0, name = 'a', flag = true, nothing = null, list = [], opts = {}",
+  "options, { commands = null, depth = 2 } = {}",
+  "options, plain = `plain`",
+  "options, ...rest",
+]) {
+  test(`literal signature defaults are plain: ${params}`, (t) => {
+    const { exitCode, output } = steps(t, around("", "", params));
+    passes(output, exitCode);
+  });
+}

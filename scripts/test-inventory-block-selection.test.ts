@@ -109,7 +109,7 @@ test("the command line takes a block as <function>: <first> .. <last>", (t) => {
     ["--rename", "options.values=values"]
   );
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.equal(lastLine(ok.stdout), "RESULT: PASS");
+  assert.equal(lastLine(ok.stdout), "RESULT: PASS (1 advisory)");
   const unrenamed = run(
     "executeRun: let total = 0; .. for (const n of options.values)"
   );
