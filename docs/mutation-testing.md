@@ -205,7 +205,7 @@ minutes fixed):
   budget. Optimistic and pessimistic per-mutant costs give 25% and 53% over budget.
 - The 30-minute budget fits roughly 460 to 1800 mutants. Large files alone exceed it:
   `engine.mjs` about 1700 mutants, `sandcastle-runner.mjs` about 1450, `readiness.mjs`
-  about 1000, `cli.mjs` about 700.
+  about 1000, `cli.ts` about 700.
 - Per-mutant cost is the dominant uncertainty (a threefold spread); medium-low
   confidence on minutes, high on mutant counts.
 

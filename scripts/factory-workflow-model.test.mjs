@@ -110,7 +110,7 @@ test("a set Langfuse env file wraps the coordinator with the loader", () => {
   );
   assert.match(
     script,
-    /"\$\{langfuse_prefix\[@\]\}" node coordinator\/cli\.mjs/
+    /"\$\{langfuse_prefix\[@\]\}" node coordinator\/cli\.ts/
   );
 });
 

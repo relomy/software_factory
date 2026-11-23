@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 
-const cli = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const holderScript = fileURLToPath(
   new URL("./fixtures/barrier-process.mjs", import.meta.url)
 );

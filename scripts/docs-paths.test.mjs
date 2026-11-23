@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { main, scanMarkdown } from "./docs-paths.mjs";
 
 const files = new Set([
-  "coordinator/cli.mjs",
+  "coordinator/cli.ts",
   "scripts/docs-paths.mjs",
   "docs/ci.md",
   ".github/workflows/ci.yml",
@@ -95,7 +95,7 @@ test("checks dot directories in prose, spans and fences", () => {
 test("accepts location suffixes and checks quoted and multi-word tokens", () => {
   const hits = scanMarkdown(
     "guide.md",
-    "`coordinator/cli.mjs:12:3` `coordinator/cli.mjs#L3-L5` `rm coordinator/gone.mjs`\n```json\n\"coordinator/gone.mjs\" 'coordinator/absent.mjs'\n```",
+    "`coordinator/cli.ts:12:3` `coordinator/cli.ts#L3-L5` `rm coordinator/gone.mjs`\n```json\n\"coordinator/gone.mjs\" 'coordinator/absent.mjs'\n```",
     files
   );
   assert.deepEqual(

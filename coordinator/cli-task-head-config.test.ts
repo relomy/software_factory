@@ -14,7 +14,7 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 
-const cli = new URL("./cli.mjs", import.meta.url).pathname;
+const cli = new URL("./cli.ts", import.meta.url).pathname;
 
 test("--no-writers with a reviewer commit re-checks the new head and creates no writers", () =>
   withRoot(async ({ root, repository, stateDir }) => {

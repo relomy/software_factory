@@ -20,7 +20,7 @@ const report = (...statuses) => ({
 
 test("eligibility accepts production modules and rejects test machinery", () => {
   for (const path of [
-    "coordinator/cli.mjs",
+    "coordinator/cli.ts",
     "scripts/mutation.mjs",
     "scripts/nested/deep.mjs",
     "coordinator/credential.ts",

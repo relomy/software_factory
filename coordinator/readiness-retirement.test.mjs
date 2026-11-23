@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { runTask, loadTask } from "./engine.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 const root = process.cwd();
@@ -14,7 +14,7 @@ test("run --task fixture exits with its review question and saves no readiness m
     const result = spawnSync(
       process.execPath,
       [
-        "coordinator/cli.mjs",
+        "coordinator/cli.ts",
         "run",
         "--task",
         "coordinator/fixtures/human-question.json",

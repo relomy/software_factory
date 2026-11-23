@@ -27,8 +27,18 @@ import {
   parseOptions,
   validateRouteFlagUsage,
   validateRunOptions,
+  type CliOptions,
 } from "./cli-options.ts";
-import { resolveExecutionInputs } from "./execution-inputs.ts";
+import type {
+  Gh,
+  MainDependencies,
+  MainRunDependencies,
+  RunDependencies,
+} from "./cli-dependencies.ts";
+import {
+  resolveExecutionInputs,
+  type PhaseCorrelation,
+} from "./execution-inputs.ts";
 import {
   createRunWriters,
   prepareReview,
@@ -38,11 +48,13 @@ import {
 import { admitRun } from "./run-admission.ts";
 import { executeAdmittedRun } from "./run-execution.ts";
 
+type Prepared = Awaited<ReturnType<typeof prepareReview>>;
+
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
 // Workflow fixtures may pin `coordinatorIdentity`; omission retains the engine's real checkout capture.
 export async function main(
-  args,
+  args: string[],
   {
     createWriters = createImplementationWriters,
     createPhaseRunner = makePhaseRunner,
@@ -53,13 +65,13 @@ export async function main(
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
-  } = {}
+  }: MainDependencies = {}
 ) {
-  let routedOptions;
+  let routedOptions: CliOptions | undefined;
   const session = await writerAccess(args, {
     gh,
     stateDirectory: defaultStateDirectory(),
-    preflight: ([command, ...commandArgs]) => {
+    preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
         return;
       routedOptions = parseOptions(commandArgs);
@@ -69,14 +81,16 @@ export async function main(
   args = session.args;
   const hostAccess = session.access;
   if (session.gh) {
-    const bind = (factory) => (options) =>
-      factory({
-        ...options,
-        env: session.env,
-        gh: session.gh,
-        strictIdentity: session.strictIdentity,
-        access: hostAccess,
-      });
+    const bind =
+      <Options, Result>(factory: (options: Options) => Result) =>
+      (options: Options) =>
+        factory({
+          ...options,
+          env: session.env,
+          gh: session.gh,
+          strictIdentity: session.strictIdentity,
+          access: hostAccess,
+        });
     createWriters = bind(createWriters);
     createActivityTracker = bind(createActivityTracker);
     createExploreGithub = bind(createExploreGithub ?? productionExploreGithub);
@@ -87,7 +101,7 @@ export async function main(
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
   if (args[0] === "repair-activity")
     return runRepairActivityCommand(args.slice(1), {
-      createTracker: ({ source }) =>
+      createTracker: ({ source }: { source: { repo: string } }) =>
         createActivityTracker({ repo: source.repo }),
     });
   if (args[0] === "explore")
@@ -118,7 +132,7 @@ export async function main(
   }
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.mjs run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   return runWithOptions(
@@ -136,18 +150,22 @@ export async function main(
   );
 }
 
-async function runWithOptions(options, request, dependencies) {
+async function runWithOptions(
+  options: CliOptions,
+  request: Prepared["request"] | undefined,
+  dependencies: MainRunDependencies
+) {
   const summarizeInActions =
     (options.issue !== undefined || options.reviewPullRequest !== undefined) &&
     process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
     process.env.GITHUB_ACTIONS === "true" &&
     Boolean(process.env.GITHUB_STEP_SUMMARY);
-  let requestSummary;
+  let requestSummary: unknown;
   try {
     return await executeRun(options, request, {
       ...dependencies,
       summarizeInActions,
-      setRequestSummary: (facts) => {
+      setRequestSummary: (facts: unknown) => {
         requestSummary = facts;
       },
     });
@@ -164,9 +182,9 @@ async function runWithOptions(options, request, dependencies) {
 
 // The run path shared by `run` and `review`. `request` supplies review's pre-built task and writers.
 async function executeRun(
-  options,
-  request,
-  { createWriters, fetchIssue, ...execution }
+  options: CliOptions,
+  request: Prepared["request"] | undefined,
+  { createWriters, fetchIssue, ...execution }: RunDependencies
 ) {
   const { hostAccess } = execution;
   validateRunOptions(options, { hasRequest: Boolean(request) });
@@ -211,7 +229,7 @@ async function executeRun(
   );
 }
 
-const issueFetcher = (run) => async (repo, issue) =>
+const issueFetcher = (run: Gh) => async (repo: string, issue: number) =>
   JSON.parse(
     await run([
       "issue",
@@ -224,16 +242,16 @@ const issueFetcher = (run) => async (repo, issue) =>
     ])
   );
 
-const commandUsage = (usage) =>
-  usage.replace("Usage: node coordinator/cli.mjs ", "");
+const commandUsage = (usage: string) =>
+  usage.replace("Usage: node coordinator/cli.ts ", "");
 
 export async function makePhaseRunner(
-  options,
-  task,
-  stateDirectory,
-  checks,
-  setup,
-  correlation = {}
+  options: CliOptions & { exploration?: boolean; runRepository?: unknown },
+  task: { id: string },
+  stateDirectory: string,
+  checks: unknown,
+  setup: unknown[],
+  correlation: PhaseCorrelation = {}
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")

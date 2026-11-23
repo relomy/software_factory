@@ -330,8 +330,8 @@ The last step:
 
 Invocation:
 
-- `cli.mjs` requires a `--task` file (hand-build one from the issue's title and body) and rejects `--issue` together with `--review-pr`.
-- The other flag restrictions are in the `run` option validation in `cli.mjs`.
+- `cli.ts` requires a `--task` file (hand-build one from the issue's title and body) and rejects `--issue` together with `--review-pr`.
+- The other flag restrictions are in the `run` option validation in `cli.ts`.
 - The task id must be new for each such run.
 
 Eligibility: the pull request is open and GitHub confirms both its head and base are in the requested repository. Any base and head branch are allowed. If a factory run marker is present, its saved publication must verify the PR repository, number and head branch; an absent, malformed, ambiguous or mismatched record is refused before lease acquisition. An unmarked PR is eligible. Both `review --pr` and `run --review-pr` use these same checks.

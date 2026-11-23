@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.mjs";
 import { buildRunReport } from "./report.mjs";
 import { retryProblem } from "./retry.mjs";

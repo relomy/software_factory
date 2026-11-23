@@ -9,7 +9,7 @@ import {
 } from "./publication.mjs";
 
 export const REVIEW_USAGE =
-  "Usage: node coordinator/cli.mjs review --pr <number> --repo <checkout> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
+  "Usage: node coordinator/cli.ts review --pr <number> --repo <checkout> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";
 
 // The options a review request takes: the same repository, runner, provider, model, auth and state options as `run`.
 // Anything that would supply identity or change the review path (a task file, a source issue, a branch, writer or

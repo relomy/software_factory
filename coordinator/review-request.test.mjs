@@ -19,7 +19,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { createImplementationWriters } from "./gh.mjs";
 import { runMarker } from "./publication.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";

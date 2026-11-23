@@ -218,7 +218,7 @@ export async function inspect({
       ? {
           suggestedAbandon: {
             args,
-            command: `node coordinator/cli.mjs ${args.map(quote).join(" ")}`,
+            command: `node coordinator/cli.ts ${args.map(quote).join(" ")}`,
           },
         }
       : {}),
@@ -244,7 +244,7 @@ export async function inspect({
             : "Ownership is corroborated",
         ],
     statePath: path,
-    drilldown: `node coordinator/cli.mjs status --state-dir ${quote(directory)} --task-id ${quote(taskId)}`,
+    drilldown: `node coordinator/cli.ts status --state-dir ${quote(directory)} --task-id ${quote(taskId)}`,
     executionTimestamp: timestamp,
     ownership,
     activity: activity ? { at: activity.at, source: lifecyclePath } : null,

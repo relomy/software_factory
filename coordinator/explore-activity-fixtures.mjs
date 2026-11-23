@@ -16,7 +16,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import { report } from "./fixtures/explore.mjs";

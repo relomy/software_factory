@@ -39,7 +39,7 @@ del token
 Exit Python, clear the clipboard if used, then run:
 
 ```text
-node coordinator/cli.mjs explore --repo /path/to/source --issue 123 --provider claude --model sonnet --claude-token-file /absolute/private/directory/token --deadline-minutes 5
+node coordinator/cli.ts explore --repo /path/to/source --issue 123 --provider claude --model sonnet --claude-token-file /absolute/private/directory/token --deadline-minutes 5
 ```
 
 The token is read privately immediately before the first native invocation.

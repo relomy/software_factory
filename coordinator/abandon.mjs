@@ -19,7 +19,7 @@ const ATTESTATION =
 export const REASON_PLACEHOLDER = "<why this execution is stranded>";
 
 export const ABANDON_USAGE =
-  "Usage: node coordinator/cli.mjs abandon --task-id <id> --reason <text> [--evidence <reference>] --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
+  "Usage: node coordinator/cli.ts abandon --task-id <id> --reason <text> [--evidence <reference>] --attest-stopped --expected-digest <sha256 from status> [--expected-run-id <id from status; required when status shows one>] [--state-dir <path>]";
 
 export function contentDigest(text) {
   return createHash("sha256").update(text).digest("hex");

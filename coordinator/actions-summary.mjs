@@ -41,7 +41,7 @@ export async function writePublicationSummary({
       "After confirming the execution stopped, reconcile the issue labels manually on the factory host:",
       "",
       "```sh",
-      `node coordinator/cli.mjs repair-activity --task-id ${taskId}${credential}`,
+      `node coordinator/cli.ts repair-activity --task-id ${taskId}${credential}`,
       "```"
     );
   }

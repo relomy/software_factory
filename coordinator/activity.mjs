@@ -607,7 +607,7 @@ export async function admitActivity({
         : "";
       const repair =
         ended || label === ATTENTION_LABEL
-          ? `; after the execution ends, run node coordinator/cli.mjs repair-activity --task-id ${taskId}${credential}`
+          ? `; after the execution ends, run node coordinator/cli.ts repair-activity --task-id ${taskId}${credential}`
           : "";
       warn(
         `Activity label ${label} ${operation} ${outcome.status}${detail}; execution is unaffected${repair}`

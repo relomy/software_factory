@@ -378,7 +378,7 @@ const createRepairTracker = ({ source }) =>
   createActivityTracker({ repo: source.repo });
 
 export const REPAIR_USAGE =
-  'Usage: node coordinator/cli.mjs repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>] [--unattended --writer-token-file <private file>]';
+  'Usage: node coordinator/cli.ts repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>] [--unattended --writer-token-file <private file>]';
 
 function parseRepairArguments(args) {
   const names = {

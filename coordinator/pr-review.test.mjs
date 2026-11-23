@@ -463,7 +463,7 @@ test("only open same-repository pull requests can be reviewed, resolved at their
 });
 
 test("--review-pr requires a repo and a report target or --no-writers", () => {
-  const cli = new URL("./cli.mjs", import.meta.url).pathname;
+  const cli = new URL("./cli.ts", import.meta.url).pathname;
   const run = (...args) =>
     spawnSync(
       process.execPath,

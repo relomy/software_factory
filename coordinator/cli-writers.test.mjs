@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
-const cli = new URL("./cli.mjs", import.meta.url).pathname;
+const cli = new URL("./cli.ts", import.meta.url).pathname;
 const run = (...args) =>
   spawnSync(
     process.execPath,

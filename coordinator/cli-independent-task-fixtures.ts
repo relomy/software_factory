@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import type { MainDeps } from "./cli-config-fixtures.ts";
 
 export type RunContext = {

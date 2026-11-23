@@ -7,7 +7,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { report } from "./fixtures/explore.mjs";
 import { createFileBarrier } from "./file-barrier.mjs";

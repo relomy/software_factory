@@ -73,7 +73,7 @@ export interface PhaseCorrelation {
   recordTaskWorkspace?: unknown;
 }
 
-// The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.mjs`) and the run's summary callbacks.
+// The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.ts`) and the run's summary callbacks.
 export interface ExecutionDeps {
   createPhaseRunner: (
     options: RunOptions,
