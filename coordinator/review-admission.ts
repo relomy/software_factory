@@ -1,0 +1,202 @@
+// Review admission: what `review --pr` and `--review-pr` check and read before a review run starts (the saved run record, the pull request's head, the commands at its target branch's tip). Hides where the pull request, writers and commands come from.
+import { appendFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { describeSourceIssue } from "./activity.mjs";
+import { parseOptions, type CliOptions } from "./cli-options.ts";
+import { defaultStateDirectory } from "./engine.mjs";
+import {
+  ensureCommitAvailable,
+  loadConfig,
+  type Commands,
+  type HostAccess,
+} from "./execution-inputs.ts";
+import { repositorySlug } from "./host-git.mjs";
+import { resolveReviewComparison } from "./review-comparison.mjs";
+import {
+  newReviewTaskId,
+  parseReviewArguments,
+  prepareReviewRequest,
+  reviewTask,
+} from "./review-request.mjs";
+
+type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
+
+interface Writers {
+  tracker: unknown;
+  report?: unknown;
+  publication?: unknown;
+  discussionReader?: unknown;
+  identity?: unknown;
+}
+
+type CreateWriters = (options: {
+  repositoryPath: string;
+  issue?: number;
+  diagnosticsDirectory: string;
+  closesIssue?: number;
+}) => Promise<Writers>;
+
+interface RunTask {
+  id: string;
+  input: { head?: string };
+}
+
+// `validateRunOptions` (called first in `executeRun`) refuses `--review-pr` and `--implement-from-main` without
+// `--repo`, so a run that reads a pull request or creates writers always has a repository path.
+type RunOptions =
+  | (CliOptions & { reviewPullRequest: number; repositoryPath: string })
+  | (CliOptions & { implementFromMain: true; repositoryPath: string })
+  | (CliOptions & {
+      reviewPullRequest?: undefined;
+      implementFromMain?: false | undefined;
+    });
+
+// `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
+// with the saved association as its source issue. Everything here is a read; a refusal throws before any lease.
+export async function prepareReview(
+  args: string[],
+  { createWriters }: { createWriters: CreateWriters }
+) {
+  const { pullRequest, runArguments } = parseReviewArguments(args);
+  const options = parseOptions([
+    ...runArguments,
+    "--review-pr",
+    String(pullRequest),
+  ]);
+  if (!options.repositoryPath) throw new Error("review requires --repo");
+  const repositoryPath = resolve(options.repositoryPath);
+  const stateDirectory = options.stateDir
+    ? resolve(options.stateDir)
+    : defaultStateDirectory();
+  const taskId = newReviewTaskId(pullRequest);
+  const writers = await createWriters({
+    repositoryPath,
+    issue: pullRequest,
+    diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
+    closesIssue: undefined,
+  });
+  const provenance = await prepareReviewRequest({
+    pullRequest,
+    taskId,
+    tracker: writers.tracker,
+    repository: repositorySlugOrUndefined(repositoryPath),
+    stateDirectory,
+  });
+  options.branch = provenance.branch;
+  if (provenance.source)
+    options.sourceIssue = describeSourceIssue(provenance.source);
+  return {
+    options,
+    request: { task: reviewTask({ taskId, pullRequest }), writers, provenance },
+  };
+}
+
+function repositorySlugOrUndefined(repositoryPath: string) {
+  try {
+    return repositorySlug(repositoryPath);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function writeReviewRefusalSummary(refusal: { code: string }) {
+  if (
+    process.env.FACTORY_ACTIONS_SUMMARY !== "1" ||
+    process.env.GITHUB_ACTIONS !== "true" ||
+    !process.env.GITHUB_STEP_SUMMARY
+  )
+    return;
+  await appendFile(
+    process.env.GITHUB_STEP_SUMMARY,
+    `## Review request\n\nRefusal: \`${refusal.code}\`\nNext action: inspect the pull request eligibility and reapply agent:review if appropriate.\n`
+  ).catch(() => console.error("Could not write the Review request summary"));
+}
+
+// The writers of a run: a review's prebuilt ones, new ones for an implementation or PR-head run, none otherwise.
+export async function createRunWriters({
+  options,
+  request,
+  task,
+  stateDirectory,
+  createWriters,
+}: {
+  options: RunOptions;
+  request?: { writers?: Writers };
+  task: RunTask;
+  stateDirectory: string;
+  createWriters: CreateWriters;
+}) {
+  // Writers: explicit FACTORY_WRITER_TOKEN when set, otherwise the operator's current gh identity (recorded in the run).
+  // A PR-head run reports to the pull request itself.
+  const reportIssue = options.reviewPullRequest ?? options.issue;
+  const writers = request
+    ? request.writers
+    : (options.implementFromMain || options.reviewPullRequest !== undefined) &&
+        !options.noWriters
+      ? await createWriters({
+          repositoryPath: resolve(options.repositoryPath),
+          issue: reportIssue,
+          diagnosticsDirectory: resolve(stateDirectory, "diagnostics", task.id),
+          // Only an implementation run's source issue is closed on merge; a PR-head run reports to the PR itself.
+          closesIssue: options.implementFromMain ? options.issue : undefined,
+        })
+      : undefined;
+  return writers;
+}
+
+// A PR-head review starts at the pull request's current head: returns the task at that head, the commands from the
+// target branch's tip, and the pull request with its comparison. Anything else returns its inputs unchanged.
+// `writers!` below: a review run without a prebuilt request always has writers (`validateRunOptions` refuses
+// `--review-pr` with `--no-writers`, pinned by the `--review-pr requires a repo and a report target or --no-writers`
+// test in `pr-review.test.mjs`, and `createRunWriters` makes them); a runtime guard would be new behaviour.
+export async function resolveReviewPullRequest({
+  options,
+  request,
+  task,
+  commands,
+  writers,
+  stateDirectory,
+  hostAccess,
+}: {
+  options: RunOptions;
+  request?: { provenance?: Provenance };
+  task: RunTask;
+  commands: Commands;
+  writers?: Writers;
+  stateDirectory: string;
+  hostAccess?: HostAccess;
+}) {
+  let reviewPullRequest;
+  if (options.reviewPullRequest !== undefined) {
+    // The run starts from the pull request's current head, whatever it is now.
+    const provenance =
+      request?.provenance ??
+      (await prepareReviewRequest({
+        tracker: writers!.tracker,
+        pullRequest: options.reviewPullRequest,
+        taskId: task.id,
+        repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
+        stateDirectory,
+      }));
+    reviewPullRequest = provenance.pullRequest;
+    reviewPullRequest.factoryOwned = provenance.factoryOwned;
+    ensureCommitAvailable(
+      resolve(options.repositoryPath),
+      reviewPullRequest.head,
+      "Pull request head",
+      hostAccess
+    );
+    task = { ...task, input: { ...task.input, head: reviewPullRequest.head } };
+    // The target branch is fetched once: its tip supplies the commands (never the PR head; the checks still
+    // run on the head) and its merge-base with the head is what the reviewer compares against.
+    const comparison = resolveReviewComparison({
+      repositoryPath: resolve(options.repositoryPath),
+      head: reviewPullRequest.head,
+      baseBranch: reviewPullRequest.baseBranch,
+      access: hostAccess,
+    });
+    reviewPullRequest = { ...reviewPullRequest, comparison };
+    commands = await loadConfig(options.repositoryPath, comparison.targetTip);
+  }
+  return { task, commands, reviewPullRequest };
+}
