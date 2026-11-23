@@ -43,7 +43,9 @@ export interface RunAdmission {
 
 // `kind` is an in-memory discriminant, never persisted: derived from `--review-pr`, it says whether the task has its
 // head yet. A PR-head review has none until `resolveReviewPullRequest` reads the pull request; any other run has it
-// (`loadTask` and `startingCommit` supply it).
+// (`loadTask` and `startingCommit` supply it). The exception is `--recover-publication`, whose `head` is the saved
+// record's `inputIdentity?.head` and can be undefined; `resolveExecutionInputs` never reads it there, because its
+// `resumeChecks || resumePublication` branch comes first.
 export type Admission = Omit<RunAdmission, "task"> &
   (
     | { kind: "run"; task: AdmittedTask & { input: { head: string } } }

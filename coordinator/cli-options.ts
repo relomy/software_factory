@@ -145,13 +145,11 @@ type ReviewOptions =
       implementFromMain?: false | undefined;
     });
 
-// `makePhaseRunner` refuses any runner but these two, and `SandcastlePhaseRunner` refuses a missing `--repo`, both
-// before `runTask` starts; the fixture runner needs no repository.
-type ExecutionOptions = Omit<CliOptions, "runner"> &
-  ({ runner: "sandcastle"; repositoryPath: string } | { runner: "fixture" });
-
-// The options of a run that `validateRunOptions` has accepted, in the terms of every stage that reads them.
-export type RunOptions = AdmissionOptions & ReviewOptions & ExecutionOptions;
+// The options of a run that `validateRunOptions` has accepted, in the terms of every stage that reads them. `runner`
+// stays a `string` and `repositoryPath` stays optional unless a flag above requires it: `validateRunOptions` checks
+// neither the runner name nor a sandcastle run's `--repo`. `makePhaseRunner` refuses an unknown runner and
+// `SandcastlePhaseRunner` refuses a missing `--repo`, both before `runTask` starts.
+export type RunOptions = AdmissionOptions & ReviewOptions;
 
 // Throws unless the options are consistent; on return they are `RunOptions`.
 export function validateRunOptions(

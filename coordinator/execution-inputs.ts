@@ -65,6 +65,12 @@ export interface RunInputs {
   reviewPullRequest: unknown;
 }
 
+/** The resolved `--repo`. Duplicates the check in the `SandcastlePhaseRunner` constructor (and `--implement-from-main` requires `--repo`), so it is not expected to fire. */
+export function resolveRepositoryPath(options: { repositoryPath?: string }) {
+  if (!options.repositoryPath) throw new Error("This run requires --repo");
+  return resolve(options.repositoryPath);
+}
+
 // What `runTask` tells its phase runner factory about the run; every field is absent for a bare `makePhaseRunner` call.
 export interface PhaseCorrelation {
   runId?: string;

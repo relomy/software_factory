@@ -67,7 +67,11 @@ const REQUEST_NEXT_ACTION = {
     "Inspect the saved publication outcome on the factory host.",
 };
 
-/** @param {unknown} facts The closed request facts; the callers pass partial records (route and code only, or a retry's run facts). */
+/**
+ * @param {object} request The closed request facts (`code`, `route`, `runId`, `status`, `reason`, `runNumber`); the callers pass partial records (route and code only, or a retry's run facts).
+ * @param {NodeJS.ProcessEnv} [request.env] The environment to read `GITHUB_ACTIONS` and `GITHUB_STEP_SUMMARY` from; tests inject it.
+ * @param {(path: string, data: string) => Promise<unknown>} [request.append] Appends to the summary file; tests inject it.
+ */
 export async function writeRequestSummary({
   code,
   route,
