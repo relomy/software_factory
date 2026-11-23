@@ -28,8 +28,8 @@ type ReviewPrEnvironment = {
 };
 
 // The one `as unknown as` in these CLI config tests. The types `allowJs` infers for `main` reject the
-// partial writers and the synchronous phase-runner fakes, so each test casts only the value that
-// needs it (`fakeOf<PhaseRunner>`, `fakeOf<CreateWriters>`, `fakeOf<CreatePhaseRunner>`) and every other
+// partial writers and the throwing synchronous factory fakes, so each test casts only the value that
+// needs it (`fakeOf<CreateWriters>`, `fakeOf<CreatePhaseRunner>`) and every other
 // dependency stays type-checked.
 // Remove it once `main`'s dependencies are explicitly typed.
 export const fakeOf = <T>(value: unknown): T => value as unknown as T;
@@ -106,7 +106,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
     runs,
     setups,
     phases,
-    createPhaseRunner: (
+    createPhaseRunner: async (
       options: RunnerArguments[0],
       task: RunnerArguments[1],
       stateDirectory: RunnerArguments[2],
@@ -116,7 +116,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
       created.push({ checks });
       runs.push({ options, task, stateDirectory, checks });
       setups.push(setup);
-      return fakeOf<PhaseRunner>({
+      return {
         async run(phase: string, context: PhaseContext) {
           phases.push({ phase, context });
           if (handlers[phase]) return handlers[phase](context);
@@ -124,7 +124,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
           if (phase === "checks") return { result: "passed" };
           throw new Error(`unexpected phase ${phase}`);
         },
-      });
+      };
     },
   };
 }
