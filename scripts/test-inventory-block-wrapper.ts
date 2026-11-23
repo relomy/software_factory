@@ -45,7 +45,7 @@ export function parameters({ code }: Statement): Set<string> {
 // A default that is a literal: after the `=` at `at`, how many tokens it
 // takes, or 0 when it is anything that can run code (a call, a name, a member,
 // a regular expression, a template with expressions, a tagged template).
-function literalDefault(tokens: Token[], at: number): number {
+export function literalDefault(tokens: Token[], at: number): number {
   const [first, second] = [tokens[at + 1], tokens[at + 2]];
   let length = 0;
   if (!first) length = 0;
