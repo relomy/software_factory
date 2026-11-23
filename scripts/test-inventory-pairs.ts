@@ -7,6 +7,7 @@ import { proveExtraction } from "./test-inventory-block-extraction.ts";
 import { proveSource } from "./test-inventory-block-source.ts";
 import {
   guardBlockConflicts,
+  guardBlockOverlaps,
   selectBlocks,
   type Block,
   type BlockSpec,
@@ -135,6 +136,7 @@ export function proveMoves(
     targets.set(pair.base, byName);
     return { statements, blocks };
   });
+  for (const [path, blocks] of blocksOf) guardBlockOverlaps(path, blocks);
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);

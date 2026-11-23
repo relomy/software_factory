@@ -217,18 +217,80 @@ ${STEPS_BODY}  return { second };
   assert.match(output, /\[added call site\]/);
 });
 
+for (const duplicate of [false, true]) {
+  test(
+    duplicate
+      ? "duplicate block selections across pairs are rejected"
+      : "overlapping block selections in one pair are rejected",
+    (t) => {
+      const f = fixture(t, {
+        "cli.mjs": "function run() { prepare(); audit(); finish(); }\n",
+      });
+      const first = {
+        symbol: "run",
+        first: "prepare();",
+        last: "audit();",
+      };
+      const second = { symbol: "run", first: "audit();", last: "finish();" };
+      f.write(
+        duplicate
+          ? {
+              "cli.mjs":
+                'import { first } from "./first.mjs";\nimport { second } from "./second.mjs";\nfunction run() { first(); second(); finish(); }\n',
+              "first.mjs": "export function first() { prepare(); audit(); }\n",
+              "second.mjs":
+                "export function second() { prepare(); audit(); }\n",
+            }
+          : {
+              "cli.mjs":
+                'import { first, second } from "./extract.mjs";\nfunction run() { first(); second(); }\n',
+              "extract.mjs":
+                "export function first() { prepare(); audit(); }\nexport function second() { audit(); finish(); }\n",
+            }
+      );
+      const pairs = duplicate
+        ? [
+            pair("cli.mjs", "first.mjs", { blocks: [first] }),
+            pair("cli.mjs", "second.mjs", { blocks: [first] }),
+          ]
+        : [pair("cli.mjs", "extract.mjs", { blocks: [first, second] })];
+      assert.throws(
+        () => prove(f, pairs),
+        /overlapping --block selections in run in cli\.mjs/
+      );
+    }
+  );
+}
+
 test("a parenthesized destructuring assignment in an initializer is one call site", (t) => {
-  const { exitCode, output } = steps(
-    t,
-    `export async function extract(options) {
-${STEPS_BODY}  return { second, task, commands };
+  const locals = `  let task = options.task;
+  let commands = options.commands;
+`;
+  const base = `async function run(options) {
+${locals}  const reviewPullRequest = options.reviewPullRequest;
+  return { task, commands, reviewPullRequest };
+}
+`;
+  const f = fixture(t, { "cli.mjs": base });
+  f.write({
+    "cli.mjs": `import { resolveReviewPullRequest } from "./extract.mjs";
+async function run(options) {
+${locals}  let reviewPullRequest = ({ task, commands } = await resolveReviewPullRequest({ options, task, commands })).reviewPullRequest;
+  return { task, commands, reviewPullRequest };
 }
 `,
-    STEPS_HEAD.replace(
-      "const second = extract(options);",
-      "let second = ({ task, commands } = await extract({ ...options })).second;"
-    )
-  );
+    "extract.mjs": `export async function resolveReviewPullRequest({ options, task, commands }) {
+  const reviewPullRequest = options.reviewPullRequest;
+  return { task, commands, reviewPullRequest };
+}
+`,
+  });
+  const anchor = "const reviewPullRequest = options.reviewPullRequest;";
+  const { exitCode, output } = prove(f, [
+    pair("cli.mjs", "extract.mjs", {
+      blocks: [{ symbol: "run", first: anchor, last: anchor }],
+    }),
+  ]);
   passes(output, exitCode);
   assert.match(output, /\[added call site\]/);
 });

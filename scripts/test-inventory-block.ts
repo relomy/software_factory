@@ -132,6 +132,20 @@ export function selectBlocks(
   });
 }
 
+/** A source statement can belong to only one block across all pairs of a file. */
+export function guardBlockOverlaps(path: string, blocks: Block[]): void {
+  const ends = new Map<Statement, number>();
+  for (const block of blocks.toSorted((a, b) => a.start - b.start)) {
+    const { declaration, start, end, spec } = block;
+    if ((ends.get(declaration) ?? -1) >= start) {
+      throw new Error(
+        `overlapping --block selections in ${spec.symbol} in ${path}: "${spec.first}" starts in an already selected block`
+      );
+    }
+    ends.set(declaration, end);
+  }
+}
+
 /** The top-level function declarations of a file, with their body statements. */
 export function functionsOf(parsed: ParsedSource): FunctionBody[] {
   return parsed.statements.flatMap((declaration) => {
