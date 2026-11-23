@@ -13,6 +13,7 @@ import {
   type Comparison,
   type Settled,
 } from "./test-inventory-block-align.ts";
+import { calls } from "./test-inventory-block-call-site.ts";
 import { functionsOf, type Block } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import type { Token } from "./test-inventory-lexer.ts";
@@ -26,17 +27,6 @@ export function proveSource(
   head: ParsedSource
 ): Settled {
   return settle(compared, compareSource(blocks, head));
-}
-
-function calls({ code }: Statement, callee: string | undefined): boolean {
-  return code.some(
-    (token, i) =>
-      callee !== undefined &&
-      token.kind === "word" &&
-      token.text === callee &&
-      code[i + 1]?.text === "(" &&
-      code[i - 1]?.text !== "."
-  );
 }
 
 const missing = (block: Block, replacement?: Statement): Finding => ({
