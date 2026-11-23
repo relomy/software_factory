@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +13,7 @@ import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory } from "./engine.mjs";
 
 import { runStatusCommand } from "./status.mjs";
+import { observeStatusProcess } from "./status-process.ts";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
 import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.mjs";
 import {
@@ -266,23 +266,6 @@ async function executeRun(
 
 const commandUsage = (usage) =>
   usage.replace("Usage: node coordinator/cli.mjs ", "");
-
-// Status observes only process existence and start time; never capture arguments or environment.
-function observeStatusProcess(pid) {
-  try {
-    const start = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const time = Date.parse(start);
-    return {
-      exists: Boolean(start),
-      startedAt: Number.isFinite(time) ? new Date(time).toISOString() : null,
-    };
-  } catch {
-    return { exists: null, startedAt: null };
-  }
-}
 
 export async function makePhaseRunner(
   options,
