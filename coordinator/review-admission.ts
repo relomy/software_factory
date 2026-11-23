@@ -41,8 +41,8 @@ interface RunTask {
   input: { head?: string };
 }
 
-// `parseOptions` refuses `--review-pr` and `--implement-from-main` without `--repo`, so a run that reads a pull
-// request or creates writers always has a repository path.
+// `validateRunOptions` (called first in `executeRun`) refuses `--review-pr` and `--implement-from-main` without
+// `--repo`, so a run that reads a pull request or creates writers always has a repository path.
 type RunOptions =
   | (CliOptions & { reviewPullRequest: number; repositoryPath: string })
   | (CliOptions & { implementFromMain: true; repositoryPath: string })
@@ -146,8 +146,9 @@ export async function createRunWriters({
 
 // A PR-head review starts at the pull request's current head: returns the task at that head, the commands from the
 // target branch's tip, and the pull request with its comparison. Anything else returns its inputs unchanged.
-// `writers!` below: a review run without a prebuilt request always has writers (`parseOptions` refuses `--review-pr`
-// with `--no-writers`, and `createRunWriters` makes them); a runtime guard would be new behaviour.
+// `writers!` below: a review run without a prebuilt request always has writers (`validateRunOptions` refuses
+// `--review-pr` with `--no-writers`, pinned by the `--review-pr requires a repo and a report target or --no-writers`
+// test in `pr-review.test.mjs`, and `createRunWriters` makes them); a runtime guard would be new behaviour.
 export async function resolveReviewPullRequest({
   options,
   request,
