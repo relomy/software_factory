@@ -8,7 +8,7 @@ import { main } from "./cli.mjs";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 
 export type MainDeps = Parameters<typeof main>[1];
-type CreatePhaseRunner = NonNullable<
+export type CreatePhaseRunner = NonNullable<
   NonNullable<MainDeps>["createPhaseRunner"]
 >;
 export type PhaseRunner = ReturnType<CreatePhaseRunner>;
@@ -29,7 +29,8 @@ type ReviewPrEnvironment = {
 
 // The one `as unknown as` in these CLI config tests. The types `allowJs` infers for `main` reject the
 // partial writers and the synchronous phase-runner fakes, so each test casts only the value that
-// needs it (`fakeOf<PhaseRunner>`, `fakeOf<CreateWriters>`) and every other dependency stays type-checked.
+// needs it (`fakeOf<PhaseRunner>`, `fakeOf<CreateWriters>`, `fakeOf<CreatePhaseRunner>`) and every other
+// dependency stays type-checked.
 // Remove it once `main`'s dependencies are explicitly typed.
 export const fakeOf = <T>(value: unknown): T => value as unknown as T;
 
@@ -115,7 +116,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
       created.push({ checks });
       runs.push({ options, task, stateDirectory, checks });
       setups.push(setup);
-      return {
+      return fakeOf<PhaseRunner>({
         async run(phase: string, context: PhaseContext) {
           phases.push({ phase, context });
           if (handlers[phase]) return handlers[phase](context);
@@ -123,7 +124,7 @@ export function recordingRunners(handlers: PhaseHandlers = {}) {
           if (phase === "checks") return { result: "passed" };
           throw new Error(`unexpected phase ${phase}`);
         },
-      };
+      });
     },
   };
 }
