@@ -124,10 +124,6 @@
   "coordinator/cli-output.mjs": {
     "typescript-only": 1
   },
-  "coordinator/cli-output.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
   },
