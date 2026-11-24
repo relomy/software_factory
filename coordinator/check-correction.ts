@@ -3,6 +3,10 @@
 // closures were defined, after the saved run is loaded.
 import { persist } from "./run-persistence.mjs";
 import { finish, reportTargets } from "./run-outcome.ts";
+import type {
+  CheckedPhaseRunner,
+  RunnerResult,
+} from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { requireHead } from "./task-validation.mjs";
 import { notifyFinalChecksFailed } from "./publication.mjs";
@@ -14,12 +18,12 @@ import type { checkCommitHooks } from "./hook-gate.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
-// What the correction group reads of a runner result and of a normalized phase result; the other fields pass through.
-interface CheckResult {
+// What the correction group reads of a runner result (`RunnerResult`, checked where the runner returns it) and of a
+// normalized phase result; the other fields pass through.
+type CheckResult = RunnerResult;
+interface PhaseResult {
   result: string;
   findings?: string[];
-}
-interface PhaseResult extends CheckResult {
   head?: string;
   questions?: string[];
 }
@@ -37,7 +41,7 @@ interface HookRange {
 }
 
 interface CheckCorrectionScope {
-  phaseRunner: { run: (name: string, context: object) => Promise<CheckResult> };
+  phaseRunner: CheckedPhaseRunner;
   task: { input: { head?: string } };
   state: SavedRun;
   statePath: string;
