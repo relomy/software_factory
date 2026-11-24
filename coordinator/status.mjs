@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.mjs";
 import { inspect } from "./status-inspection.mjs";
 

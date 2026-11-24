@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { findByMarker } from "./markers.mjs";
 import { reportMarker } from "./report.mjs";

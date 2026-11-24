@@ -2,7 +2,7 @@
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.mjs";
 import {
   readSavedState,

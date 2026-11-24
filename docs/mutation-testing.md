@@ -204,7 +204,7 @@ minutes fixed):
 - Median about 33 minutes; 53% of commits (21 of 40) would exceed the 30-minute
   budget. Optimistic and pessimistic per-mutant costs give 25% and 53% over budget.
 - The 30-minute budget fits roughly 460 to 1800 mutants. Large files alone exceed it:
-  `engine.mjs` about 1700 mutants (before its split; `phase-execution.ts`, `run-flow.ts`, `check-correction.ts`, `invalid-result-ending.ts` and `review-publication.ts` now hold part of them, not re-measured), `sandcastle-runner.mjs` about 1450, `readiness.mjs`
+  `engine.ts` about 1700 mutants (before its split; `phase-execution.ts`, `run-flow.ts`, `check-correction.ts`, `invalid-result-ending.ts` and `review-publication.ts` now hold part of them, not re-measured), `sandcastle-runner.mjs` about 1450, `readiness.mjs`
   about 1000, `cli.ts` about 700.
 - Per-mutant cost is the dominant uncertainty (a threefold spread); medium-low
   confidence on minutes, high on mutant counts.

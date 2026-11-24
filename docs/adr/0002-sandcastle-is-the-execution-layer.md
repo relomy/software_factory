@@ -11,7 +11,7 @@ Its scaffolded templates demonstrate patterns but implement none of the factory'
 ## Decision
 
 - Sandcastle executes each bounded agent invocation and owns sandbox and worktree machinery. The factory does not reimplement it.
-- The factory owns policy in the coordinator above it: phases (implementation, checks, review, correction), the correction cap, the single-active-task lease, verdicts bound to a reviewed head, `needs-human` handoff, and the human merge and deploy boundary. See `GLOSSARY.md` and `coordinator/engine.mjs`.
+- The factory owns policy in the coordinator above it: phases (implementation, checks, review, correction), the correction cap, the single-active-task lease, verdicts bound to a reviewed head, `needs-human` handoff, and the human merge and deploy boundary. See `GLOSSARY.md` and `coordinator/engine.ts`.
 - Prompts and task context are built by the factory, because Sandcastle does not own sources of task context.
 - Task intake, trigger and reconciliation stay separate adapters around the coordinator, so a direct local run is useful without them.
 

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { createGitPublisher } from "./publication.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

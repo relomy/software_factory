@@ -6,7 +6,7 @@ import {
 import { join, resolve } from "node:path";
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   ensurePrivateDirectory,

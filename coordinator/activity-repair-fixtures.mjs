@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import {
   SOURCE,

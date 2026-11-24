@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import { writerAccess } from "./writer-access.mjs";
