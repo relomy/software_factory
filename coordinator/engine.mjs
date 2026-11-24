@@ -41,7 +41,7 @@ import {
 } from "./check-attribution.mjs";
 import { publicationIntent } from "./recovery-classification.mjs";
 
-export const MAX_CORRECTION_CYCLES = 2;
+const MAX_CORRECTION_CYCLES = 2;
 const SOURCE_GIT_PREVIEW_LINES = 10;
 // The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
 const INVALID_RESULT_PHASES = new Set([
