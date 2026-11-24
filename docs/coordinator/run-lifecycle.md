@@ -316,9 +316,10 @@ The last step:
 
 - needs a clean, committed checkout after `npm run setup`;
 - creates a run repository at the checkout's HEAD, records an approved head on top of it and publishes that head through the real publication path to a disposable bare remote (never the checkout's origin);
-- runs the repository's setup and its own pre-push hook in the publication checkout;
-- passes only when a preloaded witness (`coordinator/independent-acceptance-witness.cjs`) shows each `node --test` process of the push ran there, so a hook that did not run the project tests fails the gate;
-- passes only when a control candidate whose tree adds a failing test is rejected by that hook and never reaches the remote;
+- adds a fixture pre-push hook (`acceptance-hooks/pre-push`, which runs `node --test` on `acceptance-fixture/*.test.mjs`) and a passing fixture test to the approved head's tree, and points the run repository's `core.hooksPath` at it, so the gate proves publication honours a target repository's pre-push hook without depending on this repository shipping one ([#437](https://github.com/relomy/software_factory/issues/437));
+- runs the repository's setup and then that hook in the publication checkout;
+- passes only when a preloaded witness (`coordinator/independent-acceptance-witness.cjs`) shows each `node --test` process of the push ran there, so a publication that did not run the hook fails the gate;
+- passes only when a control candidate whose tree adds a failing fixture test is rejected by that hook and never reaches the remote;
 - fails when the source repository's refs or configuration changed;
 - prints JSON evidence: pinned source and approved SHAs, remote head, hook runs, environment, setup and storage cost.
 

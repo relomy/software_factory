@@ -12,7 +12,7 @@ One accepted gap:
 
 - `ci.yml` has no `edited` trigger, so a body-only edit is checked at the next push or a manual re-run of the job.
 
-CI runs lint, the scripts typecheck (`npm run typecheck`), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks; pre-push uses that command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies publication through the real pre-push hook in a disposable repository.
+CI runs lint, the scripts typecheck (`npm run typecheck`), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks; pre-push uses that command. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies, in a disposable repository, that publication honours a pre-push hook it supplies in the approved tree.
 
 The unit runner keeps dot progress and reports failures to stderr with the test name and file as they occur. The default per-test timeout is 90 seconds. The incident baseline took 71 seconds overall, with a slowest passing test of 12.9 seconds, and file barriers may legitimately wait 60 seconds. Explicit test timeouts still apply, including 120-second budgets in the activity process tests. After five minutes the supervisor lists the files still running, kills the test process group and any detached descendant groups it can identify, and fails the run.
 
