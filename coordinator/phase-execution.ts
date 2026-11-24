@@ -6,6 +6,7 @@ import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { normalizeResult } from "./task-validation.mjs";
 import { assertModelSelection } from "./model-selection.mjs";
+import { parseRunRepository } from "./saved-run-validation.ts";
 import type {
   HistoryEntry,
   PhaseExecutionScope,
@@ -51,10 +52,14 @@ export function makePhaseExecution({
   // The independent run repository is the root of every phase. Its metadata is saved before any dependent
   // execution, and a failure keeps whatever storage exists: there is no fallback to the source checkout.
   const recordRunRepository = async (metadata: object) => {
-    state.runRepository = { ...metadata };
+    state.runRepository = parseRunRepository(metadata);
     await persist(statePath, state);
   };
   const recordTaskWorkspace = async (path: string) => {
+    if (!state.runRepository)
+      throw new Error(
+        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`
+      );
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };

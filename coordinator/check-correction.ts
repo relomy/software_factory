@@ -114,8 +114,13 @@ export function makeCheckCorrection({
       }
     );
     if (checks.failures.length > 0) {
+      const attempt = state.checkAttempts.at(-1);
+      if (!attempt)
+        throw new Error(
+          `Checks failed at ${head} but the saved run records no check attempt; inspect the saved run`
+        );
       // `reason` and `evidence` are present only for `unknown`: why no baseline could vouch for the failure.
-      state.checkAttempts.at(-1).attribution = checks.failures.map(
+      attempt.attribution = checks.failures.map(
         ({ check, attribution, reason, evidence }: AttributedFailure) => ({
           check,
           attribution,

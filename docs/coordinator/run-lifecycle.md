@@ -435,6 +435,10 @@ An operator-abandoned run is refused here, before the repository is reopened or 
 
 Saved execution configurations with legacy `readinessOnly: false` still support checks resume; the comparison treats that field as absent. Saved `readinessOnly: true` parents cannot resume: start a new run or abandon the saved execution. Other configuration differences still refuse recovery. Existing state is neither migrated nor deleted. A runner setup failure during implementation requires a new run; repository setup failures still end `checks-failed`.
 
+### Saved-run validation
+
+The saved-run file is checked where it is loaded: `resumeOrStartRun` passes the parsed JSON through `parseSavedRun` (`coordinator/saved-run-validation.ts`), and `SavedRun` is the type that parser returns. A record that lacks or mistypes a field the engine reads (`taskId`, `status`, `currentHead`, `startingCommit`, `correctionCycles`, `history`, `checkAttempts`, `events`, `reviewedHeads`, and the `publication` and `runRepository` records when present) is refused with a message that names the task and the field, and the file is left untouched. A new run's record and the run repository metadata recorded during a run go through the same parsers. The checks keep every other field as the record has it, so the format on disk is unchanged and no migration runs; a record written before the check loads if it has those fields.
+
 ### Operator abandonment
 
 Inspect and stop the coordinator, its descendants and sandbox work, then copy the command suggested by `status`, replace its reason placeholder and run it. An evidence reference is optional.
