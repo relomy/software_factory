@@ -84,7 +84,7 @@ Trigger:
 
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
 - Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection.
-- Those four sites share `MAX_CORRECTION_CYCLES` (2).
+- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runTask`.
 
 Prompt contract:
 
@@ -109,7 +109,7 @@ Hook-gate failures:
 Policy:
 
 - Implementation commits follow the repository's commit conventions and bypass no hook (no `--no-verify`, no `core.hooksPath` override).
-- One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `engine.mjs`, implemented by `checkCommitHooks` in `coordinator/hook-gate.mjs`). There is no per-phase gate.
+- One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `coordinator/check-correction.ts`, implemented by `checkCommitHooks` in `coordinator/hook-gate.mjs`). There is no per-phase gate.
 - It runs on every head whose checks passed, before the head is pushed, reviewed or handed off. A head already verified clean is not re-run.
 - A repository with no executable hooks has nothing to bypass.
 

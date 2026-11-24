@@ -1,0 +1,115 @@
+// How a run ends when a model phase's result report is still unusable after the resume: which phases end this way,
+// and the factory `runTask` calls where these closures were defined, after the saved run is loaded.
+import { InvalidResultError } from "./invalid-result-error.mjs";
+import { persist } from "./run-persistence.mjs";
+import { finish, reportTargets } from "./run-outcome.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
+import { postUnparsedReview } from "./publication.mjs";
+
+interface InvalidResultEndingScope {
+  state: SavedRun;
+  statePath: string;
+  signal?: AbortSignal;
+  attributedChecks: (head: string) => Promise<unknown>;
+  publication: unknown;
+  task: { id: string };
+}
+
+// The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
+const INVALID_RESULT_PHASES = new Set([
+  "implementation",
+  "correction",
+  "review",
+]);
+
+export function makeInvalidResultEnding({
+  state,
+  statePath,
+  signal,
+  attributedChecks,
+  publication,
+  task,
+}: InvalidResultEndingScope) {
+  // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
+  // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published. The end is
+  // `invalid-result` whether or not the checks complete: a checks error is recorded on the phase's entry (and shown in
+  // the report), because the model's unusable report, not the checks, is why a human decides.
+  const endOnInvalidResult = async (error: InvalidResultError) => {
+    if (error.phase === "review") return await endOnUnreadableReview(error);
+    if (error.head) {
+      state.currentHead = error.head;
+      const entry = state.history.findLast(
+        (item: { status: string }) => item.status === "invalid-result"
+      );
+      await persist(statePath, state);
+      try {
+        await attributedChecks(error.head);
+      } catch (checksError) {
+        // An abort ends the run as it does anywhere else; any other checks error is only recorded.
+        if (signal?.aborted) throw checksError;
+        entry.checksError =
+          checksError instanceof Error
+            ? checksError.message
+            : String(checksError);
+        await persist(statePath, state);
+      }
+    }
+    return await finish(statePath, state, "needs-human", {
+      reasonKind: "invalid-result",
+      reason: invalidResultReason(error),
+    });
+  };
+
+  // A review whose result report was unusable after the resume. The factory's own steps are done on the head the
+  // checks passed on, so the end follows git alone: no reviewer commit, and the run still hands off for review
+  // (`human-review`, the PR left as it was); a reviewer commit, and nobody can tell whether the reviewer meant "done"
+  // or "question", so a human decides (`needs-human`, the commit kept local). Either way no final checks, push,
+  // PR edit, ready transition or usual review comment happens: they all need the verdict. The raw blocks reach the
+  // PR only as the fenced, marker-safe comment of postUnparsedReview.
+  const endOnUnreadableReview = async (error: InvalidResultError) => {
+    const reviewerCommit = Boolean(error.head);
+    if (reviewerCommit) {
+      state.currentHead = error.head;
+      await persist(statePath, state);
+    }
+    const comment = await postUnparsedReview({
+      publication,
+      task,
+      state,
+      reportTarget: reportTargets.get(state),
+      raw: joinBlocks(error.blocks),
+      error: error.resultError,
+    });
+    const unreadableReview = { error: error.resultError, comment };
+    if (reviewerCommit)
+      return await finish(statePath, state, "needs-human", {
+        reasonKind: "invalid-result",
+        reason: invalidResultReason(error),
+        unreadableReview,
+      });
+    return await finish(statePath, state, "human-review", {
+      findings: [],
+      unreadableReview,
+    });
+  };
+  return { endOnInvalidResult };
+}
+
+function invalidResultReason(error: InvalidResultError) {
+  return `The ${error.phase} phase's <factory-result> block was still invalid after the resume: ${error.resultError}`;
+}
+
+// Several blocks are one raw text for the PR comment, each labelled so a reader can tell them apart.
+function joinBlocks(blocks: unknown[]) {
+  if (blocks.length === 1) return blocks[0];
+  return blocks
+    .map((block, index) => `Block ${index + 1} of ${blocks.length}:\n${block}`)
+    .join("\n\n");
+}
+
+export function isInvalidResultEnd(error: unknown) {
+  return (
+    error instanceof InvalidResultError &&
+    INVALID_RESULT_PHASES.has(error.phase)
+  );
+}

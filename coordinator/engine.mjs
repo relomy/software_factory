@@ -6,8 +6,11 @@ import { execFileSync } from "node:child_process";
 import { admitActivity } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { captureCoordinatorIdentity } from "./coordinator-identity.mjs";
-import { InvalidResultError } from "./invalid-result-error.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
+import {
+  isInvalidResultEnd,
+  makeInvalidResultEnding,
+} from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import {
   finish,
@@ -28,27 +31,16 @@ import {
   assertModelSelection,
   resolveModelSelection,
 } from "./model-selection.mjs";
+import { publishDraftPullRequest } from "./publication.mjs";
+import { correctionRequest } from "./check-attribution.mjs";
 import {
-  publicationBranch,
-  publishDraftPullRequest,
-  completeReview,
-  notifyFinalChecksFailed,
-  postUnparsedReview,
-} from "./publication.mjs";
-import {
-  correctionRequest,
-  runChecksAndAttribute,
-} from "./check-attribution.mjs";
+  MAX_CORRECTION_CYCLES,
+  makeCheckCorrection,
+} from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
+import { makeFinalReview, makePublish } from "./review-publication.ts";
 
-const MAX_CORRECTION_CYCLES = 2;
 const SOURCE_GIT_PREVIEW_LINES = 10;
-// The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
-const INVALID_RESULT_PHASES = new Set([
-  "implementation",
-  "correction",
-  "review",
-]);
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -542,317 +534,42 @@ export async function runTask(
       }
     };
 
-    // Checks at one head, with each failure attributed (introduced / pre-existing / unknown) by re-running the
-    // checks once on the starting commit (see check-attribution.mjs). The baseline run is the same checks
-    // phase on another commit; it is not a run phase, so it adds no history or check attempt. Its result does
-    // not depend on the head, so it is kept for the rest of the run.
-    let baselineChecks;
-    const baselineAt = (commit) => {
-      baselineChecks ??= (async () => {
-        try {
-          const result = await phaseRunner.run("checks", {
-            task,
-            baseline: true,
-            observation: phaseObservation(
-              "checks",
-              state.history.findLast((entry) => entry.phase === "checks")
-                ?.attempt
-            ),
-            head: commit,
-            currentHead: commit,
-            startingCommit: state.startingCommit,
-            checkAttempt: state.checkAttempts.length,
-            signal,
-            recordSourceGitNotes,
-          });
-          state.baselineChecks = {
-            commit,
-            result: result.result,
-            findings: result.findings ?? [],
-          };
-          return result;
-        } catch (error) {
-          state.baselineChecks = {
-            commit,
-            error: error instanceof Error ? error.message : String(error),
-          };
-          throw error;
-        } finally {
-          await persist(statePath, state);
-        }
-      })();
-      return baselineChecks;
-    };
-    const attributedChecks = async (head) => {
-      const checks = await runChecksAndAttribute(
-        { head, baseCommit: state.startingCommit ?? task.input.head },
-        {
-          runner: {
-            head: (commit) => phase("checks", { head: commit }),
-            baseline: baselineAt,
-          },
-        }
-      );
-      if (checks.failures.length > 0) {
-        // `reason` and `evidence` are present only for `unknown`: why no baseline could vouch for the failure.
-        state.checkAttempts.at(-1).attribution = checks.failures.map(
-          ({ check, attribution, reason, evidence }) => ({
-            check,
-            attribution,
-            ...(reason ? { reason, evidence } : {}),
-          })
-        );
-        await persist(statePath, state);
-      }
-      return checks;
-    };
+    const {
+      attributedChecks,
+      correct,
+      correctIfNeeded,
+      rangeRejected,
+      finalChecks,
+    } = makeCheckCorrection({
+      phaseRunner,
+      task,
+      state,
+      statePath,
+      signal,
+      hookGate,
+      publication,
+      phase,
+      phaseObservation,
+      recordSourceGitNotes,
+    });
 
-    // One correction cycle on the current head. Returns the finished state when the run ends (a question);
-    // otherwise the head and the shared cycle budget advance and it returns undefined.
-    const correct = async (findings) => {
-      const correction = await phase("correction", {
-        head: state.currentHead,
-        findings,
-      });
-      if (correction.result === "question") {
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: correction.questions,
-          findings,
-        });
-      }
-      const correctedHead = requireHead(correction.head, "correction head");
-      if (correctedHead === state.currentHead)
-        throw new Error("Correction must produce a new head");
-      state.currentHead = correctedHead;
-      state.correctionCycles += 1;
-      await persist(statePath, state);
-    };
+    const { finalReview } = makeFinalReview({
+      state,
+      statePath,
+      phase,
+      finalChecks,
+      publication,
+      task,
+    });
 
-    // The correction decision for a head whose checks just ran: attributed check failures, then the hook gate
-    // (run only when the checks leave nothing to correct). Returns undefined when nothing needs correcting
-    // (the head may proceed), `{ ended }` when the run ends here, or `{}` after a correction (re-check).
-    const correctIfNeeded = async (checks, { failedStage } = {}) => {
-      let request = correctionRequest({ checks });
-      let exhausted = [
-        "checks-failed",
-        {
-          findings: checks?.findings ?? [],
-          ...(failedStage ? { failedStage } : {}),
-        },
-      ];
-      // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
-      // unknown), so nothing is corrected or published.
-      if (!request && checks?.failures?.length > 0)
-        return { ended: await finish(statePath, state, ...exhausted) };
-      if (!request && (await rangeRejected())) {
-        request = correctionRequest({ checks, hookBypass: state.hookBypass });
-        exhausted = ["needs-human", { reasonKind: "correction-exhausted" }];
-      }
-      if (!request) return undefined;
-      if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
-        return { ended: await finish(statePath, state, ...exhausted) };
-      return { ended: await correct(request.findings) };
-    };
-
-    // Verify startingCommit..currentHead against the target repo's hooks. Run once on every head whose checks
-    // passed, before it is pushed, reviewed or handed off. A hook the model's commits skipped is a failure like
-    // a failed check: it enters correction, and the run ends needs-human only when correction (within the
-    // shared budget) cannot fix it. A head already verified clean is not re-run.
-    let verifiedHead;
-    const rangeRejected = async () => {
-      if (!hookGate || verifiedHead === state.currentHead) return false;
-      state.hookBypass = await hookGate({
-        base: state.startingCommit,
-        head: state.currentHead,
-        ...(state.runRepository
-          ? { repositoryPath: state.runRepository.repositoryPath }
-          : {}),
-      });
-      await persist(statePath, state);
-      if (!state.hookBypass.detected) verifiedHead = state.currentHead;
-      return state.hookBypass.detected;
-    };
-
-    // Checks on the head a reviewer left, with corrections within the shared budget, until the head passes.
-    // Returns the finished state when the run ends here, otherwise undefined. `covered` skips the first check
-    // run when a passing run already covers this exact head.
-    const finalChecks = async ({ covered }) => {
-      while (true) {
-        let checks;
-        if (!covered) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          checks = await attributedChecks(state.currentHead);
-          if (checks.result === "question") {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "needs-human", {
-              reasonKind: "question",
-              questions: checks.questions,
-            });
-          }
-        }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const step = await correctIfNeeded(checks, {
-          failedStage: "final-checks",
-        });
-        if (!step) return undefined;
-        if (step.ended) {
-          // Best effort: a failed notice is recorded and never changes the outcome.
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          const notice = await notifyFinalChecksFailed({
-            publication,
-            task,
-            state,
-            reportTarget: reportTargets.get(state),
-          });
-          if (notice.status === "failed") {
-            state.events.push({
-              type: "final-checks-notice-failed",
-              error: notice.error,
-              at: new Date().toISOString(),
-            });
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            await persist(statePath, state);
-          }
-          return step.ended;
-        }
-        covered = false;
-      }
-    };
-
-    // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
-    // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
-    // the guarded update, review comment, and ready transition.
-    const finalReview = async ({
-      review,
-      publishedHead = state.currentHead,
-      publish = Boolean(publication),
-    } = {}) => {
-      review ??= await phase("review", { head: publishedHead });
-      if (
-        review.reviewedHead !== undefined &&
-        review.reviewedHead !== publishedHead
-      ) {
-        throw new Error("Review identity does not match the published head");
-      }
-      state.reviewedHeads.push({
-        head: publishedHead,
-        resultHead: review.head ?? publishedHead,
-      });
-      if (!["reviewed", "question"].includes(review.result)) {
-        throw new Error(`Unsupported final review result: ${review.result}`);
-      }
-      if (review.result === "question") {
-        if (review.head) state.currentHead = review.head;
-        await persist(statePath, state);
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: review.questions,
-        });
-      }
-      state.reviewSummary = review.summary ?? null;
-      const reviewerCommit = review.head && review.head !== publishedHead;
-      if (reviewerCommit && publish) {
-        if (review.prTextError || !review.prBody) {
-          state.currentHead = review.head;
-          await persist(statePath, state);
-          return await finish(statePath, state, "needs-human", {
-            reasonKind: "invalid-pr-text",
-            reason: review.prTextError
-              ? `Review commit changed the pull request but returned invalid PR body: ${review.prTextError}`
-              : "Review commit changed the pull request but omitted prBody; provide an updated pull request body before publication",
-          });
-        }
-      }
-      if (review.prBody) {
-        state.prEditRequired = review.prBody !== state.prBody;
-        state.prBody = review.prBody;
-      }
-      state.currentHead = review.head ?? publishedHead;
-      await persist(statePath, state);
-
-      // Checks cover one exact commit: an unchanged head is already covered by the passing pre-review run.
-      const ended = await finalChecks({
-        covered: state.currentHead === publishedHead,
-      });
-      if (ended) return ended;
-
-      if (!publish) {
-        return await finish(statePath, state, "human-review", { findings: [] });
-      }
-      state.publication = await completeReview({ publication, task, state });
-      state.review = state.publication.review;
-      state.events.push({
-        type: "review-completed",
-        commit: state.currentHead,
-        at: new Date().toISOString(),
-      });
-      await persist(statePath, state);
-      return await finish(statePath, state, "human-review", { findings: [] });
-    };
-
-    // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
-    // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published. The end is
-    // `invalid-result` whether or not the checks complete: a checks error is recorded on the phase's entry (and shown in
-    // the report), because the model's unusable report, not the checks, is why a human decides.
-    const endOnInvalidResult = async (error) => {
-      if (error.phase === "review") return await endOnUnreadableReview(error);
-      if (error.head) {
-        state.currentHead = error.head;
-        const entry = state.history.findLast(
-          (item) => item.status === "invalid-result"
-        );
-        await persist(statePath, state);
-        try {
-          await attributedChecks(error.head);
-        } catch (checksError) {
-          // An abort ends the run as it does anywhere else; any other checks error is only recorded.
-          if (signal?.aborted) throw checksError;
-          entry.checksError =
-            checksError instanceof Error
-              ? checksError.message
-              : String(checksError);
-          await persist(statePath, state);
-        }
-      }
-      return await finish(statePath, state, "needs-human", {
-        reasonKind: "invalid-result",
-        reason: invalidResultReason(error),
-      });
-    };
-
-    // A review whose result report was unusable after the resume. The factory's own steps are done on the head the
-    // checks passed on, so the end follows git alone: no reviewer commit, and the run still hands off for review
-    // (`human-review`, the PR left as it was); a reviewer commit, and nobody can tell whether the reviewer meant "done"
-    // or "question", so a human decides (`needs-human`, the commit kept local). Either way no final checks, push,
-    // PR edit, ready transition or usual review comment happens: they all need the verdict. The raw blocks reach the
-    // PR only as the fenced, marker-safe comment of postUnparsedReview.
-    const endOnUnreadableReview = async (error) => {
-      const reviewerCommit = Boolean(error.head);
-      if (reviewerCommit) {
-        state.currentHead = error.head;
-        await persist(statePath, state);
-      }
-      const comment = await postUnparsedReview({
-        publication,
-        task,
-        state,
-        reportTarget: reportTargets.get(state),
-        raw: joinBlocks(error.blocks),
-        error: error.resultError,
-      });
-      const unreadableReview = { error: error.resultError, comment };
-      if (reviewerCommit)
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "invalid-result",
-          reason: invalidResultReason(error),
-          unreadableReview,
-        });
-      return await finish(statePath, state, "human-review", {
-        findings: [],
-        unreadableReview,
-      });
-    };
+    const { endOnInvalidResult } = makeInvalidResultEnding({
+      state,
+      statePath,
+      signal,
+      attributedChecks,
+      publication,
+      task,
+    });
 
     // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
     // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
@@ -860,48 +577,14 @@ export async function runTask(
     let acceptance;
     const acceptOnce = () => (acceptance ??= activity?.accept(state));
 
-    const publish = async () => {
-      signal?.throwIfAborted();
-      state.currentPhase = "publication";
-      const intent = {
-        type: "publication-started",
-        commit: state.currentHead,
-        branch: state.publication?.branch ?? publicationBranch(task.id),
-        base: publication.base ?? "main",
-        at: new Date().toISOString(),
-      };
-      if (resumePublication) {
-        const saved = publicationIntent(state);
-        if (
-          (saved.branch && saved.branch !== intent.branch) ||
-          (saved.base && saved.base !== intent.base)
-        )
-          throw new Error(
-            "The publication branch or base differs from the saved destination; inspect the saved run"
-          );
-      }
-      state.events.push(intent);
-      await persist(statePath, state);
-      if (state.runRepository && publication.git.retainCommit) {
-        intent.retainedRef = await publication.git.retainCommit({
-          runRepository: state.runRepository,
-          commit: state.currentHead,
-        });
-        await persist(statePath, state);
-      }
-      state.publication = await publishDraftPullRequest({
-        publication,
-        task,
-        state,
-        recovery: resumePublication,
-      });
-      state.events.push({
-        type: "draft-pull-request-published",
-        ...state.publication,
-        at: new Date().toISOString(),
-      });
-      await persist(statePath, state);
-    };
+    const { publish } = makePublish({
+      state,
+      statePath,
+      signal,
+      publication,
+      resumePublication,
+      task,
+    });
 
     try {
       if (initializeRunRepository && !state.runRepository) {
@@ -1144,25 +827,6 @@ export async function runTask(
       }
     }
   }
-}
-
-function invalidResultReason(error) {
-  return `The ${error.phase} phase's <factory-result> block was still invalid after the resume: ${error.resultError}`;
-}
-
-// Several blocks are one raw text for the PR comment, each labelled so a reader can tell them apart.
-function joinBlocks(blocks) {
-  if (blocks.length === 1) return blocks[0];
-  return blocks
-    .map((block, index) => `Block ${index + 1} of ${blocks.length}:\n${block}`)
-    .join("\n\n");
-}
-
-function isInvalidResultEnd(error) {
-  return (
-    error instanceof InvalidResultError &&
-    INVALID_RESULT_PHASES.has(error.phase)
-  );
 }
 
 async function loadOrStartState(

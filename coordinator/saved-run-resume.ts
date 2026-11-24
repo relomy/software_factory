@@ -15,6 +15,12 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
 
+/**
+ * The saved run: the `JSON.parse` result of the saved-run file. It is unvalidated, so it is deliberately untyped
+ * (`any`) until the file is validated at its load boundary (#436); every module that reads the record imports this.
+ */
+export type SavedRun = ReturnType<typeof JSON.parse>;
+
 interface ResumeRequest {
   task: { id: string; input: { head?: string } };
   statePath: string;

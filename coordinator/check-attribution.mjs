@@ -113,6 +113,7 @@ function checkName(finding) {
 // Returns `{ findings }` (labelled, for the correction prompt) when something introduced or a hook-gate
 // failure needs fixing, otherwise null. Pre-existing and unknown failures alone never request correction;
 // they ride along as labelled context when a correction happens anyway.
+/** @param {{ checks: unknown, hookBypass?: unknown }} decision `hookBypass` is absent before the hook gate has run. */
 export function correctionRequest({ checks, hookBypass }) {
   const failures = checks?.failures ?? [];
   const hookFailed = hookBypass?.detected === true;
