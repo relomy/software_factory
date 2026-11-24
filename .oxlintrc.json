@@ -19,6 +19,9 @@
     // Enforced through the ratchet (scripts/ratchet-cli.ts): blank and comment
     // lines count, tests included.
     "eslint/max-lines": ["error", { "max": 300 }],
+    // Named here so the ratchet sees it introduced (it reads this raw file, not
+    // extends); the shared config also enables it. Existing hits are grandfathered.
+    "quality/no-object-parameters": "error",
     "test-portability/portable-test-commands": "error",
     // Mechanical rules of CODING_STANDARDS.md (scripts/standards-rules.ts).
     "standards/no-grab-bag-filename": "error",
