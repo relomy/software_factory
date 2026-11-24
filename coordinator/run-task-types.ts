@@ -19,15 +19,12 @@ export interface RunTaskInput {
   input: { head?: string; comments?: unknown };
 }
 
-// A method, not a property, so a runner that reads a narrower context still fits. The runner results are not checked where
-// the runner returns them, and the correction group reads `result` and `findings` of them; `any` is the stand-in.
+// A method, not a property, so a runner that reads a narrower context still fits. What a runner returns is `unknown`:
+// `checkRunnerResults` (runner-result-validation.ts) checks it where `driveRun` takes the runner, so the engine's closures
+// read a typed `RunnerResult`.
 export interface PhaseRunner {
   reportsReadiness?: boolean;
-  run(
-    name: string,
-    context: object
-    // oxlint-disable-next-line typescript/no-explicit-any -- the runner result is unchecked where it is returned and the correction group reads its fields, until #371
-  ): Promise<any>;
+  run(name: string, context: object): Promise<unknown>;
 }
 
 // What an observer receives and may flush; it never decides execution.

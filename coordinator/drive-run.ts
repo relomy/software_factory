@@ -1,6 +1,7 @@
 // What a run does once its saved run is loaded and seeded: build the closures of one run (phase, checks and correction,
 // final review, invalid-result ending, publication) and run the flow over them. `runTask` calls it where these
 // statements were written, inside its lease and cleanup.
+import { checkRunnerResults } from "./runner-result-validation.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { correctionRequest } from "./check-attribution.mjs";
 import { makeCheckCorrection } from "./check-correction.ts";
@@ -66,6 +67,9 @@ export async function driveRun({
   let acceptance: unknown;
   const acceptOnce = () => (acceptance ??= activity?.accept(state));
 
+  // What the runner returns is checked here, where the engine's closures take it.
+  const checkedRunner = checkRunnerResults(phaseRunner);
+
   const { phase, recordSourceGitNotes, recordRunRepository } =
     makePhaseExecution({
       state,
@@ -73,7 +77,7 @@ export async function driveRun({
       stateDirectory,
       task,
       options,
-      phaseRunner,
+      phaseRunner: checkedRunner,
       discussionReader,
       publication,
       signal,
@@ -90,7 +94,7 @@ export async function driveRun({
     rangeRejected,
     finalChecks,
   } = makeCheckCorrection({
-    phaseRunner,
+    phaseRunner: checkedRunner,
     task,
     state,
     statePath,

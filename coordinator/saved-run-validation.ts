@@ -3,50 +3,16 @@
 // `unknown`. A parser returns a copy that keeps every other field of the record as it was, so the on-disk format is
 // unchanged and a run the coordinator wrote before still loads (no migration).
 
-type Fields = Record<string, unknown>;
-type Parse<T> = (value: unknown, at: string) => T;
-
-// What a parser throws; the callers turn it into a refusal that names the task.
-class SavedRunShapeError extends Error {}
-
-function fail(at: string, expected: string): never {
-  throw new SavedRunShapeError(`${at} must be ${expected}`);
-}
-
-function isFields(value: unknown): value is Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-const text: Parse<string> = (value, at) =>
-  typeof value === "string" ? value : fail(at, "a string");
-
-const flag: Parse<boolean> = (value, at) =>
-  typeof value === "boolean" ? value : fail(at, "a boolean");
-
-const count: Parse<number> = (value, at) =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0
-    ? value
-    : fail(at, "a non-negative integer");
-
-const fields: Parse<Fields> = (value, at) =>
-  isFields(value) ? value : fail(at, "an object");
-
-// The elements are parsed one by one, so the array is typed by what its parser returns.
-function list<T>(value: unknown, at: string, parse: Parse<T>): T[] {
-  if (!Array.isArray(value)) return fail(at, "an array");
-  const items: readonly unknown[] = value;
-  return items.map((item, index) => parse(item, `${at}[${index}]`));
-}
-
-const anything: Parse<unknown> = (value) => value;
-
-// The checked fields over everything else the record holds. The unchecked remainder is kept as the record has it (so
-// the on-disk format is unchanged) and typed `unknown`, which no code can use without checking it first. A record type
-// that is open this way takes a new field of an event or an attempt; one that is not (`history`, `reviewedHeads`) is
-// only ever written whole.
-function open<T extends object>(record: Fields, checked: T): Fields & T {
-  return { ...record, ...checked };
-}
+import {
+  anything,
+  count,
+  fields,
+  flag,
+  list,
+  open,
+  ShapeError,
+  text,
+} from "./shape-parsers.ts";
 
 function attributedFailure(value: unknown, at: string) {
   const failure = fields(value, at);
@@ -229,7 +195,7 @@ export function parseSavedRun(
   try {
     return savedRunRecord(value);
   } catch (error) {
-    if (!(error instanceof SavedRunShapeError)) throw error;
+    if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       origin === "loaded"
         ? `Saved run for task ${taskId} is not a valid run record: ${error.message}; inspect the saved run, which is left untouched`
@@ -244,7 +210,7 @@ export function parseRunRepository(metadata: unknown): SavedRunRepository {
   try {
     return runRepositoryRecord(metadata, "runRepository");
   } catch (error) {
-    if (!(error instanceof SavedRunShapeError)) throw error;
+    if (!(error instanceof ShapeError)) throw error;
     throw new Error(
       `Run repository metadata is not valid: ${error.message}; storage retained`,
       { cause: error }

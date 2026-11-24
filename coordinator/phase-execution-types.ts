@@ -1,5 +1,6 @@
 // The views `makePhaseExecution` takes of the run: its scope, a phase's history entry and its normalized result. Types
 // only, so the factory stays under the file limit.
+import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 // What `phase` and the run flow read of a normalized result; the other fields pass through.
@@ -41,10 +42,7 @@ export interface PhaseExecutionScope {
   stateDirectory: string;
   task: { id: string };
   options: { modelSelection?: unknown };
-  phaseRunner: {
-    reportsReadiness?: boolean;
-    run: (name: string, context: object) => Promise<unknown>;
-  };
+  phaseRunner: CheckedPhaseRunner;
   discussionReader?: (request: { pullRequest: unknown }) => Promise<unknown>;
   publication: unknown;
   signal?: AbortSignal;
