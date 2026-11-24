@@ -11,6 +11,7 @@ import {
 } from "./explore.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory } from "./engine.ts";
+import { issueFetcher } from "./issue-fetcher.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
@@ -30,7 +31,6 @@ import {
   type CliOptions,
 } from "./cli-options.ts";
 import type {
-  Gh,
   MainDependencies,
   MainRunDependencies,
   RunDependencies,
@@ -228,19 +228,6 @@ async function executeRun(
     execution
   );
 }
-
-const issueFetcher = (run: Gh) => async (repo: string, issue: number) =>
-  JSON.parse(
-    await run([
-      "issue",
-      "view",
-      String(issue),
-      "--repo",
-      repo,
-      "--json",
-      "title,body,comments,url",
-    ])
-  );
 
 const commandUsage = (usage: string) =>
   usage.replace("Usage: node coordinator/cli.ts ", "");

@@ -12,6 +12,7 @@ import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
 import { acquireLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
+import { parseTaskFile } from "./task-file.ts";
 import {
   assertRunModes,
   resolveExecutionConfig,
@@ -31,9 +32,9 @@ export async function loadTask(
   taskPath: string,
   { headOptional = false } = {}
 ) {
-  const task = JSON.parse(await readFile(taskPath, "utf8"));
-  validateTask(task, { headOptional });
-  return task;
+  return parseTaskFile(JSON.parse(await readFile(taskPath, "utf8")), {
+    headOptional,
+  });
 }
 
 interface ExecFailure extends Error {
@@ -111,11 +112,11 @@ export async function runTask(
       Promise.resolve(options.observer?.[kind]?.(facts)).catch(() => {});
     } catch {}
   };
+  // The record's own list, which a saved run may not have (or may hold `null` entries in) when it was written.
+  const diagnosticsRunIds = (): readonly unknown[] =>
+    Array.isArray(state?.diagnosticsRunIds) ? state.diagnosticsRunIds : [];
   const observationIdentity = () => ({
-    runId: (Array.isArray(state?.diagnosticsRunIds)
-      ? state.diagnosticsRunIds
-      : []
-    ).find(
+    runId: diagnosticsRunIds().find(
       (id) =>
         typeof id === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
