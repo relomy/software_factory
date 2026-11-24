@@ -18,12 +18,15 @@ import {
 import { resumeOrStartRun } from "./saved-run-resume.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
-import { resolveModelSelection } from "./model-selection.mjs";
 import { correctionRequest } from "./check-attribution.mjs";
 import { makeCheckCorrection } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";
+import {
+  assertRunModes,
+  resolveExecutionConfig,
+} from "./run-task-preparation.ts";
 import { makeFinalReview, makePublish } from "./review-publication.ts";
 
 export function defaultStateDirectory() {
@@ -83,53 +86,10 @@ export async function runTask(
     diagnosticsRunId,
     activity: activityRequest,
   } = options;
-  if (
-    retryEnded &&
-    (!startFromMain || resumeChecks || resumePublication || reviewPullRequest)
-  )
-    throw new Error(
-      "Retrying an ended run requires a fresh direct implementation start"
-    );
-  if (
-    resumePublication &&
-    (!publication || resumeChecks || startFromMain || reviewPullRequest)
-  )
-    throw new Error(
-      "Publication recovery requires implementation publication writers and its own resume mode"
-    );
-  if (startFromMain && resumeChecks) {
-    throw new Error(
-      "Direct implementation runs start a new run and cannot be combined with resume modes"
-    );
-  }
-  if (reviewPullRequest && (startFromMain || resumeChecks)) {
-    throw new Error(
-      "A PR-head run cannot be combined with direct implementation or resume modes"
-    );
-  }
-  if (reviewPullRequest && !publication)
-    throw new Error("A PR-head run requires publication writers");
-  if (reviewPullRequest && !reviewPullRequest.comparison)
-    throw new Error(
-      "A PR-head run requires a review comparison (the merge-base with the pull request's target branch)"
-    );
+  assertRunModes(options);
   const coordinatorIdentity =
     options.coordinatorIdentity ?? (await captureCoordinatorIdentity());
-  const executionConfig = {
-    ...(options.executionConfig ?? {
-      runner: "fixture",
-      checkCommands: [],
-    }),
-  };
-  if (
-    !resumeChecks &&
-    !resumePublication &&
-    executionConfig.runner === "sandcastle"
-  )
-    executionConfig.modelSelection ??= resolveModelSelection({
-      runner: "sandcastle",
-      model: executionConfig.model,
-    });
+  const { executionConfig } = resolveExecutionConfig(options);
   if (reviewPullRequest)
     task = {
       ...task,
