@@ -1,18 +1,4 @@
 {
-  "compilerOptions": {
-    "target": "esnext",
-    "module": "preserve",
-    "moduleResolution": "bundler",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
-    "allowImportingTsExtensions": true,
-    "allowJs": true,
-    "checkJs": false,
-    "noEmit": true,
-    "skipLibCheck": true,
-    "types": ["node"]
-  },
+  "extends": "ts-standard/tsconfig.json",
   "include": ["coordinator/**/*.ts", "scripts/**/*.ts"]
 }
