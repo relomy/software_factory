@@ -52,14 +52,14 @@ interface PublishScope {
 }
 
 // The start of a publication, saved before anything is pushed; the retained ref is added once it exists.
-interface PublicationStarted {
+type PublicationStarted = {
   type: string;
   commit: string;
   branch: string;
   base: string;
   at: string;
   retainedRef?: unknown;
-}
+};
 
 export function makeFinalReview({
   state,
@@ -104,10 +104,11 @@ export function makeFinalReview({
       });
     }
     state.reviewSummary = review.summary ?? null;
-    const reviewerCommit = review.head && review.head !== publishedHead;
+    const reviewerHead = review.head;
+    const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     if (reviewerCommit && publish) {
       if (review.prTextError || !review.prBody) {
-        state.currentHead = review.head;
+        state.currentHead = reviewerHead;
         await persist(statePath, state);
         return await finish(statePath, state, "needs-human", {
           reasonKind: "invalid-pr-text",
@@ -133,8 +134,9 @@ export function makeFinalReview({
     if (!publish) {
       return await finish(statePath, state, "human-review", { findings: [] });
     }
-    state.publication = await completeReview({ publication, task, state });
-    state.review = state.publication.review;
+    const completed = await completeReview({ publication, task, state });
+    state.publication = completed;
+    state.review = completed.review;
     state.events.push({
       type: "review-completed",
       commit: state.currentHead,

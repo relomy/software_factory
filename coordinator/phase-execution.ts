@@ -55,6 +55,10 @@ export function makePhaseExecution({
     await persist(statePath, state);
   };
   const recordTaskWorkspace = async (path: string) => {
+    if (!state.runRepository)
+      throw new Error(
+        `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`
+      );
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };

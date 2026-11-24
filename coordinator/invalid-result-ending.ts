@@ -47,6 +47,11 @@ export function makeInvalidResultEnding({
       } catch (checksError) {
         // An abort ends the run as it does anywhere else; any other checks error is only recorded.
         if (signal?.aborted) throw checksError;
+        if (!entry)
+          throw new Error(
+            "The saved run's history holds no invalid-result entry for the checks error; inspect the saved run",
+            { cause: checksError }
+          );
         entry.checksError =
           checksError instanceof Error
             ? checksError.message

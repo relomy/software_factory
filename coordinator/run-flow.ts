@@ -59,9 +59,17 @@ export async function runFlow({
                   .findings
               : (checks.findings ?? []),
         });
+      if (!recovery)
+        throw new Error(
+          "The saved run records no publication resume; inspect the saved run"
+        );
       if (recovery.reportOnly) {
         state.currentPhase = "publication";
         const intent = publicationIntent(state);
+        if (!state.publication)
+          throw new Error(
+            "The saved run records no publication to report on; inspect the saved run"
+          );
         if (
           intent.branch !== state.publication.branch ||
           intent.base !== (publication.base ?? "main")
