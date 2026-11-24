@@ -8,7 +8,10 @@ import type {
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 
-export type Gh = ReturnType<typeof createGhRunner>;
+// `createGhRunner` is untyped (its promise is `Promise<any>`); what it resolves with is the command's stdout.
+export type Gh = (
+  ...args: Parameters<ReturnType<typeof createGhRunner>>
+) => Promise<string>;
 export type FetchIssue = (repo: string, issue: number) => Promise<unknown>;
 
 export interface MainDependencies {

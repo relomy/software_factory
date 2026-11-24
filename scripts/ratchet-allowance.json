@@ -103,7 +103,6 @@
     "typescript-only": 1
   },
   "coordinator/check-correction.ts": {
-    "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 6,
@@ -190,11 +189,6 @@
   "coordinator/cli-writers.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/cli.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-return)": 1
-  },
   "coordinator/codex-actions-file.test.mjs": {
     "typescript-only": 1
   },
@@ -273,10 +267,6 @@
   "coordinator/engine.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/engine.ts": {
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-return)": 1
-  },
   "coordinator/error-output.mjs": {
     "typescript-only": 1
   },
@@ -288,8 +278,8 @@
   },
   "coordinator/execution-inputs.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 7,
-    "typescript(no-unsafe-member-access)": 3,
+    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-member-access)": 1,
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/execution-run.mjs": {
@@ -631,8 +621,8 @@
   },
   "coordinator/run-admission.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 17,
-    "typescript(no-unsafe-member-access)": 10
+    "typescript(no-unsafe-assignment)": 13,
+    "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/run-execution.ts": {
     "typescript(no-unsafe-argument)": 2,
@@ -645,7 +635,7 @@
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 12
+    "typescript(no-unsafe-member-access)": 11
   },
   "coordinator/run-outcome.ts": {
     "typescript(no-unsafe-assignment)": 1,

@@ -53,10 +53,12 @@ export type Admission = Omit<RunAdmission, "task"> &
   );
 
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
-// Two non-null assertions, each a link the types cannot express across separate values (a runtime guard would be new
-// behaviour): `resolvedRepository!` (`--recover-publication` and `--route-saved-state` both require `--issue`, which
-// sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage) and `options.task!` (a run with no prebuilt
-// `request` and no `--issue` has `--task`: validateRunOptions refuses it otherwise).
+// Three non-null assertions and one narrowing assertion, each a link the types cannot express across separate values (a
+// runtime guard would be new behaviour): `resolvedRepository!` (`--recover-publication` and `--route-saved-state` both
+// require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage), `recoveryTaskId!` (a
+// saved publication exists only when `recoveryTaskId` read it), `options.task!` (a run with no prebuilt `request` and no
+// `--issue` has `--task`: validateRunOptions refuses it otherwise), and the "run" task's head (present, except under
+// `--recover-publication`; see `Admission`).
 export async function admitRun(
   options: RunOptions,
   request: { task: AdmittedTask } | undefined,
@@ -171,7 +173,7 @@ export async function admitRun(
     ? request.task
     : savedPublication
       ? {
-          id: recoveryTaskId,
+          id: recoveryTaskId!,
           title: savedPublication.inputIdentity?.title,
           request: savedPublication.inputIdentity?.request,
           input: {
@@ -196,7 +198,7 @@ export async function admitRun(
   });
   if (options.implementFromMain)
     options.branch = publicationBranch(suppliedTask.id);
-  let task = suppliedTask;
+  let task: AdmittedTask = suppliedTask;
   // Resolve the main tip once so the runner and the run record agree on the actual starting commit.
   const startingCommit =
     options.implementFromMain && !resumePublication
@@ -206,14 +208,20 @@ export async function admitRun(
   const retryEnded = requestRoute?.route === "retry";
   if (startingCommit)
     task = { ...task, input: { ...task.input, head: startingCommit } };
-  return {
-    kind: options.reviewPullRequest !== undefined ? "review" : "run",
-    task,
+  const admission = {
     savedPublication,
     resumePublication,
     retryEnded,
     startingCommit,
     sourceIssue,
     stateDirectory,
+  };
+  if (options.reviewPullRequest !== undefined)
+    return { ...admission, kind: "review", task };
+  // The narrowing assertion named above.
+  return {
+    ...admission,
+    kind: "run",
+    task: task as AdmittedTask & { input: { head: string } },
   };
 }

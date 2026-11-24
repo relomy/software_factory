@@ -7,6 +7,7 @@ import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
+import { parseExecutionConfig } from "./execution-config-validation.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import {
   assertModelSelection,
@@ -258,7 +259,7 @@ export async function resolveExecutionInputs({
     (options.resumeChecks
       ? await readSavedState(stateDirectory, task.id)
       : undefined);
-  const savedExecution = savedState?.executionConfig;
+  const savedExecution = parseExecutionConfig(savedState?.executionConfig);
   options.modelSelection = resumePublication
     ? (savedExecution!.modelSelection ?? null)
     : resolveModelSelection(options, {
@@ -271,7 +272,7 @@ export async function resolveExecutionInputs({
     assertModelSelection(options.modelSelection);
     options.model = options.modelSelection.model;
   } else if (options.resumeChecks || resumePublication)
-    options.model = savedExecution?.model;
+    options.model = savedExecution?.model ?? undefined;
   if (options.resumeChecks || resumePublication)
     commands = savedCommands(savedState, task.id);
   else if (options.repositoryPath && kind === "run") {

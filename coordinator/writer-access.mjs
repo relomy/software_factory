@@ -87,7 +87,7 @@ async function sandboxReadRoots() {
 export async function writerAccess(args, { gh, stateDirectory, preflight }) {
   let unattended = false;
   let file;
-  const remaining = [];
+  const /** @type {string[]} */ remaining = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--unattended") unattended = true;
     else if (args[i] === "--writer-token-file") {
