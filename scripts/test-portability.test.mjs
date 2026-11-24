@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Keep fixture Git commands isolated from the invoking hook.
 import "../coordinator/test-git-env.mjs";
+import { ratchetModulePaths } from "../coordinator/hook-fixture-source.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -74,18 +75,7 @@ function fixture(t) {
   for (const file of [
     "test-portability.mjs",
     "package.json",
-    "ratchet.ts",
-    "ratchet-base-allowance.ts",
-    "ratchet-oxlint.ts",
-    "ratchet-count-rules.ts",
-    "ratchet-transfer.ts",
-    "ratchet-new-entries.ts",
-    "ratchet-growth.ts",
-    "ratchet-javascript-path.ts",
-    "ratchet-allowance-file.ts",
-    "ratchet-hints.ts",
-    "ratchet-typescript.ts",
-    "ratchet-cli.ts",
+    ...ratchetModulePaths(root).map((path) => path.replace("scripts/", "")),
     "tsconfig.json",
   ]) {
     copyFileSync(join(root, "scripts", file), join(cwd, "scripts", file));

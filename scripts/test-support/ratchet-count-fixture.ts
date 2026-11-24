@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import { ratchetModulePaths } from "../../coordinator/hook-fixture-source.mjs";
 
 export function ok(result: { status: number | null; stderr: string }) {
   assert.equal(result.status, 0, result.stderr);
@@ -63,18 +64,7 @@ export function fixture(t: TestContext) {
     "package.json",
     "scripts/package.json",
     "scripts/test-portability.mjs",
-    "scripts/ratchet-cli.ts",
-    "scripts/ratchet.ts",
-    "scripts/ratchet-base-allowance.ts",
-    "scripts/ratchet-oxlint.ts",
-    "scripts/ratchet-hints.ts",
-    "scripts/ratchet-typescript.ts",
-    "scripts/ratchet-count-rules.ts",
-    "scripts/ratchet-transfer.ts",
-    "scripts/ratchet-new-entries.ts",
-    "scripts/ratchet-growth.ts",
-    "scripts/ratchet-javascript-path.ts",
-    "scripts/ratchet-allowance-file.ts",
+    ...ratchetModulePaths(root),
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }

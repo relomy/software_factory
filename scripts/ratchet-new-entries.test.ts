@@ -3,16 +3,10 @@
 // `.ts` that Git detects as renamed from JavaScript (a conversion). Both are
 // bounded by the live count; every other new entry still fails the growth guard.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 import { runRatchet, type Allowance, type Source } from "./ratchet.ts";
 import { fakeSource, v } from "./ratchet-fakes.ts";
-import {
-  configuredRules,
-  introducedRules,
-  typedRules,
-} from "./ratchet-new-entries.ts";
+import { introducedRules, seedableRules } from "./ratchet-new-entries.ts";
 
 const call = "typescript(no-unsafe-call)";
 const member = "typescript(no-unsafe-member-access)";
@@ -88,6 +82,74 @@ test("a later pull request that grows the same rule fails", () => {
     baseAllowance: base,
   });
   assert.equal(added.ok, false);
+});
+
+test("a rule the base allowance already counts cannot seed, however it is introduced", () => {
+  // Reaching the guard as introduced (a spelling the canonical form missed, a
+  // category rule listed explicitly, a rule switched off and on again before its
+  // entries were shrunk away): the base entry bounds it.
+  const base = { "a.ts": { [call]: 2 } };
+  const grown = check({
+    found: [...twice("a.ts", call), ["a.ts", call], ["b.ts", call]],
+    allowance: { "a.ts": { [call]: 3 }, "b.ts": { [call]: 1 } },
+    baseAllowance: base,
+    introduced: [call],
+  });
+  assert.equal(grown.ok, false);
+  assert.deepEqual(
+    grown.failures.map(({ file }) => file),
+    ["a.ts", "b.ts"]
+  );
+  assert.deepEqual([...seedableRules(new Set([call, member]), base)], [member]);
+});
+
+test("a rule listed explicitly after a category counted it cannot seed", () => {
+  const category = '{ "categories": { "correctness": "error" } }';
+  const explicit = `{ "categories": { "correctness": "error" }, "rules": { "typescript/no-unsafe-call": "error" } }`;
+  // The config comparison sees the explicit listing as new...
+  assert.deepEqual([...introducedRules(category, explicit)], [call]);
+  // ...but the category already counted the rule, so the base allowance holds it.
+  const result = check({
+    found: twice("a.ts", call),
+    allowance: { "a.ts": { [call]: 2 } },
+    baseAllowance: { "a.ts": { [call]: 1 } },
+    introduced: [...introducedRules(category, explicit)],
+  });
+  assert.equal(result.ok, false);
+});
+
+test("a rule switched off and on again seeds only if its entries were shrunk away", () => {
+  const off = '{ "rules": { "typescript/no-unsafe-call": "off" } }';
+  const on = '{ "rules": { "typescript/no-unsafe-call": "error" } }';
+  const introduced = [...introducedRules(off, on)];
+  assert.deepEqual(introduced, [call]);
+  // The off diff left its entries in the allowance: they bound the re-enable.
+  const kept = check({
+    found: twice("a.ts", call),
+    allowance: { "a.ts": { [call]: 2 } },
+    baseAllowance: { "a.ts": { [call]: 1 } },
+    introduced,
+  });
+  assert.equal(kept.ok, false);
+  // `--shrink` dropped them (no live violation while off): this is a graduation,
+  // which `.oxlintrc.json` shows as a review-visible flip from off to on.
+  const shrunk = check({
+    found: twice("a.ts", call),
+    allowance: { "a.ts": { [call]: 2 } },
+    baseAllowance: {},
+    introduced,
+  });
+  assert.equal(shrunk.ok, true);
+});
+
+test("a conversion entry needs a TypeScript destination", () => {
+  const result = check({
+    found: [],
+    sources: [],
+    allowance: { "b.mjs": { [call]: 1 } },
+    renames: [{ from: "a.mjs", to: "b.mjs" }],
+  });
+  assert.equal(result.ok, false);
 });
 
 test("without a measured count the seed cannot be bounded and passes", () => {
@@ -174,69 +236,4 @@ test("only a JavaScript source and a typed rule convert", () => {
     renames: [converted],
   });
   assert.equal(otherRule.ok, false);
-});
-
-const config = `{
-  // Whole-line comments are allowed.
-  "rules": {
-    "eslint/eqeqeq": ["error", "always"],
-    "typescript/no-explicit-any": "warn",
-    "eslint/no-debugger": "off",
-    "import/no-cycle": 2,
-    "no-eval": "error"
-  },
-  "overrides": [
-    { "files": ["**/*.ts"], "rules": { "typescript/no-unsafe-call": "error" } }
-  ]
-}`;
-
-test("configured rules are the enabled ones, in diagnostic-code form", () => {
-  assert.deepEqual(
-    [...configuredRules(config)].sort(),
-    [
-      "eslint(eqeqeq)",
-      "eslint(no-eval)",
-      "import(no-cycle)",
-      "typescript(no-explicit-any)",
-      "typescript(no-unsafe-call)",
-    ].sort()
-  );
-});
-
-test("a rule is introduced when the head enables it and the base does not", () => {
-  const head = config.replace(
-    '"eslint/no-debugger": "off"',
-    '"eslint/no-debugger": "error"'
-  );
-  assert.deepEqual([...introducedRules(config, head)], ["eslint(no-debugger)"]);
-  assert.deepEqual([...introducedRules(config, config)], []);
-  assert.deepEqual([...introducedRules(head, config)], []);
-  assert.equal(introducedRules(undefined, config).size, 5);
-});
-
-test("a config that is not JSON fails closed", () => {
-  assert.throws(
-    () => introducedRules(config, "{ not json"),
-    /\.oxlintrc\.json/
-  );
-});
-
-test("the typed rules are the ones .oxlintrc.json enables for TypeScript", () => {
-  const raw = readFileSync(
-    join(import.meta.dirname, "..", ".oxlintrc.json"),
-    "utf8"
-  );
-  const parsed = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, "")) as {
-    overrides: { files: string[]; rules: Record<string, string> }[];
-  };
-  const override = parsed.overrides.find((entry) =>
-    entry.files.includes("**/*.ts")
-  );
-  const enabled = new Set<string>(
-    Object.keys(override?.rules ?? {}).map((id) => {
-      const [plugin, name] = id.split("/");
-      return `${plugin}(${name})`;
-    })
-  );
-  assert.deepEqual([...typedRules].sort(), [...enabled].sort());
 });

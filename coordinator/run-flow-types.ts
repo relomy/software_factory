@@ -43,7 +43,7 @@ export type RunFlowScope = PublicationScope & {
   >["endOnInvalidResult"];
   publish: ReturnType<typeof makePublish>["publish"];
   // `correctionRequest` returns null when nothing needs correction; the publication recovery reads `.findings` of it
-  // only after `rangeRejected()` reported a detected hook bypass, which no type can show. Untyped, not asserted.
+  // only after `rangeRejected()` reported a detected hook bypass, which no type can show. The `any` below is the disable-commented stand-in.
   correctionRequest: (request: {
     checks: unknown;
     hookBypass?: unknown;

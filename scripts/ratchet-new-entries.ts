@@ -1,13 +1,19 @@
 // Allowance entries that may enter without a base entry. Everything else that
 // grows past the merge-base fails the growth guard in `runRatchet`.
 //   - A seed: a rule that `.oxlintrc.json` enables at the head and not at the
-//     base. Only the diff that first adds the rule may seed it, so the exemption
-//     ends when that diff merges and graduated rules cannot be re-seeded.
+//     base, and that the base Allowance holds no entry for. Only the diff that
+//     first counts the rule may seed it: a respelled id, a rule turned off and
+//     on again, or a category rule listed explicitly all have a base entry or a
+//     base spelling, so graduated rules cannot be re-seeded.
 //   - A conversion: a typed rule's entry on a file that Git detects as renamed
 //     from JavaScript, whose `any` the JavaScript source never measured.
 // Both are bounded by the live count wherever it was measured.
 import { isJavaScriptPath } from "./ratchet-javascript-path.ts";
 import type { Allowance } from "./ratchet.ts";
+
+const pluginAliases: Record<string, string> = {
+  "@typescript-eslint": "typescript",
+};
 
 export const configFile = ".oxlintrc.json";
 
@@ -22,6 +28,16 @@ export const typedRules: readonly string[] = [
 ];
 
 const disabled = new Set<unknown>(["off", "allow", 0]);
+
+// The diagnostic code of a configured id, whatever its spelling: oxlint reports
+// `@typescript-eslint/x` and `typescript/x` as `typescript(x)`, and a bare name
+// as `eslint(name)`.
+export function canonicalRule(id: string): string {
+  const slash = id.lastIndexOf("/");
+  if (slash === -1) return `eslint(${id})`;
+  const plugin = id.slice(0, slash);
+  return `${pluginAliases[plugin] ?? plugin}(${id.slice(slash + 1)})`;
+}
 
 // The rules a config enables explicitly (root and overrides), as diagnostic
 // codes: `typescript/no-unsafe-call` is `typescript(no-unsafe-call)`. A rule
@@ -47,8 +63,7 @@ export function configuredRules(config: string): Set<string> {
         ? (setting as unknown[])[0]
         : setting;
       if (disabled.has(level)) continue;
-      const [plugin, name] = id.includes("/") ? id.split("/") : ["eslint", id];
-      found.add(`${plugin}(${name})`);
+      found.add(canonicalRule(id));
     }
   }
   return found;
@@ -68,6 +83,19 @@ export function introducedRules(
   );
 }
 
+// The introduced rules that may still seed: those the base Allowance holds no
+// entry for in any file. A rule the base already counts cannot seed again,
+// however the config spells it or however often it was switched off.
+export function seedableRules(
+  introduced: ReadonlySet<string>,
+  baseAllowance: Allowance
+): Set<string> {
+  const counted = new Set(
+    Object.values(baseAllowance).flatMap((rules) => Object.keys(rules))
+  );
+  return new Set([...introduced].filter((rule) => !counted.has(rule)));
+}
+
 export type NewEntries = {
   introduced: ReadonlySet<string>;
   renames: readonly { from: string; to: string }[];
@@ -84,6 +112,7 @@ export function entryMayEnter(
 ): boolean {
   const converted =
     typedRules.includes(rule) &&
+    !isJavaScriptPath(file) &&
     renames.some(({ from, to }) => to === file && isJavaScriptPath(from));
   if (!introduced.has(rule) && !converted) return false;
   return !measured(file) || amount <= (live[file]?.[rule] ?? 0);

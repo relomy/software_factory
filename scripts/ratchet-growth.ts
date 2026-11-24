@@ -1,7 +1,7 @@
 // The Allowance growth guard: an entry may not exceed the same entry at the
 // merge-base, except where a rename carries it or ratchet-new-entries.ts lets it
 // enter (a seed or a conversion).
-import { entryMayEnter } from "./ratchet-new-entries.ts";
+import { entryMayEnter, seedableRules } from "./ratchet-new-entries.ts";
 import type { Allowance, Failure, RatchetInput } from "./ratchet.ts";
 
 export function allowanceGrowth(
@@ -9,13 +9,17 @@ export function allowanceGrowth(
   live: Allowance
 ): Failure[] {
   const growth: Failure[] = [];
+  const introduced = seedableRules(
+    input.introduced ?? new Set(),
+    input.baseAllowance ?? {}
+  );
   for (const [file, rules] of Object.entries(input.allowance)) {
     for (const [rule, amount] of Object.entries(rules)) {
       const base = (input.baseAllowance ?? input.allowance)[file]?.[rule] ?? 0;
       if (
         amount > base &&
         !entryMayEnter(file, rule, amount, {
-          introduced: input.introduced ?? new Set(),
+          introduced,
           renames: input.renames ?? [],
           live,
           measured: (path) =>
