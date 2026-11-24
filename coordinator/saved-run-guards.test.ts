@@ -1,6 +1,6 @@
 // What the run code refuses when the saved run lacks a record it reads right after the step that makes it: the check
 // attempt of attributed failures, the invalid-result history entry, the resume event and the publication of a report-only
-// recovery, and the run repository a task workspace belongs to. Each is a thrown refusal, as an absent record was a
+// recovery, the run repository a task workspace belongs to, and the metadata of a run repository. Each is a thrown refusal, as an absent record was a
 // thrown `TypeError` before.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -128,6 +128,42 @@ test("a task workspace is refused when the run has no run repository", async () 
       phase("checks"),
       /Cannot record the task workspace \/run\/workspace: the saved run has no run repository; inspect the saved run/
     );
+  });
+});
+
+test("run repository metadata the run could not be reopened from is refused when it is recorded", async () => {
+  await inTemporaryState(async (stateDirectory, statePath) => {
+    const state: RunState = runState();
+    const { recordRunRepository } = makePhaseExecution({
+      state,
+      statePath,
+      stateDirectory,
+      task,
+      options: {},
+      phaseRunner: { run: async () => ({ result: "passed" }) },
+      publication: undefined,
+      acceptOnce: () => undefined,
+      observe: () => {},
+      observationIdentity: () => ({}),
+      phaseObservation: () => undefined,
+    });
+    await assert.rejects(
+      recordRunRepository({ status: "initializing" }),
+      /Run repository metadata is not valid: runRepository.repositoryPath must be a string; storage retained/
+    );
+    assert.equal(state.runRepository, undefined);
+    await recordRunRepository({
+      repositoryPath: "/run/repository",
+      status: "initializing",
+      currentHead: head,
+      owner: "kept",
+    });
+    assert.deepEqual(state.runRepository, {
+      repositoryPath: "/run/repository",
+      status: "initializing",
+      currentHead: head,
+      owner: "kept",
+    });
   });
 });
 

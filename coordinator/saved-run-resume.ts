@@ -7,6 +7,8 @@ import { RetryRefusal } from "./retry.mjs";
 import { persist } from "./run-persistence.mjs";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.mjs";
+import { parseSavedRun } from "./saved-run-validation.ts";
+import type { SavedRun } from "./saved-run-validation.ts";
 import {
   classifyRecovery,
   isReportOnlyRecovery,
@@ -15,11 +17,9 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.mjs";
 
-/**
- * The saved run: the `JSON.parse` result of the saved-run file. It is unvalidated, so it is deliberately untyped
- * (`any`) until the file is validated at its load boundary (#436); every module that reads the record imports this.
- */
-export type SavedRun = ReturnType<typeof JSON.parse>;
+// The saved run is checked where it is loaded below (`parseSavedRun`); every module that reads the record imports its type
+// from here.
+export type { SavedRun };
 
 interface ResumeRequest {
   task: { id: string; input: { head?: string } };
@@ -62,7 +62,10 @@ export async function resumeOrStartRun({
       throw new Error(
         `Task ${task.id} already has a state record; use an explicit supported resume operation`
       );
-    const state = JSON.parse(await readFile(statePath, "utf8"));
+    const state = parseSavedRun(JSON.parse(await readFile(statePath, "utf8")), {
+      taskId: task.id,
+      origin: "loaded",
+    });
     if (state.cleanupError)
       throw new Error(
         "Previous execution termination is unconfirmed; retain its work and evidence and start a new run only after verifying the execution and all children stopped"
@@ -140,11 +143,10 @@ export async function resumeOrStartRun({
       delete state.failedPhase;
       delete state.failedStage;
       delete state.publicationNeedsAttention;
-      state.checkAttempts ??= [];
       await persist(statePath, state);
       return state;
     }
-    const lastHistory = state.history?.at(-1);
+    const lastHistory = state.history.at(-1);
     if (state.executionConfig?.readinessOnly === true)
       throw new Error(
         "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
@@ -188,7 +190,6 @@ export async function resumeOrStartRun({
           throw new Error(
             `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
           );
-        state.events ??= [];
         state.events.push({
           type: "head-reconciled",
           from: state.currentHead,
@@ -199,7 +200,6 @@ export async function resumeOrStartRun({
         state.runRepository.currentHead = reopened.currentHead;
       }
       if (interrupted) {
-        state.events ??= [];
         state.events.push({
           type: "interrupted-run-recovered",
           priorStatus: state.status,
@@ -211,8 +211,6 @@ export async function resumeOrStartRun({
     }
     state.status = "running";
     state.currentPhase = "checks";
-    state.checkAttempts ??= [];
-    state.events ??= [];
     state.events.push({
       type: "resume",
       operation: "checks",
@@ -241,40 +239,43 @@ export async function resumeOrStartRun({
       message: `No saved ended run exists to retry for task ${task.id}`,
     });
 
-  const state = {
-    taskId: task.id,
-    status: "running",
-    currentPhase: "accepted",
-    inputIdentity: taskContentIdentity(task),
-    coordinatorIdentity,
-    executionConfig,
-    currentHead: task.input.head,
-    startingCommit: task.input.head,
-    correctionCycles: 0,
-    reviewedHeads: [],
-    checkAttempts: [],
-    events: [
-      { type: "task-started", at: new Date().toISOString() },
-      ...(retryMetadata ? [retryMetadata.event] : []),
-      ...(typeof intervention === "string" && intervention.length > 0
-        ? [
-            {
-              type: "operator-intervention",
-              note: intervention,
-              at: new Date().toISOString(),
-            },
-          ]
-        : []),
-    ],
-    history: [],
-    ...(retryMetadata?.sourceAssociation
-      ? { sourceAssociation: retryMetadata.sourceAssociation }
-      : {}),
-    ...(retryMetadata
-      ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
-      : {}),
-    startedAt: new Date().toISOString(),
-  };
+  const state = parseSavedRun(
+    {
+      taskId: task.id,
+      status: "running",
+      currentPhase: "accepted",
+      inputIdentity: taskContentIdentity(task),
+      coordinatorIdentity,
+      executionConfig,
+      currentHead: task.input.head,
+      startingCommit: task.input.head,
+      correctionCycles: 0,
+      reviewedHeads: [],
+      checkAttempts: [],
+      events: [
+        { type: "task-started", at: new Date().toISOString() },
+        ...(retryMetadata ? [retryMetadata.event] : []),
+        ...(typeof intervention === "string" && intervention.length > 0
+          ? [
+              {
+                type: "operator-intervention",
+                note: intervention,
+                at: new Date().toISOString(),
+              },
+            ]
+          : []),
+      ],
+      history: [],
+      ...(retryMetadata?.sourceAssociation
+        ? { sourceAssociation: retryMetadata.sourceAssociation }
+        : {}),
+      ...(retryMetadata
+        ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
+        : {}),
+      startedAt: new Date().toISOString(),
+    },
+    { taskId: task.id, origin: "new" }
+  );
   if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
   return state;
