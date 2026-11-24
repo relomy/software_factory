@@ -85,19 +85,28 @@ export function advise(
   return {
     ...result,
     findings: [
-      ...result.findings.map((finding) =>
-        finding.fails && !gated.has(finding)
-          ? {
-              ...finding,
-              fails: false,
-              advisory: true,
-              label: `runtime difference: ${finding.label}`,
-            }
-          : finding
-      ),
+      ...result.findings.map((finding) => {
+        if (!finding.fails || gated.has(finding)) return finding;
+        if (commentOnly(finding)) {
+          return { ...finding, fails: false, label: "comment" };
+        }
+        return {
+          ...finding,
+          fails: false,
+          advisory: true,
+          label: `runtime difference: ${finding.label}`,
+        };
+      }),
       ...heads.flatMap((head) => head.flags),
     ],
   };
+}
+
+// Comments cannot change runtime behaviour: a difference made only of them is
+// listed, not counted. One that mixes a comment with code is not comment-only.
+function commentOnly(finding: Finding): boolean {
+  const tokens = [...finding.removed, ...finding.added];
+  return tokens.length > 0 && tokens.every((token) => token.kind === "comment");
 }
 
 function erasures(path: string, text: string): Finding[] {
