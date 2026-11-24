@@ -32,16 +32,15 @@ import {
   publicationBranch,
   publishDraftPullRequest,
   completeReview,
-  notifyFinalChecksFailed,
   postUnparsedReview,
 } from "./publication.mjs";
+import { correctionRequest } from "./check-attribution.mjs";
 import {
-  correctionRequest,
-  runChecksAndAttribute,
-} from "./check-attribution.mjs";
+  MAX_CORRECTION_CYCLES,
+  makeCheckCorrection,
+} from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
 
-const MAX_CORRECTION_CYCLES = 2;
 const SOURCE_GIT_PREVIEW_LINES = 10;
 // The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
 const INVALID_RESULT_PHASES = new Set([
@@ -542,183 +541,24 @@ export async function runTask(
       }
     };
 
-    // Checks at one head, with each failure attributed (introduced / pre-existing / unknown) by re-running the
-    // checks once on the starting commit (see check-attribution.mjs). The baseline run is the same checks
-    // phase on another commit; it is not a run phase, so it adds no history or check attempt. Its result does
-    // not depend on the head, so it is kept for the rest of the run.
-    let baselineChecks;
-    const baselineAt = (commit) => {
-      baselineChecks ??= (async () => {
-        try {
-          const result = await phaseRunner.run("checks", {
-            task,
-            baseline: true,
-            observation: phaseObservation(
-              "checks",
-              state.history.findLast((entry) => entry.phase === "checks")
-                ?.attempt
-            ),
-            head: commit,
-            currentHead: commit,
-            startingCommit: state.startingCommit,
-            checkAttempt: state.checkAttempts.length,
-            signal,
-            recordSourceGitNotes,
-          });
-          state.baselineChecks = {
-            commit,
-            result: result.result,
-            findings: result.findings ?? [],
-          };
-          return result;
-        } catch (error) {
-          state.baselineChecks = {
-            commit,
-            error: error instanceof Error ? error.message : String(error),
-          };
-          throw error;
-        } finally {
-          await persist(statePath, state);
-        }
-      })();
-      return baselineChecks;
-    };
-    const attributedChecks = async (head) => {
-      const checks = await runChecksAndAttribute(
-        { head, baseCommit: state.startingCommit ?? task.input.head },
-        {
-          runner: {
-            head: (commit) => phase("checks", { head: commit }),
-            baseline: baselineAt,
-          },
-        }
-      );
-      if (checks.failures.length > 0) {
-        // `reason` and `evidence` are present only for `unknown`: why no baseline could vouch for the failure.
-        state.checkAttempts.at(-1).attribution = checks.failures.map(
-          ({ check, attribution, reason, evidence }) => ({
-            check,
-            attribution,
-            ...(reason ? { reason, evidence } : {}),
-          })
-        );
-        await persist(statePath, state);
-      }
-      return checks;
-    };
-
-    // One correction cycle on the current head. Returns the finished state when the run ends (a question);
-    // otherwise the head and the shared cycle budget advance and it returns undefined.
-    const correct = async (findings) => {
-      const correction = await phase("correction", {
-        head: state.currentHead,
-        findings,
-      });
-      if (correction.result === "question") {
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: correction.questions,
-          findings,
-        });
-      }
-      const correctedHead = requireHead(correction.head, "correction head");
-      if (correctedHead === state.currentHead)
-        throw new Error("Correction must produce a new head");
-      state.currentHead = correctedHead;
-      state.correctionCycles += 1;
-      await persist(statePath, state);
-    };
-
-    // The correction decision for a head whose checks just ran: attributed check failures, then the hook gate
-    // (run only when the checks leave nothing to correct). Returns undefined when nothing needs correcting
-    // (the head may proceed), `{ ended }` when the run ends here, or `{}` after a correction (re-check).
-    const correctIfNeeded = async (checks, { failedStage } = {}) => {
-      let request = correctionRequest({ checks });
-      let exhausted = [
-        "checks-failed",
-        {
-          findings: checks?.findings ?? [],
-          ...(failedStage ? { failedStage } : {}),
-        },
-      ];
-      // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
-      // unknown), so nothing is corrected or published.
-      if (!request && checks?.failures?.length > 0)
-        return { ended: await finish(statePath, state, ...exhausted) };
-      if (!request && (await rangeRejected())) {
-        request = correctionRequest({ checks, hookBypass: state.hookBypass });
-        exhausted = ["needs-human", { reasonKind: "correction-exhausted" }];
-      }
-      if (!request) return undefined;
-      if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
-        return { ended: await finish(statePath, state, ...exhausted) };
-      return { ended: await correct(request.findings) };
-    };
-
-    // Verify startingCommit..currentHead against the target repo's hooks. Run once on every head whose checks
-    // passed, before it is pushed, reviewed or handed off. A hook the model's commits skipped is a failure like
-    // a failed check: it enters correction, and the run ends needs-human only when correction (within the
-    // shared budget) cannot fix it. A head already verified clean is not re-run.
-    let verifiedHead;
-    const rangeRejected = async () => {
-      if (!hookGate || verifiedHead === state.currentHead) return false;
-      state.hookBypass = await hookGate({
-        base: state.startingCommit,
-        head: state.currentHead,
-        ...(state.runRepository
-          ? { repositoryPath: state.runRepository.repositoryPath }
-          : {}),
-      });
-      await persist(statePath, state);
-      if (!state.hookBypass.detected) verifiedHead = state.currentHead;
-      return state.hookBypass.detected;
-    };
-
-    // Checks on the head a reviewer left, with corrections within the shared budget, until the head passes.
-    // Returns the finished state when the run ends here, otherwise undefined. `covered` skips the first check
-    // run when a passing run already covers this exact head.
-    const finalChecks = async ({ covered }) => {
-      while (true) {
-        let checks;
-        if (!covered) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          checks = await attributedChecks(state.currentHead);
-          if (checks.result === "question") {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            return await finish(statePath, state, "needs-human", {
-              reasonKind: "question",
-              questions: checks.questions,
-            });
-          }
-        }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const step = await correctIfNeeded(checks, {
-          failedStage: "final-checks",
-        });
-        if (!step) return undefined;
-        if (step.ended) {
-          // Best effort: a failed notice is recorded and never changes the outcome.
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          const notice = await notifyFinalChecksFailed({
-            publication,
-            task,
-            state,
-            reportTarget: reportTargets.get(state),
-          });
-          if (notice.status === "failed") {
-            state.events.push({
-              type: "final-checks-notice-failed",
-              error: notice.error,
-              at: new Date().toISOString(),
-            });
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-            await persist(statePath, state);
-          }
-          return step.ended;
-        }
-        covered = false;
-      }
-    };
+    const {
+      attributedChecks,
+      correct,
+      correctIfNeeded,
+      rangeRejected,
+      finalChecks,
+    } = makeCheckCorrection({
+      phaseRunner,
+      task,
+      state,
+      statePath,
+      signal,
+      hookGate,
+      publication,
+      phase,
+      phaseObservation,
+      recordSourceGitNotes,
+    });
 
     // Final review: a fresh reviewer may edit and commit (never push). The coordinator re-checks the exact
     // reviewer-modified commit, allows corrections within the existing budget and deadline, then performs
