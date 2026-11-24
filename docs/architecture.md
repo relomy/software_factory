@@ -12,7 +12,7 @@ run repository ---- task workspace (Sandcastle worktree on the task branch)
         |
         v
   engine.mjs: runTask -- one lease, one state file per task
-        |   calls check-correction.ts, invalid-result-ending.ts, review-publication.ts
+        |   calls phase-execution.ts, check-correction.ts, invalid-result-ending.ts, review-publication.ts
         |
  implementation -> checks -> hook gate -> publish draft PR -> review -> final checks -> ready PR
                                    ^  |                                         |
@@ -24,7 +24,7 @@ end status + ended-run report + JSON summary + exit code
 ```
 
 - The engine in `coordinator/engine.mjs` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`, defined in `coordinator/check-correction.ts` with the correction decision), attribution, the hook gate, the single-active-task lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
-- `runTask` stays the one place that sequences the run. It calls `coordinator/check-correction.ts` (attribution, the correction cycle, the hook gate and the final checks), `coordinator/invalid-result-ending.ts` (the end of a run whose model result report was unusable) and `coordinator/review-publication.ts` (the draft pull request and the final review) where it used to define those steps.
+- `runTask` stays the one place that sequences the run. It calls `coordinator/phase-execution.ts` (one phase end to end: the history entry, the runner call, the saved result and the observation), `coordinator/check-correction.ts` (attribution, the correction cycle, the hook gate and the final checks), `coordinator/invalid-result-ending.ts` (the end of a run whose model result report was unusable) and `coordinator/review-publication.ts` (the draft pull request and the final review) where it used to define those steps.
 - A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
 - Managed executions in the canonical state directory add and remove an `agent:in-progress` label on their source issue, refuse admission while another record there is unresolved, and can be abandoned locally ([issue-activity.md](coordinator/issue-activity.md); [ADR 0007](adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md)).
 - `run --task` and `run --issue` start at implementation. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.

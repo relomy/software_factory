@@ -1,0 +1,271 @@
+// One phase of a run, end to end: the history entry, the runner call, the saved result and the observation, plus the
+// small records a phase's runner writes into the saved run. One factory per run, called by `runTask` where these
+// closures were defined, after the saved run is loaded.
+import { resolve } from "node:path";
+import { isInvalidResultEnd } from "./invalid-result-ending.ts";
+import { persist, writePhaseEvidence } from "./run-persistence.mjs";
+import { normalizeResult } from "./task-validation.mjs";
+import { assertModelSelection } from "./model-selection.mjs";
+import type {
+  HistoryEntry,
+  PhaseExecutionScope,
+  PhaseResult,
+  Untyped,
+} from "./phase-execution-types.ts";
+
+export function makePhaseExecution({
+  state,
+  statePath,
+  stateDirectory,
+  task,
+  options,
+  phaseRunner,
+  discussionReader,
+  publication,
+  signal,
+  acceptOnce,
+  observe,
+  observationIdentity,
+  phaseObservation,
+}: PhaseExecutionScope) {
+  // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
+  const recordSourceGitNotes = async (lines: string[]) => {
+    state.sourceGitInformational = [
+      ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
+    ];
+    await persist(statePath, state);
+  };
+
+  // How the model sandbox got the repository's git hooks (see sandbox-hooks.mjs): recorded so a commit that ran
+  // without them is never silent.
+  const recordSandboxHooks = async (outcome: unknown) => {
+    state.sandboxHooks = outcome;
+    await persist(statePath, state);
+  };
+
+  // Whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
+  const recordSandcastleIgnore = async (outcome: unknown) => {
+    state.sandcastleIgnore = outcome;
+    await persist(statePath, state);
+  };
+
+  // The independent run repository is the root of every phase. Its metadata is saved before any dependent
+  // execution, and a failure keeps whatever storage exists: there is no fallback to the source checkout.
+  const recordRunRepository = async (metadata: object) => {
+    state.runRepository = { ...metadata };
+    await persist(statePath, state);
+  };
+  const recordTaskWorkspace = async (path: string) => {
+    state.runRepository.taskWorkspace = path;
+    await persist(statePath, state);
+  };
+
+  const phase = async (name: string, context: { head?: string } = {}) => {
+    const modelSelection =
+      state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
+    if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
+      assertModelSelection(modelSelection);
+    state.currentPhase = name;
+    const historyEntry: HistoryEntry = {
+      phase: name,
+      status: "started",
+      attempt:
+        state.history.filter((entry: { phase: string }) => entry.phase === name)
+          .length + 1,
+      at: new Date().toISOString(),
+    };
+    state.history.push(historyEntry);
+    await persist(statePath, state);
+
+    try {
+      let discussion;
+      if (name === "review" && discussionReader) {
+        // Fresh human discussion (issue + PR) for the reviewer; a read failure is recorded, not fatal.
+        try {
+          discussion = await discussionReader({
+            pullRequest: state.publication?.pullRequest,
+          });
+        } catch (error) {
+          discussion = [];
+          state.events ??= [];
+          state.events.push({
+            type: "discussion-read-failed",
+            error: error instanceof Error ? error.message : String(error),
+            at: new Date().toISOString(),
+          });
+        }
+      }
+      if (!phaseRunner.reportsReadiness) await acceptOnce();
+      const rawResult = await phaseRunner.run(name, {
+        observation: phaseObservation(name, historyEntry.attempt),
+        readyForFirstTurn: acceptOnce,
+        ...(discussion ? { discussion } : {}),
+        task,
+        ...(state.executionConfig?.runner === "sandcastle"
+          ? { modelSelection }
+          : {}),
+        inputIdentity: state.inputIdentity,
+        currentHead: state.currentHead,
+        startingCommit: state.startingCommit,
+        reviewBase: state.pullRequestReview?.mergeBase,
+        pullRequest: state.publication?.pullRequest,
+        coordinatorIdentity: state.coordinatorIdentity,
+        correctionCycles: state.correctionCycles,
+        phaseAttempt: historyEntry.attempt,
+        checkAttempt:
+          name === "checks" ? state.checkAttempts.length + 1 : undefined,
+        captureEvidence: async (evidence: { resolvedModel?: unknown }) => {
+          if (evidence.resolvedModel)
+            (historyEntry.modelObservations ??= []).push(
+              evidence.resolvedModel
+            );
+          const evidenceRef = await writePhaseEvidence(
+            stateDirectory,
+            task.id,
+            name,
+            historyEntry.attempt,
+            evidence
+          );
+          historyEntry.evidence ??= [];
+          historyEntry.evidence.push(evidenceRef);
+          await persist(statePath, state);
+          // The state keeps the path relative to the state directory; a message for the operator needs one that
+          // opens from anywhere.
+          return {
+            ...evidenceRef,
+            absolutePath: resolve(stateDirectory, evidenceRef.path),
+          };
+        },
+        // The model was resumed once for a result it had not emitted: why, and each turn's evidence file.
+        recordContinuation: async (continuation: { resumed?: boolean }) => {
+          historyEntry.continuation = continuation;
+          await persist(statePath, state);
+        },
+        recordSourceGitNotes,
+        recordSandboxHooks,
+        recordSandcastleIgnore,
+        ...(state.runRepository
+          ? { runRepository: state.runRepository, recordTaskWorkspace }
+          : {}),
+        signal,
+        ...context,
+      });
+      const result: PhaseResult = normalizeResult(name, rawResult, {
+        requirePullRequest: Boolean(publication),
+      });
+
+      historyEntry.status = "completed";
+      historyEntry.result = result;
+      historyEntry.completedAt = new Date().toISOString();
+      if (name === "checks") {
+        state.checkAttempts.push({
+          attempt: state.checkAttempts.length + 1,
+          head: context.head ?? state.currentHead,
+          result: result.result,
+          findings: result.findings ?? [],
+          diagnostics: result.diagnostics ?? [],
+          at: historyEntry.completedAt,
+        });
+      }
+      if (result.result === "question") {
+        state.events.push({
+          type: "human-question",
+          phase: name,
+          questions: result.questions,
+          at: new Date().toISOString(),
+        });
+      }
+      await persist(statePath, state);
+      observe("attempt", {
+        ...observationIdentity(),
+        phase: name,
+        attempt: historyEntry.attempt,
+        start: historyEntry.at,
+        end: historyEntry.completedAt,
+        outcome: result.result === "failed" ? "failed" : "completed",
+        repair:
+          historyEntry.continuation?.resumed === true
+            ? "observed"
+            : historyEntry.continuation
+              ? "unknown"
+              : "not-observed",
+      });
+      return result;
+    } catch (error: Untyped) {
+      const evidenceRef = await writePhaseEvidence(
+        stateDirectory,
+        task.id,
+        name,
+        historyEntry.attempt,
+        { error }
+      );
+      historyEntry.evidence ??= [];
+      historyEntry.evidence.push(evidenceRef);
+      const invalidResult = isInvalidResultEnd(error);
+      historyEntry.status = invalidResult ? "invalid-result" : "failed";
+      historyEntry.error =
+        error instanceof Error ? error.message : String(error);
+      if (invalidResult) {
+        // The raw text is evidence only: the coordinator acts on nothing in it.
+        // The commits the sandbox recorded for the phase, from git: kept beside `modelWork.head`.
+        historyEntry.commits = error.commits;
+        historyEntry.invalidResult = {
+          kind: error.kind,
+          error: error.resultError,
+          blocks: error.blocks,
+          turns: error.turns.map(
+            ({ kind, error: caughtError, blocks, evidence }: Untyped) => ({
+              kind,
+              error: caughtError,
+              blocks,
+              ...(evidence ? { evidence: evidence.path } : {}),
+            })
+          ),
+        };
+      }
+      // The model finished before the phase failed (the source git guard fires after it): keep what it did.
+      if (error?.modelWork) {
+        historyEntry.modelWork = error.modelWork;
+        if (name === "implementation") {
+          const { head, summary, choices, blocker } = error.modelWork;
+          state.implementationReport = {
+            summary,
+            choices,
+            blocker,
+            edited: head !== undefined,
+          };
+        }
+      }
+      historyEntry.completedAt = new Date().toISOString();
+      if (name === "checks") {
+        state.checkAttempts.push({
+          attempt: state.checkAttempts.length + 1,
+          head: context.head ?? state.currentHead,
+          result: "error",
+          error: historyEntry.error,
+          diagnostics: Array.isArray(error?.diagnostics)
+            ? error.diagnostics
+            : [],
+          ...(error?.checkDiagnostic
+            ? { diagnostic: error.checkDiagnostic }
+            : {}),
+          at: historyEntry.completedAt,
+        });
+      }
+      await persist(statePath, state);
+      observe("attempt", {
+        ...observationIdentity(),
+        phase: name,
+        attempt: historyEntry.attempt,
+        start: historyEntry.at,
+        end: historyEntry.completedAt,
+        outcome: "failed",
+        repair:
+          historyEntry.continuation?.resumed === true ? "observed" : "unknown",
+      });
+      throw error;
+    }
+  };
+
+  return { phase, recordSourceGitNotes, recordRunRepository };
+}
