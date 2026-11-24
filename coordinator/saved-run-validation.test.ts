@@ -180,7 +180,7 @@ for (const [damage, problem] of damages) {
       await assert.rejects(
         runTask(task, phaseRunner, stateDirectory, {
           resumePublication: true,
-          publication: { base: "main" },
+          publication: { base: "main", git: {} },
           coordinatorIdentity,
         }),
         refusal(problem)

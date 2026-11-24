@@ -9,7 +9,7 @@ import {
 } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
-interface ReviewedPullRequest {
+export interface ReviewedPullRequest {
   number: number;
   branch: string;
   factoryOwned?: boolean;
@@ -21,8 +21,8 @@ interface ReviewedPullRequest {
   comparison: object;
 }
 
-interface SeedOptions {
-  report?: object;
+export interface SeedOptions {
+  report?: unknown;
   retryEnded?: boolean;
   resumePublication?: boolean;
   diagnosticsRunId?: string;
@@ -33,7 +33,7 @@ interface SeedOptions {
 interface SeedTask {
   title?: string | null;
   request?: string | null;
-  input: { comments?: unknown[] };
+  input: { comments?: unknown };
 }
 
 export async function seedRun(

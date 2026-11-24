@@ -13,16 +13,13 @@ interface PublicationWriters {
   base?: string;
 }
 
-// A publication recovery runs only with publication writers (`runTask` refuses it otherwise), so the two travel together.
-type PublicationScope =
-  | { resumePublication: true; publication: PublicationWriters }
-  | { resumePublication: false; publication?: PublicationWriters };
-
-export type RunFlowScope = PublicationScope & {
+export interface RunFlowScope {
   state: SavedRun;
   statePath: string;
   stateDirectory: string;
   task: { id: string; input: { head?: string } };
+  publication?: PublicationWriters;
+  resumePublication: boolean;
   resumeChecks: boolean;
   reviewPullRequest?: unknown;
   initializeRunRepository?: (request: {
@@ -49,4 +46,4 @@ export type RunFlowScope = PublicationScope & {
     hookBypass?: unknown;
     // oxlint-disable-next-line typescript/no-explicit-any -- the caller reads `.findings` of a result no type can narrow, until #371
   }) => any;
-};
+}
