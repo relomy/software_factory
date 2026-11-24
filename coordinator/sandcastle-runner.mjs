@@ -95,7 +95,7 @@ export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
-
+  /** @param {{ setup?: unknown[] } & Record<string, unknown>} options */
   constructor({
     task,
     repositoryPath,

@@ -6,6 +6,7 @@ import { runTask } from "./engine.mjs";
 import { errorExcerpt, errorMessageText } from "./error-output.mjs";
 import {
   readSavedState,
+  resolveRepositoryPath,
   type ExecutionDeps,
   type RunInputs,
   type RunRepositoryStart,
@@ -31,8 +32,7 @@ import {
 } from "./run-repository.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
 import { issueActivity } from "./source-association-request.ts";
-// Two non-null assertions, each a link the types cannot express (a guard would be new behaviour): `startFromMain`'s
-// `options.repositoryPath!` (`startingCommit` implies `--implement-from-main`, which requires `--repo`) and
+// One non-null assertion, a link the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`).
 export async function executeAdmittedRun(
   {
@@ -120,7 +120,7 @@ export async function executeAdmittedRun(
       resumePublication,
       retryEnded,
       startFromMain: startingCommit
-        ? { repositoryPath: resolve(options.repositoryPath!) }
+        ? { repositoryPath: resolveRepositoryPath(options) }
         : undefined,
       reviewPullRequest,
       // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
@@ -129,7 +129,7 @@ export async function executeAdmittedRun(
         options.runner === "sandcastle"
           ? (range: { base: string; head: string }) =>
               checkCommitHooks({
-                repositoryPath: resolve(options.repositoryPath),
+                repositoryPath: resolveRepositoryPath(options),
                 ...range,
               })
           : undefined,
@@ -142,7 +142,7 @@ export async function executeAdmittedRun(
         !resumePublication
           ? ({ startingCommit: pinned, taskId, record }: RunRepositoryStart) =>
               initializeRunRepository({
-                sourcePath: resolve(options.repositoryPath),
+                sourcePath: resolveRepositoryPath(options),
                 startingCommit: pinned,
                 runId: lifecycle.runId,
                 taskId,

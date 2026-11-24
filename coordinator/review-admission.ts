@@ -2,7 +2,7 @@
 import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describeSourceIssue } from "./activity.mjs";
-import { parseOptions, type CliOptions } from "./cli-options.ts";
+import { parseOptions, type RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory } from "./engine.mjs";
 import {
   ensureCommitAvailable,
@@ -33,16 +33,6 @@ interface RunTask {
   id: string;
   input: { head?: string };
 }
-
-// `validateRunOptions` (called first in `executeRun`) refuses `--review-pr` and `--implement-from-main` without
-// `--repo`, so a run that reads a pull request or creates writers always has a repository path.
-type RunOptions =
-  | (CliOptions & { reviewPullRequest: number; repositoryPath: string })
-  | (CliOptions & { implementFromMain: true; repositoryPath: string })
-  | (CliOptions & {
-      reviewPullRequest?: undefined;
-      implementFromMain?: false | undefined;
-    });
 
 // `review --pr`: validates the request against the saved run record, then hands the existing review path a fresh task
 // with the saved association as its source issue. Everything here is a read; a refusal throws before any lease.

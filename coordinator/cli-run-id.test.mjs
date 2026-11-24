@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { describeEndedRun } from "./cli-output.mjs";
 import { withExploreFixture } from "./explore-activity-fixtures.mjs";

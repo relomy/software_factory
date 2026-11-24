@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { abandonExecution } from "../abandon.mjs";
 import { saveRecordAtomically } from "../save-record.mjs";
 import { runTask } from "../engine.mjs";
-import { main } from "../cli.mjs";
+import { main } from "../cli.ts";
 import { exploreFixture } from "./explore.mjs";
 
 const [mode, rawConfiguration] = process.argv.slice(2);

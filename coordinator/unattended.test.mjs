@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import { execFileSync, spawnSync } from "node:child_process";

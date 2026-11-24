@@ -20,7 +20,7 @@ import type {
   CreateWriters,
 } from "./cli-config-fixtures.ts";
 
-const cli = new URL("./cli.mjs", import.meta.url).pathname;
+const cli = new URL("./cli.ts", import.meta.url).pathname;
 
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
   withRoot(async ({ repository, stateDir }) => {

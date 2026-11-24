@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 
 test("correlates ownership to the selected run and preserves contradictory evidence", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
@@ -156,7 +156,7 @@ test("partial diagnostics retain valid activity and lease errors mark affected t
     );
     const result = spawnSync(
       process.execPath,
-      ["coordinator/cli.mjs", "status", "--state-dir", directory, "--json"],
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
       { encoding: "utf8" }
     );
     assert.equal(result.status, 1);
@@ -200,7 +200,7 @@ test("nonterminal uncertainty and terminal identity contradictions remain visibl
     );
     const result = spawnSync(
       process.execPath,
-      ["coordinator/cli.mjs", "status", "--state-dir", directory],
+      ["coordinator/cli.ts", "status", "--state-dir", directory],
       { encoding: "utf8" }
     );
     assert.equal(result.status, 0);

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import {
   createProcessDiagnostics,
   installProcessReporters,

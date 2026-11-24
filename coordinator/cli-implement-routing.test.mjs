@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main, makePhaseRunner } from "./cli.mjs";
+import { main, makePhaseRunner } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { issueTaskId } from "./issue-task.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";

@@ -31,7 +31,7 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 ## Direct invocation
 
 ```sh
-node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandcastle \
+node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcastle \
   --model <model> --codex-home <codex-home>
 ```
 
@@ -122,7 +122,7 @@ This release has no automatic abandonment, saved-state editing, registry, second
 
 ## Explore
 
-`node coordinator/cli.mjs explore` reports activity for the same label, under the same rules, using Explore's own saved repository and issue as its explicit `sourceAssociation`. It uses `synchronizeActivity` and the same admission, scope and skip rules; there is no second lock, registry or lifecycle state. Investigation, publication and cleanup stay separate facts, and publishing a saved report with `explore publish` never starts an investigation, adds activity or takes a new attempt (it keeps its own existing lease behavior).
+`node coordinator/cli.ts explore` reports activity for the same label, under the same rules, using Explore's own saved repository and issue as its explicit `sourceAssociation`. It uses `synchronizeActivity` and the same admission, scope and skip rules; there is no second lock, registry or lifecycle state. Investigation, publication and cleanup stay separate facts, and publishing a saved report with `explore publish` never starts an investigation, adds activity or takes a new attempt (it keeps its own existing lease behavior).
 
 1. Under the lease, scope and admission are decided before anything is saved. Context and reference loading, runner creation, the preflight and the sandbox probe follow. Only when the runner is ready for its first turn is the Explore record saved with its `sourceAssociation`, `activity` and attempt event, and only then is the label added; a failure earlier ends the run failed with no label change.
 2. The investigation, report and publication run as before. A normal checkpoint, a deadline and every other early or non-null `terminationReason` are investigation facts, not cleanup evidence; none of them removes the label.
@@ -158,7 +158,7 @@ These steps are separate; none of them proves a process stopped.
 
 ## Repair
 
-`node coordinator/cli.mjs repair-activity --task-id <id>` is the explicit way to remove a stale label from safely ended or explicitly abandoned engine or Explore work (how-to: [coordinator/README.md](../../coordinator/README.md#repairing-a-stale-activity-label)). It is canonical-only, shares the existing lease (taken once, never cleared or taken over) and the same `synchronizeActivity` observe/delta/verify function, and decides only from current local records and current remote labels.
+`node coordinator/cli.ts repair-activity --task-id <id>` is the explicit way to remove a stale label from safely ended or explicitly abandoned engine or Explore work (how-to: [coordinator/README.md](../../coordinator/README.md#repairing-a-stale-activity-label)). It is canonical-only, shares the existing lease (taken once, never cleared or taken over) and the same `synchronizeActivity` observe/delta/verify function, and decides only from current local records and current remote labels.
 
 - **Eligible:** a saved terminal engine outcome, or an Explore record with current final-end evidence (`finalEndedAt`) or trustworthy [operator-abandonment evidence](#repair-after-abandonment), with a valid normalized source association, `activity.policy: "enabled"`, a current attempt that correlates with the saved `activity-attempt-started` event and diagnostic, and no unresolved other record in the directory. An engine outcome also needs recorded evidence that the process ended, or the operator's attested abandonment; without either an operator acknowledgement is required and saved. Explore's `finalEndedAt` is saved only after cleanup, so it needs no acknowledgement.
 - **Refused:** running or unrecognized records, Explore records with neither final-end evidence nor trustworthy abandonment evidence, legacy Explore records (they carry no source association), records whose abandonment evidence is present but corrupt, ambiguous or about another execution, unassociated legacy records, skipped activity, corrupt or ambiguous identity, an alternate or unverifiable state directory, and a record that changed during the repair.

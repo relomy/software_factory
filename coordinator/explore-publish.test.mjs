@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { exploreFixture } from "./fixtures/explore.mjs";
 
 function publishArgs(f, state) {

@@ -128,7 +128,7 @@ jobs:
             langfuse_prefix=(node scripts/with-langfuse-env.mjs "$LANGFUSE_ENV_FILE" --)
           fi
           set +e
-          "${langfuse_prefix[@]}" node coordinator/cli.mjs "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
+          "${langfuse_prefix[@]}" node coordinator/cli.ts "$command" "$target" "$NUMBER" --repo "$GITHUB_WORKSPACE" \
             --runner sandcastle --provider codex --model "$model" \
             --deadline-minutes 30 \
             --codex-home "$HOME/.local/share/software-factory/codex-home" \

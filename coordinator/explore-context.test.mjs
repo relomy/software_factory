@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { exploreFixture } from "./fixtures/explore.mjs";
 import { createExploreGithub } from "./explore.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";

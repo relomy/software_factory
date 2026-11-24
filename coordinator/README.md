@@ -2,7 +2,7 @@
 
 Optional host telemetry is disabled by default. See [Langfuse observations](../docs/coordinator/observations.md) for configuration, delivery bounds and synthetic manual verification.
 
-Operator how-to for `coordinator/cli.mjs`: run a command, read its exit code, recover a run. Flags and their combinations live in the usage text and option validation of `cli.mjs`; this file does not restate them. For how a run flows, read [docs/architecture.md](../docs/architecture.md). Terms (source repository, run repository, task workspace, starting commit, end statuses) are in [GLOSSARY.md](../GLOSSARY.md).
+Operator how-to for `coordinator/cli.ts`: run a command, read its exit code, recover a run. Flags and their combinations live in the usage text and option validation of `cli.ts`; this file does not restate them. For how a run flows, read [docs/architecture.md](../docs/architecture.md). Terms (source repository, run repository, task workspace, starting commit, end statuses) are in [GLOSSARY.md](../GLOSSARY.md).
 
 ## Install
 
@@ -13,13 +13,13 @@ Run `npm run setup` once per checkout (see its script in `package.json`), then `
 The deterministic fixture run needs no model, repository or GitHub. It runs scripted implementation, checks, review and correction outcomes and ends `needs-human` with a recorded question:
 
 ```sh
-node coordinator/cli.mjs run --task coordinator/fixtures/human-question.json
+node coordinator/cli.ts run --task coordinator/fixtures/human-question.json
 ```
 
 Implement an issue. The issue's title, body and comments are fetched once and become the request; the repository needs a `.factory.json` ([target-repos.md](../docs/coordinator/target-repos.md)):
 
 ```sh
-node coordinator/cli.mjs run --issue 123 --repo /path/to/project --runner sandcastle \
+node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcastle \
   --model <model> --codex-home <codex-home>
 ```
 
@@ -28,14 +28,14 @@ A direct `--issue` run also reports activity on the source issue with the `agent
 Run a local task file on an explicit branch (add `--no-writers` to `--issue` runs to skip all GitHub writes):
 
 ```sh
-node coordinator/cli.mjs run --task /path/to/task.json --runner sandcastle --repo /path/to/project \
+node coordinator/cli.ts run --task /path/to/task.json --runner sandcastle --repo /path/to/project \
   --branch factory/task-123 --model <model> --codex-home <codex-home>
 ```
 
 Review an existing factory pull request (needs a `--task` file; see [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#reviewing-an-existing-factory-pull-request)):
 
 ```sh
-node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner sandcastle --repo /path/to/project \
+node coordinator/cli.ts run --review-pr 45 --task /path/to/task.json --runner sandcastle --repo /path/to/project \
   --branch factory/review-45 --model <model> --codex-home <codex-home>
 ```
 
@@ -44,7 +44,7 @@ node coordinator/cli.mjs run --review-pr 45 --task /path/to/task.json --runner s
 Review an open factory pull request without a task file ([run-lifecycle.md](../docs/coordinator/run-lifecycle.md#reviewing-an-existing-factory-pull-request)):
 
 ```sh
-node coordinator/cli.mjs review --pr 45 --repo /path/to/project --runner sandcastle \
+node coordinator/cli.ts review --pr 45 --repo /path/to/project --runner sandcastle \
   --model <model> --codex-home <codex-home>
 ```
 
@@ -57,7 +57,7 @@ node coordinator/cli.mjs review --pr 45 --repo /path/to/project --runner sandcas
 Investigate an issue and post a report ([explore.md](../docs/coordinator/explore.md)):
 
 ```sh
-node coordinator/cli.mjs explore --repo /path/to/project --issue 133 --model <model> \
+node coordinator/cli.ts explore --repo /path/to/project --issue 133 --model <model> \
   --codex-home <codex-home>
 ```
 
@@ -66,7 +66,7 @@ Start Implement, Explore or Review from GitHub instead of a terminal with the **
 Inspect local state (read-only: no lease, no GitHub, no recovery):
 
 ```sh
-node coordinator/cli.mjs status [--state-dir <path>] [--task-id <id>] [--json]
+node coordinator/cli.ts status [--state-dir <path>] [--task-id <id>] [--json]
 ```
 
 The overview lists human handoffs and uncertain ownership first, then potentially in-flight tasks and recent outcomes (ten in the human view; `--json` lists all). An Explore record with a terminal termination but unresolved final-end evidence is flagged for attention when ownership is uncorroborated. `--task-id` shows detail with evidence paths and each recovery prerequisite assessed individually. A path's presence does not establish its integrity or recovery eligibility, and missing metadata or old activity does not prove a process is gone or stalled. Local human-action state can lag GitHub. `status` exits 0 for a complete inspection (including attention items and no matches), 1 for an incomplete one, 2 for invalid arguments.
@@ -138,14 +138,14 @@ Execution cleanup has a separate 30-second bound after success, error or cancell
 
 `abandon` records that an operator retired one saved engine or Explore execution. It is purely local: it needs no GitHub credential and works in any `--state-dir`. It starts no model, runner or reporter, publishes nothing, writes no label, deletes no repository, evidence or cleanup storage, and terminates no process. Use it after you have decided that supported recovery is not wanted or not possible.
 
-1. Inspect: `node coordinator/cli.mjs status --state-dir <path> --task-id <id>` shows the saved outcome, the lease, the run id, and the record's `Content digest`. Saved status and lock absence are not proof that the coordinator or its descendants (sandbox, model, checks processes) stopped.
+1. Inspect: `node coordinator/cli.ts status --state-dir <path> --task-id <id>` shows the saved outcome, the lease, the run id, and the record's `Content digest`. Saved status and lock absence are not proof that the coordinator or its descendants (sandbox, model, checks processes) stopped.
 2. Stop the descendants yourself and keep launches and any competing recovery quiet.
 3. If `active-task.lock` is left over, read its owner and remove it by hand only when you are sure nothing holds it. `abandon` never removes, takes over or waits on a lease: any existing lease, including a stale or malformed one, refuses it immediately.
 4. Choose: supported recovery (`--resume-checks`) where it applies, otherwise abandon. `explore publish` only publishes a retained Explore report; it never resolves a stranded execution.
 5. Copy the suggested command from `status`, replace its reason placeholder, and run it. Optionally supply `--evidence <reference>`; JSON status exposes the command and argument list as `suggestedAbandon`.
 
 ```sh
-node coordinator/cli.mjs abandon --state-dir <path> --task-id <id> \
+node coordinator/cli.ts abandon --state-dir <path> --task-id <id> \
   --reason "<why this execution is being retired>" \
   [--evidence "<where you recorded the inspection>"] \
   --attest-stopped --expected-digest <Content digest from status> \
@@ -168,7 +168,7 @@ An abandoned engine attempt is refused by both resume paths and by `classifyReco
 `repair-activity` removes a stale `agent:in-progress` label from the source issue of a **safely ended or explicitly abandoned** engine or Explore execution, without rerunning anything. It is canonical-only: `--state-dir` may be omitted or name the canonical directory through any physical alias (absolute, relative, `..`, symlink); any other directory is refused, never replaced by canonical state, and no directory is scanned.
 
 ```sh
-node coordinator/cli.mjs repair-activity --task-id <id> \
+node coordinator/cli.ts repair-activity --task-id <id> \
   [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>]
 ```
 
@@ -199,7 +199,7 @@ and only the outcome report failed, recovery checks that final commit and
 verifies the published branch and pull request before retrying the report.
 
 The routed request is available on the factory host as
-`node coordinator/cli.mjs run --issue <number> --repo <checkout> --route-saved-state`,
+`node coordinator/cli.ts run --issue <number> --repo <checkout> --route-saved-state`,
 with the ordinary Sandcastle and writer flags. The legacy
 `--recover-publication` flag remains available for publication-only recovery.
 Without a saved record, the

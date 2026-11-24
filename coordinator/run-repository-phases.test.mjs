@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 

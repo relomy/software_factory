@@ -18,7 +18,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     await writeFile(join(directory, "broken.json"), "not json secret");
     const result = spawnSync(
       process.execPath,
-      ["coordinator/cli.mjs", "status", "--state-dir", directory, "--json"],
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
       { encoding: "utf8" }
     );
     assert.equal(result.status, 1);
@@ -32,7 +32,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     const missing = spawnSync(
       process.execPath,
       [
-        "coordinator/cli.mjs",
+        "coordinator/cli.ts",
         "status",
         "--state-dir",
         directory,
@@ -47,7 +47,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     const selected = spawnSync(
       process.execPath,
       [
-        "coordinator/cli.mjs",
+        "coordinator/cli.ts",
         "status",
         "--state-dir",
         directory,
@@ -71,7 +71,7 @@ test("missing directory and invalid arguments have distinct exit codes", () => {
   const missing = spawnSync(
     process.execPath,
     [
-      "coordinator/cli.mjs",
+      "coordinator/cli.ts",
       "status",
       "--state-dir",
       join(tmpdir(), "nonexistent-factory-status-fixture"),
@@ -83,7 +83,7 @@ test("missing directory and invalid arguments have distinct exit codes", () => {
   assert.deepEqual(JSON.parse(missing.stdout).tasks, []);
   const invalid = spawnSync(
     process.execPath,
-    ["coordinator/cli.mjs", "status", "--unknown"],
+    ["coordinator/cli.ts", "status", "--unknown"],
     { encoding: "utf8" }
   );
   assert.equal(invalid.status, 2);
@@ -110,7 +110,7 @@ test("completed Explore state retains its explicit run and saved outcome", async
     );
     const result = spawnSync(
       process.execPath,
-      ["coordinator/cli.mjs", "status", "--state-dir", directory, "--json"],
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
       { encoding: "utf8" }
     );
     assert.equal(result.status, 0);
@@ -143,7 +143,7 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     const run = (extra) =>
       spawnSync(
         process.execPath,
-        ["coordinator/cli.mjs", "status", "--state-dir", directory, ...extra],
+        ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
         { encoding: "utf8" }
       );
     const human = run([]);
@@ -177,7 +177,7 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
     const run = (extra = []) =>
       spawnSync(
         process.execPath,
-        ["coordinator/cli.mjs", "status", "--state-dir", directory, ...extra],
+        ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
         { encoding: "utf8" }
       );
     const overview = run();

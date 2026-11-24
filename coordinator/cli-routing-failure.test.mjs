@@ -8,7 +8,7 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const cli = fileURLToPath(new URL("./cli.mjs", import.meta.url));
+const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const taskId = "github-owner-repo-issue-1";
 const saved = {
   taskId,

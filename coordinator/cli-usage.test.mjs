@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ABANDON_USAGE } from "./abandon.mjs";
 import { REPAIR_USAGE } from "./activity-repair.mjs";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 
 const commandUsage = (usage) =>
-  usage.replace("Usage: node coordinator/cli.mjs ", "");
+  usage.replace("Usage: node coordinator/cli.ts ", "");
 
 test("retired run options are unknown", async () => {
   for (const option of ["--readiness-only", "--retry-setup"]) {

@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { exploreFixture, report } from "./fixtures/explore.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";

@@ -10,7 +10,7 @@ export async function runStatusCommand(args, dependencies = {}) {
     options = parse(args);
   } catch {
     console.error(
-      "Usage: node coordinator/cli.mjs status [--state-dir <path>] [--task-id <id>] [--json]"
+      "Usage: node coordinator/cli.ts status [--state-dir <path>] [--task-id <id>] [--json]"
     );
     return 2;
   }

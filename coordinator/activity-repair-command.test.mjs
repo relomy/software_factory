@@ -9,7 +9,7 @@ import {
   runRepairActivityCommand,
 } from "./activity-repair.mjs";
 import { createActivityTracker } from "./gh.mjs";
-import { main } from "./cli.mjs";
+import { main } from "./cli.ts";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import {
   LABEL,

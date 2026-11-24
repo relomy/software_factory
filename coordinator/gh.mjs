@@ -515,8 +515,8 @@ export async function createActivityTracker({
   return { tracker: createGhTracker({ repo, gh, credential }), identity };
 }
 
-// Wiring for `--implement-from-main`: report target is the issue, PR base is main, credential comes from
-// FACTORY_WRITER_TOKEN when set (never from argv), otherwise the current gh identity is used and recorded.
+// Wiring for `--implement-from-main`: the issue is the report target, main the PR base; the credential is FACTORY_WRITER_TOKEN when set (never argv), else the current gh identity, recorded.
+/** @param {{ repositoryPath: string, issue?: number, closesIssue?: number, closesRepo?: string, env?: Record<string, string | undefined>, strictIdentity?: boolean, access?: unknown, diagnosticsDirectory: string, gh?: unknown, repo?: string, base?: string }} options */
 export async function createImplementationWriters({
   repositoryPath,
   issue,

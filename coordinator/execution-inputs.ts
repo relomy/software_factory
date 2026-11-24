@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CliOptions, ModelSelection } from "./cli-options.ts";
+import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import {
@@ -35,7 +35,7 @@ export interface HostAccess {
 }
 
 export interface Commands {
-  setup: unknown;
+  setup: unknown[];
   checks: unknown;
   commit: string | null;
 }
@@ -48,11 +48,6 @@ export interface Writers {
   identity?: unknown;
 }
 
-// `makePhaseRunner` refuses any runner but these two, and `SandcastlePhaseRunner` refuses a missing `--repo`, both
-// before `runTask` starts; the fixture runner needs no repository.
-export type ExecutionOptions = Omit<CliOptions, "runner"> &
-  ({ runner: "sandcastle"; repositoryPath: string } | { runner: "fixture" });
-
 // The engine's request to initialize a run repository: `runTask` hands this to its `initializeRunRepository` option.
 export interface RunRepositoryStart {
   startingCommit: string;
@@ -63,22 +58,36 @@ export interface RunRepositoryStart {
 // What `executeAdmittedRun` takes besides the admitted run: the options, and what execution inputs, writers and review
 // admission produced.
 export interface RunInputs {
-  options: ExecutionOptions;
+  options: RunOptions;
   commands: Commands;
   savedExecution: ExecutionConfig | undefined;
   writers: Writers | undefined;
   reviewPullRequest: unknown;
 }
 
-// The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.mjs`) and the run's summary callbacks.
+/** The resolved `--repo`. Duplicates the check in the `SandcastlePhaseRunner` constructor (and `--implement-from-main` requires `--repo`), so it is not expected to fire. */
+export function resolveRepositoryPath(options: { repositoryPath?: string }) {
+  if (!options.repositoryPath) throw new Error("This run requires --repo");
+  return resolve(options.repositoryPath);
+}
+
+// What `runTask` tells its phase runner factory about the run; every field is absent for a bare `makePhaseRunner` call.
+export interface PhaseCorrelation {
+  runId?: string;
+  checksOnly?: boolean;
+  retry?: boolean;
+  recordTaskWorkspace?: unknown;
+}
+
+// The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.ts`) and the run's summary callbacks.
 export interface ExecutionDeps {
   createPhaseRunner: (
-    options: ExecutionOptions,
+    options: RunOptions,
     task: { id: string },
     stateDirectory: string,
     checks: unknown,
-    setup: unknown,
-    correlation: { runId: string; checksOnly: boolean; retry: boolean }
+    setup: unknown[],
+    correlation: PhaseCorrelation
   ) => Promise<unknown>;
   createActivityTracker: (target: { repo: string; issue: number }) => unknown;
   coordinatorIdentity?: unknown;
@@ -217,7 +226,10 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
 });
 
 // Mutates `options` (modelSelection, model); returning an immutable result instead is design debt.
+// `kind` is `admitRun`'s in-memory discriminant (from `--review-pr`): a "run" task has its head, a "review" task does not
+// until `resolveReviewPullRequest` reads the pull request.
 export async function resolveExecutionInputs({
+  kind,
   options,
   task,
   savedPublication,
@@ -226,12 +238,14 @@ export async function resolveExecutionInputs({
   hostAccess,
 }: {
   options: CliOptions;
-  task: { id: string; input: { head: string } };
   savedPublication?: SavedState;
   resumePublication: boolean;
   stateDirectory: string;
   hostAccess?: HostAccess;
-}) {
+} & (
+  | { kind: "run"; task: { id: string; input: { head: string } } }
+  | { kind: "review"; task: { id: string } }
+)) {
   let commands: Commands = { setup: [], checks: [], commit: null };
   const savedState =
     savedPublication ??
@@ -254,7 +268,7 @@ export async function resolveExecutionInputs({
     options.model = savedExecution?.model;
   if (options.resumeChecks || resumePublication)
     commands = savedCommands(savedState, task.id);
-  else if (options.repositoryPath && options.reviewPullRequest === undefined) {
+  else if (options.repositoryPath && kind === "run") {
     // --implement-from-main: the main tip; an explicit task: the task's head, which may not be here yet.
     if (!options.implementFromMain)
       ensureCommitAvailable(

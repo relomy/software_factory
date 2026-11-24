@@ -2,7 +2,7 @@
 
 Coordinates implementation, review and explore runs against a source repository's issues. Each run uses Sandcastle with Seatbelt and Codex on macOS, and publishes through `gh` host-side. Humans keep merge and deploy control.
 
-Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live from `coordinator/cli.mjs`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
+Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live from `coordinator/cli.ts`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
 
 ## Quick start
 

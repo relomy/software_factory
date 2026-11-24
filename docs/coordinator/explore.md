@@ -3,7 +3,7 @@ How the `explore` command investigates an existing issue, bounds its context, sa
 ## Invocation
 
 ```sh
-node coordinator/cli.mjs explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
+node coordinator/cli.ts explore --repo /path/to/checkout --issue 133 --model gpt-6.1 --codex-home /path/to/task-owned-auth --state-dir /path/to/private-state
 ```
 
 Explore starts only on explicit invocation. It pins the checkout's current HEAD (or an explicit full SHA from `--starting-commit`) in an independent run repository (see [sandbox-boundaries.md](sandbox-boundaries.md#repositories-and-sandboxes)), uses the native Sandcastle sandbox for investigation, and posts a self-contained issue comment automatically. Each invocation has a fresh run ID and comment. The repository is a local checkout with a GitHub `origin`; the target must be an existing issue, not a pull request.
@@ -36,7 +36,7 @@ Run context, returned model output, prompt evidence and lifecycle diagnostics ar
 
 ## Abandoning a stranded run
 
-A crash can leave a run with `terminationReason` null and a stale lease. After inspecting and stopping any descendants and clearing the lease by hand only when safe, `node coordinator/cli.mjs abandon` records the operator's decision locally ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). It needs no label, issue association or GitHub credential and runs no model, reporter or publication.
+A crash can leave a run with `terminationReason` null and a stale lease. After inspecting and stopping any descendants and clearing the lease by hand only when safe, `node coordinator/cli.ts abandon` records the operator's decision locally ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). It needs no label, issue association or GitHub credential and runs no model, reporter or publication.
 
 - A null `terminationReason` becomes `interrupted`; every non-null reason (including `normal` saved before a crash during publication or cleanup, `deadline` and each failure) stays unchanged.
 - One `operator-abandoned` event is appended to the record's optional `events` list with the reason, time, run identity, prior outcome, errors and publication status, and the operator's attestation and evidence reference. `endedAt` records that decision time. It is not when processes stopped, and does not claim successful publication or cleanup.
@@ -59,7 +59,7 @@ At the deadline, investigation is aborted and its sandbox closed. The latest usa
 ## Retry publication
 
 ```sh
-node coordinator/cli.mjs explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
+node coordinator/cli.ts explore publish --repo /path/to/checkout --issue 133 --run-id explore-<saved-uuid> --state-dir /path/to/private-state
 ```
 
 Use the `runId` from the saved JSON and the same repository, issue and state directory. No model, runner or auth directory is needed, and the retained report is published verbatim. The command loads all comment pages and reconciles the stable run marker before attempting a write, including when an earlier write was accepted but its response was lost. A matching comment is confirmed without another write. Duplicate markers, a changed body, or a removed previously confirmed comment produce an explicit `conflict`; comments are never updated or overwritten. An edited earlier run does not block a fresh Explore invocation and its separate comment.

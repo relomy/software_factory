@@ -43,9 +43,7 @@ for (const isolated of [true, false])
       git(host, "init", "-q", "-b", "main");
       git(host, "add", ".");
       git(host, "commit", "-q", "-m", "seed");
-      const { main } = await import(
-        pathToFileURL(join(coordinator, "cli.mjs"))
-      );
+      const { main } = await import(pathToFileURL(join(coordinator, "cli.ts")));
       const output = join(host, "acceptance.log");
       await writeFile(output, "acceptance started\n");
       const stateDir = join(root, "state");

@@ -113,10 +113,49 @@ export function parseOptions(args: string[]): CliOptions {
   return options;
 }
 
+// `--issue` implies `--implement-from-main`, which requires `--repo`; `--route-saved-state` and
+// `--recover-publication` require `--issue` (`validateRouteFlagUsage`, `validateRunOptions`).
+type AdmissionOptions =
+  | (CliOptions & {
+      issue: number;
+      implementFromMain: true;
+      repositoryPath: string;
+    })
+  | (CliOptions & {
+      issue?: undefined;
+      routeSavedState?: false | undefined;
+      recoverPublication?: false | undefined;
+      implementFromMain: true;
+      repositoryPath: string;
+    })
+  | (CliOptions & {
+      issue?: undefined;
+      routeSavedState?: false | undefined;
+      recoverPublication?: false | undefined;
+      implementFromMain?: false | undefined;
+    });
+
+// `--review-pr` and `--implement-from-main` require `--repo`, so a run that reads a pull request or creates writers
+// always has a repository path.
+type ReviewOptions =
+  | (CliOptions & { reviewPullRequest: number; repositoryPath: string })
+  | (CliOptions & { implementFromMain: true; repositoryPath: string })
+  | (CliOptions & {
+      reviewPullRequest?: undefined;
+      implementFromMain?: false | undefined;
+    });
+
+// The options of a run that `validateRunOptions` has accepted, in the terms of every stage that reads them. `runner`
+// stays a `string` and `repositoryPath` stays optional unless a flag above requires it: `validateRunOptions` checks
+// neither the runner name nor a sandcastle run's `--repo`. `makePhaseRunner` refuses an unknown runner and
+// `SandcastlePhaseRunner` refuses a missing `--repo`, both before `runTask` starts.
+export type RunOptions = AdmissionOptions & ReviewOptions;
+
+// Throws unless the options are consistent; on return they are `RunOptions`.
 export function validateRunOptions(
   options: CliOptions,
   { hasRequest }: { hasRequest: boolean }
-) {
+): asserts options is RunOptions {
   if (!hasRequest) {
     if (options.task && options.issue !== undefined)
       throw new Error("--task and --issue cannot be combined");

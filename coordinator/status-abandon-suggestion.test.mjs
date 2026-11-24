@@ -14,7 +14,7 @@ test("status suggestion can retire a stranded execution without invented evidenc
       JSON.stringify({ taskId: "task", status: "running" })
     );
     const run = (args) =>
-      spawnSync(process.execPath, ["coordinator/cli.mjs", ...args], {
+      spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
     const status = JSON.parse(
@@ -42,7 +42,7 @@ test("printed command survives shell parsing and preserves supplied evidence", a
     );
     const status = spawnSync(
       process.execPath,
-      ["coordinator/cli.mjs", "status", "--state-dir", directory],
+      ["coordinator/cli.ts", "status", "--state-dir", directory],
       { encoding: "utf8" }
     );
     const command = status.stdout
@@ -98,7 +98,7 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(join(directory, `${id}.json`), JSON.stringify(state));
     const run = (args) =>
-      spawnSync(process.execPath, ["coordinator/cli.mjs", ...args], {
+      spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
     const tasks = JSON.parse(
@@ -150,7 +150,7 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
     const run = (extra) =>
       spawnSync(
         process.execPath,
-        ["coordinator/cli.mjs", "status", "--state-dir", directory, ...extra],
+        ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
         { encoding: "utf8" }
       );
     const result = run(["--json"]);

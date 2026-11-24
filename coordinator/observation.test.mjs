@@ -124,7 +124,7 @@ test("CLI malformed opt-in preserves the disabled exit code and saved outcome", 
     const child = spawnSync(
       process.execPath,
       [
-        "coordinator/cli.mjs",
+        "coordinator/cli.ts",
         "run",
         "--task",
         taskPath,
