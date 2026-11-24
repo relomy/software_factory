@@ -1,6 +1,6 @@
 // The text of a move proof: one block per pair listing tolerated additions and
-// every difference with its source lines, then a summary and the reasons a run
-// fails.
+// every difference with its source lines (with `--summary`, the tolerated counts
+// only), then a summary and the reasons a run fails.
 import type { Finding } from "./test-inventory-finding.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
@@ -20,7 +20,9 @@ export function describePair(
   title: string,
   result: MoveComparison,
   baseParsed: ParsedSource[],
-  headParsed: ParsedSource[]
+  headParsed: ParsedSource[],
+  /** `--summary`: omit the source lines of tolerated findings; their counts stay. */
+  omitToleratedLines = false
 ): string {
   const lines = [title];
   const order = [
@@ -61,7 +63,7 @@ export function describePair(
       );
     }
   };
-  list(tolerated);
+  if (!omitToleratedLines) list(tolerated);
   if (advisory.length > 0) {
     lines.push(
       `  advisory, not a gate (${advisory.length}): justify each runtime difference in the PR body`

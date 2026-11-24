@@ -35,6 +35,8 @@ export type InventoryOptions = {
   pairs?: PairSpec[];
   /** Strip types from `.ts` heads before the move proof; see test-inventory-type-strip.ts. */
   stripTypes?: boolean;
+  /** `--summary`: tolerated findings print their counts but not their source lines. */
+  summary?: boolean;
 };
 
 export function runTestInventory(options: InventoryOptions): {
@@ -55,6 +57,7 @@ export function runTestInventory(options: InventoryOptions): {
     pairs.length > 0
       ? proveMoves(pairs, pairSources(root, options.baseRef), {
           stripTypes: options.stripTypes,
+          summary: options.summary,
         })
       : undefined;
   const explicit = options.patterns.map((p) => insideRepo(root, cwd, p));
@@ -86,7 +89,8 @@ export function runTestInventory(options: InventoryOptions): {
           inventory.scoped.base,
           inventory.scoped.head,
           detectRenames(root, options.baseRef),
-          options.stripTypes
+          options.stripTypes,
+          options.summary
         )
       : undefined);
   if (move) {

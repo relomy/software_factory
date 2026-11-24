@@ -16,7 +16,7 @@ export function prove(
   f: Fixture,
   pairs: PairSpec[],
   patterns: string[] = [],
-  extra: { stripTypes?: boolean; pureMove?: boolean } = {}
+  extra: { stripTypes?: boolean; pureMove?: boolean; summary?: boolean } = {}
 ) {
   return runTestInventory({
     cwd: f.root,

@@ -19,7 +19,9 @@ export function proveScopedMove(
   /** Renames Git detected between base and head, as head path -> base path. */
   renames: ReadonlyMap<string, string> = new Map(),
   /** Strip types from `.ts` heads first; what then differs is advisory. */
-  stripTypes = false
+  stripTypes = false,
+  /** Omit the source lines of tolerated findings from the block. */
+  summary = false
 ): MoveProof {
   // A `.ts` base is stripped like its head, so both sides are stripped code.
   const preparedBase = base.map((file) =>
@@ -87,7 +89,7 @@ export function proveScopedMove(
     ],
   };
   const name = (paths: string[]) => paths.join(", ") || "(none)";
-  const run = new Tally();
+  const run = new Tally(summary);
   run.add(
     `pair 1: ${name(base.map((f) => f.path))} -> ${name(headSide.parsed.map((p) => p.file))}`,
     result,
