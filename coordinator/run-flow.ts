@@ -31,7 +31,6 @@ export async function runFlow({
   rangeRejected,
   finalReview,
   endOnInvalidResult,
-  correctionRequest,
   publish,
 }: RunFlowScope) {
   try {
@@ -50,14 +49,12 @@ export async function runFlow({
       );
       await acceptOnce();
       const checks = await phase("checks", { head: state.currentHead });
-      if (checks.result !== "passed" || (await rangeRejected()))
+      const rejected =
+        checks.result === "passed" ? await rangeRejected(checks) : null;
+      if (checks.result !== "passed" || rejected)
         return await finish(statePath, state, "checks-failed", {
           failedStage: "publication-recovery-checks",
-          findings:
-            checks.result === "passed"
-              ? correctionRequest({ checks, hookBypass: state.hookBypass })
-                  .findings
-              : (checks.findings ?? []),
+          findings: rejected?.findings ?? checks.findings ?? [],
         });
       if (!recovery)
         throw new Error(

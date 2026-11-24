@@ -2,7 +2,6 @@
 // final review, invalid-result ending, publication) and run the flow over them. `runTask` calls it where these
 // statements were written, inside its lease and cleanup.
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
-import { correctionRequest } from "./check-attribution.mjs";
 import { makeCheckCorrection } from "./check-correction.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";
@@ -148,7 +147,6 @@ export async function driveRun({
     rangeRejected,
     finalReview,
     endOnInvalidResult,
-    correctionRequest,
     publish,
   });
 }

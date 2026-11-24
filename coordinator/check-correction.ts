@@ -173,8 +173,9 @@ export function makeCheckCorrection({
     // unknown), so nothing is corrected or published.
     if (!request && checks?.failures?.length > 0)
       return { ended: await finish(statePath, state, ...exhausted) };
-    if (!request && (await rangeRejected())) {
-      request = correctionRequest({ checks, hookBypass: state.hookBypass });
+    const rejected = request ? null : await rangeRejected(checks);
+    if (rejected) {
+      request = rejected;
       exhausted = ["needs-human", { reasonKind: "correction-exhausted" }];
     }
     if (!request) return undefined;
@@ -186,10 +187,11 @@ export function makeCheckCorrection({
   // Verify startingCommit..currentHead against the target repo's hooks. Run once on every head whose checks
   // passed, before it is pushed, reviewed or handed off. A hook the model's commits skipped is a failure like
   // a failed check: it enters correction, and the run ends needs-human only when correction (within the
-  // shared budget) cannot fix it. A head already verified clean is not re-run.
+  // shared budget) cannot fix it. A head already verified clean is not re-run. Returns the correction request that
+  // the checks and the detected bypass make, or null when the range is clean (or the gate is off or already ran).
   let verifiedHead: string | undefined;
-  const rangeRejected = async () => {
-    if (!hookGate || verifiedHead === state.currentHead) return false;
+  const rangeRejected = async (checks: unknown) => {
+    if (!hookGate || verifiedHead === state.currentHead) return null;
     state.hookBypass = await hookGate({
       base: state.startingCommit,
       head: state.currentHead,
@@ -199,7 +201,9 @@ export function makeCheckCorrection({
     });
     await persist(statePath, state);
     if (!state.hookBypass.detected) verifiedHead = state.currentHead;
-    return state.hookBypass.detected;
+    return state.hookBypass.detected
+      ? correctionRequest({ checks, hookBypass: state.hookBypass })
+      : null;
   };
 
   // Checks on the head a reviewer left, with corrections within the shared budget, until the head passes.
