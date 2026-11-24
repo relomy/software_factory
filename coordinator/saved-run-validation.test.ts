@@ -26,17 +26,18 @@ async function savedRun(stateDirectory: string) {
       async run(phase: string, context: { baseline?: boolean }) {
         if (context.baseline) return { result: "passed" };
         if (phase === "implementation") return implemented("3".repeat(40));
-        return aborted.failingChecks({
+        const checks = aborted.failingChecks({
           result: "failed",
           findings: ["check failed"],
-        });
+        }) as { result: string };
+        return checks;
       },
     },
     stateDirectory,
     { coordinatorIdentity, signal: aborted.signal }
   );
   const path = join(stateDirectory, `${task.id}.json`);
-  const record: SavedFile = JSON.parse(await readFile(path, "utf8"));
+  const record = JSON.parse(await readFile(path, "utf8")) as SavedFile;
   return { path, record };
 }
 
@@ -239,7 +240,7 @@ test("a validated saved run keeps the fields the engine does not read", async ()
       stateDirectory,
       { resumeChecks: true, coordinatorIdentity }
     );
-    const saved: SavedFile = JSON.parse(await readFile(path, "utf8"));
+    const saved = JSON.parse(await readFile(path, "utf8")) as SavedFile;
     assert.deepEqual(saved.futureField, { nested: ["kept"] });
     assert.equal(saved.status, "human-review");
     assert.equal(saved.history[0]?.futureEntryField, 1);
