@@ -1,4 +1,3 @@
-import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,13 +6,12 @@ import { admitActivity } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { captureCoordinatorIdentity } from "./coordinator-identity.mjs";
 import { persist } from "./run-persistence.mjs";
-import { terminalObservations } from "./run-outcome.ts";
+import { cleanUpRun } from "./run-cleanup.ts";
 import { driveRun } from "./drive-run.ts";
 import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
-import { acquireLease, releaseLease } from "./lease.mjs";
+import { acquireLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
-import { publicationIntent } from "./recovery-classification.mjs";
 import {
   assertRunModes,
   resolveExecutionConfig,
@@ -203,47 +201,16 @@ export async function runTask(
       phaseObservation,
     });
   } finally {
-    try {
-      await closeExecution(phaseRunner);
-    } catch (error) {
-      retainExecutionLease(lock, error);
-      if (state) {
-        state.cleanupError = lock.cleanupError;
-        await persist(statePath, state);
-      }
-      // oxlint-disable-next-line eslint/no-unsafe-finally -- Unconfirmed cleanup must override the run result and retain exclusion.
-      throw error;
-    } finally {
-      try {
-        // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
-        if (!state?.cleanupError || !publicationIntent(state))
-          await activity?.finalize();
-      } finally {
-        try {
-          await releaseLease(lock, task.id);
-        } finally {
-          if (state && terminalObservations.has(state))
-            observe("run", {
-              ...observationIdentity(),
-              ...terminalObservations.get(state),
-            });
-          // One overall shutdown deadline, including arbitrary observer failures.
-          let timer;
-          try {
-            await Promise.race([
-              Promise.resolve().then(() => options.observer?.flush?.()),
-              new Promise((fulfill) => {
-                timer = setTimeout(fulfill, 1950);
-                // Keep this bounded wait alive until the caller can finalize
-                // its result and exit code, even after the run deadline fired.
-              }),
-            ]);
-          } catch {
-          } finally {
-            clearTimeout(timer);
-          }
-        }
-      }
-    }
+    await cleanUpRun({
+      phaseRunner,
+      lock,
+      state,
+      statePath,
+      activity,
+      task,
+      options,
+      observe,
+      observationIdentity,
+    });
   }
 }

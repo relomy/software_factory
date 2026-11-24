@@ -1,0 +1,78 @@
+// How a run releases what it acquired, in policy order: close the execution (retaining exclusion when that cannot be
+// confirmed), end the activity label, release the lease, report the terminal observation, then flush the observer within
+// one deadline. `runTask` calls it from its `finally`, so it runs whether the run ended, threw or was aborted.
+import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
+import type { admitActivity } from "./activity.mjs";
+import { persist } from "./run-persistence.mjs";
+import { terminalObservations } from "./run-outcome.ts";
+import { releaseLease } from "./lease.mjs";
+import { publicationIntent } from "./recovery-classification.mjs";
+import type { RunObserver } from "./run-task-types.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
+
+interface CleanupScope {
+  phaseRunner: unknown;
+  lock: { cleanupError?: string };
+  state: SavedRun | undefined;
+  statePath: string;
+  activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
+  task: { id: string };
+  options: { observer?: Pick<RunObserver, "flush"> };
+  observe: (kind: string, facts: object) => void;
+  observationIdentity: () => object;
+}
+
+export async function cleanUpRun({
+  phaseRunner,
+  lock,
+  state,
+  statePath,
+  activity,
+  task,
+  options,
+  observe,
+  observationIdentity,
+}: CleanupScope) {
+  try {
+    await closeExecution(phaseRunner);
+  } catch (error) {
+    retainExecutionLease(lock, error);
+    if (state) {
+      state.cleanupError = lock.cleanupError;
+      await persist(statePath, state);
+    }
+    // oxlint-disable-next-line eslint/no-unsafe-finally -- Unconfirmed cleanup must override the run result and retain exclusion.
+    throw error;
+  } finally {
+    try {
+      // Still under the lease: end the label from the saved terminal outcome (contained; never throws).
+      if (!state?.cleanupError || !publicationIntent(state))
+        await activity?.finalize();
+    } finally {
+      try {
+        await releaseLease(lock, task.id);
+      } finally {
+        if (state && terminalObservations.has(state))
+          observe("run", {
+            ...observationIdentity(),
+            ...terminalObservations.get(state),
+          });
+        // One overall shutdown deadline, including arbitrary observer failures.
+        let timer;
+        try {
+          await Promise.race([
+            Promise.resolve().then(() => options.observer?.flush?.()),
+            new Promise((fulfill) => {
+              timer = setTimeout(fulfill, 1950);
+              // Keep this bounded wait alive until the caller can finalize
+              // its result and exit code, even after the run deadline fired.
+            }),
+          ]);
+        } catch {
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+  }
+}
