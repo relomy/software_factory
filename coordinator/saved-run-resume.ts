@@ -1,0 +1,281 @@
+// Resumes a saved run at checks or publication recovery, or starts a fresh saved run, once the retry archive (if any) is in place.
+import { readFile } from "node:fs/promises";
+import { assertSourceAssociation } from "./activity.mjs";
+import { sameIdentity, taskContentIdentity } from "./coordinator-identity.mjs";
+import type { archiveRetryCandidate } from "./retry-archive.mjs";
+import { RetryRefusal } from "./retry.mjs";
+import { persist } from "./run-persistence.mjs";
+import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
+import { requireHead } from "./task-validation.mjs";
+import {
+  classifyRecovery,
+  isReportOnlyRecovery,
+  operatorAbandonment,
+  publicationIntent,
+  publicationRecoveryProblem,
+} from "./recovery-classification.mjs";
+
+interface ResumeRequest {
+  task: { id: string; input: { head?: string } };
+  statePath: string;
+  resumeChecks: boolean;
+  coordinatorIdentity: unknown;
+  executionConfig: unknown;
+  intervention: unknown;
+  reopenRunRepository:
+    | ((
+        runRepository: unknown,
+        retainedRef?: unknown
+      ) => { currentHead: string })
+    | undefined;
+  suppliedSource: unknown;
+  resumePublication: boolean;
+  retryEnded: boolean;
+  diagnosticsRunId: string | undefined;
+  hasSavedState: boolean;
+  retryMetadata: Awaited<ReturnType<typeof archiveRetryCandidate>> | undefined;
+}
+
+export async function resumeOrStartRun({
+  task,
+  statePath,
+  resumeChecks,
+  coordinatorIdentity,
+  executionConfig,
+  intervention,
+  reopenRunRepository,
+  suppliedSource,
+  resumePublication,
+  retryEnded,
+  diagnosticsRunId,
+  hasSavedState,
+  retryMetadata,
+}: ResumeRequest) {
+  if (hasSavedState && !retryEnded) {
+    if (!resumeChecks && !resumePublication)
+      throw new Error(
+        `Task ${task.id} already has a state record; use an explicit supported resume operation`
+      );
+    const state = JSON.parse(await readFile(statePath, "utf8"));
+    if (state.cleanupError)
+      throw new Error(
+        "Previous execution termination is unconfirmed; retain its work and evidence and start a new run only after verifying the execution and all children stopped"
+      );
+    // Nothing below changes the saved run until its recorded repository has been reopened and agrees with the
+    // run's own record; a refusal names the storage and leaves it, its work and the state record untouched.
+    const retained = state.runRepository
+      ? `run repository at ${state.runRepository.repositoryPath} (${state.runRepository.status}) and its work are retained untouched`
+      : undefined;
+    // An abandoned attempt is refused here, before recovery reopens or changes anything.
+    const abandonment = operatorAbandonment(state);
+    if (abandonment)
+      throw new Error(
+        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
+      );
+    // A changed source issue is refused here, before recovery reopens or changes anything. It is
+    // separate from the exact execution-configuration comparison and never part of the run's identity.
+    assertSourceAssociation({
+      saved: state.sourceAssociation,
+      supplied: suppliedSource,
+      taskId: task.id,
+      retained,
+    });
+    const identityMatches = sameIdentity(
+      state.inputIdentity,
+      taskContentIdentity(task)
+    );
+    if (resumePublication) {
+      const problem = publicationRecoveryProblem(state);
+      if (
+        problem ||
+        !suppliedSource ||
+        !state.sourceAssociation ||
+        state.taskId !== task.id ||
+        !identityMatches ||
+        !sameIdentity(
+          resumeExecutionConfig(state.executionConfig),
+          executionConfig
+        )
+      )
+        throw new Error(
+          problem ??
+            "Saved publication does not match this issue, task or execution configuration; inspect the saved run"
+        );
+      const intent = publicationIntent(state);
+      const reportOnly = isReportOnlyRecovery(state);
+      const reopened = reopenRunRepository?.(
+        state.runRepository,
+        intent.commit === state.currentHead ? intent.retainedRef : undefined
+      );
+      if (reopened?.currentHead !== state.currentHead)
+        throw new Error(
+          "The retained run repository does not match the exact publication commit; inspect the saved run and restore its retained storage"
+        );
+      state.events.push({
+        type: "resume",
+        operation: "publication",
+        reportOnly,
+        commit: state.currentHead,
+        priorOutcome: {
+          status: state.status,
+          phase: state.failedPhase ?? state.failedStage ?? state.currentPhase,
+          error: state.error,
+          findings: state.findings,
+          finishedAt: state.finishedAt,
+          writerIdentity: state.writerIdentity,
+        },
+        at: new Date().toISOString(),
+      });
+      state.status = "running";
+      state.currentPhase = "checks";
+      delete state.finishedAt;
+      delete state.findings;
+      delete state.error;
+      delete state.failedPhase;
+      delete state.failedStage;
+      delete state.publicationNeedsAttention;
+      state.checkAttempts ??= [];
+      await persist(statePath, state);
+      return state;
+    }
+    const lastHistory = state.history?.at(-1);
+    if (state.executionConfig?.readinessOnly === true)
+      throw new Error(
+        "Saved readiness-only runs cannot be resumed; start a new run or abandon the saved execution"
+      );
+    const lastFailedChecks =
+      lastHistory?.phase === "checks" &&
+      lastHistory.status === "completed" &&
+      lastHistory.result?.result === "failed";
+    // An independent run's repository outlives the process, so a run that stopped mid-run (left `running` by a
+    // crash, or `failed` in a later phase) can resume at checks once its implementation result is on record.
+    // Anything earlier would need the model again, and unexpected source-git changes are never resumed over.
+    const { interrupted, unrecoverable } = classifyRecovery(state);
+    if (
+      state.taskId !== task.id ||
+      !identityMatches ||
+      !sameIdentity(state.coordinatorIdentity, coordinatorIdentity) ||
+      !sameIdentity(
+        resumeExecutionConfig(state.executionConfig),
+        executionConfig
+      ) ||
+      !(interrupted || (state.status === "checks-failed" && lastFailedChecks))
+    ) {
+      throw new Error(
+        `--resume-checks requires the matching task identity and a saved checks-failed state${retained ? `, or an interrupted run whose implementation result is recorded${unrecoverable ? ` (not recoverable: ${unrecoverable})` : ""}; the ${retained}` : ""}`
+      );
+    }
+    requireHead(state.currentHead, "saved current head");
+    if (state.runRepository) {
+      if (!reopenRunRepository)
+        throw new Error(
+          `Cannot recover: no run repository reopen capability was supplied and the source checkout is never a fallback; the ${retained}`
+        );
+      if (state.runRepository.currentHead !== state.currentHead)
+        throw new Error(
+          `Saved run repository at ${state.runRepository.repositoryPath} records head ${state.runRepository.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+        );
+      const reopened = reopenRunRepository(state.runRepository);
+      if (reopened.currentHead !== state.currentHead) {
+        // The model's commit was made but the state was not saved before the interruption.
+        if (!interrupted)
+          throw new Error(
+            `Saved run repository at ${state.runRepository.repositoryPath} is at ${reopened.currentHead} but the run's head is ${state.currentHead}; the repository and its work are retained untouched`
+          );
+        state.events ??= [];
+        state.events.push({
+          type: "head-reconciled",
+          from: state.currentHead,
+          to: reopened.currentHead,
+          at: new Date().toISOString(),
+        });
+        state.currentHead = reopened.currentHead;
+        state.runRepository.currentHead = reopened.currentHead;
+      }
+      if (interrupted) {
+        state.events ??= [];
+        state.events.push({
+          type: "interrupted-run-recovered",
+          priorStatus: state.status,
+          priorPhase: state.failedPhase ?? state.currentPhase,
+          at: new Date().toISOString(),
+        });
+        delete state.failedPhase;
+      }
+    }
+    state.status = "running";
+    state.currentPhase = "checks";
+    state.checkAttempts ??= [];
+    state.events ??= [];
+    state.events.push({
+      type: "resume",
+      operation: "checks",
+      intervention:
+        typeof intervention === "string" && intervention.length > 0
+          ? intervention
+          : null,
+      at: new Date().toISOString(),
+    });
+    reportRecoveries.add(state);
+    delete state.finishedAt;
+    delete state.findings;
+    delete state.error;
+    await persist(statePath, state);
+    return state;
+  }
+  if (resumePublication)
+    throw new Error(
+      "No saved implementation publication exists; inspect the issue's task record"
+    );
+  if (resumeChecks)
+    throw new Error(`No saved checks-failed state exists for task ${task.id}`);
+  if (retryEnded && !hasSavedState)
+    throw new RetryRefusal({
+      refusal: "unavailable-record",
+      message: `No saved ended run exists to retry for task ${task.id}`,
+    });
+
+  const state = {
+    taskId: task.id,
+    status: "running",
+    currentPhase: "accepted",
+    inputIdentity: taskContentIdentity(task),
+    coordinatorIdentity,
+    executionConfig,
+    currentHead: task.input.head,
+    startingCommit: task.input.head,
+    correctionCycles: 0,
+    reviewedHeads: [],
+    checkAttempts: [],
+    events: [
+      { type: "task-started", at: new Date().toISOString() },
+      ...(retryMetadata ? [retryMetadata.event] : []),
+      ...(typeof intervention === "string" && intervention.length > 0
+        ? [
+            {
+              type: "operator-intervention",
+              note: intervention,
+              at: new Date().toISOString(),
+            },
+          ]
+        : []),
+    ],
+    history: [],
+    ...(retryMetadata?.sourceAssociation
+      ? { sourceAssociation: retryMetadata.sourceAssociation }
+      : {}),
+    ...(retryMetadata
+      ? { retryOf: retryMetadata.retryOf, runNumber: retryMetadata.runNumber }
+      : {}),
+    startedAt: new Date().toISOString(),
+  };
+  if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
+  await persist(statePath, state);
+  return state;
+}
+
+function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
+  if (saved?.readinessOnly !== false) return saved;
+  const { readinessOnly: _readinessOnly, ...configuration } = saved;
+  return configuration;
+}
