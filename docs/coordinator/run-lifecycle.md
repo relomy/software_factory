@@ -84,7 +84,7 @@ Trigger:
 
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
 - Correction runs after the initial implementation checks, review blocking findings, final checks and a hook-gate rejection.
-- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runTask`.
+- Those four sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`. `correctIfNeeded` there reads it for the checks, hook-gate and final-checks sites; the review-blocking site reads it in `runFlow` (`coordinator/run-flow.ts`).
 
 Prompt contract:
 

@@ -6,13 +6,20 @@ import type { SavedRun } from "./saved-run-resume.ts";
 // (`unknown` would need a cast or a changed body). The saved run takes its types in #436.
 export type Untyped = ReturnType<typeof JSON.parse>;
 
-// What `phase` reads of a normalized result; the other fields pass through.
+// What `phase` and the run flow read of a normalized result; the other fields pass through.
 export interface PhaseResult {
   result: string;
   head?: string;
   findings?: string[];
   diagnostics?: string[];
   questions?: string[];
+  summary?: string;
+  choices?: string[];
+  blocker?: string;
+  diffSummary?: string;
+  prTitle?: string;
+  prBody?: string;
+  reviewedHead?: string;
 }
 
 // The saved entry of one attempt of one phase: what is known when it starts, and what each outcome adds.

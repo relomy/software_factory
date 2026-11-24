@@ -7,13 +7,9 @@ import { admitActivity } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { captureCoordinatorIdentity } from "./coordinator-identity.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
+import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
+import { persist } from "./run-persistence.mjs";
 import {
-  isInvalidResultEnd,
-  makeInvalidResultEnding,
-} from "./invalid-result-ending.ts";
-import { persist, writePhaseEvidence } from "./run-persistence.mjs";
-import {
-  finish,
   linkDiagnostics,
   reportRecoveries,
   reportTargets,
@@ -22,19 +18,13 @@ import {
 import { resumeOrStartRun } from "./saved-run-resume.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
-import { setupFinding } from "./sandbox-setup.mjs";
 import { resolveModelSelection } from "./model-selection.mjs";
-import { publishDraftPullRequest } from "./publication.mjs";
 import { correctionRequest } from "./check-attribution.mjs";
-import {
-  MAX_CORRECTION_CYCLES,
-  makeCheckCorrection,
-} from "./check-correction.ts";
+import { makeCheckCorrection } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
 import { makePhaseExecution } from "./phase-execution.ts";
+import { runFlow } from "./run-flow.ts";
 import { makeFinalReview, makePublish } from "./review-publication.ts";
-
-const SOURCE_GIT_PREVIEW_LINES = 10;
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
@@ -357,203 +347,28 @@ export async function runTask(
       task,
     });
 
-    try {
-      if (initializeRunRepository && !state.runRepository) {
-        state.currentPhase = "repository-initialization";
-        await persist(statePath, state);
-        await initializeRunRepository({
-          startingCommit: state.startingCommit,
-          taskId: task.id,
-          record: recordRunRepository,
-        });
-      }
-      if (resumePublication) {
-        const recovery = state.events.findLast(
-          (event) => event?.type === "resume"
-        );
-        await acceptOnce();
-        const checks = await phase("checks", { head: state.currentHead });
-        if (checks.result !== "passed" || (await rangeRejected()))
-          return await finish(statePath, state, "checks-failed", {
-            failedStage: "publication-recovery-checks",
-            findings:
-              checks.result === "passed"
-                ? correctionRequest({ checks, hookBypass: state.hookBypass })
-                    .findings
-                : (checks.findings ?? []),
-          });
-        if (recovery.reportOnly) {
-          state.currentPhase = "publication";
-          const intent = publicationIntent(state);
-          if (
-            intent.branch !== state.publication.branch ||
-            intent.base !== (publication.base ?? "main")
-          )
-            throw new Error(
-              "The publication branch or base differs from the saved destination; inspect the saved run"
-            );
-          await publishDraftPullRequest({
-            publication,
-            task,
-            state,
-            recovery: true,
-            reportOnly: true,
-          });
-        } else {
-          await publish();
-        }
-        return await finish(statePath, state, "human-review", {
-          publicationRecovered: !recovery.reportOnly,
-          ...(recovery.reportOnly ? { findings: [] } : {}),
-        });
-      }
-      if (!resumeChecks && !reviewPullRequest) {
-        const implementation = await phase("implementation");
-        const { summary, choices, blocker, diffSummary } = implementation;
-        state.implementationReport = {
-          summary,
-          choices,
-          blocker,
-          ...(diffSummary ? { diffSummary } : {}),
-          edited: implementation.head !== undefined || Boolean(diffSummary),
-        };
-        if (implementation.result === "implemented") {
-          state.prTitle = implementation.prTitle;
-          state.prBody = implementation.prBody;
-        }
-        if (implementation.result === "question") {
-          if (implementation.head) state.currentHead = implementation.head;
-          return await finish(statePath, state, "needs-human", {
-            reasonKind: "question",
-            questions: implementation.questions,
-          });
-        }
-        state.currentHead = requireHead(
-          implementation.head,
-          "implementation head"
-        );
-        await persist(statePath, state);
-      }
-
-      while (true) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const checks = await attributedChecks(state.currentHead);
-        if (checks.result === "question") {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          return await finish(statePath, state, "needs-human", {
-            reasonKind: "question",
-            questions: checks.questions,
-          });
-        }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const step = await correctIfNeeded(checks);
-        if (step?.ended) return step.ended;
-        if (step) continue;
-
-        if (publication && state.publication?.commit !== state.currentHead) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          await publish();
-        }
-
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        if (publication) return await finalReview();
-
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const review = await phase("review", { head: state.currentHead });
-        if (review.reviewedHead !== state.currentHead)
-          throw new Error("Review identity does not match the current head");
-        if (review.result === "reviewed") {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          return await finalReview({
-            review,
-            publishedHead: state.currentHead,
-            publish: false,
-          });
-        }
-        state.reviewedHeads.push({ head: review.reviewedHead });
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        await persist(statePath, state);
-
-        if (review.result === "question") {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          return await finish(statePath, state, "needs-human", {
-            reasonKind: "question",
-            questions: review.questions,
-            findings: review.findings ?? [],
-          });
-        }
-        if (review.result === "approved") {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          return await finish(statePath, state, "human-review", {
-            findings: [],
-          });
-        }
-        if (review.result !== "blocking") {
-          throw new Error(`Unsupported review result: ${review.result}`);
-        }
-        if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-          return await finish(statePath, state, "human-review", {
-            findings: review.findings ?? [],
-          });
-        }
-
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        const ended = await correct(review.findings ?? []);
-        if (ended) return ended;
-      }
-    } catch (caught) {
-      let error = caught;
-      if (isInvalidResultEnd(error)) {
-        try {
-          return await endOnInvalidResult(error);
-        } catch (endError) {
-          // The end itself could not be recorded (state write, abort): that is a failure of the run, as for any phase.
-          error = endError;
-        }
-      }
-      // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so
-      // this is main being red, not a technical failure and not the model's doing: end like a failing check.
-      if (error?.setupFailure) {
-        return await finish(statePath, state, "checks-failed", {
-          failedStage: "setup",
-          ...(resumePublication ? { publicationNeedsAttention: true } : {}),
-          setupFailure: {
-            ...error.setupFailure,
-            commit: state.startingCommit ?? task.input.head,
-          },
-          findings: [setupFinding(error.setupFailure, { withOutput: false })],
-        });
-      }
-      state.error = error instanceof Error ? error.message : String(error);
-      // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
-      // run evidence, and the state and report keep a short preview with a pointer to it.
-      if (Array.isArray(error?.sourceGitChanges)) {
-        const failed = state.history.at(-1);
-        const evidence = await writePhaseEvidence(
-          stateDirectory,
-          task.id,
-          "source-git-diff",
-          failed?.attempt ?? 1,
-          { changes: error.sourceGitChanges }
-        );
-        failed?.evidence?.push(evidence);
-        state.sourceGitChanges = error.sourceGitChanges.slice(
-          0,
-          SOURCE_GIT_PREVIEW_LINES
-        );
-        state.sourceGitDiff = {
-          path: evidence.path,
-          lines: error.sourceGitChanges.length,
-        };
-      }
-      // finish() moves currentPhase to "finished"; keep the phase that failed.
-      state.failedPhase = state.currentPhase;
-      if (state.currentPhase === "publication" || resumePublication)
-        state.publicationNeedsAttention = true;
-      await finish(statePath, state, "failed");
-      throw error;
-    }
+    return await runFlow({
+      state,
+      statePath,
+      stateDirectory,
+      task,
+      resumeChecks,
+      resumePublication,
+      reviewPullRequest,
+      publication,
+      initializeRunRepository,
+      recordRunRepository,
+      phase,
+      acceptOnce,
+      attributedChecks,
+      correct,
+      correctIfNeeded,
+      rangeRejected,
+      finalReview,
+      endOnInvalidResult,
+      correctionRequest,
+      publish,
+    });
   } finally {
     try {
       await closeExecution(phaseRunner);
