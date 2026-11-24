@@ -31,7 +31,7 @@ export const hookFixturePaths = [
   "scripts/tsconfig.json",
   ...lintPluginPaths,
   "scripts/package.json",
-  ".prettierrc",
+  "prettier.config.mts",
   ".husky/commit-msg",
   ".husky/pre-commit",
   "scripts/check-commit-subject.sh",
