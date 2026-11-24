@@ -24,6 +24,7 @@
 // (or awaits) must do so exactly where the block's last statement did, except that
 // a block ending in a try and catch whose every path returns or throws (or loops
 // forever without a break) takes `return await <call>`.
+// --no-advisory turns every advisory into a failure (RESULT: FAIL (exit 1): N advisory).
 // --summary leaves the source lines of tolerated findings out of each pair's
 // block; their counts, advisories, differences and the RESULT line are unchanged.
 // The full output is the default; a PR body may use --summary output when the
@@ -41,15 +42,19 @@ import { parseBlockSpec, parseSubstitution } from "./test-inventory-block.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
+  Test inventory: reports every lost, renamed, skipped or added test between base and
+                head. Pair the paths of a rename or split; a pair also scopes the run.
   --pair <base path>=<head path>
                 ordered, two-sided move proof of the base file at the base ref
                 against the head file in the working tree; repeatable. Ignores
                 whitespace outside literals, tolerates and lists an added
                 "export" and added imports, and reports every other difference
                 (reordered, removed or added statements, edited strings and
-                import specifiers)
+                import specifiers). One base file may pair with several head files
+                by --symbol or --test; the rest of the base file is compared with
+                the same path at head
   --symbol <name>  with the preceding --pair: only this top-level declaration of
                 the base file moved; repeatable
   --test <title>   with the preceding --pair: only this top-level test( of the
@@ -91,7 +96,16 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
                 reported apart from any diff. What then differs is advisory:
-                listed, not a gate; "!" and "satisfies" are flagged
+                listed, not a gate; "!" and "satisfies" are flagged as "erased
+                non-null assertion" and "erased satisfies" lines, which a reviewer
+                reads because they erase silently and can hide a weaker static
+                contract. A type strip error fails the run: use
+                erasable syntax. The final line reads
+                "RESULT: PASS (N advisory)"
+  --no-advisory fail on any advisory (a declared --rename, a runtime difference
+                after --strip-types), so the run passes only as a bare RESULT: PASS.
+                A pure move requires it; a typed extraction justifies each advisory
+                in the PR body instead
   --summary     omit the source lines of tolerated findings (added exports and
                 imports, and the like); keeps each pair's tolerated counts,
                 every advisory, every difference and the RESULT line, so the
@@ -155,6 +169,7 @@ const OPTIONS = {
   "pure-move": { type: "boolean", default: false },
   "strip-types": { type: "boolean", default: false },
   summary: { type: "boolean", default: false },
+  "no-advisory": { type: "boolean", default: false },
   pair: { type: "string", multiple: true },
   symbol: { type: "string", multiple: true },
   test: { type: "string", multiple: true },
@@ -198,6 +213,7 @@ function main(argv: string[]): number {
       pureMove: parsed.values["pure-move"],
       stripTypes: parsed.values["strip-types"],
       summary: parsed.values.summary,
+      noAdvisory: parsed.values["no-advisory"],
       pairs,
     });
     process.stdout.write(output);

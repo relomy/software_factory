@@ -21,7 +21,8 @@
     {
       "name": "test-portability",
       "specifier": "./scripts/test-portability.mjs"
-    }
+    },
+    { "name": "standards", "specifier": "./scripts/standards-rules.ts" }
   ],
   "rules": {
     // Enforced through the ratchet (scripts/ratchet-cli.ts): blank and comment
@@ -37,6 +38,9 @@
     "oxc/no-map-spread": "error",
     "eslint/prefer-object-spread": "error",
     "test-portability/portable-test-commands": "error",
+    // Mechanical rules of CODING_STANDARDS.md (scripts/standards-rules.ts).
+    "standards/no-grab-bag-filename": "error",
+    "standards/no-untracked-test-input": "error",
     "typescript/ban-ts-comment": "error",
     "typescript/no-array-delete": "error",
     "typescript/no-duplicate-enum-values": "error",

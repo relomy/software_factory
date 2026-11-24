@@ -4,7 +4,6 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   rmSync,
   readFileSync,
   symlinkSync,
@@ -13,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { lintFixturePaths } from "../coordinator/hook-fixture-source.mjs";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -47,10 +47,7 @@ function fixture(t: TestContext) {
     "scripts/tsconfig.json",
     "package.json",
     "scripts/package.json",
-    "scripts/test-portability.mjs",
-    ...readdirSync(join(root, "scripts"))
-      .filter((name) => /^ratchet(-[a-z-]+)?\.ts$/.test(name))
-      .map((name) => `scripts/${name}`),
+    ...lintFixturePaths(root),
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
