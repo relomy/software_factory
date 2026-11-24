@@ -6,7 +6,7 @@ The CI workflow checks formatting, Oxlint and repo-relative Markdown paths on pu
 
 **Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one.
 
-The last step of the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It runs on `pull_request` events even when earlier steps failed, so the test result and the body result both show. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
+The first step after checkout and `setup-node` in the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It needs only Node, not installed dependencies, so a bad body fails in about a second instead of after the format, lint and test steps. It runs on `pull_request` events (`if: always()`). Because later steps have the default `success()` condition, a failing body check skips the format, lint and test steps; fix the body and re-run the job. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
 
 One accepted gap:
 

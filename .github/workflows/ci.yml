@@ -42,6 +42,17 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             coordinator/package-lock.json
+      - name: Check issue references in the pull request body
+        # First, so a bad body fails in about a second instead of after the
+        # full run. Needs only node, not installed dependencies. Later steps
+        # are skipped when this one fails. Reads the body from the API, so
+        # re-running the job sees later body edits.
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-issue-references.mjs
       - name: Install root dependencies
         # Prettier and, on macOS, the Seatbelt tests' husky install.
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -59,12 +70,3 @@ jobs:
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
         run: npm run test:unit
-      - name: Check issue references in the pull request body
-        # Last, so the test result and this result both show. Reads the body
-        # from the API, so re-running the job sees later body edits.
-        if: always() && github.event_name == 'pull_request'
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/pr-issue-references.mjs
