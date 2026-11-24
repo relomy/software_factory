@@ -21,8 +21,21 @@ const LITERAL_WORDS = new Set(["true", "false", "null", "undefined"]);
 const isName = (token: Token | undefined): boolean =>
   token?.kind === "word" && !NOT_NAMES.has(token.text);
 
+// The bare parameter of an arrow head (`options => {...}`, `async options => ...`):
+// the `=>` comes before any parenthesis, so the first `(` belongs to the body.
+function bareParameter(code: Token[]): Token | undefined {
+  const open = code.findIndex((token) => token.text === "(");
+  const arrow = code.findIndex((token) => token.text === "=>");
+  const before = code[arrow - 1];
+  return arrow > 0 && (open < 0 || arrow < open) && before?.kind === "word"
+    ? before
+    : undefined;
+}
+
 /** The names of the function's own parameters, as the first level of its list. */
 export function parameters({ code }: Statement): Set<string> {
+  const bare = bareParameter(code);
+  if (bare) return new Set([bare.text]);
   const names = new Set<string>();
   const open = code.findIndex((token) => token.text === "(");
   let depth = 0;
@@ -63,6 +76,7 @@ export function literalDefault(tokens: Token[], at: number): number {
 
 /** The defaults in the function's parameter list that are not literals. */
 export function unsafeDefaults({ code }: Statement): Token[][] {
+  if (bareParameter(code)) return [];
   const open = code.findIndex((token) => token.text === "(");
   const found: Token[][] = [];
   let depth = 0;
