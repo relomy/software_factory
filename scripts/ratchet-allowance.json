@@ -274,9 +274,8 @@
     "typescript-only": 1
   },
   "coordinator/engine.ts": {
-    "eslint(max-lines)": 1,
     "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-return)": 2
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/error-output.mjs": {
     "typescript-only": 1
