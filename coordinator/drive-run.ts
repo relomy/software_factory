@@ -3,7 +3,6 @@
 // statements were written, inside its lease and cleanup.
 import { checkRunnerResults } from "./runner-result-validation.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
-import { correctionRequest } from "./check-attribution.mjs";
 import { makeCheckCorrection } from "./check-correction.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";
@@ -152,7 +151,6 @@ export async function driveRun({
     rangeRejected,
     finalReview,
     endOnInvalidResult,
-    correctionRequest,
     publish,
   });
 }

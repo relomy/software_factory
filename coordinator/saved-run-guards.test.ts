@@ -183,10 +183,9 @@ function recovery(state: RunState, statePath: string) {
     attributedChecks: async () => ({ result: "passed", failures: [] }),
     correct: async () => undefined,
     correctIfNeeded: async () => undefined,
-    rangeRejected: async () => false,
+    rangeRejected: async () => null,
     finalReview: async () => state,
     endOnInvalidResult: async () => state,
-    correctionRequest: () => ({}),
     publish: async () => {},
   };
 }

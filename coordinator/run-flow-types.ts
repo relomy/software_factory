@@ -39,11 +39,4 @@ export interface RunFlowScope {
     typeof makeInvalidResultEnding
   >["endOnInvalidResult"];
   publish: ReturnType<typeof makePublish>["publish"];
-  // `correctionRequest` returns null when nothing needs correction; the publication recovery reads `.findings` of it
-  // only after `rangeRejected()` reported a detected hook bypass, which no type can show. The `any` below is the disable-commented stand-in.
-  correctionRequest: (request: {
-    checks: unknown;
-    hookBypass?: unknown;
-    // oxlint-disable-next-line typescript/no-explicit-any -- the caller reads `.findings` of a result no type can narrow, until #371
-  }) => any;
 }

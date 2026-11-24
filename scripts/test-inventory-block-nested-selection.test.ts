@@ -125,7 +125,7 @@ test("the command line takes a nested block as <function> > try: <first> .. <las
   assert.equal(nowhere.status, 2);
   assert.match(
     nowhere.stderr,
-    /--block path `runTask > catch` is not a statement list; the only path is `runTask > try`/
+    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try` and `runTask > finally`/
   );
   const deeper = run("runTask > try > try: const recordStart =");
   assert.equal(deeper.status, 2);

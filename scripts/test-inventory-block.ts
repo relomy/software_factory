@@ -2,11 +2,16 @@
 // whole top-level declaration. `--block "<function>: <first> .. <last>"` selects
 // the body statements of the function from the one that starts with <first> to
 // the one that starts with <last>; `<function> > try: ...` selects them inside
-// the body of the function's one `try` instead. Its two comparisons live in
+// the body of the function's one `try` (`<function> > finally: ...`: of that
+// `try` statement's `finally` clause) instead. Its two comparisons live in
 // test-inventory-block-extraction.ts (the block against the head function that
 // now holds it) and test-inventory-block-source.ts (the source function against
 // its remainder).
-import { onlyTry, tryList } from "./test-inventory-block-nested.ts";
+import {
+  clauseList,
+  onlyTry,
+  type Clause,
+} from "./test-inventory-block-nested.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
 import {
   groupStatements,
@@ -17,8 +22,8 @@ import {
 export type BlockSpec = {
   /** The top-level function the block was taken from. */
   symbol: string;
-  /** Set for a block taken from inside the body of the function's one `try`. */
-  within?: "try";
+  /** Set for a block taken from inside the function's one `try` statement: its body or its `finally`. */
+  within?: Clause;
   /** Source text the block's first statement starts with. */
   first: string;
   /** Source text the block's last statement starts with. */
@@ -34,9 +39,9 @@ export type Block = {
   declaration: Statement;
   /** Every statement of the source function body. */
   inner: Statement[];
-  /** The statement list the block was selected from: `inner`, or a `try` body. */
+  /** The statement list the block was selected from: `inner`, or a `try` or `finally` body. */
   list: Statement[];
-  /** The `try` statement whose body is `list`, for a nested block. */
+  /** The `try` statement whose clause is `list`, for a nested block. */
   container?: Statement;
   /** Index in `list` of the first and last statement of the block. */
   start: number;
@@ -64,9 +69,10 @@ export function parseBlockSpec(value: string): BlockSpec {
     .split(">")
     .map((part) => part.trim());
   if (at < 0 || !/^[\w$]+$/.test(symbol)) throw new Error(SYNTAX);
-  if (path.length > 1 || (path[0] !== undefined && path[0] !== "try")) {
+  const [within] = path;
+  if (path.length > 1 || (within !== undefined && !isClause(within))) {
     throw new Error(
-      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the only path is \`${symbol} > try\``
+      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are \`${symbol} > try\` and \`${symbol} > finally\``
     );
   }
   const ends = value
@@ -75,10 +81,13 @@ export function parseBlockSpec(value: string): BlockSpec {
     .map((end) => end.trim());
   const [first, last = first] = ends;
   if (ends.length > 2 || !first || !last) throw new Error(SYNTAX);
-  return path.length > 0
-    ? { symbol, within: "try", first, last }
+  return within !== undefined && isClause(within)
+    ? { symbol, within, first, last }
     : { symbol, first, last };
 }
+
+const isClause = (name: string): name is Clause =>
+  name === "try" || name === "finally";
 
 const PATH = /^[\w$]+(\.[\w$]+)*$/;
 
@@ -132,11 +141,14 @@ export function selectBlocks(
     }
     const { declaration, inner } = body;
     const container = spec.within
-      ? onlyTry(inner, spec.symbol, pair.base)
+      ? onlyTry(inner, spec.symbol, pair.base, spec.within)
       : undefined;
-    const list = container ? tryList(container, parsed.text) : inner;
-    const label = container ? `${spec.symbol} > try` : spec.symbol;
-    const place = `in the ${container ? "try block" : "body"} of ${spec.symbol} in ${pair.base}`;
+    const list =
+      container && spec.within
+        ? clauseList(container, parsed.text, spec.within)
+        : inner;
+    const label = spec.within ? `${spec.symbol} > ${spec.within}` : spec.symbol;
+    const place = `in the ${spec.within ? `${spec.within} block` : "body"} of ${spec.symbol} in ${pair.base}`;
     const first = matching(list, spec.first, "start", label, place);
     const rest = list.slice(first);
     const last =
@@ -165,9 +177,12 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
       `overlapping --block selections in ${spec.symbol} in ${path}: "${spec.first}" starts in an already selected block`
     );
   };
-  // A list is its own scope: the function body, or the body of its `try`.
-  const ends = new Map<Token | Statement, number>();
+  // A list is its own scope: the function body, or one clause of its `try`.
+  const lists = new Map<string, Map<Token | Statement, number>>();
   for (const block of blocks.toSorted((a, b) => a.start - b.start)) {
+    const key = block.spec.within ?? "";
+    const ends = lists.get(key) ?? new Map<Token | Statement, number>();
+    lists.set(key, ends);
     const scope = block.container?.code[0] ?? block.declaration;
     if ((ends.get(scope) ?? -1) >= block.start) overlap(block);
     ends.set(scope, block.end);
