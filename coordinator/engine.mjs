@@ -9,13 +9,9 @@ import { captureCoordinatorIdentity } from "./coordinator-identity.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { persist } from "./run-persistence.mjs";
-import {
-  linkDiagnostics,
-  reportRecoveries,
-  reportTargets,
-  terminalObservations,
-} from "./run-outcome.ts";
+import { terminalObservations } from "./run-outcome.ts";
 import { resumeOrStartRun } from "./saved-run-resume.ts";
+import { seedRun } from "./run-start.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
 import { correctionRequest } from "./check-attribution.mjs";
@@ -170,73 +166,14 @@ export async function runTask(
       stateDirectory,
       diagnosticsRunId
     );
-    if (
-      !retryEnded &&
-      typeof diagnosticsRunId === "string" &&
-      diagnosticsRunId.length > 0
-    ) {
-      linkDiagnostics(state, diagnosticsRunId);
-      await persist(statePath, state);
-    }
-    if (options.report) reportTargets.set(state, options.report);
-    if (resumePublication) reportRecoveries.add(state);
-    if (writerIdentity) {
-      // Visible, never silent: which identity the production writers used (explicit credential or gh fallback).
-      // `none` (--no-writers) is recorded explicitly rather than left absent.
-      state.writerIdentity = {
-        mode: writerIdentity.mode,
-        login: writerIdentity.login ?? null,
-      };
-      await persist(statePath, state);
-    }
-    if (startingCommit) {
-      state.startingCommit = startingCommit;
-      state.request = {
-        title: task.title ?? null,
-        request: task.request ?? null,
-        comments: task.input.comments ?? [],
-      };
-      state.events.push({
-        type: "implementation-started",
-        startingCommit,
-        ref: "main",
-        at: new Date().toISOString(),
-      });
-      await persist(statePath, state);
-    }
-
-    if (reviewPullRequest) {
-      // The run starts from the pull request's current head, which is recorded as its starting commit (and
-      // stays the identity every publication guard checks). What the reviewer compares against is separate:
-      // the merge-base with the target branch, recorded here with the target tip it was derived from.
-      state.startingCommit = reviewPullRequest.head;
-      state.pullRequestReview = {
-        number: reviewPullRequest.number,
-        branch: reviewPullRequest.branch,
-        factoryOwned: reviewPullRequest.factoryOwned !== false,
-        ...reviewPullRequest.comparison,
-      };
-      state.publication = {
-        branch: reviewPullRequest.branch,
-        commit: reviewPullRequest.head,
-        startingCommit: reviewPullRequest.head,
-        pullRequest: {
-          number: reviewPullRequest.number,
-          url: reviewPullRequest.url,
-          draft: reviewPullRequest.draft,
-          title: reviewPullRequest.title,
-          body: reviewPullRequest.body,
-        },
-      };
-      state.events.push({
-        type: "pull-request-review-started",
-        number: reviewPullRequest.number,
-        startingCommit: reviewPullRequest.head,
-        ...reviewPullRequest.comparison,
-        at: new Date().toISOString(),
-      });
-      await persist(statePath, state);
-    }
+    await seedRun(
+      state,
+      statePath,
+      task,
+      startingCommit,
+      writerIdentity,
+      options
+    );
 
     // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
     // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
