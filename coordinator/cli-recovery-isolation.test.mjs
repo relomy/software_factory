@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -40,10 +41,7 @@ for (const isolated of [true, false])
         join(coordinator, "node_modules")
       );
       await writeFile(join(host, ".gitignore"), "node_modules/\n");
-      git(host, "init", "-q", "-b", "main");
-      // Detached `git maintenance run --auto` (started by commits here) repacks .git after the test body and races teardown's rm.
-      git(host, "config", "maintenance.auto", "false");
-      git(host, "config", "gc.auto", "0");
+      createScratchRepo(host);
       git(host, "add", ".");
       git(host, "commit", "-q", "-m", "seed");
       const { main } = await import(pathToFileURL(join(coordinator, "cli.ts")));
