@@ -21,7 +21,13 @@
 // "<function> > try: <first> .. <last>" selects the same run inside the body of
 // the function's one try statement; its catch and finally clauses and the
 // statements around the block must stay unchanged, and a call site that returns
-// (or awaits) must do so exactly where the block's last statement did.
+// (or awaits) must do so exactly where the block's last statement did, except that
+// a block ending in a try and catch whose every path returns or throws (or loops
+// forever without a break) takes `return await <call>`.
+// --summary leaves the source lines of tolerated findings out of each pair's
+// block; their counts, advisories, differences and the RESULT line are unchanged.
+// The full output is the default; a PR body may use --summary output when the
+// full proof is long, because tolerated findings are by definition passing.
 // --pure-move without pairs treats all scoped files at base and at head as one pair, each side in path order.
 // --strip-types first strips the types of each .ts base and head file, for a
 // typed copy of untyped code; runtime differences then are advisory, not a gate.
@@ -35,7 +41,7 @@ import { parseBlockSpec, parseSubstitution } from "./test-inventory-block.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   --pair <base path>=<head path>
                 ordered, two-sided move proof of the base file at the base ref
@@ -55,7 +61,8 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 try statement; the catch and finally clauses and every other
                 statement must stay unchanged, and a call site that returns, or
                 awaits, must do so exactly where the block's last statement
-                did), from the one that starts with <first>
+                did; a block ending in a try and catch whose every path returns
+                or throws takes "return await <call>"), from the one that starts with <first>
                 to the one that starts with <last> (source text, whitespace
                 ignored; each must match one statement; no ".." is one
                 statement), moved to the head function that holds it. Every
@@ -85,6 +92,12 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 be stripped (enum, parameter property) is a type strip error,
                 reported apart from any diff. What then differs is advisory:
                 listed, not a gate; "!" and "satisfies" are flagged
+  --summary     omit the source lines of tolerated findings (added exports and
+                imports, and the like); keeps each pair's tolerated counts,
+                every advisory, every difference and the RESULT line, so the
+                proof still gates. The full output stays the default; when a
+                proof is long, a PR body may use the --summary output, because
+                tolerated findings are by definition passing
   --pure-move   without --pair, one pair of all scoped files at base and head,
                 each side in path order
   no paths      compares the whole unit suite (a --pair alone scopes to its files)
@@ -141,6 +154,7 @@ const OPTIONS = {
   base: { type: "string", default: "origin/main" },
   "pure-move": { type: "boolean", default: false },
   "strip-types": { type: "boolean", default: false },
+  summary: { type: "boolean", default: false },
   pair: { type: "string", multiple: true },
   symbol: { type: "string", multiple: true },
   test: { type: "string", multiple: true },
@@ -183,6 +197,7 @@ function main(argv: string[]): number {
       patterns: parsed.positionals,
       pureMove: parsed.values["pure-move"],
       stripTypes: parsed.values["strip-types"],
+      summary: parsed.values.summary,
       pairs,
     });
     process.stdout.write(output);

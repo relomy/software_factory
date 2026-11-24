@@ -134,6 +134,23 @@ test("a dropped import name still used in the head is a difference", (t) => {
   assert.match(lastLine(output)!, /move proof: 1 difference/);
 });
 
+test("an import the remainder no longer uses is dropped even when a property of that name remains", (t) => {
+  const f = fixture(t, {
+    "a.mjs":
+      'import { join } from "node:path";\nfunction f() {\n  return join("a");\n}\nPromise.join(1);\n',
+  });
+  f.write({
+    "a.mjs": "Promise.join(1);\n",
+    "b.ts":
+      'import { join } from "node:path";\nexport function f() {\n  return join("a");\n}\n',
+  });
+  const { exitCode, output } = prove(f, [
+    pair("a.mjs", "b.ts", { symbols: ["f"] }),
+  ]);
+  passes(output, exitCode);
+  assert.match(output, /\[removed import\] join from node:path/);
+});
+
 test("matched imports must keep their relative order", (t) => {
   const f = fixture(t, {
     "a.mjs":

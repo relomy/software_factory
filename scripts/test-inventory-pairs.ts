@@ -64,6 +64,8 @@ export type PairSources = {
 export type ProveOptions = {
   /** Strip types from `.ts` heads first; see test-inventory-type-strip.ts. */
   stripTypes?: boolean;
+  /** Omit the source lines of tolerated findings from each block. */
+  summary?: boolean;
 };
 
 export function proveMoves(
@@ -122,7 +124,7 @@ export function proveMoves(
   const renames = new Map(
     pairs.filter((p) => !isSelection(p)).map((p) => [p.base, p.head])
   );
-  const run = new Tally();
+  const run = new Tally(options.summary === true);
   const taken = new Map<string, Set<Statement>>();
   const targets = new Map<string, Map<string, string>>();
   const blocksOf = new Map<string, Block[]>();

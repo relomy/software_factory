@@ -15,6 +15,13 @@ export class Tally {
   unaligned = 0;
   stripErrors = new Set<string>();
 
+  private readonly summaryOnly: boolean;
+
+  /** `summary` leaves the source lines of tolerated findings out of each block. */
+  constructor(summary = false) {
+    this.summaryOnly = summary;
+  }
+
   stripError(message: string): void {
     this.stripErrors.add(message);
   }
@@ -31,7 +38,9 @@ export class Tally {
     this.advisory += advisory;
     this.tolerated += result.findings.length - failures - advisory;
     if (result.unaligned) this.unaligned += 1;
-    this.blocks.push(describePair(title, result, baseParsed, headParsed));
+    this.blocks.push(
+      describePair(title, result, baseParsed, headParsed, this.summaryOnly)
+    );
   }
 
   summary(problems: string[], pairs: number): MoveProof {
