@@ -23,6 +23,7 @@ import { main } from "./cli.ts";
 import { createImplementationWriters } from "./gh.mjs";
 import { runMarker } from "./publication.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
 const operatorHome = homedir();
@@ -88,10 +89,8 @@ async function withReviewRequest(
     // The origin path ends in github.com/o/r.git so the checkout's repository resolves to o/r while staying local.
     const remote = join(root, "github.com", "o", "r.git");
     await mkdir(join(root, "github.com", "o"), { recursive: true });
-    git(root, "init", "-q", "--bare", "-b", "main", remote);
-    git(root, "init", "-q", "-b", "main", repository);
-    git(repository, "config", "user.email", "factory@example.invalid");
-    git(repository, "config", "user.name", "Factory Test");
+    createScratchRepo(remote, { bare: true });
+    createScratchRepo(repository);
     git(repository, "remote", "add", "origin", remote);
     await commitFile(
       repository,

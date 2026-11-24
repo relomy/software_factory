@@ -5,11 +5,12 @@ import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 test("product clone sends ephemeral authorization to the repository", async () => {
   const root = mkdtempSync(join(tmpdir(), "product-auth-"));
   const repo = join(root, "remote.git");
-  execFileSync("git", ["init", "--bare", repo], { stdio: "ignore" });
+  createScratchRepo(repo, { bare: true });
   execFileSync("git", ["--git-dir", repo, "update-server-info"]);
   let authorization;
   let config;

@@ -20,6 +20,7 @@ import {
   assessReport,
   runMutation,
 } from "./mutation.mjs";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 function repository(t) {
   const root = mkdtempSync(join(tmpdir(), "mutation-fixture-"));
@@ -30,9 +31,7 @@ function repository(t) {
       env: gitChildEnv(),
       encoding: "utf8",
     });
-  git("init", "-q");
-  git("config", "user.email", "fixture@example.test");
-  git("config", "user.name", "Fixture");
+  createScratchRepo(root);
   mkdirSync(join(root, "scripts"));
   writeFileSync(join(root, "scripts/value.mjs"), "export const value = 1;\n");
   git("add", ".");

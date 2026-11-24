@@ -18,6 +18,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 function skipReason() {
   if (process.platform !== "darwin") return "Seatbelt unavailable";
@@ -53,8 +54,7 @@ async function withOpenRunner(body) {
   try {
     const source = join(root, "app");
     const codexHome = join(root, "codex-home");
-    await mkdir(source);
-    git(source, "init", "--quiet", "--initial-branch=main");
+    createScratchRepo(source);
     await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
     git(source, "add", ".");
     git(source, "commit", "--quiet", "-m", "fixture");

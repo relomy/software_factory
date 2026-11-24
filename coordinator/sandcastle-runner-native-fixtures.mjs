@@ -5,14 +5,13 @@ import { join } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { task } from "./sandcastle-runner-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export async function nativeFixture() {
   const root = await mkdtemp(join(tmpdir(), "factory-native-"));
   const source = join(root, "source");
   const codexHome = join(root, "codex-home");
-  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source], {
-    env: gitChildEnv(),
-  });
+  createScratchRepo(source);
   execFileSync(
     "git",
     [

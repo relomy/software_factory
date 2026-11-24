@@ -19,6 +19,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync(
@@ -72,8 +73,7 @@ for (const phase of ["exploration", "implementation", "review", "correction"])
         let runner;
         try {
           const source = join(root, "source");
-          await mkdir(source);
-          git(source, "init", "--quiet", "--initial-branch=main");
+          createScratchRepo(source);
           await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
           // Simulate the native CLI protocol/session format, including import on resume.
           await writeFile(

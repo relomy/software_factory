@@ -20,6 +20,7 @@ import {
   describeSandboxHooks,
   provisionSandboxHooks,
 } from "./sandbox-hooks.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const run = (cwd, ...args) =>
   execFileSync(
@@ -33,8 +34,7 @@ const git = (cwd, ...args) => run(cwd, ...args);
 async function fixture({ ignore = "", files = {}, hooksPath } = {}) {
   const root = await mkdtemp(join(tmpdir(), "factory-sandbox-hooks-"));
   const source = join(root, "source");
-  await mkdir(source);
-  run(source, "init", "--quiet", "--initial-branch=main");
+  createScratchRepo(source);
   await writeFile(join(source, ".gitignore"), ignore);
   for (const [path, contents] of Object.entries(files)) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.

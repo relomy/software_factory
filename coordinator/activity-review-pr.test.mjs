@@ -18,6 +18,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { fakeTracker } from "./activity-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -39,10 +40,8 @@ async function withReview(body) {
     const repository = join(root, "repo");
     const remote = join(root, "github.com", "o", "r.git");
     await mkdir(join(root, "github.com", "o"), { recursive: true });
-    git(root, "init", "-q", "--bare", "-b", "main", remote);
-    git(root, "init", "-q", "-b", "main", repository);
-    git(repository, "config", "user.email", "factory@example.invalid");
-    git(repository, "config", "user.name", "Factory Test");
+    createScratchRepo(remote, { bare: true });
+    createScratchRepo(repository);
     git(repository, "remote", "add", "origin", remote);
     await commitFile(
       repository,

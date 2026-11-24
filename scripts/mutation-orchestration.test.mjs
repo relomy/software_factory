@@ -28,6 +28,7 @@ import {
   selectSnapshot,
   workerCount,
 } from "./mutation.mjs";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 // A mutant that hangs the code under test must fail an assertion here; see
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
@@ -51,9 +52,7 @@ function repository(t) {
       env: gitChildEnv(),
       encoding: "utf8",
     });
-  git("init", "-q");
-  git("config", "user.email", "fixture@example.test");
-  git("config", "user.name", "Fixture");
+  createScratchRepo(root);
   mkdirSync(join(root, "scripts"));
   writeFileSync(join(root, "scripts/value.mjs"), "export const value = 1;\n");
   git("add", ".");

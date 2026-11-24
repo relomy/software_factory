@@ -20,6 +20,7 @@ import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.mjs";
 import { waitForFile } from "./file-barrier.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)
   .pathname;
@@ -45,10 +46,7 @@ async function withFixture(body) {
   );
   const processes = [];
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     git(source, "remote", "add", "origin", "https://github.com/o/r.git");
     await writeFile(join(source, ".factory.json"), '{"checks":["true"]}');
     git(source, "add", ".");

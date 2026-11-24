@@ -9,6 +9,7 @@ import test from "node:test";
 import { ensureLocalBranch } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { runnerWith, task } from "./sandcastle-runner-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("missing runner arguments describe provider-specific authentication", () => {
   const options = {
@@ -48,12 +49,7 @@ test("an Explore runner refuses implementation phases before opening a sandbox",
 test("task repository setup accepts the local branch created by clone --no-checkout", async () => {
   const repositoryPath = await mkdtemp(join(tmpdir(), "factory-branch-test-"));
   try {
-    execFileSync("git", [
-      "init",
-      "--quiet",
-      "--initial-branch=main",
-      repositoryPath,
-    ]);
+    createScratchRepo(repositoryPath);
     execFileSync("git", [
       "-C",
       repositoryPath,
@@ -96,12 +92,7 @@ test("task branch creation starts at the pinned base and rejects a reused branch
     join(tmpdir(), "factory-pinned-branch-test-")
   );
   try {
-    execFileSync("git", [
-      "init",
-      "--quiet",
-      "--initial-branch=main",
-      repositoryPath,
-    ]);
+    createScratchRepo(repositoryPath);
     execFileSync("git", [
       "-C",
       repositoryPath,

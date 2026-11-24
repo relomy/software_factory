@@ -23,6 +23,7 @@ import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repositoryRoot = join(import.meta.dirname, "..");
 
@@ -52,8 +53,7 @@ const git = (cwd, ...args) =>
 // A source holding this repository's hook files, with husky run on the host as the operator does.
 async function sourceWithHuskyOnHost(root) {
   const source = join(root, "app");
-  await mkdir(source);
-  git(source, "init", "--quiet", "--initial-branch=main");
+  createScratchRepo(source);
   await copyHookFixtureFiles(repositoryRoot, source);
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
   git(source, "add", ".");

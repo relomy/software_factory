@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import type { MainDeps } from "./cli-config-fixtures.ts";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type RunContext = {
   currentHead: string;
@@ -29,10 +30,7 @@ export async function withSource(body: (paths: SourcePaths) => Promise<void>) {
     await mkdtemp(join(tmpdir(), "factory-cli-independent-task-"))
   );
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     await writeFile(
       join(source, ".factory.json"),
       JSON.stringify({ checks: ["true"], setup: ["true"] })

@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runObservedPush } from "./push-diagnostics.mjs";
 import { failureReason } from "./push-output.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const TAIL_FILE = "push-hook-output-tail.log";
 const TOKEN_BODY = "AbCdEfGhIjKlMnOpQrStUvWz0123456789";
@@ -36,7 +37,7 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
   try {
     const repo = join(root, "work");
     const remote = join(root, "remote.git");
-    git(root, "init", "-q", "-b", "main", repo);
+    createScratchRepo(repo);
     git(
       repo,
       "-c",
@@ -48,7 +49,7 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
       "-qm",
       "seed"
     );
-    git(root, "init", "-q", "--bare", remote);
+    createScratchRepo(remote, { bare: true });
     if (prePush) {
       await mkdir(join(repo, ".hooks"));
       await writeFile(join(repo, ".hooks", "pre-push"), prePush, {

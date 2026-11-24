@@ -20,6 +20,7 @@ import { main } from "./cli.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import { report } from "./fixtures/explore.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const LABEL = "agent:in-progress";
 export const EXPLORE_SOURCE = { repo: "owner/project", issue: 9 };
@@ -37,10 +38,7 @@ export async function withExploreFixture(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-expl-")));
   const home = process.env.HOME;
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     git(
       source,
       "remote",

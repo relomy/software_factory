@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createSandbox } from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 // Model-free validation of Sandcastle 0.14.0 promptFile + promptArgs: a fake agent
 // provider writes the prompt it receives to a file, so we can see exactly what a
@@ -17,8 +18,7 @@ import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 async function runNative(template, promptArgs) {
   const dir = await mkdtemp(join(tmpdir(), "factory-native-template-"));
   try {
-    const repo = join(dir, "repo");
-    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    const repo = createScratchRepo(join(dir, "repo"));
     execFileSync("git", [
       "-C",
       repo,

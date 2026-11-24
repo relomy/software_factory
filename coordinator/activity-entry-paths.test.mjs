@@ -20,6 +20,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { fakeTracker, operations, outcomeOf } from "./activity-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const LABEL = "agent:in-progress";
 const git = (cwd, ...args) =>
@@ -38,10 +39,7 @@ async function withFixture(
   );
   const home = process.env.HOME;
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     git(source, "remote", "add", "origin", "https://github.com/o/r.git");
     await writeFile(
       join(source, ".factory.json"),

@@ -6,12 +6,12 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the CLI prints phase, error, evidence and writer identity for a failed --no-writers run and exits nonzero", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-cli-output-"));
   try {
-    const repository = join(root, "repo");
-    execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    const repository = createScratchRepo(join(root, "repo"));
     await writeFile(
       join(repository, ".factory.json"),
       JSON.stringify({ checks: ["true"] })
@@ -102,8 +102,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
 test("the CLI exits 3 when a run ends needs-human", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-cli-exit-"));
   try {
-    const repository = join(root, "repo");
-    execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    const repository = createScratchRepo(join(root, "repo"));
     await writeFile(
       join(repository, ".factory.json"),
       JSON.stringify({ checks: ["true"] })

@@ -20,6 +20,7 @@ import {
   reviewMarker,
   runMarker,
 } from "./publication.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("a cancelled coordinator stops a GitHub command through its abort signal", async () => {
   const controller = new AbortController();
@@ -433,9 +434,8 @@ test("real runner parses only a trailing bounded HTTP marker", async () => {
 });
 
 test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "wiring-"));
+  const dir = createScratchRepo(await mkdtemp(join(tmpdir(), "wiring-")));
   try {
-    execFileSync("git", ["init", "-q", dir]);
     execFileSync(
       "git",
       ["remote", "add", "origin", "git@github.com:owner/name.git"],

@@ -30,6 +30,7 @@ import {
   scenario,
   taskNamed,
 } from "./activity-fixtures.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const LABEL = "agent:in-progress";
 
@@ -166,8 +167,7 @@ test("implementation attention follows the ended outcome and clears when a repla
 // A real unattended session over a stand-in `gh` that answers the way gh does: a missing label is a 404.
 test("a missing attention label warns and leaves unattended GitHub access available", () =>
   withDirectories(async ({ root, state }) => {
-    const repo = join(root, "source");
-    execFileSync("git", ["init", "-q", repo]);
+    const repo = createScratchRepo(join(root, "source"));
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/o/r.git"],

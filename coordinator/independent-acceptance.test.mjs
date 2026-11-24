@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runIndependentAcceptance } from "./independent-acceptance.mjs";
 import { createGitPublisher } from "./publication.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -27,10 +28,8 @@ async function fixture(
   });
   const source = join(root, "source");
   const remote = join(root, "remote.git");
-  git(root, "init", "-q", "--bare", "-b", "main", remote);
-  git(root, "init", "-q", "-b", "main", source);
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  createScratchRepo(remote, { bare: true });
+  createScratchRepo(source);
   await mkdir(join(source, ".githooks"));
   await writeFile(
     join(source, ".githooks", "pre-push"),

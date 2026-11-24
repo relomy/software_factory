@@ -22,6 +22,7 @@ import {
 import { runTask } from "./engine.mjs";
 import { classifyRecovery } from "./recovery-classification.mjs";
 import { exploreFixture } from "./fixtures/explore.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -43,9 +44,7 @@ async function withEnvironment(body) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-abandon-"));
   const source = await mkdtemp(join(tmpdir(), "factory-abandon-source-"));
   try {
-    git(source, "init", "-q", "-b", "main");
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    createScratchRepo(source);
     await writeFile(join(source, "file.txt"), "one\n");
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "one");

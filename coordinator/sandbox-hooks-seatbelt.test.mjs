@@ -20,6 +20,7 @@ import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repositoryRoot = join(import.meta.dirname, "..");
 
@@ -65,8 +66,7 @@ const git = (cwd, ...args) =>
 // `core.hooksPath=.husky/_` is set and the gitignored shims exist in the source only.
 async function sourceWithHuskyOnHost(root) {
   const source = join(root, "app");
-  await mkdir(source);
-  git(source, "init", "--quiet", "--initial-branch=main");
+  createScratchRepo(source);
   await copyHookFixtureFiles(repositoryRoot, source);
   await writeFile(join(source, ".gitignore"), "node_modules/\n.sandcastle/\n");
   git(source, "add", ".");

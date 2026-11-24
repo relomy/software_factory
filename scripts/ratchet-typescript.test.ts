@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowance = "scripts/ratchet-allowance.json";
@@ -54,7 +55,7 @@ function fixture(t: TestContext) {
     copyFileSync(join(root, path), join(cwd, path));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
-  git("init", "-q", "--initial-branch=main");
+  createScratchRepo(cwd);
   write(allowance, "{}\n");
   git("add", allowance);
   git("commit", "-qm", "base");

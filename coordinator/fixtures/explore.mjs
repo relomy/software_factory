@@ -4,6 +4,7 @@ import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.ts";
+import { createScratchRepo } from "../../scripts/test-support/scratch-git-repo.ts";
 
 export const report = {
   result: "complete",
@@ -33,7 +34,7 @@ export async function exploreFixture(t) {
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
   const git = (...args) =>
     execFileSync("git", args, { cwd: repositoryPath, encoding: "utf8" }).trim();
-  git("init", "--quiet");
+  createScratchRepo(repositoryPath);
   git("remote", "add", "origin", "https://github.com/owner/project.git");
   git("commit", "--allow-empty", "-m", "seed");
   const head = git("rev-parse", "HEAD");

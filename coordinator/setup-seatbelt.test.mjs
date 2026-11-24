@@ -25,6 +25,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 function skipReason() {
   if (process.platform !== "darwin") return "Seatbelt unavailable";
@@ -117,8 +118,7 @@ async function withRunner(setup, body) {
     const source = join(root, "app");
     const diagnosticsDirectory = join(root, "diagnostics");
     const codexHome = join(root, "codex-home");
-    await mkdir(source);
-    git(source, "init", "--quiet", "--initial-branch=main");
+    createScratchRepo(source);
     await writeFile(
       join(source, ".gitignore"),
       ".sandcastle/\norder.log\nsetup.marker\n"
@@ -237,8 +237,7 @@ test(
     );
     try {
       const source = join(root, "app");
-      await mkdir(source);
-      git(source, "init", "--quiet", "--initial-branch=main");
+      createScratchRepo(source);
       await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
       git(source, "add", ".");
       git(source, "commit", "--quiet", "-m", "fixture");

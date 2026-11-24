@@ -18,6 +18,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, {
@@ -31,10 +32,7 @@ async function withFixture(body) {
     await mkdtemp(join(tmpdir(), "factory-phase-roots-"))
   );
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     await writeFile(join(source, ".factory.json"), '{"checks":["true"]}');
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "seed");
