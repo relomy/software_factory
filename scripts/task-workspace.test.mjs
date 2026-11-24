@@ -429,7 +429,7 @@ psTest(
           // A runner-like ref that echoes a common word ("fixtures"). The probe
           // fingerprints the token against every window of the launch env, so a
           // short dictionary-word token would match the ref and fail the probe.
-          GITHUB_HEAD_REF: "fix/unattended-hook-and-longpath-fixtures",
+          GITHUB_HEAD_REF: "fix/unattended-hook-and-longpath-fixtures", // oxlint-disable-line standards/no-untracked-test-input -- the fixture sets the CI-only variable for the child it launches
           PRODUCT_CHECKOUT_TOKEN: fakeToken(),
           GITHUB_SERVER_URL: "https://example.test",
           GITHUB_REPOSITORY: "owner/repo",

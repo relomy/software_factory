@@ -11,6 +11,17 @@ export function ratchetModulePaths(repositoryRoot) {
     .map((name) => `scripts/${name}`);
 }
 
+// The oxlint JS plugins .oxlintrc.json loads; lint fails in a fixture that lacks one.
+export const lintPluginPaths = [
+  "scripts/test-portability.mjs",
+  "scripts/standards-rules.ts",
+];
+
+// What a fixture needs to run lint: the plugins and every ratchet module.
+export function lintFixturePaths(repositoryRoot) {
+  return [...lintPluginPaths, ...ratchetModulePaths(repositoryRoot)];
+}
+
 export const hookFixturePaths = [
   "package.json",
   "package-lock.json",
@@ -18,7 +29,7 @@ export const hookFixturePaths = [
   ".oxlintrc.json",
   "tsconfig.scripts.json",
   "scripts/tsconfig.json",
-  "scripts/test-portability.mjs",
+  ...lintPluginPaths,
   "scripts/package.json",
   ".prettierrc",
   ".husky/commit-msg",

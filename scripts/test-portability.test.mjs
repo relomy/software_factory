@@ -75,6 +75,7 @@ function fixture(t) {
   // `npm run lint` also runs the ratchet; the fixture needs its files and an empty allowance.
   for (const file of [
     "test-portability.mjs",
+    "standards-rules.ts",
     "package.json",
     ...ratchetModulePaths(root).map((path) => path.replace("scripts/", "")),
     "tsconfig.json",

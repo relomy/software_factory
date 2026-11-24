@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { fixtureRepo, type Fixture } from "./test-inventory-fixture.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
-import { runTestInventory } from "./test-inventory-run.ts";
+import {
+  runTestInventory,
+  type InventoryOptions,
+} from "./test-inventory-run.ts";
 
 export function fixture(t: TestContext, base: Record<string, string>): Fixture {
   const f = fixtureRepo(base);
@@ -16,7 +19,9 @@ export function prove(
   f: Fixture,
   pairs: PairSpec[],
   patterns: string[] = [],
-  extra: { stripTypes?: boolean; pureMove?: boolean; summary?: boolean } = {}
+  extra: Partial<
+    Pick<InventoryOptions, "stripTypes" | "pureMove" | "summary" | "noAdvisory">
+  > = {}
 ) {
   return runTestInventory({
     cwd: f.root,

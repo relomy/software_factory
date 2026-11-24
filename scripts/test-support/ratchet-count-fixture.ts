@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { ratchetModulePaths } from "../../coordinator/hook-fixture-source.mjs";
+import { lintFixturePaths } from "../../coordinator/hook-fixture-source.mjs";
 import { createScratchRepo } from "./scratch-git-repo.ts";
 
 export function ok(result: { status: number | null; stderr: string }) {
@@ -64,8 +64,7 @@ export function fixture(t: TestContext) {
     "scripts/tsconfig.json",
     "package.json",
     "scripts/package.json",
-    "scripts/test-portability.mjs",
-    ...ratchetModulePaths(root),
+    ...lintFixturePaths(root),
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }

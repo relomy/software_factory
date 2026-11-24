@@ -37,6 +37,8 @@ export type InventoryOptions = {
   stripTypes?: boolean;
   /** `--summary`: tolerated findings print their counts but not their source lines. */
   summary?: boolean;
+  /** `--no-advisory`: any advisory fails the run, as a pure move requires. */
+  noAdvisory?: boolean;
 };
 
 export function runTestInventory(options: InventoryOptions): {
@@ -99,6 +101,10 @@ export function runTestInventory(options: InventoryOptions): {
     ok &&= move.ok;
   }
   const advisory = move?.advisory ?? 0;
+  if (options.noAdvisory && advisory > 0) {
+    reasons.push(`${advisory} advisory`);
+    ok = false;
+  }
   output += ok
     ? `RESULT: PASS${advisory > 0 ? ` (${advisory} advisory)` : ""}\n`
     : `RESULT: FAIL (exit 1): ${reasons.join(", ")}\n`;
