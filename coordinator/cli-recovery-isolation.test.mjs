@@ -41,6 +41,9 @@ for (const isolated of [true, false])
       );
       await writeFile(join(host, ".gitignore"), "node_modules/\n");
       git(host, "init", "-q", "-b", "main");
+      // Detached `git maintenance run --auto` (started by commits here) repacks .git after the test body and races teardown's rm.
+      git(host, "config", "maintenance.auto", "false");
+      git(host, "config", "gc.auto", "0");
       git(host, "add", ".");
       git(host, "commit", "-q", "-m", "seed");
       const { main } = await import(pathToFileURL(join(coordinator, "cli.ts")));
