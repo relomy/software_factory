@@ -92,7 +92,7 @@ async function withNativeRun(body) {
         runRepository = { ...metadata };
       },
     });
-    const makeRunner = (checks) =>
+    const makeRunner = (checks, setup = ["npm ci"]) =>
       (runner = new SandcastlePhaseRunner({
         task: { id: "independent-phases", request: "x", input: { head } },
         repositoryPath: source,
@@ -100,7 +100,7 @@ async function withNativeRun(body) {
         model: "none",
         codexHome,
         // Ordered native setup: `npm ci` runs husky's `prepare`, whose config write the sandbox denies.
-        setup: ["npm ci"],
+        setup,
         checks,
         diagnosticsDirectory: join(root, "diagnostics"),
         cacheDirectory: join(root, "cache"),
@@ -261,7 +261,8 @@ test(
       };
 
       // A fresh runner (a new process) reopens exactly that repository, never the source, at the saved head.
-      const second = makeRunner(["true"]);
+      // The preserved workspace keeps the first run's `node_modules`, so reopens skip `npm ci` (slow under load).
+      const second = makeRunner(["true"], []);
       second.adoptRunRepository({
         runRepository: saved,
         recordTaskWorkspace: (path) => workspaces.push(path),
@@ -273,7 +274,7 @@ test(
       await second.close();
 
       // Dirty and untracked work stops a later open without being cleaned or discarded.
-      const third = makeRunner(["true"]);
+      const third = makeRunner(["true"], []);
       third.adoptRunRepository({
         runRepository: saved,
         recordTaskWorkspace: () => {},
