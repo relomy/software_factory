@@ -147,7 +147,7 @@ function resolveBase(options: BaseOptions): string | undefined {
         "ratchet: the committed comparison revision must differ from HEAD"
       );
     }
-    return comparison;
+    return mergeBaseWithHead(git, options.comparison, comparison);
   }
   let starting = options.startingCommit;
   try {
@@ -173,6 +173,25 @@ function resolveBase(options: BaseOptions): string | undefined {
   } catch {
     throw new BaseAllowanceError(
       `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`
+    );
+  }
+}
+
+// A pull request is compared with the point where it branched, not with the tip
+// of the branch it targets, so what that branch changed since is not charged to
+// it. On a push to the default branch the comparison is already an ancestor of
+// HEAD, and the merge-base is the comparison itself. Fails closed like the
+// default comparison when the merge-base cannot be found.
+function mergeBaseWithHead(
+  git: GitRun,
+  revision: string,
+  comparison: string
+): string {
+  try {
+    return git("merge-base", comparison, "HEAD").trim();
+  } catch {
+    throw new BaseAllowanceError(
+      `ratchet: cannot find a merge-base of ${revision} and HEAD; fetch the comparison history (git fetch --unshallow origin)`
     );
   }
 }

@@ -85,19 +85,33 @@ export function advise(
   return {
     ...result,
     findings: [
-      ...result.findings.map((finding) =>
-        finding.fails && !gated.has(finding)
-          ? {
-              ...finding,
-              fails: false,
-              advisory: true,
-              label: `runtime difference: ${finding.label}`,
-            }
-          : finding
-      ),
+      ...result.findings.map((finding) => {
+        if (!finding.fails || gated.has(finding)) return finding;
+        if (commentOnly(finding)) {
+          return { ...finding, fails: false, label: "comment" };
+        }
+        return {
+          ...finding,
+          fails: false,
+          advisory: true,
+          label: `runtime difference: ${finding.label}`,
+        };
+      }),
       ...heads.flatMap((head) => head.flags),
     ],
   };
+}
+
+// A hashbang is lexed as a comment but is read by the launcher, so changing or
+// removing it stays a runtime difference.
+const isComment = (token: Token) =>
+  token.kind === "comment" && !token.text.startsWith("#!");
+
+// Comments cannot change runtime behaviour: a difference made only of them is
+// listed, not counted. One that mixes a comment with code is not comment-only.
+function commentOnly(finding: Finding): boolean {
+  const tokens = [...finding.removed, ...finding.added];
+  return tokens.length > 0 && tokens.every(isComment);
 }
 
 function erasures(path: string, text: string): Finding[] {

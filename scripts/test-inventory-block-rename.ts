@@ -23,29 +23,22 @@ const keysOf = (tokens: Token[]) => tokens.map((token) => token.key);
 
 type Inside = ("object" | "block" | "paren" | "bracket" | undefined)[];
 
-// A `{` after one of these opens an object (a literal or a pattern); after any
-// other token it opens a block.
-const BEFORE_OBJECT = new Set([
-  "=",
-  "(",
-  ",",
-  ":",
-  "[",
-  "return",
-  "const",
-  "let",
-  "var",
-  "?",
-  "||",
-  "&&",
-  "??",
-  "...",
-  "await",
-  "yield",
-  "in",
-  "of",
-  "throw",
-  "case",
+// A `{` opens a block only after one of these, or at the start of a statement;
+// after any other token (an operator, a comma, a colon, a keyword such as
+// `return`) it opens an object literal or pattern. The rule is inverted from
+// "an object only after these" so an operator nobody listed cannot turn an
+// object into a block, which would read a renamed shorthand property as a name.
+const BEFORE_BLOCK = new Set([
+  ")",
+  "else",
+  "try",
+  "catch",
+  "finally",
+  "do",
+  "=>",
+  ";",
+  "}",
+  "{",
 ]);
 
 // The kind of bracket each token sits directly inside, to tell an object key
@@ -57,7 +50,8 @@ function openers(tokens: Token[]): Inside {
     if (token.kind === "punct") {
       if (token.text === "{") {
         const before = tokens[i - 1]?.text ?? "";
-        stack.push(BEFORE_OBJECT.has(before) ? "object" : "block");
+        const block = i === 0 || BEFORE_BLOCK.has(before);
+        stack.push(block ? "block" : "object");
       } else if (token.text === "(") stack.push("paren");
       else if (token.text === "[") stack.push("bracket");
       else if (["}", ")", "]"].includes(token.text)) stack.pop();

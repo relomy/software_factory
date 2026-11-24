@@ -32,6 +32,7 @@ export function describePair(
     "added import binding",
     "import path edit",
     "removed import",
+    "comment",
   ];
   const advisory = result.findings.filter((f) => f.advisory);
   const tolerated = result.findings.filter((f) => !f.fails && !f.advisory);
