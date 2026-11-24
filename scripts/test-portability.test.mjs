@@ -66,7 +66,7 @@ function fixture(t) {
   for (const path of [
     "package.json",
     ".oxlintrc.json",
-    ".lintstagedrc",
+    "lint-staged.config.mts",
     "tsconfig.scripts.json",
   ]) {
     copyFileSync(join(root, path), join(cwd, path));

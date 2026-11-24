@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,11 +13,8 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-// A source checkout whose pre-push hook runs node's test runner, like the real hook runs `npm test`.
-async function fixture(
-  t,
-  { hook = "node --test coordinator/*.test.mjs" } = {}
-) {
+// A source checkout with no hooks of its own: the gate supplies the fixture pre-push hook (#437).
+async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "factory-acceptance-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   // The hook's nested `node --test` must act as a top-level run, not as a child of this test runner.
@@ -30,18 +27,7 @@ async function fixture(
   const remote = join(root, "remote.git");
   createScratchRepo(remote, { bare: true });
   createScratchRepo(source);
-  await mkdir(join(source, ".githooks"));
-  await writeFile(
-    join(source, ".githooks", "pre-push"),
-    `#!/bin/sh\n${hook}\n`
-  );
-  await chmod(join(source, ".githooks", "pre-push"), 0o755);
-  git(source, "config", "core.hooksPath", ".githooks");
-  await mkdir(join(source, "coordinator"));
-  await writeFile(
-    join(source, "coordinator", "ok.test.mjs"),
-    'import test from "node:test";\ntest("ok", () => {});\n'
-  );
+  await writeFile(join(source, "README.md"), "source\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "one");
   const options = {
@@ -60,7 +46,31 @@ async function fixture(
   return { root, source, remote, options, snapshot };
 }
 
-test("publishes an approved head through the real hook, rejects a failing candidate and reports evidence", async (t) => {
+// A publisher that pushes the way a publication path would if it ignored the target's pre-push hook.
+// `skipFor` names the branch suffixes whose push skips the hook.
+function hooklessPublisher(f, skipFor) {
+  return (publisher) => {
+    const real = createGitPublisher(publisher);
+    return {
+      remoteBranchSha: real.remoteBranchSha,
+      async publishBranch(call) {
+        const { branch, commit, runRepository } = call;
+        if (!skipFor.some((suffix) => branch.endsWith(suffix)))
+          return real.publishBranch(call);
+        git(
+          runRepository.repositoryPath,
+          "push",
+          "--no-verify",
+          f.remote,
+          `${commit}:refs/heads/${branch}`
+        );
+        return { branch, commit };
+      },
+    };
+  };
+}
+
+test("publishes an approved head through the fixture pre-push hook, rejects a failing candidate and reports evidence", async (t) => {
   const f = await fixture(t);
   const sourceHead = git(f.source, "rev-parse", "HEAD");
   const before = f.snapshot();
@@ -93,18 +103,24 @@ test("refuses a source checkout with uncommitted changes", async (t) => {
   await assert.rejects(runIndependentAcceptance(f.options), /not clean/u);
 });
 
-test("fails when the pre-push hook does not run the project tests", async (t) => {
-  const f = await fixture(t, { hook: "exit 0" });
+test("fails when publication does not run the pre-push hook", async (t) => {
+  const f = await fixture(t);
   await assert.rejects(
-    runIndependentAcceptance(f.options),
-    /did not run the project tests/u
+    runIndependentAcceptance({
+      ...f.options,
+      createPublisher: hooklessPublisher(f, [""]),
+    }),
+    /did not run the fixture tests/u
   );
 });
 
 test("fails when the rejected candidate is published", async (t) => {
-  const f = await fixture(t, { hook: "node --test coordinator/ok.test.mjs" });
+  const f = await fixture(t);
   await assert.rejects(
-    runIndependentAcceptance(f.options),
+    runIndependentAcceptance({
+      ...f.options,
+      createPublisher: hooklessPublisher(f, ["-rejected"]),
+    }),
     /rejected candidate was published/u
   );
 });

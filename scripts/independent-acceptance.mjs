@@ -2,8 +2,8 @@
 // runs the formatting check and the full test suite) or directly:
 //   node scripts/independent-acceptance.mjs [--keep] [source-checkout]
 // It publishes this checkout's committed HEAD from an independent run repository to a disposable bare remote
-// through the real publication path, so the repository's own pre-push hook (`npm test`) runs in the
-// publication checkout after its setup. It never touches the checkout's configured remotes. Prints the
+// through the real publication path, so a fixture pre-push hook in the approved tree runs in the publication
+// checkout after the repository's setup. It never touches the checkout's configured remotes. Prints the
 // evidence as JSON; exits non-zero with the failure when any guarantee is not met.
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

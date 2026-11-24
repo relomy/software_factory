@@ -302,7 +302,7 @@ Review is the final step.
 ### Independent runs
 
 - Publication reads the intended remote URL from the source repository's configuration (read only). It refuses a remote that resolves to the source or run repository.
-- It pushes from a fresh clean detached checkout of the approved head inside the run storage, so the repository's pre-push hook dispatches against that tree.
+- It pushes from a fresh clean detached checkout of the approved head inside the run storage, so a pre-push hook the repository ships dispatches against that tree. This repository ships none (see [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md#superseding-decision-2026-11-24-437)).
 - Nothing is fetched back into or written to the source repository, and the run repository has no remote.
 - Before the push, the run's recorded `.factory.json` setup commands run host-side in that checkout, in order, with the writer credential removed from their environment, so the hook finds its installed dependencies.
 - A failing or timed-out (10 minute) setup stops publication before any push.
@@ -316,9 +316,10 @@ The last step:
 
 - needs a clean, committed checkout after `npm run setup`;
 - creates a run repository at the checkout's HEAD, records an approved head on top of it and publishes that head through the real publication path to a disposable bare remote (never the checkout's origin);
-- runs the repository's setup and its own pre-push hook in the publication checkout;
-- passes only when a preloaded witness (`coordinator/independent-acceptance-witness.cjs`) shows each `node --test` process of the push ran there, so a hook that did not run the project tests fails the gate;
-- passes only when a control candidate whose tree adds a failing test is rejected by that hook and never reaches the remote;
+- adds a fixture pre-push hook (`acceptance-hooks/pre-push`, which runs `node --test` on `acceptance-fixture/*.test.mjs`) and a passing fixture test to the approved head's tree, and points the run repository's `core.hooksPath` at it, so the gate proves publication honours a target repository's pre-push hook without depending on this repository shipping one ([#437](https://github.com/relomy/software_factory/issues/437));
+- runs the repository's setup and then that hook in the publication checkout;
+- passes only when a preloaded witness (`coordinator/independent-acceptance-witness.cjs`) shows each `node --test` process of the push ran there, so a publication that did not run the hook fails the gate;
+- passes only when a control candidate whose tree adds a failing fixture test is rejected by that hook and never reaches the remote;
 - fails when the source repository's refs or configuration changed;
 - prints JSON evidence: pinned source and approved SHAs, remote head, hook runs, environment, setup and storage cost.
 

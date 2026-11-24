@@ -25,7 +25,7 @@ export function lintFixturePaths(repositoryRoot) {
 export const hookFixturePaths = [
   "package.json",
   "package-lock.json",
-  ".lintstagedrc",
+  "lint-staged.config.mts",
   ".oxlintrc.json",
   "tsconfig.scripts.json",
   "scripts/tsconfig.json",
