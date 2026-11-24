@@ -42,7 +42,7 @@ function fixture(t: TestContext) {
   mkdirSync(join(cwd, "scripts"));
   for (const path of [
     ".oxlintrc.json",
-    ".lintstagedrc",
+    "lint-staged.config.mts",
     "tsconfig.scripts.json",
     "scripts/tsconfig.json",
     "package.json",

@@ -1,7 +1,0 @@
-{
-  "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": [
-    "prettier --write",
-    "node scripts/ratchet-cli.ts"
-  ],
-  "!(*.{js,mjs,cjs,jsx,ts,mts,cts,tsx})": "prettier --ignore-unknown --write"
-}

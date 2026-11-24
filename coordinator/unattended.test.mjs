@@ -797,54 +797,6 @@ async function huskyDispatcher(root, name) {
   return readFile(join(scratch, ".husky", "_", name));
 }
 
-for (const count of [undefined, "0"])
-  test(`husky removes orphan indexed config with count ${count ?? "absent"}`, () =>
-    fixture(async ({ root, repo }) => {
-      const hooks = join(repo, ".hooks");
-      const bin = join(repo, "node_modules", ".bin");
-      await mkdir(hooks);
-      await mkdir(bin, { recursive: true });
-      for (const name of ["pre-push", "h"])
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-        await writeFile(join(hooks, name), await huskyDispatcher(root, name), {
-          mode: 0o700,
-        });
-      await writeFile(join(repo, "pre-push"), HUSKY_FIXTURE_HOOK);
-      await writeFile(
-        join(bin, "npm"),
-        `#!${process.execPath}
-const assert = require('node:assert/strict');
-assert.deepEqual(process.argv.slice(2), ['test']);
-assert.equal(Object.keys(process.env).some(name => /^GIT_CONFIG_(KEY|VALUE)_[0-9]+$/.test(name)), false);
-assert.equal(process.env.GIT_CONFIG_COUNT, undefined);
-assert.equal(process.env.GIT_CONFIG_KEY_1suffix, 'preserved');
-`,
-        { mode: 0o700 }
-      );
-      const env = gitChildEnv();
-      for (const name of Object.keys(env))
-        if (
-          /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_[0-9]+|VALUE_[0-9]+)$/.test(name)
-        )
-          delete env[name];
-      Object.assign(env, {
-        HOME: root,
-        XDG_CONFIG_HOME: root,
-        GIT_CONFIG_KEY_00042: "fixture.harmless",
-        GIT_CONFIG_VALUE_987654: "harmless-orphan-sentinel",
-        GIT_CONFIG_KEY_1suffix: "preserved",
-      });
-      if (count !== undefined) env.GIT_CONFIG_COUNT = count;
-      const before = { ...env };
-      const result = spawnSync(join(hooks, "pre-push"), [], {
-        cwd: repo,
-        env,
-        encoding: "utf8",
-      });
-      assert.equal(result.status, 0, "orphan config reached hook descendants");
-      assert.deepEqual(env, before);
-    }));
-
 for (const scenario of [
   "success",
   "hook-failure",

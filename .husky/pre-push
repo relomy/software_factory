@@ -1,9 +1,0 @@
-# git exports repository-locating variables to hooks; tests that spawn git
-# would otherwise act on (and could corrupt) this repository.
-unset $(git rev-parse --local-env-vars)
-# Git lists the count, but leaves indexed command-config entries behind.
-# Remove numeric names independently of count, including orphan keys/values.
-for name in $(env | sed -n -e 's/^\(GIT_CONFIG_KEY_[0-9][0-9]*\)=.*/\1/p' -e 's/^\(GIT_CONFIG_VALUE_[0-9][0-9]*\)=.*/\1/p'); do
-  unset "$name"
-done
-npm test

@@ -1,5 +1,5 @@
-Setup: run `npm run setup` once per checkout or worktree, before `npm test`. It installs the husky hooks; pre-push runs `npm test`, so fix the failing check and push again.
-Hook failure: save the hook output to a log first and report the failing test names; a retry that passes is not a diagnosis.
+Setup: run `npm run setup` once per checkout or worktree, before `npm test`. It installs the husky commit-msg and pre-commit hooks. There is no pre-push hook: before pushing, run the tests for what you touched. CI runs the full suite and is the gate, and the operator merges only on a green CI check.
+Hook failure (commit-msg, pre-commit): save the hook output to a log first and report the failing check and files; a retry that passes is not a diagnosis. For a failed CI check, save its log and report the failing test names.
 Standards: `CODING_STANDARDS.md` before writing or reviewing code. PR titles use its commit-subject format (squash merges reuse the title).
 Language: `GLOSSARY.md` and `docs/adr/` before naming things or changing run semantics.
 Architecture: `docs/architecture.md`, then `coordinator/README.md` for commands, when touching `coordinator/`.
