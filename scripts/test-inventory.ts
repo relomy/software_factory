@@ -21,7 +21,9 @@
 // "<function> > try: <first> .. <last>" selects the same run inside the body of
 // the function's one try statement; its catch and finally clauses and the
 // statements around the block must stay unchanged, and a call site that returns
-// (or awaits) must do so exactly where the block's last statement did.
+// (or awaits) must do so exactly where the block's last statement did, except that
+// a block ending in a try and catch whose every path returns or throws (or loops
+// forever without a break) takes `return await <call>`.
 // --summary leaves the source lines of tolerated findings out of each pair's
 // block; their counts, advisories, differences and the RESULT line are unchanged.
 // The full output is the default; a PR body may use --summary output when the
@@ -59,7 +61,8 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 try statement; the catch and finally clauses and every other
                 statement must stay unchanged, and a call site that returns, or
                 awaits, must do so exactly where the block's last statement
-                did), from the one that starts with <first>
+                did; a block ending in a try and catch whose every path returns
+                or throws takes "return await <call>"), from the one that starts with <first>
                 to the one that starts with <last> (source text, whitespace
                 ignored; each must match one statement; no ".." is one
                 statement), moved to the head function that holds it. Every
