@@ -28,7 +28,7 @@ Split a file past the 300-line limit along module seams. Each new file is a deep
 - Flag a conversion to TypeScript that rides inside a feature PR; a needed conversion lands as its own PR first.
 - Write commit and PR-title subjects as `type(scope): lowercase imperative summary`, optional ` (#N)` suffix.
 - Flag a behaviour change without a test written first.
-- Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.1.0` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `eslint/max-lines` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
+- Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.3.0` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `eslint/max-lines` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.
 - Flag custom factory machinery where a native Sandcastle mechanism exists (templates, native prompt files, env and sandbox options), and a deviation from the upstream templates not recorded in `coordinator/prompts/README.md`.

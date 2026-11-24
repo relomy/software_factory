@@ -34,7 +34,7 @@
     "oxlint-tsgolint": "7.0.2008",
     "prettier": "3.10.0",
     "sh-syntax": "0.8.7",
-    "ts-standard": "github:relomy/ts-standard#v0.1.0",
+    "ts-standard": "github:relomy/ts-standard#v0.3.0",
     "typescript": "7.0.2"
   }
 }

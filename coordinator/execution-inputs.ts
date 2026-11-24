@@ -267,7 +267,7 @@ export async function resolveExecutionInputs({
         recovery: Boolean(options.resumeChecks),
         historicalSelection: historicalCodexSelection(savedState),
         // resolveModelSelection is untyped; its inferred second parameter has no `saved` and types `historicalSelection` as null.
-      } as unknown as Parameters<typeof resolveModelSelection>[1]);
+      } as Parameters<typeof resolveModelSelection>[1]);
   if (options.modelSelection) {
     assertModelSelection(options.modelSelection);
     options.model = options.modelSelection.model;

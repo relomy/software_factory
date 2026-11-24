@@ -35,7 +35,10 @@ test("parseExecutionConfig types the fields the engine reads and keeps the other
   assert.equal(parsed?.authDirectory, null);
   assert.equal(parsed?.deadlineMinutes, 30);
   assert.deepEqual(parsed?.checkCommands, ["a"]);
-  assert.deepEqual(Reflect.get(parsed ?? {}, "future"), { kept: true });
+  assert.deepEqual(
+    Object.entries(parsed ?? {}).find(([key]) => key === "future")?.[1],
+    { kept: true }
+  );
 });
 
 test("parseExecutionConfig accepts a legacy record that lacks every optional field", () => {

@@ -33,6 +33,7 @@ type ReviewPrEnvironment = {
 // needs it (`fakeOf<CreateWriters>`, `fakeOf<CreatePhaseRunner>`) and every other
 // dependency stays type-checked.
 // Remove it once `main`'s dependencies are explicitly typed.
+// oxlint-disable-next-line quality/no-chained-type-assertions -- deliberate test-fake cast, until `main`'s dependencies are typed
 export const fakeOf = <T>(value: unknown): T => value as unknown as T;
 
 export const git = (cwd: string, ...args: string[]) =>
