@@ -3,16 +3,13 @@
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.mjs";
 import { finish } from "./run-outcome.ts";
-import type { resumeOrStartRun } from "./saved-run-resume.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,
   publishDraftPullRequest,
   completeReview,
 } from "./publication.mjs";
 import { publicationIntent } from "./recovery-classification.mjs";
-
-// The saved run is what the loader parsed from JSON and nothing validates it, so its view is the loader's own type.
-type SavedRun = Awaited<ReturnType<typeof resumeOrStartRun>>;
 
 // What the final review reads of the review phase's result; the other fields pass through.
 interface ReviewResult {

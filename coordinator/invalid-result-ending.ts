@@ -3,11 +3,8 @@
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { persist } from "./run-persistence.mjs";
 import { finish, reportTargets } from "./run-outcome.ts";
-import type { resumeOrStartRun } from "./saved-run-resume.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
 import { postUnparsedReview } from "./publication.mjs";
-
-// The saved run is what the loader parsed from JSON and nothing validates it, so its view is the loader's own type.
-type SavedRun = Awaited<ReturnType<typeof resumeOrStartRun>>;
 
 interface InvalidResultEndingScope {
   state: SavedRun;

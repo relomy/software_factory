@@ -3,7 +3,7 @@
 // closures were defined, after the saved run is loaded.
 import { persist } from "./run-persistence.mjs";
 import { finish, reportTargets } from "./run-outcome.ts";
-import type { resumeOrStartRun } from "./saved-run-resume.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
 import { requireHead } from "./task-validation.mjs";
 import { notifyFinalChecksFailed } from "./publication.mjs";
 import {
@@ -13,9 +13,6 @@ import {
 import type { checkCommitHooks } from "./hook-gate.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
-
-// The saved run is what the loader parsed from JSON and nothing validates it, so its view is the loader's own type.
-type SavedRun = Awaited<ReturnType<typeof resumeOrStartRun>>;
 
 // What the correction group reads of a runner result and of a normalized phase result; the other fields pass through.
 interface CheckResult {
