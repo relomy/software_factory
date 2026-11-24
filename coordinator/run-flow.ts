@@ -8,7 +8,7 @@ import { setupFinding } from "./sandbox-setup.mjs";
 import { publishDraftPullRequest } from "./publication.mjs";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
-import type { RunFlowScope, Untyped } from "./run-flow-types.ts";
+import type { RunFlowScope } from "./run-flow-types.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -179,7 +179,8 @@ export async function runFlow({
       const ended = await correct(review.findings ?? []);
       if (ended) return ended;
     }
-  } catch (caught: Untyped) {
+    // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
+  } catch (caught: any) {
     let error = caught;
     if (isInvalidResultEnd(error)) {
       try {

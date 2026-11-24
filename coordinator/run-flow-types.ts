@@ -5,8 +5,6 @@ import type { makePhaseExecution } from "./phase-execution.ts";
 import type { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import type { makeFinalReview, makePublish } from "./review-publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import type { Untyped } from "./phase-execution-types.ts";
-export type { Untyped };
 
 type CheckCorrection = ReturnType<typeof makeCheckCorrection>;
 
@@ -45,9 +43,10 @@ export type RunFlowScope = PublicationScope & {
   >["endOnInvalidResult"];
   publish: ReturnType<typeof makePublish>["publish"];
   // `correctionRequest` returns null when nothing needs correction; the publication recovery reads `.findings` of it
-  // only after `rangeRejected()` reported a detected hook bypass, which no type can show. Untyped, not asserted.
+  // only after `rangeRejected()` reported a detected hook bypass, which no type can show. The `any` below is the disable-commented stand-in.
   correctionRequest: (request: {
     checks: unknown;
     hookBypass?: unknown;
-  }) => Untyped;
+    // oxlint-disable-next-line typescript/no-explicit-any -- the caller reads `.findings` of a result no type can narrow, until #371
+  }) => any;
 };

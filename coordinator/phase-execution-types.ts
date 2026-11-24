@@ -2,10 +2,6 @@
 // only, so the factory stays under the file limit.
 import type { SavedRun } from "./saved-run-resume.ts";
 
-// A thrown value or a runner's turn record: the handler probes it with `?.` and no check narrows it, so it stays untyped
-// (`unknown` would need a cast or a changed body). The saved run takes its types in #436.
-export type Untyped = ReturnType<typeof JSON.parse>;
-
 // What `phase` and the run flow read of a normalized result; the other fields pass through.
 export interface PhaseResult {
   result: string;

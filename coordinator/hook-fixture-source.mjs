@@ -1,23 +1,25 @@
 // Files a disposable fixture repository needs for this repository's husky hooks to run: lint-staged calls
 // `node scripts/ratchet-cli.ts`, which needs the ratchet sources, `scripts/package.json` (module type) and an allowance.
+import { readdirSync } from "node:fs";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
+// Every ratchet module (`scripts/ratchet.ts`, `scripts/ratchet-*.ts`), so a new one needs no fixture list edit.
+export function ratchetModulePaths(repositoryRoot) {
+  return readdirSync(join(repositoryRoot, "scripts"))
+    .filter((name) => /^ratchet(-[a-z-]+)?\.ts$/.test(name))
+    .map((name) => `scripts/${name}`);
+}
 
 export const hookFixturePaths = [
   "package.json",
   "package-lock.json",
   ".lintstagedrc",
   ".oxlintrc.json",
+  "tsconfig.scripts.json",
+  "scripts/tsconfig.json",
   "scripts/test-portability.mjs",
   "scripts/package.json",
-  "scripts/ratchet.ts",
-  "scripts/ratchet-base-allowance.ts",
-  "scripts/ratchet-oxlint.ts",
-  "scripts/ratchet-count-rules.ts",
-  "scripts/ratchet-transfer.ts",
-  "scripts/ratchet-hints.ts",
-  "scripts/ratchet-typescript.ts",
-  "scripts/ratchet-cli.ts",
   ".prettierrc",
   ".husky/commit-msg",
   ".husky/pre-commit",
@@ -25,7 +27,10 @@ export const hookFixturePaths = [
 ];
 
 export async function copyHookFixtureFiles(repositoryRoot, source) {
-  for (const path of hookFixturePaths) {
+  for (const path of [
+    ...hookFixturePaths,
+    ...ratchetModulePaths(repositoryRoot),
+  ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.
     await mkdir(join(source, path, ".."), { recursive: true });
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially so shared state and cleanup cannot race.

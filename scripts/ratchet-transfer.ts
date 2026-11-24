@@ -2,6 +2,10 @@
 // Dropping that entry leaves no source-to-destination record, so the staged and
 // committed checks cannot tell the move from an independent deletion and
 // addition; Git's rename detection is verified here, once, before the entry goes.
+import { isJavaScriptPath } from "./ratchet-javascript-path.ts";
+import { typedRules } from "./ratchet-new-entries.ts";
+import { mergeAllowances } from "./ratchet-typescript.ts";
+import type { Allowance, Violation } from "./ratchet.ts";
 import {
   BaseAllowanceError,
   readRenames,
@@ -27,4 +31,26 @@ export function typeScriptTransferRefusal(
     return error.message;
   }
   return `Git must detect ${from} as a rename to ${to} before its typescript-only entry is dropped; stage the rename (git mv) and keep it above Git's similarity threshold`;
+}
+
+// The Allowance after a conversion: the typed rules' live counts for `to`, which
+// Git detected as renamed from the JavaScript file `from`. The JavaScript source
+// never measured those `any` uses, so there is no entry to carry; the growth
+// guard admits the new entry because it is a rename from JavaScript.
+export function seedConversion(
+  allowance: Allowance,
+  from: string,
+  to: string,
+  violations: readonly Violation[]
+): Allowance {
+  if (!isJavaScriptPath(from) || isJavaScriptPath(to)) return allowance;
+  const counts: Record<string, number> = {};
+  for (const { file, rule } of violations) {
+    if (file === to && typedRules.includes(rule)) {
+      counts[rule] = (counts[rule] ?? 0) + 1;
+    }
+  }
+  return Object.keys(counts).length === 0
+    ? allowance
+    : mergeAllowances(allowance, { [to]: { ...allowance[to], ...counts } });
 }

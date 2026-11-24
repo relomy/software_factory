@@ -1,9 +1,13 @@
 // Ratchet command line: node scripts/ratchet-cli.ts [--init] [files...]
 // Wires the oxlint source and the checked-in allowance to the pure core.
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
+import {
+  readAllowance as readAllowanceFile,
+  writeAllowance as writeAllowanceFile,
+} from "./ratchet-allowance-file.ts";
+import { configFile, introducedRules } from "./ratchet-new-entries.ts";
 import { baseCountCheck, countCheck } from "./ratchet-count-rules.ts";
 import {
   BaseAllowanceError,
@@ -11,7 +15,10 @@ import {
   readRenames,
   type GitRun,
 } from "./ratchet-base-allowance.ts";
-import { typeScriptTransferRefusal } from "./ratchet-transfer.ts";
+import {
+  seedConversion,
+  typeScriptTransferRefusal,
+} from "./ratchet-transfer.ts";
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
@@ -48,28 +55,10 @@ const runOxlint: OxlintRun = (args) => {
   return result.stdout;
 };
 
-function readAllowance(
-  contents = readFileSync(allowancePath, "utf8")
-): Allowance {
-  const parsed: unknown = JSON.parse(contents);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${allowancePath} must be an object of files`);
-  }
-  for (const [file, rules] of Object.entries(parsed)) {
-    const valid =
-      typeof rules === "object" &&
-      rules !== null &&
-      Object.values(rules).every(
-        (n: unknown) => Number.isInteger(n) && (n as number) >= 1
-      );
-    if (!valid) {
-      throw new Error(
-        `${allowancePath}: ${file} must map rules to counts of 1 or more`
-      );
-    }
-  }
-  return parsed as Allowance;
-}
+const readAllowance = (contents?: string) =>
+  readAllowanceFile(allowancePath, contents);
+const writeAllowance = (allowance: Allowance) =>
+  writeAllowanceFile(allowancePath, allowance);
 
 function main(argv: string[], git: GitRun): number {
   const modes = argv.filter((arg) => arg.startsWith("--"));
@@ -133,6 +122,10 @@ function main(argv: string[], git: GitRun): number {
   if (mode === "--shrink" || mode === "--report" || mode === "--transfer") {
     const allowance = readAllowance();
     const [from, to] = files;
+    const seedFor = (next: Allowance) =>
+      sources[0] === undefined
+        ? next
+        : seedConversion(next, from!, to!, sources[0]([to!]));
     if (
       mode === "--transfer" &&
       !lintAllowance(allowance)[from!] &&
@@ -148,7 +141,7 @@ function main(argv: string[], git: GitRun): number {
         return 1;
       }
       delete allowance[from!];
-      writeAllowance(allowance);
+      writeAllowance(seedFor(allowance));
       console.log(
         `Dropped ${typescriptRule} for ${from} after Git detected the rename to ${to}. Later staged and committed checks cannot verify the pairing.`
       );
@@ -183,9 +176,11 @@ function main(argv: string[], git: GitRun): number {
     } else if (result.nextAllowance) {
       writeAllowance(
         mode === "--transfer"
-          ? mergeAllowances(
-              result.nextAllowance,
-              transferredTypeScript(allowance, from!, to!)
+          ? seedFor(
+              mergeAllowances(
+                result.nextAllowance,
+                transferredTypeScript(allowance, from!, to!)
+              )
             )
           : result.nextAllowance
       );
@@ -241,6 +236,10 @@ function main(argv: string[], git: GitRun): number {
     baseAllowance: lintAllowance(baseAllowance),
     renames,
     counts,
+    introduced: introducedRules(
+      counts.base(configFile),
+      counts.head(configFile)
+    ),
   });
   if (scope === undefined) {
     const head =
@@ -275,12 +274,6 @@ function main(argv: string[], git: GitRun): number {
     );
   }
   return failures.length ? 1 : 0;
-}
-
-function writeAllowance(allowance: Allowance): void {
-  const contents = `${JSON.stringify(allowance, null, 2)}\n`;
-  if (readFileSync(allowancePath, "utf8") !== contents)
-    writeFileSync(allowancePath, contents);
 }
 
 if (import.meta.main) {

@@ -16,7 +16,7 @@
   // that are not defined anywhere.
   "env": { "builtin": true, "node": true },
   // ESLint core rules cover shared JavaScript checks. TypeScript rules below are
-  // its recommended syntax-only checks; type-aware rules remain disabled.
+  // its recommended syntax-only checks; the type-aware rules are enabled for .ts below.
   "jsPlugins": [
     {
       "name": "test-portability",
@@ -50,8 +50,60 @@
     "typescript/no-unsafe-declaration-merging": "error",
     "typescript/no-var-requires": "error",
     "import/no-cycle": "error",
-    "import/no-duplicates": "error"
+    "import/no-duplicates": "error",
+    // `options.typeAware` below activates every type-aware rule of the enabled
+    // categories. Keep the ones outside the ratchet off until each is graduated
+    // through it (docs/ratchet-rollout.md).
+    "typescript/await-thenable": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-duplicate-type-constituents": "off",
+    "typescript/no-floating-promises": "off",
+    "typescript/no-for-in-array": "off",
+    "typescript/no-generated-empty-object-type": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-unnecessary-template-expression": "off",
+    "typescript/no-unnecessary-type-arguments": "off",
+    "typescript/no-unnecessary-type-assertion": "off",
+    "typescript/no-unnecessary-type-conversion": "off",
+    "typescript/no-unnecessary-type-parameters": "off",
+    "typescript/no-unsafe-enum-assignment": "off",
+    "typescript/no-unsafe-enum-comparison": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unsafe-unary-minus": "off",
+    "typescript/no-useless-default-assignment": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off"
   },
+  // Type-aware rules need oxlint-tsgolint. tsgolint finds its TypeScript project by
+  // discovering `tsconfig.json` upward from each file and ignores oxlint's
+  // `--tsconfig` flag, so scripts/tsconfig.json and coordinator/tsconfig.json extend
+  // tsconfig.scripts.json (the config `npm run typecheck` uses); keep their
+  // include in step with it. JavaScript is excluded: its diagnostics come from
+  // untyped JS and unresolved imports, and it is converted to TypeScript anyway.
+  "options": { "typeAware": true },
+  "overrides": [
+    {
+      "files": ["**/*.ts"],
+      // typescript/no-explicit-any only sees the keyword. These rules flag every
+      // use of an `any` value, whatever its spelling (`ReturnType<typeof
+      // JSON.parse>` included). When a move forces `any`, write the keyword with
+      // `// oxlint-disable-next-line typescript/no-explicit-any -- <reason>, until
+      // <ticket>`; never alias around the rule.
+      "rules": {
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-return": "error"
+      }
+    }
+  ],
   "ignorePatterns": [
     "node_modules/**",
     "coordinator/node_modules/**",
