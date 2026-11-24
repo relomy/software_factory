@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForFile } from "./file-barrier.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const child = new URL("./activity-process-child.mjs", import.meta.url).pathname;
 export const LABEL = "agent:in-progress";
@@ -38,10 +39,7 @@ export const exists = (path) =>
 export async function withFixture(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-procs-")));
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     git(source, "remote", "add", "origin", "https://github.com/o/r.git");
     await writeFile(join(source, ".factory.json"), '{"checks":["true"]}');
     git(source, "add", ".");

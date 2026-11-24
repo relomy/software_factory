@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { checkCommitHooks } from "./hook-gate.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const gitEnv = {
   ...Object.fromEntries(
@@ -32,7 +33,7 @@ function git(cwd, ...args) {
 async function withRepo(body) {
   const root = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
   try {
-    git(root, "init", "-q", "-b", "main");
+    createScratchRepo(root);
     await writeFile(join(root, "README.md"), "base\n");
     git(root, "add", ".");
     git(root, "commit", "-q", "-m", "base");

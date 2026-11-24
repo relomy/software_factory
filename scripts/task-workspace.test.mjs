@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { psAvailable } from "../coordinator/test-capabilities.mjs";
 import { fakeToken } from "./test-support/fake-token.mjs";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const runner = resolve("scripts/task-workspace.mjs");
 
@@ -234,9 +235,8 @@ test("clone failure and supervisor startup failure remove only the allocated wor
 test("authenticated clone does not persist its header or token in git config", () => {
   const root = mkdtempSync(join(tmpdir(), "clone-config-"));
   const bin = join(root, "bin");
-  const source = join(root, "source.git");
+  const source = createScratchRepo(join(root, "source.git"), { bare: true });
   mkdirSync(bin);
-  assert.equal(spawnSync("git", ["init", "--bare", source]).status, 0);
   const git = spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim();
   writeFileSync(
     join(bin, "git"),

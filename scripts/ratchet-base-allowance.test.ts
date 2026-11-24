@@ -10,6 +10,7 @@ import {
   readChangedFiles,
   readRenames,
 } from "./ratchet-base-allowance.ts";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const gitAt =
   (cwd: string) =>
@@ -17,8 +18,7 @@ const gitAt =
     execFileSync("git", args, { cwd, encoding: "utf8" });
 
 function repository(): string {
-  const root = mkdtempSync(join(tmpdir(), "ratchet-base-"));
-  execFileSync("git", ["init", "-b", "main"], { cwd: root });
+  const root = createScratchRepo(mkdtempSync(join(tmpdir(), "ratchet-base-")));
   execFileSync("git", ["config", "user.email", "test@example.com"], {
     cwd: root,
   });
@@ -103,7 +103,7 @@ test("detects a committed rename from the starting commit", (t) => {
 test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
   const root = mkdtempSync(join(tmpdir(), "ratchet-base-empty-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  execFileSync("git", ["init", "-b", "main"], { cwd: root });
+  createScratchRepo(root);
   mkdirSync(join(root, "scripts"));
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
@@ -169,7 +169,7 @@ test("the changed files are unknown without a base and fail closed when Git cann
     rmSync(empty, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   });
-  execFileSync("git", ["init", "-b", "main"], { cwd: empty });
+  createScratchRepo(empty);
   assert.equal(readChangedFiles({ git: gitAt(empty), root: empty }), undefined);
   const git = gitAt(root);
   const broken = (...args: string[]) => {

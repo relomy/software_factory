@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { cleanEnv, git } from "./test-inventory-worktree.ts";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 export const pkg = JSON.stringify({ type: "module" });
 
@@ -40,7 +41,7 @@ export function fixtureRepo(base: Record<string, string>): Fixture {
       writeFileSync(join(root, file), content);
     }
   };
-  git(root, ["init", "-b", "main"]);
+  createScratchRepo(root);
   git(root, ["config", "user.email", "test@example.com"]);
   git(root, ["config", "user.name", "Test"]);
   write({ "package.json": pkg, ...base });

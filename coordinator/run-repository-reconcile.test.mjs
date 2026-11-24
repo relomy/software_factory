@@ -10,6 +10,7 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
 } from "./run-repository.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -17,10 +18,7 @@ const git = (cwd, ...args) =>
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "factory-reconcile-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const source = join(root, "source");
-  git(root, "init", "-q", "-b", "main", source);
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  const source = createScratchRepo(join(root, "source"));
   await writeFile(join(source, "f.txt"), "one\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "one");

@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowed = `
@@ -96,7 +97,7 @@ function fixture(t) {
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  git("init", "--quiet");
+  createScratchRepo(cwd);
   return {
     cwd,
     run,

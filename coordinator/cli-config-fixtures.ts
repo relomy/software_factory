@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type MainDeps = Parameters<typeof main>[1];
 export type CreatePhaseRunner = NonNullable<
@@ -53,10 +54,7 @@ export async function commitFile(
 export async function withRoot(body: (paths: RootPaths) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "factory-cli-config-"));
   try {
-    const repository = join(root, "repo");
-    git(root, "init", "-q", "-b", "main", repository);
-    git(repository, "config", "user.email", "factory@example.invalid");
-    git(repository, "config", "user.name", "Factory Test");
+    const repository = createScratchRepo(join(root, "repo"));
     await body({ root, repository, stateDir: join(root, "state") });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -139,7 +137,7 @@ export async function reviewPrEnvironment(
 ) {
   return withRoot(async ({ root, repository, stateDir }) => {
     const remote = join(root, "remote.git");
-    git(root, "init", "-q", "--bare", "-b", "main", remote);
+    createScratchRepo(remote, { bare: true });
     git(repository, "remote", "add", "origin", remote);
     const shared = await commitFile(
       repository,

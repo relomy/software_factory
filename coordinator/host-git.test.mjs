@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,11 +10,12 @@ import {
   hostGitPassthroughStderr,
   repositorySlug,
 } from "./host-git.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 async function repository(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "host-git-")));
   t.after(() => rm(root, { recursive: true, force: true }));
-  execFileSync("git", ["init", "-q", root]);
+  createScratchRepo(root);
   return root;
 }
 

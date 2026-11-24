@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import {
   initializeRunRepository,
   reopenRunRepository,
 } from "./run-repository.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -25,10 +26,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, "source");
   const stateDirectory = join(root, "state");
-  await mkdir(source);
-  git(source, "init", "-q", "-b", "main");
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  createScratchRepo(source);
   await writeFile(join(source, "file"), "main\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "main");
@@ -116,7 +114,7 @@ test("retry leaves the ended run repository and its commits fetchable", async (t
   assert.equal(git(oldPath, "rev-parse", "HEAD"), headBefore);
   assert.equal(git(oldPath, "for-each-ref"), refsBefore);
   const scratch = join(root, "scratch");
-  git(root, "init", "-q", "--bare", scratch);
+  createScratchRepo(scratch, { bare: true });
   git(scratch, "fetch", oldPath, headBefore);
   assert.equal(git(scratch, "show", `${headBefore}:file`), "run one");
   assert.equal(headBefore, recordedHeadBefore);

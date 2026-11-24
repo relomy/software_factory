@@ -9,6 +9,7 @@ import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.mjs";
 import { runTask } from "./engine.mjs";
 import { createGitPublisher } from "./publication.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -39,10 +40,8 @@ async function environment(body) {
   try {
     const remote = join(root, "remote.git");
     const work = join(root, "work");
-    git(root, "init", "-q", "--bare", "-b", "main", remote);
-    git(root, "init", "-q", "-b", "main", work);
-    git(work, "config", "user.email", "factory@example.invalid");
-    git(work, "config", "user.name", "Factory Test");
+    createScratchRepo(remote, { bare: true });
+    createScratchRepo(work);
     await writeFile(join(work, "f.txt"), "one\n");
     git(work, "add", ".");
     git(work, "commit", "-q", "-m", "one");

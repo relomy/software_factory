@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const taskId = "github-owner-repo-issue-1";
@@ -35,7 +36,7 @@ for (const [kind, diagnostic, code] of [
   test(`routed CLI preserves the ${kind} error and writes one closed summary`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), "factory-routing-failure-"));
     t.after(() => rm(root, { recursive: true, force: true }));
-    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+    createScratchRepo(root);
     execFileSync(
       "git",
       ["remote", "add", "origin", "https://github.com/owner/repo.git"],

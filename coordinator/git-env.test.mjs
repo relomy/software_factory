@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { gitChildEnv, REPOSITORY_ENV_VARS } from "./git-env.mjs";
 import { ensureLocalBranch } from "./host-git-tool.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const fixtureIdentity = [
   "-c",
@@ -41,9 +42,9 @@ test("git children ignore inherited repository env pointing at a decoy repositor
   try {
     const repository = join(root, "repository");
     const decoy = join(root, "decoy");
-    git(root, ["init", "-q", "-b", "main", repository]);
+    createScratchRepo(repository);
     git(repository, ["commit", "-q", "--allow-empty", "-m", "real"]);
-    git(root, ["init", "-q", "-b", "main", decoy]);
+    createScratchRepo(decoy);
     git(decoy, ["commit", "-q", "--allow-empty", "-m", "decoy"]);
 
     const head = git(repository, ["rev-parse", "HEAD"]);

@@ -17,6 +17,7 @@ import { main, makePhaseRunner } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { issueTaskId } from "./issue-task.mjs";
 import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -51,10 +52,7 @@ async function fixture(body, kind) {
   );
   await mkdir(root, { recursive: true });
   try {
-    const repo = join(root, "repo");
-    git(root, "init", "-q", "-b", "main", repo);
-    git(repo, "config", "user.email", "factory@example.invalid");
-    git(repo, "config", "user.name", "Factory Test");
+    const repo = createScratchRepo(join(root, "repo"));
     git(repo, "remote", "add", "origin", "https://github.com/owner/repo.git");
     await writeFile(
       join(repo, ".factory.json"),

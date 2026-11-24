@@ -8,12 +8,13 @@ import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { createGitPublisher } from "./publication.mjs";
 import { createIssueReporter } from "./report.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("an Implement request retries a rejected push and reconciles lost responses at the retained commit", () =>
   withSource(async ({ source, stateDir, root }) => {
     git(source, "remote", "add", "origin", "https://github.com/owner/repo.git");
     const remote = join(root, "remote.git");
-    git(root, "init", "--bare", "-q", remote);
+    createScratchRepo(remote, { bare: true });
     const rejection = join(remote, "hooks", "pre-receive");
     await writeFile(rejection, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
     git(source, "remote", "add", "fixture", remote);

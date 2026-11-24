@@ -16,6 +16,7 @@ import test from "node:test";
 import { inspect } from "node:util";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { createGitPublisher, publishDraftPullRequest } from "./publication.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -27,10 +28,8 @@ async function fixture(t, { hook, ignore } = {}) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const remote = join(root, "remote.git");
   const source = join(root, "source");
-  git(root, "init", "-q", "--bare", "-b", "main", remote);
-  git(root, "init", "-q", "-b", "main", source);
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  createScratchRepo(remote, { bare: true });
+  createScratchRepo(source);
   await writeFile(join(source, "f.txt"), "one\n");
   if (hook) {
     await mkdir(join(source, ".githooks"));
@@ -359,7 +358,7 @@ test("the push goes to the remote's pushurl, as a plain git push would, not to i
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
   const pushTarget = join(f.root, "push-target.git");
-  git(f.root, "init", "-q", "--bare", "-b", "main", pushTarget);
+  createScratchRepo(pushTarget, { bare: true });
   git(f.source, "config", "remote.origin.pushurl", pushTarget);
 
   await f.publisher.publishBranch({

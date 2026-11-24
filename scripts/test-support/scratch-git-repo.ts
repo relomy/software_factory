@@ -3,30 +3,30 @@
 // writing into `.git` after the test body and races the teardown's `rm`
 // (ENOTEMPTY). Callers still own the directory and its removal.
 import { execFileSync } from "node:child_process";
-
-export type ScratchRepoIdentity = { name: string; email: string };
+// A hook can export GIT_DIR and friends; `git init` would then create the repository there.
+import { gitChildEnv } from "../../coordinator/git-env.mjs";
 
 export type ScratchRepoOptions = {
   // A bare repository, for use as a remote or push target.
   bare?: boolean;
-  // Commit author and committer; a neutral test identity when omitted.
-  identity?: ScratchRepoIdentity;
 };
 
-const defaultIdentity: ScratchRepoIdentity = {
-  name: "Test",
-  email: "test@example.invalid",
+// The commit identity every scratch repository is configured with: neutral, never the host's.
+const identity = {
+  name: "Factory Test",
+  email: "factory@example.invalid",
 };
 
 // Initializes a repository at `path` on branch `main` and returns `path`.
 export function createScratchRepo(
   path: string,
-  { bare = false, identity = defaultIdentity }: ScratchRepoOptions = {}
+  { bare = false }: ScratchRepoOptions = {}
 ): string {
   const initArgs = bare
     ? ["init", "-q", "--bare", "-b", "main", path]
     : ["init", "-q", "-b", "main", path];
-  execFileSync("git", initArgs);
+  const env = gitChildEnv();
+  execFileSync("git", initArgs, { env });
   const configure: [string, string][] = [
     ["maintenance.auto", "false"],
     ["gc.auto", "0"],
@@ -34,7 +34,7 @@ export function createScratchRepo(
     ["user.email", identity.email],
   ];
   for (const [key, value] of configure) {
-    execFileSync("git", ["-C", path, "config", key, value]);
+    execFileSync("git", ["-C", path, "config", key, value], { env });
   }
   return path;
 }

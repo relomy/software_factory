@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTask } from "./engine.mjs";
 import { gitChildEnv } from "./git-env.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -30,9 +31,7 @@ export async function withEnvironment(body) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-run-repo-"));
   const source = await mkdtemp(join(tmpdir(), "factory-run-repo-source-"));
   try {
-    git(source, "init", "-q", "-b", "main");
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    createScratchRepo(source);
     await writeFile(join(source, "file.txt"), "one\n");
     git(source, "add", ".");
     git(source, "commit", "-q", "-m", "one");

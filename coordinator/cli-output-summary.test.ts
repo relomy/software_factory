@@ -14,6 +14,7 @@ import {
 } from "./cli-output.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -209,7 +210,7 @@ async function cleanupFixture({
       ].concat(args),
       { encoding: "utf8" }
     );
-  execFileSync("git", ["init", "-q", "-b", "main", repository]);
+  createScratchRepo(repository);
   git("commit", "-q", "--allow-empty", "-m", "seed");
   const { path } = sandcastleWorktree(repository, branch);
   git("worktree", "add", "-q", "-b", branch, path);

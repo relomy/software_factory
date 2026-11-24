@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -19,10 +20,9 @@ function git(cwd, ...args) {
 }
 
 async function makeSourceRepository() {
-  const repository = await mkdtemp(join(tmpdir(), "factory-direct-source-"));
-  git(repository, "init", "-q", "-b", "main");
-  git(repository, "config", "user.email", "factory@example.invalid");
-  git(repository, "config", "user.name", "Factory Test");
+  const repository = createScratchRepo(
+    await mkdtemp(join(tmpdir(), "factory-direct-source-"))
+  );
   await writeFile(join(repository, "file.txt"), "one\n");
   git(repository, "add", ".");
   git(repository, "commit", "-q", "-m", "one");

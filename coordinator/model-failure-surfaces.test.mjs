@@ -21,6 +21,7 @@ import { main } from "./cli.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.mjs";
 import { buildRunReport } from "./report.mjs";
 import { retryProblem } from "./retry.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...\n";
@@ -31,10 +32,7 @@ async function withFixture(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-mf-")));
   const home = process.env.HOME;
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     git(source, "remote", "add", "origin", "https://github.com/o/r.git");
     await writeFile(join(source, ".factory.json"), '{"checks":["true"]}');
     git(source, "add", ".");

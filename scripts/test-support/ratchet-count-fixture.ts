@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { ratchetModulePaths } from "../../coordinator/hook-fixture-source.mjs";
+import { createScratchRepo } from "./scratch-git-repo.ts";
 
 export function ok(result: { status: number | null; stderr: string }) {
   assert.equal(result.status, 0, result.stderr);
@@ -69,7 +70,7 @@ export function fixture(t: TestContext) {
     copyFileSync(join(root, path), join(cwd, path));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"));
-  git("init", "-q", "--initial-branch=main");
+  createScratchRepo(cwd);
   write(allowance, listed);
   write("big.ts", lines(301));
   git("add", ".");

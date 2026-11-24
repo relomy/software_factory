@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main, scanMarkdown } from "./docs-paths.mjs";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const files = new Set([
   "coordinator/cli.ts",
@@ -107,7 +108,7 @@ test("accepts location suffixes and checks quoted and multi-word tokens", () => 
 test("main reports missing paths and returns an exit code", () => {
   const root = mkdtempSync(join(tmpdir(), "docs-paths-"));
   try {
-    execFileSync("git", ["init", "-q", root]);
+    createScratchRepo(root);
     writeFileSync(join(root, "guide.md"), "`docs/missing.md`\n");
     execFileSync("git", ["add", "guide.md"], { cwd: root });
     mkdirSync(join(root, "docs"));

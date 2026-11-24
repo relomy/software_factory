@@ -17,6 +17,7 @@ import {
   describeSandcastleIgnore,
   ensureSandcastleIgnore,
 } from "./sandcastle-ignore.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", ["-C", cwd, ...args], {
@@ -27,7 +28,7 @@ const git = (cwd, ...args) =>
 async function repository(t) {
   const root = await mkdtemp(join(tmpdir(), "factory-sandcastle-ignore-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  git(root, "init", "--quiet", "--initial-branch=main");
+  createScratchRepo(root);
   return root;
 }
 

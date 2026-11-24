@@ -12,6 +12,7 @@ import {
   loadFactoryConfig,
 } from "./factory-config.mjs";
 import { memoryFileReader } from "./factory-config-fake.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
 
@@ -92,9 +93,7 @@ const git = (cwd, ...args) =>
 async function withRepository(body) {
   const repository = await mkdtemp(join(tmpdir(), "factory-config-repo-"));
   try {
-    git(repository, "init", "-q", "-b", "main");
-    git(repository, "config", "user.email", "factory@example.invalid");
-    git(repository, "config", "user.name", "Factory Test");
+    createScratchRepo(repository);
     await body(repository);
   } finally {
     await rm(repository, { recursive: true, force: true });

@@ -25,6 +25,7 @@ import {
   verifyTask,
   describeCleanup,
 } from "./claude-task-acceptance.mjs";
+import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 test("cleanup evidence distinguishes a returned outcome from an exception", () => {
   assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
@@ -63,8 +64,7 @@ for (const mode of [
         execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
       try {
         const source = join(root, "source");
-        await mkdir(source);
-        git(source, "init", "--quiet", "--initial-branch=main");
+        createScratchRepo(source);
         await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
         await writeFile(
           join(source, "fixture.cjs"),

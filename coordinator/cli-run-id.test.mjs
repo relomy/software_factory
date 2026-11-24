@@ -21,6 +21,7 @@ import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { describeEndedRun } from "./cli-output.mjs";
 import { withExploreFixture } from "./explore-activity-fixtures.mjs";
 import { runExploreCommand } from "./explore.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -28,10 +29,7 @@ const git = (cwd, ...args) =>
 async function withSource(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-run-id-")));
   try {
-    const source = join(root, "source");
-    git(root, "init", "-q", "-b", "main", source);
-    git(source, "config", "user.email", "factory@example.invalid");
-    git(source, "config", "user.name", "Factory Test");
+    const source = createScratchRepo(join(root, "source"));
     await writeFile(
       join(source, ".factory.json"),
       JSON.stringify({ checks: ["true"], setup: ["true"] })

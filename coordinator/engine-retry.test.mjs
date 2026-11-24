@@ -19,6 +19,7 @@ import { acquireLease } from "./lease.mjs";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.mjs";
 import { runTask } from "./engine.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";
 const newRunId = "123e4567-e89b-12d3-a456-426614174001";
@@ -39,9 +40,7 @@ test("retryEnded replays interrupted staging and replaces the live record withou
     await rm(directory, { recursive: true, force: true });
     await rm(source, { recursive: true, force: true });
   });
-  git(source, "init", "-q", "-b", "main");
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  createScratchRepo(source);
   await writeFile(join(source, "file"), "main\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "main");
@@ -163,9 +162,7 @@ test("refused retries preserve the live record and create no archive", async (t)
     await rm(directory, { recursive: true, force: true });
     await rm(source, { recursive: true, force: true });
   });
-  git(source, "init", "-q", "-b", "main");
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  createScratchRepo(source);
   await writeFile(join(source, "file"), "main\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "main");

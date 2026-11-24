@@ -10,6 +10,7 @@ import {
   describeEndedRun as describeEndedRunInferred,
   sandcastleWorktree,
 } from "./cli-output.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -70,8 +71,8 @@ async function savedCommitFixture({ published }: { published: boolean }) {
       ].concat(args),
       { encoding: "utf8" }
     ).trim();
-  execFileSync("git", ["init", "-q", "-b", "main", repository]);
-  execFileSync("git", ["init", "-q", "--bare", remote]);
+  createScratchRepo(repository);
+  createScratchRepo(remote, { bare: true });
   git("remote", "add", "origin", remote);
   git("commit", "-q", "--allow-empty", "-m", "seed");
   git("checkout", "-q", "-b", branch);

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const run = (cwd, ...args) =>
   execFileSync(
@@ -19,8 +20,7 @@ const run = (cwd, ...args) =>
 async function withGuard(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "source-guard-")));
   try {
-    const repo = join(root, "app");
-    run(root, "init", "--quiet", "--initial-branch=main", repo);
+    const repo = createScratchRepo(join(root, "app"));
     run(repo, "commit", "--quiet", "--allow-empty", "-m", "one");
     run(repo, "commit", "--quiet", "--allow-empty", "-m", "two");
     run(repo, "branch", "factory/t", "main");

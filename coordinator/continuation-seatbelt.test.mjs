@@ -19,6 +19,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 function commandLineToolsGitAvailable() {
   try {
@@ -96,7 +97,7 @@ test(
       const bin = join(root, "bin");
       await mkdir(source);
       await mkdir(bin);
-      git(source, "init", "--quiet", "--initial-branch=main");
+      createScratchRepo(source);
       await writeFile(join(source, ".gitignore"), ".sandcastle/\n");
       git(source, "add", ".");
       git(source, "commit", "--quiet", "-m", "fixture");

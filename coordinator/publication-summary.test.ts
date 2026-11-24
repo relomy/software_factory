@@ -9,6 +9,7 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { retainedPublicationCommit } from "./publication-summary.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 type SavedState = Parameters<typeof retainedPublicationCommit>[0] & {
   events?: unknown[];
@@ -24,10 +25,7 @@ const otherCommit = "b".repeat(40);
 async function publishedRun(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-pub-")));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const source = join(root, "source");
-  git(root, "init", "-q", "-b", "main", source);
-  git(source, "config", "user.email", "factory@example.invalid");
-  git(source, "config", "user.name", "Factory Test");
+  const source = createScratchRepo(join(root, "source"));
   await writeFile(join(source, "f.txt"), "one\n");
   git(source, "add", ".");
   git(source, "commit", "-q", "-m", "one");

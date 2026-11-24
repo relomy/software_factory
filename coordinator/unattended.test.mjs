@@ -30,6 +30,7 @@ import { createGitPublisher } from "./publication.mjs";
 import { resolveReviewComparison } from "./review-comparison.mjs";
 import { createExploreGithub } from "./explore.mjs";
 import { loadExploreReferences } from "./explore-context.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 for (const code of ["ENOENT", "EACCES"])
   test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
@@ -457,8 +458,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 for (const transport of ["push", "fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
     fixture(async ({ args, root, repo, state }) => {
-      const subSource = join(root, "sub-source");
-      git(root, "init", "-q", "-b", "main", subSource);
+      const subSource = createScratchRepo(join(root, "sub-source"));
       git(subSource, "config", "user.email", "test@example.invalid");
       git(subSource, "config", "user.name", "Test");
       git(subSource, "commit", "--allow-empty", "-qm", "seed");
@@ -731,8 +731,7 @@ async function fixture(body, parent = tmpdir(), tokenParent = homedir()) {
     join(tokenParent, ".factory-writer-token-test-")
   );
   try {
-    const repo = join(root, "source");
-    git(root, "init", "-q", "-b", "main", repo);
+    const repo = createScratchRepo(join(root, "source"));
     git(repo, "config", "user.email", "test@example.invalid");
     git(repo, "config", "user.name", "Test");
     git(
@@ -776,7 +775,7 @@ async function fixture(body, parent = tmpdir(), tokenParent = homedir()) {
 async function huskyDispatcher(root, name) {
   const scratch = join(root, "husky-scratch");
   await mkdir(scratch, { recursive: true });
-  git(scratch, "init", "-q");
+  createScratchRepo(scratch);
   const env = { ...process.env };
   delete env.HUSKY;
   const generated = spawnSync(
@@ -911,7 +910,7 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
       git(repo, "add", ".");
       git(repo, "commit", "--allow-empty", "-qm", "fixture hook");
       const commit = git(repo, "rev-parse", "HEAD");
-      git(root, "init", "-q", "--bare", remote);
+      createScratchRepo(remote, { bare: true });
       const home = join(root, "run");
       git(root, "clone", "-q", "--no-hardlinks", repo, home);
       git(home, "remote", "remove", "origin");
