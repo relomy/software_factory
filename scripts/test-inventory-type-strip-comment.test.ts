@@ -60,3 +60,17 @@ test("a comment edit inside a moved block still fails the pure move without --st
   assert.match(output, /RESULT: FAIL/);
   assert.doesNotMatch(output, /\[comment\]/);
 });
+
+for (const [title, head] of [
+  ["a changed hashbang", "#!/usr/bin/env bun\nconst a = 1;\n"],
+  ["a removed hashbang", "const a = 1;\n"],
+] as const) {
+  test(`${title} is a runtime-difference advisory, not a [comment]`, (t) => {
+    const f = fixture(t, { "a.mjs": "#!/usr/bin/env node\nconst a = 1;\n" });
+    f.write({ "a.mjs": "", "a.ts": head });
+    const { exitCode, output } = prove(f, [pair("a.mjs", "a.ts")]);
+    passes(output, exitCode, 1);
+    assert.match(output, /\[runtime difference: /);
+    assert.doesNotMatch(output, /\[comment\]/);
+  });
+}
