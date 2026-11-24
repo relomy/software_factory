@@ -10,7 +10,7 @@ import {
   runExploreCommand,
 } from "./explore.mjs";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";

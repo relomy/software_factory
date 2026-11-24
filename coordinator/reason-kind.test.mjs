@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 
 // One assertion per `finish(..., "needs-human")` call in the engine: the ended state carries the reason
 // kind. Calls that need a published pull request (final checks, reviewer question, invalid PR text) are

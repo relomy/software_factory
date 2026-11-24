@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { acquireLease } from "./lease.mjs";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
 

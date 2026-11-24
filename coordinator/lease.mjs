@@ -2,6 +2,7 @@ import { open, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
+/** @returns {Promise<{ path: string, token: string, cleanupError?: string }>} */
 export async function acquireLease(stateDirectory, taskId) {
   const path = join(stateDirectory, "active-task.lock");
   const token = randomUUID();

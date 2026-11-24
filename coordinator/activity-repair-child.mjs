@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { recordRunEnd } from "./activity-repair-fixtures.mjs";
-import { defaultStateDirectory, runTask } from "./engine.mjs";
+import { defaultStateDirectory, runTask } from "./engine.ts";
 import { createFileBarrier } from "./file-barrier.mjs";
 
 const shared = process.env.ACTIVITY_SHARED;

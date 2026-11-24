@@ -19,7 +19,7 @@ import {
   contentDigest,
   runAbandonCommand,
 } from "./abandon.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { classifyRecovery } from "./recovery-classification.mjs";
 import { exploreFixture } from "./fixtures/explore.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

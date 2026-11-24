@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { inspect } from "node:util";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import {
   task,
   coordinatorIdentity,
@@ -180,7 +180,7 @@ for (const [damage, problem] of damages) {
       await assert.rejects(
         runTask(task, phaseRunner, stateDirectory, {
           resumePublication: true,
-          publication: { base: "main" },
+          publication: { base: "main", git: {} },
           coordinatorIdentity,
         }),
         refusal(problem)

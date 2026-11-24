@@ -3,7 +3,7 @@ import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { describeSourceIssue } from "./activity.mjs";
 import { parseOptions, type RunOptions } from "./cli-options.ts";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 import {
   ensureCommitAvailable,
   loadConfig,

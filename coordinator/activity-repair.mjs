@@ -22,7 +22,7 @@ import {
   sameSourceIssue,
   synchronizeActivity,
 } from "./activity.mjs";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 import { publicationNeedsOperator } from "./recovery-classification.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {

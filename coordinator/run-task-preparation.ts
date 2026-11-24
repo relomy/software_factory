@@ -3,7 +3,7 @@
 import { resolveModelSelection } from "./model-selection.mjs";
 import type { ExecutionConfig } from "./execution-inputs.ts";
 
-interface RunModeOptions {
+export interface RunModeOptions {
   startFromMain?: unknown;
   retryEnded?: boolean;
   resumeChecks?: boolean;
@@ -53,7 +53,7 @@ export function assertRunModes(options: RunModeOptions) {
     );
 }
 
-interface ExecutionConfigOptions {
+export interface ExecutionConfigOptions {
   executionConfig?: ExecutionConfig;
   resumeChecks?: boolean;
   resumePublication?: boolean;

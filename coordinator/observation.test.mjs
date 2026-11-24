@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createObserver, createLangfuseObserver } from "./observation.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { mkdtemp, readFile, rm, access, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ test("a failed run preserves its exit status while shutdown delivery stalls with
       "--input-type=module",
       "-e",
       `
-    import { runTask } from './coordinator/engine.mjs';
+    import { runTask } from './coordinator/engine.ts';
     async function main() { try {
       await runTask(
         { id: 'failed-exit', input: { head: '1'.repeat(40) } },

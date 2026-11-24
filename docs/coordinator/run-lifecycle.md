@@ -2,7 +2,7 @@ How a run moves through its phases, ends, publishes and recovers. End statuses, 
 
 ## Phases and the engine seam
 
-- `runTask` in `coordinator/engine.mjs` depends on `phaseRunner.run(phase, context)`. The phases are implementation, checks, review and correction.
+- `runTask` in `coordinator/engine.ts` depends on `phaseRunner.run(phase, context)`. The phases are implementation, checks, review and correction.
 - `FixturePhaseRunner` (`coordinator/fixture-runner.mjs`) answers phases from scripted outcomes. It needs no model, repository, GitHub or Sandcastle access.
 - `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.mjs`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities.
 - Deterministic checks and the factory policy gates stay in the coordinator.
@@ -400,7 +400,7 @@ Requirements, all matching the saved run: task id, starting commit, task content
 It accepts:
 
 - a saved `checks-failed` state with a completed failed check attempt, or
-- a run left `running` by a crash, or `failed` in a later phase, provided its implementation result is recorded, its initialization completed and no unexpected source-git change ended it (`classifyRecovery` in `engine.mjs`).
+- a run left `running` by a crash, or `failed` in a later phase, provided its implementation result is recorded, its initialization completed and no unexpected source-git change ended it (`classifyRecovery` in `engine.ts`).
 
 Sequence, complete when the run reaches an end status:
 
@@ -432,7 +432,7 @@ Refusals leave the state record untouched and name the retained repository. Noth
 
 When a checks-only recovery ends, the coordinator reconciles its ended-run report: it updates the existing task-marked issue comment, or creates one through the normal publication path when none exists. An update failure is recorded in the report state without changing the run outcome or replacing the old comment. With `--no-writers`, no GitHub write is made and the report stays local.
 
-An operator-abandoned run is refused here, before the repository is reopened or the state changes: `resumeOrStartRun` (`coordinator/saved-run-resume.ts`, which `loadOrStartState` in `engine.mjs` calls) checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
+An operator-abandoned run is refused here, before the repository is reopened or the state changes: `resumeOrStartRun` (`coordinator/saved-run-resume.ts`, which `loadOrStartState` in `coordinator/load-run-state.ts` calls) checks the saved `operator-abandoned` event first, and `classifyRecovery` reports it as not interrupted. This covers independent running or failed recovery and a terminal `checks-failed` record alike; the message in the free-text `error` is never what decides it.
 
 Saved execution configurations with legacy `readinessOnly: false` still support checks resume; the comparison treats that field as absent. Saved `readinessOnly: true` parents cannot resume: start a new run or abandon the saved execution. Other configuration differences still refuse recovery. Existing state is neither migrated nor deleted. A runner setup failure during implementation requires a new run; repository setup failures still end `checks-failed`.
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { main } from "./cli.ts";
-import { runTask, loadTask } from "./engine.mjs";
+import { runTask, loadTask } from "./engine.ts";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 const root = process.cwd();
 test("run --task fixture exits with its review question and saves no readiness mode", async () => {

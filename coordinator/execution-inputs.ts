@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
+import type { SeedOptions } from "./run-start.ts";
+import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import {
   assertModelSelection,
@@ -14,12 +16,16 @@ import {
 export interface ExecutionConfig {
   runner?: string;
   provider?: string;
-  model?: string;
+  model?: string | null;
   modelSelection?: ModelSelection | null;
   readinessOnly?: boolean;
   checkCommands?: unknown;
   setupCommands?: unknown;
-  factoryConfigCommit?: string;
+  factoryConfigCommit?: string | null;
+  authDirectory?: string | null;
+  repositoryPath?: string | null;
+  branch?: string | null;
+  deadlineMinutes?: number;
 }
 
 interface SavedState {
@@ -43,14 +49,14 @@ export interface Commands {
 export interface Writers {
   tracker: unknown;
   report?: unknown;
-  publication?: unknown;
-  discussionReader?: unknown;
-  identity?: unknown;
+  publication?: RunTaskOptions["publication"];
+  discussionReader?: RunTaskOptions["discussionReader"];
+  identity?: SeedOptions["writerIdentity"];
 }
 
 // The engine's request to initialize a run repository: `runTask` hands this to its `initializeRunRepository` option.
 export interface RunRepositoryStart {
-  startingCommit: string;
+  startingCommit: string | undefined;
   taskId: string;
   record: unknown;
 }
@@ -62,7 +68,7 @@ export interface RunInputs {
   commands: Commands;
   savedExecution: ExecutionConfig | undefined;
   writers: Writers | undefined;
-  reviewPullRequest: unknown;
+  reviewPullRequest: RunTaskOptions["reviewPullRequest"];
 }
 
 /** The resolved `--repo`. Duplicates the check in the `SandcastlePhaseRunner` constructor (and `--implement-from-main` requires `--repo`), so it is not expected to fire. */
@@ -88,7 +94,7 @@ export interface ExecutionDeps {
     checks: unknown,
     setup: unknown[],
     correlation: PhaseCorrelation
-  ) => Promise<unknown>;
+  ) => Promise<PhaseRunner>;
   createActivityTracker: (target: { repo: string; issue: number }) => unknown;
   coordinatorIdentity?: unknown;
   reportProcessLifecycle: boolean;

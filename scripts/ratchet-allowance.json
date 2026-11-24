@@ -270,12 +270,12 @@
   "coordinator/engine-source-git.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/engine.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/engine.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/engine.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/error-output.mjs": {
     "typescript-only": 1

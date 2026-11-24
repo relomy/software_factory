@@ -6,36 +6,43 @@ import { execFileSync } from "node:child_process";
 import { admitActivity } from "./activity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
 import { captureCoordinatorIdentity } from "./coordinator-identity.mjs";
-import { archiveRetryCandidate } from "./retry-archive.mjs";
-import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { persist } from "./run-persistence.mjs";
 import { terminalObservations } from "./run-outcome.ts";
-import { resumeOrStartRun } from "./saved-run-resume.ts";
+import { driveRun } from "./drive-run.ts";
+import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import { requireHead, validateTask } from "./task-validation.mjs";
-import { correctionRequest } from "./check-attribution.mjs";
-import { makeCheckCorrection } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
-import { makePhaseExecution } from "./phase-execution.ts";
-import { runFlow } from "./run-flow.ts";
 import {
   assertRunModes,
   resolveExecutionConfig,
 } from "./run-task-preparation.ts";
-import { makeFinalReview, makePublish } from "./review-publication.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
+import type {
+  PhaseRunner,
+  RunTaskInput,
+  RunTaskOptions,
+} from "./run-task-types.ts";
 
 export function defaultStateDirectory() {
   return join(homedir(), ".local", "share", "software-factory", "coordinator");
 }
 
-export async function loadTask(taskPath, { headOptional = false } = {}) {
+export async function loadTask(
+  taskPath: string,
+  { headOptional = false } = {}
+) {
   const task = JSON.parse(await readFile(taskPath, "utf8"));
   validateTask(task, { headOptional });
   return task;
 }
 
-export function resolveMainTip({ repositoryPath }) {
+interface ExecFailure extends Error {
+  stderr?: { toString(): string };
+}
+
+export function resolveMainTip({ repositoryPath }: { repositoryPath: string }) {
   const ref = "main"; // No arbitrary baseline selector.
   try {
     return requireHead(
@@ -54,16 +61,16 @@ export function resolveMainTip({ repositoryPath }) {
   } catch (error) {
     // oxlint-disable-next-line eslint/preserve-caught-error -- Retain the existing Git failure summary without attaching raw subprocess output.
     throw new Error(
-      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${error.stderr?.toString().trim() || error.message}`
+      `Cannot resolve ${ref} to a commit in ${repositoryPath}: ${(error as ExecFailure).stderr?.toString().trim() || (error as Error).message}`
     );
   }
 }
 
 export async function runTask(
-  task,
-  phaseRunner,
+  task: RunTaskInput,
+  phaseRunner: PhaseRunner,
   stateDirectory = defaultStateDirectory(),
-  options = {}
+  options: RunTaskOptions = {}
 ) {
   const {
     signal,
@@ -98,10 +105,10 @@ export async function runTask(
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   const lock = await acquireLease(stateDirectory, task.id);
   const statePath = join(stateDirectory, `${task.id}.json`);
-  let activity;
-  let state;
+  let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
+  let state: SavedRun | undefined;
   // Observers receive only closed lifecycle facts and never decide execution.
-  const observe = (kind, facts) => {
+  const observe = (kind: string, facts: object) => {
     try {
       Promise.resolve(options.observer?.[kind]?.(facts)).catch(() => {});
     } catch {}
@@ -120,9 +127,9 @@ export async function runTask(
     invocationId: diagnosticsRunId,
     invocationKind: resumeChecks || resumePublication ? "recovery" : "initial",
   });
-  const phaseObservation = (phase, attempt) =>
+  const phaseObservation = (phase: string, attempt: number | undefined) =>
     typeof options.observer?.detail === "function"
-      ? (facts) =>
+      ? (facts: object) =>
           observe("detail", {
             ...facts,
             ...observationIdentity(),
@@ -175,96 +182,25 @@ export async function runTask(
       options
     );
 
-    // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
-    // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
-    // that fails earlier (repository initialization, workspace setup, preflight, probe) is never accepted.
-    let acceptance;
-    const acceptOnce = () => (acceptance ??= activity?.accept(state));
-
-    const { phase, recordSourceGitNotes, recordRunRepository } =
-      makePhaseExecution({
-        state,
-        statePath,
-        stateDirectory,
-        task,
-        options,
-        phaseRunner,
-        discussionReader,
-        publication,
-        signal,
-        acceptOnce,
-        observe,
-        observationIdentity,
-        phaseObservation,
-      });
-
-    const {
-      attributedChecks,
-      correct,
-      correctIfNeeded,
-      rangeRejected,
-      finalChecks,
-    } = makeCheckCorrection({
-      phaseRunner,
-      task,
-      state,
-      statePath,
-      signal,
-      hookGate,
-      publication,
-      phase,
-      phaseObservation,
-      recordSourceGitNotes,
-    });
-
-    const { finalReview } = makeFinalReview({
-      state,
-      statePath,
-      phase,
-      finalChecks,
-      publication,
-      task,
-    });
-
-    const { endOnInvalidResult } = makeInvalidResultEnding({
-      state,
-      statePath,
-      signal,
-      attributedChecks,
-      publication,
-      task,
-    });
-
-    const { publish } = makePublish({
-      state,
-      statePath,
-      signal,
-      publication,
-      resumePublication,
-      task,
-    });
-
-    return await runFlow({
+    return await driveRun({
       state,
       statePath,
       stateDirectory,
       task,
-      resumeChecks,
-      resumePublication,
-      reviewPullRequest,
+      options,
+      phaseRunner,
+      discussionReader,
       publication,
+      signal,
+      hookGate,
+      resumePublication,
+      resumeChecks,
+      reviewPullRequest,
       initializeRunRepository,
-      recordRunRepository,
-      phase,
-      acceptOnce,
-      attributedChecks,
-      correct,
-      correctIfNeeded,
-      rangeRejected,
-      finalReview,
-      endOnInvalidResult,
-      correctionRequest,
-      publish,
+      activity,
+      observe,
+      observationIdentity,
+      phaseObservation,
     });
   } finally {
     try {
@@ -309,58 +245,5 @@ export async function runTask(
         }
       }
     }
-  }
-}
-
-async function loadOrStartState(
-  task,
-  statePath,
-  resumeChecks,
-  coordinatorIdentity,
-  executionConfig,
-  intervention,
-  reopenRunRepository,
-  suppliedSource,
-  resumePublication,
-  retryEnded = false,
-  stateDirectory,
-  diagnosticsRunId
-) {
-  let retryMetadata;
-  const hasSavedState = await exists(statePath);
-  if (hasSavedState && retryEnded) {
-    retryMetadata = await archiveRetryCandidate({
-      statePath,
-      stateDirectory,
-      taskId: task.id,
-      suppliedSource,
-      diagnosticsRunId,
-      task,
-    });
-  }
-  return await resumeOrStartRun({
-    task,
-    statePath,
-    resumeChecks,
-    coordinatorIdentity,
-    executionConfig,
-    intervention,
-    reopenRunRepository,
-    suppliedSource,
-    resumePublication,
-    retryEnded,
-    diagnosticsRunId,
-    hasSavedState,
-    retryMetadata,
-  });
-}
-
-async function exists(path) {
-  try {
-    await readFile(path);
-    return true;
-  } catch (error) {
-    if (error?.code === "ENOENT") return false;
-    throw error;
   }
 }

@@ -18,7 +18,7 @@ import { executionRun } from "./execution-run.mjs";
 import { acquireLease } from "./lease.mjs";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.mjs";
-import { runTask } from "./engine.mjs";
+import { runTask } from "./engine.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";

@@ -46,7 +46,7 @@ interface PublishScope {
   state: SavedRun;
   statePath: string;
   signal?: AbortSignal;
-  publication: PublicationWriters;
+  publication: PublicationWriters | undefined;
   resumePublication: boolean;
   task: { id: string };
 }
@@ -163,7 +163,7 @@ export function makePublish({
       type: "publication-started",
       commit: state.currentHead,
       branch: state.publication?.branch ?? publicationBranch(task.id),
-      base: publication.base ?? "main",
+      base: publication?.base ?? "main",
       at: new Date().toISOString(),
     };
     if (resumePublication) {
@@ -178,7 +178,7 @@ export function makePublish({
     }
     state.events.push(intent);
     await persist(statePath, state);
-    if (state.runRepository && publication.git.retainCommit) {
+    if (state.runRepository && publication?.git.retainCommit) {
       intent.retainedRef = await publication.git.retainCommit({
         runRepository: state.runRepository,
         commit: state.currentHead,

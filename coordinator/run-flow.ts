@@ -72,7 +72,7 @@ export async function runFlow({
           );
         if (
           intent.branch !== state.publication.branch ||
-          intent.base !== (publication.base ?? "main")
+          intent.base !== (publication?.base ?? "main")
         )
           throw new Error(
             "The publication branch or base differs from the saved destination; inspect the saved run"

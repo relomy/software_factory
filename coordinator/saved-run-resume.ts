@@ -21,7 +21,7 @@ import {
 // from here.
 export type { SavedRun };
 
-interface ResumeRequest {
+export interface ResumeRequest {
   task: { id: string; input: { head?: string } };
   statePath: string;
   resumeChecks: boolean;

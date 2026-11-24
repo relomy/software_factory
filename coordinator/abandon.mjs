@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { defaultStateDirectory } from "./engine.mjs";
+import { defaultStateDirectory } from "./engine.ts";
 import { operatorAbandonment } from "./recovery-classification.mjs";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {

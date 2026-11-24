@@ -11,7 +11,7 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runTask } from "../coordinator/engine.mjs";
+import { runTask } from "../coordinator/engine.ts";
 import { hostGit } from "../coordinator/host-git.mjs";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";
 import { checkCommitHooks } from "../coordinator/hook-gate.mjs";

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
 import { issueNeedsAttention } from "./activity.mjs";
 import type { RunOptions } from "./cli-options.ts";
-import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.mjs";
+import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.ts";
 import { readSavedState, type HostAccess } from "./execution-inputs.ts";
 import { executionRun } from "./execution-run.mjs";
 import { repositorySlug } from "./host-git.mjs";
