@@ -294,6 +294,12 @@ export async function runTask(
       await persist(statePath, state);
     }
 
+    // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
+    // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
+    // that fails earlier (repository initialization, workspace setup, preflight, probe) is never accepted.
+    let acceptance;
+    const acceptOnce = () => (acceptance ??= activity?.accept(state));
+
     // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
     const recordSourceGitNotes = async (lines) => {
       state.sourceGitInformational = [
@@ -570,12 +576,6 @@ export async function runTask(
       publication,
       task,
     });
-
-    // Acceptance (record the attempt and its source, then add the label, best effort) happens once the agent can start
-    // real work: from the runner's readiness signal, or just before a runner that has no pre-work of its own. A run
-    // that fails earlier (repository initialization, workspace setup, preflight, probe) is never accepted.
-    let acceptance;
-    const acceptOnce = () => (acceptance ??= activity?.accept(state));
 
     const { publish } = makePublish({
       state,
