@@ -13,8 +13,14 @@ import {
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { archiveRetryCandidate } from "./retry-archive.mjs";
 import { RetryRefusal } from "./retry.mjs";
-import { reportRun } from "./report.mjs";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
+import {
+  finish,
+  linkDiagnostics,
+  reportRecoveries,
+  reportTargets,
+  terminalObservations,
+} from "./run-outcome.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   normalizeResult,
@@ -1169,16 +1175,6 @@ function isInvalidResultEnd(error) {
   );
 }
 
-function linkDiagnostics(state, runId) {
-  state.diagnosticsRunIds ??= [];
-  state.diagnosticsRunIds.push(runId);
-  state.events.push({
-    type: "diagnostics-linked",
-    runId,
-    at: new Date().toISOString(),
-  });
-}
-
 async function loadOrStartState(
   task,
   statePath,
@@ -1433,43 +1429,6 @@ function resumeExecutionConfig(saved) {
   const { readinessOnly: _readinessOnly, ...configuration } = saved;
   return configuration;
 }
-
-async function finish(statePath, state, status, details = {}) {
-  state.status = status;
-  state.currentPhase = "finished";
-  state.finishedAt = new Date().toISOString();
-  Object.assign(state, details);
-  if (state.failedStage === "publication-recovery-checks")
-    state.publicationNeedsAttention = true;
-  await persist(statePath, state);
-  terminalObservations.set(state, {
-    start: state.startedAt,
-    end: state.finishedAt,
-    outcome: state.status,
-  });
-  const report = reportTargets.get(state);
-  if (report && (!state.report || reportRecoveries.has(state))) {
-    if (state.report && reportRecoveries.has(state)) {
-      state.reportHistory ??= [];
-      state.reportHistory.push(state.report);
-    }
-    // Reports are reconciled after supported recovery; failures never change the run outcome.
-    state.report = await reportRun({ report, state });
-    if (
-      state.report.status === "failed" &&
-      state.publication?.pullRequest &&
-      publicationIntent(state)
-    )
-      state.publicationNeedsAttention = true;
-    await persist(statePath, state);
-  }
-  return state;
-}
-
-const reportTargets = new WeakMap();
-const reportRecoveries = new WeakSet();
-// Invocation-local facts only: never reconstruct a root from a recovered record.
-const terminalObservations = new WeakMap();
 
 async function exists(path) {
   try {
