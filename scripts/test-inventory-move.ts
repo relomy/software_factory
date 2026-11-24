@@ -45,6 +45,19 @@ export type MoveComparison = {
 const USAGE = /\busage:|(?:^|[\s"'`[(])--[a-z][\w-]*/i;
 const LITERAL = new Set(["string", "template", "regex"]);
 
+// The names a side reads: words, but not a property after "." or "?.", which no import binds.
+function nameReferences(tokens: Token[]): Set<string> {
+  return new Set(
+    tokens
+      .filter(
+        (token, i) =>
+          token.kind === "word" &&
+          ![".", "?."].includes(tokens[i - 1]?.text ?? "")
+      )
+      .map((token) => token.text)
+  );
+}
+
 export function compareMove(
   base: Side,
   head: Side,
@@ -61,18 +74,8 @@ export function compareMove(
     elsewhere: [],
     declarationTargets: new Map(),
     ...context,
-    headWords: new Set(
-      head.tokens.filter((t) => t.kind === "word").map((t) => t.text)
-    ),
-    baseUsed: new Set(
-      base.tokens
-        .filter(
-          (token, i) =>
-            token.kind === "word" &&
-            ![".", "?."].includes(base.tokens[i - 1]?.text ?? "")
-        )
-        .map((token) => token.text)
-    ),
+    headWords: nameReferences(head.tokens),
+    baseUsed: nameReferences(base.tokens),
     baseDeclared: new Set(base.declared ?? []),
   });
   if (!ops) {
