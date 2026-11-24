@@ -60,11 +60,11 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
-  --block "<function>[ > try]: <first> .. <last>"
+  --block "<function>[ > try | > finally]: <first> .. <last>"
                 with the preceding --pair: only the statements of the body of
-                this top-level function (with "> try", of the body of its one
-                try statement; the catch and finally clauses and every other
-                statement must stay unchanged, and a call site that returns, or
+                this top-level function (with "> try" or "> finally", of the body
+                or the finally clause of its one try statement; the rest of
+                that try statement and every other statement must stay unchanged, and a call site that returns, or
                 awaits, must do so exactly where the block's last statement
                 did; a block ending in a try and catch whose every path returns
                 or throws takes "return await <call>"), from the one that starts with <first>

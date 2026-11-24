@@ -17,9 +17,10 @@ import {
 import { calls } from "./test-inventory-block-call-site.ts";
 import {
   frameOf,
+  type Clause,
   isTry,
   keepsReturn,
-  tryList,
+  clauseList,
 } from "./test-inventory-block-nested.ts";
 import { functionsOf, type Block } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
@@ -46,15 +47,29 @@ const missing = (block: Block, replacement?: Statement): Finding => ({
 
 const keys = (tokens: Token[]) => keyOf(tokens.map((t) => t.key));
 
-/** The blocks taken from one statement list: a function body, or a `try` body. */
-type Scope = { blocks: Block[]; list: Statement[]; container?: Statement };
+/** The blocks taken from one statement list: a function body, or a clause of its `try`. */
+type Scope = {
+  blocks: Block[];
+  list: Statement[];
+  container?: Statement;
+  within?: Clause;
+};
 
 function scopesOf(blocks: Block[]): Scope[] {
-  const groups = Map.groupBy(blocks, (block) => block.container?.code[0]);
+  const groups = Map.groupBy(blocks, (block) =>
+    block.container ? `${block.spec.within}` : ""
+  );
   return [...groups.values()].flatMap((group) => {
     const [first] = group;
     return first
-      ? [{ blocks: group, list: first.list, container: first.container }]
+      ? [
+          {
+            blocks: group,
+            list: first.list,
+            container: first.container,
+            within: first.spec.within,
+          },
+        ]
       : [];
   });
 }
@@ -107,11 +122,24 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
     for (const scope of nested) {
       const { container } = scope;
       if (!container || !headTry) continue;
-      const into = tryList(headTry, head.text);
+      lists.push({
+        scope,
+        into: clauseList(headTry, head.text, scope.within),
+      });
+    }
+    // The clauses of the `try` that hold a nested block are open to it; the
+    // rest of the statement is its frame, on both sides.
+    const container = lists[0]?.scope.container;
+    if (container && headTry) {
       const at = inner.findIndex((s) => s.code[0] === container.code[0]);
-      source[at] = frameOf(container, scope.list);
-      headView[now.inner.indexOf(headTry)] = frameOf(headTry, into);
-      lists.push({ scope, into });
+      source[at] = frameOf(
+        container,
+        lists.flatMap(({ scope }) => scope.list)
+      );
+      headView[now.inner.indexOf(headTry)] = frameOf(
+        headTry,
+        lists.flatMap(({ into }) => into)
+      );
     }
     const top = scopes.find((scope) => !scope.container);
     findings.push(
