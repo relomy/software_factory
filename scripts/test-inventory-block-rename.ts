@@ -21,6 +21,16 @@ const words = (text: string) =>
   lex(text, "rename").filter((token) => token.kind !== "comment");
 const keysOf = (tokens: Token[]) => tokens.map((token) => token.key);
 
+// The nearest token before (`step` -1) or after (+1) `at` that is code: a
+// comment between a shorthand property and its neighbour does not change what
+// the property is.
+function neighbour(tokens: Token[], at: number, step: 1 | -1) {
+  for (let i = at + step; tokens[i]; i += step) {
+    if (tokens[i]?.kind !== "comment") return tokens[i];
+  }
+  return undefined;
+}
+
 type Inside = ("object" | "block" | "paren" | "bracket" | undefined)[];
 
 // A `{` opens a block only after one of these, or at the start of a statement;
@@ -49,8 +59,8 @@ function openers(tokens: Token[]): Inside {
     const inside = stack.at(-1);
     if (token.kind === "punct") {
       if (token.text === "{") {
-        const before = tokens[i - 1]?.text ?? "";
-        const block = i === 0 || BEFORE_BLOCK.has(before);
+        const before = neighbour(tokens, i, -1)?.text;
+        const block = before === undefined || BEFORE_BLOCK.has(before);
         stack.push(block ? "block" : "object");
       } else if (token.text === "(") stack.push("paren");
       else if (token.text === "[") stack.push("bracket");
@@ -73,8 +83,8 @@ function matches(
 ): Match {
   if (!from.every((key, j) => tokens[at + j]?.key === key)) return undefined;
   const [before, after] = [
-    tokens[at - 1]?.text,
-    tokens[at + from.length]?.text,
+    neighbour(tokens, at, -1)?.text,
+    neighbour(tokens, at + from.length - 1, 1)?.text,
   ];
   if (before === "." || before === "?.") return undefined;
   const member = inside[at] === "object" && (before === "{" || before === ",");

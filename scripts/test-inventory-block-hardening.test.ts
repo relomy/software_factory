@@ -150,3 +150,57 @@ test("a parenthesised list is still read, including an arrow inside a default", 
   );
   assert.equal(unsafeDefaults(arrow).length, 1);
 });
+
+// A comment is no token a shorthand property or an opening `{` can be read
+// from: the scan looks past it (#433).
+const RENAME_BLOCK = { ...BLOCK, last: "cache =" };
+const COMMENTED = [
+  ["after the opener", "cache = {\n  // c\n  stateDirectory };"],
+  ["after a comma", "cache = { a: 1,\n  // c\n  stateDirectory };"],
+  ["before the closer", "cache = { a: 1, stateDirectory // c\n};"],
+  ["as a block comment", "cache = { a: 1, /* c */ stateDirectory };"],
+] as const;
+
+for (const [where, source] of COMMENTED) {
+  test(`a renamed shorthand property fails with a comment ${where}`, (t) => {
+    const { exitCode, output } = proveRename(
+      t,
+      source,
+      source.replace("stateDirectory", "dir"),
+      RENAME_BLOCK
+    );
+    assert.equal(exitCode, 1, output);
+    assert.match(lastLine(output) ?? "", /^RESULT: FAIL/);
+  });
+  test(`the same property keeps its key and passes with a comment ${where}`, (t) => {
+    const { exitCode, output } = proveRename(
+      t,
+      source,
+      source.replace("stateDirectory", "stateDirectory: dir"),
+      RENAME_BLOCK
+    );
+    passes(output, exitCode, 1);
+  });
+}
+
+test("a comment elsewhere in the statement changes nothing", (t) => {
+  const source = "cache = { a: 1, stateDirectory }; // c";
+  const { exitCode, output } = proveRename(
+    t,
+    source,
+    source.replace("stateDirectory", "stateDirectory: dir"),
+    RENAME_BLOCK
+  );
+  passes(output, exitCode, 1);
+});
+
+test("a comment between a block's head and its `{` leaves the block a block", (t) => {
+  const source = "if (ok) // c\n  { stateDirectory = 1; }";
+  const { exitCode, output } = proveRename(
+    t,
+    source,
+    source.replace("stateDirectory", "dir"),
+    { ...BLOCK, last: "if (ok)" }
+  );
+  passes(output, exitCode, 1);
+});
