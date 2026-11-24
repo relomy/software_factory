@@ -4,6 +4,16 @@
 
 Add the rule to `.oxlintrc.json`, run `node scripts/ratchet-cli.ts --init`, and commit the resulting Allowance with the rule in one PR. `npm run lint` must pass.
 
+The Allowance growth guard rejects an entry above the merge-base, so a seed is allowed only in the diff that first adds the rule: `introducedRules` in `scripts/ratchet-new-entries.ts` compares the rules `.oxlintrc.json` enables at the base and at the head (root and `overrides`, `off` excluded), and an entry for a rule enabled only at the head may exceed the base up to the live count. Once that diff merges the base enables the rule, so a graduated or shipped rule cannot be re-seeded, and a later PR cannot grow it. `--staged` measures no live count and cannot bound a seed; the default, scoped and `--committed` runs do. A rule that a category turns on without naming it in `.oxlintrc.json` is not introduced; name it.
+
+### Type-aware rules
+
+`typescript/no-unsafe-argument`, `-assignment`, `-call`, `-member-access` and `-return` run for `**/*.ts` only, through `oxlint-tsgolint`. They flag every use of an `any` value, whatever its spelling, so a type derived from `JSON.parse` is no way around `typescript/no-explicit-any`. When a move forces `any`, write the keyword with `// oxlint-disable-next-line typescript/no-explicit-any -- <reason>, until <ticket>`.
+
+tsgolint discovers `tsconfig.json` upward from each file and ignores oxlint's `--tsconfig`. `scripts/tsconfig.json` and `coordinator/tsconfig.json` extend `tsconfig.scripts.json`, the config `npm run typecheck` uses; keep their `include` in step with it. Without them tsgolint falls back to default compiler options and types Node built-in imports as `error` types.
+
+JavaScript is out of scope for these rules: its diagnostics are mostly untyped JS and unresolved imports, and it is converted to TypeScript. A conversion therefore brings typed counts the JavaScript file never measured. The growth guard admits a typed-rule entry on a `.ts` that Git detects as renamed from tracked JavaScript, up to the live count, and `--transfer <old>.mjs <new>.ts` writes it (`seedConversion` in `scripts/ratchet-transfer.ts`). The entry then only shrinks. A new `.ts` that is not a detected rename, and a rename from a `.ts`, get no such entry.
+
 ## Burn-down tickets
 
 Make each ticket cover one module and its test file. Split along seams using the [Splitting files standard](../CODING_STANDARDS.md#splitting-files); each split PR deletes its own Allowance entry.

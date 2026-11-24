@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { extname } from "node:path";
+import { isJavaScriptPath } from "./ratchet-javascript-path.ts";
 import type { GitRun } from "./ratchet-base-allowance.ts";
 import {
   runRatchet,
@@ -10,7 +10,6 @@ import {
 
 export const typescriptRule = "typescript-only";
 export const allowanceFile = "scripts/ratchet-allowance.json";
-const extensions = new Set([".js", ".mjs", ".cjs", ".jsx"]);
 const prePilotRevision = "877d6ddcf073de9ad86a747b46217f0aedc1a91c";
 // SHA-256 of the sorted JavaScript path array from the reviewed pilot. A squash
 // merge can leave the reviewed Git object outside the default branch history.
@@ -30,7 +29,7 @@ export function trackedJavaScript(git: GitRun, revision?: string): string[] {
           const tab = entry.indexOf("\t");
           const path = entry.slice(tab + 1);
           return /^(100|120)/.test(entry) &&
-            extensions.has(extname(path)) &&
+            isJavaScriptPath(path) &&
             !placeholders.has(path)
             ? [path]
             : [];
@@ -262,10 +261,6 @@ export function mergeAllowances(
       .sort()
       .map((file) => [file, { ...lint[file], ...typescript[file] }])
   );
-}
-
-export function isJavaScriptPath(path: string): boolean {
-  return extensions.has(extname(path));
 }
 
 // The TypeScript-only entries that survive a transfer. The rule does not apply

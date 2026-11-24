@@ -10,7 +10,6 @@ import type {
   HistoryEntry,
   PhaseExecutionScope,
   PhaseResult,
-  Untyped,
 } from "./phase-execution-types.ts";
 
 export function makePhaseExecution({
@@ -191,7 +190,8 @@ export function makePhaseExecution({
               : "not-observed",
       });
       return result;
-    } catch (error: Untyped) {
+      // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
+    } catch (error: any) {
       const evidenceRef = await writePhaseEvidence(
         stateDirectory,
         task.id,
@@ -214,7 +214,8 @@ export function makePhaseExecution({
           error: error.resultError,
           blocks: error.blocks,
           turns: error.turns.map(
-            ({ kind, error: caughtError, blocks, evidence }: Untyped) => ({
+            // oxlint-disable-next-line typescript/no-explicit-any -- a runner's turn record that no check narrows, until #371
+            ({ kind, error: caughtError, blocks, evidence }: any) => ({
               kind,
               error: caughtError,
               blocks,

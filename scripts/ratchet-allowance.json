@@ -102,6 +102,13 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
+  "coordinator/check-correction.ts": {
+    "typescript(no-unsafe-argument)": 8,
+    "typescript(no-unsafe-assignment)": 12,
+    "typescript(no-unsafe-call)": 4,
+    "typescript(no-unsafe-member-access)": 32,
+    "typescript(no-unsafe-return)": 2
+  },
   "coordinator/check-temp-seatbelt.test.mjs": {
     "typescript-only": 1
   },
@@ -117,11 +124,54 @@
   "coordinator/cli-implement-routing.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/cli-independent-retry.test.ts": {
+    "typescript(no-unsafe-argument)": 7,
+    "typescript(no-unsafe-assignment)": 7,
+    "typescript(no-unsafe-call)": 2,
+    "typescript(no-unsafe-member-access)": 18,
+    "typescript(no-unsafe-return)": 1
+  },
+  "coordinator/cli-independent-task-fixtures.ts": {
+    "typescript(no-unsafe-return)": 1
+  },
+  "coordinator/cli-independent-task.test.ts": {
+    "typescript(no-unsafe-member-access)": 1
+  },
+  "coordinator/cli-issue-run-config.test.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 4
+  },
+  "coordinator/cli-model-selection.test.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 2
+  },
+  "coordinator/cli-output-ended-notes.test.ts": {
+    "typescript(no-unsafe-argument)": 3
+  },
+  "coordinator/cli-output-process.test.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 10,
+    "typescript(no-unsafe-return)": 3
+  },
+  "coordinator/cli-output-summary.test.ts": {
+    "typescript(no-unsafe-argument)": 3,
+    "typescript(no-unsafe-assignment)": 5
+  },
   "coordinator/cli-output.mjs": {
     "typescript-only": 1
   },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/cli-resume-checks.test.ts": {
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 9,
+    "typescript(no-unsafe-member-access)": 24
+  },
+  "coordinator/cli-review-pr-config.test.ts": {
+    "typescript(no-unsafe-assignment)": 6,
+    "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/cli-routing-failure.test.mjs": {
     "typescript-only": 1
@@ -129,11 +179,21 @@
   "coordinator/cli-run-id.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/cli-task-head-config.test.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 4,
+    "typescript(no-unsafe-member-access)": 10
+  },
   "coordinator/cli-usage.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/cli-writers.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/cli.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/codex-actions-file.test.mjs": {
     "typescript-only": 1
@@ -225,6 +285,12 @@
   },
   "coordinator/execution-cleanup.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/execution-inputs.ts": {
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 7,
+    "typescript(no-unsafe-member-access)": 3,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/execution-run.mjs": {
     "typescript-only": 1
@@ -356,6 +422,12 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
+  "coordinator/invalid-result-ending.ts": {
+    "typescript(no-unsafe-argument)": 7,
+    "typescript(no-unsafe-assignment)": 6,
+    "typescript(no-unsafe-call)": 1,
+    "typescript(no-unsafe-member-access)": 4
+  },
   "coordinator/invalid-result-error.mjs": {
     "typescript-only": 1
   },
@@ -417,6 +489,11 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
+  "coordinator/phase-execution.ts": {
+    "typescript(no-unsafe-assignment)": 32,
+    "typescript(no-unsafe-call)": 7,
+    "typescript(no-unsafe-member-access)": 47
+  },
   "coordinator/phase-observations.mjs": {
     "typescript-only": 1
   },
@@ -452,6 +529,14 @@
   "coordinator/publication-independent.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
+  },
+  "coordinator/publication-summary.test.ts": {
+    "typescript(no-unsafe-argument)": 8,
+    "typescript(no-unsafe-assignment)": 3
+  },
+  "coordinator/publication-summary.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 3
   },
   "coordinator/publication.mjs": {
     "eslint(max-lines)": 1,
@@ -526,11 +611,21 @@
   "coordinator/retry.test.mjs": {
     "typescript-only": 1
   },
+  "coordinator/review-admission.ts": {
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 4
+  },
   "coordinator/review-comparison.mjs": {
     "typescript-only": 1
   },
   "coordinator/review-comparison.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/review-publication.ts": {
+    "typescript(no-unsafe-argument)": 4,
+    "typescript(no-unsafe-assignment)": 11,
+    "typescript(no-unsafe-call)": 4,
+    "typescript(no-unsafe-member-access)": 29
   },
   "coordinator/review-request.mjs": {
     "typescript-only": 1
@@ -538,6 +633,28 @@
   "coordinator/review-request.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
+  },
+  "coordinator/run-admission.ts": {
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 17,
+    "typescript(no-unsafe-member-access)": 10
+  },
+  "coordinator/run-execution.ts": {
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 10,
+    "typescript(no-unsafe-call)": 1,
+    "typescript(no-unsafe-member-access)": 9,
+    "typescript(no-unsafe-return)": 2
+  },
+  "coordinator/run-flow.ts": {
+    "typescript(no-unsafe-argument)": 12,
+    "typescript(no-unsafe-assignment)": 15,
+    "typescript(no-unsafe-call)": 5,
+    "typescript(no-unsafe-member-access)": 47
+  },
+  "coordinator/run-outcome.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/run-persistence.mjs": {
     "typescript-only": 1
@@ -665,6 +782,13 @@
   },
   "coordinator/save-record.test.mjs": {
     "typescript-only": 1
+  },
+  "coordinator/saved-run-resume.ts": {
+    "typescript(no-unsafe-argument)": 3,
+    "typescript(no-unsafe-assignment)": 19,
+    "typescript(no-unsafe-call)": 5,
+    "typescript(no-unsafe-member-access)": 73,
+    "typescript(no-unsafe-return)": 2
   },
   "coordinator/setup-seatbelt.test.mjs": {
     "eslint(max-lines)": 1,
@@ -859,6 +983,23 @@
   "scripts/prepare-handoff.mjs": {
     "typescript-only": 1
   },
+  "scripts/ratchet-count-cli.test.ts": {
+    "typescript(no-unsafe-member-access)": 1
+  },
+  "scripts/ratchet-count-rules.test.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-member-access)": 2
+  },
+  "scripts/ratchet-transfer.test.ts": {
+    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-member-access)": 6,
+    "typescript(no-unsafe-return)": 1
+  },
+  "scripts/ratchet-typescript.test.ts": {
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 4
+  },
   "scripts/run-tests.mjs": {
     "typescript-only": 1
   },
@@ -874,6 +1015,12 @@
   "scripts/task-workspace.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
+  },
+  "scripts/test-inventory-reporter.test.ts": {
+    "typescript(no-unsafe-return)": 2
+  },
+  "scripts/test-inventory-unquote.ts": {
+    "typescript(no-unsafe-argument)": 1
   },
   "scripts/test-portability.mjs": {
     "typescript-only": 1

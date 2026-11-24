@@ -61,7 +61,12 @@ export function launch(file) {
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), "test-portability-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  for (const path of ["package.json", ".oxlintrc.json", ".lintstagedrc"]) {
+  for (const path of [
+    "package.json",
+    ".oxlintrc.json",
+    ".lintstagedrc",
+    "tsconfig.scripts.json",
+  ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
   mkdirSync(join(cwd, "scripts"));
@@ -74,9 +79,14 @@ function fixture(t) {
     "ratchet-oxlint.ts",
     "ratchet-count-rules.ts",
     "ratchet-transfer.ts",
+    "ratchet-new-entries.ts",
+    "ratchet-growth.ts",
+    "ratchet-javascript-path.ts",
+    "ratchet-allowance-file.ts",
     "ratchet-hints.ts",
     "ratchet-typescript.ts",
     "ratchet-cli.ts",
+    "tsconfig.json",
   ]) {
     copyFileSync(join(root, "scripts", file), join(cwd, "scripts", file));
   }

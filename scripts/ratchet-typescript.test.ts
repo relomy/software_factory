@@ -42,6 +42,8 @@ function fixture(t: TestContext) {
   for (const path of [
     ".oxlintrc.json",
     ".lintstagedrc",
+    "tsconfig.scripts.json",
+    "scripts/tsconfig.json",
     "package.json",
     "scripts/package.json",
     "scripts/test-portability.mjs",

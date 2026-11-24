@@ -3,6 +3,7 @@
 // entries behaves as an ordinary lint error. Pure: sources are injected, and
 // nothing here touches oxlint, git or the filesystem.
 // See GLOSSARY.md "Ratchets".
+import { allowanceGrowth } from "./ratchet-growth.ts";
 
 export type Violation = {
   file: string;
@@ -56,6 +57,9 @@ export type RatchetInput = {
   renames?: { from: string; to: string }[];
   transfer?: { from: string; to: string };
   counts?: CountCheck;
+  // Rules that `.oxlintrc.json` enables at the head and not at the base: their
+  // entries may seed past the base up to the live count (ratchet-new-entries.ts).
+  introduced?: ReadonlySet<string>;
 };
 
 export type RatchetResult = {
@@ -252,30 +256,7 @@ export function runRatchet(input: RatchetInput): RatchetResult {
         a.column - b.column ||
         a.rule.localeCompare(b.rule)
     );
-  const growth: Failure[] = [];
-  for (const [file, rules] of Object.entries(input.allowance)) {
-    for (const [rule, amount] of Object.entries(rules)) {
-      const base = (input.baseAllowance ?? input.allowance)[file]?.[rule] ?? 0;
-      if (
-        amount > base &&
-        !input.renames?.some(
-          ({ from, to }) =>
-            to === file &&
-            (input.baseAllowance?.[from]?.[rule] ?? 0) >= amount &&
-            input.allowance[from] === undefined
-        )
-      ) {
-        growth.push({
-          kind: "growth",
-          file,
-          rule,
-          line: 1,
-          column: 1,
-          message: `allowance grew from ${base} to ${amount}`,
-        });
-      }
-    }
-  }
+  const growth = allowanceGrowth(input, live);
   // A new Allowance entry already fails the growth guard; report it once.
   growth.push(
     ...countGrowth(input).filter(

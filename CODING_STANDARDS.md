@@ -11,6 +11,7 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 - Flag a seam with one adapter (hypothetical). Two adapters make a real seam.
 - Flag a module that creates its own dependency (`gh`, `git`, Sandcastle). Dependencies are accepted, not created inside.
 - Flag a test that reaches past the module's interface.
+- Flag an alias that hides `any` (a type derived from `JSON.parse`). When a move forces `any`, write the keyword with `// oxlint-disable-next-line typescript/no-explicit-any -- <reason>, until <ticket>`; the type-aware `no-unsafe-*` rules count every `any` value through the ratchet.
 - Replace, don't layer. Flag unused compatibility code, and removed behaviour whose code or tests remain.
 
 ## Splitting files

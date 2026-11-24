@@ -30,6 +30,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
     "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2008",
     "prettier": "^3.9.10",
     "sh-syntax": "0.8.7",
     "typescript": "7.0.2"

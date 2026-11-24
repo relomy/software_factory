@@ -58,6 +58,8 @@ export function fixture(t: TestContext) {
   mkdirSync(join(cwd, "scripts"));
   for (const path of [
     ".oxlintrc.json",
+    "tsconfig.scripts.json",
+    "scripts/tsconfig.json",
     "package.json",
     "scripts/package.json",
     "scripts/test-portability.mjs",
@@ -69,6 +71,10 @@ export function fixture(t: TestContext) {
     "scripts/ratchet-typescript.ts",
     "scripts/ratchet-count-rules.ts",
     "scripts/ratchet-transfer.ts",
+    "scripts/ratchet-new-entries.ts",
+    "scripts/ratchet-growth.ts",
+    "scripts/ratchet-javascript-path.ts",
+    "scripts/ratchet-allowance-file.ts",
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
