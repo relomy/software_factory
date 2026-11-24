@@ -88,7 +88,7 @@ test("the generated hooks reach the task worktree before setup runs, and the out
       ),
       []
     );
-    assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile());
+    assert.ok((await stat(join(worktreePath, ".husky/_/pre-commit"))).isFile()); // oxlint-disable-line standards/no-untracked-test-input -- the fixture generates this `.husky/_` in its own temporary tree
     const [diagnostic] = (
       await readdir(join(testFixture.root, "diagnostics"))
     ).filter((name) => name.includes("sandbox-hooks"));

@@ -1,4 +1,4 @@
-// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+/* oxlint-disable import/no-unassigned-import, standards/no-untracked-test-input -- Initialize the shared Git test environment before loading fixtures. This file tests the sandbox-hooks feature: it reads the `.husky/_` its fixtures generate in temporary trees, never the checkout's. */
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

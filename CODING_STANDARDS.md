@@ -41,5 +41,5 @@ A failing check blocks the commit or CI, so reviewers skip these.
 
 - Commit subject shape: `scripts/check-commit-subject.sh`. Formatting: `npm run format:check`. Moved paths in docs: `npm run docs:paths`.
 - Test portability, Node APIs for platform-dependent test commands: `scripts/test-portability.mjs`.
-- Grab-bag filenames (`utils`, `helpers`) and tests that need `.env`, `.husky/_` or `GITHUB_HEAD_REF`, so they fail in a clean `npm ci --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
+- Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `npm ci --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
 - The 300-line limit and every `any` value: the ratchet, `scripts/ratchet-cli.ts`. A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).

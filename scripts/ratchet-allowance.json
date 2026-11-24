@@ -29,7 +29,6 @@
   },
   "coordinator/activity-entry-paths.test.mjs": {
     "eslint(max-lines)": 1,
-    "standards(no-untracked-test-input)": 2,
     "typescript-only": 1
   },
   "coordinator/activity-entry-processes.test.mjs": {
@@ -156,7 +155,6 @@
     "typescript(no-unsafe-return)": 3
   },
   "coordinator/cli-output-summary.test.ts": {
-    "standards(no-untracked-test-input)": 1,
     "typescript(no-unsafe-argument)": 3,
     "typescript(no-unsafe-assignment)": 5
   },
@@ -252,7 +250,6 @@
     "typescript-only": 1
   },
   "coordinator/engine-run-records.test.mjs": {
-    "standards(no-untracked-test-input)": 1,
     "typescript-only": 1
   },
   "coordinator/engine-run-repository-fixtures.mjs": {
@@ -313,7 +310,6 @@
   },
   "coordinator/explore-activity.test.mjs": {
     "eslint(max-lines)": 1,
-    "standards(no-untracked-test-input)": 2,
     "typescript-only": 1
   },
   "coordinator/explore-context.mjs": {
@@ -586,7 +582,6 @@
   },
   "coordinator/report.test.mjs": {
     "eslint(max-lines)": 1,
-    "standards(no-untracked-test-input)": 2,
     "typescript-only": 1
   },
   "coordinator/resolved-model-observation.mjs": {
@@ -688,7 +683,6 @@
     "typescript-only": 1
   },
   "coordinator/sandbox-hooks-seatbelt.test.mjs": {
-    "standards(no-untracked-test-input)": 3,
     "typescript-only": 1
   },
   "coordinator/sandbox-hooks.mjs": {
@@ -696,7 +690,6 @@
   },
   "coordinator/sandbox-hooks.test.mjs": {
     "eslint(max-lines)": 1,
-    "standards(no-untracked-test-input)": 58,
     "typescript-only": 1
   },
   "coordinator/sandbox-setup.mjs": {
@@ -706,7 +699,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-ignore.test.mjs": {
-    "standards(no-untracked-test-input)": 3,
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-agent-preflight.test.mjs": {
@@ -758,7 +750,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-provider-auth.test.mjs": {
-    "standards(no-untracked-test-input)": 1,
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-sandbox-mounts.test.mjs": {
@@ -777,7 +768,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-workspace-setup.test.mjs": {
-    "standards(no-untracked-test-input)": 5,
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner.mjs": {
@@ -1024,7 +1014,6 @@
   },
   "scripts/task-workspace.test.mjs": {
     "eslint(max-lines)": 1,
-    "standards(no-untracked-test-input)": 1,
     "typescript-only": 1
   },
   "scripts/test-inventory-reporter.test.ts": {

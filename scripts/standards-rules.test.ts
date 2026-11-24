@@ -81,7 +81,7 @@ test("the same text passes in a file that is not a test", (t) => {
   assert.equal(result.status, 0, result.output);
 });
 
-test("process.env reads and other .husky paths pass in a test file", (t) => {
+test("a path that is only named or written, and tracked paths, pass in a test file", (t) => {
   const result = lint(t, {
     "case.test.ts": allowedInTests,
   });
