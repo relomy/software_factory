@@ -41,8 +41,16 @@ the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
   index for `--staged`, and `HEAD` for `--committed <comparison-revision>`.
   Partially staged files use their staged content under `--staged`.
 - **Compared with:** the merge-base with `RATCHET_BASE_REF` for default and
-  scoped runs, `HEAD` for `--staged`, and the comparison revision for
-  `--committed`.
+  scoped runs, `HEAD` for `--staged`, and the merge-base of the comparison
+  revision and `HEAD` for `--committed` (`resolveBase` in
+  `scripts/ratchet-base-allowance.ts`). On a pull request that is the point
+  where it branched, so a file main shrank, or an Allowance entry main removed,
+  after the branch point is not charged to a pull request that never touched it.
+  On a push to the default branch the comparison is already an ancestor of
+  `HEAD`, so it is used as is. This covers the Allowance growth guard as well as
+  the count check. Known residual gap: a stale pull request can regrow a file
+  main shrank after the branch point, back to its own base length, and still
+  pass; the next push-to-main run catches it after the merge.
 - **Changed files only:** only files that differ from that base are compared,
   since an unchanged file cannot have grown. The worktree run counts untracked
   files that are not ignored, and renamed-to paths count as changed. The check

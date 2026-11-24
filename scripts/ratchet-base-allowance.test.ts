@@ -184,3 +184,40 @@ test("the changed files are unknown without a base and fail closed when Git cann
       error.message.includes("cannot list the files changed")
   );
 });
+
+test("a committed comparison reads the merge-base with HEAD and fails closed without one", (t) => {
+  const root = repository();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = gitAt(root);
+  git("checkout", "-qb", "work");
+  writeFileSync(join(root, "work.ts"), "export {};\n");
+  git("add", "work.ts");
+  git("commit", "-qm", "pull request work");
+  git("checkout", "-q", "main");
+  writeFileSync(
+    join(root, "scripts/ratchet-allowance.json"),
+    '{"a.ts":{"rule":2}}\n'
+  );
+  git("commit", "-qam", "main moves on");
+  const tip = git("rev-parse", "HEAD").trim();
+  git("checkout", "-q", "work");
+  const options = {
+    git,
+    root,
+    comparison: tip,
+    snapshot: "committed" as const,
+  };
+  assert.deepEqual(readBaseAllowance(options), { "a.ts": { rule: 1 } });
+  assert.deepEqual([...(readChangedFiles(options) ?? [])], ["work.ts"]);
+  const noMergeBase = (...args: string[]) => {
+    if (args[0] === "merge-base") throw new Error("no merge base");
+    return git(...args);
+  };
+  assert.throws(
+    () => readBaseAllowance({ ...options, git: noMergeBase }),
+    (error: unknown) =>
+      error instanceof BaseAllowanceError &&
+      !error.message.includes("\n") &&
+      error.message.includes("cannot find a merge-base of")
+  );
+});
