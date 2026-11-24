@@ -1,0 +1,82 @@
+// How a run ends: the terminal state write, the outcome report, and the invocation-local registries behind them.
+import { reportRun } from "./report.mjs";
+import { persist } from "./run-persistence.mjs";
+import { publicationIntent } from "./recovery-classification.mjs";
+
+interface OutcomeState {
+  status?: string;
+  currentPhase?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  failedStage?: string;
+  publicationNeedsAttention?: boolean;
+  publication?: { pullRequest?: unknown };
+  report?: Awaited<ReturnType<typeof reportRun>>;
+  reportHistory?: unknown[];
+}
+
+interface DiagnosticsState {
+  diagnosticsRunIds?: (string | undefined)[];
+  events: object[];
+}
+
+interface TerminalObservation {
+  start?: string;
+  end?: string;
+  outcome?: string;
+}
+
+export function linkDiagnostics(
+  state: DiagnosticsState,
+  runId: string | undefined
+) {
+  state.diagnosticsRunIds ??= [];
+  state.diagnosticsRunIds.push(runId);
+  state.events.push({
+    type: "diagnostics-linked",
+    runId,
+    at: new Date().toISOString(),
+  });
+}
+
+export async function finish(
+  statePath: string,
+  state: OutcomeState,
+  status: string,
+  details: Record<string, unknown> = {}
+) {
+  state.status = status;
+  state.currentPhase = "finished";
+  state.finishedAt = new Date().toISOString();
+  Object.assign(state, details);
+  if (state.failedStage === "publication-recovery-checks")
+    state.publicationNeedsAttention = true;
+  await persist(statePath, state);
+  terminalObservations.set(state, {
+    start: state.startedAt,
+    end: state.finishedAt,
+    outcome: state.status,
+  });
+  const report = reportTargets.get(state);
+  if (report && (!state.report || reportRecoveries.has(state))) {
+    if (state.report && reportRecoveries.has(state)) {
+      state.reportHistory ??= [];
+      state.reportHistory.push(state.report);
+    }
+    // Reports are reconciled after supported recovery; failures never change the run outcome.
+    state.report = await reportRun({ report, state });
+    if (
+      state.report.status === "failed" &&
+      state.publication?.pullRequest &&
+      publicationIntent(state)
+    )
+      state.publicationNeedsAttention = true;
+    await persist(statePath, state);
+  }
+  return state;
+}
+
+export const reportTargets = new WeakMap<object, unknown>();
+export const reportRecoveries = new WeakSet<object>();
+// Invocation-local facts only: never reconstruct a root from a recovered record.
+export const terminalObservations = new WeakMap<object, TerminalObservation>();
