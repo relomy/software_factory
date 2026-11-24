@@ -242,7 +242,8 @@ function label(pair: PairSpec): string {
       block.last === block.first
         ? block.first
         : `${block.first} .. ${block.last}`;
-    return `block ${block.symbol}: ${ends}`;
+    const path = block.within ? ` > ${block.within}` : "";
+    return `block ${block.symbol}${path}: ${ends}`;
   });
   const parts = [
     ...blocks,

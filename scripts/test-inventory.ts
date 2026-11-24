@@ -18,6 +18,10 @@
 // --strip-types, except a --rename <from>=<to> the author declared; the block's
 // place in the source function must hold exactly one statement that calls the
 // extracted function, and nothing else in either function may change.
+// "<function> > try: <first> .. <last>" selects the same run inside the body of
+// the function's one try statement; its catch and finally clauses and the
+// statements around the block must stay unchanged, and a call site that returns
+// (or awaits) must do so exactly where the block's last statement did.
 // --pure-move without pairs treats all scoped files at base and at head as one pair, each side in path order.
 // --strip-types first strips the types of each .ts base and head file, for a
 // typed copy of untyped code; runtime differences then are advisory, not a gate.
@@ -45,9 +49,13 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
-  --block "<function>: <first> .. <last>"
+  --block "<function>[ > try]: <first> .. <last>"
                 with the preceding --pair: only the statements of the body of
-                this top-level function, from the one that starts with <first>
+                this top-level function (with "> try", of the body of its one
+                try statement; the catch and finally clauses and every other
+                statement must stay unchanged, and a call site that returns, or
+                awaits, must do so exactly where the block's last statement
+                did), from the one that starts with <first>
                 to the one that starts with <last> (source text, whitespace
                 ignored; each must match one statement; no ".." is one
                 statement), moved to the head function that holds it. Every
