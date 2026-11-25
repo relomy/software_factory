@@ -12,7 +12,6 @@ export type MainDeps = Parameters<typeof main>[1];
 export type CreatePhaseRunner = NonNullable<
   NonNullable<MainDeps>["createPhaseRunner"]
 >;
-export type PhaseRunner = Awaited<ReturnType<CreatePhaseRunner>>;
 export type CreateWriters = NonNullable<NonNullable<MainDeps>["createWriters"]>;
 export type RunnerArguments = Parameters<CreatePhaseRunner>;
 export type PhaseContext = Record<string, unknown>;
@@ -21,7 +20,6 @@ type RootPaths = { root: string; repository: string; stateDir: string };
 type ReviewPrEnvironment = {
   args: string[];
   createWriters: CreateWriters;
-  tracker: { getPullRequest: (number: number) => Promise<{ head: string }> };
   writes: string[];
   stateDir: string;
   baseTip: string;
@@ -127,7 +125,10 @@ export const unusedWriters = () => {
 
 export async function reviewPrEnvironment(
   body: (environment: ReviewPrEnvironment) => Promise<void>,
-  { baseConfig }: { baseConfig: string }
+  {
+    baseConfig,
+    reportedPrHead,
+  }: { baseConfig: string; reportedPrHead?: string }
 ) {
   return withRoot(async ({ root, repository, stateDir }) => {
     const remote = join(root, "remote.git");
@@ -168,7 +169,7 @@ export async function reviewPrEnvironment(
       draft: true,
       state: "open",
       branch: "factory/original",
-      head: prHead,
+      head: reportedPrHead ?? prHead,
       baseBranch: "main",
       crossRepository: false,
       body: "Unmarked pull request description",
@@ -204,7 +205,6 @@ export async function reviewPrEnvironment(
         stateDir,
       ],
       createWriters,
-      tracker,
       writes,
       stateDir,
       baseTip,
