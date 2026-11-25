@@ -5,18 +5,12 @@ import test from "node:test";
 import {
   commitFile,
   factoryJson,
-  fakeOf,
   reviewPrEnvironment,
   runCli,
   withRoot,
   writeTask,
 } from "./cli-config-fixtures.ts";
-import type {
-  CreateWriters,
-  PhaseContext,
-  PhaseRunner,
-  RunnerArguments,
-} from "./cli-config-fixtures.ts";
+import type { PhaseContext, RunnerArguments } from "./cli-config-fixtures.ts";
 
 test("model commands reject unknown providers, omitted models and fixture providers without invocation", () =>
   withRoot(async ({ root, repository, stateDir }) => {
@@ -125,9 +119,9 @@ for (const provider of ["codex", "claude"])
             : []),
         ],
         {
-          createPhaseRunner: (options: RunnerArguments[0]) => {
+          createPhaseRunner: async (options: RunnerArguments[0]) => {
             assert.deepEqual(options.modelSelection, selection);
-            return fakeOf<PhaseRunner>({
+            return {
               async run(phase: string, context: PhaseContext) {
                 assert.equal(phase, "implementation");
                 const saved = JSON.parse(
@@ -144,7 +138,7 @@ for (const provider of ["codex", "claude"])
                 assert.deepEqual(context.modelSelection, selection);
                 return { result: "question", questions: ["Which behavior?"] };
               },
-            });
+            };
           },
         }
       );
@@ -168,10 +162,10 @@ for (const provider of ["codex", "claude"])
             "review-alias",
           ],
           {
-            createWriters: fakeOf<CreateWriters>(createWriters),
-            createPhaseRunner(options: RunnerArguments[0]) {
+            createWriters,
+            async createPhaseRunner(options: RunnerArguments[0]) {
               assert.deepEqual(options.modelSelection, selection);
-              return fakeOf<PhaseRunner>({
+              return {
                 async run(phase: string, context: PhaseContext) {
                   phases.push(phase);
                   if (phase === "checks") return { result: "passed" };
@@ -182,7 +176,7 @@ for (const provider of ["codex", "claude"])
                     questions: ["Review decision?"],
                   };
                 },
-              });
+              };
             },
           }
         );

@@ -80,7 +80,7 @@ test("--review-pr with an invalid config at the base tip makes no GitHub write a
 
 test("--review-pr whose pull request head is neither local nor fetchable from origin fails with a clear message before any state or runner", () =>
   reviewPrEnvironment(
-    async ({ args, createWriters, writes, stateDir }) => {
+    async ({ args, createWriters, tracker, writes, stateDir }) => {
       const missingHead = "9".repeat(40);
       const runners = recordingRunners();
       await assert.rejects(
@@ -90,9 +90,8 @@ test("--review-pr whose pull request head is neither local nor fetchable from or
             return {
               ...writers,
               tracker: {
-                ...writers.tracker,
-                getPullRequest: async (number) => ({
-                  ...(await writers.tracker.getPullRequest(number)),
+                getPullRequest: async (number: number) => ({
+                  ...(await tracker.getPullRequest(number)),
                   head: missingHead,
                 }),
               },

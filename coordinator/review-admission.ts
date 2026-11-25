@@ -22,7 +22,7 @@ import {
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
-type CreateWriters = (options: {
+export type CreateWriters = (options: {
   repositoryPath: string;
   issue?: number;
   diagnosticsDirectory: string;

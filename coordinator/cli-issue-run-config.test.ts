@@ -7,7 +7,6 @@ import {
   commitFile,
   exists,
   factoryJson,
-  fakeOf,
   git,
   recordingRunners,
   runCli,
@@ -15,11 +14,6 @@ import {
   withRoot,
   writeTask,
 } from "./cli-config-fixtures.ts";
-import type {
-  CreatePhaseRunner,
-  CreateWriters,
-} from "./cli-config-fixtures.ts";
-
 const cli = new URL("./cli.ts", import.meta.url).pathname;
 
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
@@ -47,10 +41,14 @@ test("an issue fetch failure precedes writer and runner creation and leaves no s
             calls.push("fetch");
             throw failure;
           },
-          createWriters: fakeOf<CreateWriters>(() => calls.push("writers")),
-          createPhaseRunner: fakeOf<CreatePhaseRunner>(() =>
-            calls.push("runner")
-          ),
+          createWriters: async () => {
+            calls.push("writers");
+            throw new Error("writers must not be created");
+          },
+          createPhaseRunner: async () => {
+            calls.push("runner");
+            throw new Error("runner must not be created");
+          },
         }
       ),
       (error) => error === failure

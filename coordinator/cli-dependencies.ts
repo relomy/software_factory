@@ -1,11 +1,8 @@
 // The injectable dependencies of `main` and of the run path it hands them to. Types only: the defaults stay in `cli.ts`.
 import type { createExploreGithub } from "./explore.mjs";
-import type {
-  createActivityTracker,
-  createGhRunner,
-  createImplementationWriters,
-} from "./gh.mjs";
+import type { createActivityTracker, createGhRunner } from "./gh.mjs";
 import type { ExecutionDeps } from "./execution-inputs.ts";
+import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 
 // `createGhRunner` is untyped (its promise is `Promise<any>`); what it resolves with is the command's stdout.
@@ -15,7 +12,7 @@ export type Gh = (
 export type FetchIssue = (repo: string, issue: number) => Promise<unknown>;
 
 export interface MainDependencies {
-  createWriters?: typeof createImplementationWriters;
+  createWriters?: CreateWriters;
   createPhaseRunner?: ExecutionDeps["createPhaseRunner"];
   createExploreGithub?: typeof createExploreGithub;
   createActivityTracker?: typeof createActivityTracker;
@@ -28,7 +25,7 @@ export interface MainDependencies {
 
 // What `executeRun` takes; `main` hands it everything but the run's summary callbacks.
 export type RunDependencies = ExecutionDeps & {
-  createWriters: typeof createImplementationWriters;
+  createWriters: CreateWriters;
   fetchIssue: FetchIssue;
 };
 export type MainRunDependencies = Omit<

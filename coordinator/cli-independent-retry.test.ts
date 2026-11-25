@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fakeOf } from "./cli-config-fixtures.ts";
-import type { CreateWriters, RunnerArguments } from "./cli-config-fixtures.ts";
+import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { createGitPublisher } from "./publication.mjs";
@@ -104,10 +103,11 @@ test("an Implement request retries a rejected push and reconciles lost responses
       },
     } as Parameters<typeof createIssueReporter>[0]);
     const dependencies = {
-      createWriters: fakeOf<CreateWriters>(() => ({
+      createWriters: async () => ({
+        tracker: publication.tracker,
         publication,
         report: { reporter, issue: 29 },
-      })),
+      }),
       fetchIssue: async () => {
         assert.equal(head, undefined, "recovery uses saved issue input");
         return { title: "Improve behavior", body: "Do it." };
