@@ -12,7 +12,6 @@ export type MainDeps = Parameters<typeof main>[1];
 export type CreatePhaseRunner = NonNullable<
   NonNullable<MainDeps>["createPhaseRunner"]
 >;
-export type PhaseRunner = ReturnType<CreatePhaseRunner>;
 export type CreateWriters = NonNullable<NonNullable<MainDeps>["createWriters"]>;
 export type RunnerArguments = Parameters<CreatePhaseRunner>;
 export type PhaseContext = Record<string, unknown>;
@@ -27,14 +26,6 @@ type ReviewPrEnvironment = {
   branchPoint: string;
   prHead: string;
 };
-
-// The one `as unknown as` in these CLI config tests. The types `allowJs` infers for `main` reject the
-// partial writers and the throwing synchronous factory fakes, so each test casts only the value that
-// needs it (`fakeOf<CreateWriters>`, `fakeOf<CreatePhaseRunner>`) and every other
-// dependency stays type-checked.
-// Remove it once `main`'s dependencies are explicitly typed.
-// oxlint-disable-next-line quality/no-chained-type-assertions -- deliberate test-fake cast, until `main`'s dependencies are typed
-export const fakeOf = <T>(value: unknown): T => value as unknown as T;
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -134,7 +125,10 @@ export const unusedWriters = () => {
 
 export async function reviewPrEnvironment(
   body: (environment: ReviewPrEnvironment) => Promise<void>,
-  { baseConfig }: { baseConfig: string }
+  {
+    baseConfig,
+    reportedPrHead,
+  }: { baseConfig: string; reportedPrHead?: string }
 ) {
   return withRoot(async ({ root, repository, stateDir }) => {
     const remote = join(root, "remote.git");
@@ -175,7 +169,7 @@ export async function reviewPrEnvironment(
       draft: true,
       state: "open",
       branch: "factory/original",
-      head: prHead,
+      head: reportedPrHead ?? prHead,
       baseBranch: "main",
       crossRepository: false,
       body: "Unmarked pull request description",
@@ -210,7 +204,7 @@ export async function reviewPrEnvironment(
         "--state-dir",
         stateDir,
       ],
-      createWriters: fakeOf<CreateWriters>(createWriters),
+      createWriters,
       writes,
       stateDir,
       baseTip,
