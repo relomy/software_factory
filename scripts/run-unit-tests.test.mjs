@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -68,6 +68,29 @@ test(
     );
   }
 );
+
+test("a passing run prints only the totals line, with no dot progress", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const passing = join(root, "passing.test.mjs");
+  writeFileSync(
+    passing,
+    `import { test } from "node:test";\ntest("passes", () => {});\n`
+  );
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [fileURLToPath(runner), passing], {
+    env: childEnv,
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n"
+  );
+});
 
 test("the suite deadline kills the primary process group when ps fails", (t) => {
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
