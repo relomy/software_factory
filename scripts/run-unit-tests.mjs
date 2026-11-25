@@ -31,8 +31,6 @@ export async function runUnitTests(
       [
         "--test",
         `--test-timeout=${testTimeoutMs}`,
-        "--test-reporter=dot",
-        "--test-reporter-destination=stdout",
         `--test-reporter=${reporter}`,
         "--test-reporter-destination=stdout",
         ...files,
