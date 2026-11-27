@@ -167,6 +167,36 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
 - **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
+### Forwarded Dashboard requests
+
+Dashboard can forward `agent:implement` label events to Factory dispatch on
+`main`. The dispatch uses `operation=implement`, the issue `number`,
+`target_repo=relomy/dk_dashboard` and the GitHub issue event ID in
+`label_event_id`. The owner-only dispatch gate still applies. Before consuming
+the label, the receiver confirms that the issue is open, the label is present,
+and the latest change to that label is the specified addition by the owner.
+Stale and duplicate deliveries leave the ticket alone. The central queue and
+the normal coordinator lease are shared with other factory requests.
+
+On the runner, provision a dedicated clean checkout of Dashboard on local
+`main` with `https://github.com/relomy/dk_dashboard.git` as its sole origin
+fetch and push URL. Set `FACTORY_DASHBOARD_CHECKOUT` in Software Factory to its
+absolute path. The workflow fetches and fast-forwards it before consuming the
+label. Configure the runner with Dashboard's Node toolchain.
+
+Provision a Dashboard-scoped owner credential using the existing
+[unattended writer rules](coordinator/writer-identity.md), set
+`FACTORY_DASHBOARD_WRITER_TOKEN_FILE` in Software Factory to the absolute path
+of that file, and keep the file outside both checkouts. The Dashboard workflow
+uses a separate fine-grained owner credential with Actions write access to
+Software Factory. GitHub grants that permission at the repository level,
+including the original manual dispatch route. Keep it in a Dashboard Actions
+secret. The writer credential stays on the runner.
+
+If preparation fails, fix the reported problem and reapply the label. If the
+coordinator refuses the run after the label is consumed, inspect its Actions
+summary before requesting the work again.
+
 ### Request labels
 
 Apply `agent:implement` or `agent:explore` to an issue to request Implement or Explore. The workflow checks the request label because the operator and the writer credential can share an actor. Coordinator writes to `agent:in-progress` never match these requests.
