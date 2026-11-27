@@ -171,12 +171,11 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 
 Dashboard can forward `agent:implement` label events to Factory dispatch on
 `main`. The dispatch uses `operation=implement`, the issue `number`,
-`target_repo=relomy/dk_dashboard` and the GitHub issue event ID in
-`label_event_id`. The owner-only dispatch gate still applies. Before consuming
-the label, the receiver confirms that the issue is open, the label is present,
-and the latest change to that label is the specified addition by the owner.
-Stale and duplicate deliveries leave the ticket alone. The central queue and
-the normal coordinator lease are shared with other factory requests.
+`target_repo=relomy/dk_dashboard`. The owner-only dispatch gate still applies.
+The receiver confirms the issue is open, reads the latest request label addition
+by the owner, and checks it again immediately before consuming it. A caller can
+also specify an exact event with `label_event_id`. The central queue and the
+normal coordinator lease are shared with other factory requests.
 
 On the runner, provision a dedicated clean checkout of Dashboard on local
 `main` with `https://github.com/relomy/dk_dashboard.git` as its sole origin
