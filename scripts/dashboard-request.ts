@@ -44,18 +44,21 @@ export async function consumeDashboardRequest({
   gh: RunGh;
   prepare: () => Promise<void>;
 }) {
-  if (!/^[1-9]\d{0,8}$/u.test(number) || !/^[1-9]\d{0,15}$/u.test(eventId))
+  if (
+    !/^[1-9]\d{0,8}$/u.test(number) ||
+    (eventId !== "" && !/^[1-9]\d{0,15}$/u.test(eventId))
+  )
     throw new Error("Invalid Dashboard issue number or label event ID");
 
   const issueEndpoint = `repos/${repository}/issues/${number}`;
-  async function isCurrentRequest() {
+  async function currentRequestId() {
     const issue = JSON.parse(await gh(["api", issueEndpoint])) as Issue;
     if (
       issue.state !== "open" ||
       issue.pull_request ||
       !issue.labels.some(({ name }) => name === label)
     )
-      return false;
+      return undefined;
 
     const pages = JSON.parse(
       await gh(["api", `${issueEndpoint}/events`, "--paginate", "--slurp"])
@@ -76,17 +79,18 @@ export async function consumeDashboardRequest({
             : latest,
         undefined
       );
-    return (
+    if (
       event?.event === "labeled" &&
       event.actor?.login === operator &&
-      Number.isSafeInteger(event.id) &&
-      String(event.id) === eventId
-    );
+      Number.isSafeInteger(event.id)
+    )
+      return String(event.id);
   }
 
-  if (!(await isCurrentRequest())) return false;
+  const currentId = await currentRequestId();
+  if (!currentId || (eventId && currentId !== eventId)) return false;
   await prepare();
-  if (!(await isCurrentRequest())) return false;
+  if ((await currentRequestId()) !== currentId) return false;
   await gh(["api", `${issueEndpoint}/labels/${label}`, "--method", "DELETE"]);
   return true;
 }

@@ -16,11 +16,13 @@ function request({
   events = [[labeled]],
   prepareError,
   afterPreparation = events,
+  eventId = "41",
 }: {
   ticket?: typeof issue;
   events?: (typeof labeled)[][];
   prepareError?: Error;
   afterPreparation?: (typeof labeled)[][];
+  eventId?: string;
 } = {}) {
   const calls: string[] = [];
   const gh = async ([, endpoint = ""]: string[]) => {
@@ -36,8 +38,7 @@ function request({
   };
   return {
     calls,
-    run: () =>
-      consumeDashboardRequest({ number: "5", eventId: "41", gh, prepare }),
+    run: () => consumeDashboardRequest({ number: "5", eventId, gh, prepare }),
   };
 }
 
@@ -52,6 +53,17 @@ test("consumes the owner label only after preparing the Dashboard repository", a
     "repos/relomy/dk_dashboard/issues/5/events",
     "repos/relomy/dk_dashboard/issues/5/labels/agent:implement",
   ]);
+});
+
+test("resolves the current owner label when the forwarder omits the event ID", async () => {
+  assert.equal(await request({ eventId: "" }).run(), true);
+  assert.equal(
+    await request({
+      eventId: "",
+      events: [[{ ...labeled, actor: { login: "someone-else" } }]],
+    }).run(),
+    false
+  );
 });
 
 test("ignores removed, stale, non-owner, and duplicate label requests", async () => {

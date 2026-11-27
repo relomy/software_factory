@@ -28,7 +28,7 @@ on:
         description: Source repository for a forwarded request
         type: string
       label_event_id:
-        description: GitHub issue event ID for a forwarded request
+        description: Optional exact GitHub issue event ID for a forwarded request
         type: string
 
 concurrency:
@@ -85,8 +85,8 @@ jobs:
             :) ;;
             relomy/dk_dashboard:*)
               if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$OPERATION" != implement ] ||
-                [[ ! "$LABEL_EVENT_ID" =~ ^[1-9][0-9]{0,15}$ ]]; then
-                echo "Dashboard dispatch requires Implement and a label event ID." >&2
+                [[ -n "$LABEL_EVENT_ID" && ! "$LABEL_EVENT_ID" =~ ^[1-9][0-9]{0,15}$ ]]; then
+                echo "Dashboard dispatch requires Implement and accepts an optional label event ID." >&2
                 exit 1
               fi
               ;;
