@@ -1,0 +1,291 @@
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { parse } from "smol-toml";
+import { isSandboxReadable } from "./writer-access.mjs";
+
+const runGit = promisify(execFile);
+const slugPattern = "[a-z0-9_-]+/[a-z0-9_.-]+?";
+const slug = new RegExp(`^${slugPattern}$`);
+const consumerOrigin = new RegExp(
+  `^(?:https://github\\.com/|ssh://git@github\\.com/|git@github\\.com:)(${slugPattern})(?:\\.git)?$`,
+  "i"
+);
+const lockedOrigin = new RegExp(
+  `^(https://github\\.com/(${slugPattern})(?:\\.git)?)(?:\\?[^#\\s]*)?#([a-f0-9]{40})$`,
+  "i"
+);
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function setupError(reason: string) {
+  return new Error(`Factory private Git setup: ${reason}`);
+}
+
+async function readPrivateFile(path: string) {
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const stat = await file.stat();
+    if (
+      !stat.isFile() ||
+      stat.nlink !== 1 ||
+      stat.mode & 0o077 ||
+      stat.uid !== process.getuid?.()
+    )
+      throw setupError("grant files must be owner-only regular files");
+    return await file.readFile("utf8");
+  } finally {
+    await file.close();
+  }
+}
+
+type Request = {
+  cwd: string;
+  revision: string;
+  signal?: AbortSignal;
+  sandboxRoots?: string[];
+};
+type LockedInput = {
+  origin: string;
+  commit: string;
+  credential: string;
+  grant: string;
+};
+
+export function privateGitSetup({
+  sourcePath,
+  directory,
+  git,
+}: {
+  sourcePath: string;
+  directory: string;
+  git: string;
+}) {
+  const grantsDirectory = join(homedir(), ".config/software-factory/setup-git");
+  return async ({ cwd, revision, signal, sandboxRoots = [] }: Request) => {
+    const env = {
+      PATH: "/usr/bin:/bin",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_NO_REPLACE_OBJECTS: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    };
+    const options = {
+      env,
+      signal,
+      timeout: 120_000,
+      maxBuffer: 16 * 1024 * 1024,
+    };
+    let settings: unknown;
+    try {
+      const stat = await lstat(grantsDirectory);
+      if (
+        !stat.isDirectory() ||
+        stat.mode & 0o077 ||
+        stat.uid !== process.getuid?.()
+      )
+        throw setupError("grant directory must be owner-only");
+      settings = JSON.parse(
+        await readPrivateFile(join(grantsDirectory, "grants.json"))
+      );
+    } catch (error) {
+      if (record(error) && error.code === "ENOENT") return;
+      throw setupError("could not read the operator's setup-git/grants.json");
+    }
+    if (!record(settings)) throw setupError("invalid grants.json");
+
+    const origin = await runGit(
+      git,
+      ["config", "--local", "--get", "remote.origin.url"],
+      { ...options, cwd: sourcePath }
+    ).then(
+      ({ stdout }) => stdout.trim(),
+      () => ""
+    );
+    const consumer = consumerOrigin.exec(origin)?.[1]?.toLowerCase();
+    if (!consumer || !Object.hasOwn(settings, consumer)) return;
+    const grants = settings[consumer];
+    if (!record(grants)) throw setupError(`invalid grants for ${consumer}`);
+
+    const grantPath = await realpath(grantsDirectory);
+    if (await isSandboxReadable(grantPath, [...sandboxRoots, cwd, sourcePath]))
+      throw setupError(
+        `grant storage for ${consumer} is readable by a sandbox`
+      );
+
+    const tree = await runGit(git, ["ls-tree", revision, "--", "uv.lock"], {
+      ...options,
+      cwd,
+    }).then(
+      ({ stdout }) => stdout,
+      () => {
+        throw setupError(`cannot inspect uv.lock for ${consumer}`);
+      }
+    );
+    if (!tree) return;
+    const blob = /^100644 blob ([a-f0-9]{40})\tuv\.lock\n$/.exec(tree)?.[1];
+    if (!blob)
+      throw setupError(
+        `uv.lock must be a regular tracked file for ${consumer}`
+      );
+    let lock: unknown;
+    try {
+      const { stdout } = await runGit(git, ["cat-file", "blob", blob], {
+        ...options,
+        cwd,
+      });
+      lock = parse(stdout);
+    } catch {
+      throw setupError(`cannot read uv.lock for ${consumer}`);
+    }
+    if (!record(lock) || !Array.isArray(lock.package))
+      throw setupError(`invalid uv.lock for ${consumer}`);
+
+    const requests = new Map<string, LockedInput>();
+    for (const pkg of lock.package as unknown[]) {
+      if (
+        !record(pkg) ||
+        typeof pkg.name !== "string" ||
+        !Object.hasOwn(grants, pkg.name) ||
+        !record(pkg.source) ||
+        !Object.hasOwn(pkg.source, "git")
+      )
+        continue;
+      const grant = grants[pkg.name];
+      if (
+        !record(grant) ||
+        typeof grant.upstream !== "string" ||
+        !slug.test(grant.upstream) ||
+        typeof grant.credential !== "string" ||
+        !/^[a-zA-Z0-9_-]+$/.test(grant.credential)
+      )
+        throw setupError(`invalid upstream grant for ${consumer}`);
+      const label = `${consumer} → ${grant.upstream}`;
+      const [, requestedOrigin, upstream, commit] =
+        typeof pkg.source.git === "string"
+          ? (lockedOrigin.exec(pkg.source.git) ?? [])
+          : [];
+      if (
+        !requestedOrigin ||
+        upstream?.toLowerCase() !== grant.upstream ||
+        !commit
+      )
+        throw setupError(
+          `unapproved upstream or invalid locked commit for ${label}`
+        );
+      const existing = requests.get(requestedOrigin);
+      if (existing && existing.commit !== commit)
+        throw setupError(`conflicting locked commits for ${label}`);
+      requests.set(requestedOrigin, {
+        origin: requestedOrigin,
+        commit: commit.toLowerCase(),
+        credential: grant.credential,
+        grant: label,
+      });
+    }
+    if (!requests.size) return;
+
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const prepared = await realpath(await mkdtemp(join(directory, "git-")));
+    const gitConfig = join(prepared, "gitconfig");
+    try {
+      const prepare = async (request: LockedInput, index: number) => {
+        // Each repo is independent. Its sole ref advertises the locked commit to uv.
+        const bare = join(prepared, `input-${index}.git`);
+        const bareArgs = ["--git-dir", bare];
+        try {
+          const token = (
+            await readPrivateFile(
+              join(grantsDirectory, `${request.credential}.token`)
+            )
+          ).trim();
+          if (
+            !/^github_pat_[A-Za-z0-9_]+$/.test(token) ||
+            token === process.env.GH_TOKEN ||
+            token === process.env.GITHUB_TOKEN
+          )
+            throw setupError("invalid credential");
+          await runGit(
+            git,
+            [
+              "init",
+              "--bare",
+              "--initial-branch=prepared",
+              "--template=",
+              bare,
+            ],
+            {
+              ...options,
+              cwd: prepared,
+            }
+          );
+          await runGit(
+            git,
+            [
+              ...bareArgs,
+              "-c",
+              "http.followRedirects=false",
+              "-c",
+              "credential.helper=",
+              "fetch",
+              "--no-tags",
+              "--no-write-fetch-head",
+              request.origin,
+              `${request.commit}:refs/heads/prepared`,
+            ],
+            {
+              ...options,
+              cwd: prepared,
+              env: {
+                ...env,
+                GIT_CONFIG_COUNT: "1",
+                GIT_CONFIG_KEY_0: `http.${request.origin}.extraHeader`,
+                GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+              },
+            }
+          );
+          const { stdout } = await runGit(
+            git,
+            [...bareArgs, "rev-parse", "refs/heads/prepared^{commit}"],
+            { ...options, cwd: prepared }
+          );
+          if (stdout.trim() !== request.commit)
+            throw setupError("unexpected fetched commit");
+        } catch {
+          signal?.throwIfAborted();
+          throw setupError(
+            `cannot fetch the locked commit for ${request.grant}. Check the repository-scoped read grant, expiry and commit availability.`
+          );
+        }
+        await runGit(
+          git,
+          [
+            "config",
+            "--file",
+            gitConfig,
+            "--add",
+            `url.${pathToFileURL(bare).href}.insteadOf`,
+            request.origin,
+          ],
+          { ...options, cwd: prepared }
+        );
+      };
+      for (const [index, request] of [...requests.values()].entries())
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each input adds a rewrite to the same Git config.
+        await prepare(request, index);
+      return { directory: prepared, gitConfig };
+    } catch (error) {
+      await rm(prepared, { recursive: true, force: true });
+      throw error;
+    }
+  };
+}

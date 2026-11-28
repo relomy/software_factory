@@ -35,6 +35,7 @@ import {
 } from "./sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
+import { privateGitSetup } from "./private-git-setup.ts";
 import {
   observeCodexTurn,
   observeOperation,
@@ -371,7 +372,6 @@ export class SandcastlePhaseRunner {
       this.gitToolPath,
       this.sourceRepositoryPath,
       this.branch,
-      // An independent run reopens at its recorded head (verified against the task ref above), not its base.
       this.runRepository ? expectedHead : this.task.input.head
     );
     // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
@@ -384,12 +384,9 @@ export class SandcastlePhaseRunner {
         this.sourceRepositoryPath,
         ["pyproject.toml"]
       );
-      // resolveGitTool above ran xcrun on the host, so its cache file exists when xcrun works at all.
       const xcrunCachePath = (
         await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
       )[0];
-      // Native managed named-branch worktree beneath the source checkout; no external clone and no fallback.
-      // Model phases and checks get separate sandboxes on it: only checks see the host /tmp (see the README).
       this.nativeExecutionStarted =
         this.sandboxProvider === seatbelt ||
         this.requiresTerminationConfirmation(this.sandboxProvider);
@@ -398,16 +395,20 @@ export class SandcastlePhaseRunner {
         worktree: {
           cwd: this.sourceRepositoryPath,
           branch: this.branch,
-          baseBranch: this.task.input.head,
+          baseBranch: expectedHead,
         },
         sandboxProvider: this.sandboxProvider,
-        // The repo's setup runs in the model sandbox only (see task-sandboxes.mjs for why it is not a hook).
         setupCommands: this.setup,
+        prepareSetup: privateGitSetup({
+          sourcePath:
+            this.runRepository?.sourcePath ?? this.sourceRepositoryPath,
+          directory: `${this.runtimeDirectory}-setup-inputs`,
+          git: gitToolPath,
+        }),
         setupTimeoutMs: this.commandTimeoutMs,
         recordSetup: (record) => this.writeSetupDiagnostic(record),
         recordModelSetup: (record) =>
           observeSetup(observation, "model", record),
-        // Host-side, before setup: the hooks the model's commits need (see sandbox-hooks.mjs).
         prepareWorktree: (worktreePath) =>
           this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
         signal,
@@ -418,7 +419,6 @@ export class SandcastlePhaseRunner {
           this.cleanupFailure ??= error;
         },
         recordTaskWorkspace: this.recordTaskWorkspace,
-        // Sandcastle keeps a dirty worktree and the branch after close; a baseline worktree is throwaway.
         discardWorktree: ({ worktreePath, branch }) =>
           this.discardWorktree({ worktreePath, branch }),
         optionsFor: (scope) =>

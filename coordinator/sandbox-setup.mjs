@@ -52,6 +52,7 @@ export async function runSetupCommand(
     attempt,
     commandIndex,
     workingDirectory,
+    gitConfig,
     setupTimeoutMs,
     signal,
     recordSetup,
@@ -106,7 +107,10 @@ export async function runSetupCommand(
     if (signal?.aborted) onAbort();
   });
   try {
-    const running = sandbox.exec(command, {
+    const setupCommand = gitConfig
+      ? `(export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='${gitConfig.replaceAll("'", "'\\''")}';\n${command}\n)`
+      : command;
+    const running = sandbox.exec(setupCommand, {
       onLine: (line) => {
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
           -OUTPUT_TAIL_LIMIT

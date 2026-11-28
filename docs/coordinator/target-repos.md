@@ -54,3 +54,7 @@ Publication runs the recorded setup commands again, host-side and outside Seatbe
 This is not enforced by code: make `checks` match the CI jobs required to merge, so a factory pull request that passes the factory's checks does not fail CI. This repository follows it: its CI runs `format:check` and `npm test` (see `.github/workflows/ci.yml`), and its `.factory.json` lists both.
 
 A check child that scrubs its environment and runs from `/` should pass `TMPDIR` through to its own children; see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md).
+
+## Private Git dependencies
+
+For operator-provisioned private Git dependencies in `uv.lock`, see [Private Git setup for sandbox runs](private-git-setup.md).
