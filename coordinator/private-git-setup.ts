@@ -1,14 +1,11 @@
-import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import { parse } from "smol-toml";
 import { isSandboxReadable } from "./writer-access.mjs";
 
-const runGit = promisify(execFile);
 const slugPattern = "[a-z0-9_-]+/[a-z0-9_.-]+?";
 const slug = new RegExp(`^${slugPattern}$`);
 const consumerOrigin = new RegExp(
@@ -60,17 +57,25 @@ type LockedInput = {
   credential: string;
   grant: string;
 };
+type GitOptions = {
+  cwd: string;
+  env: Record<string, string>;
+  signal?: AbortSignal;
+  timeout: number;
+  maxBuffer: number;
+};
 
 export function privateGitSetup({
   sourcePath,
   directory,
-  git,
+  executeGit,
+  grantsDirectory = join(homedir(), ".config/software-factory/setup-git"),
 }: {
   sourcePath: string;
   directory: string;
-  git: string;
+  executeGit: (args: string[], options: GitOptions) => Promise<string>;
+  grantsDirectory?: string;
 }) {
-  const grantsDirectory = join(homedir(), ".config/software-factory/setup-git");
   return async ({ cwd, revision, signal, sandboxRoots = [] }: Request) => {
     const env = {
       PATH: "/usr/bin:/bin",
@@ -103,12 +108,11 @@ export function privateGitSetup({
     }
     if (!record(settings)) throw setupError("invalid grants.json");
 
-    const origin = await runGit(
-      git,
+    const origin = await executeGit(
       ["config", "--local", "--get", "remote.origin.url"],
       { ...options, cwd: sourcePath }
     ).then(
-      ({ stdout }) => stdout.trim(),
+      (stdout) => stdout.trim(),
       () => ""
     );
     const consumer = consumerOrigin.exec(origin)?.[1]?.toLowerCase();
@@ -122,11 +126,11 @@ export function privateGitSetup({
         `grant storage for ${consumer} is readable by a sandbox`
       );
 
-    const tree = await runGit(git, ["ls-tree", revision, "--", "uv.lock"], {
+    const tree = await executeGit(["ls-tree", revision, "--", "uv.lock"], {
       ...options,
       cwd,
     }).then(
-      ({ stdout }) => stdout,
+      (stdout) => stdout,
       () => {
         throw setupError(`cannot inspect uv.lock for ${consumer}`);
       }
@@ -139,7 +143,7 @@ export function privateGitSetup({
       );
     let lock: unknown;
     try {
-      const { stdout } = await runGit(git, ["cat-file", "blob", blob], {
+      const stdout = await executeGit(["cat-file", "blob", blob], {
         ...options,
         cwd,
       });
@@ -214,8 +218,7 @@ export function privateGitSetup({
             token === process.env.GITHUB_TOKEN
           )
             throw setupError("invalid credential");
-          await runGit(
-            git,
+          await executeGit(
             [
               "init",
               "--bare",
@@ -228,8 +231,7 @@ export function privateGitSetup({
               cwd: prepared,
             }
           );
-          await runGit(
-            git,
+          await executeGit(
             [
               ...bareArgs,
               "-c",
@@ -253,8 +255,7 @@ export function privateGitSetup({
               },
             }
           );
-          const { stdout } = await runGit(
-            git,
+          const stdout = await executeGit(
             [...bareArgs, "rev-parse", "refs/heads/prepared^{commit}"],
             { ...options, cwd: prepared }
           );
@@ -266,18 +267,24 @@ export function privateGitSetup({
             `cannot fetch the locked commit for ${request.grant}. Check the repository-scoped read grant, expiry and commit availability.`
           );
         }
-        await runGit(
-          git,
-          [
-            "config",
-            "--file",
-            gitConfig,
-            "--add",
-            `url.${pathToFileURL(bare).href}.insteadOf`,
-            request.origin,
-          ],
-          { ...options, cwd: prepared }
-        );
+        try {
+          await executeGit(
+            [
+              "config",
+              "--file",
+              gitConfig,
+              "--add",
+              `url.${pathToFileURL(bare).href}.insteadOf`,
+              request.origin,
+            ],
+            { ...options, cwd: prepared }
+          );
+        } catch {
+          signal?.throwIfAborted();
+          throw setupError(
+            `cannot configure the prepared input for ${request.grant}`
+          );
+        }
       };
       for (const [index, request] of [...requests.values()].entries())
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each input adds a rewrite to the same Git config.

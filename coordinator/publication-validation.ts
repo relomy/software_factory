@@ -12,9 +12,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import {
+  createHostGitExecutor,
+  resolveCommandLineToolsGit,
+} from "./host-git-tool.mjs";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
+import { createOutputTail, writeHookOutputTail } from "./push-output.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
 
@@ -34,6 +38,8 @@ export async function validatePublication({
   ref,
   destination,
   setupCommands,
+  diagnosticsDirectory,
+  env,
   git,
 }: {
   sourcePath: string;
@@ -43,6 +49,8 @@ export async function validatePublication({
   ref: string;
   destination: string;
   setupCommands: string[];
+  diagnosticsDirectory?: string;
+  env: NodeJS.ProcessEnv;
   git: (cwd: string, ...args: string[]) => string;
 }) {
   const root = await realpath(
@@ -68,6 +76,9 @@ export async function validatePublication({
     });
     try {
       const checkout = await realpath(worktree.worktreePath);
+      const configured = resolveHooksDirectory(home, git);
+      const original = join(configured.directory, "pre-push");
+      const required = await executable(original);
       const hooks = await provisionSandboxHooks({
         sourcePath: home,
         worktreePath: checkout,
@@ -77,9 +88,7 @@ export async function validatePublication({
         throw new Error(`Publication hooks are unavailable: ${hooks.reason}`);
       let hook;
       if ("location" in hooks && hooks.location === "git-directory") {
-        const native = resolveHooksDirectory(home, git);
-        const original = join(native.directory, "pre-push");
-        if (await executable(original)) {
+        if (required) {
           hook = join(validation, ".git", "hooks", "pre-push");
           await mkdir(dirname(hook), { recursive: true });
           await copyFile(original, hook);
@@ -87,6 +96,9 @@ export async function validatePublication({
       } else if ("directory" in hooks && typeof hooks.directory === "string") {
         hook = resolve(checkout, hooks.directory, "pre-push");
       }
+      const hadExecutable = hook !== undefined && (await executable(hook));
+      if (required && !hadExecutable)
+        throw new Error("Publication required pre-push hook is unavailable");
       if (
         git(checkout, "rev-parse", "HEAD") !== commit ||
         git(checkout, "status", "--porcelain", "--untracked-files=all")
@@ -98,7 +110,7 @@ export async function validatePublication({
         ? await privateGitSetup({
             sourcePath,
             directory: join(root, "inputs"),
-            git: gitTool,
+            executeGit: createHostGitExecutor(gitTool),
           })({
             cwd: checkout,
             revision: commit,
@@ -158,7 +170,12 @@ export async function validatePublication({
             throw error;
           });
         }
-        if (hook && (await executable(hook))) {
+        const available = hook !== undefined && (await executable(hook));
+        if (hadExecutable && !available)
+          throw new Error(
+            "Publication required pre-push hook is unavailable after setup"
+          );
+        if (hook && available) {
           const stdin =
             old === commit
               ? ""
@@ -168,13 +185,21 @@ export async function validatePublication({
             { stdin }
           );
           const prePushHook = { checkout, exitCode: result.exitCode };
-          if (result.exitCode !== 0)
+          if (result.exitCode !== 0) {
+            const output = createOutputTail();
+            output.retain(Buffer.from(result.stdout ?? ""));
+            output.retain(Buffer.from(result.stderr ?? ""));
+            const path = await writeHookOutputTail(
+              diagnosticsDirectory,
+              output.redacted(env)
+            );
             throw Object.assign(
               new Error(
-                `Publication pre-push hook exited with code ${result.exitCode}\n${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-4000)}`
+                `Publication pre-push hook exited with code ${result.exitCode}${path ? `. Hook output at ${path}` : ""}`
               ),
               { prePushHook }
             );
+          }
           return prePushHook;
         }
       } finally {

@@ -55,6 +55,7 @@ import { gitChildEnv } from "./git-env.mjs";
 import { hostGitPassthroughStderr } from "./host-git.mjs";
 import {
   captureRepositorySnapshot,
+  createHostGitExecutor,
   ensureLocalBranch,
   resolveCommandLineToolsGit,
 } from "./host-git-tool.mjs";
@@ -193,7 +194,6 @@ export class SandcastlePhaseRunner {
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
     this.runId = runId;
     this.cacheDirectory = resolve(cacheDirectory);
-    this.gitToolPath = undefined;
     this.sandbox = undefined;
     this.taskSandboxes = undefined;
     this.phaseCounts = new Map();
@@ -403,7 +403,7 @@ export class SandcastlePhaseRunner {
           sourcePath:
             this.runRepository?.sourcePath ?? this.sourceRepositoryPath,
           directory: `${this.runtimeDirectory}-setup-inputs`,
-          git: gitToolPath,
+          executeGit: createHostGitExecutor(gitToolPath),
         }),
         setupTimeoutMs: this.commandTimeoutMs,
         recordSetup: (record) => this.writeSetupDiagnostic(record),

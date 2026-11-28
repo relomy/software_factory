@@ -414,7 +414,11 @@ export function createGitPublisher({
   access,
   diagnosticsDirectory,
 }) {
-  const run = async (args, cwd = repositoryPath, validated = false) => {
+  const run = async (
+    args,
+    cwd = repositoryPath,
+    { transport = "ordinary" } = {}
+  ) => {
     const network = ["push", "ls-remote"].includes(args[0]);
     if (network) {
       access?.assertActive(cwd);
@@ -441,28 +445,21 @@ export function createGitPublisher({
         if (args[0] === "push") args.splice(1, 0, "--recurse-submodules=no");
       }
     }
+    const childEnv = gitChildEnv({
+      ...process.env,
+      GIT_TERMINAL_PROMPT: "0",
+      ...env,
+      ...access?.env,
+    });
     try {
-      if (args[0] === "push" && access && !validated)
+      if (args[0] === "push" && access && transport !== "validated-push")
         return await runObservedPush({
           args,
           cwd,
-          env: gitChildEnv({
-            ...process.env,
-            GIT_TERMINAL_PROMPT: "0",
-            ...env,
-            ...access.env,
-          }),
+          env: childEnv,
           diagnosticsDirectory,
         });
-      return await execFileAsync("git", args, {
-        cwd,
-        env: gitChildEnv({
-          ...process.env,
-          GIT_TERMINAL_PROMPT: "0",
-          ...env,
-          ...access?.env,
-        }),
-      });
+      return await execFileAsync("git", args, { cwd, env: childEnv });
     } catch (error) {
       if (network && access) {
         // execFile errors include arguments and raw output. Retain only closed
@@ -625,6 +622,8 @@ export function createGitPublisher({
         ref,
         destination,
         setupCommands,
+        diagnosticsDirectory,
+        env: { ...process.env, ...env, ...access?.env },
         git: hostGit,
       });
       const result = await run(
@@ -638,7 +637,7 @@ export function createGitPublisher({
           `${commit}:${ref}`,
         ],
         home,
-        true
+        { transport: "validated-push" }
       );
       if (
         expected !== commit &&

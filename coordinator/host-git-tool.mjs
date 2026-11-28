@@ -1,6 +1,16 @@
 // Host Git tool resolution, task-branch pinning and repository snapshots. Each takes its Git tool path as a parameter.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { gitChildEnv } from "./git-env.mjs";
+
+const execFileAsync = promisify(execFile);
+
+export function createHostGitExecutor(gitToolPath) {
+  return async (args, options) =>
+    (
+      await execFileAsync(gitToolPath, args, { ...options, encoding: "utf8" })
+    ).stdout.toString();
+}
 
 export async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
   const git = (args) =>
@@ -25,8 +35,8 @@ export async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
 }
 
 // Production default: macOS Command Line Tools Git via xcrun. Tests inject a different resolver.
-export function resolveCommandLineToolsGit(execFile = execFileSync) {
-  const gitToolPath = execFile("/usr/bin/xcrun", ["--find", "git"], {
+export function resolveCommandLineToolsGit(execute = execFileSync) {
+  const gitToolPath = execute("/usr/bin/xcrun", ["--find", "git"], {
     encoding: "utf8",
     env: gitChildEnv(),
   }).trim();

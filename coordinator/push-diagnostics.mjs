@@ -2,10 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { constants } from "node:fs";
 import {
   access,
-  chmod,
-  open,
   mkdtemp,
-  mkdir,
   readdir,
   rm,
   stat,
@@ -16,7 +13,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gitChildEnv } from "./git-env.mjs";
-import { createOutputTail, failureReason } from "./push-output.mjs";
+import {
+  createOutputTail,
+  failureReason,
+  writeHookOutputTail,
+} from "./push-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -134,30 +135,12 @@ export async function runObservedPush({
           prePush
         );
       // The retained tail is hook output (#339). A push that failed after its hook passed leaves transport output unretained.
-      let hookOutputPath;
-      const tail = outputTail.redacted(env);
-      if (hookFailed && diagnosticsDirectory && tail) {
-        await mkdir(diagnosticsDirectory, { recursive: true, mode: 0o700 });
-        await chmod(diagnosticsDirectory, 0o700);
-        hookOutputPath = join(
-          diagnosticsDirectory,
-          "push-hook-output-tail.log"
-        );
-        const output = await open(
-          hookOutputPath,
-          constants.O_WRONLY |
-            constants.O_CREAT |
-            constants.O_TRUNC |
-            constants.O_NOFOLLOW,
-          0o600
-        );
-        try {
-          await output.chmod(0o600);
-          await output.writeFile(tail);
-        } finally {
-          await output.close();
-        }
-      }
+      const hookOutputPath = hookFailed
+        ? await writeHookOutputTail(
+            diagnosticsDirectory,
+            outputTail.redacted(env)
+          )
+        : undefined;
       throw Object.assign(new Error("Git push failed"), {
         code: result.code,
         signal: result.signal,

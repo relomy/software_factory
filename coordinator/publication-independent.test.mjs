@@ -20,7 +20,6 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-const hostGit = (cwd, ...args) => git(cwd, ...args);
 
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
 async function fixture(t, { hook, ignore } = {}) {
@@ -49,7 +48,7 @@ async function fixture(t, { hook, ignore } = {}) {
     taskId: "issue-8",
     taskRef: "refs/heads/factory-work",
     directory: join(root, "runtime"),
-    git: hostGit,
+    git,
     record: async () => {},
   });
   const repo = runRepository.repositoryPath;
@@ -77,17 +76,18 @@ async function fixture(t, { hook, ignore } = {}) {
     repo,
     commitInRun,
     sourceSnapshot,
-    publisher: createGitPublisher({ repositoryPath: source }),
+    publisher: createGitPublisher({
+      repositoryPath: source,
+      diagnosticsDirectory: join(root, "diagnostics"),
+    }),
   };
 }
 
 const ref = "refs/heads/factory/issue-8";
-
 test("publishes the approved head from independent storage to the resolved remote and leaves the source unchanged", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
   const before = f.sourceSnapshot();
-
   assert.equal(
     await f.publisher.remoteBranchSha({
       branch: "factory/issue-8",
@@ -101,14 +101,12 @@ test("publishes the approved head from independent storage to the resolved remot
     startingCommit: f.startingCommit,
     runRepository: f.runRepository,
   });
-
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.deepEqual(f.sourceSnapshot(), before);
   assert.throws(() => git(f.source, "cat-file", "-e", `${head}^{commit}`));
   assert.equal(git(f.repo, "remote"), "");
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
-
 test("the pre-push hook runs against a clean checkout of the approved head, not model task files", async (t) => {
   const f = await fixture(t, {
     hook: '#!/bin/sh\ntest -z "$(git status --porcelain)" && test "$(cat f.txt)" = two\n',
@@ -116,18 +114,15 @@ test("the pre-push hook runs against a clean checkout of the approved head, not 
   const head = await f.commitInRun("two\n");
   await writeFile(join(f.repo, "dirty.txt"), "uncommitted model file\n");
   await writeFile(join(f.repo, "f.txt"), "dirty edit\n");
-
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
     commit: head,
     startingCommit: f.startingCommit,
     runRepository: f.runRepository,
   });
-
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.equal(await readFile(join(f.repo, "f.txt"), "utf8"), "dirty edit\n");
 });
-
 test("the repository's setup runs in the publication checkout before the pre-push hook, without the writer credential", async (t) => {
   const f = await fixture(t, {
     ignore: "deps/\nseen-token",
@@ -140,7 +135,6 @@ test("the repository's setup runs in the publication checkout before the pre-pus
   t.after(() => {
     delete process.env.FACTORY_WRITER_TOKEN;
   });
-
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
     commit: head,
@@ -152,11 +146,9 @@ test("the repository's setup runs in the publication checkout before the pre-pus
       'printf "%s|%s" "$(git rev-parse HEAD)" "${FACTORY_WRITER_TOKEN-unset}" > deps/installed',
     ],
   });
-
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
-
 test("setup sees an allowlisted environment with package lifecycle scripts disabled", async (t) => {
   const f = await fixture(t, {
     ignore: "seen-env",
@@ -169,7 +161,6 @@ test("setup sees an allowlisted environment with package lifecycle scripts disab
     delete process.env.UNRELATED_SECRET;
     delete process.env.npm_config_ignore_scripts;
   });
-
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
     commit: head,
@@ -179,10 +170,8 @@ test("setup sees an allowlisted environment with package lifecycle scripts disab
       'printf "%s|%s|%s" "${npm_config_ignore_scripts-unset}" "${UNRELATED_SECRET-unset}" "$(command -v git >/dev/null && echo git-on-path)" > seen-env',
     ],
   });
-
   assert.equal(git(f.remote, "rev-parse", ref), head);
 });
-
 test("a failing setup command blocks publication and names the command", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
@@ -199,7 +188,6 @@ test("a failing setup command blocks publication and names the command", async (
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
-
 test("a setup failure exposes only its bounded summary, without the raw subprocess cause", async (t) => {
   const f = await fixture(t);
   const canary = "synthetic-setup-output-canary";
@@ -229,7 +217,6 @@ test("a setup failure exposes only its bounded summary, without the raw subproce
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
-
 test("publishDraftPullRequest hands the run's recorded setup commands to the publisher", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
@@ -263,25 +250,38 @@ test("publishDraftPullRequest hands the run's recorded setup commands to the pub
   );
   assert.deepEqual(seen, [["npm run setup"]]);
 });
-
-test("a failing pre-push hook blocks publication and its output is in the error", async (t) => {
+test("a failing pre-push hook blocks publication and keeps redacted output in a private log", async (t) => {
   const f = await fixture(t, {
-    hook: '#!/bin/sh\necho "hook says: tests failed" >&2\nexit 1\n',
+    hook: "#!/bin/sh\necho hook-diagnostic >&2\necho Authorization: secret >&2\nexit 1\n",
   });
   const head = await f.commitInRun("two\n");
-  await assert.rejects(
+  const path = join(f.root, "diagnostics", "push-hook-output-tail.log");
+  const publish = (setupCommands) =>
     f.publisher.publishBranch({
       branch: "factory/issue-8",
       commit: head,
       startingCommit: f.startingCommit,
       runRepository: f.runRepository,
-    }),
-    /hook says: tests failed/u
+      setupCommands,
+    });
+  await assert.rejects(
+    publish(["chmod -x .githooks/pre-push"]),
+    /required pre-push hook is unavailable/u
+  );
+  assert.throws(() => git(f.remote, "rev-parse", ref));
+  await assert.rejects(
+    publish([]),
+    (error) =>
+      error.message.includes(path) &&
+      !/hook-diagnostic|secret/u.test(error.message)
+  );
+  assert.match(
+    await readFile(path, "utf8"),
+    /hook-diagnostic\nAuthorization: \[REDACTED\]/u
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
-
 test("initial publication force-replaces the remote branch and updates lease against the expected head", async (t) => {
   const f = await fixture(t);
   git(f.source, "push", "-q", "origin", `${f.startingCommit}:${ref}`);
@@ -294,13 +294,11 @@ test("initial publication force-replaces the remote branch and updates lease aga
       runRepository: f.runRepository,
       ...extra,
     });
-
   // A branch left by an earlier attempt that is not an ancestor is replaced by the initial force push.
   git(f.source, "commit", "-q", "--allow-empty", "-m", "stray");
   git(f.source, "push", "-q", "--force", "origin", `HEAD:${ref}`);
   await call(first);
   assert.equal(git(f.remote, "rev-parse", ref), first);
-
   const second = await f.commitInRun("three\n");
   await assert.rejects(call(second, { expectedRemoteSha: f.startingCommit }));
   assert.equal(git(f.remote, "rev-parse", ref), first);
