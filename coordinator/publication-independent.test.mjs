@@ -111,14 +111,11 @@ test("publishes the approved head from independent storage to the resolved remot
 
 test("the pre-push hook runs against a clean checkout of the approved head, not model task files", async (t) => {
   const f = await fixture(t, {
-    hook: '#!/bin/sh\nprintf "%s\\n%s\\n" "$(git rev-parse HEAD)" "$(git status --porcelain)" > "$HOOK_OUT"\n',
+    hook: '#!/bin/sh\ntest -z "$(git status --porcelain)" && test "$(cat f.txt)" = two\n',
   });
   const head = await f.commitInRun("two\n");
   await writeFile(join(f.repo, "dirty.txt"), "uncommitted model file\n");
   await writeFile(join(f.repo, "f.txt"), "dirty edit\n");
-  const out = join(f.root, "hook-out");
-  process.env.HOOK_OUT = out;
-  t.after(() => delete process.env.HOOK_OUT);
 
   await f.publisher.publishBranch({
     branch: "factory/issue-8",
@@ -127,7 +124,6 @@ test("the pre-push hook runs against a clean checkout of the approved head, not 
     runRepository: f.runRepository,
   });
 
-  assert.equal(await readFile(out, "utf8"), `${head}\n\n`);
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.equal(await readFile(join(f.repo, "f.txt"), "utf8"), "dirty edit\n");
 });
@@ -135,14 +131,13 @@ test("the pre-push hook runs against a clean checkout of the approved head, not 
 test("the repository's setup runs in the publication checkout before the pre-push hook, without the writer credential", async (t) => {
   const f = await fixture(t, {
     ignore: "deps/\nseen-token",
-    hook: '#!/bin/sh\ntest -f deps/installed && cp deps/installed "$HOOK_OUT"\n',
+    hook: '#!/bin/sh\ntest "$(cat deps/installed)" = "$(git rev-parse HEAD)|unset" && /bin/sh -c \'test -z "$FACTORY_WRITER_TOKEN"\'\n',
   });
   const head = await f.commitInRun("two\n");
-  const out = join(f.root, "hook-out");
-  process.env.HOOK_OUT = out;
+  const credential = join(f.root, "writer-credential");
+  await writeFile(credential, "synthetic secret", { mode: 0o600 });
   process.env.FACTORY_WRITER_TOKEN = "writer-secret";
   t.after(() => {
-    delete process.env.HOOK_OUT;
     delete process.env.FACTORY_WRITER_TOKEN;
   });
 
@@ -152,12 +147,12 @@ test("the repository's setup runs in the publication checkout before the pre-pus
     startingCommit: f.startingCommit,
     runRepository: f.runRepository,
     setupCommands: [
+      `! ( : < '${credential}' )`,
       "mkdir deps",
       'printf "%s|%s" "$(git rev-parse HEAD)" "${FACTORY_WRITER_TOKEN-unset}" > deps/installed',
     ],
   });
 
-  assert.equal(await readFile(out, "utf8"), `${head}|unset`);
   assert.equal(git(f.remote, "rev-parse", ref), head);
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
 });
@@ -165,15 +160,12 @@ test("the repository's setup runs in the publication checkout before the pre-pus
 test("setup sees an allowlisted environment with package lifecycle scripts disabled", async (t) => {
   const f = await fixture(t, {
     ignore: "seen-env",
-    hook: '#!/bin/sh\ncp seen-env "$HOOK_OUT"\n',
+    hook: '#!/bin/sh\ntest "$(cat seen-env)" = "true|unset|git-on-path"\n',
   });
   const head = await f.commitInRun("two\n");
-  const out = join(f.root, "hook-out");
-  process.env.HOOK_OUT = out;
   process.env.UNRELATED_SECRET = "operator-secret";
   process.env.npm_config_ignore_scripts = "false";
   t.after(() => {
-    delete process.env.HOOK_OUT;
     delete process.env.UNRELATED_SECRET;
     delete process.env.npm_config_ignore_scripts;
   });
@@ -188,7 +180,7 @@ test("setup sees an allowlisted environment with package lifecycle scripts disab
     ],
   });
 
-  assert.equal(await readFile(out, "utf8"), "true|unset|git-on-path");
+  assert.equal(git(f.remote, "rev-parse", ref), head);
 });
 
 test("a failing setup command blocks publication and names the command", async (t) => {
@@ -202,7 +194,7 @@ test("a failing setup command blocks publication and names the command", async (
       runRepository: f.runRepository,
       setupCommands: ["echo broken >&2; exit 3"],
     }),
-    /Publication setup exited with code 3: echo broken >&2; exit 3/u
+    /Setup command failed in the publication validation sandbox \(exit code 3\): echo broken >&2; exit 3/u
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
   assert.equal(git(f.repo, "worktree", "list").split("\n").length, 1);
@@ -226,7 +218,10 @@ test("a setup failure exposes only its bounded summary, without the raw subproce
       setupCommands: ["node setup-failure.mjs"],
     }),
     (error) => {
-      assert.match(error.message, /Publication setup exited with code 3/);
+      assert.match(
+        error.message,
+        /Setup command failed in the publication validation sandbox \(exit code 3\)/
+      );
       assert.equal(error.cause, undefined);
       assert.equal(inspect(error, { depth: null }).includes(canary), false);
       return true;

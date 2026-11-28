@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { isAbsolute, dirname, join, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { validatePublication } from "./publication-validation.ts";
 import { runObservedPush } from "./push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -53,8 +53,8 @@ function reviewedPullRequestBody({
 //   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
 // `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
 // created body carries a `Closes <ref>` line so the issue closes on merge.
-// Initial publication replaces the remote branch (it is regenerated from the recorded starting commit);
-// every later update uses an expected-SHA lease. The remote ref is read before and verified after, so a
+// Independent publication replaces the observed remote branch under an explicit lease.
+// The remote ref is read before and verified after, so a
 // retry never trusts recorded state alone. `update` marks a call that must lease against an existing
 // remote branch even when the run has no recorded publication.
 export async function publishDraftPullRequest({
@@ -122,7 +122,7 @@ export async function publishDraftPullRequest({
       );
     if (reportOnly) return prior;
   }
-  let expectedRemoteSha;
+  let expectedRemoteSha = state.runRepository ? remoteSha : undefined;
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
       throw new Error(
@@ -143,7 +143,9 @@ export async function publishDraftPullRequest({
       commit,
       startingCommit: state.startingCommit,
       ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
-      ...(recovery ? { requireAbsent: true } : {}),
+      ...(recovery || (state.runRepository && !remoteSha)
+        ? { requireAbsent: true }
+        : {}),
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
     });
@@ -403,7 +405,7 @@ export async function completeReview({ publication, task, state }) {
 // empty and git uses its ambient credentials.
 // A call that names a `runRepository` (a run in independent storage) never touches `repositoryPath`'s objects
 // or refs: the remote is resolved from that source configuration (read only) to an explicit URL, and the
-// push runs from a clean checkout of the approved head created in the run repository, which has no remotes.
+// push runs from the run repository, which has no remotes. Validation uses its own repository.
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
@@ -412,7 +414,7 @@ export function createGitPublisher({
   access,
   diagnosticsDirectory,
 }) {
-  const run = async (args, cwd = repositoryPath) => {
+  const run = async (args, cwd = repositoryPath, validated = false) => {
     const network = ["push", "ls-remote"].includes(args[0]);
     if (network) {
       access?.assertActive(cwd);
@@ -440,7 +442,7 @@ export function createGitPublisher({
       }
     }
     try {
-      if (args[0] === "push" && access)
+      if (args[0] === "push" && access && !validated)
         return await runObservedPush({
           args,
           cwd,
@@ -597,98 +599,57 @@ export function createGitPublisher({
         };
       }
       const destination = await intended(runRepository, recovery);
-      const checkout = await mkdtemp(join(dirname(home), "publication-"));
-      try {
-        await run(["worktree", "add", "--detach", checkout, commit], home);
-        const hooks = await provisionSandboxHooks({
-          sourcePath: home,
-          worktreePath: checkout,
-          git: hostGit,
-        });
-        if (hooks.outcome === "unavailable")
+      if (destination.includes("://")) {
+        const url = new URL(destination);
+        if (
+          url.password ||
+          url.search ||
+          (url.username && url.protocol !== "ssh:")
+        )
           throw new Error(
-            `Publication hooks are unavailable in the approved checkout: ${hooks.reason}`
+            "Publication validation requires a destination URL without embedded credentials or query parameters"
           );
-        const head = (await run(["rev-parse", "HEAD"], checkout)).stdout.trim();
-        const status = (
-          await run(
-            ["status", "--porcelain", "--untracked-files=all"],
-            checkout
-          )
-        ).stdout.trim();
-        if (head !== commit || status !== "")
-          throw new Error(
-            `Publication checkout is not a clean checkout of ${commit}`
-          );
-        // The hook runs the target's tests in this checkout, so install its dependencies here first.
-        await runSetup(setupCommands, checkout);
-        // The target repository's own pre-push hook dispatches here, against the approved tree.
-        const result = await run(
-          ["push", mode, destination, `${commit}:${ref}`],
-          checkout
-        );
-        return {
-          branch,
-          commit,
-          ...(result.prePush ? { prePush: result.prePush } : {}),
-        };
-      } finally {
-        await run(["worktree", "remove", "--force", checkout], home).catch(
-          () => {}
-        );
-        await rm(checkout, { recursive: true, force: true });
       }
+      const { stdout } = await run(["ls-remote", destination, ref], home);
+      const observed = stdout.trim().split(/\s+/u)[0] || null;
+      const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
+      if (expected !== observed)
+        throw new Error(
+          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`
+        );
+      const prePushHook = await validatePublication({
+        sourcePath: repositoryPath,
+        home,
+        commit,
+        old: expected,
+        ref,
+        destination,
+        setupCommands,
+        git: hostGit,
+      });
+      const result = await run(
+        [
+          "push",
+          "--no-verify",
+          "--recurse-submodules=no",
+          "--porcelain",
+          `--force-with-lease=${ref}:${expected ?? ""}`,
+          destination,
+          `${commit}:${ref}`,
+        ],
+        home,
+        true
+      );
+      if (
+        expected !== commit &&
+        result.stdout.split("\n").some((line) => line.startsWith("=\t"))
+      )
+        throw new Error(
+          `Publication destination changed for ${ref}; the approved commit arrived during validation`
+        );
+      return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
     },
   };
-}
-
-// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order.
-// The checkout holds the approved head, which contains model-authored files, so setup gets an allowlisted
-// environment (no writer credential or other operator secret) and package lifecycle scripts are disabled for npm.
-// Other package managers need their own equivalent. Setup still runs outside Seatbelt (see docs/adr/0001-publication-setup-and-hook-run-host-side.md).
-const SETUP_ENV_ALLOWLIST = [
-  "PATH",
-  "HOME",
-  "USER",
-  "LOGNAME",
-  "SHELL",
-  "TMPDIR",
-  "TERM",
-  "LANG",
-  "TZ",
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "NO_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "no_proxy",
-];
-const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
-async function runSetup(commands, cwd) {
-  const env = { GIT_TERMINAL_PROMPT: "0", npm_config_ignore_scripts: "true" };
-  for (const [name, value] of Object.entries(process.env))
-    if (SETUP_ENV_ALLOWLIST.includes(name) || name.startsWith("LC_"))
-      env[name] = value;
-  for (const command of commands) {
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Publication setup commands must complete in declaration order.
-      await execFileAsync("/bin/sh", ["-c", command], {
-        cwd,
-        env,
-        timeout: SETUP_TIMEOUT_MS,
-      });
-    } catch (error) {
-      const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
-      // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the bounded setup summary; a raw subprocess cause would retain additional output.
-      throw new Error(
-        `Publication setup ${
-          error.killed
-            ? `timed out after ${SETUP_TIMEOUT_MS}ms`
-            : `exited with code ${error.code}`
-        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
-      );
-    }
-  }
 }
 
 // Production writers use an explicit scoped credential when given; otherwise they fail closed unless the

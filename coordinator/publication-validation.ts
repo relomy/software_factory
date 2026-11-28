@@ -1,0 +1,201 @@
+import { constants } from "node:fs";
+import {
+  access,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { createWorktree } from "@ai-hero/sandcastle";
+import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveHooksDirectory } from "./hook-gate.mjs";
+import { privateGitSetup } from "./private-git-setup.ts";
+import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { runSetupCommand } from "./sandbox-setup.mjs";
+
+const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const mount = (path: string, readonly = false) => ({
+  hostPath: path,
+  sandboxPath: path,
+  readonly,
+});
+const timeout = 10 * 60 * 1000;
+
+export async function validatePublication({
+  sourcePath,
+  home,
+  commit,
+  old,
+  ref,
+  destination,
+  setupCommands,
+  git,
+}: {
+  sourcePath: string;
+  home: string;
+  commit: string;
+  old: string | null;
+  ref: string;
+  destination: string;
+  setupCommands: string[];
+  git: (cwd: string, ...args: string[]) => string;
+}) {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "factory-validation-"))
+  );
+  try {
+    const gitTool = resolveCommandLineToolsGit();
+    const toolchain = `export PATH=${quote(dirname(gitTool))}:"$PATH"`;
+    const validation = join(root, "repository");
+    const cache = join(root, "uv-cache");
+    await mkdir(cache);
+    git(root, "init", "--quiet", "--template=", validation);
+    git(validation, "config", "--local", "core.hooksPath", "/dev/null");
+    git(validation, "fetch", "--quiet", "--no-tags", "--", home, commit);
+    git(validation, "checkout", "--quiet", "--detach", commit);
+    const worktree = await createWorktree({
+      cwd: validation,
+      branchStrategy: {
+        type: "branch",
+        branch: "validation",
+        baseBranch: commit,
+      },
+    });
+    try {
+      const checkout = await realpath(worktree.worktreePath);
+      const hooks = await provisionSandboxHooks({
+        sourcePath: home,
+        worktreePath: checkout,
+        git,
+      });
+      if (hooks.outcome === "unavailable" && "reason" in hooks)
+        throw new Error(`Publication hooks are unavailable: ${hooks.reason}`);
+      let hook;
+      if ("location" in hooks && hooks.location === "git-directory") {
+        const native = resolveHooksDirectory(home, git);
+        const original = join(native.directory, "pre-push");
+        if (await executable(original)) {
+          hook = join(validation, ".git", "hooks", "pre-push");
+          await mkdir(dirname(hook), { recursive: true });
+          await copyFile(original, hook);
+        }
+      } else if ("directory" in hooks && typeof hooks.directory === "string") {
+        hook = resolve(checkout, hooks.directory, "pre-push");
+      }
+      if (
+        git(checkout, "rev-parse", "HEAD") !== commit ||
+        git(checkout, "status", "--porcelain", "--untracked-files=all")
+      )
+        throw new Error(
+          `Publication validation requires a clean checkout of ${commit}`
+        );
+      const input = setupCommands.length
+        ? await privateGitSetup({
+            sourcePath,
+            directory: join(root, "inputs"),
+            git: gitTool,
+          })({
+            cwd: checkout,
+            revision: commit,
+            sandboxRoots: [root, checkout],
+          })
+        : undefined;
+      const metadata = join(validation, "pyproject.toml");
+      const sandbox = await worktree.createSandbox({
+        sandbox: seatbelt({
+          env: {
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_CONFIG_GLOBAL: "/dev/null",
+            GIT_TERMINAL_PROMPT: "0",
+            UV_CACHE_DIR: cache,
+            npm_config_ignore_scripts: "true",
+          },
+          mounts: [
+            mount(cache),
+            ...((await stat(metadata).then(
+              () => true,
+              () => false
+            ))
+              ? [mount(metadata, true)]
+              : []),
+            ...(input ? [mount(input.directory, true)] : []),
+          ],
+        }),
+      });
+      try {
+        for (const [index, command] of setupCommands.entries()) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Setup commands depend on earlier commands.
+          await runSetupCommand(
+            {
+              exec: (
+                script: string,
+                options: Parameters<typeof sandbox.exec>[1]
+              ) => sandbox.exec(`${toolchain}\n${script}`, options),
+            },
+            command,
+            {
+              scope: "publication validation",
+              attempt: 1,
+              commandIndex: index + 1,
+              workingDirectory: checkout,
+              gitConfig: input?.gitConfig,
+              setupTimeoutMs: timeout,
+              signal: undefined,
+              recordSetup: undefined,
+            }
+          ).catch((error: unknown) => {
+            if (error instanceof Error && "setupFailure" in error) {
+              const failure = error.setupFailure as { output: string };
+              throw new Error(
+                `${error.message}${failure.output ? `\n${failure.output}` : ""}`
+              );
+            }
+            throw error;
+          });
+        }
+        if (hook && (await executable(hook))) {
+          const stdin =
+            old === commit
+              ? ""
+              : `${commit} ${commit} ${ref} ${old ?? "0".repeat(commit.length)}\n`;
+          const result = await sandbox.exec(
+            `${toolchain}\nexec ${quote(hook)} ${quote(destination)} ${quote(destination)}`,
+            { stdin }
+          );
+          const prePushHook = { checkout, exitCode: result.exitCode };
+          if (result.exitCode !== 0)
+            throw Object.assign(
+              new Error(
+                `Publication pre-push hook exited with code ${result.exitCode}\n${`${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-4000)}`
+              ),
+              { prePushHook }
+            );
+          return prePushHook;
+        }
+      } finally {
+        await sandbox.close();
+      }
+    } finally {
+      await worktree.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function executable(path: string) {
+  return await stat(path).then(
+    (entry) =>
+      entry.isFile() &&
+      access(path, constants.X_OK).then(
+        () => true,
+        () => false
+      ),
+    () => false
+  );
+}

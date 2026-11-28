@@ -85,9 +85,10 @@ test("publishes an approved head through the fixture pre-push hook, rejects a fa
   );
   assert.equal(evidence.remoteHead, evidence.approvedCommit);
   assert.equal(evidence.hook.exitCode, 0);
-  assert.match(evidence.hook.checkout, /publication-/u);
+  assert.match(evidence.hook.checkout, /factory-validation-/u);
   assert.equal(evidence.rejected.published, false);
-  assert.notEqual(evidence.rejected.hookExitCode, 0);
+  assert.equal(evidence.rejected.hookExitCode, 1);
+  assert.match(evidence.rejected.error, /deliberate failure/u);
   assert.equal(
     git(f.remote, "for-each-ref", `refs/heads/${evidence.rejected.branch}`),
     ""

@@ -1,14 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { initializeRunRepository } from "./run-repository.mjs";
-
-const witnessScript = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "independent-acceptance-witness.cjs"
-);
 
 // The gate supplies its own pre-push hook, so it proves the publication path honours a target repository's
 // pre-push gate without depending on this repository shipping one (#437). The hook is tracked in the approved
@@ -18,7 +12,11 @@ const FIXTURE_FILES = [
   {
     path: `${HOOKS_PATH}/pre-push`,
     mode: "100755",
-    source: `#!/bin/sh\nexec node --test "acceptance-fixture/*.test.mjs"\n`,
+    source:
+      "#!/bin/sh\n" +
+      "read -r local_ref local_sha remote_ref remote_sha || exit 2\n" +
+      '[ "$(git rev-parse HEAD)" = "$local_sha" ] || exit 2\n' +
+      'exec node --test --test-reporter=tap "acceptance-fixture/*.test.mjs"\n',
   },
   {
     path: "acceptance-fixture/ok.test.mjs",
@@ -53,12 +51,10 @@ const IDENTITY = [
 // candidate that adds a failing fixture test and requiring that the hook rejects it and the remote never gains
 // its branch.
 //
-// The gate observes the hook rather than trusting it: a preloaded witness records each `node --test` process
-// the push starts (where it ran and how it exited), so a publication that did not run the hook, or ran it
-// outside the publication checkout, fails the gate. Nothing is bypassed or stubbed; a failing publication
-// throws the publisher's own error. Returns the evidence to record.
+// The publisher reports the result of the hook executed in the sandbox. The hook checks its
+// checkout against the ref update on stdin and forwards the exit status of the fixture tests.
 //   git(cwd, ...args) -> trimmed stdout, throwing on a non-zero exit
-//   createPublisher({ repositoryPath, remote, env }) -> the publication git effect (createGitPublisher)
+//   createPublisher({ repositoryPath, remote }) -> the publication git effect (createGitPublisher)
 export async function runIndependentAcceptance({
   sourcePath,
   directory,
@@ -96,7 +92,6 @@ export async function runIndependentAcceptance({
   });
   const initializeMs = Date.now() - started;
   const repo = runRepository.repositoryPath;
-  const publicationRoot = realpathSync(dirname(repo));
 
   git(repo, "config", "core.hooksPath", HOOKS_PATH);
   const approvedCommit = await commitWithFiles(git, repo, sourceCommit, {
@@ -106,17 +101,9 @@ export async function runIndependentAcceptance({
   const rejectedCommit = await controlCandidate(git, repo, approvedCommit);
 
   const publish = async (name, commit) => {
-    const witness = join(publicationRoot, `witness-${name}.jsonl`);
-    await rm(witness, { force: true });
     const publisher = createPublisher({
       repositoryPath: sourcePath,
       remote,
-      env: {
-        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require ${witnessScript}`]
-          .filter(Boolean)
-          .join(" "),
-        FACTORY_ACCEPTANCE_WITNESS: witness,
-      },
     });
     const call = {
       branch: name === "approved" ? branch : rejectedBranch,
@@ -126,26 +113,20 @@ export async function runIndependentAcceptance({
       setupCommands,
     };
     started = Date.now();
-    let error = null;
     try {
-      await publisher.publishBranch(call);
-    } catch (caught) {
-      error = caught;
+      const result = await publisher.publishBranch(call);
+      return { publisher, hook: result.prePushHook, ms: Date.now() - started };
+    } catch (error) {
+      return { publisher, error, ms: Date.now() - started };
     }
-    return {
-      publisher,
-      error,
-      ms: Date.now() - started,
-      testRuns: await testRuns(witness, publicationRoot),
-    };
   };
 
   const approved = await publish("approved", approvedCommit);
   if (approved.error) throw approved.error;
-  const hook = approved.testRuns.at(0);
+  const hook = approved.hook;
   if (!hook)
     throw new Error(
-      `The pre-push hook did not run the fixture tests in a publication checkout under ${publicationRoot}`
+      "The pre-push hook did not run the fixture tests in the validation checkout"
     );
   if (hook.exitCode !== 0)
     throw new Error(
@@ -169,8 +150,11 @@ export async function runIndependentAcceptance({
     throw new Error(
       `The rejected candidate was published: ${rejectedRemote ?? "the push succeeded"} at ${rejectedBranch}`
     );
-  const rejectedRun = rejected.testRuns.at(0);
-  if (!rejectedRun || rejectedRun.exitCode === 0)
+  const rejectedRun = rejected.error.prePushHook;
+  if (
+    rejectedRun?.exitCode !== 1 ||
+    !rejected.error.message.includes("deliberate failure")
+  )
     throw new Error(
       `The rejected candidate was not rejected by the fixture tests: ${rejected.error.message.split("\n")[0]}`
     );
@@ -195,7 +179,7 @@ export async function runIndependentAcceptance({
       published: false,
       hookExitCode: rejectedRun.exitCode,
       checkout: rejectedRun.checkout,
-      error: rejected.error.message.split("\n")[0],
+      error: rejected.error.message,
     },
     environment: {
       node: process.version,
@@ -255,29 +239,6 @@ const controlCandidate = (git, repo, parent) =>
     subject: "test(coordinator): add a failing acceptance control (#143)",
     files: CONTROL_FILES,
   });
-
-// The `node --test` processes the push started inside a publication checkout, in start order.
-async function testRuns(witness, publicationRoot) {
-  const text = await readFile(witness, "utf8").catch(() => "");
-  const records = text
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-  return records
-    .filter(
-      (record) =>
-        record.event === "start" &&
-        record.cwd.startsWith(join(publicationRoot, "publication-"))
-    )
-    .map((start) => ({
-      checkout: start.cwd,
-      command: ["node", ...start.execArgv, ...start.argv].join(" "),
-      exitCode:
-        records.find(
-          (record) => record.event === "exit" && record.pid === start.pid
-        )?.code ?? null,
-    }));
-}
 
 function sizeOf(path) {
   let total = 0;

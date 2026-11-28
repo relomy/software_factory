@@ -403,9 +403,6 @@
   "coordinator/implement-routing.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/independent-acceptance-witness.cjs": {
-    "typescript-only": 1
-  },
   "coordinator/independent-acceptance.mjs": {
     "typescript-only": 1
   },
