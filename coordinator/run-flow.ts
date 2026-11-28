@@ -195,8 +195,7 @@ export async function runFlow({
         error = endError;
       }
     }
-    // The repo's setup failed in the model sandbox before the model started. It runs on the starting commit, so
-    // this is main being red, not a technical failure and not the model's doing: end like a failing check.
+    // Setup failed on the starting commit before the model started. End like a failing check.
     if (error?.setupFailure) {
       const finding = setupFinding(error.setupFailure, { withOutput: false });
       return await finish(statePath, state, "checks-failed", {

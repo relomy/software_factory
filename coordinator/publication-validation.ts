@@ -191,10 +191,8 @@ export async function validatePublication({
                 output: string;
                 hint?: string;
               };
-              if (failure.hint) throw new Error(failure.hint);
-              throw new Error(
-                `${error.message}${failure.output ? `\n${failure.output}` : ""}`
-              );
+              const detail = failure.hint ?? failure.output;
+              throw new Error(`${error.message}${detail ? `\n${detail}` : ""}`);
             }
             throw error;
           });

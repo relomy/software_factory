@@ -588,22 +588,22 @@ function mainAlreadyRedLines(state) {
   ];
 }
 
-// The repo's setup ran before the model, on the starting commit, so its failure is main being red by construction.
-function setupFailureLines({ command, exitCode, timedOut, output, commit }) {
-  return [
-    "The repository's setup did not complete in the model sandbox. The model was not invoked.",
-    "",
-    `Main is already red: setup fails on the starting commit ${commit}, so this failure is not caused by this run.`,
-    "",
-    `Failing setup command: \`${command}\` (${timedOut ? "timed out" : `exit code ${exitCode}`})`,
-    ...(output
-      ? ["", "Output (tail):", "", "```", output, "```"]
-      : timedOut
-        ? ["", "No output was captured before the time limit."]
-        : []),
-    "",
-    "No changes were published. Fix main, then re-run.",
-  ];
+function setupFailureLines(failure) {
+  const { command, exitCode, timedOut, output, commit, hint } = failure;
+  const intro =
+    "The repository's setup did not complete in the model sandbox. The model was not invoked.";
+  const outcome = timedOut ? "timed out" : `exit code ${exitCode}`;
+  const headline = `Failing setup command: \`${command}\` (${outcome})`;
+  if (hint)
+    return [
+      `${intro}\n\n${headline}\n\n${hint}\n\nNo changes were published. Check dependency access, then retry.`,
+    ];
+  const baseline = `Main is already red: setup fails on the starting commit ${commit}, so this failure is not caused by this run.`;
+  const lines = [intro, "", baseline, "", headline, ""];
+  if (output) lines.push("Output (tail):", "", "```", output, "```", "");
+  else if (timedOut)
+    lines.push("No output was captured before the time limit.", "");
+  return [...lines, "No changes were published. Fix main, then re-run."];
 }
 
 function describeWriterIdentity(identity) {

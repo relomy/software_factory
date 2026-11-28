@@ -33,15 +33,15 @@ function setupFailed({
 }
 
 // The one place the finding text for a failed setup is built. Named `setup` (checks are `check-NN`), with the
-// safe hint when available, otherwise the failing command and its output when requested.
+// failing command and its outcome, followed by a safe hint or the output when requested.
 export function setupFinding(
   { command, exitCode, timedOut, timeoutMs, output, hint },
   { withOutput = true } = {}
 ) {
-  if (hint) return `setup: ${hint}`;
   const headline = timedOut
     ? `setup timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs}ms`}: ${command}`
     : `setup exited with code ${exitCode}: ${command}`;
+  if (hint) return `${headline}\n${hint}`;
   if (!withOutput) return headline;
   if (output) return `${headline}\n${output}`;
   return timedOut ? `${headline}\n(no output was captured)` : headline;

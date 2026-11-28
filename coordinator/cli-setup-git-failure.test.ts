@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
@@ -13,19 +14,11 @@ import {
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
+import { buildRunReport } from "./report.mjs";
+import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
 
 const command = "uv sync --locked --all-groups";
-const diagnostic = (remote: string) =>
-  [
-    "error: Failed to download and build a dependency",
-    "  cause: Git operation failed",
-    "  cause: failed to fetch branch or tag `main`",
-    `  cause: process didn't exit successfully: \`/usr/bin/git fetch --force --update-head-ok '${remote}' '+refs/heads/main:refs/remotes/origin/main'\` (exit status: 128)`,
-    "         --- stderr",
-    "         fatal: raw-output-fixture",
-  ].join("\n");
-
 test("run summarizes an ungranted uv Git fetch failure with only the canonical GitHub repository", (t) =>
   withRoot(async ({ root, repository, stateDir }) => {
     const head = await commitFile(
@@ -46,7 +39,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
       exec: async () => ({
         exitCode: 1,
         stdout: "",
-        stderr: diagnostic(
+        stderr: uvFetchDiagnostic(
           "https://fixture-user:fixture-secret@github.com/Fixture/Dependency.git"
         ),
       }),
@@ -89,6 +82,20 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
     assert.equal(
       summary.error,
       "uv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration."
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDir, "uv-setup.json"), "utf8")
+    ) as { findings: string[] };
+    assert.deepEqual(saved.findings, [
+      `setup exited with code 1: ${command}\n${summary.error}`,
+    ]);
+    const report = buildRunReport(saved);
+    assert.match(report, /uv sync --locked --all-groups.*exit code 1/u);
+    assert.ok(report.includes(summary.error ?? ""));
+    assert.match(report, /Check dependency access, then retry/u);
+    assert.doesNotMatch(
+      report,
+      /main is already red|fix main|raw-output-fixture|fixture-secret/iu
     );
     assert.doesNotMatch(
       stdout + stderr,

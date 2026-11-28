@@ -16,6 +16,7 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { validatePublication } from "./publication-validation.ts";
 import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
+import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 import { writerAccess } from "./writer-access.mjs";
 
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
@@ -30,11 +31,13 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   git(source, "commit", "--allow-empty", "-qm", "dependency pin");
   const pin = git(source, "rev-parse", "HEAD");
   const origin = "https://github.com/fixture/dependency";
+  const diagnostic = uvFetchDiagnostic(origin);
+  await writeFile(join(source, "uv-stderr.txt"), diagnostic);
   const lock = (url: string) =>
     `[[package]]\nname = "dep"\nsource = { git = "${url}" }\n`;
   const lockPath = join(source, "uv.lock");
   await writeFile(lockPath, lock(`${origin}?rev=main#${pin}`));
-  git(source, "add", "uv.lock");
+  git(source, "add", "uv.lock", "uv-stderr.txt");
   git(source, "commit", "-qm", "record dependency");
   const revision = git(source, "rev-parse", "HEAD");
   await writeFile(
@@ -192,6 +195,22 @@ test("private setup prepares exactly the tracked pin for the matching grant with
 
   const model = await open();
   t.after(() => model.close());
+  const failedFetchCommand = "cat uv-stderr.txt >&2; exit 7";
+  await assert.rejects(
+    open(recorder({ exec: async () => ({ exitCode: 7, stderr: diagnostic }) })),
+    {
+      message: `Setup command failed in the model sandbox (exit code 7): ${setupCommand}`,
+      setupFailure: {
+        command: setupCommand,
+        exitCode: 7,
+        timedOut: false,
+        output: diagnostic,
+      },
+    }
+  );
+  await assert.rejects(publishSetup(failedFetchCommand), {
+    message: `Setup command failed in the publication validation sandbox (exit code 7): ${failedFetchCommand}\n${diagnostic}`,
+  });
   failFetch = true;
   const rejectedFetch = safeDiagnostic(
     /^Factory private Git setup: cannot fetch the locked commit for fixture\/consumer → fixture\/dependency\. Check .* expiry/u
@@ -272,5 +291,8 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   await ordinarySetupFailure();
   await rm(grantsFile);
   await ordinarySetupFailure();
-  assert.equal(fetches, 6);
+  await assert.rejects(publishSetup(failedFetchCommand), {
+    message: `Setup command failed in the publication validation sandbox (exit code 7): ${failedFetchCommand}\nuv could not fetch GitHub repository fixture/dependency. If it is private, check the operator's setup grant configuration.`,
+  });
+  assert.equal(fetches, 8);
 });
