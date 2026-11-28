@@ -213,14 +213,19 @@ export async function validatePublication({
             }
           ).catch(async (error: unknown) => {
             if (error instanceof Error && "setupFailure" in error) {
-              const { hint } = error.setupFailure as { hint?: string };
+              const { hint, output } = error.setupFailure as {
+                hint?: string;
+                output: string;
+              };
               const path = await writePrivateOutputTail(
                 diagnosticsDirectory,
                 "publication-setup-output-tail.log",
                 hint ? setupOutput : ""
               );
+              const detail =
+                hint ?? (output ? setupOutput.slice(-output.length) : "");
               throw new Error(
-                `${error.message}${hint ? `\n${hint}` : setupOutput ? `\n${setupOutput}` : ""}${path ? `\nSetup output at ${path}` : ""}`
+                `${error.message}${detail ? `\n${detail}` : ""}${path ? `\nSetup output at ${path}` : ""}`
               );
             }
             throw error;
