@@ -14,6 +14,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
+import { validatePublication } from "./publication-validation.ts";
+import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
 import { writerAccess } from "./writer-access.mjs";
 
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
@@ -56,10 +58,13 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   let fetches = 0;
   let failFetch = false;
   let failInit = false;
-  const makePrepare = (writerToken?: string) =>
+  const makePrepare = (
+    writerToken?: string,
+    directory = join(root, "inputs")
+  ) =>
     privateGitSetup({
       sourcePath: source,
-      directory: join(root, "inputs"),
+      directory,
       grantsDirectory,
       writerToken,
       executeGit: async (args, options) => {
@@ -73,7 +78,10 @@ test("private setup prepares exactly the tracked pin for the matching grant with
             options.env.GIT_CONFIG_KEY_0,
             `http.${origin}.extraHeader`
           );
-          if (failFetch) throw new Error(token);
+          if (failFetch)
+            throw new Error(
+              `repository access denied: ${token} ${options.env.GIT_CONFIG_VALUE_0}`
+            );
         } else {
           assert.equal(options.env.GIT_CONFIG_VALUE_0, undefined);
         }
@@ -89,6 +97,39 @@ test("private setup prepares exactly the tracked pin for the matching grant with
     });
   const prepare = makePrepare();
   const request = { cwd: source, revision };
+  const setupCommand = "uv sync --locked --all-groups";
+  const open = (execution = recorder()) =>
+    openRecordedSetup(
+      execution,
+      { cwd: source, baseBranch: revision, branch: "factory/test" },
+      setupCommand,
+      prepare
+    );
+  const publishSetup = (command = setupCommand) =>
+    validatePublication({
+      sourcePath: source,
+      home: source,
+      commit: revision,
+      old: null,
+      ref: "refs/heads/factory/test",
+      destination: "https://github.com/fixture/consumer",
+      setupCommands: [command],
+      env: {},
+      createSetupPreparer: ({ directory }) => makePrepare(undefined, directory),
+      git,
+    });
+  const safeDiagnostic = (message: RegExp) => (error: unknown) => {
+    assert.ok(error instanceof Error);
+    const encodedToken = Buffer.from(`x-access-token:${token}`).toString(
+      "base64"
+    );
+    assert.ok(
+      ![token, encodedToken].some((secret) => error.stack?.includes(secret)) &&
+        error.cause === undefined,
+      "factory diagnostic must exclude the credential and the raw fetch error"
+    );
+    return message.test(error.message);
+  };
   const writer = await writerAccess(
     ["run", "--writer-token-file", join(grantsDirectory, "reader.token")],
     {
@@ -149,22 +190,38 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   await input.cleanup();
   await assert.rejects(stat(input.directory), { code: "ENOENT" });
 
+  const model = await open();
+  t.after(() => model.close());
   failFetch = true;
-  await assert.rejects(
-    prepare({ cwd: source, revision }),
-    (error) =>
-      error instanceof Error &&
-      /cannot fetch the locked commit for fixture\/consumer → fixture\/dependency/u.test(
-        error.message
-      ) &&
-      !error.message.includes(token) &&
-      error.cause === undefined
+  const rejectedFetch = safeDiagnostic(
+    /^Factory private Git setup: cannot fetch the locked commit for fixture\/consumer → fixture\/dependency\. Check .* expiry/u
   );
+  const rejectedExecution = recorder();
+  await assert.rejects(open(rejectedExecution), rejectedFetch);
+  assert.equal(
+    rejectedExecution.events.some((event) => /^sandbox/u.test(String(event))),
+    false
+  );
+  const unused = () =>
+    assert.fail("checks must not run after preparation fails");
+  await assert.rejects(model.withChecks(unused), rejectedFetch);
+  await assert.rejects(
+    model.withBaselineChecks(revision, unused),
+    rejectedFetch
+  );
+  await assert.rejects(publishSetup(), rejectedFetch);
+
   await rm(join(grantsDirectory, "reader.token"));
-  await assert.rejects(
-    prepare({ cwd: source, revision }),
-    /cannot read the setup credential for fixture\/consumer → fixture\/dependency/u
+  const missingCredential = safeDiagnostic(
+    /^Factory private Git setup: cannot read the setup credential for fixture\/consumer → fixture\/dependency$/u
   );
+  await assert.rejects(open(), missingCredential);
+  await assert.rejects(model.withChecks(unused), missingCredential);
+  await assert.rejects(
+    model.withBaselineChecks(revision, unused),
+    missingCredential
+  );
+  await assert.rejects(publishSetup(), missingCredential);
   await writeFile(
     lockPath,
     lock(`${origin}#${pin}`) + lock(`${origin}#${"0".repeat(40)}`)
@@ -180,13 +237,40 @@ test("private setup prepares exactly the tracked pin for the matching grant with
     prepare({ cwd: source, revision: git(source, "rev-parse", "HEAD") }),
     /unapproved upstream or invalid locked commit for fixture\/consumer → fixture\/dependency/u
   );
-  git(
-    source,
-    "remote",
-    "set-url",
-    "origin",
-    "https://github.com/fixture/unrelated"
-  );
-  assert.equal(await prepare({ cwd: source, revision }), undefined);
-  assert.equal(fetches, 2);
+  const ordinarySetupFailure = async () => {
+    const execution = recorder({
+      exec: async () => ({
+        exitCode: 1,
+        stdout: "",
+        stderr: "uv: failed to fetch Git repository",
+      }),
+    });
+    await assert.rejects(open(execution), (error) => {
+      assert.ok(error instanceof Error && "setupFailure" in error);
+      assert.equal(
+        (error.setupFailure as { output: string }).output,
+        "uv: failed to fetch Git repository"
+      );
+      assert.doesNotMatch(error.message, /Factory private Git setup/u);
+      return true;
+    });
+    assert.ok(execution.events.includes(`exec model ${setupCommand}`));
+    await assert.rejects(
+      publishSetup(
+        "printf 'uv: failed to fetch Git repository\\n' >&2; exit 1"
+      ),
+      (error) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /exit code 1/u);
+        assert.match(error.message, /\nuv: failed to fetch Git repository/u);
+        assert.doesNotMatch(error.message, /Factory private Git setup/u);
+        return true;
+      }
+    );
+  };
+  await writeFile(grantsFile, JSON.stringify({ "fixture/unrelated": {} }));
+  await ordinarySetupFailure();
+  await rm(grantsFile);
+  await ordinarySetupFailure();
+  assert.equal(fetches, 6);
 });

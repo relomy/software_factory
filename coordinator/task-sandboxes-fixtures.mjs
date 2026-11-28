@@ -1,3 +1,15 @@
+import { openTaskSandboxes } from "./task-sandboxes.mjs";
+
+export function openRecordedSetup(execution, worktree, command, prepareSetup) {
+  return openTaskSandboxes({
+    ...execution.request,
+    worktree,
+    setupCommands: [command],
+    setupTimeoutMs: 300_000,
+    prepareSetup,
+  });
+}
+
 export function recorder({ exec } = {}) {
   const events = [];
   const sandbox = (name) => ({
