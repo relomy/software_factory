@@ -105,6 +105,7 @@ export async function openTaskSandboxes({
           commandIndex: index + 1,
           workingDirectory: on.worktreePath ?? cwd,
           gitConfig: input?.gitConfig,
+          preparedGitOrigins: input?.gitOrigins,
           setupTimeoutMs,
           signal,
           recordSetup(record) {

@@ -26,3 +26,7 @@ The coordinator checks that the setup token differs from the active writer token
 ## Rotate or restore
 
 Issue and approve a replacement with the same repository and read permissions. Replace the `.token` file atomically with an owner-only regular file, then verify a factory setup and revoke the old token. A failed fetch identifies the consumer and approved upstream. Check file ownership and mode, expiry, organization approval, repository access and whether the locked SHA is available upstream. An upstream change requires updating the grant before the revised checkout can use private setup.
+
+## Troubleshoot an ordinary uv Git fetch
+
+If ordinary setup fails to fetch a GitHub dependency and the coordinator can identify its upstream, the run summary names the repository and prompts you to check the setup grant configuration if it is private. Check that `setup-git/grants.json` contains the source repository's canonical `owner/repo` key and an entry for the package name in `uv.lock` with the named upstream. For a public upstream, check that the repository is reachable and still contains the locked commit.

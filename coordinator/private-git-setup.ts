@@ -20,7 +20,6 @@ const lockedOrigin = new RegExp(
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
 class PrivateGitSetupError extends Error {
   constructor(reason: string) {
     super(`Factory private Git setup: ${reason}`);
@@ -290,6 +289,7 @@ export function privateGitSetup({
       return {
         directory: prepared,
         gitConfig,
+        gitOrigins: [...requests.keys()],
         cleanup: () => rm(prepared, { recursive: true, force: true }),
       };
     } catch (error) {

@@ -82,6 +82,7 @@ test("production publication uses prepared Git config on a read-only setup mount
         return {
           directory: preparedDirectory,
           gitConfig,
+          gitOrigins: [dependencyUrl],
           cleanup: async () => {},
         };
       };

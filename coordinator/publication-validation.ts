@@ -180,13 +180,18 @@ export async function validatePublication({
               commandIndex: index + 1,
               workingDirectory: checkout,
               gitConfig: input?.gitConfig,
+              preparedGitOrigins: input?.gitOrigins,
               setupTimeoutMs: timeout,
               signal: undefined,
               recordSetup: undefined,
             }
           ).catch((error: unknown) => {
             if (error instanceof Error && "setupFailure" in error) {
-              const failure = error.setupFailure as { output: string };
+              const failure = error.setupFailure as {
+                output: string;
+                hint?: string;
+              };
+              if (failure.hint) throw new Error(failure.hint);
               throw new Error(
                 `${error.message}${failure.output ? `\n${failure.output}` : ""}`
               );
