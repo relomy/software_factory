@@ -1,0 +1,21 @@
+# Workflow
+
+## Opening a PR
+
+- Write the title in the commit-subject format from [CODING_STANDARDS.md](../CODING_STANDARDS.md) (squash merges reuse it).
+- Write the body from [pr-template.md](../coordinator/prompts/pr-template.md).
+- End at a ready-for-review PR. CI is the gate; the operator merges, only on a green CI check.
+
+## Reviewing a PR
+
+1. Check out the PR head detached in a worktree: `gh pr checkout <number> --detach`.
+2. `npm run setup`, then `npm test` and `npm run format:check`; report any failure with the failing test names.
+3. Run the `code-review` skill on the diff against the base.
+
+An unmet acceptance criterion or failed gate is a blocking finding: record it, then complete the rest of the review, including the remaining criteria.
+
+## After review
+
+After triaging and addressing review findings, the orchestrator posts one PR comment covering every finding: mark each as fixed with its commit SHA, or declined with the reason. Verify the published comment; the review round is complete once it is verified. Use a normal PR comment, not a formal approval or request-changes review from the operator account.
+
+A substantive rework after review (new mechanism, workflow or permissions) gets a re-review of the delta before the PR is marked ready; test-only fixes are exempt.
