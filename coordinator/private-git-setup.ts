@@ -21,10 +21,13 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function setupError(reason: string) {
-  return new Error(`Factory private Git setup: ${reason}`);
+class PrivateGitSetupError extends Error {
+  constructor(reason: string) {
+    super(`Factory private Git setup: ${reason}`);
+  }
 }
 
+const setupError = (reason: string) => new PrivateGitSetupError(reason);
 async function readPrivateFile(path: string) {
   const file = await open(
     path,
@@ -69,15 +72,17 @@ export function privateGitSetup({
   sourcePath,
   directory,
   executeGit,
+  writerToken,
   grantsDirectory = join(homedir(), ".config/software-factory/setup-git"),
 }: {
   sourcePath: string;
   directory: string;
   executeGit: (args: string[], options: GitOptions) => Promise<string>;
   grantsDirectory?: string;
+  writerToken?: string;
 }) {
   return async ({ cwd, revision, signal, sandboxRoots = [] }: Request) => {
-    const env = {
+    const env: GitOptions["env"] = {
       PATH: "/usr/bin:/bin",
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: "/dev/null",
@@ -103,11 +108,11 @@ export function privateGitSetup({
         await readPrivateFile(join(grantsDirectory, "grants.json"))
       );
     } catch (error) {
+      if (error instanceof PrivateGitSetupError) throw error;
       if (record(error) && error.code === "ENOENT") return;
       throw setupError("could not read the operator's setup-git/grants.json");
     }
     if (!record(settings)) throw setupError("invalid grants.json");
-
     const origin = await executeGit(
       ["config", "--local", "--get", "remote.origin.url"],
       { ...options, cwd: sourcePath }
@@ -153,7 +158,6 @@ export function privateGitSetup({
     }
     if (!record(lock) || !Array.isArray(lock.package))
       throw setupError(`invalid uv.lock for ${consumer}`);
-
     const requests = new Map<string, LockedInput>();
     for (const pkg of lock.package as unknown[]) {
       if (
@@ -187,7 +191,7 @@ export function privateGitSetup({
           `unapproved upstream or invalid locked commit for ${label}`
         );
       const existing = requests.get(requestedOrigin);
-      if (existing && existing.commit !== commit)
+      if (existing && existing.commit !== commit.toLowerCase())
         throw setupError(`conflicting locked commits for ${label}`);
       requests.set(requestedOrigin, {
         origin: requestedOrigin,
@@ -197,7 +201,6 @@ export function privateGitSetup({
       });
     }
     if (!requests.size) return;
-
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const prepared = await realpath(await mkdtemp(join(directory, "git-")));
     const gitConfig = join(prepared, "gitconfig");
@@ -206,90 +209,89 @@ export function privateGitSetup({
         // Each repo is independent. Its sole ref advertises the locked commit to uv.
         const bare = join(prepared, `input-${index}.git`);
         const bareArgs = ["--git-dir", bare];
-        try {
-          const token = (
-            await readPrivateFile(
-              join(grantsDirectory, `${request.credential}.token`)
-            )
-          ).trim();
-          if (
-            !/^github_pat_[A-Za-z0-9_]+$/.test(token) ||
-            token === process.env.GH_TOKEN ||
-            token === process.env.GITHUB_TOKEN
-          )
-            throw setupError("invalid credential");
-          await executeGit(
-            [
-              "init",
-              "--bare",
-              "--initial-branch=prepared",
-              "--template=",
-              bare,
-            ],
-            {
-              ...options,
-              cwd: prepared,
+        const preparedGit = (args: string[], failure: string, gitEnv = env) =>
+          executeGit(args, { ...options, cwd: prepared, env: gitEnv }).catch(
+            () => {
+              signal?.throwIfAborted();
+              throw setupError(failure);
             }
           );
-          await executeGit(
-            [
-              ...bareArgs,
-              "-c",
-              "http.followRedirects=false",
-              "-c",
-              "credential.helper=",
-              "fetch",
-              "--no-tags",
-              "--no-write-fetch-head",
-              request.origin,
-              `${request.commit}:refs/heads/prepared`,
-            ],
-            {
-              ...options,
-              cwd: prepared,
-              env: {
-                ...env,
-                GIT_CONFIG_COUNT: "1",
-                GIT_CONFIG_KEY_0: `http.${request.origin}.extraHeader`,
-                GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
-              },
-            }
-          );
-          const stdout = await executeGit(
-            [...bareArgs, "rev-parse", "refs/heads/prepared^{commit}"],
-            { ...options, cwd: prepared }
-          );
-          if (stdout.trim() !== request.commit)
-            throw setupError("unexpected fetched commit");
-        } catch {
-          signal?.throwIfAborted();
+        const token = await readPrivateFile(
+          join(grantsDirectory, `${request.credential}.token`)
+        ).then(
+          (value) => value.trim(),
+          (error: unknown) => {
+            if (error instanceof PrivateGitSetupError) throw error;
+            throw setupError(
+              `cannot read the setup credential for ${request.grant}`
+            );
+          }
+        );
+        if (!/^github_pat_[A-Za-z0-9_]+$/.test(token))
+          throw setupError(`invalid setup credential for ${request.grant}`);
+        if (
+          [
+            writerToken,
+            process.env.FACTORY_WRITER_TOKEN?.trim(),
+            process.env.GH_TOKEN,
+            process.env.GITHUB_TOKEN,
+          ].includes(token)
+        )
           throw setupError(
-            `cannot fetch the locked commit for ${request.grant}. Check the repository-scoped read grant, expiry and commit availability.`
+            `setup credential must differ from the GitHub writer credential for ${request.grant}`
           );
-        }
-        try {
-          await executeGit(
-            [
-              "config",
-              "--file",
-              gitConfig,
-              "--add",
-              `url.${pathToFileURL(bare).href}.insteadOf`,
-              request.origin,
-            ],
-            { ...options, cwd: prepared }
-          );
-        } catch {
-          signal?.throwIfAborted();
-          throw setupError(
-            `cannot configure the prepared input for ${request.grant}`
-          );
-        }
+        await preparedGit(
+          ["init", "--bare", "--initial-branch=prepared", "--template=", bare],
+          `cannot initialize the prepared repository for ${request.grant}`
+        );
+        await preparedGit(
+          [
+            ...bareArgs,
+            "-c",
+            "http.followRedirects=false",
+            "-c",
+            "credential.helper=",
+            "fetch",
+            "--no-tags",
+            "--no-write-fetch-head",
+            request.origin,
+            `${request.commit}:refs/heads/prepared`,
+          ],
+          `cannot fetch the locked commit for ${request.grant}. Check the repository-scoped read grant, expiry and commit availability.`,
+          {
+            ...env,
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: `http.${request.origin}.extraHeader`,
+            GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
+          }
+        );
+        const verificationFailure = `cannot verify the prepared commit for ${request.grant}`;
+        const stdout = await preparedGit(
+          [...bareArgs, "rev-parse", "refs/heads/prepared^{commit}"],
+          verificationFailure
+        );
+        if (stdout.trim() !== request.commit)
+          throw setupError(verificationFailure);
+        await preparedGit(
+          [
+            "config",
+            "--file",
+            gitConfig,
+            "--add",
+            `url.${pathToFileURL(bare).href}.insteadOf`,
+            request.origin,
+          ],
+          `cannot configure the prepared input for ${request.grant}`
+        );
       };
       for (const [index, request] of [...requests.values()].entries())
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each input adds a rewrite to the same Git config.
         await prepare(request, index);
-      return { directory: prepared, gitConfig };
+      return {
+        directory: prepared,
+        gitConfig,
+        cleanup: () => rm(prepared, { recursive: true, force: true }),
+      };
     } catch (error) {
       await rm(prepared, { recursive: true, force: true });
       throw error;

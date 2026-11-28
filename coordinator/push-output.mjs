@@ -97,3 +97,10 @@ export function failureReason(text) {
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
   return undefined;
 }
+export function appendPushRejections(error) {
+  if (!(error instanceof Error) || typeof error.stdout !== "string") return;
+  const rejections = error.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("!\t"));
+  if (rejections.length) error.message += `\n${rejections.join("\n")}`;
+}

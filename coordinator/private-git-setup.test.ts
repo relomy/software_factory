@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
+import { writerAccess } from "./writer-access.mjs";
 
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
   const root = await mkdtemp(join(homedir(), ".factory-private-git-test-"));
@@ -46,34 +55,83 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   });
   let fetches = 0;
   let failFetch = false;
-  const prepare = privateGitSetup({
-    sourcePath: source,
-    directory: join(root, "inputs"),
-    grantsDirectory,
-    executeGit: async (args, options) => {
-      const fetch = args.includes("fetch");
-      if (fetch) {
-        fetches++;
-        assert.ok(args.includes(origin));
-        assert.ok(args.includes(`${pin}:refs/heads/prepared`));
-        assert.equal(
-          options.env.GIT_CONFIG_KEY_0,
-          `http.${origin}.extraHeader`
-        );
-        if (failFetch) throw new Error(token);
-      } else {
-        assert.equal(options.env.GIT_CONFIG_VALUE_0, undefined);
-      }
-      return execFileSync(
-        "git",
-        args.map((arg) => (fetch && arg === origin ? source : arg)),
-        {
-          ...options,
-          encoding: "utf8",
+  let failInit = false;
+  const makePrepare = (writerToken?: string) =>
+    privateGitSetup({
+      sourcePath: source,
+      directory: join(root, "inputs"),
+      grantsDirectory,
+      writerToken,
+      executeGit: async (args, options) => {
+        if (failInit && args[0] === "init") throw new Error(token);
+        const fetch = args.includes("fetch");
+        if (fetch) {
+          fetches++;
+          assert.ok(args.includes(origin));
+          assert.ok(args.includes(`${pin}:refs/heads/prepared`));
+          assert.equal(
+            options.env.GIT_CONFIG_KEY_0,
+            `http.${origin}.extraHeader`
+          );
+          if (failFetch) throw new Error(token);
+        } else {
+          assert.equal(options.env.GIT_CONFIG_VALUE_0, undefined);
         }
-      );
-    },
-  });
+        return execFileSync(
+          "git",
+          args.map((arg) => (fetch && arg === origin ? source : arg)),
+          {
+            ...options,
+            encoding: "utf8",
+          }
+        );
+      },
+    });
+  const prepare = makePrepare();
+  const request = { cwd: source, revision };
+  const writer = await writerAccess(
+    ["run", "--writer-token-file", join(grantsDirectory, "reader.token")],
+    {
+      stateDirectory: join(root, "state"),
+      preflight: undefined,
+      gh: async () =>
+        assert.fail("local credential comparison requires no GitHub access"),
+    }
+  );
+  await assert.rejects(
+    makePrepare(writer.env?.FACTORY_WRITER_TOKEN)(request),
+    /must differ from the GitHub writer credential/u
+  );
+  const previousWriterToken = process.env.FACTORY_WRITER_TOKEN;
+  process.env.FACTORY_WRITER_TOKEN = token;
+  try {
+    await assert.rejects(
+      prepare(request),
+      /must differ from the GitHub writer credential/u
+    );
+  } finally {
+    if (previousWriterToken === undefined)
+      delete process.env.FACTORY_WRITER_TOKEN;
+    else process.env.FACTORY_WRITER_TOKEN = previousWriterToken;
+  }
+  const grantsFile = join(grantsDirectory, "grants.json");
+  await chmod(grantsFile, 0o644);
+  await assert.rejects(prepare(request), /grant files must be owner-only/u);
+  await chmod(grantsFile, 0o600);
+  await assert.rejects(
+    prepare({ ...request, sandboxRoots: [root] }),
+    /grant storage .* readable by a sandbox/u
+  );
+  failInit = true;
+  await assert.rejects(
+    prepare(request),
+    (error) =>
+      error instanceof Error &&
+      /cannot initialize the prepared repository/u.test(error.message) &&
+      !error.message.includes(token) &&
+      error.cause === undefined
+  );
+  failInit = false;
   const input = await prepare({ cwd: source, revision });
   assert.equal(fetches, 1);
   assert.ok(input);
@@ -88,6 +146,8 @@ test("private setup prepares exactly the tracked pin for the matching grant with
     await readFile(input.gitConfig, "utf8"),
     /Authorization|github_pat_/iu
   );
+  await input.cleanup();
+  await assert.rejects(stat(input.directory), { code: "ENOENT" });
 
   failFetch = true;
   await assert.rejects(
@@ -103,7 +163,16 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   await rm(join(grantsDirectory, "reader.token"));
   await assert.rejects(
     prepare({ cwd: source, revision }),
-    /cannot fetch the locked commit for fixture\/consumer → fixture\/dependency/u
+    /cannot read the setup credential for fixture\/consumer → fixture\/dependency/u
+  );
+  await writeFile(
+    lockPath,
+    lock(`${origin}#${pin}`) + lock(`${origin}#${"0".repeat(40)}`)
+  );
+  git(source, "commit", "-qam", "record conflicting pins");
+  await assert.rejects(
+    prepare({ cwd: source, revision: git(source, "rev-parse", "HEAD") }),
+    /conflicting locked commits/u
   );
   await writeFile(lockPath, lock(`https://github.com/other/dependency#${pin}`));
   git(source, "commit", "-qam", "change upstream");

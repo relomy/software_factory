@@ -64,6 +64,7 @@ test("model, head and baseline setup consume prepared inputs for their own revis
     prepareSetup: async ({ revision }) => ({
       directory: `/inputs/${revision}`,
       gitConfig: `/inputs/${revision}/gitconfig`,
+      cleanup: () => events.push(`cleanup ${revision}`),
     }),
     sandboxProvider: ({ scope, mounts }) => {
       assert.equal(mounts[0].readonly, true);
@@ -94,6 +95,19 @@ test("model, head and baseline setup consume prepared inputs for their own revis
       )
     );
   await sandboxes.close();
+  assert.deepEqual(
+    events.filter((event) =>
+      /^(?:close (?:model|checks)|cleanup)/u.test(event)
+    ),
+    [
+      "close checks:/inputs/HEAD",
+      "cleanup HEAD",
+      "close checks:/inputs/base",
+      "cleanup base",
+      "close model:/inputs/abc",
+      "cleanup abc",
+    ]
+  );
 });
 
 test("setup succeeds when writing its final diagnostics fails", async () => {

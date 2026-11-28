@@ -56,9 +56,11 @@ export async function openTaskSandboxes({
   }
   let setupAttempt = 0;
   let cleanupFailure;
+  const preparedInputs = new WeakMap();
   const closeSandbox = async (sandbox) => {
     try {
       await closeExecution(sandbox);
+      await preparedInputs.get(sandbox)?.cleanup();
     } catch (error) {
       cleanupFailure ??= error;
       onCleanupFailure?.(error);
@@ -85,9 +87,14 @@ export async function openTaskSandboxes({
           readonly: true,
         },
       ];
-    const sandbox = await on.createSandbox({
-      sandbox: sandboxProvider(options),
-    });
+    let sandbox;
+    try {
+      sandbox = await on.createSandbox({ sandbox: sandboxProvider(options) });
+    } catch (error) {
+      await input?.cleanup();
+      throw error;
+    }
+    if (input) preparedInputs.set(sandbox, input);
     const attempt = ++setupAttempt;
     try {
       for (const [index, command] of setupCommands.entries())

@@ -814,7 +814,7 @@ for (const scenario of [
   "up-to-date",
   "husky",
 ])
-  test(`independent unattended push distinguishes ${scenario} without raw diagnostics`, () =>
+  test(`legacy unattended push distinguishes ${scenario} without raw diagnostics`, () =>
     fixture(async ({ args, root, repo, state }) => {
       const hooks = join(repo, ".hooks");
       const reached = join(root, "hook-reached");
@@ -863,10 +863,6 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
       git(repo, "commit", "--allow-empty", "-qm", "fixture hook");
       const commit = git(repo, "rev-parse", "HEAD");
       createScratchRepo(remote, { bare: true });
-      const home = join(root, "run");
-      git(root, "clone", "-q", "--no-hardlinks", repo, home);
-      git(home, "remote", "remove", "origin");
-      git(home, "config", "core.hooksPath", ".hooks");
       if (scenario === "remote-rejection")
         await writeFile(
           join(remote, "hooks", "pre-receive"),
@@ -874,7 +870,7 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
           { mode: 0o700 }
         );
       if (scenario === "up-to-date") {
-        git(remote, "fetch", "-q", home, commit);
+        git(remote, "fetch", "-q", repo, commit);
         git(remote, "update-ref", "refs/heads/factory/diagnostic", commit);
       }
       let ghCalls = 0;
@@ -943,7 +939,6 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       );
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
-      const runRepository = { repositoryPath: home, sourcePath: repo };
       const publisher = createGitPublisher({
         repositoryPath: repo,
         access: session.access,
@@ -954,7 +949,6 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
           branch: "factory/diagnostic",
           commit,
           startingCommit: commit,
-          runRepository,
           expectedRemoteSha:
             scenario === "up-to-date" ? commit : "0".repeat(40),
         });

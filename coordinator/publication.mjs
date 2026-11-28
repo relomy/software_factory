@@ -6,7 +6,11 @@ import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
-import { validatePublication } from "./publication-validation.ts";
+import {
+  assertPublicationDestination,
+  validatePublication,
+} from "./publication-validation.ts";
+import { appendPushRejections } from "./push-output.mjs";
 import { runObservedPush } from "./push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -411,6 +415,7 @@ export function createGitPublisher({
   remote = "origin",
   repo,
   env = {},
+  writerToken = undefined,
   access,
   diagnosticsDirectory,
 }) {
@@ -485,6 +490,7 @@ export function createGitPublisher({
           `${reason}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
         );
       }
+      if (transport === "validated-push") appendPushRejections(error);
       throw error;
     }
   };
@@ -503,6 +509,7 @@ export function createGitPublisher({
         return { stdout: remote };
       })
     ).stdout.trim();
+    assertPublicationDestination(configured);
     if (recovery && repo) {
       const target =
         /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
@@ -544,7 +551,7 @@ export function createGitPublisher({
         await run(["update-ref", ref, commit, ""], home);
       return ref;
     },
-    async remoteBranchSha({ branch, runRepository, recovery }) {
+    async remoteBranchSha({ branch, runRepository, recovery = false }) {
       const { stdout } = runRepository
         ? await run(
             [
@@ -561,11 +568,11 @@ export function createGitPublisher({
       branch,
       commit,
       startingCommit,
-      expectedRemoteSha,
-      requireAbsent,
-      recovery,
+      expectedRemoteSha = /** @type {string | null | undefined} */ (undefined),
+      requireAbsent = false,
+      recovery = false,
       runRepository,
-      setupCommands = [],
+      setupCommands = /** @type {string[]} */ ([]),
     }) {
       if (!startingCommit)
         throw new Error(
@@ -596,17 +603,6 @@ export function createGitPublisher({
         };
       }
       const destination = await intended(runRepository, recovery);
-      if (destination.includes("://")) {
-        const url = new URL(destination);
-        if (
-          url.password ||
-          url.search ||
-          (url.username && url.protocol !== "ssh:")
-        )
-          throw new Error(
-            "Publication validation requires a destination URL without embedded credentials or query parameters"
-          );
-      }
       const { stdout } = await run(["ls-remote", destination, ref], home);
       const observed = stdout.trim().split(/\s+/u)[0] || null;
       const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
@@ -624,6 +620,8 @@ export function createGitPublisher({
         setupCommands,
         diagnosticsDirectory,
         env: { ...process.env, ...env, ...access?.env },
+        writerToken,
+        rejectHook: access?.reject,
         git: hostGit,
       });
       const result = await run(
@@ -685,6 +683,7 @@ export function createProductionPublication({
     repo,
     remote,
     access,
+    writerToken: token,
     diagnosticsDirectory,
     env: !token
       ? {}

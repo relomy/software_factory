@@ -109,6 +109,7 @@ export class SandcastlePhaseRunner {
     claudeTokenFile,
     checks,
     setup = [],
+    writerToken,
     diagnosticsDirectory,
     runId,
     cacheDirectory,
@@ -186,6 +187,7 @@ export class SandcastlePhaseRunner {
     this.claudeTokenFile = checksOnly ? undefined : claudeTokenFile;
     this.checks = checks;
     this.setup = setup;
+    this.writerToken = writerToken;
     this.exploration = exploration;
     this.runRepository = runRepository;
     this.recordTaskWorkspace = recordTaskWorkspace;
@@ -194,8 +196,6 @@ export class SandcastlePhaseRunner {
     this.diagnosticsDirectory = resolve(diagnosticsDirectory);
     this.runId = runId;
     this.cacheDirectory = resolve(cacheDirectory);
-    this.sandbox = undefined;
-    this.taskSandboxes = undefined;
     this.phaseCounts = new Map();
     // The agent's CODEX_HOME is mounted at the same path in the sandbox, so its sessions are already on the host.
     // Sandcastle copies and resumes from here instead of the default ~/.codex/sessions.
@@ -364,7 +364,6 @@ export class SandcastlePhaseRunner {
     await chmod(this.runtimeDirectory, 0o700);
     if (this.modelSelection?.provider === "claude")
       ensurePrivateDirectory(this.claudeSessionStorage.hostProjectsDir);
-
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = this.resolveGitTool();
     this.gitToolPath = gitToolPath;
@@ -404,6 +403,7 @@ export class SandcastlePhaseRunner {
             this.runRepository?.sourcePath ?? this.sourceRepositoryPath,
           directory: `${this.runtimeDirectory}-setup-inputs`,
           executeGit: createHostGitExecutor(gitToolPath),
+          writerToken: this.writerToken,
         }),
         setupTimeoutMs: this.commandTimeoutMs,
         recordSetup: (record) => this.writeSetupDiagnostic(record),

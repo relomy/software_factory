@@ -21,6 +21,8 @@ Create a fine-grained GitHub token scoped to the single upstream repository with
 
 The coordinator uses the token only for a host fetch from the approved HTTPS upstream. Git's ambient credential helpers, configuration and redirects are disabled for the fetch. Each successful preparation records the verified SHA in a bare repository under the run's setup input directory. The sandbox mounts that directory read-only, outside the shared writable uv cache. The existing setup command receives a local URL rewrite for that invocation and uv continues to read the unchanged lockfile.
 
+The coordinator checks that the setup token differs from the active writer token, including a writer token supplied through a file. Prepared inputs are removed after sandbox close, including when setup fails.
+
 ## Rotate or restore
 
 Issue and approve a replacement with the same repository and read permissions. Replace the `.token` file atomically with an owner-only regular file, then verify a factory setup and revoke the old token. A failed fetch identifies the consumer and approved upstream. Check file ownership and mode, expiry, organization approval, repository access and whether the locked SHA is available upstream. An upstream change requires updating the grant before the revised checkout can use private setup.

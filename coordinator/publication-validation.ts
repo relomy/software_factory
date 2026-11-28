@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import {
   access,
   copyFile,
+  lstat,
   mkdir,
   mkdtemp,
   realpath,
@@ -30,6 +31,17 @@ const mount = (path: string, readonly = false) => ({
 });
 const timeout = 10 * 60 * 1000;
 
+export function assertPublicationDestination(destination: string) {
+  if (!destination.includes("://")) return;
+  if (!URL.canParse(destination))
+    throw new Error("Publication validation requires a valid destination URL");
+  const url = new URL(destination);
+  if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
+    throw new Error(
+      "Publication validation requires a destination URL without embedded credentials or query parameters"
+    );
+}
+
 export async function validatePublication({
   sourcePath,
   home,
@@ -40,6 +52,8 @@ export async function validatePublication({
   setupCommands,
   diagnosticsDirectory,
   env,
+  writerToken,
+  rejectHook,
   git,
 }: {
   sourcePath: string;
@@ -51,6 +65,8 @@ export async function validatePublication({
   setupCommands: string[];
   diagnosticsDirectory?: string;
   env: NodeJS.ProcessEnv;
+  writerToken?: string;
+  rejectHook?: (message: string) => Error;
   git: (cwd: string, ...args: string[]) => string;
 }) {
   const root = await realpath(
@@ -65,7 +81,8 @@ export async function validatePublication({
     git(root, "init", "--quiet", "--template=", validation);
     git(validation, "config", "--local", "core.hooksPath", "/dev/null");
     git(validation, "fetch", "--quiet", "--no-tags", "--", home, commit);
-    git(validation, "checkout", "--quiet", "--detach", commit);
+    // Sandcastle resolves its environment from the parent repository.
+    // Keep candidate files confined to the linked worktree.
     const worktree = await createWorktree({
       cwd: validation,
       branchStrategy: {
@@ -111,6 +128,7 @@ export async function validatePublication({
             sourcePath,
             directory: join(root, "inputs"),
             executeGit: createHostGitExecutor(gitTool),
+            writerToken,
           })({
             cwd: checkout,
             revision: commit,
@@ -118,6 +136,15 @@ export async function validatePublication({
           })
         : undefined;
       const metadata = join(validation, "pyproject.toml");
+      const checkoutMetadata = join(checkout, "pyproject.toml");
+      const hasMetadata = await lstat(checkoutMetadata).then(
+        (entry) => entry.isFile(),
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        }
+      );
+      if (hasMetadata) await copyFile(checkoutMetadata, metadata);
       const sandbox = await worktree.createSandbox({
         sandbox: seatbelt({
           env: {
@@ -129,12 +156,7 @@ export async function validatePublication({
           },
           mounts: [
             mount(cache),
-            ...((await stat(metadata).then(
-              () => true,
-              () => false
-            ))
-              ? [mount(metadata, true)]
-              : []),
+            ...(hasMetadata ? [mount(metadata, true)] : []),
             ...(input ? [mount(input.directory, true)] : []),
           ],
         }),
@@ -193,6 +215,10 @@ export async function validatePublication({
               diagnosticsDirectory,
               output.redacted(env)
             );
+            if (rejectHook)
+              throw rejectHook(
+                `hook failure; publication validation; exit=${result.exitCode}${path ? `; hook-output=${path}` : ""}`
+              );
             throw Object.assign(
               new Error(
                 `Publication pre-push hook exited with code ${result.exitCode}${path ? `. Hook output at ${path}` : ""}`

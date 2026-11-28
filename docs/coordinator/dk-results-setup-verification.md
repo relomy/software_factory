@@ -27,6 +27,8 @@ The check output included `FileNotFoundError`. The run attributed the pytest che
 
 ## Reproduction
 
+The harness and sanitized output are in the operator's private wiki. Reproducing this probe requires access to those attachments, the DK Results checkout, and the upstream read grant.
+
 Use the `issue-475-dk-results-probe-2026-11-27.mjs` harness in the Software Factory wiki attachments alongside the sanitized `issue-475-dk-results-output-2026-11-27.txt`. The harness follows the NBA Sheet live acceptance and independent validation probes. Run `npm run setup` from the factory integration checkout. Prepare a disposable clean DK Results checkout outside the host temporary directory at the approved SHA above, with its canonical SSH origin and no push URL override. Use an account with the existing upstream read grant provisioned as described in [Private Git setup](private-git-setup.md). The probe supplies the temporary consumer entry and refuses to overwrite an existing DK Results entry.
 
 From the factory checkout, set `DK_CHECKOUT` to the disposable source checkout path and run:

@@ -57,7 +57,7 @@ export async function main(
   args: string[],
   {
     createWriters = createImplementationWriters,
-    createPhaseRunner = makePhaseRunner,
+    createPhaseRunner: injectedPhaseRunner,
     createExploreGithub,
     createActivityTracker = createProductionActivityTracker,
     gh = createGhRunner(),
@@ -80,6 +80,18 @@ export async function main(
   });
   args = session.args;
   const hostAccess = session.access;
+  const createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]> =
+    injectedPhaseRunner ??
+    ((options, task, directory, checks, setup, correlation) =>
+      makePhaseRunner(
+        options,
+        task,
+        directory,
+        checks,
+        setup,
+        correlation,
+        session.env?.FACTORY_WRITER_TOKEN
+      ));
   if (session.gh) {
     const bind =
       <Options, Result>(factory: (options: Options) => Result) =>
@@ -228,7 +240,6 @@ async function executeRun(
     execution
   );
 }
-
 const commandUsage = (usage: string) =>
   usage.replace("Usage: node coordinator/cli.ts ", "");
 
@@ -238,7 +249,8 @@ export async function makePhaseRunner(
   stateDirectory: string,
   checks: unknown,
   setup: unknown[],
-  correlation: PhaseCorrelation = {}
+  correlation: PhaseCorrelation = {},
+  writerToken?: string
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
@@ -255,6 +267,7 @@ export async function makePhaseRunner(
     claudeTokenFile: options.claudeTokenFile,
     checks,
     setup,
+    writerToken,
     runId: correlation.runId,
     exploration: options.exploration,
     runRepository: options.runRepository,
