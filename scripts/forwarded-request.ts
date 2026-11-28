@@ -12,10 +12,14 @@ import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { hostGit } from "../coordinator/host-git.mjs";
 import { writerAccess } from "../coordinator/writer-access.mjs";
 
-const repository = "relomy/dk_dashboard";
 const operator = "relomy";
-const origin = `https://github.com/${repository}.git`;
-const label = "agent:implement";
+function requestLabel(repository: string, operation: string) {
+  if (repository === "relomy/dk_dashboard" && operation === "implement")
+    return "agent:implement";
+  if (repository === "relomy/dk_results" && operation === "explore")
+    return "agent:explore";
+  throw new Error("Unsupported forwarded factory request");
+}
 
 type RunGh = (args: string[]) => Promise<string>;
 
@@ -33,22 +37,27 @@ interface IssueEvent {
   label?: { name: string };
 }
 
-export async function consumeDashboardRequest({
+export async function consumeForwardedRequest({
+  repository,
+  operation,
   number,
   eventId,
   gh,
   prepare,
 }: {
+  repository: string;
+  operation: string;
   number: string;
   eventId: string;
   gh: RunGh;
   prepare: () => Promise<void>;
 }) {
+  const label = requestLabel(repository, operation);
   if (
     !/^[1-9]\d{0,8}$/u.test(number) ||
     (eventId !== "" && !/^[1-9]\d{0,15}$/u.test(eventId))
   )
-    throw new Error("Invalid Dashboard issue number or label event ID");
+    throw new Error("Invalid forwarded issue number or label event ID");
 
   const issueEndpoint = `repos/${repository}/issues/${number}`;
   async function currentRequestId() {
@@ -95,10 +104,12 @@ export async function consumeDashboardRequest({
   return true;
 }
 
-async function prepareDashboardCheckout(
+async function prepareSourceCheckout(
+  repository: string,
   checkout: string,
   access: { assertActive: (path: string) => void; env: NodeJS.ProcessEnv }
 ) {
+  const origin = `https://github.com/${repository}.git`;
   if (
     realpathSync(hostGit(checkout, "rev-parse", "--show-toplevel")) !==
       realpathSync(checkout) ||
@@ -109,7 +120,7 @@ async function prepareDashboardCheckout(
     hostGit(checkout, "status", "--porcelain")
   )
     throw new Error(
-      "Dashboard source must be a clean main checkout with its canonical HTTPS origin"
+      "Forwarded source must be a clean main checkout with its canonical HTTPS origin"
     );
 
   access.assertActive(checkout);
@@ -133,13 +144,13 @@ async function prepareDashboardCheckout(
     // The underlying error can contain the transport credential.
     // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.
     throw new Error(
-      "Could not fetch Dashboard main with the factory writer credential"
+      "Could not fetch forwarded source main with the factory writer credential"
     );
   }
   hostGit(checkout, "merge", "--ff-only", "refs/remotes/origin/main");
   const commit = hostGit(checkout, "rev-parse", "refs/heads/main");
   if (commit !== hostGit(checkout, "rev-parse", "refs/remotes/origin/main"))
-    throw new Error("Dashboard local main differs from origin/main");
+    throw new Error("Forwarded source local main differs from origin/main");
   await loadFactoryConfig(
     { commit },
     { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) }
@@ -149,10 +160,13 @@ async function prepareDashboardCheckout(
 async function main({
   NUMBER: number,
   LABEL_EVENT_ID: eventId,
-  DASHBOARD_CHECKOUT: checkout,
-  DASHBOARD_WRITER_TOKEN_FILE: tokenFile,
+  TARGET_REPO: repository = "",
+  OPERATION: operation = "",
+  FORWARDED_CHECKOUT: checkout,
+  FORWARDED_WRITER_TOKEN_FILE: tokenFile,
   FACTORY_CODEX_HOME: codexHome,
 }: NodeJS.ProcessEnv) {
+  requestLabel(repository, operation);
   if (
     !checkout ||
     !isAbsolute(checkout) ||
@@ -161,12 +175,12 @@ async function main({
     !codexHome
   )
     throw new Error(
-      "Set FACTORY_DASHBOARD_CHECKOUT and FACTORY_DASHBOARD_WRITER_TOKEN_FILE to absolute paths on the runner"
+      `Set the checkout and writer token file variables for ${repository} to absolute paths on the runner`
     );
 
   const session = await writerAccess(
     [
-      "run",
+      operation === "implement" ? "run" : operation,
       "--unattended",
       "--writer-token-file",
       tokenFile,
@@ -189,13 +203,15 @@ async function main({
     (await gh(["api", "user", "--jq", ".login"])).trim() !== operator
   )
     throw new Error(
-      "The Dashboard writer credential must belong to the repository owner"
+      "The forwarded writer credential must belong to the repository owner"
     );
-  const consumed = await consumeDashboardRequest({
+  const consumed = await consumeForwardedRequest({
+    repository,
+    operation,
     number: number ?? "",
     eventId: eventId ?? "",
     gh,
-    prepare: () => prepareDashboardCheckout(checkout, access),
+    prepare: () => prepareSourceCheckout(repository, checkout, access),
   });
   process.stdout.write(consumed ? "true\n" : "false\n");
 }
@@ -208,7 +224,7 @@ if (
     console.error(
       error instanceof Error
         ? error.message
-        : "Dashboard request preparation failed"
+        : "Forwarded request preparation failed"
     );
     process.exitCode = 1;
   });
