@@ -55,6 +55,61 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
   assert.ok(records[1].durationMs >= 0);
 });
 
+test("model, head and baseline setup consume prepared inputs for their own revisions", async () => {
+  const { events, request } = recorder();
+  const sandboxes = await openTaskSandboxes({
+    ...request,
+    setupCommands: ["uv sync --locked --all-groups"],
+    setupTimeoutMs: 300_000,
+    prepareSetup: async ({ revision }) => ({
+      directory: `/inputs/${revision}`,
+      gitConfig: `/inputs/${revision}/gitconfig`,
+      cleanup: () => events.push(`cleanup ${revision}`),
+    }),
+    sandboxProvider: ({ scope, mounts }) => {
+      assert.equal(mounts[0].readonly, true);
+      return { scope: `${scope}:${mounts[0].hostPath}` };
+    },
+  });
+  await sandboxes.model.exec("model turn");
+  await sandboxes.withChecks((sandbox) => sandbox.exec("exit 1"));
+  await sandboxes.withBaselineChecks("base", (sandbox) =>
+    sandbox.exec("check")
+  );
+  assert.deepEqual(
+    events.filter((event) => event.startsWith("sandbox")),
+    [
+      "sandbox model:/inputs/abc",
+      "sandbox checks:/inputs/HEAD",
+      "sandbox checks:/inputs/base",
+    ]
+  );
+  assert.ok(events.includes("exec model:/inputs/abc model turn"));
+  assert.ok(events.includes("exec checks:/inputs/HEAD exit 1"));
+  for (const revision of ["abc", "HEAD", "base"])
+    assert.ok(
+      events.some(
+        (event) =>
+          event.includes(`GIT_CONFIG_GLOBAL='/inputs/${revision}/gitconfig'`) &&
+          event.includes("uv sync --locked --all-groups")
+      )
+    );
+  await sandboxes.close();
+  assert.deepEqual(
+    events.filter((event) =>
+      /^(?:close (?:model|checks)|cleanup)/u.test(event)
+    ),
+    [
+      "close checks:/inputs/HEAD",
+      "cleanup HEAD",
+      "close checks:/inputs/base",
+      "cleanup base",
+      "close model:/inputs/abc",
+      "cleanup abc",
+    ]
+  );
+});
+
 test("setup succeeds when writing its final diagnostics fails", async () => {
   const { events, request } = recorder();
   const sandboxes = await openTaskSandboxes({

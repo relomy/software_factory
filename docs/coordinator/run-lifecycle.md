@@ -302,11 +302,11 @@ Review is the final step.
 ### Independent runs
 
 - Publication reads the intended remote URL from the source repository's configuration (read only). It refuses a remote that resolves to the source or run repository.
-- It pushes from a fresh clean detached checkout of the approved head inside the run storage, so a pre-push hook the repository ships dispatches against that tree. This repository ships none (see [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md#superseding-decision-2026-11-24-437)).
 - Nothing is fetched back into or written to the source repository, and the run repository has no remote.
-- Before the push, the run's recorded `.factory.json` setup commands run host-side in that checkout, in order, with the writer credential removed from their environment, so the hook finds its installed dependencies.
-- A failing or timed-out (10 minute) setup stops publication before any push.
-- Rationale: [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md).
+- The host prepares locked private Git inputs using a repository-scoped read grant. Sandcastle runs the recorded `.factory.json` setup commands in order, followed by the configured pre-push hook, in Seatbelt on a clean checkout of the approved commit in a separate validation repository. Prepared inputs are mounted read-only. Both credentials stay on the host.
+- Failed preparation, failed or timed-out setup (10 minutes per command), or a failed hook stops publication. In unattended mode a failed hook also stops further GitHub calls through the writer session.
+- After validation, the host pushes the approved SHA from the run repository with pre-push dispatch and submodule recursion disabled. An explicit lease uses the destination state observed before validation.
+- See [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md#superseding-decision-2026-11-27-474).
 
 ### Release gate
 
@@ -317,9 +317,9 @@ The last step:
 - needs a clean, committed checkout after `npm run setup`;
 - creates a run repository at the checkout's HEAD, records an approved head on top of it and publishes that head through the real publication path to a disposable bare remote (never the checkout's origin);
 - adds a fixture pre-push hook (`acceptance-hooks/pre-push`, which runs `node --test` on `acceptance-fixture/*.test.mjs`) and a passing fixture test to the approved head's tree, and points the run repository's `core.hooksPath` at it, so the gate proves publication honours a target repository's pre-push hook without depending on this repository shipping one ([#437](https://github.com/relomy/software_factory/issues/437));
-- runs the repository's setup and then that hook in the publication checkout;
-- passes only when a preloaded witness (`coordinator/independent-acceptance-witness.cjs`) shows each `node --test` process of the push ran there, so a publication that did not run the hook fails the gate;
-- passes only when a control candidate whose tree adds a failing fixture test is rejected by that hook and never reaches the remote;
+- runs the repository's setup followed by the hook in the isolated publication validation checkout;
+- requires a successful sandbox hook result from the publisher and checks that the remote receives the exact approved SHA. The fixture hook verifies that its checkout matches the proposed update on stdin before running the tests;
+- requires the control candidate to fail with the deliberate fixture test error and verifies that its branch is absent on the remote;
 - fails when the source repository's refs or configuration changed;
 - prints JSON evidence: pinned source and approved SHAs, remote head, hook runs, environment, setup and storage cost.
 

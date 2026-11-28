@@ -1,12 +1,17 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { isAbsolute, dirname, join, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import { privateGitSetup } from "./private-git-setup.ts";
+import {
+  assertPublicationDestination,
+  validatePublication,
+} from "./publication-validation.ts";
+import { appendPushRejections, failureReason } from "./push-output.mjs";
 import { runObservedPush } from "./push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -53,8 +58,8 @@ function reviewedPullRequestBody({
 //   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
 // `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
 // created body carries a `Closes <ref>` line so the issue closes on merge.
-// Initial publication replaces the remote branch (it is regenerated from the recorded starting commit);
-// every later update uses an expected-SHA lease. The remote ref is read before and verified after, so a
+// Independent publication replaces the observed remote branch under an explicit lease.
+// The remote ref is read before and verified after, so a
 // retry never trusts recorded state alone. `update` marks a call that must lease against an existing
 // remote branch even when the run has no recorded publication.
 export async function publishDraftPullRequest({
@@ -122,7 +127,7 @@ export async function publishDraftPullRequest({
       );
     if (reportOnly) return prior;
   }
-  let expectedRemoteSha;
+  let expectedRemoteSha = state.runRepository ? remoteSha : undefined;
   if (prior) {
     if (remoteSha !== commit && remoteSha !== prior.commit) {
       throw new Error(
@@ -143,7 +148,9 @@ export async function publishDraftPullRequest({
       commit,
       startingCommit: state.startingCommit,
       ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
-      ...(recovery ? { requireAbsent: true } : {}),
+      ...(recovery || (state.runRepository && !remoteSha)
+        ? { requireAbsent: true }
+        : {}),
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
     });
@@ -398,21 +405,24 @@ export async function completeReview({ publication, task, state }) {
   };
 }
 
-// Git effect over a local checkout (a bare repo or any URL is a valid remote).
-// `env` carries git credential configuration when an explicit credential was given; in the gh fallback it is
-// empty and git uses its ambient credentials.
-// A call that names a `runRepository` (a run in independent storage) never touches `repositoryPath`'s objects
-// or refs: the remote is resolved from that source configuration (read only) to an explicit URL, and the
-// push runs from a clean checkout of the approved head created in the run repository, which has no remotes.
+// Without explicit Git credentials, Git uses ambient authentication.
+// Independent publication resolves the destination from read-only source configuration,
+// validates in a separate repository, and pushes from the run repository.
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
   repo,
   env = {},
+  writerToken = undefined,
+  createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
 }) {
-  const run = async (args, cwd = repositoryPath) => {
+  const run = async (
+    args,
+    cwd = repositoryPath,
+    { transport = "ordinary" } = {}
+  ) => {
     const network = ["push", "ls-remote"].includes(args[0]);
     if (network) {
       access?.assertActive(cwd);
@@ -431,40 +441,31 @@ export function createGitPublisher({
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
           throw access.reject();
-        // Use exactly the URL just validated. A named remote can push to every
-        // configured pushurl, even though `get-url` without --all shows only one.
+        // A named remote can push to multiple URLs. Use the validated URL.
         args = [...args];
         args[destinationIndex] = url;
         // Submodule remotes have not been validated or bound to this credential.
         if (args[0] === "push") args.splice(1, 0, "--recurse-submodules=no");
       }
     }
+    const childEnv = gitChildEnv({
+      ...process.env,
+      GIT_TERMINAL_PROMPT: "0",
+      ...env,
+      ...access?.env,
+    });
     try {
-      if (args[0] === "push" && access)
+      if (args[0] === "push" && access && transport !== "validated-push")
         return await runObservedPush({
           args,
           cwd,
-          env: gitChildEnv({
-            ...process.env,
-            GIT_TERMINAL_PROMPT: "0",
-            ...env,
-            ...access.env,
-          }),
+          env: childEnv,
           diagnosticsDirectory,
         });
-      return await execFileAsync("git", args, {
-        cwd,
-        env: gitChildEnv({
-          ...process.env,
-          GIT_TERMINAL_PROMPT: "0",
-          ...env,
-          ...access?.env,
-        }),
-      });
+      return await execFileAsync("git", args, { cwd, env: childEnv });
     } catch (error) {
       if (network && access) {
-        // execFile errors include arguments and raw output. Retain only closed
-        // process metadata, never the original error (including as a cause).
+        // Retain only fixed reasons and process metadata from command errors.
         const exit =
           Number.isInteger(error?.code) && error.code >= 0 && error.code <= 255
             ? error.code
@@ -478,20 +479,23 @@ export function createGitPublisher({
             ABORT_ERR: "aborted",
           }[error?.code] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
-        const reason = error.reason ? `${error.reason}; ` : "";
+        const reason =
+          transport === "validated-push"
+            ? failureReason(error.stderr ?? "")
+            : error.reason;
         const diagnostics = error.hookOutputPath
           ? `; hook-output=${error.hookOutputPath}`
           : "";
         throw access.reject(
-          `${reason}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
+          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
         );
       }
+      if (transport === "validated-push") appendPushRejections(error);
       throw error;
     }
   };
   const intended = async (runRepository, recovery) => {
-    // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
-    // guard checks the URL that is actually pushed to.
+    // Resolve the actual push URL, including pushurl and pushInsteadOf.
     const configured = (
       await run([
         "remote",
@@ -504,6 +508,7 @@ export function createGitPublisher({
         return { stdout: remote };
       })
     ).stdout.trim();
+    assertPublicationDestination(configured);
     if (recovery && repo) {
       const target =
         /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
@@ -545,7 +550,7 @@ export function createGitPublisher({
         await run(["update-ref", ref, commit, ""], home);
       return ref;
     },
-    async remoteBranchSha({ branch, runRepository, recovery }) {
+    async remoteBranchSha({ branch, runRepository, recovery = false }) {
       const { stdout } = runRepository
         ? await run(
             [
@@ -562,11 +567,11 @@ export function createGitPublisher({
       branch,
       commit,
       startingCommit,
-      expectedRemoteSha,
-      requireAbsent,
-      recovery,
+      expectedRemoteSha = /** @type {string | null | undefined} */ (undefined),
+      requireAbsent = false,
+      recovery = false,
       runRepository,
-      setupCommands = [],
+      setupCommands = /** @type {string[]} */ ([]),
     }) {
       if (!startingCommit)
         throw new Error(
@@ -597,111 +602,61 @@ export function createGitPublisher({
         };
       }
       const destination = await intended(runRepository, recovery);
-      const checkout = await mkdtemp(join(dirname(home), "publication-"));
-      try {
-        await run(["worktree", "add", "--detach", checkout, commit], home);
-        const hooks = await provisionSandboxHooks({
-          sourcePath: home,
-          worktreePath: checkout,
-          git: hostGit,
-        });
-        if (hooks.outcome === "unavailable")
-          throw new Error(
-            `Publication hooks are unavailable in the approved checkout: ${hooks.reason}`
-          );
-        const head = (await run(["rev-parse", "HEAD"], checkout)).stdout.trim();
-        const status = (
-          await run(
-            ["status", "--porcelain", "--untracked-files=all"],
-            checkout
-          )
-        ).stdout.trim();
-        if (head !== commit || status !== "")
-          throw new Error(
-            `Publication checkout is not a clean checkout of ${commit}`
-          );
-        // The hook runs the target's tests in this checkout, so install its dependencies here first.
-        await runSetup(setupCommands, checkout);
-        // The target repository's own pre-push hook dispatches here, against the approved tree.
-        const result = await run(
-          ["push", mode, destination, `${commit}:${ref}`],
-          checkout
+      const { stdout } = await run(["ls-remote", destination, ref], home);
+      const observed = stdout.trim().split(/\s+/u)[0] || null;
+      const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
+      if (expected !== observed)
+        throw new Error(
+          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`
         );
-        return {
-          branch,
-          commit,
-          ...(result.prePush ? { prePush: result.prePush } : {}),
-        };
-      } finally {
-        await run(["worktree", "remove", "--force", checkout], home).catch(
-          () => {}
+      const prePushHook = await validatePublication({
+        sourcePath: repositoryPath,
+        home,
+        commit,
+        old: expected,
+        ref,
+        destination,
+        setupCommands,
+        diagnosticsDirectory,
+        env: { ...process.env, ...env, ...access?.env },
+        writerToken,
+        createSetupPreparer,
+        rejectHook: access?.reject,
+        git: hostGit,
+      });
+      const result = await run(
+        [
+          "push",
+          "--no-verify",
+          "--recurse-submodules=no",
+          "--porcelain",
+          `--force-with-lease=${ref}:${expected ?? ""}`,
+          destination,
+          `${commit}:${ref}`,
+        ],
+        home,
+        { transport: "validated-push" }
+      );
+      if (
+        expected !== commit &&
+        result.stdout.split("\n").some((line) => line.startsWith("=\t"))
+      )
+        throw new Error(
+          `Publication destination changed for ${ref}; the approved commit arrived during validation`
         );
-        await rm(checkout, { recursive: true, force: true });
-      }
+      return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
     },
   };
 }
 
-// The repository's configured setup (.factory.json) runs host-side in the fresh publication checkout, in order.
-// The checkout holds the approved head, which contains model-authored files, so setup gets an allowlisted
-// environment (no writer credential or other operator secret) and package lifecycle scripts are disabled for npm.
-// Other package managers need their own equivalent. Setup still runs outside Seatbelt (see docs/adr/0001-publication-setup-and-hook-run-host-side.md).
-const SETUP_ENV_ALLOWLIST = [
-  "PATH",
-  "HOME",
-  "USER",
-  "LOGNAME",
-  "SHELL",
-  "TMPDIR",
-  "TERM",
-  "LANG",
-  "TZ",
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "NO_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "no_proxy",
-];
-const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
-async function runSetup(commands, cwd) {
-  const env = { GIT_TERMINAL_PROMPT: "0", npm_config_ignore_scripts: "true" };
-  for (const [name, value] of Object.entries(process.env))
-    if (SETUP_ENV_ALLOWLIST.includes(name) || name.startsWith("LC_"))
-      env[name] = value;
-  for (const command of commands) {
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Publication setup commands must complete in declaration order.
-      await execFileAsync("/bin/sh", ["-c", command], {
-        cwd,
-        env,
-        timeout: SETUP_TIMEOUT_MS,
-      });
-    } catch (error) {
-      const detail = `${error.stderr ?? ""}${error.stdout ?? ""}`.trim();
-      // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the bounded setup summary; a raw subprocess cause would retain additional output.
-      throw new Error(
-        `Publication setup ${
-          error.killed
-            ? `timed out after ${SETUP_TIMEOUT_MS}ms`
-            : `exited with code ${error.code}`
-        }: ${command}${detail ? `\n${detail.slice(-4000)}` : ""}`
-      );
-    }
-  }
-}
-
-// Production writers use an explicit scoped credential when given; otherwise they fail closed unless the
-// caller opts in with `allowGhFallback` (operator decision 2026-11-09), in which case git uses the ambient
-// credentials and the run records the fallback identity (see gh.mjs resolveWriterIdentity).
-// The closing keyword target for a source issue: bare `#N` within the pull request's repository, `owner/repo#N`
-// when the issue lives in another repository.
+// Use a qualified closing reference when the issue lives in another repository.
 export function closingReference({ issue, issueRepo, repo }) {
   return issueRepo && issueRepo !== repo
     ? `${issueRepo}#${issue}`
     : `#${issue}`;
 }
 
+// Explicitly opting into the gh fallback allows ambient Git credentials.
 export function createProductionPublication({
   credential,
   repositoryPath,
@@ -713,6 +668,7 @@ export function createProductionPublication({
   closes,
   access,
   diagnosticsDirectory,
+  createSetupPreparer = privateGitSetup,
 }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker)
@@ -725,6 +681,8 @@ export function createProductionPublication({
     repo,
     remote,
     access,
+    writerToken: token,
+    createSetupPreparer,
     diagnosticsDirectory,
     env: !token
       ? {}

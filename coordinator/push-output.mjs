@@ -1,3 +1,37 @@
+import { constants } from "node:fs";
+import { chmod, mkdir, open } from "node:fs/promises";
+import { join } from "node:path";
+
+export async function writeHookOutputTail(directory, tail) {
+  return await writePrivateOutputTail(
+    directory,
+    "push-hook-output-tail.log",
+    tail
+  );
+}
+
+export async function writePrivateOutputTail(directory, filename, tail) {
+  if (!directory || !tail) return undefined;
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await chmod(directory, 0o700);
+  const path = join(directory, filename);
+  const output = await open(
+    path,
+    constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_TRUNC |
+      constants.O_NOFOLLOW,
+    0o600
+  );
+  try {
+    await output.chmod(0o600);
+    await output.writeFile(tail);
+  } finally {
+    await output.close();
+  }
+  return path;
+}
+
 export const OUTPUT_LIMIT = 8192;
 // Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
 const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
@@ -70,4 +104,11 @@ export function failureReason(text) {
   if (status) return `HTTP status ${status}`;
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
   return undefined;
+}
+export function appendPushRejections(error) {
+  if (!(error instanceof Error) || typeof error.stdout !== "string") return;
+  const rejections = error.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("!\t"));
+  if (rejections.length) error.message += `\n${rejections.join("\n")}`;
 }

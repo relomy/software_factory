@@ -1,6 +1,14 @@
 # Publication setup and pre-push hook run host-side
 
-Status: accepted for the independent run repository workflow (#110); revisit when a Seatbelt profile for publication exists. Partly superseded 2026-11-24 (#437): this repository ships no pre-push hook; see [Superseding decision 2026-11-24 (#437)](#superseding-decision-2026-11-24-437).
+Status: superseded for independent publication by the 2026-11-27 decision below (#474). The 2026-11-24 decision about this repository's own hook still applies (#437).
+
+## Superseding decision 2026-11-27 (#474)
+
+The host prepares locked private Git inputs with a repository-scoped read grant. Sandcastle runs the recorded setup and the target's configured pre-push hook in Seatbelt on a clean checkout of the approved commit. The validation repository has its own Git objects and refs. Its parent checkout stays free of candidate Sandcastle environment configuration. The prepared dependency input is mounted read-only, and the sandbox receives neither credential. The hook sees setup output and gets the arguments and ref record for the intended single-ref push. A preparation, setup, or hook failure stops publication. In unattended mode, a failed pre-push hook also closes the writer session to further GitHub calls.
+
+After validation succeeds, the host pushes the approved SHA from the independent run repository with pre-push dispatch and submodule recursion disabled. Transport uses the approved commit and the remote expectation observed before validation. A matching lease permits intentional replacement of a divergent branch. An empty lease requires the destination branch to be absent. A Git lease compares object IDs, so an intervening update that returns to the original ID is indistinguishable from an unchanged ref.
+
+Publication setup disables npm lifecycle scripts. The pre-push hook runs with normal npm lifecycle behavior. For a native pre-push hook, validation copies the hooks directory with its regular files, subdirectories, and executable modes. Symlinks and special files block validation. On setup failure, the publisher reports the command and outcome and any safe hint. It retains a bounded, redacted output tail in the private run diagnostics directory, when configured.
 
 ## Context
 

@@ -57,7 +57,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
             await gitPublisher.publishBranch(input);
           } catch (error) {
             assert.match(
-              (error as { stderr: string }).stderr,
+              (error as Error).message,
               /pre-receive hook declined/u
             );
             throw new Error("rejected push: private diagnostic", {

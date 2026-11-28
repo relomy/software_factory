@@ -82,6 +82,25 @@ async function sandboxReadRoots() {
   return roots;
 }
 
+export async function isSandboxReadable(path, additionalRoots) {
+  for (const root of [
+    ...(await sandboxReadRoots()),
+    "/tmp",
+    "/var/tmp",
+    ...additionalRoots,
+  ].filter(Boolean)) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Check each canonical path until a readable root is found.
+    const canonical = await realpath(resolve(root)).catch(() => resolve(root));
+    if (
+      canonical === sep ||
+      path === canonical ||
+      path.startsWith(canonical + sep)
+    )
+      return true;
+  }
+  return false;
+}
+
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables.
 export async function writerAccess(args, { gh, stateDirectory, preflight }) {
@@ -124,26 +143,17 @@ export async function writerAccess(args, { gh, stateDirectory, preflight }) {
       "Writer token file and parent must be owner-only and operator-owned; no symlinks"
     );
   const value = (flag) => args[args.indexOf(flag) + 1];
-  for (const root of [
-    ...(await sandboxReadRoots()),
-    "/tmp",
-    "/var/tmp",
-    stateDirectory,
-    ...["--repo", "--state-dir", "--codex-home"]
-      .filter((flag) => args.includes(flag))
-      .map(value),
-  ].filter(Boolean)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: validate credential exclusion roots without issuing parallel filesystem requests.
-    const canonical = await realpath(resolve(root)).catch(() => resolve(root));
-    if (
-      canonical === sep ||
-      path === canonical ||
-      path.startsWith(canonical + sep)
-    )
-      throw new Error(
-        "Writer token must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
-      );
-  }
+  if (
+    await isSandboxReadable(path, [
+      stateDirectory,
+      ...["--repo", "--state-dir", "--codex-home"]
+        .filter((flag) => args.includes(flag))
+        .map(value),
+    ])
+  )
+    throw new Error(
+      "Writer token must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
+    );
   const handle = await open(
     file,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK

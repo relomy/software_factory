@@ -1,3 +1,5 @@
+import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
+
 const OUTPUT_TAIL_LIMIT = 4000;
 
 // A setup command that did not succeed. `setupFailure` is what callers read to attribute the failure: the engine
@@ -12,6 +14,7 @@ function setupFailed({
   timedOut = false,
   timeoutMs,
   output,
+  hint,
 }) {
   const error = new Error(
     timedOut
@@ -23,21 +26,22 @@ function setupFailed({
     exitCode,
     timedOut,
     ...(timedOut ? { timeoutMs } : {}),
-    output: output.slice(-OUTPUT_TAIL_LIMIT),
+    ...(hint ? { hint } : {}),
+    output: hint ? "" : output.slice(-OUTPUT_TAIL_LIMIT),
   };
   return error;
 }
 
 // The one place the finding text for a failed setup is built. Named `setup` (checks are `check-NN`), with the
-// failing command, then what it printed unless `withOutput` is false (a timeout keeps only the stdout lines seen
-// before it, so an empty capture is said so rather than shown as an empty output).
+// failing command and its outcome, followed by a safe hint or the output when requested.
 export function setupFinding(
-  { command, exitCode, timedOut, timeoutMs, output },
+  { command, exitCode, timedOut, timeoutMs, output, hint },
   { withOutput = true } = {}
 ) {
   const headline = timedOut
     ? `setup timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs}ms`}: ${command}`
     : `setup exited with code ${exitCode}: ${command}`;
+  if (hint) return `${headline}\n${hint}`;
   if (!withOutput) return headline;
   if (output) return `${headline}\n${output}`;
   return timedOut ? `${headline}\n(no output was captured)` : headline;
@@ -52,6 +56,8 @@ export async function runSetupCommand(
     attempt,
     commandIndex,
     workingDirectory,
+    gitConfig,
+    preparedGitOrigins = /** @type {string[]} */ ([]),
     setupTimeoutMs,
     signal,
     recordSetup,
@@ -106,7 +112,10 @@ export async function runSetupCommand(
     if (signal?.aborted) onAbort();
   });
   try {
-    const running = sandbox.exec(command, {
+    const setupCommand = gitConfig
+      ? `(export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='${gitConfig.replaceAll("'", "'\\''")}';\n${command}\n)`
+      : command;
+    const running = sandbox.exec(setupCommand, {
       onLine: (line) => {
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
           -OUTPUT_TAIL_LIMIT
@@ -126,6 +135,7 @@ export async function runSetupCommand(
         scope,
         command,
         exitCode: result.exitCode,
+        hint: ungrantedUvGitFetchHint(captured.stderr, preparedGitOrigins),
         output: [result.stdout, result.stderr]
           .map((text) => (text ?? "").trim())
           .filter(Boolean)

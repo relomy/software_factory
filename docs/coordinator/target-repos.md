@@ -40,17 +40,22 @@ The fixture runner without `--repo` loads nothing.
 
 Failures:
 
-- Model sandbox: setup runs on the starting commit, so a failure is a red main by construction. The run ends `checks-failed` (exit code 2) with the "Main is already red" report naming `setup`, the starting commit and the failing command, and no model call happens. `--resume-checks` cannot recover it (it needs a completed failed check attempt); re-run after fixing main.
-- Checks or baseline sandbox: setup is one pseudo-check named `setup` in the checks result. A failure yields a `failed` result with a single finding `setup exited with code N: <command>` (or `setup timed out after Nms: <command>`) followed by its output, and no check command runs. The result also carries the structured `setupFailure` `{ command, exitCode, timedOut, timeoutMs, output }`, which attribution reads for the `baseline-setup-failed` evidence; `setupFinding` in `coordinator/sandbox-setup.mjs` builds the finding text. Positional `check-NN` names are unchanged. Attribution treats `setup` like a check (see [run-lifecycle.md](run-lifecycle.md#check-attribution)).
+- Model sandbox failures occur on the starting commit. The run ends `checks-failed` (exit code 2) before any model call. The report names the failing command and its outcome. For a uv Git fetch failure with a hint, it shows the hint and advises checking dependency access and retrying. For other failures, it reports that main is red and advises fixing main before rerunning. `--resume-checks` requires a completed failed check attempt.
+- Checks or baseline sandbox failures stop setup before any check command runs. The failed result has one finding that begins with `setup exited with code N: <command>` or `setup timed out after Nms: <command>`, followed by the hint when present or the captured output when available. The structured `setupFailure` carries `command`, `exitCode`, `timedOut`, `output`, and optional `timeoutMs` and `hint`. Attribution treats `setup` as a pseudo-check and reads `setupFailure` for `baseline-setup-failed` evidence. See [check attribution](run-lifecycle.md#check-attribution).
+- When setup recognizes a uv Git fetch failure for an origin without a prepared input, it adds a safe `hint` and stores an empty `output` in `setupFailure`. Setup findings, run reports and publication setup errors show that hint with the command and its outcome. Failures for prepared origins retain the usual output.
 
 ## Trust boundary
 
 Check and setup commands are shell commands that run in the sandbox. They come from the repository's history (the starting commit, or the pull request's base branch tip for `--review-pr`), never from the model, the task text or the command line. Review changes to `.factory.json` carefully, because merging one changes what later runs execute.
 
-Publication runs the recorded setup commands again, host-side and outside Seatbelt; see [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md). Runs and publication use an independent run repository with no fallback to the source repository: [ADR 0006](../adr/0006-independent-run-repository-no-source-fallback.md).
+Publication runs the recorded setup commands again in a disposable Seatbelt validation repository. See [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md). Transport uses the independent run repository described in [ADR 0006](../adr/0006-independent-run-repository-no-source-fallback.md).
 
 ## Advice for repository owners
 
 This is not enforced by code: make `checks` match the CI jobs required to merge, so a factory pull request that passes the factory's checks does not fail CI. This repository follows it: its CI runs `format:check` and `npm test` (see `.github/workflows/ci.yml`), and its `.factory.json` lists both.
 
 A check child that scrubs its environment and runs from `/` should pass `TMPDIR` through to its own children; see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md).
+
+## Private Git dependencies
+
+For operator-provisioned private Git dependencies in `uv.lock`, see [Private Git setup for sandbox runs](private-git-setup.md).

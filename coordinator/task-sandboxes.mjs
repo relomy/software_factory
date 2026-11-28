@@ -27,6 +27,7 @@ export async function openTaskSandboxes({
   recordSetup,
   recordModelSetup,
   prepareWorktree,
+  prepareSetup,
   signal,
   preserveWorktree = false,
   preserveBaselineWorktree = false,
@@ -55,9 +56,11 @@ export async function openTaskSandboxes({
   }
   let setupAttempt = 0;
   let cleanupFailure;
+  const preparedInputs = new WeakMap();
   const closeSandbox = async (sandbox) => {
     try {
       await closeExecution(sandbox);
+      await preparedInputs.get(sandbox)?.cleanup();
     } catch (error) {
       cleanupFailure ??= error;
       onCleanupFailure?.(error);
@@ -65,10 +68,33 @@ export async function openTaskSandboxes({
     }
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
-  const open = async (scope, on = worktree, observeSetup) => {
-    const sandbox = await on.createSandbox({
-      sandbox: sandboxProvider(optionsFor(scope)),
-    });
+  const open = async (scope, on, observeSetup, revision = "HEAD") => {
+    const options = optionsFor(scope);
+    const input = setupCommands.length
+      ? await prepareSetup?.({
+          cwd: on.worktreePath ?? cwd,
+          revision,
+          signal,
+          sandboxRoots: options.mounts?.map((mount) => mount.hostPath),
+        })
+      : undefined;
+    if (input)
+      options.mounts = [
+        ...(options.mounts ?? []),
+        {
+          hostPath: input.directory,
+          sandboxPath: input.directory,
+          readonly: true,
+        },
+      ];
+    let sandbox;
+    try {
+      sandbox = await on.createSandbox({ sandbox: sandboxProvider(options) });
+    } catch (error) {
+      await input?.cleanup();
+      throw error;
+    }
+    if (input) preparedInputs.set(sandbox, input);
     const attempt = ++setupAttempt;
     try {
       for (const [index, command] of setupCommands.entries())
@@ -78,6 +104,8 @@ export async function openTaskSandboxes({
           attempt,
           commandIndex: index + 1,
           workingDirectory: on.worktreePath ?? cwd,
+          gitConfig: input?.gitConfig,
+          preparedGitOrigins: input?.gitOrigins,
           setupTimeoutMs,
           signal,
           recordSetup(record) {
@@ -94,7 +122,7 @@ export async function openTaskSandboxes({
 
   let model;
   try {
-    model = await open("model", worktree, recordModelSetup);
+    model = await open("model", worktree, recordModelSetup, baseBranch);
   } catch (error) {
     // Nothing is left open: the sandbox is already closed, so only the worktree remains.
     if (!preserveWorktree && !cleanupFailure) await worktree.close();
@@ -142,7 +170,7 @@ export async function openTaskSandboxes({
       });
       try {
         return await aroundChecks(async () => {
-          const sandbox = await open("checks", baseline, observeSetup);
+          const sandbox = await open("checks", baseline, observeSetup, commit);
           try {
             return await use(sandbox);
           } finally {
