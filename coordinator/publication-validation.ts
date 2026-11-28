@@ -217,10 +217,10 @@ export async function validatePublication({
               const path = await writePrivateOutputTail(
                 diagnosticsDirectory,
                 "publication-setup-output-tail.log",
-                setupOutput
+                hint ? setupOutput : ""
               );
               throw new Error(
-                `${error.message}${hint ? `\n${hint}` : ""}${path ? `\nSetup output at ${path}` : ""}`
+                `${error.message}${hint ? `\n${hint}` : setupOutput ? `\n${setupOutput}` : ""}${path ? `\nSetup output at ${path}` : ""}`
               );
             }
             throw error;
