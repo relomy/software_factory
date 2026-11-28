@@ -22,7 +22,7 @@ Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live f
 | [docs/adr/](docs/adr/)                                                           | Changing a recorded decision                              |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md)                                       | Implementing or reviewing                                 |
 | [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the Mac runner                      |
-| [docs/agents/](docs/agents/)                                                     | Tracker use, writer identity, triage labels               |
+| [docs/agents/](docs/agents/)                                                     | GitHub work (start at `github.md`): tracker, labels, PRs  |
 | [coordinator/prompts/README.md](coordinator/prompts/README.md)                   | Editing prompts                                           |
 
 ## Layout
