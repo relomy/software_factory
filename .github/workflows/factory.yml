@@ -63,6 +63,8 @@ jobs:
         inputs.number }}
       TARGET_REPO: ${{ inputs.target_repo }}
       LABEL_EVENT_ID: ${{ inputs.label_event_id }}
+      FORWARDED_CHECKOUT: ${{ inputs.target_repo == 'relomy/dk_results' && vars.FACTORY_RESULTS_CHECKOUT || inputs.target_repo == 'relomy/dk_dashboard' && vars.FACTORY_DASHBOARD_CHECKOUT || '' }}
+      FORWARDED_WRITER_TOKEN_FILE: ${{ inputs.target_repo == 'relomy/dk_results' && vars.FACTORY_RESULTS_WRITER_TOKEN_FILE || inputs.target_repo == 'relomy/dk_dashboard' && vars.FACTORY_DASHBOARD_WRITER_TOKEN_FILE || '' }}
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The workflow gives every coordinator operation a 30-minute deadline;
     # this backstops a stuck job beyond that plus cleanup.
@@ -81,12 +83,17 @@ jobs:
             echo "Number is too long" >&2
             exit 1
           fi
-          case "$TARGET_REPO:$LABEL_EVENT_ID" in
-            :) ;;
-            relomy/dk_dashboard:*)
-              if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$OPERATION" != implement ] ||
+          case "$TARGET_REPO:$OPERATION" in
+            :*)
+              if [ -n "$LABEL_EVENT_ID" ]; then
+                echo "A label event ID requires a forwarded request." >&2
+                exit 1
+              fi
+              ;;
+            relomy/dk_dashboard:implement | relomy/dk_results:explore)
+              if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] ||
                 [[ -n "$LABEL_EVENT_ID" && ! "$LABEL_EVENT_ID" =~ ^[1-9][0-9]{0,15}$ ]]; then
-                echo "Dashboard dispatch requires Implement and accepts an optional label event ID." >&2
+                echo "Forwarded requests require workflow dispatch and accept an optional positive label event ID." >&2
                 exit 1
               fi
               ;;
@@ -101,17 +108,14 @@ jobs:
           persist-credentials: false
       - name: Install dependencies
         run: npm run setup
-      - name: Prepare the Dashboard request
-        id: dashboard
-        if: inputs.target_repo == 'relomy/dk_dashboard'
-        env:
-          DASHBOARD_CHECKOUT: ${{ vars.FACTORY_DASHBOARD_CHECKOUT }}
-          DASHBOARD_WRITER_TOKEN_FILE: ${{ vars.FACTORY_DASHBOARD_WRITER_TOKEN_FILE }}
+      - name: Prepare the forwarded request
+        id: forwarded
+        if: inputs.target_repo != ''
         run: |
           export FACTORY_CODEX_HOME="$HOME/.local/share/software-factory/codex-home"
-          consumed=$(node scripts/dashboard-request.ts)
+          consumed=$(node scripts/forwarded-request.ts)
           if [ "$consumed" != true ]; then
-            echo "The Dashboard label request is no longer current. No run started." >> "$GITHUB_STEP_SUMMARY"
+            echo "The forwarded label request is no longer current. No run started." >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "consumed=$consumed" >> "$GITHUB_OUTPUT"
       - name: Consume the request label
@@ -134,14 +138,12 @@ jobs:
         id: coordinator
         if: >-
           (github.event_name == 'workflow_dispatch' && inputs.target_repo == '') ||
-          steps.consume.outputs.consumed == 'true' || steps.dashboard.outputs.consumed == 'true'
+          steps.consume.outputs.consumed == 'true' || steps.forwarded.outputs.consumed == 'true'
         # Provider, runner and auth are constants; the model is chosen per
         # operation in the case below (review uses the stronger model). Changing
         # any of them is a reviewed commit. Inputs reach the shell only through env.
         env:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
-          DASHBOARD_CHECKOUT: ${{ vars.FACTORY_DASHBOARD_CHECKOUT }}
-          DASHBOARD_WRITER_TOKEN_FILE: ${{ vars.FACTORY_DASHBOARD_WRITER_TOKEN_FILE }}
           LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
@@ -152,9 +154,9 @@ jobs:
           esac
           writer_args=()
           repo="$GITHUB_WORKSPACE"
-          if [ "$TARGET_REPO" = relomy/dk_dashboard ]; then
-            repo="$DASHBOARD_CHECKOUT"
-            writer_args=(--unattended --writer-token-file "$DASHBOARD_WRITER_TOKEN_FILE")
+          if [ -n "$TARGET_REPO" ]; then
+            repo="$FORWARDED_CHECKOUT"
+            writer_args=(--unattended --writer-token-file "$FORWARDED_WRITER_TOKEN_FILE")
           elif [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
           fi

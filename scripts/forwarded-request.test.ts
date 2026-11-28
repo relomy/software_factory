@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consumeDashboardRequest } from "./dashboard-request.ts";
+import { consumeForwardedRequest } from "./forwarded-request.ts";
 
 const issue = { state: "open", labels: [{ name: "agent:implement" }] };
 const labeled = {
@@ -12,12 +12,16 @@ const labeled = {
 };
 
 function request({
+  repository = "relomy/dk_dashboard",
+  operation = "implement",
   ticket = issue,
   events = [[labeled]],
   prepareError,
   afterPreparation = events,
   eventId = "41",
 }: {
+  repository?: string;
+  operation?: string;
   ticket?: typeof issue;
   events?: (typeof labeled)[][];
   prepareError?: Error;
@@ -28,7 +32,7 @@ function request({
   const gh = async ([, endpoint = ""]: string[]) => {
     calls.push(endpoint);
     if (endpoint.endsWith("/events")) return JSON.stringify(events);
-    if (endpoint.endsWith("/labels/agent:implement")) return "";
+    if (endpoint.includes("/labels/")) return "";
     return JSON.stringify(ticket);
   };
   const prepare = async () => {
@@ -38,7 +42,15 @@ function request({
   };
   return {
     calls,
-    run: () => consumeDashboardRequest({ number: "5", eventId, gh, prepare }),
+    run: () =>
+      consumeForwardedRequest({
+        repository,
+        operation,
+        number: "5",
+        eventId,
+        gh,
+        prepare,
+      }),
   };
 }
 
@@ -53,6 +65,46 @@ test("consumes the owner label only after preparing the Dashboard repository", a
     "repos/relomy/dk_dashboard/issues/5/events",
     "repos/relomy/dk_dashboard/issues/5/labels/agent:implement",
   ]);
+});
+
+test("consumes the existing owner Explore label on DK Results without an event ID", async () => {
+  const label = { name: "agent:explore" };
+  const { calls, run } = request({
+    repository: "relomy/dk_results",
+    operation: "explore",
+    eventId: "",
+    ticket: { ...issue, labels: [label, ...issue.labels] },
+    events: [
+      [
+        { ...labeled, label },
+        { ...labeled, id: 42 },
+      ],
+    ],
+  });
+  assert.equal(await run(), true);
+  assert.deepEqual(calls, [
+    "repos/relomy/dk_results/issues/5",
+    "repos/relomy/dk_results/issues/5/events",
+    "prepare",
+    "repos/relomy/dk_results/issues/5",
+    "repos/relomy/dk_results/issues/5/events",
+    "repos/relomy/dk_results/issues/5/labels/agent:explore",
+  ]);
+});
+
+test("rejects unsupported repository and operation pairs before GitHub access", async () => {
+  const requests = [
+    ["relomy/dk_results", "implement"],
+    ["relomy/dk_dashboard", "explore"],
+    ["elsewhere/dk_results", "explore"],
+  ] as const;
+  await Promise.all(
+    requests.map(async ([repository, operation]) => {
+      const { calls, run } = request({ repository, operation });
+      await assert.rejects(run, /Unsupported forwarded factory request/u);
+      assert.deepEqual(calls, []);
+    })
+  );
 });
 
 test("resolves the current owner label when the forwarder omits the event ID", async () => {

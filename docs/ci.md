@@ -118,11 +118,12 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
 - **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
-### Forwarded Dashboard requests
+### Forwarded issue requests
 
-Dashboard can forward `agent:implement` label events to Factory dispatch on
-`main`. The dispatch uses `operation=implement`, the issue `number`,
-`target_repo=relomy/dk_dashboard`. The owner-only dispatch gate still applies.
+Dashboard forwards `agent:implement` with `operation=implement` and
+`target_repo=relomy/dk_dashboard`. DK Results forwards `agent:explore` with
+`operation=explore` and `target_repo=relomy/dk_results`. Both call the Factory
+dispatch workflow on `main` with the issue `number`. The owner-only gate applies.
 The receiver confirms the issue is open, reads the latest request label addition
 by the owner, and checks it again immediately before consuming it. A caller can
 also specify an exact event with `label_event_id`. The central queue and the
@@ -146,6 +147,25 @@ secret. The writer credential stays on the runner.
 If preparation fails, fix the reported problem and reapply the label. If the
 coordinator refuses the run after the label is consumed, inspect its Actions
 summary before requesting the work again.
+
+For DK Results, use a separate clean `main` checkout with
+`https://github.com/relomy/dk_results.git` as its sole origin fetch and push URL.
+Set `FACTORY_RESULTS_CHECKOUT` and `FACTORY_RESULTS_WRITER_TOKEN_FILE` in
+Software Factory to the absolute paths of that checkout and the DK Results
+writer token file. Explore needs Contents read and Issues write for DK Results.
+Provision the separate Software Factory Actions write credential in the DK
+Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`,
+the [private setup grant](coordinator/private-git-setup.md) for the locked
+`dfs-common` dependency, and the required
+[activity labels](coordinator/issue-activity.md#what-the-label-means) in DK Results.
+
+An existing label generates no event when the forwarder goes live. To request
+Explore on an already labeled issue, the owner can manually dispatch on
+`main` with `operation=explore`, `target_repo=relomy/dk_results` and the
+issue number. The receiver checks that the latest Explore label event came
+from the owner before it consumes the label. To exercise automatic
+forwarding instead, remove and reapply the label after both workflows and
+credentials are in place.
 
 ### Request labels
 
