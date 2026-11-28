@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initializeRunRepository } from "./run-repository.mjs";
 
@@ -25,6 +25,8 @@ const FIXTURE_FILES = [
       'import test from "node:test";\ntest("acceptance fixture", () => {});\n',
   },
 ];
+const CONTROL_MARKER = "deliberate failure";
+const CONTROL_CANARY = "ghp_acceptance_fixture_redaction_canary";
 const CONTROL_FILES = [
   {
     path: "acceptance-fixture/control.test.mjs",
@@ -32,7 +34,7 @@ const CONTROL_FILES = [
     source:
       'import test from "node:test";\n' +
       'test("acceptance control: this candidate must be rejected by the pre-push hook", () => {\n' +
-      '  throw new Error("deliberate failure");\n' +
+      `  throw new Error("${CONTROL_MARKER} ${CONTROL_CANARY}");\n` +
       "});\n",
   },
 ];
@@ -49,12 +51,12 @@ const IDENTITY = [
 // the caller owns) through the real publication path: a clean checkout of the approved head, the repository's
 // setup, then the pre-push hook of that tree. It then proves the hook is an enforcing gate by publishing a
 // candidate that adds a failing fixture test and requiring that the hook rejects it and the remote never gains
-// its branch.
+// its branch. Fixture output must stay in a private, redacted diagnostic log.
 //
 // The publisher reports the result of the hook executed in the sandbox. The hook checks its
 // checkout against the ref update on stdin and forwards the exit status of the fixture tests.
 //   git(cwd, ...args) -> trimmed stdout, throwing on a non-zero exit
-//   createPublisher({ repositoryPath, remote }) -> the publication git effect (createGitPublisher)
+//   createPublisher({ repositoryPath, remote, diagnosticsDirectory }) -> the publication git effect
 export async function runIndependentAcceptance({
   sourcePath,
   directory,
@@ -78,6 +80,11 @@ export async function runIndependentAcceptance({
   const runId = `acceptance-${sourceCommit.slice(0, 12)}-${randomUUID().slice(0, 8)}`;
   const branch = `factory/${runId}`;
   const rejectedBranch = `${branch}-rejected`;
+  const diagnosticsDirectory = join(directory, runId);
+  const hookOutputPath = join(
+    diagnosticsDirectory,
+    "push-hook-output-tail.log"
+  );
 
   let started = Date.now();
   const runRepository = await initializeRunRepository({
@@ -104,6 +111,7 @@ export async function runIndependentAcceptance({
     const publisher = createPublisher({
       repositoryPath: sourcePath,
       remote,
+      diagnosticsDirectory,
     });
     const call = {
       branch: name === "approved" ? branch : rejectedBranch,
@@ -151,12 +159,34 @@ export async function runIndependentAcceptance({
       `The rejected candidate was published: ${rejectedRemote ?? "the push succeeded"} at ${rejectedBranch}`
     );
   const rejectedRun = rejected.error.prePushHook;
+  if (rejectedRun?.exitCode !== 1)
+    throw new Error(
+      "The rejected candidate did not report a pre-push hook exit code of 1"
+    );
   if (
-    rejectedRun?.exitCode !== 1 ||
-    !rejected.error.message.includes("deliberate failure")
+    rejected.error.message !==
+    `Publication pre-push hook exited with code 1. Hook output at ${hookOutputPath}`
   )
     throw new Error(
-      `The rejected candidate was not rejected by the fixture tests: ${rejected.error.message.split("\n")[0]}`
+      "The rejected candidate did not report a sanitized hook error"
+    );
+  const hookOutput = await readFile(hookOutputPath, "utf8");
+  if (
+    !hookOutput.includes(`${CONTROL_MARKER} [REDACTED]`) ||
+    hookOutput.includes(CONTROL_CANARY) ||
+    ((await stat(diagnosticsDirectory)).mode & 0o777) !== 0o700 ||
+    ((await stat(hookOutputPath)).mode & 0o777) !== 0o600
+  )
+    throw new Error(
+      "The fixture failure is missing from a private, redacted hook log"
+    );
+  const remoteHeadAfterRejection = await rejected.publisher.remoteBranchSha({
+    branch,
+    runRepository,
+  });
+  if (remoteHeadAfterRejection !== approvedCommit)
+    throw new Error(
+      "The approved remote branch changed after fixture rejection"
     );
 
   const after = sourceState();
@@ -244,8 +274,8 @@ function sizeOf(path) {
   let total = 0;
   for (const name of readdirSync(path)) {
     const entry = join(path, name);
-    const stat = lstatSync(entry);
-    total += stat.isDirectory() ? sizeOf(entry) : stat.size;
+    const entryStat = lstatSync(entry);
+    total += entryStat.isDirectory() ? sizeOf(entry) : entryStat.size;
   }
   return total;
 }
