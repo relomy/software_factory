@@ -58,6 +58,9 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
         run: npm run format:check
+      - name: Install coordinator dependencies
+        # Type-aware lint resolves imports from the coordinator package.
+        run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Lint the whole tree
         env:
           RATCHET_COMPARISON: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
@@ -66,7 +69,5 @@ jobs:
         run: npm run typecheck
       - name: Check documentation paths
         run: npm run docs:paths
-      - name: Install coordinator dependencies
-        run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
       - name: Run deterministic tests
         run: npm run test:unit
