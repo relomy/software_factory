@@ -4,16 +4,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "smol-toml";
+import {
+  githubSlugPattern,
+  lockedGitHubOrigin,
+  writeSetupGitConfig,
+} from "./locked-git-origins.ts";
 import { isSandboxReadable } from "./writer-access.mjs";
 
-const slugPattern = "[a-z0-9_-]+/[a-z0-9_.-]+?";
-const slug = new RegExp(`^${slugPattern}$`);
+const slug = new RegExp(`^${githubSlugPattern}$`);
 const consumerOrigin = new RegExp(
-  `^(?:https://github\\.com/|ssh://git@github\\.com/|git@github\\.com:)(${slugPattern})(?:\\.git)?$`,
-  "i"
-);
-const lockedOrigin = new RegExp(
-  `^(https://github\\.com/(${slugPattern})(?:\\.git)?)(?:\\?[^#\\s]*)?#([a-f0-9]{40})$`,
+  `^(?:https://github\\.com/|ssh://git@github\\.com/|git@github\\.com:)(${githubSlugPattern})(?:\\.git)?$`,
   "i"
 );
 
@@ -112,14 +112,14 @@ export function privateGitSetup({
       throw setupError("could not read the operator's setup-git/grants.json");
     }
     if (!record(settings)) throw setupError("invalid grants.json");
-    const origin = await executeGit(
+    const sourceOrigin = await executeGit(
       ["config", "--local", "--get", "remote.origin.url"],
       { ...options, cwd: sourcePath }
     ).then(
       (stdout) => stdout.trim(),
       () => ""
     );
-    const consumer = consumerOrigin.exec(origin)?.[1]?.toLowerCase();
+    const consumer = consumerOrigin.exec(sourceOrigin)?.[1]?.toLowerCase();
     if (!consumer || !Object.hasOwn(settings, consumer)) return;
     const grants = settings[consumer];
     if (!record(grants)) throw setupError(`invalid grants for ${consumer}`);
@@ -158,15 +158,17 @@ export function privateGitSetup({
     if (!record(lock) || !Array.isArray(lock.package))
       throw setupError(`invalid uv.lock for ${consumer}`);
     const requests = new Map<string, LockedInput>();
+    const lockedUrls = new Set<string>();
     for (const pkg of lock.package as unknown[]) {
       if (
         !record(pkg) ||
         typeof pkg.name !== "string" ||
-        !Object.hasOwn(grants, pkg.name) ||
         !record(pkg.source) ||
         !Object.hasOwn(pkg.source, "git")
       )
         continue;
+      if (typeof pkg.source.git === "string") lockedUrls.add(pkg.source.git);
+      if (!Object.hasOwn(grants, pkg.name)) continue;
       const grant = grants[pkg.name];
       if (
         !record(grant) ||
@@ -179,21 +181,23 @@ export function privateGitSetup({
       const label = `${consumer} → ${grant.upstream}`;
       const [, requestedOrigin, upstream, commit] =
         typeof pkg.source.git === "string"
-          ? (lockedOrigin.exec(pkg.source.git) ?? [])
+          ? (lockedGitHubOrigin.exec(pkg.source.git) ?? [])
           : [];
       if (
         !requestedOrigin ||
         upstream?.toLowerCase() !== grant.upstream ||
+        /\/\.{1,2}$/u.test(requestedOrigin) ||
         !commit
       )
         throw setupError(
           `unapproved upstream or invalid locked commit for ${label}`
         );
-      const existing = requests.get(requestedOrigin);
+      const origin = new URL(requestedOrigin).href;
+      const existing = requests.get(origin);
       if (existing && existing.commit !== commit.toLowerCase())
         throw setupError(`conflicting locked commits for ${label}`);
-      requests.set(requestedOrigin, {
-        origin: requestedOrigin,
+      requests.set(origin, {
+        origin,
         commit: commit.toLowerCase(),
         credential: grant.credential,
         grant: label,
@@ -203,18 +207,16 @@ export function privateGitSetup({
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const prepared = await realpath(await mkdtemp(join(directory, "git-")));
     const gitConfig = join(prepared, "gitconfig");
+    const preparedGit = (args: string[], failure: string, gitEnv = env) =>
+      executeGit(args, { ...options, cwd: prepared, env: gitEnv }).catch(() => {
+        signal?.throwIfAborted();
+        throw setupError(failure);
+      });
     try {
       const prepare = async (request: LockedInput, index: number) => {
         // Each repo is independent. Its sole ref advertises the locked commit to uv.
         const bare = join(prepared, `input-${index}.git`);
         const bareArgs = ["--git-dir", bare];
-        const preparedGit = (args: string[], failure: string, gitEnv = env) =>
-          executeGit(args, { ...options, cwd: prepared, env: gitEnv }).catch(
-            () => {
-              signal?.throwIfAborted();
-              throw setupError(failure);
-            }
-          );
         const token = await readPrivateFile(
           join(grantsDirectory, `${request.credential}.token`)
         ).then(
@@ -271,21 +273,19 @@ export function privateGitSetup({
         );
         if (stdout.trim() !== request.commit)
           throw setupError(verificationFailure);
-        await preparedGit(
-          [
-            "config",
-            "--file",
-            gitConfig,
-            "--add",
-            `url.${pathToFileURL(bare).href}.insteadOf`,
-            request.origin,
-          ],
-          `cannot configure the prepared input for ${request.grant}`
-        );
+        return pathToFileURL(bare).href;
       };
-      for (const [index, request] of [...requests.values()].entries())
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Each input adds a rewrite to the same Git config.
-        await prepare(request, index);
+      const destinations = new Map<string, string>();
+      for (const [index, request] of [...requests.values()].entries()) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Prepare inputs in lockfile order.
+        destinations.set(request.origin, await prepare(request, index));
+      }
+      await writeSetupGitConfig(gitConfig, lockedUrls, destinations, (args) =>
+        preparedGit(
+          args,
+          `cannot configure the prepared inputs for ${consumer}`
+        )
+      );
       return {
         directory: prepared,
         gitConfig,

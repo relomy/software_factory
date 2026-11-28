@@ -1,6 +1,6 @@
-# Private Git setup for sandbox runs
+# Private Git setup
 
-The coordinator can prepare Git dependencies from a checkout's tracked `uv.lock` before opening its model, checks or baseline sandbox. The operator configures which package may use a private Git upstream. The lockfile selects the full commit SHA, so a reviewed update within the same upstream can use the existing grant. Other packages use ordinary setup resolution.
+The coordinator can prepare Git dependencies from a checkout's tracked `uv.lock` before model, checks, baseline and independent publication validation setup. The operator configures which package may use a private Git upstream. The lockfile selects the full commit SHA, so a reviewed update within the same upstream can use the existing grant. Other packages use ordinary setup resolution, including locked URLs that share a prefix with a prepared origin.
 
 ## Provision
 
@@ -19,9 +19,11 @@ Create `~/.config/software-factory/setup-git` with mode `0700` for the account r
 
 Create a fine-grained GitHub token scoped to the single upstream repository with **Contents: Read-only** and an expiration. Use a dedicated token for setup, separate from the writer and `gh` login. Save its value to `nba-sheet-dfs-common.token` in the grant directory with mode `0600`. Keep the grants directory outside task mounts, Git worktrees, PATH directories and temporary directories. Supply the token through the operator's private provisioning channel.
 
-The coordinator uses the token only for a host fetch from the approved HTTPS upstream. Git's ambient credential helpers, configuration and redirects are disabled for the fetch. Each successful preparation records the verified SHA in a bare repository under the run's setup input directory. The sandbox mounts that directory read-only, outside the shared writable uv cache. The existing setup command receives a local URL rewrite for that invocation and uv continues to read the unchanged lockfile.
+The coordinator uses the token only for a host fetch from the approved HTTPS upstream. Git's ambient credential helpers, configuration and redirects are disabled for the fetch. Approved lock entries use `https://github.com/owner/repo` with an optional `.git` suffix and a full commit SHA in the fragment. GitHub owner and repository names are matched case-insensitively against the grant. Setup uses the URL spelling from the lock entry with the scheme and host normalized. Unsupported spellings such as an SSH URL or a trailing slash fail during preparation.
 
-The coordinator checks that the setup token differs from the active writer token, including a writer token supplied through a file. Prepared inputs are removed after sandbox close, including when setup fails.
+Each successful preparation records the verified SHA in a temporary bare repository. The sandbox mounts the prepared repositories and their Git config read-only, outside the shared writable uv cache. The existing setup command receives the generated Git config for that invocation and uv continues to read the unchanged lockfile.
+
+Independent publication validation prepares fresh inputs from the approved commit in its own temporary validation directory. The setup command and configured pre-push hook run in the validation sandbox. The coordinator removes the temporary inputs during cleanup after validation, including on failure. Model, checks and baseline inputs are likewise removed after sandbox close, including when setup fails. The coordinator checks that the setup token differs from the active writer token, including a writer token supplied through a file. Both credentials stay on the host.
 
 ## Rotate or restore
 
