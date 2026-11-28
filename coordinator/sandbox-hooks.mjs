@@ -152,6 +152,24 @@ async function firstSymlink(directory) {
   return link ? relative(directory, join(link.parentPath, link.name)) : null;
 }
 
+export async function copyNativeHooks(directory, destination) {
+  if (await firstSymlink(directory))
+    throw new Error("Publication native hooks contain a symlink");
+  await cp(directory, destination, {
+    recursive: true,
+    errorOnExist: true,
+    force: false,
+    async filter(path) {
+      const entry = await lstat(path);
+      if (!entry.isDirectory() && !entry.isFile())
+        throw new Error(
+          "Publication native hooks contain an unsupported entry"
+        );
+      return true;
+    },
+  });
+}
+
 // Native hooks live in the repository's git directory, which the task worktree shares and the sandbox reads.
 async function nativeHooks(topLevel, directory) {
   const hooks = (await listFiles(directory)).filter(

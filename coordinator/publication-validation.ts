@@ -19,8 +19,12 @@ import {
 } from "./host-git-tool.mjs";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 import type { privateGitSetup } from "./private-git-setup.ts";
-import { createOutputTail, writeHookOutputTail } from "./push-output.mjs";
-import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
+import {
+  createOutputTail,
+  writeHookOutputTail,
+  writePrivateOutputTail,
+} from "./push-output.mjs";
+import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -109,8 +113,7 @@ export async function validatePublication({
       if ("location" in hooks && hooks.location === "git-directory") {
         if (required) {
           hook = join(validation, ".git", "hooks", "pre-push");
-          await mkdir(dirname(hook), { recursive: true });
-          await copyFile(original, hook);
+          await copyNativeHooks(configured.directory, dirname(hook));
         }
       } else if ("directory" in hooks && typeof hooks.directory === "string") {
         hook = resolve(checkout, hooks.directory, "pre-push");
@@ -154,7 +157,6 @@ export async function validatePublication({
             GIT_CONFIG_GLOBAL: "/dev/null",
             GIT_TERMINAL_PROMPT: "0",
             UV_CACHE_DIR: cache,
-            npm_config_ignore_scripts: "true",
           },
           mounts: [
             mount(cache),
@@ -165,13 +167,18 @@ export async function validatePublication({
       });
       try {
         for (const [index, command] of setupCommands.entries()) {
+          let setupOutput = "";
           // oxlint-disable-next-line eslint/no-await-in-loop -- Setup commands depend on earlier commands.
           await runSetupCommand(
             {
               exec: (
                 script: string,
                 options: Parameters<typeof sandbox.exec>[1]
-              ) => sandbox.exec(`${toolchain}\n${script}`, options),
+              ) =>
+                sandbox.exec(
+                  `${toolchain}\nexport npm_config_ignore_scripts=true\n${script}`,
+                  options
+                ),
             },
             command,
             {
@@ -183,16 +190,38 @@ export async function validatePublication({
               preparedGitOrigins: input?.gitOrigins,
               setupTimeoutMs: timeout,
               signal: undefined,
-              recordSetup: undefined,
+              recordSetup(record: {
+                event: string;
+                failureReason?: string;
+                stdout?: string;
+                stderr?: string;
+              }) {
+                if (record.event !== "finished" || !record.failureReason)
+                  return;
+                const output = createOutputTail();
+                output.retain(Buffer.from(record.stdout ?? ""));
+                output.retain(Buffer.from("\n"));
+                output.retain(Buffer.from(record.stderr ?? ""));
+                setupOutput = output
+                  .redacted({
+                    ...env,
+                    FACTORY_WRITER_TOKEN:
+                      writerToken ?? env.FACTORY_WRITER_TOKEN,
+                  })
+                  .trim();
+              },
             }
-          ).catch((error: unknown) => {
+          ).catch(async (error: unknown) => {
             if (error instanceof Error && "setupFailure" in error) {
-              const failure = error.setupFailure as {
-                output: string;
-                hint?: string;
-              };
-              const detail = failure.hint ?? failure.output;
-              throw new Error(`${error.message}${detail ? `\n${detail}` : ""}`);
+              const { hint } = error.setupFailure as { hint?: string };
+              const path = await writePrivateOutputTail(
+                diagnosticsDirectory,
+                "publication-setup-output-tail.log",
+                setupOutput
+              );
+              throw new Error(
+                `${error.message}${hint ? `\n${hint}` : ""}${path ? `\nSetup output at ${path}` : ""}`
+              );
             }
             throw error;
           });

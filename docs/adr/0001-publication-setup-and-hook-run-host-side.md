@@ -8,6 +8,8 @@ The host prepares locked private Git inputs with a repository-scoped read grant.
 
 After validation succeeds, the host pushes the approved SHA from the independent run repository with pre-push dispatch and submodule recursion disabled. Transport uses the approved commit and the remote expectation observed before validation. A matching lease permits intentional replacement of a divergent branch. An empty lease requires the destination branch to be absent. A Git lease compares object IDs, so an intervening update that returns to the original ID is indistinguishable from an unchanged ref.
 
+Publication setup disables npm lifecycle scripts. The pre-push hook runs with normal npm lifecycle behavior. For a native pre-push hook, validation copies the hooks directory with its regular files, subdirectories, and executable modes. Symlinks and special files block validation. On setup failure, the publisher reports the command and outcome and any safe hint. It retains a bounded, redacted output tail in the private run diagnostics directory, when configured.
+
 ## Context
 
 Publishing a run's approved head pushes from a clean checkout in the run repository. The source repository's own pre-push hook runs its tests against that checkout (superseded for this repository, 2026-11-24: it ships none), so its `.factory.json` setup commands (for example `npm ci`) must run first. The checkout holds the approved head, which includes model-authored files such as `package.json`, lockfiles and test code.

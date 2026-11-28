@@ -3,10 +3,18 @@ import { chmod, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function writeHookOutputTail(directory, tail) {
+  return await writePrivateOutputTail(
+    directory,
+    "push-hook-output-tail.log",
+    tail
+  );
+}
+
+export async function writePrivateOutputTail(directory, filename, tail) {
   if (!directory || !tail) return undefined;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
-  const path = join(directory, "push-hook-output-tail.log");
+  const path = join(directory, filename);
   const output = await open(
     path,
     constants.O_WRONLY |
