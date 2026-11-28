@@ -1,10 +1,13 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { createGitPublisher } from "./publication.mjs";
+import {
+  createGitPublisher,
+  createProductionPublication,
+} from "./publication.mjs";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 
 test("publication uses the approved checkout without loading its Sandcastle environment", async (t) => {
@@ -30,6 +33,73 @@ test("publication uses the approved checkout without loading its Sandcastle envi
       "cmp pyproject.toml ../../../pyproject.toml",
     ],
   });
+});
+
+test("production publication uses prepared Git config on a read-only setup mount", async (t) => {
+  const f = await fixture(t);
+  const head = f.commitInRun();
+  const writerToken = "fixture-writer-token";
+  const dependencyUrl = "file:///nonexistent/factory-fixture-dependency";
+  let preparedDirectory;
+  const { git: publisher } = createProductionPublication({
+    credential: { token: writerToken },
+    repositoryPath: f.source,
+    repo: "example/fixture",
+    tracker: {},
+    base: undefined,
+    closes: undefined,
+    access: undefined,
+    diagnosticsDirectory: undefined,
+    createSetupPreparer: ({
+      sourcePath,
+      directory,
+      writerToken: activeToken,
+    }) => {
+      assert.equal(sourcePath, f.source);
+      assert.equal(activeToken, writerToken);
+      return async ({ cwd, revision }) => {
+        assert.equal(revision, head);
+        assert.equal(git(cwd, "rev-parse", "HEAD"), head);
+        git(
+          cwd,
+          "clone",
+          "--quiet",
+          "--bare",
+          "--no-hardlinks",
+          f.repo,
+          directory
+        );
+        preparedDirectory = await realpath(directory);
+        const gitConfig = join(preparedDirectory, "gitconfig");
+        git(
+          cwd,
+          "config",
+          "--file",
+          gitConfig,
+          `url.file://${preparedDirectory}.insteadOf`,
+          dependencyUrl
+        );
+        return {
+          directory: preparedDirectory,
+          gitConfig,
+          cleanup: async () => {},
+        };
+      };
+    },
+  });
+  await publisher.publishBranch({
+    branch: "factory/issue-8",
+    commit: head,
+    startingCommit: f.startingCommit,
+    runRepository: f.runRepository,
+    setupCommands: [
+      `test "$(git ls-remote ${dependencyUrl} HEAD | cut -f 1)" = ${head}`,
+      'test -r "$GIT_CONFIG_GLOBAL" && ! (echo changed >> "$GIT_CONFIG_GLOBAL")',
+    ],
+  });
+  assert.equal(git(f.remote, "rev-parse", ref), head);
+  assert.ok(preparedDirectory);
+  await assert.rejects(stat(preparedDirectory), { code: "ENOENT" });
 });
 
 test("publication reports when the approved commit arrives after validation", async (t) => {

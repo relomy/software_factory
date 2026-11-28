@@ -47,6 +47,32 @@ test("fixture: injected resolver means open() never invokes xcrun", async () => 
   }
 });
 
+test("phase runner gives the active writer token to its host setup preparer", async () => {
+  const fixture = await nativeFixture();
+  const sandbox = setupSandbox(fixture);
+  const token = "fixture-writer-token";
+  const requests = [];
+  const runner = nativeRunner(fixture, async () => sandbox, [], {
+    writerToken: token,
+    setup: ["npm ci"],
+    createSetupPreparer: ({ sourcePath, writerToken }) => {
+      assert.equal(sourcePath, fixture.source);
+      assert.equal(writerToken, token);
+      return async ({ revision }) => {
+        requests.push(revision);
+      };
+    },
+  });
+  try {
+    await runner.open();
+    assert.deepEqual(requests, [fixture.head]);
+    assert.ok(sandbox.commands.includes("npm ci"));
+  } finally {
+    await runner.close();
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test("native execution retains temporary directories and permits repeated successful close", async () => {
   const fixture = await nativeFixture();
   let agentTemp;

@@ -6,11 +6,12 @@ import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.mjs";
+import { privateGitSetup } from "./private-git-setup.ts";
 import {
   assertPublicationDestination,
   validatePublication,
 } from "./publication-validation.ts";
-import { appendPushRejections } from "./push-output.mjs";
+import { appendPushRejections, failureReason } from "./push-output.mjs";
 import { runObservedPush } from "./push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -404,18 +405,16 @@ export async function completeReview({ publication, task, state }) {
   };
 }
 
-// Git effect over a local checkout (a bare repo or any URL is a valid remote).
-// `env` carries git credential configuration when an explicit credential was given; in the gh fallback it is
-// empty and git uses its ambient credentials.
-// A call that names a `runRepository` (a run in independent storage) never touches `repositoryPath`'s objects
-// or refs: the remote is resolved from that source configuration (read only) to an explicit URL, and the
-// push runs from the run repository, which has no remotes. Validation uses its own repository.
+// Without explicit Git credentials, Git uses ambient authentication.
+// Independent publication resolves the destination from read-only source configuration,
+// validates in a separate repository, and pushes from the run repository.
 export function createGitPublisher({
   repositoryPath,
   remote = "origin",
   repo,
   env = {},
   writerToken = undefined,
+  createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
 }) {
@@ -442,8 +441,7 @@ export function createGitPublisher({
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
           throw access.reject();
-        // Use exactly the URL just validated. A named remote can push to every
-        // configured pushurl, even though `get-url` without --all shows only one.
+        // A named remote can push to multiple URLs. Use the validated URL.
         args = [...args];
         args[destinationIndex] = url;
         // Submodule remotes have not been validated or bound to this credential.
@@ -467,8 +465,7 @@ export function createGitPublisher({
       return await execFileAsync("git", args, { cwd, env: childEnv });
     } catch (error) {
       if (network && access) {
-        // execFile errors include arguments and raw output. Retain only closed
-        // process metadata, never the original error (including as a cause).
+        // Retain only fixed reasons and process metadata from command errors.
         const exit =
           Number.isInteger(error?.code) && error.code >= 0 && error.code <= 255
             ? error.code
@@ -482,12 +479,15 @@ export function createGitPublisher({
             ABORT_ERR: "aborted",
           }[error?.code] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
-        const reason = error.reason ? `${error.reason}; ` : "";
+        const reason =
+          transport === "validated-push"
+            ? failureReason(error.stderr ?? "")
+            : error.reason;
         const diagnostics = error.hookOutputPath
           ? `; hook-output=${error.hookOutputPath}`
           : "";
         throw access.reject(
-          `${reason}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
+          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${error.prePush ? `; pre-push=${error.prePush}` : ""}${diagnostics}`
         );
       }
       if (transport === "validated-push") appendPushRejections(error);
@@ -495,8 +495,7 @@ export function createGitPublisher({
     }
   };
   const intended = async (runRepository, recovery) => {
-    // `--push` honours `pushurl` and `pushInsteadOf`, as a plain `git push <remote>` does, so the own-repository
-    // guard checks the URL that is actually pushed to.
+    // Resolve the actual push URL, including pushurl and pushInsteadOf.
     const configured = (
       await run([
         "remote",
@@ -621,6 +620,7 @@ export function createGitPublisher({
         diagnosticsDirectory,
         env: { ...process.env, ...env, ...access?.env },
         writerToken,
+        createSetupPreparer,
         rejectHook: access?.reject,
         git: hostGit,
       });
@@ -649,17 +649,14 @@ export function createGitPublisher({
   };
 }
 
-// Production writers use an explicit scoped credential when given; otherwise they fail closed unless the
-// caller opts in with `allowGhFallback` (operator decision 2026-11-09), in which case git uses the ambient
-// credentials and the run records the fallback identity (see gh.mjs resolveWriterIdentity).
-// The closing keyword target for a source issue: bare `#N` within the pull request's repository, `owner/repo#N`
-// when the issue lives in another repository.
+// Use a qualified closing reference when the issue lives in another repository.
 export function closingReference({ issue, issueRepo, repo }) {
   return issueRepo && issueRepo !== repo
     ? `${issueRepo}#${issue}`
     : `#${issue}`;
 }
 
+// Explicitly opting into the gh fallback allows ambient Git credentials.
 export function createProductionPublication({
   credential,
   repositoryPath,
@@ -671,6 +668,7 @@ export function createProductionPublication({
   closes,
   access,
   diagnosticsDirectory,
+  createSetupPreparer = privateGitSetup,
 }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker)
@@ -684,6 +682,7 @@ export function createProductionPublication({
     remote,
     access,
     writerToken: token,
+    createSetupPreparer,
     diagnosticsDirectory,
     env: !token
       ? {}

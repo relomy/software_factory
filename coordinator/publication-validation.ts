@@ -18,7 +18,7 @@ import {
   resolveCommandLineToolsGit,
 } from "./host-git-tool.mjs";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
-import { privateGitSetup } from "./private-git-setup.ts";
+import type { privateGitSetup } from "./private-git-setup.ts";
 import { createOutputTail, writeHookOutputTail } from "./push-output.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
@@ -53,6 +53,7 @@ export async function validatePublication({
   diagnosticsDirectory,
   env,
   writerToken,
+  createSetupPreparer,
   rejectHook,
   git,
 }: {
@@ -66,6 +67,7 @@ export async function validatePublication({
   diagnosticsDirectory?: string;
   env: NodeJS.ProcessEnv;
   writerToken?: string;
+  createSetupPreparer: typeof privateGitSetup;
   rejectHook?: (message: string) => Error;
   git: (cwd: string, ...args: string[]) => string;
 }) {
@@ -124,7 +126,7 @@ export async function validatePublication({
           `Publication validation requires a clean checkout of ${commit}`
         );
       const input = setupCommands.length
-        ? await privateGitSetup({
+        ? await createSetupPreparer({
             sourcePath,
             directory: join(root, "inputs"),
             executeGit: createHostGitExecutor(gitTool),

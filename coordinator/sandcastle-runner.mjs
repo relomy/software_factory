@@ -110,6 +110,7 @@ export class SandcastlePhaseRunner {
     checks,
     setup = [],
     writerToken,
+    createSetupPreparer = privateGitSetup,
     diagnosticsDirectory,
     runId,
     cacheDirectory,
@@ -188,6 +189,7 @@ export class SandcastlePhaseRunner {
     this.checks = checks;
     this.setup = setup;
     this.writerToken = writerToken;
+    this.createSetupPreparer = createSetupPreparer;
     this.exploration = exploration;
     this.runRepository = runRepository;
     this.recordTaskWorkspace = recordTaskWorkspace;
@@ -197,8 +199,7 @@ export class SandcastlePhaseRunner {
     this.runId = runId;
     this.cacheDirectory = resolve(cacheDirectory);
     this.phaseCounts = new Map();
-    // The agent's CODEX_HOME is mounted at the same path in the sandbox, so its sessions are already on the host.
-    // Sandcastle copies and resumes from here instead of the default ~/.codex/sessions.
+    // Sandcastle resumes from the mounted task sessions directory.
     this.codexSessionStorage = {
       hostSessionsDir: join(
         this.codexHome ?? this.runtimeDirectory,
@@ -296,7 +297,6 @@ export class SandcastlePhaseRunner {
     })();
     return this.closeOutcome;
   }
-
   async open(
     signal,
     expectedHead = this.task.input.head,
@@ -398,7 +398,7 @@ export class SandcastlePhaseRunner {
         },
         sandboxProvider: this.sandboxProvider,
         setupCommands: this.setup,
-        prepareSetup: privateGitSetup({
+        prepareSetup: this.createSetupPreparer({
           sourcePath:
             this.runRepository?.sourcePath ?? this.sourceRepositoryPath,
           directory: `${this.runtimeDirectory}-setup-inputs`,
