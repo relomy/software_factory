@@ -11,7 +11,7 @@
 // An ordinary run has no mutants. It runs on a busy shared host, where spawning
 // `npm` alone has taken several seconds, so it gets one generous bound below the
 // 90 s default per-test timeout and no latch: one slow call is one failure.
-// See docs/ci.md, "Unit-test time budgets".
+// See docs/TESTING.md, "Unit-test time budgets".
 
 export interface HangBounds {
   /** Wrap an async operation so a hang rejects instead of stalling the test. */
