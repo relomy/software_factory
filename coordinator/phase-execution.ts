@@ -241,7 +241,7 @@ export function makePhaseExecution({
           ),
         };
       }
-      // The model finished before the phase failed (the source git guard fires after it): keep what it did.
+      // Keep the model work the runner recovered from the failed phase.
       if (error?.modelWork) {
         historyEntry.modelWork = error.modelWork;
         if (name === "implementation") {
@@ -252,7 +252,7 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
-        } else if (name === "review" && Array.isArray(error.sourceGitChanges)) {
+        } else if (name === "review" && !invalidResult) {
           const { summary, details } = error.modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({

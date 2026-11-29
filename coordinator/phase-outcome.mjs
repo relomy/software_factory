@@ -82,8 +82,8 @@ export async function finishPhase(
 }
 
 // Once the model was invoked, a phase failure of any kind keeps what the model left. The head is claimed only
-// when it moved off the phase's starting head; the source git guard also keeps a readable account without a
-// moved head, since it fires after the model finished. Nothing else is attached.
+// when it moved off the phase's starting head. A readable review account or an account rejected by the source
+// git guard can also be kept without a moved head.
 export async function attachModelWork(
   error,
   phase,
@@ -95,7 +95,13 @@ export async function attachModelWork(
   const modelWork = await salvageModelWork(phase, output, beforeHead, {
     readHead,
   });
-  if (modelWork && (modelWork.head || error.sourceGitChanges))
+  if (
+    modelWork &&
+    (modelWork.head ||
+      error.sourceGitChanges ||
+      (phase === "review" &&
+        REVIEW_NARRATIVE_FIELDS.some((field) => field in modelWork)))
+  )
     error.modelWork = modelWork;
 }
 
