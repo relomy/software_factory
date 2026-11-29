@@ -25,6 +25,7 @@ import {
   type BrowserTarget,
 } from "./browser-targets.ts";
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
+import { errorMessageText } from "./error-output.mjs";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
@@ -34,9 +35,6 @@ interface Browser {
   locateTools: () => BrowserTools;
   startupTimeoutMs: number;
 }
-
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 
 class BrowserReviewRunner extends BaseSandcastleRunner {
   private browser: Browser;
@@ -58,7 +56,9 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     try {
       tools = this.browser.locateTools();
     } catch (error) {
-      return this.reviewWithoutBrowser(context, { error: message(error) });
+      return this.reviewWithoutBrowser(context, {
+        error: errorMessageText(error),
+      });
     }
     const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
     const guidance = await readyGuidance({

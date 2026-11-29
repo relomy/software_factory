@@ -13,6 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { errorMessageText } from "./error-output.mjs";
 
 export const MAX_SCREENSHOTS = 12;
 export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
@@ -109,10 +110,7 @@ export async function retainScreenshots(
     await keep(directory, destination, result, reject);
   } catch (error) {
     // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
-    reject(
-      "screenshots",
-      `could not be kept: ${error instanceof Error ? error.message : String(error)}`
-    );
+    reject("screenshots", `could not be kept: ${errorMessageText(error)}`);
   }
   return result;
 }

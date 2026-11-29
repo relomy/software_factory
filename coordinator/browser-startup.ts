@@ -2,6 +2,7 @@
 // deadline is the host's own, outside native exec; the caller closes the sandbox, which kills what a hung probe left.
 import type { Sandbox } from "./browser-review-base.ts";
 import type { BrowserTools } from "./browser-tools.ts";
+import { errorMessageText } from "./error-output.mjs";
 
 const READY = "FACTORY_BROWSER_READY";
 const ERROR_LINE_LIMIT = 600;
@@ -80,7 +81,7 @@ export async function probeBrowserStartup(
     );
   };
   const running = probe().catch((error: unknown) =>
-    failed(error instanceof Error ? error.message : String(error))
+    failed(errorMessageText(error))
   );
   try {
     const startup = await Promise.race([running, interrupted]);
