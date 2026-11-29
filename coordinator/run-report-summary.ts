@@ -4,12 +4,19 @@ export function formatReviewSummary(summary: string) {
   return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;
 }
 
+export function formatReviewDetails(details: string) {
+  return `Review details (model-reported, unverified)\n\n${neutralizeMarkers(details)}`;
+}
+
 export function appendRunReportSummary(
   lines: string[],
   model: { summary?: string | null },
   state: {
     reasonKind?: string | null;
     reviewSummary?: string | null;
+    reviewDetails?: string | null;
+    reviewCommentPosted?: boolean;
+    review?: { readyAt?: string } | null;
     unpushedReviewCommit?: string;
   }
 ) {
@@ -21,6 +28,10 @@ export function appendRunReportSummary(
   }
   if (state.reviewSummary)
     summaries.push(formatReviewSummary(state.reviewSummary));
+  const commentPosted =
+    state.reviewCommentPosted ?? Boolean(state.review?.readyAt);
+  if (state.reviewDetails && (!commentPosted || !state.reviewSummary))
+    summaries.push(formatReviewDetails(state.reviewDetails));
   if (summaries.length === 0) {
     summaries.push(
       state.reasonKind === "invalid-result"

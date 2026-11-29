@@ -16,12 +16,18 @@ interface ReviewReply {
   head?: string;
   prBody?: string;
   summary?: string;
+  details?: string;
   questions?: string[];
 }
 
 export async function runReview(
   review: ReviewReply,
-  { failChecks = false, failPush = false, failUpdate = false } = {}
+  {
+    failChecks = false,
+    failPush = false,
+    failUpdate = false,
+    failReady = false,
+  } = {}
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
@@ -34,6 +40,7 @@ export async function runReview(
   };
   const pushError = new Error("Push outcome could not be confirmed");
   const updateError = new Error("Pull request body update failed");
+  const readyError = new Error("Pull request ready transition failed");
   let remote = start;
   const publication = {
     git: {
@@ -65,6 +72,7 @@ export async function runReview(
         return { id: 1 };
       },
       async markReady() {
+        if (failReady) throw readyError;
         return { ...pullRequest, draft: false };
       },
     },
@@ -112,8 +120,11 @@ export async function runReview(
       }
     );
     let status: string | undefined;
-    if (failPush || failUpdate) {
-      await assert.rejects(run, failPush ? pushError : updateError);
+    if (failPush || failUpdate || failReady) {
+      await assert.rejects(
+        run,
+        failPush ? pushError : failUpdate ? updateError : readyError
+      );
     } else {
       const state = await run;
       assert.ok(

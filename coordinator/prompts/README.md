@@ -78,7 +78,7 @@ conditional prose.
 - Report: `reviewed` may also carry `prBody`; `question` carries its questions. The `summary` string carries
   `Spec`, `Correctness`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
   evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
-  existing `question` result.
+  existing `question` result. The coordinator accepts optional review text in `summary` and `details` for either result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 

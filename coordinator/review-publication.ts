@@ -19,6 +19,7 @@ interface ReviewResult {
   questions?: string[];
   findings?: string[];
   summary?: string;
+  details?: string;
   prBody?: string;
   prTextError?: string;
 }
@@ -97,6 +98,7 @@ export function makeFinalReview({
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
     state.reviewSummary = review.summary ?? null;
+    state.reviewDetails = review.details ?? null;
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
@@ -140,7 +142,15 @@ export function makeFinalReview({
     // Once publication starts, an error can leave the push outcome uncertain.
     state.unpushedReviewCommit = undefined;
     await persist(statePath, state);
-    const completed = await completeReview({ publication, task, state });
+    const completed = await completeReview({
+      publication,
+      task,
+      state,
+      onPost: async () => {
+        state.reviewCommentPosted = true;
+        await persist(statePath, state);
+      },
+    });
     state.publication = completed;
     state.review = completed.review;
     state.events.push({

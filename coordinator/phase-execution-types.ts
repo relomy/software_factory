@@ -11,6 +11,7 @@ export interface PhaseResult {
   diagnostics?: string[];
   questions?: string[];
   summary?: string;
+  details?: string;
   choices?: string[];
   blocker?: string;
   diffSummary?: string;

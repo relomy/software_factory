@@ -66,6 +66,12 @@ export function resultShapeError(
   }
   if (value.summary !== undefined && typeof value.summary !== "string")
     return `${phase} summary must be a string`;
+  if (
+    phase === "review" &&
+    value.details !== undefined &&
+    typeof value.details !== "string"
+  )
+    return "review details must be a string";
   if (value.blocker !== undefined && typeof value.blocker !== "string")
     return `${phase} blocker must be a string`;
   if (value.choices !== undefined && !Array.isArray(value.choices))

@@ -339,12 +339,11 @@ function reportLocation(state, reportTarget) {
 }
 
 // Final review handoff, run only after final checks passed on `state.currentHead`.
-//   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
 //   tracker.markReady({ pullRequest }) -> { number, url, draft }
 // The branch is updated with an expected-SHA lease against the last published commit (or, without a
 // recorded publication, the remote branch as read now), so a remote head that moved since refuses the push
 // and nothing further is written.
-export async function completeReview({ publication, task, state }) {
+export async function completeReview({ publication, task, state, onPost }) {
   const { tracker } = publication;
   const priorPublication = state.publication;
   const factoryOwned = state.pullRequestReview?.factoryOwned !== false;
@@ -385,6 +384,7 @@ export async function completeReview({ publication, task, state }) {
     marker,
     body,
   });
+  await onPost?.();
   const pullRequest = factoryOwned
     ? await tracker.markReady({ pullRequest: published.pullRequest })
     : published.pullRequest;

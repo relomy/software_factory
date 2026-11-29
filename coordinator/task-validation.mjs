@@ -134,6 +134,7 @@ export function normalizeResult(
       ...(value.result === "reviewed" && value.prBody !== undefined
         ? optionalReviewBody(value)
         : {}),
+      ...(typeof value.details === "string" ? { details: value.details } : {}),
       ...(value.result === "question"
         ? { questions: requireStrings(value.questions, "review questions") }
         : {}),
@@ -143,6 +144,7 @@ export function normalizeResult(
     const result = {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
       result: value.result,
+      ...(typeof value.details === "string" ? { details: value.details } : {}),
       ...(typeof value.summary === "string" && value.summary
         ? { summary: value.summary }
         : {}),

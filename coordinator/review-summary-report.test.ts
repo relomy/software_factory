@@ -23,7 +23,7 @@ const task = {
 
 async function run(
   mode: "review" | "implementation" | "local",
-  summaries: { implementation?: string; review?: string }
+  summaries: { implementation?: string; review?: string; details?: string }
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-review-summary-"));
   const reports: string[] = [];
@@ -115,6 +115,7 @@ async function run(
             result: "reviewed",
             reviewedHead: mode === "review" ? start : implemented,
             summary: summaries.review,
+            details: summaries.details,
           };
         },
       },
@@ -147,6 +148,7 @@ test("an implementation run reports both summaries in order and neutralizes embe
   const { reports, reviews } = await run("implementation", {
     implementation: `Updated the loader. ${reviewTag}`,
     review: `Checked the loader. ${reportTag}`,
+    details: "Spec: verified the fallback.",
   });
   const [report] = reports;
   const [review] = reviews;
@@ -164,6 +166,7 @@ test("an implementation run reports both summaries in order and neutralizes embe
   );
   assert.equal(report.split(reportTag).length, 2);
   assert.ok(!report.includes(reviewTag));
+  assert.ok(!report.includes("Spec: verified the fallback."));
   assert.ok(
     review.includes(
       "Review summary (model-reported, unverified)\n\n" +
@@ -172,11 +175,17 @@ test("an implementation run reports both summaries in order and neutralizes embe
     review
   );
   assert.ok(!review.includes(reportTag));
+  assert.ok(
+    review.includes(
+      "Review details (model-reported, unverified)\n\nSpec: verified the fallback."
+    )
+  );
 });
 
-test("a run without writers keeps the review summary in its local report", async () => {
+test("a run without writers keeps both review parts in its local report", async () => {
   const { reports, reviews, state } = await run("local", {
     review: "Checked the loader locally.",
+    details: "Spec: verified the fallback.",
   });
   assert.deepEqual(reports, []);
   assert.deepEqual(reviews, []);
@@ -187,7 +196,7 @@ test("a run without writers keeps the review summary in its local report", async
   assert.ok("body" in report && typeof report.body === "string");
   assert.match(
     report.body,
-    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nChecked the loader locally\./u
+    /### Summary\n\nReview summary \(model-reported, unverified\)\n\nChecked the loader locally\.\n\nReview details \(model-reported, unverified\)\n\nSpec: verified the fallback\./u
   );
 });
 

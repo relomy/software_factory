@@ -152,6 +152,7 @@ export async function runFlow({
         return await finalReview({ review, publish: false });
       }
       state.reviewSummary = review.summary ?? null;
+      state.reviewDetails = review.details ?? null;
       state.reviewedHeads.push({ head: state.currentHead });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       await persist(statePath, state);
