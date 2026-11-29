@@ -13,12 +13,17 @@ import { hostGit } from "../coordinator/host-git.mjs";
 import { writerAccess } from "../coordinator/writer-access.mjs";
 
 const operator = "relomy";
+// The "Validate the request" step of factory.yml admits the same pairs.
+const forwardedRequests = new Set([
+  "relomy/dk_dashboard:implement",
+  "relomy/dk_dashboard:explore",
+  "relomy/dk_dashboard:review",
+  "relomy/dk_results:explore",
+]);
 function requestLabel(repository: string, operation: string) {
-  if (repository === "relomy/dk_dashboard" && operation === "implement")
-    return "agent:implement";
-  if (repository === "relomy/dk_results" && operation === "explore")
-    return "agent:explore";
-  throw new Error("Unsupported forwarded factory request");
+  if (!forwardedRequests.has(`${repository}:${operation}`))
+    throw new Error("Unsupported forwarded factory request");
+  return `agent:${operation}`;
 }
 
 type RunGh = (args: string[]) => Promise<string>;
@@ -27,6 +32,11 @@ interface Issue {
   state: string;
   pull_request?: unknown;
   labels: { name: string }[];
+}
+
+interface PullRequest {
+  head: { repo: { full_name: string } | null };
+  base: { repo: { full_name: string } | null };
 }
 
 interface IssueEvent {
@@ -57,16 +67,29 @@ export async function consumeForwardedRequest({
     !/^[1-9]\d{0,8}$/u.test(number) ||
     (eventId !== "" && !/^[1-9]\d{0,15}$/u.test(eventId))
   )
-    throw new Error("Invalid forwarded issue number or label event ID");
+    throw new Error("Invalid forwarded request number or label event ID");
 
+  // GitHub's issues API also serves pull request state, labels and events.
   const issueEndpoint = `repos/${repository}/issues/${number}`;
+  // A fork or deleted head repository is refused here, before the label is
+  // consumed. The coordinator applies its own same-repository rule again.
+  async function isSameRepositoryPullRequest() {
+    const pull = JSON.parse(
+      await gh(["api", `repos/${repository}/pulls/${number}`])
+    ) as PullRequest;
+    return [pull.head, pull.base].every(
+      ({ repo }) => repo?.full_name === repository
+    );
+  }
   async function currentRequestId() {
     const issue = JSON.parse(await gh(["api", issueEndpoint])) as Issue;
     if (
       issue.state !== "open" ||
-      issue.pull_request ||
+      Boolean(issue.pull_request) !== (operation === "review") ||
       !issue.labels.some(({ name }) => name === label)
     )
+      return undefined;
+    if (operation === "review" && !(await isSameRepositoryPullRequest()))
       return undefined;
 
     const pages = JSON.parse(
