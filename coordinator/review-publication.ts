@@ -17,6 +17,7 @@ interface ReviewResult {
   reviewedHead?: string;
   head?: string;
   questions?: string[];
+  findings?: string[];
   summary?: string;
   prBody?: string;
   prTextError?: string;
@@ -95,17 +96,19 @@ export function makeFinalReview({
     if (!["reviewed", "question"].includes(review.result)) {
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
+    state.reviewSummary = review.summary ?? null;
+    const reviewerHead = review.head;
+    const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
+    state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     if (review.result === "question") {
       if (review.head) state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         reasonKind: "question",
         questions: review.questions,
+        ...(!publish ? { findings: review.findings ?? [] } : {}),
       });
     }
-    state.reviewSummary = review.summary ?? null;
-    const reviewerHead = review.head;
-    const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     if (reviewerCommit && publish) {
       if (review.prTextError || !review.prBody) {
         state.currentHead = reviewerHead;
@@ -134,6 +137,9 @@ export function makeFinalReview({
     if (!publish) {
       return await finish(statePath, state, "human-review", { findings: [] });
     }
+    // Once publication starts, an error can leave the push outcome uncertain.
+    state.unpushedReviewCommit = undefined;
+    await persist(statePath, state);
     const completed = await completeReview({ publication, task, state });
     state.publication = completed;
     state.review = completed.review;
@@ -177,6 +183,7 @@ export function makePublish({
         );
     }
     state.events.push(intent);
+    state.unpushedReviewCommit = undefined;
     await persist(statePath, state);
     if (state.runRepository && publication?.git.retainCommit) {
       intent.retainedRef = await publication.git.retainCommit({

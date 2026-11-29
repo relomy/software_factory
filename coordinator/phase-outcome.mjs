@@ -24,13 +24,14 @@ export async function finishPhase(
         "Review left uncommitted changes in the Sandcastle worktree"
       );
     const { summary, questions } = output;
+    const reviewSummary = summary ? { summary } : {};
     return output.result === "question"
-      ? { result: "question", questions, head: afterHead }
+      ? { result: "question", questions, head: afterHead, ...reviewSummary }
       : {
           result: "reviewed",
           head: afterHead,
           reviewedHead: beforeHead,
-          ...(summary ? { summary } : {}),
+          ...reviewSummary,
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }

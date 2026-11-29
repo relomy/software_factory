@@ -7,7 +7,11 @@ export function formatReviewSummary(summary: string) {
 export function appendRunReportSummary(
   lines: string[],
   model: { summary?: string | null },
-  state: { reasonKind?: string | null; reviewSummary?: string | null }
+  state: {
+    reasonKind?: string | null;
+    reviewSummary?: string | null;
+    unpushedReviewCommit?: string;
+  }
 ) {
   const summaries: string[] = [];
   if (model.summary) {
@@ -25,4 +29,9 @@ export function appendRunReportSummary(
     );
   }
   lines.push("", "### Summary", "", summaries.join("\n\n"));
+  if (state.unpushedReviewCommit)
+    lines.push(
+      "",
+      `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`
+    );
 }

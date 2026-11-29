@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  edited,
+  prBody,
+  runReview,
+  start,
+  summary,
+} from "./review-report-fixture.ts";
+
+test("failed final checks report the review summary and unpushed commit outside the notice", async () => {
+  const { report, status, comments, pushes } = await runReview(
+    {
+      result: "reviewed",
+      reviewedHead: start,
+      head: edited,
+      prBody,
+      summary,
+    },
+    { failChecks: true }
+  );
+  assert.equal(status, "checks-failed");
+  assert.deepEqual(pushes, []);
+  assert.ok(report.includes(summary), report);
+  assert.ok(
+    report.includes(`Reviewer commit ${edited} was not pushed.`),
+    report
+  );
+  assert.equal(comments.length, 1);
+  assert.match(comments[0] ?? "", /Final checks did not pass after review/u);
+  assert.ok(!comments[0]?.includes(summary));
+});
+
+test("unusable review PR text leaves the summary and unpushed commit in the report", async () => {
+  const { report, status, comments, pushes } = await runReview({
+    result: "reviewed",
+    reviewedHead: start,
+    head: edited,
+    prBody: "This body has no template headings.",
+    summary,
+  });
+  assert.equal(status, "needs-human");
+  assert.deepEqual(pushes, []);
+  assert.deepEqual(comments, []);
+  assert.ok(report.includes(summary), report);
+  assert.ok(
+    report.includes(`Reviewer commit ${edited} was not pushed.`),
+    report
+  );
+});
+
+for (const [step, failure] of [
+  ["after the push", { failUpdate: true }],
+  ["with an uncertain push outcome", { failPush: true }],
+] as const) {
+  test(`a review stopped ${step} reports the summary without a push claim`, async () => {
+    const { report, comments, pushes } = await runReview(
+      {
+        result: "reviewed",
+        reviewedHead: start,
+        head: edited,
+        prBody,
+        summary,
+      },
+      failure
+    );
+    assert.match(report, /## Factory run stopped-review: failed/u);
+    assert.deepEqual(pushes, [edited]);
+    assert.deepEqual(comments, []);
+    assert.ok(report.includes(summary), report);
+    assert.doesNotMatch(report, /(?:was not pushed|was pushed)/u);
+  });
+}
