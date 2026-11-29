@@ -23,7 +23,9 @@ const unrelated = [
   // Registration outside the prefix, including a sibling that only shares its start.
   `check_in:org.chromium.Chromium.Unrelated.${process.pid}`,
   `check_in:org.factory.unrelated.${process.pid}`,
-  // Existing host services the base profile does not allow.
+  // Existing host services the base profile does not allow. The first is a system daemon, so it answers on a
+  // headless CI runner too; the others exist only in a GUI login session.
+  "lookup:com.apple.system.opendirectoryd.api",
   "lookup:com.apple.pasteboard.1",
   "lookup:com.apple.coreservices.launchservicesd",
 ];
@@ -32,16 +34,19 @@ test(
   "the Chromium rendezvous prefix grants only that service-name prefix",
   { skip: patchedSeatbeltSkipReason(), timeout: 80_000 },
   async () => {
-    // Positive control: outside the sandbox the unrelated services answer, so a denial inside means something.
+    // Positive control: only probes that answer outside the sandbox count, so a denial inside means something.
+    // Registrations and the system daemon must answer everywhere; GUI-session services drop out on a headless host.
     const host = machResults(unrelated);
-    for (const probe of unrelated) assert.equal(host[probe], OK, probe);
+    const answering = unrelated.filter((probe) => host[probe] === OK);
+    for (const probe of unrelated.slice(0, 3))
+      assert.equal(host[probe], OK, probe);
 
     await withSeatbeltSandbox(
       { machServicePrefixes: [CHROMIUM_RENDEZVOUS_PREFIX] },
       async (sandbox) => {
-        const inside = await sandbox.mach([rendezvous, ...unrelated]);
+        const inside = await sandbox.mach([rendezvous, ...answering]);
         assert.equal(inside[rendezvous], OK);
-        for (const probe of unrelated)
+        for (const probe of answering)
           assert.equal(inside[probe], DENIED, probe);
       }
     );
