@@ -29,7 +29,7 @@ import { errorMessageText } from "./error-output.mjs";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
-interface Browser {
+interface BrowserReviewSettings {
   stateDirectory: string;
   target: BrowserTarget;
   locateTools: () => BrowserTools;
@@ -37,13 +37,16 @@ interface Browser {
 }
 
 class BrowserReviewRunner extends BaseSandcastleRunner {
-  private browser: Browser;
+  private settings: BrowserReviewSettings;
   // Set while the agent has the review sandbox: the runner's own git reads stay on the model sandbox.
   private modelSandbox: Sandbox | undefined;
 
-  constructor(runnerArguments: RunnerArguments, browser: Browser) {
+  constructor(
+    runnerArguments: RunnerArguments,
+    settings: BrowserReviewSettings
+  ) {
     super(runnerArguments);
-    this.browser = browser;
+    this.settings = settings;
   }
 
   override exec(command: string, sandbox?: Sandbox) {
@@ -54,7 +57,7 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     if (phase !== "review") return super.runAgentPhase(phase, context);
     let tools: BrowserTools;
     try {
-      tools = this.browser.locateTools();
+      tools = this.settings.locateTools();
     } catch (error) {
       return this.reviewWithoutBrowser(context, {
         error: errorMessageText(error),
@@ -64,8 +67,8 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     const guidance = await readyGuidance({
       playwrightVersion: tools.version,
       playwrightModule: tools.playwrightModule,
-      fixture: this.browser.target.fixture,
-      serverCommand: this.browser.target.serverCommand,
+      fixture: this.settings.target.fixture,
+      serverCommand: this.settings.target.serverCommand,
       screenshotDirectory: screenshots,
       maxScreenshots: String(MAX_SCREENSHOTS),
       maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
@@ -85,7 +88,7 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
             (options) => grantBrowser(options, tools),
             async (sandbox) => {
               const startup = await probeBrowserStartup(sandbox, tools, {
-                timeoutMs: this.browser.startupTimeoutMs,
+                timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
               });
               if (!startup.ready) return { startup };
@@ -123,7 +126,7 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     directory: string
   ) {
     const destination = join(
-      this.browser.stateDirectory,
+      this.settings.stateDirectory,
       "evidence",
       this.task.id,
       "screenshots",
@@ -136,11 +139,11 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     await context.captureEvidence?.({
       browserValidation: {
         status: "ready",
-        repository: this.browser.target.repository,
+        repository: this.settings.target.repository,
         playwright,
         screenshots: retained.map(({ name, path, bytes }) => ({
           name,
-          path: relative(this.browser.stateDirectory, path),
+          path: relative(this.settings.stateDirectory, path),
           bytes,
         })),
         rejected,
@@ -176,7 +179,7 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
     await context.captureEvidence?.({
       browserValidation: {
         status: "unavailable",
-        repository: this.browser.target.repository,
+        repository: this.settings.target.repository,
         error,
         ...(diagnostic ? { diagnostic } : {}),
       },
