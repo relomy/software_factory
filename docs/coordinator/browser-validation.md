@@ -6,6 +6,8 @@ A standalone pull request review (`review --pr`, or `run --review-pr`) of an all
 
 The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
 
+If the installed Sandcastle lacks the patched option, an opted-in review stops before it starts, with an error that says to run `npm run setup` ([ADR 0012](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md)).
+
 ## Provisioning
 
 Once per factory host and pinned version, from a coordinator checkout set up with `npm run setup`:

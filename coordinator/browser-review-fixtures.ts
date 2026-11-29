@@ -66,6 +66,8 @@ export interface Setup {
   origin?: string;
   standalone?: boolean;
   locateTools?: () => BrowserTools;
+  // Whether the installed Sandcastle takes the grant; the fake sandboxes need no patch.
+  supportsGrant?: () => boolean;
   startupTimeoutMs?: number;
   setupCommands?: string[];
   script?: Script;
@@ -96,6 +98,7 @@ async function openHarness({
   origin = DASHBOARD_ORIGIN,
   standalone = true,
   locateTools = () => FIXTURE_TOOLS,
+  supportsGrant = () => true,
   startupTimeoutMs,
   setupCommands,
   script = {},
@@ -202,7 +205,7 @@ async function openHarness({
       resolveGitTool: () => gitTool,
       sandboxProvider: (options: SandboxOptions) => ({ options }),
     },
-    { locateTools, startupTimeoutMs }
+    { locateTools, supportsGrant, startupTimeoutMs }
   );
   const evidence: Record<string, unknown>[] = [];
   const context = (extra: ContextExtra = {}) => ({

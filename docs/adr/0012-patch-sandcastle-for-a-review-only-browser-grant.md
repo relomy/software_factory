@@ -19,5 +19,5 @@ A reviewer needs headless Chromium to validate UI changes ([#481](https://github
 
 - The grant holds sandbox-wide for every matching name: any process in the review sandbox can register or look up a rendezvous name, including that of a Chromium outside this run if it knows the pid. Isolation between runs through these names is untested.
 - A Sandcastle upgrade must carry the patch forward. `patch-package --error-on-fail` fails the install, and CI, when it no longer applies.
-- A checkout installed with `--ignore-scripts` is unpatched. Sandcastle then ignores the option, so Chromium fails to start and the review records the gap: the failure direction is no grant.
+- A checkout installed with `--ignore-scripts` is unpatched, and unpatched Sandcastle ignores an option it does not know. The factory therefore asks the installed `seatbelt()` for the option before it builds the runner of an allowlisted review, and stops with an error that says to run `npm run setup`. It never runs such a review without the grant. Other runs are unaffected.
 - [ADR 0004](0004-tmp-is-mounted-only-on-the-checks-sandbox.md) is unchanged: the review sandbox has no host `/tmp`. [ADR 0008](0008-native-cleanup.md) is unchanged: Chromium starts in its own process group, so closing the sandbox is not proof that it stopped; it exits when the process driving it dies.

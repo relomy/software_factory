@@ -12,6 +12,7 @@ import { DASHBOARD_ORIGIN } from "./browser-review-fixtures.ts";
 import type { CliOptions } from "./cli-options.ts";
 import { makePhaseRunner } from "./cli.ts";
 import { gitChildEnv } from "./git-env.mjs";
+import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
 
 interface Options {
@@ -116,12 +117,20 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
   }
 }
 
-test("the CLI gives a standalone review of the allowlisted repository the host's provisioned browser", async () => {
-  const { grants, tools } = await grantsOfReview(7);
-  assert.deepEqual(grants, [join(tools, "browsers")]);
-});
+test(
+  "the CLI gives a standalone review of the allowlisted repository the host's provisioned browser",
+  { skip: unpatchedSkipReason() },
+  async () => {
+    const { grants, tools } = await grantsOfReview(7);
+    assert.deepEqual(grants, [join(tools, "browsers")]);
+  }
+);
 
-test("the CLI gives a review within an implementation run no grant", async () => {
-  const { grants } = await grantsOfReview(undefined);
-  assert.deepEqual(grants, []);
-});
+test(
+  "the CLI gives a review within an implementation run no grant",
+  { skip: unpatchedSkipReason() },
+  async () => {
+    const { grants } = await grantsOfReview(undefined);
+    assert.deepEqual(grants, []);
+  }
+);
