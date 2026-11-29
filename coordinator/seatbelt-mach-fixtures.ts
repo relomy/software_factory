@@ -31,7 +31,7 @@ export function patchedSeatbeltSkipReason(): string | false {
 }
 
 // One bootstrap call per `lookup:<name>` or `check_in:<name>` argument, printing the kernel's return code.
-const MACH_PROBE = `import ctypes, json, sys
+export const MACH_PROBE = `import ctypes, json, sys
 libc = ctypes.CDLL(None)
 port = ctypes.c_uint.in_dll(libc, "bootstrap_port")
 results = {}
@@ -61,8 +61,11 @@ export function machResults(probes: string[]): MachResults {
 }
 
 export async function withSeatbeltSandbox(
-  options: { extraProfileRules?: string[] },
+  options: Parameters<typeof seatbelt>[0],
   use: (sandbox: {
+    exec: (
+      command: string
+    ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
     mach: (probes: string[]) => Promise<MachResults>;
   }) => Promise<void>
 ) {
@@ -97,6 +100,7 @@ export async function withSeatbeltSandbox(
     });
     try {
       await use({
+        exec: (command) => sandbox.exec(command),
         async mach(probes) {
           const result = await sandbox.exec(machCommand(probes));
           if (result.exitCode !== 0) throw new Error(result.stderr);
