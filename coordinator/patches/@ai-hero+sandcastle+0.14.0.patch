@@ -1,0 +1,87 @@
+diff --git a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
+index 93d045a..53022fc 100644
+--- a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
++++ b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
+@@ -34,6 +34,12 @@ interface SeatbeltOptions {
+      * otherwise. `readonly` defaults to `false`.
+      */
+     readonly mounts?: readonly MountConfig[];
++    /**
++     * Extra Seatbelt profile rules, emitted after the blanket XPC `mach-lookup`
++     * deny so that they can reopen a named service, and before the read-only
++     * path denies. They hold for the whole sandbox.
++     */
++    readonly extraProfileRules?: readonly string[];
+ }
+ /**
+  * Create a Seatbelt sandbox provider (macOS 14 or later).
+diff --git a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
+index d1cf277..8d35a7a 100644
+--- a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
++++ b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
+@@ -207,6 +207,8 @@ var buildSeatbeltPolicy = (input) => {
+     `(deny file-read* file-write* network-outbound process-exec
+ ${engineFilters})`,
+     '(deny mach-lookup (xpc-service-name-prefix ""))',
++    // Caller rules come after the blanket deny (the last match wins) and before the protected paths.
++    ...input.extraProfileRules ?? [],
+     "; Last, so nothing above reopens them: the read-only git control files,",
+     "; and the dirs that hold them, which can't be moved aside.",
+     ...protectedRefs.map((r) => `(deny file-write* (subpath ${r}))`),
+@@ -254,7 +256,7 @@ var realMount = (fs, mount) => Effect_exports.option(fs.realPath(mount.hostPath)
+     }))
+   )
+ );
+-var sandboxSetup = (options, dirs, userMounts) => Effect_exports.gen(function* () {
++var sandboxSetup = (options, dirs, userMounts, extraProfileRules) => Effect_exports.gen(function* () {
+   const fs = yield* FileSystem_exports.FileSystem;
+   const toolchain = yield* hostPathToolchainFromEnv({
+     coveredRoots: SYSTEM_READ_ROOTS,
+@@ -277,7 +279,8 @@ var sandboxSetup = (options, dirs, userMounts) => Effect_exports.gen(function* (
+       dirs.tmp
+     ],
+     protectedPaths: mounts.filter((m) => m.readonly).map((m) => m.hostPath),
+-    hostHome: homedir()
++    hostHome: homedir(),
++    extraProfileRules
+   });
+   const env = {
+     ...options.env,
+@@ -354,9 +357,9 @@ var runInSeatbelt = async (command, opts, sandbox) => {
+   }
+ };
+ var runOnHost = async (effect) => effect.pipe(Effect_exports.provide(NodeFileSystem_exports.layer), Effect_exports.runPromise);
+-var prepare = async (options, userMounts) => Effect_exports.gen(function* () {
++var prepare = async (options, userMounts, extraProfileRules) => Effect_exports.gen(function* () {
+   const dirs = yield* makePrivateDirs;
+-  const setup = yield* sandboxSetup(options, dirs, userMounts);
++  const setup = yield* sandboxSetup(options, dirs, userMounts, extraProfileRules);
+   return { dirs, setup };
+ }).pipe(runOnHost);
+ var reportedDirs = (dirs) => ({
+@@ -364,8 +367,8 @@ var reportedDirs = (dirs) => ({
+   sandboxTmpdir: dirs.tmp
+ });
+ var createHandle = async (options, config) => {
+-  const { maxTailChars, userMounts } = config;
+-  const { dirs, setup } = await prepare(options, userMounts);
++  const { maxTailChars, userMounts, extraProfileRules } = config;
++  const { dirs, setup } = await prepare(options, userMounts, extraProfileRules);
+   const live = /* @__PURE__ */ new Set();
+   const killAll = () => {
+     for (const proc of live) {
+@@ -410,12 +413,13 @@ var seatbelt = (options) => {
+   const userMounts = seatbeltMounts(options?.mounts ?? []);
+   assertSeatbeltUsable();
+   const maxTailChars = options?.maxOutputTailChars ?? MAX_TAIL_CHARS;
++  const extraProfileRules = [...options?.extraProfileRules ?? []];
+   return markNativeSandboxProvider(
+     createBindMountSandboxProvider({
+       name: "seatbelt",
+       env: options?.env ?? {},
+       sandboxHomedir: SANDBOX_HOME,
+-      create: async (createOptions) => createHandle(createOptions, { maxTailChars, userMounts })
++      create: async (createOptions) => createHandle(createOptions, { maxTailChars, userMounts, extraProfileRules })
+     })
+   );
+ };

@@ -1,0 +1,23 @@
+# 0012: Patch Sandcastle for a review-only browser grant
+
+Status: accepted 2026-11-28 (operator decisions on [#482](https://github.com/relomy/software_factory/issues/482)).
+
+## Context
+
+A reviewer needs headless Chromium to validate UI changes ([#481](https://github.com/relomy/software_factory/issues/481)). Under Seatbelt, Chromium aborts at startup: its parent registers a Mach service named `org.chromium.Chromium.MachPortRendezvousServer.<pid>` and the profile denies it. A model-free spike showed that allowing `mach-register` and `mach-lookup` for that name prefix is enough.
+
+[ADR 0002](0002-sandcastle-is-the-execution-layer.md) makes Sandcastle the execution layer: the factory does not reimplement sandbox machinery. `seatbelt()` in `@ai-hero/sandcastle` 0.14.0 and 0.14.1 accepts only `env`, `mounts` and an output limit. It has no way to add a profile rule.
+
+## Decision
+
+- Patch the pinned `@ai-hero/sandcastle@0.14.0` locally with `patch-package` (`coordinator/patches/`, applied by the coordinator's `postinstall`). The patch adds one option, `extraProfileRules`, whose rules are emitted after the blanket XPC `mach-lookup` deny and before the read-only path denies. Nothing is filed upstream. A factory-owned Seatbelt provider was rejected: it would reimplement what ADR 0002 leaves to Sandcastle.
+- The factory passes exactly one rule, the Chromium rendezvous name prefix (`coordinator/browser-grant.ts`).
+- The rule goes on a review-only sandbox scope, opened for one review phase and closed after it, like the checks scope. It never goes on the shared model sandbox.
+- A host-side allowlist keyed by GitHub repository slug opts a target in. `.factory.json` cannot, so a head under review cannot grant itself the capability.
+
+## Consequences
+
+- The grant holds sandbox-wide for every matching name: any process in the review sandbox can register or look up a rendezvous name, including that of a Chromium outside this run if it knows the pid. Isolation between runs through these names is untested.
+- A Sandcastle upgrade must carry the patch forward. `patch-package --error-on-fail` fails the install, and CI, when it no longer applies.
+- A checkout installed with `--ignore-scripts` is unpatched. Sandcastle then ignores the option, so Chromium fails to start and the review records the gap: the failure direction is no grant.
+- [ADR 0004](0004-tmp-is-mounted-only-on-the-checks-sandbox.md) is unchanged: the review sandbox has no host `/tmp`. [ADR 0008](0008-native-cleanup.md) is unchanged: Chromium starts in its own process group, so closing the sandbox is not proof that it stopped; it exits when the process driving it dies.

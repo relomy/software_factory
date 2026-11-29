@@ -61,6 +61,9 @@ jobs:
       - name: Install coordinator dependencies
         # Type-aware lint resolves imports from the coordinator package.
         run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
+      - name: Apply the Sandcastle patch
+        # `--ignore-scripts` skips the coordinator's postinstall. A patch that no longer applies fails here.
+        run: npm run postinstall --prefix coordinator
       - name: Lint the whole tree
         env:
           RATCHET_COMPARISON: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
