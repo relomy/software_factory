@@ -16,6 +16,7 @@ export interface Sandbox {
 }
 
 export interface PhaseContext {
+  currentHead?: string;
   phaseAttempt?: number;
   signal?: AbortSignal;
   browserValidation?: string;

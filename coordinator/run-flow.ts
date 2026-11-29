@@ -195,7 +195,7 @@ export async function runFlow({
         error = endError;
       }
     }
-    // Setup failed on the starting commit before the model started. End like a failing check.
+    // Setup failed before the model started, on the commit it names or else the starting commit. End like a failing check.
     if (error?.setupFailure) {
       const finding = setupFinding(error.setupFailure, { withOutput: false });
       return await finish(statePath, state, "checks-failed", {
@@ -204,7 +204,10 @@ export async function runFlow({
         ...(resumePublication ? { publicationNeedsAttention: true } : {}),
         setupFailure: {
           ...error.setupFailure,
-          commit: state.startingCommit ?? task.input.head,
+          commit:
+            error.setupFailure.commit ??
+            state.startingCommit ??
+            task.input.head,
         },
         findings: [finding],
       });

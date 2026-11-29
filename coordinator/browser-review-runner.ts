@@ -101,6 +101,11 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
           ),
         { onInformational: context.recordSourceGitNotes }
       );
+    } catch (error) {
+      // The only setup run after the model sandbox's, so it may be on a later head than the run started from.
+      const { setupFailure } = error as { setupFailure?: { commit?: string } };
+      if (setupFailure) setupFailure.commit = context.currentHead;
+      throw error;
     } finally {
       process.env.PATH = hostPath;
       // Once the sandbox has closed; a review that failed keeps the screenshots it got to.

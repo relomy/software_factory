@@ -256,3 +256,29 @@ test("closing the runner during a review closes the review sandbox too", () => {
     }
   );
 });
+
+test("a setup failure in the review sandbox names the commit it set up, not the run's starting commit", () =>
+  withBrowserRunner(
+    {
+      setupCommands: ["npm ci"],
+      script: {
+        setup: (position) => ({
+          exitCode: position === 0 ? 0 : 1,
+          stdout: "",
+          stderr: "registry unavailable",
+        }),
+      },
+    },
+    async (harness) => {
+      const failure = await harness.review().then(
+        () => assert.fail("the review must not run"),
+        (error: unknown) =>
+          error as Error & { setupFailure?: { commit?: string } }
+      );
+
+      assert.match(failure.message, /failed in the review sandbox/u);
+      assert.equal(failure.setupFailure?.commit, harness.context().currentHead);
+      assert.deepEqual(harness.agentSandboxes(), []);
+      assert.equal(harness.sandboxes[1]!.closed, true);
+    }
+  ));

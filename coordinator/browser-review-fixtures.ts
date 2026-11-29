@@ -52,6 +52,8 @@ export interface FakeSandbox {
 }
 
 export interface Script {
+  // The `npm ci` setup command in the sandbox opened at this position; succeeds unless a test says otherwise.
+  setup?: (position: number) => ExecResult;
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => Promise<ExecResult>;
   // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
@@ -65,6 +67,7 @@ export interface Setup {
   standalone?: boolean;
   locateTools?: () => BrowserTools;
   startupTimeoutMs?: number;
+  setupCommands?: string[];
   script?: Script;
 }
 
@@ -94,6 +97,7 @@ async function openHarness({
   standalone = true,
   locateTools = () => FIXTURE_TOOLS,
   startupTimeoutMs,
+  setupCommands,
   script = {},
 }: Setup) {
   const fixture = (await nativeFixture()) as {
@@ -121,7 +125,7 @@ async function openHarness({
       closed: false,
       hostPath: process.env.PATH,
     };
-    sandboxes.push(record);
+    const position = sandboxes.push(record) - 1;
     const closed = Promise.withResolvers<void>();
     const assertOpen = () => {
       if (record.closed) throw new Error("fixture sandbox is closed");
@@ -134,6 +138,7 @@ async function openHarness({
           return (
             script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
           )();
+        if (command === "npm ci") return script.setup?.(position) ?? ok();
         if (command === "git rev-parse HEAD") return ok(`${fixture.head}\n`);
         if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
         if (command.startsWith("node -e")) return ok("[]");
@@ -186,6 +191,7 @@ async function openHarness({
       model: "gpt-6-luna",
       codexHome: fixture.codexHome,
       checks: ["true"],
+      setup: setupCommands,
       diagnosticsDirectory: join(stateDirectory, "diagnostics", taskId),
       cacheDirectory: join(root, "cache"),
       runtimeDirectory: join(root, "runtime"),

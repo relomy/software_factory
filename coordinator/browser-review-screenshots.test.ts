@@ -5,6 +5,7 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmod,
   link,
   mkdir,
   readdir,
@@ -191,6 +192,37 @@ test("a screenshot directory replaced by a link to a host directory yields nothi
           reason: "not the directory the coordinator created",
         },
       ]);
+    }
+  );
+});
+
+test("a screenshot directory the host cannot read is recorded, and the review keeps its outcome", () => {
+  let directory = "";
+  return withBrowserRunner(
+    {
+      script: {
+        agent: async (run: AgentRun) => {
+          directory = screenshotDirectory(run);
+          await writeFile(join(directory, "unreadable.png"), png("x"));
+          await chmod(directory, 0o000);
+        },
+      },
+    },
+    async (harness) => {
+      try {
+        const result = await harness.review();
+
+        assert.equal(result.result, "reviewed");
+        const [record] = retention(harness.evidence);
+        assert.deepEqual(record!.screenshots, []);
+        assert.equal(record!.rejected[0]!.name, "screenshots");
+        assert.match(
+          record!.rejected[0]!.reason,
+          /could not be kept: .*EACCES/u
+        );
+      } finally {
+        await chmod(directory, 0o700);
+      }
     }
   );
 });

@@ -19,6 +19,7 @@ export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 // Rejected names are model-controlled text kept in evidence, so both their number and length are bounded.
 const MAX_REJECTIONS = 20;
 const MAX_NAME_LENGTH = 100;
+const MAX_REASON_LENGTH = 500;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.png$/u;
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -91,7 +92,10 @@ export async function retainScreenshots(
   const result: Retention = { retained: [], rejected: [] };
   const reject = (name: string, reason: string) => {
     if (result.rejected.length < MAX_REJECTIONS)
-      result.rejected.push({ name: name.slice(0, MAX_NAME_LENGTH), reason });
+      result.rejected.push({
+        name: name.slice(0, MAX_NAME_LENGTH),
+        reason: reason.slice(0, MAX_REASON_LENGTH),
+      });
   };
   const own = await Promise.all([lstat(directory), realpath(directory)]).then(
     ([entry, real]) => entry.isDirectory() && real === directory,
@@ -101,6 +105,24 @@ export async function retainScreenshots(
     reject("screenshots", "not the directory the coordinator created");
     return result;
   }
+  try {
+    await keep(directory, destination, result, reject);
+  } catch (error) {
+    // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
+    reject(
+      "screenshots",
+      `could not be kept: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  return result;
+}
+
+async function keep(
+  directory: string,
+  destination: string,
+  result: Retention,
+  reject: (name: string, reason: string) => void
+) {
   for (const name of (await readdir(directory)).toSorted()) {
     if (!SAFE_NAME.test(name)) {
       reject(name, "not a .png file with a safe name");
@@ -123,5 +145,4 @@ export async function retainScreenshots(
     await writeFile(path, contents, { mode: 0o600, flag: "wx" });
     result.retained.push({ name, path, bytes: contents.length });
   }
-  return result;
 }

@@ -33,11 +33,11 @@ Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The 
 
 Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `question` for a material criterion that stays unverified. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
 
-A setup command that fails in the review sandbox ends the run as any setup failure does.
+A setup command that fails in the review sandbox ends the run as any setup failure does, naming the commit that sandbox set up.
 
 ## Evidence
 
-After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names. Nothing is published to GitHub.
+After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. What it cannot read or copy is recorded as rejected and never changes the review's outcome. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names. Nothing is published to GitHub.
 
 ## Deadlines and cleanup
 
