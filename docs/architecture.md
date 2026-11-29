@@ -50,14 +50,14 @@ The engine reaches the outside world through injected seams, so the whole workfl
 
 `coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env, and the review sandbox in one added Seatbelt rule:
 
-| Sandbox  | Serves                                         | Distinct mounts                                                                                                                                 |
-| -------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| model    | implementation, review, correction, git reads  | none beyond the common set; no `/tmp`                                                                                                           |
-| checks   | one checks attempt, fresh each time            | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md))                                                       |
-| baseline | checks on the starting commit                  | its own throwaway worktree; same options as checks                                                                                              |
-| review   | an opted-in standalone review, fresh each time | provisioned browser tooling, read-only; the Chromium rendezvous rule ([ADR 0012](adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md)) |
+| Sandbox  | Serves                                        | Distinct mounts                                                                                                                                 |
+| -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| model    | implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                                                                           |
+| checks   | one checks attempt, fresh each time           | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md))                                                       |
+| baseline | checks on the starting commit                 | its own throwaway worktree; same options as checks                                                                                              |
+| review   | an opted-in review, fresh each time           | provisioned browser tooling, read-only; the Chromium rendezvous rule ([ADR 0012](adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md)) |
 
-For a target on the host-side allowlist, `coordinator/browser-review-runner.ts` extends the Sandcastle runner so that a standalone review's agent runs in the review sandbox ([browser-validation.md](coordinator/browser-validation.md)). Every other run uses the Sandcastle runner unchanged.
+For a target on the host-side allowlist, `coordinator/browser-review-runner.ts` extends the Sandcastle runner so that the review agent, in a standalone review or inside an implementation run, runs in the review sandbox ([browser-validation.md](coordinator/browser-validation.md)). Explore, publication recovery and other targets use the Sandcastle runner unchanged.
 
 Every sandbox mounts the task-owned runtime directory, uv cache and Codex home ([ADR 0003](adr/0003-task-owned-codex-home-for-auth.md)), plus read-only git files. `.factory.json` `setup` runs in each sandbox as it opens ([target-repos.md](coordinator/target-repos.md)). Mount and environment detail is in [sandbox-boundaries.md](coordinator/sandbox-boundaries.md#environment-mounts-and-auth).
 

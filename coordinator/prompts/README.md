@@ -83,7 +83,7 @@ conditional prose.
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
 - Review emission guidance adds a complete serialized envelope example and JSON serialization/validation instructions without changing acceptance rules.
-- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in standalone review ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. They add no result type: an unverified material criterion uses the existing `question` result.
+- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. They add no result type: an unverified material criterion uses the existing `question` result.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 

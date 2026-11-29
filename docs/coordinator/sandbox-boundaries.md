@@ -25,7 +25,7 @@ The task workspace is a Sandcastle named-branch worktree of the run repository. 
 - `model`: serves every model phase and the runner's git and status reads.
 - `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).
 - baseline (`withBaselineChecks`): a checks sandbox on its own throwaway worktree at the starting commit.
-- `review` (`withReviewSandbox`): opened only for an opted-in standalone review and closed after it, or by the host when the run's deadline passes. It is the one sandbox with an added Seatbelt rule, for Chromium's Mach rendezvous names ([browser-validation.md](browser-validation.md)).
+- `review` (`withReviewSandbox`): opened only for an opted-in review, standalone or inside an implementation run, and closed after it, or by the host when the run's deadline passes. It is the one sandbox with an added Seatbelt rule, for Chromium's Mach rendezvous names ([browser-validation.md](browser-validation.md)).
 
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
 
