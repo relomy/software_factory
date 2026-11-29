@@ -20,11 +20,12 @@ The run repository records versioned ownership, canonical location, source prove
 
 The task workspace is a Sandcastle named-branch worktree of the run repository. If Sandcastle or Seatbelt cannot create it, the run reports the observed error and stops. The task branch is created at the starting commit when absent; a pre-existing branch at another commit is refused.
 
-`coordinator/task-sandboxes.mjs` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns:
+`coordinator/task-sandboxes.mjs` opens one task workspace and, on it, Sandcastle sandboxes that differ only in the options `optionsFor(scope)` returns and, for `review`, what its grant adds:
 
 - `model`: serves every model phase and the runner's git and status reads.
 - `checks`: opened fresh for each checks attempt (`withChecks`) and closed afterwards; serves the check commands and adds the host `/tmp` mount (see [ADR 0004](../adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).
 - baseline (`withBaselineChecks`): a checks sandbox on its own throwaway worktree at the starting commit.
+- `review` (`withReviewSandbox`): opened only for an opted-in review, standalone or inside an implementation run, and closed after it, or by the host when the run's deadline passes. It is the one sandbox with an added Seatbelt rule, for Chromium's Mach rendezvous names ([browser-validation.md](browser-validation.md)).
 
 Setup commands run in each sandbox when it opens; see [target-repos.md](target-repos.md#setup-semantics).
 
@@ -35,6 +36,7 @@ Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptio
 - Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
 - Checks sandbox only: the host `/tmp`, writable.
+- Review sandbox only: the provisioned browser tooling, read-only, with `PLAYWRIGHT_BROWSERS_PATH`. Its Mach grant reaches Seatbelt through a [local Sandcastle patch](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md); it holds sandbox-wide for matching Mach names.
 
 The sandbox environment holds `CODEX_HOME`, `UV_CACHE_DIR` and the git gc settings below, plus whatever Sandcastle loads from the repository's `.sandcastle/.env`. The coordinator rejects a `.sandcastle/.env` that names a provider key or override (`OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`), but other entries in that file still reach the sandboxes, so keep unrelated secrets out of it. The coordinator does not fall back to another provider or model.
 

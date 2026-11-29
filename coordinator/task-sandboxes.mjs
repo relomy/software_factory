@@ -1,9 +1,10 @@
 import { closeExecution } from "./execution-cleanup.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
 
-// One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, and a
-// checks sandbox per checks attempt (`withChecks`) for deterministic check commands. They differ only in the
-// options `optionsFor(scope)` returns, which is how the host /tmp mount reaches checks and never the model.
+// One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, a checks
+// sandbox per checks attempt (`withChecks`) for deterministic check commands, and a review sandbox for a review that
+// needs more than the model sandbox has (`withReviewSandbox`). They differ only in the options `optionsFor(scope)`
+// returns, which is how the host /tmp mount reaches checks and never the model, and in the review sandbox's grant.
 // Callers see sandboxes, not worktree plumbing.
 //
 // `prepareWorktree(worktreePath)`, when given, runs once on the host right after the task worktree exists. A throw
@@ -68,8 +69,14 @@ export async function openTaskSandboxes({
     }
   };
   // A sandbox on `on` with the setup already run in it; a setup failure closes it before rethrowing.
-  const open = async (scope, on, observeSetup, revision = "HEAD") => {
-    const options = optionsFor(scope);
+  const open = async (
+    scope,
+    on,
+    observeSetup,
+    revision = "HEAD",
+    grant = (options) => options
+  ) => {
+    const options = grant(optionsFor(scope));
     const input = setupCommands.length
       ? await prepareSetup?.({
           cwd: on.worktreePath ?? cwd,
@@ -130,8 +137,29 @@ export async function openTaskSandboxes({
   }
 
   let activeChecks;
+  let activeReview;
   return {
     model,
+    // A sandbox for one review phase, on the task worktree, whose options are `grant`ed what no other sandbox of the
+    // run has. Closed when `use` settles, and by the host as soon as `signal` aborts: the run's deadline does not
+    // rely on the native run stopping its own processes.
+    async withReviewSandbox(grant, use, { reviewSignal } = {}) {
+      const sandbox = await open("review", worktree, undefined, "HEAD", grant);
+      activeReview = sandbox;
+      // The outcome is cached, so `closeSandbox` below sees and records a failure of this close.
+      const expire = () => closeExecution(sandbox).catch(() => {});
+      reviewSignal?.addEventListener("abort", expire, { once: true });
+      try {
+        reviewSignal?.throwIfAborted();
+        return await use(sandbox);
+      } finally {
+        reviewSignal?.removeEventListener("abort", expire);
+        if (activeReview === sandbox) {
+          await closeSandbox(sandbox);
+          activeReview = undefined;
+        }
+      }
+    },
     // A fresh checks sandbox (setup run in it) for one checks attempt, closed when `use` settles. Nothing is
     // cached: a failed open leaves nothing behind, and the next attempt sets up again against the current head.
     // Opened only for checks, so model phases never get a /tmp-capable sandbox.
@@ -201,13 +229,15 @@ export async function openTaskSandboxes({
           failures.push(error);
         }
       };
-      const checks = activeChecks;
-      await Promise.all([
-        ...(checks ? [attempt(() => closeSandbox(checks))] : []),
-        attempt(() => closeSandbox(model)),
-      ]);
+      const scoped = [activeChecks, activeReview].filter(Boolean);
+      await Promise.all(
+        [...scoped, model].map((sandbox) =>
+          attempt(() => closeSandbox(sandbox))
+        )
+      );
       if (cleanupFailure) throw cleanupFailure;
       activeChecks = undefined;
+      activeReview = undefined;
       if (!preserveWorktree) await attempt(() => worktree.close());
       if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>

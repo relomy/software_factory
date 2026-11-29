@@ -255,8 +255,8 @@ export async function makePhaseRunner(
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
     throw new Error(`Unknown runner: ${options.runner}`);
-  const { SandcastlePhaseRunner } = await import("./sandcastle-runner.mjs");
-  return new SandcastlePhaseRunner({
+  const { sandcastleRunner } = await import("./browser-review-runner.ts");
+  return sandcastleRunner(options, stateDirectory, {
     task,
     repositoryPath: options.repositoryPath,
     branch: options.branch,

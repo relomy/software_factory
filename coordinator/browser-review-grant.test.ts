@@ -1,0 +1,179 @@
+// Which sandboxes of a run receive the browser grant, at the phase runner seam.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  factoryResult,
+  FIXTURE_TOOLS,
+  withBrowserRunner,
+} from "./browser-review-fixtures.ts";
+
+const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
+
+test("an opted-in review runs the reviewer in a review-only sandbox with the grant and read-only tooling", () =>
+  withBrowserRunner({}, async (harness) => {
+    const result = await harness.review();
+
+    assert.equal(result.result, "reviewed");
+    const [model, review] = harness.sandboxes;
+    assert.equal(harness.sandboxes.length, 2);
+    assert.deepEqual(harness.agentSandboxes(), [review]);
+    assert.deepEqual(review!.options.machServicePrefixes, [PREFIX]);
+    // The review sandbox differs from the model sandbox only by the grant and the tooling.
+    assert.deepEqual(review!.options.mounts, [
+      ...model!.options.mounts,
+      {
+        hostPath: FIXTURE_TOOLS.directory,
+        sandboxPath: FIXTURE_TOOLS.directory,
+        readonly: true,
+      },
+    ]);
+    assert.deepEqual(review!.options.env, {
+      ...model!.options.env,
+      PLAYWRIGHT_BROWSERS_PATH: FIXTURE_TOOLS.browsersPath,
+    });
+    assert.ok(!review!.options.mounts.some((m) => m.hostPath === "/tmp"));
+    // The reviewer commits with the same toolchain PATH as in the model sandbox.
+    assert.equal(review!.hostPath, model!.hostPath);
+    assert.ok(review!.hostPath!.startsWith(join(harness.root, "git-tool:")));
+    assert.notEqual(
+      process.env.PATH,
+      review!.hostPath,
+      "the host PATH is back"
+    );
+    assert.equal(review!.closed, true, "closed as soon as the phase ended");
+    assert.equal(model!.closed, false);
+    assert.deepEqual(harness.granted(), [review]);
+    assert.equal(model!.options.env.PLAYWRIGHT_BROWSERS_PATH, undefined);
+  }));
+
+test("checks and every other model phase of an opted-in run get no grant", () =>
+  withBrowserRunner(
+    {
+      script: {
+        agent: async () => ({
+          stdout: factoryResult({ result: "question", questions: ["q"] }),
+        }),
+      },
+    },
+    async (harness) => {
+      // Check temp dirs are a Seatbelt concern with their own tests; the checks phase only needs a writable root.
+      Object.assign(harness.runner, {
+        prepareCheckEnvironment: async () => tmpdir(),
+      });
+      await harness.runner.run("checks", harness.context());
+      for (const phase of ["implementation", "correction"])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One run's phases are sequential.
+        await harness.runner.run(phase, harness.context({ findings: ["f"] }));
+
+      assert.deepEqual(harness.granted(), []);
+      const [model, checks] = harness.sandboxes;
+      assert.equal(harness.sandboxes.length, 2);
+      assert.equal(checks!.runs.length, 0);
+      assert.equal(model!.runs.length, 2);
+      for (const sandbox of harness.sandboxes)
+        assert.ok(
+          !sandbox.options.mounts.some(
+            (mount) => mount.hostPath === FIXTURE_TOOLS.directory
+          )
+        );
+    }
+  ));
+
+const EXPLORATION = Object.fromEntries(
+  [
+    "question",
+    "reproduction",
+    "findings",
+    "competingExplanations",
+    "solutions",
+    "nextAction",
+    "limitations",
+    "conclusion",
+    "baseline",
+    "missingEvidence",
+  ].map((field) => [field, "none"])
+);
+
+test("an Explore run of the allowlisted repository explores in the model sandbox, with no grant and no browser", () =>
+  withBrowserRunner(
+    {
+      runKind: { exploration: true },
+      locateTools: () => {
+        throw new Error("tooling must not be looked up");
+      },
+      script: {
+        agent: async () => ({
+          stdout: factoryResult({
+            ...EXPLORATION,
+            experiments: [],
+            result: "complete",
+          }),
+        }),
+      },
+    },
+    async (harness) => {
+      await harness.runner.run("exploration", harness.context());
+
+      assert.equal(harness.sandboxes.length, 1);
+      assert.equal(harness.sandboxes[0]!.runs.length, 1);
+      assert.deepEqual(harness.granted(), []);
+      assert.doesNotMatch(
+        JSON.stringify(harness.sandboxes[0]!.runs[0]!.promptArgs),
+        /playwright|chromium|browser validation/i
+      );
+    }
+  ));
+
+const NOT_OPTED_IN = [
+  {
+    name: "a repository off the allowlist",
+    setup: { origin: "https://github.com/relomy/dk_results.git" },
+  },
+  {
+    name: "a repository whose name only starts like an allowed one",
+    setup: { origin: "git@github.com:relomy/dk_dashboard_fork.git" },
+  },
+  {
+    name: "an origin that is not on GitHub",
+    setup: { origin: "/srv/mirrors/dk_dashboard.git" },
+  },
+];
+
+for (const { name, setup } of NOT_OPTED_IN)
+  test(`${name} reviews in the model sandbox, with no grant and no mention of a browser`, () =>
+    withBrowserRunner(
+      {
+        ...setup,
+        locateTools: () => {
+          throw new Error("tooling must not be looked up");
+        },
+      },
+      async (harness) => {
+        await harness.review();
+
+        assert.equal(harness.sandboxes.length, 1);
+        assert.deepEqual(harness.granted(), []);
+        const [run] = harness.sandboxes[0]!.runs;
+        assert.equal(run!.promptArgs.browserValidation ?? "", "");
+        assert.doesNotMatch(
+          JSON.stringify(run!.promptArgs),
+          /playwright|chromium|browser validation/i
+        );
+        assert.ok(
+          !harness.evidence.some((item) => "browserValidation" in item)
+        );
+      }
+    ));
+
+test("the allowlist matches the GitHub slug whatever the origin URL's form or letter case", () =>
+  withBrowserRunner(
+    { origin: "git@github.com:Relomy/DK_Dashboard.git" },
+    async (harness) => {
+      await harness.review();
+      assert.equal(harness.granted().length, 1);
+    }
+  ));

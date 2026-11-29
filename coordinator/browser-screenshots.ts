@@ -1,0 +1,146 @@
+// The screenshots of one browser review: a fresh directory the sandbox writes them to, and the host's copy of the
+// checked ones into private run evidence. The model, and any code of the head under review, can write anything into
+// that directory, so the host follows no link and keeps only small, singly linked PNG files with plain names.
+import { constants } from "node:fs";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  realpath,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { errorMessageText } from "./error-output.mjs";
+
+export const MAX_SCREENSHOTS = 12;
+export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+// Rejected names are model-controlled text kept in evidence, so both their number and length are bounded.
+const MAX_REJECTIONS = 20;
+const MAX_NAME_LENGTH = 100;
+const MAX_REASON_LENGTH = 500;
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.png$/u;
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+
+export interface Retention {
+  retained: { name: string; path: string; bytes: number }[];
+  rejected: { name: string; reason: string }[];
+}
+
+/**
+ * Directly under the runtime directory, which no sandbox can move aside: the host never follows a path that an
+ * earlier sandbox of the run could have pointed elsewhere.
+ */
+export async function createScreenshotDirectory(runtimeDirectory: string) {
+  await mkdir(runtimeDirectory, { recursive: true, mode: 0o700 });
+  const session = await mkdtemp(
+    join(await realpath(runtimeDirectory), "browser-review-")
+  );
+  const directory = join(session, "screenshots");
+  await mkdir(directory, { mode: 0o700 });
+  await chmod(session, 0o700);
+  return directory;
+}
+
+// The file's bytes, or why it is not kept. Non-blocking, so that a FIFO cannot hold the host.
+async function readScreenshot(path: string) {
+  const flags =
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+  const handle = await open(path, flags).catch(() => undefined);
+  if (!handle) return { reason: "not a regular file" };
+  try {
+    const entry = await handle.stat();
+    if (!entry.isFile()) return { reason: "not a regular file" };
+    if (entry.nlink !== 1) return { reason: "has another hard link" };
+    // One byte over the limit shows a file that is too large, or that grew after `stat`.
+    const buffer = Buffer.alloc(MAX_SCREENSHOT_BYTES + 1);
+    let length = 0;
+    let read = -1;
+    while (read !== 0 && length < buffer.length) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Sequential reads of one file.
+      ({ bytesRead: read } = await handle.read(
+        buffer,
+        length,
+        buffer.length - length
+      ));
+      length += read;
+    }
+    if (length > MAX_SCREENSHOT_BYTES)
+      return {
+        reason: `larger than ${MAX_SCREENSHOT_BYTES / 1024 / 1024} MB`,
+      };
+    const contents = buffer.subarray(0, length);
+    return contents.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+      ? { contents }
+      : { reason: "not a PNG image" };
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Copies the checked screenshots of `directory` (as `createScreenshotDirectory` returned it) into `destination`,
+ * which is created, owner-only, only when there is one to keep.
+ */
+export async function retainScreenshots(
+  directory: string,
+  destination: string
+) {
+  const result: Retention = { retained: [], rejected: [] };
+  const reject = (name: string, reason: string) => {
+    if (result.rejected.length < MAX_REJECTIONS)
+      result.rejected.push({
+        name: name.slice(0, MAX_NAME_LENGTH),
+        reason: reason.slice(0, MAX_REASON_LENGTH),
+      });
+  };
+  const own = await Promise.all([lstat(directory), realpath(directory)]).then(
+    ([entry, real]) => entry.isDirectory() && real === directory,
+    () => false
+  );
+  if (!own) {
+    reject("screenshots", "not the directory the coordinator created");
+    return result;
+  }
+  try {
+    await keep(directory, destination, result, reject);
+  } catch (error) {
+    // The sandbox can make its own files unreadable. That costs evidence, never the review's outcome.
+    reject("screenshots", `could not be kept: ${errorMessageText(error)}`);
+  }
+  return result;
+}
+
+async function keep(
+  directory: string,
+  destination: string,
+  result: Retention,
+  reject: (name: string, reason: string) => void
+) {
+  for (const name of (await readdir(directory)).toSorted()) {
+    if (!SAFE_NAME.test(name)) {
+      reject(name, "not a .png file with a safe name");
+      continue;
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- The count limit depends on what the earlier files yielded.
+    const { contents, reason } = await readScreenshot(join(directory, name));
+    if (!contents) {
+      reject(name, reason);
+      continue;
+    }
+    if (result.retained.length >= MAX_SCREENSHOTS) {
+      reject(name, `over the limit of ${MAX_SCREENSHOTS} screenshots`);
+      continue;
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Creates the destination before its first file.
+    await mkdir(destination, { recursive: true, mode: 0o700 });
+    const path = join(destination, name);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep the retained list in name order.
+    await writeFile(path, contents, { mode: 0o600, flag: "wx" });
+    result.retained.push({ name, path, bytes: contents.length });
+  }
+}

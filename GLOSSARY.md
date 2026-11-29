@@ -73,6 +73,9 @@ One stage of a run, executed through the phase runner: implementation, checks, r
 **Phase attempt**:
 One recorded execution of a phase within a run. A continuation to repair its result remains part of that attempt; recovery is a distinct invocation of the same run.
 
+**Browser validation**:
+Reviewer-directed interaction with a running application in a browser to assess user-facing behavior and gather evidence for the review.
+
 **Observer**:
 An optional, best-effort recipient of a run's lifecycle facts, independent of its execution outcome.
 

@@ -1,0 +1,261 @@
+// A Sandcastle runner built the way the CLI builds it, with fake sandboxes that record what each was opened with and
+// which one ran the agent. Not a test file.
+import { execFileSync } from "node:child_process";
+import { mkdir, realpath, rm, symlink } from "node:fs/promises";
+import { join } from "node:path";
+import { sandcastleRunner } from "./browser-review-runner.ts";
+import type { BrowserTools } from "./browser-tools.ts";
+import { gitChildEnv } from "./git-env.mjs";
+import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
+
+export const DASHBOARD_ORIGIN = "https://github.com/relomy/dk_dashboard.git";
+
+export interface FactoryResult {
+  result: string;
+  summary?: string;
+  questions?: string[];
+  // An exploration's fields.
+  [field: string]: unknown;
+}
+
+// What a test adds to a phase's context.
+interface ContextExtra {
+  signal?: AbortSignal;
+  findings?: string[];
+}
+
+export const factoryResult = (result: FactoryResult) =>
+  `<factory-result>${JSON.stringify(result)}</factory-result>`;
+
+export interface SandboxOptions {
+  env: Record<string, string>;
+  mounts: { hostPath: string; sandboxPath: string; readonly?: boolean }[];
+  machServicePrefixes?: string[];
+}
+
+export interface AgentRun {
+  promptArgs: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export interface ExecResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface FakeSandbox {
+  options: SandboxOptions;
+  commands: string[];
+  runs: AgentRun[];
+  closed: boolean;
+  // The host PATH when it was opened: Seatbelt takes the sandbox's toolchain PATH from it.
+  hostPath: string | undefined;
+}
+
+export interface Script {
+  // The `npm ci` setup command in the sandbox opened at this position; succeeds unless a test says otherwise.
+  setup?: (position: number) => ExecResult;
+  // The browser startup probe; ready unless a test says otherwise.
+  startup?: () => Promise<ExecResult>;
+  // The agent turn; a completed review unless a test says otherwise. `closed` settles when its sandbox is closed.
+  agent?: (run: AgentRun, closed: Promise<void>) => Promise<unknown>;
+}
+
+const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
+
+export interface Setup {
+  origin?: string;
+  locateTools?: () => BrowserTools;
+  // Whether the installed Sandcastle takes the grant; the fake sandboxes need no patch.
+  supportsGrant?: () => boolean;
+  startupTimeoutMs?: number;
+  setupCommands?: string[];
+  // What else the CLI tells the runner about the run.
+  runKind?: { exploration?: boolean; checksOnly?: boolean };
+  script?: Script;
+}
+
+// What Playwright reported for Chromium under Seatbelt without the rule (spike, 2026-11-28; paths shortened).
+const LAUNCH = `<launching> /tools/chrome-headless-shell ${"--disable-field-trial-config ".repeat(60)}`;
+const DENIED =
+  "[pid=13112][err] [1128/183838.459727:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.13112: Permission denied (1100)";
+export const CHROMIUM_OUTPUT = `browserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+${LAUNCH}
+<launched> pid=13112
+${DENIED}
+Call log:
+  - ${LAUNCH}
+  - <launched> pid=13112
+  - ${DENIED}
+  - [pid=13112] <process did exit: exitCode=null, signal=SIGTRAP>
+`;
+export const PRIMARY = `browserType.launch: Target page, context or browser has been closed\n${DENIED}`;
+
+export const failedStartup = async () => ({
+  exitCode: 1,
+  stdout: "",
+  stderr: CHROMIUM_OUTPUT,
+});
+export const FIXTURE_TOOLS = {
+  version: "1.65.1",
+  directory: "/host/browser-tools/playwright-1.65.1",
+  browsersPath: "/host/browser-tools/playwright-1.65.1/browsers",
+  playwrightModule:
+    "/host/browser-tools/playwright-1.65.1/node_modules/playwright/index.mjs",
+};
+
+export async function withBrowserRunner(
+  setup: Setup,
+  body: (harness: Awaited<ReturnType<typeof openHarness>>) => Promise<void>
+) {
+  const harness = await openHarness(setup);
+  try {
+    await body(harness);
+  } finally {
+    await harness.runner.close();
+    await rm(harness.root, { recursive: true, force: true });
+  }
+}
+
+async function openHarness({
+  origin = DASHBOARD_ORIGIN,
+  locateTools = () => FIXTURE_TOOLS,
+  supportsGrant = () => true,
+  startupTimeoutMs,
+  setupCommands,
+  runKind,
+  script = {},
+}: Setup) {
+  const fixture = (await nativeFixture()) as {
+    root: string;
+    source: string;
+    codexHome: string;
+    head: string;
+  };
+  const root = await realpath(fixture.root);
+  execFileSync(
+    "git",
+    ["-C", fixture.source, "remote", "add", "origin", origin],
+    { env: gitChildEnv() }
+  );
+  const sandboxes: FakeSandbox[] = [];
+  const createSandbox = async ({
+    sandbox: provider,
+  }: {
+    sandbox: { options: SandboxOptions };
+  }) => {
+    const record: FakeSandbox = {
+      options: provider.options,
+      commands: [],
+      runs: [],
+      closed: false,
+      hostPath: process.env.PATH,
+    };
+    const position = sandboxes.push(record) - 1;
+    const closed = Promise.withResolvers<void>();
+    const assertOpen = () => {
+      if (record.closed) throw new Error("fixture sandbox is closed");
+    };
+    return {
+      async exec(command: string) {
+        assertOpen();
+        record.commands.push(command);
+        if (command.includes("FACTORY_BROWSER_READY"))
+          return (
+            script.startup ?? (async () => ok("FACTORY_BROWSER_READY\n"))
+          )();
+        if (command === "npm ci") return script.setup?.(position) ?? ok();
+        if (command === "git rev-parse HEAD") return ok(`${fixture.head}\n`);
+        if (command.includes("zsh -c")) return ok("factory-heredoc-probe\n");
+        if (command.startsWith("node -e")) return ok("[]");
+        return ok();
+      },
+      async run(run: AgentRun) {
+        assertOpen();
+        record.runs.push(run);
+        return {
+          stdout: factoryResult({ result: "reviewed", summary: "checked" }),
+          commits: [],
+          iterations: [],
+          ...((await script.agent?.(run, closed.promise)) as
+            object | undefined),
+        };
+      },
+      async close() {
+        record.closed = true;
+        closed.resolve();
+      },
+    };
+  };
+  // Git by a path that is not already on PATH, as the Command Line Tools Git is.
+  const gitDirectory = join(root, "git-tool");
+  await mkdir(gitDirectory);
+  const gitTool = join(gitDirectory, "git");
+  await symlink(
+    execFileSync("sh", ["-c", "command -v git"], {
+      encoding: "utf8",
+      env: gitChildEnv(),
+    }).trim(),
+    gitTool
+  );
+  const stateDirectory = join(root, "state");
+  const taskId = "review-7";
+  const runner = sandcastleRunner(
+    { repositoryPath: fixture.source },
+    stateDirectory,
+    {
+      ...runKind,
+      task: {
+        id: taskId,
+        request: "Review the change",
+        input: { head: fixture.head },
+      },
+      repositoryPath: fixture.source,
+      branch: "factory/native-test",
+      model: "gpt-6-luna",
+      codexHome: fixture.codexHome,
+      checks: ["true"],
+      setup: setupCommands,
+      diagnosticsDirectory: join(stateDirectory, "diagnostics", taskId),
+      cacheDirectory: join(root, "cache"),
+      runtimeDirectory: join(root, "runtime"),
+      createWorktreeImpl: async () => ({
+        createSandbox,
+        close: async () => {},
+      }),
+      resolveGitTool: () => gitTool,
+      sandboxProvider: (options: SandboxOptions) => ({ options }),
+    },
+    { locateTools, supportsGrant, startupTimeoutMs }
+  );
+  const evidence: Record<string, unknown>[] = [];
+  const context = (extra: ContextExtra = {}) => ({
+    currentHead: fixture.head,
+    captureEvidence: async (item: Record<string, unknown>) => {
+      evidence.push(item);
+      return { path: `evidence-${evidence.length}`, absolutePath: "unused" };
+    },
+    ...extra,
+  });
+  return {
+    root,
+    runner,
+    sandboxes,
+    evidence,
+    context,
+    stateDirectory,
+    taskId,
+    runtimeDirectory: join(root, "runtime"),
+    review: (extra: ContextExtra = {}) =>
+      runner.run("review", context(extra)) as Promise<FactoryResult>,
+    // The sandbox that ran the agent, by position of opening.
+    agentSandboxes: () => sandboxes.filter((sandbox) => sandbox.runs.length),
+    granted: () =>
+      sandboxes.filter(
+        (sandbox) => sandbox.options.machServicePrefixes !== undefined
+      ),
+  };
+}
