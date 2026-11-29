@@ -55,6 +55,8 @@ export async function buildPhasePrompt(phase, task, context, checks) {
       : undefined,
     currentPrTitle: context.pullRequest?.title ?? "",
     currentPrBody: context.pullRequest?.body ?? "",
+    // Empty unless the runner opted this review into browser validation (browser-review-runner.ts).
+    browserValidation: context.browserValidation ?? "",
   };
   const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
   const template = await readFile(promptFile, "utf8");

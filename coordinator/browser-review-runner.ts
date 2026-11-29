@@ -1,0 +1,204 @@
+// The Sandcastle runner of an opted-in review: the review phase runs its agent in a review-only sandbox that has the
+// browser grant. Every other phase, and every other run, uses `SandcastlePhaseRunner` unchanged. A browser that
+// cannot start costs the review its evidence, not the phase: the reviewer then runs in the model sandbox, without the
+// grant, and is told the primary error.
+import { randomUUID } from "node:crypto";
+import { dirname, join, relative, resolve } from "node:path";
+import { grantBrowser } from "./browser-grant.ts";
+import {
+  BaseSandcastleRunner,
+  type PhaseContext,
+  type RunnerArguments,
+  type Sandbox,
+  type SandcastleRunner,
+} from "./browser-review-base.ts";
+import { readyGuidance, unavailableGuidance } from "./browser-guidance.ts";
+import {
+  createScreenshotDirectory,
+  MAX_SCREENSHOT_BYTES,
+  MAX_SCREENSHOTS,
+  retainScreenshots,
+} from "./browser-screenshots.ts";
+import { probeBrowserStartup } from "./browser-startup.ts";
+import {
+  browserValidationTarget,
+  type BrowserTarget,
+} from "./browser-targets.ts";
+import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
+
+const STARTUP_TIMEOUT_MS = 60_000;
+
+interface Browser {
+  stateDirectory: string;
+  target: BrowserTarget;
+  locateTools: () => BrowserTools;
+  startupTimeoutMs: number;
+}
+
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+class BrowserReviewRunner extends BaseSandcastleRunner {
+  private browser: Browser;
+  // Set while the agent has the review sandbox: the runner's own git reads stay on the model sandbox.
+  private modelSandbox: Sandbox | undefined;
+
+  constructor(runnerArguments: RunnerArguments, browser: Browser) {
+    super(runnerArguments);
+    this.browser = browser;
+  }
+
+  override exec(command: string, sandbox?: Sandbox) {
+    return super.exec(command, sandbox ?? this.modelSandbox ?? this.sandbox);
+  }
+
+  override async runAgentPhase(phase: string, context: PhaseContext) {
+    if (phase !== "review") return super.runAgentPhase(phase, context);
+    let tools: BrowserTools;
+    try {
+      tools = this.browser.locateTools();
+    } catch (error) {
+      return this.reviewWithoutBrowser(context, { error: message(error) });
+    }
+    const screenshots = await createScreenshotDirectory(this.runtimeDirectory);
+    const guidance = await readyGuidance({
+      playwrightVersion: tools.version,
+      playwrightModule: tools.playwrightModule,
+      fixture: this.browser.target.fixture,
+      serverCommand: this.browser.target.serverCommand,
+      screenshotDirectory: screenshots,
+      maxScreenshots: String(MAX_SCREENSHOTS),
+      maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
+    });
+    const guard = await this.sourceGitGuard();
+    let reviewed = false;
+    let outcome;
+    // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
+    // host's when it opens: the reviewer must commit with the same toolchain.
+    const hostPath = process.env.PATH;
+    process.env.PATH = `${dirname(this.gitToolPath)}:${hostPath ?? ""}`;
+    try {
+      // Opening the sandbox runs the head's setup, so the guard covers the sandbox's whole life.
+      outcome = await guard.around(
+        () =>
+          this.taskSandboxes.withReviewSandbox(
+            (options) => grantBrowser(options, tools),
+            async (sandbox) => {
+              const startup = await probeBrowserStartup(sandbox, tools, {
+                timeoutMs: this.browser.startupTimeoutMs,
+                signal: context.signal,
+              });
+              if (!startup.ready) return { startup };
+              reviewed = true;
+              return {
+                review: await this.reviewIn(sandbox, {
+                  ...context,
+                  browserValidation: guidance,
+                }),
+              };
+            },
+            { reviewSignal: context.signal }
+          ),
+        { onInformational: context.recordSourceGitNotes }
+      );
+    } finally {
+      process.env.PATH = hostPath;
+      // Once the sandbox has closed; a review that failed keeps the screenshots it got to.
+      if (reviewed)
+        await this.recordScreenshots(context, tools.version, screenshots);
+    }
+    if (outcome.startup)
+      return this.reviewWithoutBrowser(context, outcome.startup);
+    return outcome.review;
+  }
+
+  private async recordScreenshots(
+    context: PhaseContext,
+    playwright: string,
+    directory: string
+  ) {
+    const destination = join(
+      this.browser.stateDirectory,
+      "evidence",
+      this.task.id,
+      "screenshots",
+      `review-attempt-${String(context.phaseAttempt ?? 1).padStart(3, "0")}-${randomUUID()}`
+    );
+    const { retained, rejected } = await retainScreenshots(
+      directory,
+      destination
+    );
+    await context.captureEvidence?.({
+      browserValidation: {
+        status: "ready",
+        repository: this.browser.target.repository,
+        playwright,
+        screenshots: retained.map(({ name, path, bytes }) => ({
+          name,
+          path: relative(this.browser.stateDirectory, path),
+          bytes,
+        })),
+        rejected,
+      },
+    });
+  }
+
+  // The base runner runs the agent, and probes its environment, in `this.sandbox`.
+  private async reviewIn(sandbox: Sandbox, context: PhaseContext) {
+    const model = this.sandbox;
+    this.modelSandbox = model;
+    this.sandbox = sandbox;
+    try {
+      return await super.runAgentPhase("review", context);
+    } finally {
+      this.modelSandbox = undefined;
+      // A close during the review has already dropped the runner's sandbox.
+      if (this.sandbox === sandbox) this.sandbox = model;
+    }
+  }
+
+  private async reviewWithoutBrowser(
+    context: PhaseContext,
+    { error, output }: { error: string; output?: string }
+  ) {
+    // On stderr too, so an operator watching the run sees the gap before the report is read.
+    console.error(`Browser validation unavailable: ${error}`);
+    let diagnostic: string | undefined;
+    if (output !== undefined) {
+      diagnostic = `${this.task.id}-review-${context.phaseAttempt ?? 1}-browser-startup.log`;
+      await this.writeDiagnostic(diagnostic, output);
+    }
+    await context.captureEvidence?.({
+      browserValidation: {
+        status: "unavailable",
+        repository: this.browser.target.repository,
+        error,
+        ...(diagnostic ? { diagnostic } : {}),
+      },
+    });
+    return super.runAgentPhase("review", {
+      ...context,
+      browserValidation: await unavailableGuidance(error),
+    });
+  }
+}
+
+export function sandcastleRunner(
+  options: { repositoryPath?: string; reviewPullRequest?: unknown },
+  stateDirectory: string,
+  runnerArguments: RunnerArguments,
+  {
+    locateTools = locateBrowserTools,
+    startupTimeoutMs = STARTUP_TIMEOUT_MS,
+  }: { locateTools?: () => BrowserTools; startupTimeoutMs?: number } = {}
+): SandcastleRunner {
+  const target = browserValidationTarget(options);
+  // The base class itself, so a run that is not opted in behaves exactly as without browser validation.
+  if (!target) return new BaseSandcastleRunner(runnerArguments);
+  return new BrowserReviewRunner(runnerArguments, {
+    stateDirectory: resolve(stateDirectory),
+    target,
+    locateTools,
+    startupTimeoutMs,
+  });
+}

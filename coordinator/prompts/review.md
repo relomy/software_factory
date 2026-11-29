@@ -36,6 +36,8 @@ Existing pull request body:
 
 Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline` to read them.
 
+{{browserValidation}}
+
 # REVIEW PROCESS
 
 Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing. End every stage with its findings, each with `file:line`, or "none" and what you checked. Keep every finding listed whether or not stage 5 fixes it. You are running unattended; no one will reply. Continue through every stage in this session and finish with the <factory-result> block.
