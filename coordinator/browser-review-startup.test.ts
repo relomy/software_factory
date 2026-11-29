@@ -6,36 +6,16 @@ import { readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import test from "node:test";
 import {
+  CHROMIUM_OUTPUT,
+  failedStartup,
   FIXTURE_TOOLS,
+  PRIMARY,
   withBrowserRunner,
   type AgentRun,
   type FakeSandbox,
 } from "./browser-review-fixtures.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 
-// What Playwright reported for Chromium under Seatbelt without the rule (spike, 2026-11-28; paths shortened).
-const LAUNCH = `<launching> /tools/chrome-headless-shell ${"--disable-field-trial-config ".repeat(60)}`;
-const DENIED =
-  "[pid=13112][err] [1128/183838.459727:FATAL:base/apple/mach_port_rendezvous_mac.cc:159] Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer.13112: Permission denied (1100)";
-const CHROMIUM_OUTPUT = `browserType.launch: Target page, context or browser has been closed
-Browser logs:
-
-${LAUNCH}
-<launched> pid=13112
-${DENIED}
-Call log:
-  - ${LAUNCH}
-  - <launched> pid=13112
-  - ${DENIED}
-  - [pid=13112] <process did exit: exitCode=null, signal=SIGTRAP>
-`;
-const PRIMARY = `browserType.launch: Target page, context or browser has been closed\n${DENIED}`;
-
-const failedStartup = async () => ({
-  exitCode: 1,
-  stdout: "",
-  stderr: CHROMIUM_OUTPUT,
-});
 const guidance = (sandbox: FakeSandbox) =>
   sandbox.runs[0]!.promptArgs.browserValidation!;
 const screenshotDirectory = (text: string) =>

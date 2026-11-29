@@ -6,6 +6,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { withDashboard, type ReviewTurn } from "./browser-run-fixtures.ts";
+import type { FileSandbox } from "./browser-run-sandboxes.ts";
 import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
 
 const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
@@ -73,3 +74,66 @@ test(
       assert.ok(run.comments.at(-1)!.includes(CITATION), run.comments.at(-1));
     })
 );
+
+const grantOf = ({ options }: FileSandbox, tools: string) => ({
+  machServicePrefixes: options.machServicePrefixes,
+  browsersPath: options.env.PLAYWRIGHT_BROWSERS_PATH,
+  toolsMounted: options.mounts.some((mount) => mount.hostPath === tools),
+});
+const NO_GRANT = {
+  machServicePrefixes: undefined,
+  browsersPath: undefined,
+  toolsMounted: false,
+};
+
+test(
+  "only the review sandbox of an implementation run has the grant: implementation, correction and every checks sandbox have none",
+  { skip: unpatchedSkipReason() },
+  () =>
+    withDashboard(async (dashboard) => {
+      // The reviewer commits, so the run also checks its head after the review.
+      const run = await dashboard.implement({ reviewerCommits: true });
+
+      assert.equal(run.state.status, "human-review", run.state.error);
+      assert.equal(run.state.correctionCycles, 1);
+      const review = run.sandboxes.filter((s) => s.ran.includes("review"));
+      assert.equal(review.length, 1);
+      assert.deepEqual(review[0]!.ran, ["review"]);
+      const others = run.sandboxes.filter((s) => s !== review[0]);
+      // The model sandbox, and a checks sandbox for each of: the implementation head, its baseline, the corrected
+      // head and the reviewer's head.
+      assert.deepEqual(
+        others.map((sandbox) => sandbox.ran.join()),
+        ["implementation,correction", "checks", "checks", "checks", "checks"]
+      );
+      for (const sandbox of others)
+        assert.deepEqual(grantOf(sandbox, dashboard.tools), NO_GRANT);
+      for (const prompt of run.sandboxes
+        .filter((sandbox) => sandbox !== review[0])
+        .flatMap((sandbox) => sandbox.prompts))
+        assert.doesNotMatch(JSON.stringify(prompt), /playwright|chromium/iu);
+    })
+);
+
+test("an implementation run of a repository off the allowlist grants nothing and never mentions a browser", () =>
+  withDashboard(
+    async (dashboard) => {
+      const run = await dashboard.implement();
+
+      assert.equal(run.state.status, "human-review", run.state.error);
+      // The review shares the model sandbox with the other model phases.
+      assert.equal(
+        run.sandboxes[0]!.ran.join(),
+        "implementation,correction,review"
+      );
+      for (const sandbox of run.sandboxes) {
+        assert.deepEqual(grantOf(sandbox, dashboard.tools), NO_GRANT);
+        assert.doesNotMatch(
+          JSON.stringify(sandbox.prompts),
+          /playwright|chromium|browser validation/iu
+        );
+      }
+      assert.deepEqual(await run.browserEvidence(), []);
+    },
+    { repository: "relomy/dk_results" }
+  ));

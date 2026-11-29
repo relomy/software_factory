@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ExecResult, SandboxOptions } from "./browser-review-fixtures.ts";
 import { gitChildEnv } from "./git-env.mjs";
 
-type Agent = (
+export type Agent = (
   phase: string,
   guidance: string,
   worktree: string
@@ -28,7 +28,7 @@ export function fakeFileSandbox({
   options: SandboxOptions;
   worktree: string;
   agent: Agent;
-  startup?: () => ExecResult;
+  startup?: () => ExecResult | Promise<ExecResult>;
 }) {
   const sandbox = {
     options,

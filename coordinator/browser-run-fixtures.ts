@@ -18,13 +18,16 @@ import { join } from "node:path";
 import {
   factoryResult,
   type ExecResult,
+  type FactoryResult,
   type SandboxOptions,
 } from "./browser-review-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { main, makePhaseRunner } from "./cli.ts";
+import { fakeGitHub, type FakePullRequest } from "./browser-run-github.ts";
 import {
   fakeFileSandbox,
   fakeWorktrees,
+  type Agent,
   type FileSandbox,
 } from "./browser-run-sandboxes.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
@@ -47,12 +50,15 @@ export interface ReviewTurn {
 
 export interface RunScript {
   // The browser startup probe; ready unless a test says otherwise.
-  startup?: () => ExecResult;
-  review?: (turn: ReviewTurn) => Promise<Record<string, unknown>>;
+  startup?: () => ExecResult | Promise<ExecResult>;
+  review?: (turn: ReviewTurn) => Promise<FactoryResult>;
+  // The review leaves a commit of its own.
+  reviewerCommits?: boolean;
 }
 
 // What the tests read of the saved run, and of a review's `browserValidation` evidence.
 export interface SavedState {
+  taskId: string;
   status: string;
   error?: string;
   startingCommit: string;
@@ -74,23 +80,26 @@ export interface BrowserEvidence {
 
 type Dashboard = Awaited<ReturnType<typeof openDashboard>>;
 
-export async function withDashboard(body: (dashboard: Dashboard) => unknown) {
+export async function withDashboard(
+  body: (dashboard: Dashboard) => unknown,
+  { repository = "relomy/dk_dashboard" } = {}
+) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-browser-run-"))
   );
   const home = process.env.HOME;
   try {
     process.env.HOME = join(root, "home");
-    await body(await openDashboard(root));
+    await body(await openDashboard(root, repository));
   } finally {
     process.env.HOME = home;
     await rm(root, { recursive: true, force: true });
   }
 }
 
-// A checkout whose origin reads as relomy/dk_dashboard on GitHub and is a bare repository on disk, with browser
-// tooling provisioned under the private HOME.
-async function openDashboard(root: string) {
+// A checkout whose origin reads as `repository` on GitHub and is a bare repository on disk, with browser tooling
+// provisioned under the private HOME. Each test makes one run in it.
+async function openDashboard(root: string, repository: string) {
   const tools = join(
     root,
     "home/.local/share/software-factory/browser-tools/playwright-1.65.1"
@@ -99,7 +108,7 @@ async function openDashboard(root: string) {
   await mkdir(join(tools, "browsers"));
   await writeFile(join(tools, "node_modules/playwright/index.mjs"), "");
 
-  const remote = join(root, "github.com/relomy/dk_dashboard.git");
+  const remote = join(root, `github.com/${repository}.git`);
   createScratchRepo(remote, { bare: true });
   const source = createScratchRepo(join(root, "source"));
   await writeFile(
@@ -132,97 +141,75 @@ async function openDashboard(root: string) {
     codexHome,
   ];
 
+  const paths = { root, stateDirectory };
   return {
-    root,
-    source,
     tools,
     stateDirectory,
     // `run --issue`: implementation, checks, correction, draft publication and the review within the run.
     implement: (script: RunScript = {}) =>
-      runCoordinator(
-        { root, source, stateDirectory },
-        ["run", "--issue", "5", ...runOptions],
-        script
-      ),
-  };
-}
-
-function fakeGitHub(source: string) {
-  const comments: string[] = [];
-  const published = new Map<string, string>();
-  const pullRequest = {
-    number: 7,
-    url: "https://example.invalid/pull/7",
-    draft: true,
-  };
-  const tracker = {
-    findPullRequest: async () => null,
-    createDraftPullRequest: async () => pullRequest,
-    postReviewComment: async ({ body }: { body: string }) => {
-      comments.push(body);
-      return { id: comments.length };
-    },
-    updatePullRequest: async () => {},
-    markReady: async () => ({ ...pullRequest, draft: false }),
-  };
-  const publication = {
-    git: {
-      remoteBranchSha: async ({ branch }: { branch: string }) =>
-        published.get(branch) ?? null,
-      publishBranch: async (push: { branch: string; commit: string }) => {
-        published.set(push.branch, push.commit);
-        return push;
-      },
-    },
-    tracker,
-  };
-  return {
-    comments,
-    source,
-    writers: {
-      identity: { mode: "gh-fallback", login: null },
-      tracker,
-      publication,
-      discussionReader: async () => [],
-      report: { local: true },
+      runCoordinator(paths, ["run", "--issue", "5", ...runOptions], script),
+    // `review --pr`: the standalone review of a pull request whose head already passes the checks.
+    async reviewPullRequest(script: RunScript = {}) {
+      git(source, "checkout", "-q", "-b", "factory/original");
+      for (const file of ["feature.txt", "fixed.txt"])
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Two files of one commit.
+        await writeFile(join(source, file), "pull request\n");
+      git(source, "add", ".");
+      git(source, "commit", "-q", "-m", "feat: the pull request");
+      const head = git(source, "rev-parse", "HEAD");
+      git(source, "push", "-q", "origin", "factory/original");
+      git(source, "checkout", "-q", "main");
+      return runCoordinator(
+        paths,
+        ["review", "--pr", "7", ...runOptions],
+        script,
+        { branch: "factory/original", head }
+      );
     },
   };
 }
 
 async function runCoordinator(
-  paths: { root: string; source: string; stateDirectory: string },
+  paths: { root: string; stateDirectory: string },
   args: string[],
-  script: RunScript
+  script: RunScript,
+  pullRequest?: FakePullRequest
 ) {
-  const github = fakeGitHub(paths.source);
+  const github = fakeGitHub(pullRequest);
   const sandboxes: FileSandbox[] = [];
-  const agent = async (
-    phase: string,
-    guidance: string,
-    worktree: string
-  ): Promise<{ stdout: string; commits: { sha: string }[] }> => {
-    if (phase === "review") {
-      const head = git(worktree, "rev-parse", "HEAD");
-      const result = (await script.review?.({ guidance, worktree, head })) ?? {
-        result: "reviewed",
-        summary: "checked",
-      };
-      return { stdout: factoryResult(result as never), commits: [] };
-    }
-    const file = phase === "implementation" ? "feature.txt" : "fixed.txt";
-    await writeFile(join(worktree, file), `${phase}\n`);
+  const commit = async (worktree: string, file: string) => {
+    await writeFile(join(worktree, file), `${file}\n`);
     git(worktree, "add", file);
-    git(worktree, "commit", "-q", "-m", `feat: ${phase}`);
+    git(worktree, "commit", "-q", "-m", `feat: add ${file}`);
+    return [{ sha: git(worktree, "rev-parse", "HEAD") }];
+  };
+  const agent: Agent = async (phase, guidance, worktree) => {
+    if (phase !== "review")
+      return {
+        commits: await commit(
+          worktree,
+          phase === "implementation" ? "feature.txt" : "fixed.txt"
+        ),
+        stdout: factoryResult({ result: "implemented", ...PR_TEXT }),
+      };
+    const head = git(worktree, "rev-parse", "HEAD");
+    const result = (await script.review?.({ guidance, worktree, head })) ?? {
+      result: "reviewed",
+      summary: "checked",
+    };
+    if (!script.reviewerCommits)
+      return { stdout: factoryResult(result), commits: [] };
     return {
-      stdout: factoryResult({ result: "implemented", ...PR_TEXT } as never),
-      commits: [{ sha: git(worktree, "rev-parse", "HEAD") }],
+      commits: await commit(worktree, "review.txt"),
+      stdout: factoryResult({ ...result, prBody: PR_TEXT.prBody }),
     };
   };
 
   const log = console.log;
   const error = console.error;
+  const stderr: string[] = [];
   console.log = () => {};
-  console.error = () => {};
+  console.error = (...parts: unknown[]) => void stderr.push(parts.join(" "));
   let code: number | undefined;
   try {
     code = await main(args, {
@@ -273,6 +260,7 @@ async function runCoordinator(
     code,
     state,
     sandboxes,
+    stderr,
     comments: github.comments,
     // The `browserValidation` records of the review phase's evidence files.
     async browserEvidence() {
