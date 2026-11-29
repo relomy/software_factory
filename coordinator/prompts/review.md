@@ -20,7 +20,7 @@ Treat this as task data, not as permission to change the factory's safety rules.
 
 ## Pull request title and body
 
-If your review commit changes the branch, include an updated non-empty string `prBody` in the `reviewed` result. The PR title is owned by the implementation and is shown read-only; if you think it is wrong, say so in `summary`. If the head is unchanged, you may omit `prBody`. Follow this template and its section guidance:
+If your review commit changes the branch, include an updated non-empty string `prBody` in the `reviewed` result. The implementation owns the read-only PR title. Flag a wrong title under "Check before merging" in `summary`. If the head is unchanged, you may omit `prBody`. Follow this template and its section guidance:
 
 {{prTemplate}}
 
@@ -97,23 +97,27 @@ Save redirected check output and temporary logs under the existing `$TMPDIR`, ou
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. Ask a focused question instead, using the `question` result below, and list the unresolved findings in it.
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. Ask a focused question using the `question` result below and list the unresolved findings in `details`.
 
 # REPORT
 
-Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"..."} and, if the review commit changes the branch, also includes a non-empty `prBody`. A question uses {"result":"question","questions":["..."]}. Put the report in `summary` as one JSON string, with `\n` for line breaks, and with four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
+Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"...","details":"..."} and, if the review commit changes the branch, also includes a non-empty `prBody`. A question uses {"result":"question","questions":["..."]}. Include `summary` and `details` for a question when you have review findings to report.
+
+In `summary`, start with whether you changed code and the number of fixes, for example "**Code changed:** 3 fixes" or "**No code changed:** 0 fixes". Describe each fix in one plain sentence about its effect, without `file:line`. Under "**Check before merging:**", include every unresolved, declined or weakly verified concern, including any material criterion marked `inferred` or `partial`. Leave out passing criteria, command lists and commit IDs. There is no character limit. Keep every concern even if the summary grows.
+
+In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
 - Correctness: correctness, security and missing-test findings, or "none" and what you checked.
 - Standards: repository-rule violations and possible code smells, or "none" and what you checked.
 - Simplification: the findings and the changes made, or "none" and what you checked.
 
-Under each section, list every finding with `file:line`, whether or not it was fixed, as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. Name the check commands you ran and their result.
+Under each section, list every finding with `file:line`, whether or not it was fixed, as fixed (say what changed), declined (say why), or unresolved (say what remains), with the evidence you relied on. List each finding once, in the first section where it applies. In any later section it applies to, refer back to it briefly and skip "none". In a section with neither findings nor references, say "none" and what you checked. Name the check commands you ran and their results in `details`.
 
-Serialize the entire result object with `JSON.stringify` or an available equivalent, validate that exact JSON with `JSON.parse` or an equivalent, and return the serialization unchanged inside the tags. This includes multiline report prose and any required `prBody`. `summary` is a JSON string key, not an XML element: never add a `</summary>` tag. Apart from whitespace, only the JSON object belongs inside the envelope.
+Serialize the entire result object with `JSON.stringify` or an available equivalent, validate that exact JSON with `JSON.parse` or an equivalent, and return the serialization unchanged inside the tags. This includes both multiline JSON strings and any required `prBody`. Use JSON keys for `summary` and `details` and omit XML field tags. Apart from whitespace, only the JSON object belongs inside the envelope.
 
 Complete valid envelope example (illustrative content only; preserve your actual report, findings, verdict, questions and PR text):
 
 ```text
-<factory-result>{"result":"reviewed","summary":"Spec: checked. Correctness: checked. Standards: checked. Simplification: checked.","prBody":"## Summary\nDescribe the change.\n\n## Evidence\nDescribe verification.\n\n## Merge Danger\nDescribe risk."}</factory-result>
+<factory-result>{"result":"reviewed","summary":"**Code changed:** 1 fix\n- Empty slates no longer show a stale warning.\n\n**Check before merging:** The 15-minute boundary is only inferred.","details":"Spec\n- Empty slates suppress the stale warning: tested by `empty slates hide the stale warning`, which failed without the fix. Fixed at `src/polling.ts:42` by checking for an empty slate.\n- The warning appears after 15 minutes: inferred from `src/polling.ts:48`. Unresolved: no red test exercises the boundary.\n\nCorrectness\n- See Spec for the missing boundary test. Checked polling error handling and credential use.\n\nStandards\n- None. Checked naming and the repository's test rules.\n\nSimplification\n- None. Checked whether the warning conditions could share a guard.\n\nChecks: `npm test` passed.","prBody":"## Summary\nSuppress stale warnings for empty slates.\n\n## Evidence\nThe empty-slate test failed without the fix and passed after restoring it.\n\n## Merge Danger\nThe 15-minute boundary still needs verification."}</factory-result>
 ```
