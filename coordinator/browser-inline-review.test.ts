@@ -87,24 +87,30 @@ const NO_GRANT = {
 };
 
 test(
-  "only the review sandbox of an implementation run has the grant: implementation, correction and every checks sandbox have none",
+  "only the review sandbox of an implementation run has the grant: implementation, correction before and after the review, and every checks sandbox have none",
   { skip: unpatchedSkipReason() },
   () =>
     withDashboard(async (dashboard) => {
-      // The reviewer commits, so the run also checks its head after the review.
-      const run = await dashboard.implement({ reviewerCommits: true });
+      const run = await dashboard.implement({ reviewerBreaksChecks: true });
 
       assert.equal(run.state.status, "human-review", run.state.error);
-      assert.equal(run.state.correctionCycles, 1);
+      assert.equal(run.state.correctionCycles, 2);
       const review = run.sandboxes.filter((s) => s.ran.includes("review"));
       assert.equal(review.length, 1);
       assert.deepEqual(review[0]!.ran, ["review"]);
       const others = run.sandboxes.filter((s) => s !== review[0]);
-      // The model sandbox, and a checks sandbox for each of: the implementation head, its baseline, the corrected
-      // head and the reviewer's head.
+      // The model sandbox, which also takes the correction after the review, and a checks sandbox for each of: the
+      // implementation head, its baseline, the corrected head, the reviewer's head and the head corrected after it.
       assert.deepEqual(
         others.map((sandbox) => sandbox.ran.join()),
-        ["implementation,correction", "checks", "checks", "checks", "checks"]
+        [
+          "implementation,correction,correction",
+          "checks",
+          "checks",
+          "checks",
+          "checks",
+          "checks",
+        ]
       );
       for (const sandbox of others)
         assert.deepEqual(grantOf(sandbox, dashboard.tools), NO_GRANT);

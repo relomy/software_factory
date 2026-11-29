@@ -52,8 +52,8 @@ export interface RunScript {
   // The browser startup probe; ready unless a test says otherwise.
   startup?: () => ExecResult | Promise<ExecResult>;
   review?: (turn: ReviewTurn) => Promise<FactoryResult>;
-  // The review leaves a commit of its own.
-  reviewerCommits?: boolean;
+  // The review leaves a commit that undoes the correction, so the final checks send the run back to correction.
+  reviewerBreaksChecks?: boolean;
 }
 
 // What the tests read of the saved run, and of a review's `browserValidation` evidence.
@@ -197,10 +197,12 @@ async function runCoordinator(
       result: "reviewed",
       summary: "checked",
     };
-    if (!script.reviewerCommits)
+    if (!script.reviewerBreaksChecks)
       return { stdout: factoryResult(result), commits: [] };
+    git(worktree, "rm", "-q", "fixed.txt");
+    git(worktree, "commit", "-q", "-m", "fix: undo the correction");
     return {
-      commits: await commit(worktree, "review.txt"),
+      commits: [{ sha: git(worktree, "rev-parse", "HEAD") }],
       stdout: factoryResult({ ...result, prBody: PR_TEXT.prBody }),
     };
   };
