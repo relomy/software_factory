@@ -90,7 +90,7 @@ jobs:
                 exit 1
               fi
               ;;
-            relomy/dk_dashboard:implement | relomy/dk_results:explore)
+            relomy/dk_dashboard:implement | relomy/dk_dashboard:explore | relomy/dk_dashboard:review | relomy/dk_results:explore)
               if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] ||
                 [[ -n "$LABEL_EVENT_ID" && ! "$LABEL_EVENT_ID" =~ ^[1-9][0-9]{0,15}$ ]]; then
                 echo "Forwarded requests require workflow dispatch and accept an optional positive label event ID." >&2
@@ -115,7 +115,7 @@ jobs:
           export FACTORY_CODEX_HOME="$HOME/.local/share/software-factory/codex-home"
           consumed=$(node scripts/forwarded-request.ts)
           if [ "$consumed" != true ]; then
-            echo "The forwarded label request is no longer current. No run started." >> "$GITHUB_STEP_SUMMARY"
+            echo "The forwarded label request is not current or not eligible. No run started." >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "consumed=$consumed" >> "$GITHUB_OUTPUT"
       - name: Consume the request label

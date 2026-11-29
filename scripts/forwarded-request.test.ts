@@ -10,22 +10,31 @@ const labeled = {
   actor: { login: "relomy" },
   label: { name: "agent:implement" },
 };
+const sameRepository = { repo: { full_name: "relomy/dk_dashboard" } };
+const pull = { head: sameRepository, base: sameRepository };
 
 function request({
   repository = "relomy/dk_dashboard",
   operation = "implement",
   ticket = issue,
   events = [[labeled]],
+  pullRequest = pull,
   prepareError,
   afterPreparation = events,
+  pullAfterPreparation = pullRequest,
   eventId = "41",
 }: {
   repository?: string;
   operation?: string;
-  ticket?: typeof issue;
+  ticket?: typeof issue & { pull_request?: object };
   events?: (typeof labeled)[][];
+  pullRequest?: { head: { repo: object | null }; base: { repo: object } };
   prepareError?: Error;
   afterPreparation?: (typeof labeled)[][];
+  pullAfterPreparation?: {
+    head: { repo: object | null };
+    base: { repo: object };
+  };
   eventId?: string;
 } = {}) {
   const calls: string[] = [];
@@ -33,12 +42,14 @@ function request({
     calls.push(endpoint);
     if (endpoint.endsWith("/events")) return JSON.stringify(events);
     if (endpoint.includes("/labels/")) return "";
+    if (endpoint.includes("/pulls/")) return JSON.stringify(pullRequest);
     return JSON.stringify(ticket);
   };
   const prepare = async () => {
     calls.push("prepare");
     if (prepareError) throw prepareError;
     events = afterPreparation;
+    pullRequest = pullAfterPreparation;
   };
   return {
     calls,
@@ -95,8 +106,11 @@ test("consumes the existing owner Explore label on DK Results without an event I
 test("rejects unsupported repository and operation pairs before GitHub access", async () => {
   const requests = [
     ["relomy/dk_results", "implement"],
-    ["relomy/dk_dashboard", "explore"],
+    ["relomy/dk_results", "review"],
+    ["relomy/software_factory", "review"],
+    ["relomy/dk_dashboard", "abandon"],
     ["elsewhere/dk_results", "explore"],
+    ["elsewhere/dk_dashboard", "review"],
   ] as const;
   await Promise.all(
     requests.map(async ([repository, operation]) => {
@@ -164,4 +178,101 @@ test("leaves a replacement label applied during preparation untouched", async ()
   assert.equal(await run(), false);
   assert.ok(calls.includes("prepare"));
   assert.ok(calls.every((call) => !call.includes("/labels/")));
+});
+
+function labeledRequest(operation: "explore" | "review", isPull: boolean) {
+  const label = { name: `agent:${operation}` };
+  return {
+    operation,
+    ticket: {
+      state: "open",
+      labels: [label],
+      ...(isPull ? { pull_request: {} } : {}),
+    },
+    events: [[{ ...labeled, label }]],
+  };
+}
+
+async function assertUnconsumed(input: Parameters<typeof request>[0]) {
+  const { calls, run } = request(input);
+  assert.equal(await run(), false);
+  assert.ok(
+    calls.every((call) => call !== "prepare" && !call.includes("/labels/"))
+  );
+}
+
+test("consumes the owner Review label on a same-repository Dashboard pull request", async () => {
+  const { calls, run } = request(labeledRequest("review", true));
+  assert.equal(await run(), true);
+  const checks = [
+    "repos/relomy/dk_dashboard/issues/5",
+    "repos/relomy/dk_dashboard/pulls/5",
+    "repos/relomy/dk_dashboard/issues/5/events",
+  ];
+  assert.deepEqual(calls, [
+    ...checks,
+    "prepare",
+    ...checks,
+    "repos/relomy/dk_dashboard/issues/5/labels/agent:review",
+  ]);
+});
+
+test("consumes the owner Explore label on a Dashboard issue", async () => {
+  const { calls, run } = request(labeledRequest("explore", false));
+  assert.equal(await run(), true);
+  assert.equal(
+    calls.at(-1),
+    "repos/relomy/dk_dashboard/issues/5/labels/agent:explore"
+  );
+});
+
+test("refuses Review on an issue and Explore on a pull request", async () => {
+  await assertUnconsumed(labeledRequest("review", false));
+  await assertUnconsumed(labeledRequest("explore", true));
+});
+
+test("refuses Review of a closed pull request", async () => {
+  const input = labeledRequest("review", true);
+  await assertUnconsumed({
+    ...input,
+    ticket: { ...input.ticket, state: "closed" },
+  });
+});
+
+test("refuses Review unless head and base are in the target repository", async () => {
+  const fork = { repo: { full_name: "someone-else/dk_dashboard" } };
+  const pulls = [
+    { ...pull, head: fork },
+    { ...pull, head: { repo: null } },
+    { ...pull, base: fork },
+  ];
+  await Promise.all(
+    pulls.map((pullRequest) =>
+      assertUnconsumed({ ...labeledRequest("review", true), pullRequest })
+    )
+  );
+});
+
+test("leaves the Review label when the head repository changes during preparation", async () => {
+  const { calls, run } = request({
+    ...labeledRequest("review", true),
+    pullAfterPreparation: { ...pull, head: { repo: null } },
+  });
+  assert.equal(await run(), false);
+  assert.ok(calls.includes("prepare"));
+  assert.ok(calls.every((call) => !call.includes("/labels/")));
+});
+
+test("refuses Review and Explore labels added by anyone but the owner", async () => {
+  await Promise.all(
+    (["review", "explore"] as const).map((operation) => {
+      const input = labeledRequest(operation, operation === "review");
+      return assertUnconsumed({
+        ...input,
+        events: input.events.map((page) =>
+          page.map((event) => ({ ...event, actor: { login: "someone-else" } }))
+        ),
+      });
+    })
+  );
 });

@@ -120,16 +120,50 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Dispatch needs the file on the default branch:** `workflow_dispatch` only triggers a workflow whose file exists on the default branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)), and the job refuses other refs.
 - **Lint:** actionlint 1.7.12 does not know the `queue` key of `concurrency` and reports it; GitHub documents it ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)). Run `actionlint -ignore 'unexpected key "queue" for "concurrency" section' .github/workflows/factory.yml` until actionlint supports it. The pattern matches only that message; do not widen it.
 
-### Forwarded issue requests
+### Forwarded requests
 
-Dashboard forwards `agent:implement` with `operation=implement` and
-`target_repo=relomy/dk_dashboard`. DK Results forwards `agent:explore` with
-`operation=explore` and `target_repo=relomy/dk_results`. Both call the Factory
-dispatch workflow on `main` with the issue `number`. The owner-only gate applies.
-The receiver confirms the issue is open, reads the latest request label addition
-by the owner, and checks it again immediately before consuming it. A caller can
-also specify an exact event with `label_event_id`. The central queue and the
-normal coordinator lease are shared with other factory requests.
+Another repository forwards a request label by calling the Factory dispatch
+workflow. The receiver accepts only these pairs, and each uses the label
+`agent:<operation>`:
+
+| `target_repo`         | `operation` | Label goes on |
+| --------------------- | ----------- | ------------- |
+| `relomy/dk_dashboard` | `implement` | issue         |
+| `relomy/dk_dashboard` | `explore`   | issue         |
+| `relomy/dk_dashboard` | `review`    | pull request  |
+| `relomy/dk_results`   | `explore`   | issue         |
+
+The sender calls `workflow_dispatch` with `ref: main` and these string inputs,
+and no others:
+
+| Input            | Required | Value                                                                                                       |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `target_repo`    | yes      | The source repository, from the table                                                                       |
+| `operation`      | yes      | The operation, from the table                                                                               |
+| `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
+| `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
+
+The owner-only gate applies: the dispatching actor must be the owner of Software
+Factory, the writer token must belong to `relomy`, and the latest addition or
+removal of the request label must be an addition by `relomy`. The receiver
+confirms the target is open and is the kind in the table. For `review` it also
+requires GitHub to report `target_repo` as both the head and base repository, so
+a fork or deleted head repository is refused. It checks all of this again
+immediately before consuming the label. A request that fails these checks starts
+nothing and keeps its label; the job succeeds and its summary says so. The
+receiver reads no saved state and never checks out pull request code: it only
+fast-forwards the dedicated checkout's `main`. The coordinator applies its own
+[Review eligibility rules](../coordinator/README.md#review-a-factory-pull-request).
+A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
+job. The central queue and the normal coordinator lease are shared with other
+factory requests.
+
+A Dashboard sender for `review` uses `pull_request_target` with the `labeled`
+type, so the workflow and its secret come from the default branch. It checks out
+nothing, needs no `GITHUB_TOKEN` permissions, forwards only when the sender is
+the repository owner and the head repository is the Dashboard repository, and
+sends the pull request number. For `explore` it uses `issues` with the
+`labeled` type, as for `implement`.
 
 On the runner, provision a dedicated clean checkout of Dashboard on local
 `main` with `https://github.com/relomy/dk_dashboard.git` as its sole origin
@@ -140,11 +174,26 @@ label. Configure the runner with Dashboard's Node toolchain.
 Provision a Dashboard-scoped owner credential using the existing
 [unattended writer rules](coordinator/writer-identity.md), set
 `FACTORY_DASHBOARD_WRITER_TOKEN_FILE` in Software Factory to the absolute path
-of that file, and keep the file outside both checkouts. The Dashboard workflow
-uses a separate fine-grained owner credential with Actions write access to
-Software Factory. GitHub grants that permission at the repository level,
-including the original manual dispatch route. Keep it in a Dashboard Actions
-secret. The writer credential stays on the runner.
+of that file, and keep the file outside both checkouts. One writer token serves
+all three Dashboard operations, so it needs Contents, Issues and Pull requests
+read and write on Dashboard only:
+
+| Operation   | What needs write access                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels and reports                                                                                   |
+| `explore`   | Issues: labels and the report. It needs only Contents read                                                                                                               |
+| `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body and ready state. Issues: activity labels on an associated source issue |
+
+It has no Workflows permission, so GitHub rejects a pushed fix that edits
+Dashboard's workflow files. The Dashboard workflow uses a separate fine-grained
+owner credential with Actions write access to Software Factory. GitHub grants
+that permission at the repository level, including the original manual dispatch
+route. Keep it in a Dashboard Actions secret. The writer credential stays on the
+runner.
+
+A Dashboard Review can use the browser. Provision it once on the runner
+([browser validation](coordinator/browser-validation.md#provisioning));
+otherwise the review runs without it and says so.
 
 If preparation fails, fix the reported problem and reapply the label. If the
 coordinator refuses the run after the label is consumed, inspect its Actions
