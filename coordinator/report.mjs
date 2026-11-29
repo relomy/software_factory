@@ -17,6 +17,7 @@ import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.mjs";
 import { retryReportLines } from "./retry-text.mjs";
 import { errorExcerpt } from "./error-output.mjs";
+import { appendRunReportSummary } from "./run-report-summary.ts";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
 
@@ -211,16 +212,7 @@ function renderRunReport(state, marker) {
     lines.push("The run finished and is ready for human review.");
   }
 
-  lines.push(
-    "",
-    "### Summary",
-    "",
-    ...(model.summary ? ["Model-reported summary (unverified).", ""] : []),
-    model.summary ??
-      (state.reasonKind === "invalid-result"
-        ? "No summary is available: the model's result report was unusable."
-        : "No summary was provided by the run.")
-  );
+  appendRunReportSummary(lines, model, state);
   if (model.choices?.length)
     lines.push(
       "",
