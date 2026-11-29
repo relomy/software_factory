@@ -32,6 +32,17 @@ test("a repository off the allowlist runs on an unpatched Sandcastle", () =>
     }
   ));
 
+for (const { name, runKind } of [
+  { name: "an Explore run", runKind: { exploration: true } },
+  { name: "a publication recovery", runKind: { checksOnly: true } },
+])
+  test(`${name}, which has no review, runs on an unpatched Sandcastle`, async () => {
+    await withBrowserRunner(
+      { runKind, supportsGrant: unpatched },
+      async () => {}
+    );
+  });
+
 test("a Sandcastle that ignores the option, as the published one does, lacks the grant", () => {
   assert.equal(
     sandcastleSupportsGrant(() => ({})),

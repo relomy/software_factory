@@ -202,7 +202,11 @@ export function sandcastleRunner(
     startupTimeoutMs?: number;
   } = {}
 ): SandcastleRunner {
-  const target = browserValidationTarget(options);
+  // Explore, and a publication recovery, which only runs checks, never reach a review.
+  const target =
+    runnerArguments.exploration || runnerArguments.checksOnly
+      ? undefined
+      : browserValidationTarget(options);
   // The base class itself, so a run that is not opted in behaves exactly as without browser validation.
   if (!target) return new BaseSandcastleRunner(runnerArguments);
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.

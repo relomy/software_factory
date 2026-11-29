@@ -14,6 +14,8 @@ interface FactoryResult {
   result: string;
   summary?: string;
   questions?: string[];
+  // An exploration's fields.
+  [field: string]: unknown;
 }
 
 // What a test adds to a phase's context.
@@ -69,6 +71,8 @@ export interface Setup {
   supportsGrant?: () => boolean;
   startupTimeoutMs?: number;
   setupCommands?: string[];
+  // What else the CLI tells the runner about the run.
+  runKind?: { exploration?: boolean; checksOnly?: boolean };
   script?: Script;
 }
 
@@ -99,6 +103,7 @@ async function openHarness({
   supportsGrant = () => true,
   startupTimeoutMs,
   setupCommands,
+  runKind,
   script = {},
 }: Setup) {
   const fixture = (await nativeFixture()) as {
@@ -179,6 +184,7 @@ async function openHarness({
     { repositoryPath: fixture.source },
     stateDirectory,
     {
+      ...runKind,
       task: {
         id: taskId,
         request: "Review the change",

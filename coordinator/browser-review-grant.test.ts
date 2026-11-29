@@ -83,6 +83,51 @@ test("checks and every other model phase of an opted-in run get no grant", () =>
     }
   ));
 
+const EXPLORATION = Object.fromEntries(
+  [
+    "question",
+    "reproduction",
+    "findings",
+    "competingExplanations",
+    "solutions",
+    "nextAction",
+    "limitations",
+    "conclusion",
+    "baseline",
+    "missingEvidence",
+  ].map((field) => [field, "none"])
+);
+
+test("an Explore run of the allowlisted repository explores in the model sandbox, with no grant and no browser", () =>
+  withBrowserRunner(
+    {
+      runKind: { exploration: true },
+      locateTools: () => {
+        throw new Error("tooling must not be looked up");
+      },
+      script: {
+        agent: async () => ({
+          stdout: factoryResult({
+            ...EXPLORATION,
+            experiments: [],
+            result: "complete",
+          }),
+        }),
+      },
+    },
+    async (harness) => {
+      await harness.runner.run("exploration", harness.context());
+
+      assert.equal(harness.sandboxes.length, 1);
+      assert.equal(harness.sandboxes[0]!.runs.length, 1);
+      assert.deepEqual(harness.granted(), []);
+      assert.doesNotMatch(
+        JSON.stringify(harness.sandboxes[0]!.runs[0]!.promptArgs),
+        /playwright|chromium|browser validation/i
+      );
+    }
+  ));
+
 const NOT_OPTED_IN = [
   {
     name: "a repository off the allowlist",
