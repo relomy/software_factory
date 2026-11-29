@@ -24,11 +24,11 @@ test(
 );
 
 test(
-  "with the tooling but no rule, the primary Chromium startup error surfaces, bounded",
+  "with the tooling but no Mach grant, the primary Chromium startup error surfaces, bounded",
   { skip: browserSkipReason(), timeout: 80_000 },
   () => {
     const tools = hostTools();
-    const { extraProfileRules: _, ...ungranted } = grantBrowser({}, tools);
+    const { machServicePrefixes: _, ...ungranted } = grantBrowser({}, tools);
     return withSeatbeltSandbox(ungranted, async (sandbox) => {
       const startup = await probeBrowserStartup(sandbox, tools, {
         timeoutMs: 60_000,

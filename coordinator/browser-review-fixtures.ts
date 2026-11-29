@@ -28,7 +28,7 @@ export const factoryResult = (result: FactoryResult) =>
 export interface SandboxOptions {
   env: Record<string, string>;
   mounts: { hostPath: string; sandboxPath: string; readonly?: boolean }[];
-  extraProfileRules?: string[];
+  machServicePrefixes?: string[];
 }
 
 export interface AgentRun {
@@ -228,7 +228,7 @@ async function openHarness({
     agentSandboxes: () => sandboxes.filter((sandbox) => sandbox.runs.length),
     granted: () =>
       sandboxes.filter(
-        (sandbox) => sandbox.options.extraProfileRules !== undefined
+        (sandbox) => sandbox.options.machServicePrefixes !== undefined
       ),
   };
 }

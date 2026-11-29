@@ -1,14 +1,16 @@
-// Real Sandcastle and Seatbelt, no model and no browser: what the patched `extraProfileRules` option grants and
+// Real Sandcastle and Seatbelt, no model and no browser: what the patched `machServicePrefixes` option grants and
 // what stays denied. Skipped off macOS, where Seatbelt is unusable, and in a checkout whose Sandcastle is unpatched
 // (`npm ci --ignore-scripts`).
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CHROMIUM_RENDEZVOUS_RULE } from "./browser-grant.ts";
+import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { CHROMIUM_RENDEZVOUS_PREFIX } from "./browser-grant.ts";
 import {
   machResults,
   patchedSeatbeltSkipReason,
+  unpatchedSkipReason,
   withSeatbeltSandbox,
 } from "./seatbelt-mach-fixtures.ts";
 
@@ -27,7 +29,7 @@ const unrelated = [
 ];
 
 test(
-  "the Chromium rendezvous rule grants only that service-name prefix",
+  "the Chromium rendezvous prefix grants only that service-name prefix",
   { skip: patchedSeatbeltSkipReason(), timeout: 80_000 },
   async () => {
     // Positive control: outside the sandbox the unrelated services answer, so a denial inside means something.
@@ -35,7 +37,7 @@ test(
     for (const probe of unrelated) assert.equal(host[probe], OK, probe);
 
     await withSeatbeltSandbox(
-      { extraProfileRules: [CHROMIUM_RENDEZVOUS_RULE] },
+      { machServicePrefixes: [CHROMIUM_RENDEZVOUS_PREFIX] },
       async (sandbox) => {
         const inside = await sandbox.mach([rendezvous, ...unrelated]);
         assert.equal(inside[rendezvous], OK);
@@ -47,12 +49,39 @@ test(
 );
 
 test(
-  "without the rule the same sandbox cannot register the rendezvous name",
+  "without the prefix the same sandbox cannot register the rendezvous name",
   { skip: patchedSeatbeltSkipReason(), timeout: 80_000 },
   async () => {
     await withSeatbeltSandbox({}, async (sandbox) => {
       const inside = await sandbox.mach([rendezvous]);
       assert.equal(inside[rendezvous], DENIED);
     });
+  }
+);
+
+// Anything but a whole service namespace would grant more than a name-scoped Mach rule: an empty or short prefix
+// matches unrelated services, and text that closes the quoted string would be profile source.
+const TOO_WIDE: unknown[] = [
+  "",
+  "com.",
+  "com.apple.",
+  "org.chromium.Chromium",
+  'org.chromium.Chromium."))(allow default)(deny file-write* (literal "/x',
+  "org.chromium.Chromium. ",
+  ".org.chromium.Chromium.",
+  "org..chromium.Chromium.",
+  ["org.chromium.Chromium."],
+];
+
+test(
+  "the option expresses nothing wider than a service namespace of at least three labels",
+  { skip: unpatchedSkipReason() },
+  () => {
+    for (const prefix of TOO_WIDE)
+      assert.throws(
+        () => seatbelt({ machServicePrefixes: [prefix as string] }),
+        { name: "TypeError", message: /machServicePrefixes/u },
+        JSON.stringify(prefix)
+      );
   }
 );

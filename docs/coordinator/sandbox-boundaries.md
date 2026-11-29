@@ -36,7 +36,7 @@ Mounts are Sandcastle's native `mounts` option for Seatbelt (`nativeSandboxOptio
 - Writable: the task-owned runtime directory, the task uv cache and the task-owned Codex home.
 - Read-only: the run repository root's `pyproject.toml` (uv's ancestor workspace discovery reads it from the nested worktree), the host's `xcrun_db` cache file when it exists, and the git files listed under "Source git guard".
 - Checks sandbox only: the host `/tmp`, writable.
-- Review sandbox only: the provisioned browser tooling, read-only, with `PLAYWRIGHT_BROWSERS_PATH`. Its extra profile rule reaches Seatbelt through a [local Sandcastle patch](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md); the rule holds sandbox-wide for matching Mach names.
+- Review sandbox only: the provisioned browser tooling, read-only, with `PLAYWRIGHT_BROWSERS_PATH`. Its Mach grant reaches Seatbelt through a [local Sandcastle patch](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md); it holds sandbox-wide for matching Mach names.
 
 The sandbox environment holds `CODEX_HOME`, `UV_CACHE_DIR` and the git gc settings below, plus whatever Sandcastle loads from the repository's `.sandcastle/.env`. The coordinator rejects a `.sandcastle/.env` that names a provider key or override (`OPENAI_API_KEY`, `CODEX_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`), but other entries in that file still reach the sandboxes, so keep unrelated secrets out of it. The coordinator does not fall back to another provider or model.
 

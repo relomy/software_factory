@@ -1,5 +1,5 @@
 diff --git a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
-index 93d045a..53022fc 100644
+index 93d045a..479d862 100644
 --- a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
 +++ b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.d.ts
 @@ -34,6 +34,12 @@ interface SeatbeltOptions {
@@ -7,81 +7,95 @@ index 93d045a..53022fc 100644
       */
      readonly mounts?: readonly MountConfig[];
 +    /**
-+     * Extra Seatbelt profile rules, emitted after the blanket XPC `mach-lookup`
-+     * deny so that they can reopen a named service, and before the read-only
-+     * path denies. They hold for the whole sandbox.
++     * Mach service namespaces the whole sandbox may register and look up, by
++     * name prefix. Each is dot-terminated with at least three labels, such as
++     * `com.example.Service.`; `seatbelt()` throws a `TypeError` otherwise.
 +     */
-+    readonly extraProfileRules?: readonly string[];
++    readonly machServicePrefixes?: readonly string[];
  }
  /**
   * Create a Seatbelt sandbox provider (macOS 14 or later).
 diff --git a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
-index d1cf277..8d35a7a 100644
+index d1cf277..4185adf 100644
 --- a/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
 +++ b/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js
-@@ -207,6 +207,8 @@ var buildSeatbeltPolicy = (input) => {
+@@ -207,6 +207,10 @@ var buildSeatbeltPolicy = (input) => {
      `(deny file-read* file-write* network-outbound process-exec
  ${engineFilters})`,
      '(deny mach-lookup (xpc-service-name-prefix ""))',
-+    // Caller rules come after the blanket deny (the last match wins) and before the protected paths.
-+    ...input.extraProfileRules ?? [],
++    // After the blanket deny (the last match wins), and before the protected paths.
++    ...(input.machServicePrefixes ?? []).map(
++      (prefix) => `(allow mach-register mach-lookup (global-name-prefix "${prefix}"))`
++    ),
      "; Last, so nothing above reopens them: the read-only git control files,",
      "; and the dirs that hold them, which can't be moved aside.",
      ...protectedRefs.map((r) => `(deny file-write* (subpath ${r}))`),
-@@ -254,7 +256,7 @@ var realMount = (fs, mount) => Effect_exports.option(fs.realPath(mount.hostPath)
+@@ -254,7 +258,7 @@ var realMount = (fs, mount) => Effect_exports.option(fs.realPath(mount.hostPath)
      }))
    )
  );
 -var sandboxSetup = (options, dirs, userMounts) => Effect_exports.gen(function* () {
-+var sandboxSetup = (options, dirs, userMounts, extraProfileRules) => Effect_exports.gen(function* () {
++var sandboxSetup = (options, dirs, userMounts, machServicePrefixes) => Effect_exports.gen(function* () {
    const fs = yield* FileSystem_exports.FileSystem;
    const toolchain = yield* hostPathToolchainFromEnv({
      coveredRoots: SYSTEM_READ_ROOTS,
-@@ -277,7 +279,8 @@ var sandboxSetup = (options, dirs, userMounts) => Effect_exports.gen(function* (
+@@ -277,7 +281,8 @@ var sandboxSetup = (options, dirs, userMounts) => Effect_exports.gen(function* (
        dirs.tmp
      ],
      protectedPaths: mounts.filter((m) => m.readonly).map((m) => m.hostPath),
 -    hostHome: homedir()
 +    hostHome: homedir(),
-+    extraProfileRules
++    machServicePrefixes
    });
    const env = {
      ...options.env,
-@@ -354,9 +357,9 @@ var runInSeatbelt = async (command, opts, sandbox) => {
+@@ -354,9 +359,9 @@ var runInSeatbelt = async (command, opts, sandbox) => {
    }
  };
  var runOnHost = async (effect) => effect.pipe(Effect_exports.provide(NodeFileSystem_exports.layer), Effect_exports.runPromise);
 -var prepare = async (options, userMounts) => Effect_exports.gen(function* () {
-+var prepare = async (options, userMounts, extraProfileRules) => Effect_exports.gen(function* () {
++var prepare = async (options, userMounts, machServicePrefixes) => Effect_exports.gen(function* () {
    const dirs = yield* makePrivateDirs;
 -  const setup = yield* sandboxSetup(options, dirs, userMounts);
-+  const setup = yield* sandboxSetup(options, dirs, userMounts, extraProfileRules);
++  const setup = yield* sandboxSetup(options, dirs, userMounts, machServicePrefixes);
    return { dirs, setup };
  }).pipe(runOnHost);
  var reportedDirs = (dirs) => ({
-@@ -364,8 +367,8 @@ var reportedDirs = (dirs) => ({
+@@ -364,8 +369,8 @@ var reportedDirs = (dirs) => ({
    sandboxTmpdir: dirs.tmp
  });
  var createHandle = async (options, config) => {
 -  const { maxTailChars, userMounts } = config;
 -  const { dirs, setup } = await prepare(options, userMounts);
-+  const { maxTailChars, userMounts, extraProfileRules } = config;
-+  const { dirs, setup } = await prepare(options, userMounts, extraProfileRules);
++  const { maxTailChars, userMounts, machServicePrefixes } = config;
++  const { dirs, setup } = await prepare(options, userMounts, machServicePrefixes);
    const live = /* @__PURE__ */ new Set();
    const killAll = () => {
      for (const proc of live) {
-@@ -410,12 +413,13 @@ var seatbelt = (options) => {
+@@ -408,14 +413,24 @@ var createHandle = async (options, config) => {
+ };
+ var seatbelt = (options) => {
    const userMounts = seatbeltMounts(options?.mounts ?? []);
-   assertSeatbeltUsable();
+-  assertSeatbeltUsable();
    const maxTailChars = options?.maxOutputTailChars ?? MAX_TAIL_CHARS;
-+  const extraProfileRules = [...options?.extraProfileRules ?? []];
++  const machServicePrefixes = [...options?.machServicePrefixes ?? []];
++  // A whole namespace only: a shorter prefix, or text that ends the quoted string, would grant more.
++  // Checked before Seatbelt, so a caller can tell on any host whether the option is supported.
++  for (const prefix of machServicePrefixes) {
++    if (typeof prefix !== "string" || !/^(?:[A-Za-z0-9_-]+\.){3,}$/.test(prefix)) {
++      throw new TypeError(
++        `seatbelt() machServicePrefixes: ${JSON.stringify(prefix)} must be a dot-terminated service namespace of at least three labels`
++      );
++    }
++  }
++  assertSeatbeltUsable();
    return markNativeSandboxProvider(
      createBindMountSandboxProvider({
        name: "seatbelt",
        env: options?.env ?? {},
        sandboxHomedir: SANDBOX_HOME,
 -      create: async (createOptions) => createHandle(createOptions, { maxTailChars, userMounts })
-+      create: async (createOptions) => createHandle(createOptions, { maxTailChars, userMounts, extraProfileRules })
++      create: async (createOptions) => createHandle(createOptions, { maxTailChars, userMounts, machServicePrefixes })
      })
    );
  };

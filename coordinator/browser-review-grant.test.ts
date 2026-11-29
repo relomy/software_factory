@@ -11,8 +11,7 @@ import {
   withBrowserRunner,
 } from "./browser-review-fixtures.ts";
 
-const RULE =
-  '(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))';
+const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
 
 test("an opted-in standalone review runs the reviewer in a review-only sandbox with the grant and read-only tooling", () =>
   withBrowserRunner({}, async (harness) => {
@@ -22,7 +21,7 @@ test("an opted-in standalone review runs the reviewer in a review-only sandbox w
     const [model, review] = harness.sandboxes;
     assert.equal(harness.sandboxes.length, 2);
     assert.deepEqual(harness.agentSandboxes(), [review]);
-    assert.deepEqual(review!.options.extraProfileRules, [RULE]);
+    assert.deepEqual(review!.options.machServicePrefixes, [PREFIX]);
     // The review sandbox differs from the model sandbox only by the grant and the tooling.
     assert.deepEqual(review!.options.mounts, [
       ...model!.options.mounts,

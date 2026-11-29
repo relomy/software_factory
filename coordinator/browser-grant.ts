@@ -1,11 +1,11 @@
-// What browser validation adds to a sandbox's options: one Seatbelt rule, the provisioned tooling read-only and the
+// What browser validation adds to a sandbox's options: one Mach service namespace, the provisioned tooling read-only and the
 // path Playwright finds its browser at. Chromium's parent and helper processes meet through a Mach service named
-// after the parent's pid, so the rule is a name prefix. It holds sandbox-wide for matching names, which is why it goes
+// after the parent's pid, so the grant is by name prefix. It holds sandbox-wide for matching names, which is why it goes
 // on a review-only sandbox and never on the shared model sandbox (ADR 0012).
 import type { BrowserTools } from "./browser-tools.ts";
 
-export const CHROMIUM_RENDEZVOUS_RULE =
-  '(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))';
+export const CHROMIUM_RENDEZVOUS_PREFIX =
+  "org.chromium.Chromium.MachPortRendezvousServer.";
 
 export interface GrantableOptions {
   env?: Record<string, string>;
@@ -27,6 +27,6 @@ export function grantBrowser<Options extends GrantableOptions>(
         readonly: true,
       },
     ],
-    extraProfileRules: [CHROMIUM_RENDEZVOUS_RULE],
+    machServicePrefixes: [CHROMIUM_RENDEZVOUS_PREFIX],
   };
 }

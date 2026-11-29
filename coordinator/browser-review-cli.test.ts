@@ -15,7 +15,7 @@ import { gitChildEnv } from "./git-env.mjs";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
 
 interface Options {
-  extraProfileRules?: string[];
+  machServicePrefixes?: string[];
   env: Record<string, string>;
 }
 
@@ -105,7 +105,9 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     return {
       tools,
       grants: opened.flatMap((options) =>
-        options.extraProfileRules ? [options.env.PLAYWRIGHT_BROWSERS_PATH] : []
+        options.machServicePrefixes
+          ? [options.env.PLAYWRIGHT_BROWSERS_PATH]
+          : []
       ),
     };
   } finally {

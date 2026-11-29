@@ -22,7 +22,7 @@ To change the version, edit the manifest, regenerate its lockfile (`npm install 
 
 For an opted-in review the runner (`coordinator/browser-review-runner.ts`) opens a `review` sandbox on the task workspace, runs the repository's setup in it and closes it when the phase ends. It has the model sandbox's mounts and environment plus:
 
-- the Seatbelt rule `(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))`;
+- `mach-register` and `mach-lookup` for names that start `org.chromium.Chromium.MachPortRendezvousServer.`, through the patched `machServicePrefixes` option;
 - the provisioned tooling, read-only, and `PLAYWRIGHT_BROWSERS_PATH`.
 
 It has no host `/tmp`. The model, checks and baseline sandboxes of the same run are unchanged. The runner's own git reads stay on the model sandbox, and the source git guard covers the review sandbox from before it opens until after it closes.

@@ -10,9 +10,9 @@ A reviewer needs headless Chromium to validate UI changes ([#481](https://github
 
 ## Decision
 
-- Patch the pinned `@ai-hero/sandcastle@0.14.0` locally with `patch-package` (`coordinator/patches/`, applied by the coordinator's `postinstall`). The patch adds one option, `extraProfileRules`, whose rules are emitted after the blanket XPC `mach-lookup` deny and before the read-only path denies. Nothing is filed upstream. A factory-owned Seatbelt provider was rejected: it would reimplement what ADR 0002 leaves to Sandcastle.
-- The factory passes exactly one rule, the Chromium rendezvous name prefix (`coordinator/browser-grant.ts`).
-- The rule goes on a review-only sandbox scope, opened for one review phase and closed after it, like the checks scope. It never goes on the shared model sandbox.
+- Patch the pinned `@ai-hero/sandcastle@0.14.0` locally with `patch-package` (`coordinator/patches/`, applied by the coordinator's `postinstall`). The patch adds one option, `machServicePrefixes`. For each prefix the patch itself writes `(allow mach-register mach-lookup (global-name-prefix "<prefix>"))`, after the blanket XPC `mach-lookup` deny and before the read-only path denies. A prefix must be a dot-terminated namespace of at least three labels in letters, digits, `_` and `-`, so the option cannot carry profile text, match every name or open a whole vendor namespace such as `com.apple.`. With no prefix the profile is byte-identical to the published package's (`coordinator/seatbelt-profile-identity.test.ts`). An option taking arbitrary profile rules was rejected: it could express any grant. Also rejected: a Sandcastle fork (release machinery for one option, upstream churn, against ADR 0002), and running Chromium on the host over CDP (it would render the head under review outside Seatbelt). Nothing is filed upstream. A factory-owned Seatbelt provider was rejected: it would reimplement what ADR 0002 leaves to Sandcastle.
+- The factory passes exactly one prefix, the Chromium rendezvous names (`coordinator/browser-grant.ts`).
+- The grant goes on a review-only sandbox scope, opened for one review phase and closed after it, like the checks scope. It never goes on the shared model sandbox.
 - A host-side allowlist keyed by GitHub repository slug opts a target in. `.factory.json` cannot, so a head under review cannot grant itself the capability.
 
 ## Consequences

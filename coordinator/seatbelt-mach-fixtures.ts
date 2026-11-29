@@ -18,14 +18,17 @@ export function patchedSeatbeltSkipReason(): string | false {
   } catch {
     return "python3 unavailable";
   }
-  const installed = readFileSync(
-    new URL(
-      "./node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js",
-      import.meta.url
-    ),
-    "utf8"
-  );
-  return installed.includes("extraProfileRules")
+  return unpatchedSkipReason();
+}
+
+export const installedSeatbelt = new URL(
+  "./node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js",
+  import.meta.url
+);
+
+/** `false` when the installed Sandcastle carries the coordinator's patch. */
+export function unpatchedSkipReason(): string | false {
+  return readFileSync(installedSeatbelt, "utf8").includes("machServicePrefixes")
     ? false
     : "Sandcastle is unpatched here; run `npm run setup`";
 }
