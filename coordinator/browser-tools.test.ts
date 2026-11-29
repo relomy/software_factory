@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  locateBrowserTools,
+  provisionBrowserTools,
+  type Installer,
+} from "./browser-tools.ts";
+
+async function withRoot(body: (root: string) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), "factory-browser-tools-"));
+  try {
+    await body(join(root, "tools"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+// Stands in for `npm ci` and `playwright install`: records each command and leaves what the real one would.
+function fakeInstaller({ failDownload = false } = {}) {
+  const commands: { command: string; browsersPath: string | undefined }[] = [];
+  const run: Installer = async (file, args, { cwd, env }) => {
+    commands.push({
+      command: [file, ...args].join(" "),
+      browsersPath: env.PLAYWRIGHT_BROWSERS_PATH,
+    });
+    if (file === "npm") {
+      await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
+      await writeFile(join(cwd, "node_modules/playwright/index.mjs"), "");
+      return;
+    }
+    if (failDownload) throw new Error("download refused");
+    await mkdir(
+      join(env.PLAYWRIGHT_BROWSERS_PATH!, "chromium_headless_shell"),
+      {
+        recursive: true,
+      }
+    );
+  };
+  return { commands, run };
+}
+
+test("unprovisioned tooling names the pinned version, the directory and the command that provisions it", () =>
+  withRoot(async (root) => {
+    assert.throws(() => locateBrowserTools(root), {
+      message: `Browser tooling (Playwright 1.65.1 and its headless Chromium) is not provisioned at ${join(root, "playwright-1.65.1")}; run \`node coordinator/browser-tools.ts\` on this host`,
+    });
+  }));
+
+test("provisioning installs the pinned Playwright and its headless Chromium once per version", () =>
+  withRoot(async (root) => {
+    const installer = fakeInstaller();
+    const first = await provisionBrowserTools(root, installer.run);
+    const second = await provisionBrowserTools(root, installer.run);
+
+    assert.deepEqual(
+      installer.commands.map((entry) => entry.command),
+      [
+        "npm ci --ignore-scripts --no-audit --no-fund",
+        `${process.execPath} node_modules/playwright/cli.js install --only-shell chromium`,
+      ]
+    );
+    assert.deepEqual(second, first);
+    assert.deepEqual(first, {
+      version: "1.65.1",
+      directory: join(root, "playwright-1.65.1"),
+      browsersPath: join(root, "playwright-1.65.1", "browsers"),
+      playwrightModule: join(
+        root,
+        "playwright-1.65.1",
+        "node_modules/playwright/index.mjs"
+      ),
+    });
+    assert.deepEqual(locateBrowserTools(root), first);
+    assert.deepEqual(await readdir(root), ["playwright-1.65.1"]);
+  }));
+
+test("a failed download publishes nothing, so a later run installs from the start", () =>
+  withRoot(async (root) => {
+    await assert.rejects(
+      provisionBrowserTools(root, fakeInstaller({ failDownload: true }).run),
+      /download refused/
+    );
+    assert.deepEqual(await readdir(root), []);
+    assert.throws(() => locateBrowserTools(root), /not provisioned/);
+
+    const retry = fakeInstaller();
+    await provisionBrowserTools(root, retry.run);
+    assert.equal(retry.commands.length, 2);
+  }));
+
+test("the browser download goes into the staged directory, never a shared browser cache", () =>
+  withRoot(async (root) => {
+    const installer = fakeInstaller();
+    await provisionBrowserTools(root, installer.run);
+    const download = installer.commands[1]!.browsersPath!;
+    assert.ok(download.startsWith(join(root, ".staging-")), download);
+  }));
