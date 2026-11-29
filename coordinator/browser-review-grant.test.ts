@@ -13,7 +13,7 @@ import {
 
 const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
 
-test("an opted-in standalone review runs the reviewer in a review-only sandbox with the grant and read-only tooling", () =>
+test("an opted-in review runs the reviewer in a review-only sandbox with the grant and read-only tooling", () =>
   withBrowserRunner({}, async (harness) => {
     const result = await harness.review();
 
@@ -91,10 +91,6 @@ const NOT_OPTED_IN = [
   {
     name: "a repository whose name only starts like an allowed one",
     setup: { origin: "git@github.com:relomy/dk_dashboard_fork.git" },
-  },
-  {
-    name: "a review within an implementation run",
-    setup: { standalone: false },
   },
   {
     name: "an origin that is not on GitHub",

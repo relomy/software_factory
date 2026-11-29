@@ -1,0 +1,75 @@
+// Browser validation of the review within an implementation run, through the CLI's `run --issue` entry point.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { readFile, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { withDashboard, type ReviewTurn } from "./browser-run-fixtures.ts";
+import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
+
+const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from("pixels"),
+]);
+const CITATION =
+  "header-after-click.png: fixture Dashboard mock fixtures (VITE_USE_MOCK=true); flow: open /, click the header link; viewport 1024x768";
+
+const screenshotDirectory = (guidance: string) =>
+  /`([^`]*\/screenshots)`/u.exec(guidance)![1]!;
+
+test(
+  "the review within an implementation run drives the browser at the implementation head, and its comment cites the retained screenshot",
+  { skip: unpatchedSkipReason() },
+  () =>
+    withDashboard(async (dashboard) => {
+      let reviewed: ReviewTurn | undefined;
+      const run = await dashboard.implement({
+        review: async (turn) => {
+          reviewed = turn;
+          await writeFile(
+            join(screenshotDirectory(turn.guidance), "header-after-click.png"),
+            PNG
+          );
+          return { result: "reviewed", summary: `Spec: ${CITATION}` };
+        },
+      });
+
+      assert.equal(run.state.status, "human-review", run.state.error);
+      const [review] = run.sandboxes.filter((s) => s.ran.includes("review"));
+      assert.deepEqual(review!.options.machServicePrefixes, [PREFIX]);
+      assert.equal(
+        review!.options.env.PLAYWRIGHT_BROWSERS_PATH,
+        join(dashboard.tools, "browsers")
+      );
+      // The worktree, and the setup in the review sandbox, are at the corrected implementation head.
+      const published = run.state.publication.commit;
+      assert.equal(reviewed!.head, published);
+      assert.equal(review!.setUpAt, published);
+      assert.notEqual(published, run.state.startingCommit);
+      assert.ok(
+        reviewed!.guidance.includes(
+          join(dashboard.tools, "node_modules/playwright/index.mjs")
+        )
+      );
+      assert.match(
+        reviewed!.guidance,
+        /fresh server from this worktree.*VITE_USE_MOCK=true.*--host 127\.0\.0\.1/su
+      );
+
+      const [evidence] = await run.browserEvidence();
+      assert.equal(evidence!.status, "ready");
+      assert.equal(evidence!.repository, "relomy/dk_dashboard");
+      const screenshot = evidence!.screenshots![0]!;
+      assert.equal(screenshot.name, "header-after-click.png");
+      assert.match(
+        screenshot.path,
+        /^evidence\/github-relomy-dk-dashboard-issue-5\/screenshots\/review-attempt-001-[0-9a-f-]+\/header-after-click\.png$/u
+      );
+      const retained = join(dashboard.stateDirectory, screenshot.path);
+      assert.deepEqual(await readFile(retained), PNG);
+      assert.equal((await stat(retained)).mode & 0o777, 0o600);
+      assert.ok(run.comments.at(-1)!.includes(CITATION), run.comments.at(-1));
+    })
+);

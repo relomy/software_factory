@@ -64,7 +64,6 @@ const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
 
 export interface Setup {
   origin?: string;
-  standalone?: boolean;
   locateTools?: () => BrowserTools;
   // Whether the installed Sandcastle takes the grant; the fake sandboxes need no patch.
   supportsGrant?: () => boolean;
@@ -96,7 +95,6 @@ export async function withBrowserRunner(
 
 async function openHarness({
   origin = DASHBOARD_ORIGIN,
-  standalone = true,
   locateTools = () => FIXTURE_TOOLS,
   supportsGrant = () => true,
   startupTimeoutMs,
@@ -178,10 +176,7 @@ async function openHarness({
   const stateDirectory = join(root, "state");
   const taskId = "review-7";
   const runner = sandcastleRunner(
-    {
-      repositoryPath: fixture.source,
-      ...(standalone ? { reviewPullRequest: 7 } : {}),
-    },
+    { repositoryPath: fixture.source },
     stateDirectory,
     {
       task: {

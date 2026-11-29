@@ -189,7 +189,7 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
 }
 
 export function sandcastleRunner(
-  options: { repositoryPath?: string; reviewPullRequest?: unknown },
+  options: { repositoryPath?: string },
   stateDirectory: string,
   runnerArguments: RunnerArguments,
   {
@@ -208,7 +208,7 @@ export function sandcastleRunner(
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.
   if (!supportsGrant())
     throw new Error(
-      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle lacks the coordinator's \`machServicePrefixes\` patch. Run \`npm run setup\` in the coordinator checkout (an install with \`--ignore-scripts\` skips the patch), then request the review again.`
+      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle lacks the coordinator's \`machServicePrefixes\` patch. Run \`npm run setup\` in the coordinator checkout (an install with \`--ignore-scripts\` skips the patch), then request the run again.`
     );
   return new BrowserReviewRunner(runnerArguments, {
     stateDirectory: resolve(stateDirectory),

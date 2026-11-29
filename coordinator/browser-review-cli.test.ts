@@ -1,5 +1,5 @@
-// The CLI's own phase runner factory: a standalone review of the allowlisted repository gets browser validation from
-// the tooling provisioned on the host, and nothing else does.
+// The CLI's own phase runner factory: a review of the allowlisted repository gets browser validation from the tooling
+// provisioned on the host.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
@@ -127,10 +127,10 @@ test(
 );
 
 test(
-  "the CLI gives a review within an implementation run no grant",
+  "the CLI gives a review within an implementation run the same browser",
   { skip: unpatchedSkipReason() },
   async () => {
-    const { grants } = await grantsOfReview(undefined);
-    assert.deepEqual(grants, []);
+    const { grants, tools } = await grantsOfReview(undefined);
+    assert.deepEqual(grants, [join(tools, "browsers")]);
   }
 );

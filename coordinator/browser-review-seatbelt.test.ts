@@ -79,7 +79,7 @@ async function dashboardRun(origin: string, setup: string[]) {
   const stateDirectory = join(root, "state");
   const runtimeDirectory = join(root, "runtime");
   const runner = sandcastleRunner(
-    { repositoryPath: source, reviewPullRequest: 1 },
+    { repositoryPath: source },
     stateDirectory,
     {
       task: {

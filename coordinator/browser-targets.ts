@@ -22,15 +22,13 @@ const TARGETS = new Map<string, BrowserTarget>([
   ],
 ]);
 
-// Only a standalone pull request review opts in: `reviewPullRequest` is set for `review --pr` and `run --review-pr`.
+// A standalone pull request review and the review within an implementation run opt in the same way.
 export function browserValidationTarget({
   repositoryPath,
-  reviewPullRequest,
 }: {
   repositoryPath?: string;
-  reviewPullRequest?: unknown;
 }) {
-  if (reviewPullRequest === undefined || !repositoryPath) return undefined;
+  if (!repositoryPath) return undefined;
   let slug: string | undefined;
   try {
     slug = repositorySlug(repositoryPath);

@@ -16,28 +16,21 @@ test("an allowlisted review on an unpatched Sandcastle stops with what to run", 
     ),
     {
       message:
-        "relomy/dk_dashboard is on the browser validation allowlist, but the installed @ai-hero/sandcastle lacks the coordinator's `machServicePrefixes` patch. Run `npm run setup` in the coordinator checkout (an install with `--ignore-scripts` skips the patch), then request the review again.",
+        "relomy/dk_dashboard is on the browser validation allowlist, but the installed @ai-hero/sandcastle lacks the coordinator's `machServicePrefixes` patch. Run `npm run setup` in the coordinator checkout (an install with `--ignore-scripts` skips the patch), then request the run again.",
     }
   );
 });
 
-for (const { name, setup } of [
-  {
-    name: "a repository off the allowlist",
-    setup: { origin: "https://github.com/relomy/dk_results.git" },
-  },
-  {
-    name: "a review within an implementation run",
-    setup: { standalone: false },
-  },
-])
-  test(`${name} runs on an unpatched Sandcastle`, () =>
-    withBrowserRunner(
-      { ...setup, supportsGrant: unpatched },
-      async (harness) => {
-        assert.equal((await harness.review()).result, "reviewed");
-      }
-    ));
+test("a repository off the allowlist runs on an unpatched Sandcastle", () =>
+  withBrowserRunner(
+    {
+      origin: "https://github.com/relomy/dk_results.git",
+      supportsGrant: unpatched,
+    },
+    async (harness) => {
+      assert.equal((await harness.review()).result, "reviewed");
+    }
+  ));
 
 test("a Sandcastle that ignores the option, as the published one does, lacks the grant", () => {
   assert.equal(
