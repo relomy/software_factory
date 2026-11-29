@@ -1,0 +1,78 @@
+# Browser validation
+
+A standalone pull request review (`review --pr`, or `run --review-pr`) of an allowlisted repository can drive headless Chromium against the head under review. Reviews inside an implementation run do not have it yet ([#483](https://github.com/relomy/software_factory/issues/483)). The decision and its limits are in [ADR 0012](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md).
+
+## Opt-in
+
+The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
+
+## Provisioning
+
+Once per factory host and pinned version, from a coordinator checkout set up with `npm run setup`:
+
+```sh
+node coordinator/browser-tools.ts
+```
+
+It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything: on an unprovisioned host it runs without a browser and says so.
+
+To change the version, edit the manifest, regenerate its lockfile (`npm install --package-lock-only` in `coordinator/browser-tools/`) and provision again.
+
+## The review sandbox
+
+For an opted-in review the runner (`coordinator/browser-review-runner.ts`) opens a `review` sandbox on the task workspace, runs the repository's setup in it and closes it when the phase ends. It has the model sandbox's mounts and environment plus:
+
+- the Seatbelt rule `(allow mach-register mach-lookup (global-name-prefix "org.chromium.Chromium.MachPortRendezvousServer."))`;
+- the provisioned tooling, read-only, and `PLAYWRIGHT_BROWSERS_PATH`.
+
+It has no host `/tmp`. The model, checks and baseline sandboxes of the same run are unchanged. The runner's own git reads stay on the model sandbox, and the source git guard covers the review sandbox from before it opens until after it closes.
+
+Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The review prompt (`coordinator/prompts/review-browser.md`) gives the reviewer the Playwright path, the fixture server command and a private screenshot directory, leaves it to the reviewer whether the change needs the browser, and asks it to cite the screenshot file, fixture, flow and viewport. The reviewer starts the server and the browser itself and is told to stop both.
+
+## When the browser is unavailable
+
+Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `question` for a material criterion that stays unverified. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
+
+A setup command that fails in the review sandbox ends the run as any setup failure does.
+
+## Evidence
+
+After the review sandbox closes, also when the review failed, the host copies screenshots into `<state-dir>/evidence/<task-id>/screenshots/review-attempt-<number>-<uuid>/` (directory `0700`, files `0600`). The reviewer, and any code of the head it runs, can write anything into the source directory, so the host keeps only regular files with one hard link, a plain `.png` name, a PNG signature and at most 5 MB, at most 12 of them, follows no link, and refuses a directory that is no longer the one it created. The phase evidence records `browserValidation` with the status, the retained files (name, path under the state directory, bytes) and the rejected names with a reason. The review report cites the same file names. Nothing is published to GitHub.
+
+## Deadlines and cleanup
+
+The run's deadline also closes the review sandbox from the host, without waiting for the native run to stop its processes; `runner.close()` closes it too. Cleanup stays best-effort ([ADR 0008](../adr/0008-native-cleanup.md)). Playwright starts Chromium in its own process group, which closing the sandbox does not signal: Chromium exits when the Playwright process driving it is killed and its pipe closes. A process that leaves the sandbox's process groups and does not depend on them can survive.
+
+## Tests
+
+The unit tests use fake sandboxes and run everywhere. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
+
+| Test                                           | Covers                                                                                                                                                                                       | Needs                                                |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `coordinator/seatbelt-mach-rules.test.ts`      | the rule grants the rendezvous prefix; unrelated Mach names stay denied                                                                                                                      | macOS, patched Sandcastle, `python3`                 |
+| `coordinator/browser-startup-seatbelt.test.ts` | Chromium starts with the grant; without the rule the primary error surfaces                                                                                                                  | also provisioned tooling and Command Line Tools Git  |
+| `coordinator/browser-review-seatbelt.test.ts`  | through the runner: Dashboard fixtures, navigation, screenshot, the Mach boundary, no surviving process after a normal exit, a script that closes nothing, and the deadline; a non-opted run | also `FACTORY_TEST_DASHBOARD_CHECKOUT` and a network |
+
+```sh
+FACTORY_TEST_DASHBOARD_CHECKOUT=/path/to/dk_dashboard \
+  node scripts/run-unit-tests.mjs coordinator/browser-*.test.ts coordinator/seatbelt-mach-rules.test.ts
+```
+
+The checkout is cloned, never written. `FACTORY_TEST_BROWSER_TOOLS_ROOT` names tooling provisioned elsewhere than the account's default. In the Dashboard test a scripted stand-in for the `codex` CLI does what the review prompt asks; it shows that the factory's side works, not how a model uses it.
+
+## Reviewer acceptance pass
+
+A model-backed review of a small visible UI change, for the operator to run. It reviews a real pull request and can comment on it, push a review commit and mark it ready.
+
+1. Open a small Dashboard pull request with a visible change, for example: show the number of listed players beside the Live view's `Players` heading, updating as the `All`, `Still to play` and `On a VIP` filters change. It needs an interaction to verify, and a narrow viewport can show a layout fault.
+2. From a coordinator checkout that holds this feature:
+
+```sh
+npm run setup && node coordinator/browser-tools.ts
+node coordinator/cli.ts review --pr <number> \
+  --repo "$HOME/.local/share/software-factory/dk_dashboard" \
+  --runner sandcastle --provider codex --model gpt-6.1-terra --deadline-minutes 30 \
+  --codex-home "$HOME/.local/share/software-factory/codex-home"
+```
+
+3. It passes when the report cites a screenshot file with the fixture, flow and viewport; the phase evidence records `browserValidation` `ready` and retains that file; the reviewer's session shows it opened the image; and no Vite or Chromium process of the run remains.
