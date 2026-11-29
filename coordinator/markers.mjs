@@ -7,6 +7,7 @@ export function findByMarker(items, marker) {
 // Untrusted text placed in a comment body must not contain a factory marker, or `findByMarker` would find
 // that comment for a marker it does not own. Every marker opens with `<!--`, so breaking that opener
 // breaks them all. The replacement cannot itself form a new `<!--`, whatever text surrounds it.
+/** @param {string} text */
 export function neutralizeMarkers(text) {
   return text.replaceAll("<!--", "<\\!--");
 }

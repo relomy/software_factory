@@ -119,7 +119,16 @@ The coordinator-owned text in a pull request body or comment that ties it to one
 The files saved under the state directory that back a run's claims (raw model output, diagnostics, source-git diffs). Reports and the CLI summary point to them.
 
 **Ended-run report**:
-The one report written when a run ends: what happened, the verified facts (checks, attribution, hooks, identity) and the phases recorded. It is posted to the issue when writers are on, and kept in run state and printed with `--no-writers`.
+The report written when a run ends. It includes the model's summaries, the verified facts (checks, attribution, hooks, identity) and the phases recorded. With writers on, it is posted to the run's issue or to the pull request for a review run. With `--no-writers`, it is kept in run state and printed.
+_Avoid_: run report.
+
+**Implementation summary**:
+The implementer's own unverified account of what it did. The coordinator never writes it.
+_Avoid_: summary (unqualified), implementer summary.
+
+**Review summary**:
+The reviewer's own short, unverified account of a review's outcome in any kind of run, covering what it changed and what a human should check. The coordinator never writes it.
+_Avoid_: summary (unqualified).
 
 ### Ratchets
 

@@ -1,3 +1,5 @@
+import { formatReviewSummary } from "./run-report-summary.ts";
+
 export function buildReviewCommentBody({
   marker,
   state,
@@ -17,7 +19,9 @@ export function buildReviewCommentBody({
   published: { commit: string };
   task: { id: string };
 }) {
-  const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
+  const summary = state.reviewSummary
+    ? `\n${formatReviewSummary(state.reviewSummary)}\n`
+    : "";
   // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
   const comparison = state.pullRequestReview;
   const nothingToReview =

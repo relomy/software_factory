@@ -228,9 +228,8 @@ test("contradictory model counts remain unverified beside the recorded passing c
     implementationReport: { summary },
     checkAttempts: [{ result: "passed", head: NEXT }],
   });
-  assert.ok(
-    body.includes(`Model-reported summary (unverified).\n\n${summary}`)
-  );
+  const label = "Implementation summary (model-reported, unverified)";
+  assert.ok(body.includes(`${label}\n\n${summary}`));
   assert.ok(body.split("\n").includes(`- Checks passed for commit ${NEXT}`));
 });
 
