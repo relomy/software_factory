@@ -18,8 +18,6 @@ interface ReviewResult {
   head?: string;
   questions?: string[];
   findings?: string[];
-  summary?: string;
-  details?: string;
   prBody?: string;
   prTextError?: string;
 }
@@ -90,20 +88,25 @@ export function makeFinalReview({
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    state.reviewedHeads.push({
-      head: publishedHead,
-      resultHead: review.head ?? publishedHead,
-    });
     if (!["reviewed", "question"].includes(review.result)) {
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
-    state.reviewSummary = review.summary ?? null;
-    state.reviewDetails = review.details ?? null;
+    const localQuestionOnReviewedHead =
+      !publish &&
+      review.result === "question" &&
+      review.reviewedHead !== undefined;
+    state.reviewedHeads.push({
+      head: publishedHead,
+      ...(!localQuestionOnReviewedHead && {
+        resultHead: review.head ?? publishedHead,
+      }),
+    });
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     if (review.result === "question") {
-      if (review.head) state.currentHead = review.head;
+      if (review.head && !localQuestionOnReviewedHead)
+        state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         reasonKind: "question",
@@ -139,13 +142,11 @@ export function makeFinalReview({
     if (!publish) {
       return await finish(statePath, state, "human-review", { findings: [] });
     }
-    // Once publication starts, an error can leave the push outcome uncertain.
-    state.unpushedReviewCommit = undefined;
-    await persist(statePath, state);
     const completed = await completeReview({
       publication,
       task,
       state,
+      onPush: () => clearUnpushedReviewCommit(statePath, state),
       onPost: async () => {
         state.reviewCommentPosted = true;
         await persist(statePath, state);
@@ -193,7 +194,6 @@ export function makePublish({
         );
     }
     state.events.push(intent);
-    state.unpushedReviewCommit = undefined;
     await persist(statePath, state);
     if (state.runRepository && publication?.git.retainCommit) {
       intent.retainedRef = await publication.git.retainCommit({
@@ -207,6 +207,7 @@ export function makePublish({
       task,
       state,
       recovery: resumePublication,
+      onPush: () => clearUnpushedReviewCommit(statePath, state),
     });
     state.events.push({
       type: "draft-pull-request-published",
@@ -216,4 +217,11 @@ export function makePublish({
     await persist(statePath, state);
   };
   return { publish };
+}
+
+async function clearUnpushedReviewCommit(statePath: string, state: SavedRun) {
+  // At transport entry the outcome may become uncertain. A matching remote already has the commit.
+  if (!state.unpushedReviewCommit) return;
+  state.unpushedReviewCommit = undefined;
+  await persist(statePath, state);
 }

@@ -8,6 +8,37 @@ import {
   summary,
 } from "./review-report-fixture.ts";
 
+test("a review rejected by the source Git guard keeps both review parts in the report", async () => {
+  const details = "Spec: checked the fallback path.";
+  const failure = Object.assign(new Error("Source Git changed"), {
+    sourceGitChanges: ["refs/tags/planted: created"],
+    modelWork: { summary, details },
+  });
+  const { report, comments, pushes } = await runReview(
+    { result: "reviewed" },
+    { failure }
+  );
+  assert.match(report, /## Factory run stopped-review: failed/u);
+  assert.ok(report.includes(summary), report);
+  assert.ok(report.includes(details), report);
+  assert.deepEqual(comments, []);
+  assert.deepEqual(pushes, []);
+});
+
+test("a publication preflight error leaves the unpushed reviewer commit in the report", async () => {
+  const { report, comments, pushes } = await runReview(
+    { result: "reviewed", reviewedHead: start, head: edited, prBody, summary },
+    { failPreflight: true }
+  );
+  assert.match(report, /## Factory run stopped-review: failed/u);
+  assert.ok(
+    report.includes(`Reviewer commit ${edited} was not pushed.`),
+    report
+  );
+  assert.deepEqual(comments, []);
+  assert.deepEqual(pushes, []);
+});
+
 test("failed final checks report the review summary and unpushed commit outside the notice", async () => {
   const { report, status, comments, pushes } = await runReview(
     {

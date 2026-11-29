@@ -28,6 +28,17 @@ export function makePhaseExecution({
   observationIdentity,
   phaseObservation,
 }: PhaseExecutionScope) {
+  const recordReviewNarrative = ({
+    summary,
+    details,
+  }: {
+    summary?: string;
+    details?: string;
+  }) => {
+    state.reviewSummary = summary ?? null;
+    state.reviewDetails = details ?? null;
+  };
+
   // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
   const recordSourceGitNotes = async (lines: string[]) => {
     state.sourceGitInformational = [
@@ -161,6 +172,7 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
+      if (name === "review") recordReviewNarrative(result);
       if (name === "checks") {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
@@ -240,6 +252,13 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
+        } else if (name === "review" && Array.isArray(error.sourceGitChanges)) {
+          const { summary, details } = error.modelWork;
+          if (typeof summary === "string" || typeof details === "string")
+            recordReviewNarrative({
+              summary: typeof summary === "string" ? summary : undefined,
+              details: typeof details === "string" ? details : undefined,
+            });
         }
       }
       historyEntry.completedAt = new Date().toISOString();
