@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import { runTask } from "./engine.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
+import { parseRunRepository } from "./saved-run-validation.ts";
+
+export const start = "1".repeat(40);
+export const implemented = "3".repeat(40);
+export const edited = "2".repeat(40);
+export const summary = "Fixed the loader's fallback.";
+export const prBody =
+  "## Summary\nChange\n## Evidence\nChecked\n## Merge Danger\nNone";
+
+interface ReviewReply {
+  result: "reviewed" | "question";
+  reviewedHead?: string;
+  head?: string;
+  prBody?: string;
+  summary?: string;
+  details?: string;
+  questions?: string[];
+}
+
+interface ReviewFixtureOptions {
+  mode?: "review" | "implementation" | "local";
+  taskId?: string;
+  implementationSummary?: string;
+  failure?: Error;
+  failPreflight?: boolean;
+  failChecks?: boolean;
+  failPush?: boolean;
+  failUpdate?: boolean;
+  failReady?: boolean;
+  resume?: ReviewReply | Error | "push-error";
+}
+
+export async function runReview(
+  review: ReviewReply,
+  {
+    mode = "review",
+    taskId = "stopped-review",
+    implementationSummary,
+    failure,
+    failPreflight = false,
+    failChecks = false,
+    failPush = false,
+    failUpdate = false,
+    failReady = false,
+    resume,
+  }: ReviewFixtureOptions = {}
+) {
+  const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
+  const reports: string[] = [];
+  const comments: string[] = [];
+  const pushes: string[] = [];
+  let resuming = false;
+  const pullRequest = {
+    number: 7,
+    url: "https://example.invalid/pull/7",
+    draft: true,
+  };
+  const pushError = new Error("Push outcome could not be confirmed");
+  const updateError = new Error("Pull request body update failed");
+  const readyError = new Error("Pull request ready transition failed");
+  const preflightError = new Error("Could not read the remote branch");
+  let remote: string | null = mode === "review" ? start : null;
+  const local = mode === "local";
+  const publication = {
+    git: {
+      async retainCommit() {
+        assert.ok(resume);
+        return "refs/factory/retained";
+      },
+      async remoteBranchSha() {
+        if (failPreflight) throw preflightError;
+        return remote;
+      },
+      async publishBranch({
+        branch,
+        commit,
+        onPush,
+      }: {
+        branch: string;
+        commit: string;
+        onPush?: () => Promise<void>;
+      }) {
+        await onPush?.();
+        pushes.push(commit);
+        remote = commit;
+        if (failPush || (resuming && resume === "push-error")) throw pushError;
+        return { branch, commit };
+      },
+    },
+    tracker: {
+      async findPullRequest() {
+        return null;
+      },
+      async createDraftPullRequest() {
+        return pullRequest;
+      },
+      async updatePullRequest() {
+        if (failUpdate) throw updateError;
+      },
+      async postReviewComment({ body }: { body: string }) {
+        if (comments.length > 0)
+          return { id: 1, bodyPresent: comments[0] === body };
+        comments.push(body);
+        return { id: 1, bodyPresent: true };
+      },
+      async markReady() {
+        if (failReady && !resuming) throw readyError;
+        return { ...pullRequest, draft: false };
+      },
+    },
+  };
+  try {
+    createScratchRepo(dir);
+    const run = () =>
+      runTask(
+        { id: taskId, input: { head: start } },
+        {
+          async run(
+            phase,
+            { head, baseline }: { head?: string; baseline?: boolean }
+          ) {
+            if (phase === "implementation") {
+              return {
+                result: "implemented",
+                head: implemented,
+                prTitle: "feat: update loader",
+                prBody,
+                summary: implementationSummary,
+              };
+            }
+            if (phase === "review") {
+              if (resuming && resume instanceof Error) throw resume;
+              if (resuming && resume && resume !== "push-error") return resume;
+              if (failure) throw failure;
+              return review;
+            }
+            assert.equal(phase, "checks");
+            if (!resuming && failChecks && (head === edited || baseline))
+              return { result: "failed", findings: ["loader check failed"] };
+            return { result: "passed" };
+          },
+        },
+        dir,
+        {
+          ...(resume &&
+            ((resuming
+              ? {
+                  resumeChecks: true,
+                  reopenRunRepository: parseRunRepository,
+                }
+              : {
+                  initializeRunRepository: async ({ record }) => {
+                    await record({
+                      version: 1,
+                      repositoryPath: dir,
+                      sourcePath: dir,
+                      startingCommit: start,
+                      currentHead: start,
+                      taskRef: "refs/heads/factory/stopped-review",
+                      status: "initialized",
+                    });
+                  },
+                }) satisfies RunTaskOptions)),
+          coordinatorIdentity: {
+            commit: "a".repeat(40),
+            dirty: false,
+            dirtyDigest: null,
+          },
+          ...(mode === "review" && {
+            reviewPullRequest: {
+              ...pullRequest,
+              title: "feat: update loader",
+              body: prBody,
+              branch: "factory/original",
+              head: start,
+              comparison: { targetBranch: "main" },
+            },
+          }),
+          ...(!local && { publication }),
+          report: local
+            ? { local: true }
+            : {
+                issue: pullRequest.number,
+                reporter: {
+                  async publish({ body }: { body: string }) {
+                    reports.push(body);
+                    return { status: "published", commentId: 2 };
+                  },
+                },
+              },
+        }
+      );
+    const expectedError =
+      failure ??
+      (failPreflight ? preflightError : undefined) ??
+      (failPush ? pushError : undefined) ??
+      (failUpdate ? updateError : undefined) ??
+      (failReady ? readyError : undefined);
+    let state = expectedError
+      ? await assert.rejects(run(), expectedError).then(() => undefined)
+      : await run();
+    const firstReport = reports[0];
+    if (resume) {
+      resuming = true;
+      const retryError =
+        resume instanceof Error
+          ? resume
+          : resume === "push-error"
+            ? pushError
+            : undefined;
+      state = retryError
+        ? await assert.rejects(run(), retryError).then(() => undefined)
+        : await run();
+    }
+    let status: string | undefined;
+    if (state) {
+      assert.ok(state && typeof state === "object" && "status" in state);
+      assert.ok(typeof state.status === "string");
+      status = state.status;
+    }
+    if (local) {
+      assert.ok(state && typeof state === "object" && "report" in state);
+      const { report } = state;
+      assert.ok(report && typeof report === "object" && "body" in report);
+      assert.equal("status" in report && report.status, "not-published");
+      assert.ok(typeof report.body === "string");
+      assert.equal(reports.length, 0);
+      assert.equal(comments.length, 0);
+      return { report: report.body, status, comments, pushes, state };
+    }
+    assert.equal(reports.length, resume ? 2 : 1);
+    const report = reports.at(-1);
+    assert.ok(report);
+    const saved: unknown = JSON.parse(
+      await readFile(join(dir, `${taskId}.json`), "utf8")
+    );
+    return { report, firstReport, status, comments, pushes, state, saved };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

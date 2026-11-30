@@ -12,12 +12,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { it } from "node:test";
+import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { inspect } from "node:util";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { createGitPublisher, publishDraftPullRequest } from "./publication.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
@@ -217,7 +217,7 @@ test("a setup failure exposes only its bounded summary, without the raw subproce
   );
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
-test("publishDraftPullRequest hands the run's recorded setup commands to the publisher", async (t) => {
+it("publishDraftPullRequest hands the run's recorded setup commands to the publisher", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
   const seen = [];
@@ -306,7 +306,7 @@ test("initial publication force-replaces the remote branch and updates lease aga
   assert.equal(git(f.remote, "rev-parse", ref), second);
 });
 
-test("a commit that does not descend from the starting commit is rejected before any push", async (t) => {
+it("a commit that does not descend from the starting commit is rejected before any push", async (t) => {
   const f = await fixture(t);
   await f.commitInRun("two\n");
   git(f.repo, "checkout", "-q", "--orphan", "unrelated");
@@ -324,7 +324,7 @@ test("a commit that does not descend from the starting commit is rejected before
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
 
-test("a remote that resolves to the source or run repository is refused", async (t) => {
+it("a remote that resolves to the source or run repository is refused", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
   git(f.source, "remote", "set-url", "origin", f.source);
@@ -365,7 +365,7 @@ test("the push goes to the remote's pushurl, as a plain git push would, not to i
   assert.throws(() => git(f.remote, "rev-parse", ref));
 });
 
-test("a pushurl that resolves to the source is refused even when the fetch url is elsewhere", async (t) => {
+it("a pushurl that resolves to the source is refused even when the fetch url is elsewhere", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
   git(f.source, "config", "remote.origin.pushurl", f.source);

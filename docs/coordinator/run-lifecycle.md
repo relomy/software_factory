@@ -157,7 +157,8 @@ JSON summary, printed by every ended run:
 Preserved model work:
 
 - The ended-run report keeps the model's work whenever the model was invoked and the task branch head moved before the phase failed, whatever the failure (source-git guard, unreadable result, post-model check, a model run that threw).
-- It shows the model's summary when its result was readable, the commit it left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit.
+- Under Summary, the ended-run report shows the implementation summary, review summary and review details in that order when available. It leaves out the review details if the run recorded a posted review comment and has a review summary. Each part is labelled as model-reported and unverified. The review comment shows the review summary followed by the review details when available.
+- The report shows the commit the model left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit.
 - That commit exists only on the local task branch, and the cleanup command's `git branch -D` deletes the branch.
 - So the summary also carries `preserveCommand`, printed before `cleanupCommand`, whenever a failed phase (or an implementation, correction or review phase that ended `invalid-result`) saved a commit the remote does not hold.
 - The command is `git -C <repo> branch <task branch>-saved-<sha7> <saved commit>`, where `<sha7>` is the first seven characters of the saved commit. It makes no remote write.
@@ -188,6 +189,7 @@ Missing and invalid turns are continued; a valid turn is not.
   - a `result` the phase allows;
   - for a `question`, a non-empty array of non-empty strings in `questions`;
   - `summary` and `blocker` as strings;
+- in review results, optional `details` as a string, including when the reviewer asks a question;
   - `choices` as an array when present.
 - Implementation results own `prTitle`; reviewed results may update only `prBody`.
 - The engine's `normalizeResult` applies the same function to what the runner returns. A rejection there is a runner bug and the run ends `failed` without a resume.

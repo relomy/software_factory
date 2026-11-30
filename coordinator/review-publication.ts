@@ -17,7 +17,7 @@ interface ReviewResult {
   reviewedHead?: string;
   head?: string;
   questions?: string[];
-  summary?: string;
+  findings?: string[];
   prBody?: string;
   prTextError?: string;
 }
@@ -88,24 +88,32 @@ export function makeFinalReview({
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    state.reviewedHeads.push({
-      head: publishedHead,
-      resultHead: review.head ?? publishedHead,
-    });
     if (!["reviewed", "question"].includes(review.result)) {
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
+    const localQuestionOnReviewedHead =
+      !publish &&
+      review.result === "question" &&
+      review.reviewedHead !== undefined;
+    state.reviewedHeads.push({
+      head: publishedHead,
+      ...(!localQuestionOnReviewedHead && {
+        resultHead: review.head ?? publishedHead,
+      }),
+    });
+    const reviewerHead = review.head;
+    const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
+    state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     if (review.result === "question") {
-      if (review.head) state.currentHead = review.head;
+      if (review.head && !localQuestionOnReviewedHead)
+        state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         reasonKind: "question",
         questions: review.questions,
+        ...(!publish ? { findings: review.findings ?? [] } : {}),
       });
     }
-    state.reviewSummary = review.summary ?? null;
-    const reviewerHead = review.head;
-    const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     if (reviewerCommit && publish) {
       if (review.prTextError || !review.prBody) {
         state.currentHead = reviewerHead;
@@ -134,7 +142,16 @@ export function makeFinalReview({
     if (!publish) {
       return await finish(statePath, state, "human-review", { findings: [] });
     }
-    const completed = await completeReview({ publication, task, state });
+    const completed = await completeReview({
+      publication,
+      task,
+      state,
+      onPush: () => clearUnpushedReviewCommit(statePath, state),
+      onPost: async () => {
+        state.reviewCommentPosted = true;
+        await persist(statePath, state);
+      },
+    });
     state.publication = completed;
     state.review = completed.review;
     state.events.push({
@@ -190,6 +207,7 @@ export function makePublish({
       task,
       state,
       recovery: resumePublication,
+      onPush: () => clearUnpushedReviewCommit(statePath, state),
     });
     state.events.push({
       type: "draft-pull-request-published",
@@ -199,4 +217,11 @@ export function makePublish({
     await persist(statePath, state);
   };
   return { publish };
+}
+
+async function clearUnpushedReviewCommit(statePath: string, state: SavedRun) {
+  // At transport entry the outcome may become uncertain. A matching remote already has the commit.
+  if (!state.unpushedReviewCommit) return;
+  state.unpushedReviewCommit = undefined;
+  await persist(statePath, state);
 }

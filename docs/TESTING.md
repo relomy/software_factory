@@ -8,6 +8,8 @@ The unit runner reports failures to stderr with the test name and file as they o
 
 ## Unit-test time budgets
 
+The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.mjs` and skip when that launch is unavailable. They still run on the unsandboxed macOS CI host.
+
 The unit tests assume a busy shared host: the Mac that runs CI also runs agents' `npm test` runs and the factory, and its load average has reached 33 during CI. Spawning `npm` there took 1.2 to 3 s per call against about 0.3 s idle, so a fixed wall-clock bound of a few seconds fails a correct test. Budget policy, owned by `hangBounds` in `scripts/hang-bounds.ts`:
 
 - **Ordinary run (`npm test`, CI):** a bound on one awaited call is 50 s and a test using bounded calls has an 80 s timeout, both below the 90 s default per-test timeout so a real hang still fails an assertion. There is no latch: one slow call is one failure, not a cascade of "an earlier call hung" failures. A command that a test expects to finish gets a 30 s deadline.

@@ -5,16 +5,70 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import { runTask } from "./engine.ts";
 import { createIssueReporter } from "./report.mjs";
 import { task } from "./sandcastle-runner-fixtures.mjs";
 import {
+  block,
   committedModelHarness,
   CONTINUATION_PROMPT,
   continuationHarness,
   fixture,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.mjs";
+
+test("a review rejected for uncommitted changes keeps both review fields in the ended report", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-dirty-review-"));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  const summary = "Reviewed the loader.";
+  const details = "Checked the fallback path.";
+  let modelRan = false;
+  const harness = await agentPhaseHarness(async () => {
+    modelRan = true;
+    return {
+      stdout: block(JSON.stringify({ result: "reviewed", summary, details })),
+      commits: [],
+      iterations: [{}],
+    };
+  });
+  t.after(harness.cleanup);
+  harness.runner.readWorkingTreeStatus = async () =>
+    modelRan ? " M loader.mjs" : "";
+  const startHead = await harness.runner.readHead();
+  const phaseRunner = {
+    async run(phase, context) {
+      if (phase === "implementation")
+        return { result: "implemented", head: startHead };
+      if (phase === "checks") return { result: "passed" };
+      return harness.runner.run(phase, context);
+    },
+  };
+  await assert.rejects(
+    runTask(task, phaseRunner, stateDirectory, {
+      coordinatorIdentity: {
+        commit: "a".repeat(40),
+        dirty: false,
+        dirtyDigest: null,
+      },
+      report: { local: true },
+    }),
+    /Review left uncommitted changes in the Sandcastle worktree/
+  );
+  const saved = JSON.parse(
+    await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+  );
+  assert.equal(saved.status, "failed");
+  assert.equal(saved.currentHead, startHead);
+  const review = saved.history.find((entry) => entry.phase === "review");
+  assert.equal(review.status, "failed");
+  assert.deepEqual(review.modelWork, { summary, details });
+  assert.equal(saved.reviewSummary, summary);
+  assert.equal(saved.reviewDetails, details);
+  assert.ok(saved.report.body.includes(summary));
+  assert.ok(saved.report.body.includes(details));
+  assert.doesNotMatch(saved.report.body, /Reviewer commit/);
+});
 
 // The whole chain an operator depends on: the real runner throws after the model ran with a moved head, the engine
 // saves that in its state, and the ended-run report says the reviewer's commit is followed by its unusable result.

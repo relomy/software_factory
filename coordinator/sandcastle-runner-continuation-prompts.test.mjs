@@ -137,7 +137,10 @@ for (const malformed of [
         assert.ok(resume.prompt.length < 2400);
         assert.doesNotMatch(resume.prompt, /private-marker/);
         assert.match(resume.prompt, /JSON.stringify/);
-        assert.match(resume.prompt, /summary.*JSON string/);
+        assert.match(
+          resume.prompt,
+          /JSON string keys for summary and details/u
+        );
         assert.match(resume.prompt, /Do not repeat/);
         assert.match(resume.prompt, /prBody/);
         assert.doesNotMatch(resume.prompt, /prTitle/);

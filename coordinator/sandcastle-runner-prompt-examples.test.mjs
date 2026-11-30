@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import {
+  invalidResultPrompt,
+  readAgentResult,
+} from "./agent-result-reading.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
 import {
   fillPlaceholders,
@@ -61,6 +65,28 @@ test("every phase prompt's result example is accepted through the real runner an
     );
     const examples = resultExamples(rendered);
     assert.ok(examples.length > 0, `${name} prompt gives a result example`);
+    if (phase === "review") {
+      assert.match(
+        rendered,
+        /wrong title under "Check before merging" in `summary`/u,
+        name
+      );
+      assert.match(
+        rendered,
+        /including any material criterion marked `inferred` or `partial`/u,
+        name
+      );
+      assert.match(
+        rendered,
+        /List each finding once, in the first section where it applies/u,
+        name
+      );
+      assert.match(
+        rendered,
+        /check commands you ran and their results in `details`/u,
+        name
+      );
+    }
     for (const example of examples) {
       const filled = fillPlaceholders(
         example,
@@ -93,6 +119,12 @@ test("every phase prompt's result example is accepted through the real runner an
         );
       }
       // Wherever an example carries PR text, it must reach the run state.
+      if (phase === "review" && filled.result === "reviewed") {
+        assert.ok(filled.summary, label);
+        assert.ok(filled.details, label);
+        assert.equal(state.reviewSummary, filled.summary, label);
+        assert.equal(state.reviewDetails, filled.details, label);
+      }
       if (phase === "review" && filled.prBody !== undefined) {
         // A review edits the body only; the implementation title stays.
         assert.equal(state.prBody, filled.prBody, label);
@@ -103,6 +135,27 @@ test("every phase prompt's result example is accepted through the real runner an
       }
     }
   }
+});
+
+test("the invalid-result continuation's review example preserves both review fields through the real runner and coordinator", async () => {
+  const prompt = invalidResultPrompt({ error: "Agent output was invalid" });
+  const envelope = prompt.match(
+    /^<factory-result>.*<\/factory-result>$/mu
+  )?.[0];
+  assert.ok(envelope);
+  const read = readAgentResult(envelope, "review");
+  assert.equal(read.kind, "valid", read.error);
+
+  const { state } = await runWithRealRunner("review", () => ({
+    result: read.output,
+    commit: true,
+  }));
+  assert.equal(state.status, "human-review");
+  assert.match(state.reviewSummary, /^\*\*Code changed:\*\* 1 fix/u);
+  assert.match(state.reviewDetails, /^Spec\n/u);
+  assert.equal(state.reviewSummary, read.output.summary);
+  assert.equal(state.reviewDetails, read.output.details);
+  assert.equal(state.prBody, read.output.prBody);
 });
 
 test("a reviewer commit's PR text passes through the real runner into the run state and the PR edit", async () => {

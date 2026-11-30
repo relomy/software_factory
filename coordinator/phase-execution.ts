@@ -28,6 +28,17 @@ export function makePhaseExecution({
   observationIdentity,
   phaseObservation,
 }: PhaseExecutionScope) {
+  const recordReviewNarrative = ({
+    summary,
+    details,
+  }: {
+    summary?: string;
+    details?: string;
+  }) => {
+    state.reviewSummary = summary ?? null;
+    state.reviewDetails = details ?? null;
+  };
+
   // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
   const recordSourceGitNotes = async (lines: string[]) => {
     state.sourceGitInformational = [
@@ -63,13 +74,17 @@ export function makePhaseExecution({
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };
-
   const phase = async (name: string, context: { head?: string } = {}) => {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
     if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
       assertModelSelection(modelSelection);
     state.currentPhase = name;
+    if (name === "review") {
+      delete state.reviewSummary;
+      delete state.reviewDetails;
+      delete state.reviewCommentPosted;
+    }
     const historyEntry: HistoryEntry = {
       phase: name,
       status: "started",
@@ -161,6 +176,7 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
+      if (name === "review") recordReviewNarrative(result);
       if (name === "checks") {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
@@ -229,7 +245,7 @@ export function makePhaseExecution({
           ),
         };
       }
-      // The model finished before the phase failed (the source git guard fires after it): keep what it did.
+      // Keep the model work the runner recovered from the failed phase.
       if (error?.modelWork) {
         historyEntry.modelWork = error.modelWork;
         if (name === "implementation") {
@@ -240,6 +256,13 @@ export function makePhaseExecution({
             blocker,
             edited: head !== undefined,
           };
+        } else if (name === "review" && !invalidResult) {
+          const { summary, details } = error.modelWork;
+          if (typeof summary === "string" || typeof details === "string")
+            recordReviewNarrative({
+              summary: typeof summary === "string" ? summary : undefined,
+              details: typeof details === "string" ? details : undefined,
+            });
         }
       }
       historyEntry.completedAt = new Date().toISOString();

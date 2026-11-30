@@ -13,6 +13,7 @@ import {
 } from "./publication-validation.ts";
 import { appendPushRejections, failureReason } from "./push-output.mjs";
 import { runObservedPush } from "./push-diagnostics.mjs";
+import { buildReviewCommentBody } from "./review-comment-body.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -51,17 +52,9 @@ function reviewedPullRequestBody({
   return `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
 }
 
-// Publication seam. `publication = { git, tracker, base? }` are injected effects:
-//   git.remoteBranchSha({ branch }) -> sha | null
-//   git.publishBranch({ branch, commit, startingCommit, expectedRemoteSha?, runRepository?, setupCommands? }) -> { branch, commit }
-//   tracker.findPullRequest({ branch, marker }) -> { number, url, draft, state? } | null  (any state)
-//   tracker.createDraftPullRequest({ branch, base, title, body }) -> { number, url, draft }
-// `publication.closes` (optional) is the source issue reference ("#8" or "owner/repo#8"); when set, the
-// created body carries a `Closes <ref>` line so the issue closes on merge.
-// Independent publication replaces the observed remote branch under an explicit lease.
-// The remote ref is read before and verified after, so a
-// retry never trusts recorded state alone. `update` marks a call that must lease against an existing
-// remote branch even when the run has no recorded publication.
+// See the publication adapter contract in docs/architecture.md.
+// Idempotent `onPush` records when a push could have happened: just before transport, or when the
+// remote already has the commit or the writer returns successfully.
 export async function publishDraftPullRequest({
   publication,
   task,
@@ -69,6 +62,7 @@ export async function publishDraftPullRequest({
   update = false,
   recovery = false,
   reportOnly = false,
+  onPush = /** @type {(() => Promise<void>) | undefined} */ (undefined),
 }) {
   const { git, tracker, base = "main", closes } = publication;
   const prior = state.publication;
@@ -77,7 +71,6 @@ export async function publishDraftPullRequest({
   if (!state.startingCommit)
     throw new Error("Publication requires the run's recorded starting commit");
 
-  // A run in independent storage publishes from there, never from the source checkout it was cloned from.
   const independent = {
     ...(state.runRepository ? { runRepository: state.runRepository } : {}),
     ...(recovery ? { recovery } : {}),
@@ -153,8 +146,10 @@ export async function publishDraftPullRequest({
         : {}),
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
+      ...(onPush ? { onPush } : {}),
     });
   }
+  await onPush?.();
   const verified = await git.remoteBranchSha({ branch, ...independent });
   if (verified !== commit)
     throw new Error(
@@ -337,13 +332,14 @@ function reportLocation(state, reportTarget) {
   return `The run report target is ${target}.`;
 }
 
-// Final review handoff, run only after final checks passed on `state.currentHead`.
-//   tracker.postReviewComment({ pullRequest, marker, body }) -> { id }
-//   tracker.markReady({ pullRequest }) -> { number, url, draft }
-// The branch is updated with an expected-SHA lease against the last published commit (or, without a
-// recorded publication, the remote branch as read now), so a remote head that moved since refuses the push
-// and nothing further is written.
-export async function completeReview({ publication, task, state }) {
+// Update the reviewed branch under its lease before editing, commenting or marking ready.
+export async function completeReview({
+  publication,
+  task,
+  state,
+  onPost,
+  onPush = /** @type {(() => Promise<void>) | undefined} */ (undefined),
+}) {
   const { tracker } = publication;
   const priorPublication = state.publication;
   const factoryOwned = state.pullRequestReview?.factoryOwned !== false;
@@ -361,6 +357,7 @@ export async function completeReview({ publication, task, state }) {
     task,
     state,
     update: true,
+    onPush,
   });
   // Record a successful branch push before the subsequent metadata edit can fail.
   state.publication = published;
@@ -378,19 +375,13 @@ export async function completeReview({ publication, task, state }) {
     });
   }
   const marker = reviewMarker(task.id);
-  const summary = state.reviewSummary ? `\n${state.reviewSummary}\n` : "";
-  // A PR whose diff against its target was empty at the reviewed head has nothing to review: say so, rather
-  // than describing a review of changes that did not exist. A reviewer commit makes the diff non-empty.
-  const comparison = state.pullRequestReview;
-  const nothingToReview =
-    comparison?.diffEmpty === true && published.commit === comparison.head;
+  const body = buildReviewCommentBody({ marker, state, published, task });
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,
-    body: nothingToReview
-      ? `${marker}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. Final checks of run \`${task.id}\` passed on commit ${published.commit}.\n${summary}`
-      : `${marker}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; final checks passed on that commit.\n${summary}`,
+    body,
   });
+  if (comment?.bodyPresent === true) await onPost?.();
   const pullRequest = factoryOwned
     ? await tracker.markReady({ pullRequest: published.pullRequest })
     : published.pullRequest;
@@ -572,6 +563,7 @@ export function createGitPublisher({
       recovery = false,
       runRepository,
       setupCommands = /** @type {string[]} */ ([]),
+      onPush = /** @type {(() => Promise<void>) | undefined} */ (undefined),
     }) {
       if (!startingCommit)
         throw new Error(
@@ -594,6 +586,7 @@ export function createGitPublisher({
           ? `--force-with-lease=${ref}:${expectedRemoteSha ?? ""}`
           : "--force";
       if (!runRepository) {
+        await onPush?.();
         const result = await run(["push", mode, remote, `${commit}:${ref}`]);
         return {
           branch,
@@ -624,6 +617,7 @@ export function createGitPublisher({
         rejectHook: access?.reject,
         git: hostGit,
       });
+      await onPush?.();
       const result = await run(
         [
           "push",

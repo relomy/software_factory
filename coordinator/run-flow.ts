@@ -142,28 +142,19 @@ export async function runFlow({
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const review = await phase("review", { head: state.currentHead });
-      if (review.reviewedHead !== state.currentHead)
+      if (
+        (review.result !== "question" || review.reviewedHead !== undefined) &&
+        review.reviewedHead !== state.currentHead
+      )
         throw new Error("Review identity does not match the current head");
-      if (review.result === "reviewed") {
+      if (review.result === "reviewed" || review.result === "question") {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finalReview({
-          review,
-          publishedHead: state.currentHead,
-          publish: false,
-        });
+        return await finalReview({ review, publish: false });
       }
-      state.reviewedHeads.push({ head: review.reviewedHead });
+      state.reviewedHeads.push({ head: state.currentHead });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       await persist(statePath, state);
 
-      if (review.result === "question") {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: review.questions,
-          findings: review.findings ?? [],
-        });
-      }
       if (review.result === "approved") {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         return await finish(statePath, state, "human-review", {

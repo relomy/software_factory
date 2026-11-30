@@ -46,6 +46,26 @@ The engine reaches the outside world through injected seams, so the whole workfl
 
 `CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity is defined in [writer-identity.md](coordinator/writer-identity.md).
 
+### Publication adapter
+
+The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to `main`. A closing reference such as `#8` or `owner/repo#8` links the source issue for closure on merge.
+
+| Method                           | Request                                                                                                                      | Result                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `git.remoteBranchSha`            | `{ branch, runRepository?, recovery? }`                                                                                      | SHA or `null`                      |
+| `git.publishBranch`              | `{ branch, commit, startingCommit, expectedRemoteSha?, requireAbsent?, runRepository?, setupCommands?, recovery?, onPush? }` | `{ branch, commit }`               |
+| `tracker.findPullRequest`        | `{ branch, marker, recovery? }`                                                                                              | PR or `null`, searching all states |
+| `tracker.createDraftPullRequest` | `{ branch, base, title, body }`                                                                                              | PR                                 |
+| `tracker.updatePullRequest`      | `{ pullRequest, body }`                                                                                                      | The PR body is updated             |
+| `tracker.postReviewComment`      | `{ pullRequest, marker, body }`                                                                                              | `{ id, bodyPresent? }`             |
+| `tracker.markReady`              | `{ pullRequest }`                                                                                                            | PR with `draft: false`             |
+
+A PR carries `{ number, url, draft }`. Lookup may also return `state`, `head`, `baseBranch` and `crossRepository` for recovery checks. The tracker deduplicates review comments by marker. It confirms `bodyPresent` when it posts the requested body or finds that exact body already present. An ID alone gives the coordinator no body confirmation.
+
+Publication reads the remote ref before pushing and verifies that it points to the intended commit afterward. Independent publication leases against the expected remote SHA or expected absence. A review update requires an existing branch and refuses an unexpected remote head.
+
+The Git adapter awaits the optional, idempotent `onPush` callback after preflight and any separate hook validation and immediately before starting transport. This lets the coordinator persist that the outcome may be uncertain even if the command later fails. The coordinator also calls it when the remote already has the intended commit or the adapter returns successfully.
+
 ## Sandboxes
 
 `coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env, and the review sandbox in one added Seatbelt rule:

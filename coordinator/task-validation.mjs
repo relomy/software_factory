@@ -134,6 +134,7 @@ export function normalizeResult(
       ...(value.result === "reviewed" && value.prBody !== undefined
         ? optionalReviewBody(value)
         : {}),
+      ...(typeof value.details === "string" ? { details: value.details } : {}),
       ...(value.result === "question"
         ? { questions: requireStrings(value.questions, "review questions") }
         : {}),
@@ -143,6 +144,10 @@ export function normalizeResult(
     const result = {
       reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
       result: value.result,
+      ...(typeof value.details === "string" ? { details: value.details } : {}),
+      ...(typeof value.summary === "string" && value.summary
+        ? { summary: value.summary }
+        : {}),
       ...(value.findings
         ? {
             findings: requireStrings(value.findings, "review findings", {
@@ -151,7 +156,12 @@ export function normalizeResult(
           }
         : {}),
       ...(value.result === "question"
-        ? { questions: requireStrings(value.questions, "review questions") }
+        ? {
+            questions: requireStrings(value.questions, "review questions"),
+            ...(value.head !== undefined
+              ? { head: requireHead(value.head, "review head") }
+              : {}),
+          }
         : {}),
     };
     if (value.result === "blocking" && !result.findings?.length) {

@@ -23,14 +23,15 @@ export async function finishPhase(
       throw new Error(
         "Review left uncommitted changes in the Sandcastle worktree"
       );
-    const { summary, questions } = output;
+    const { questions } = output;
+    const narrative = fieldsOf(output, REVIEW_NARRATIVE_FIELDS);
     return output.result === "question"
-      ? { result: "question", questions, head: afterHead }
+      ? { result: "question", questions, head: afterHead, ...narrative }
       : {
           result: "reviewed",
           head: afterHead,
           reviewedHead: beforeHead,
-          ...(summary ? { summary } : {}),
+          ...narrative,
           ...fieldsOf(output, REVIEW_PULL_REQUEST_TEXT_FIELDS),
         };
   }
@@ -81,8 +82,8 @@ export async function finishPhase(
 }
 
 // Once the model was invoked, a phase failure of any kind keeps what the model left. The head is claimed only
-// when it moved off the phase's starting head; the source git guard also keeps a readable account without a
-// moved head, since it fires after the model finished. Nothing else is attached.
+// when it moved off the phase's starting head. A readable review account or an account rejected by the source
+// git guard can also be kept without a moved head.
 export async function attachModelWork(
   error,
   phase,
@@ -94,7 +95,13 @@ export async function attachModelWork(
   const modelWork = await salvageModelWork(phase, output, beforeHead, {
     readHead,
   });
-  if (modelWork && (modelWork.head || error.sourceGitChanges))
+  if (
+    modelWork &&
+    (modelWork.head ||
+      error.sourceGitChanges ||
+      (phase === "review" &&
+        REVIEW_NARRATIVE_FIELDS.some((field) => field in modelWork)))
+  )
     error.modelWork = modelWork;
 }
 
@@ -103,7 +110,12 @@ export async function attachModelWork(
 // nothing, and no work at all returns undefined. `output` is the model's parsed result, undefined when the model
 // run threw or its result was not readable.
 async function salvageModelWork(phase, output, beforeHead, { readHead }) {
-  const narrative = output ? fieldsOf(output, NARRATIVE_FIELDS) : {};
+  const narrative = output
+    ? fieldsOf(
+        output,
+        phase === "review" ? [...NARRATIVE_FIELDS, "details"] : NARRATIVE_FIELDS
+      )
+    : {};
   let head;
   try {
     const afterHead = await readHead();
@@ -119,12 +131,14 @@ async function salvageModelWork(phase, output, beforeHead, { readHead }) {
 // pull request text is only checked for presence, because the engine owns the rules for a valid title and body.
 const FORWARDED_FIELDS = {
   summary: (value) => typeof value === "string",
+  details: (value) => typeof value === "string",
   choices: Array.isArray,
   blocker: (value) => typeof value === "string",
   prTitle: (value) => value !== undefined,
   prBody: (value) => value !== undefined,
 };
 const NARRATIVE_FIELDS = ["summary", "choices", "blocker"];
+const REVIEW_NARRATIVE_FIELDS = ["summary", "details"];
 const PULL_REQUEST_TEXT_FIELDS = ["prTitle", "prBody"];
 const REVIEW_PULL_REQUEST_TEXT_FIELDS = ["prBody"];
 

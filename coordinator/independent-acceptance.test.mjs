@@ -5,7 +5,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import { it } from "node:test";
+import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { runIndependentAcceptance } from "./independent-acceptance.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
@@ -105,13 +106,13 @@ test("publishes an approved head through the fixture pre-push hook, rejects a fa
   assert.deepEqual(f.snapshot(), before);
 });
 
-test("refuses a source checkout with uncommitted changes", async (t) => {
+it("refuses a source checkout with uncommitted changes", async (t) => {
   const f = await fixture(t);
   await writeFile(join(f.source, "dirty.txt"), "x\n");
   await assert.rejects(runIndependentAcceptance(f.options), /not clean/u);
 });
 
-test("fails when publication does not run the pre-push hook", async (t) => {
+it("fails when publication does not run the pre-push hook", async (t) => {
   const f = await fixture(t);
   await assert.rejects(
     runIndependentAcceptance({

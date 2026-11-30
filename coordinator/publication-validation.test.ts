@@ -3,7 +3,8 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import { it } from "node:test";
+import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import {
   createGitPublisher,
   createProductionPublication,
@@ -145,7 +146,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
   assert.equal(git(f.remote, "rev-parse", ref), head);
 });
 
-test("remote inspection and publication reject embedded HTTPS credentials before transport", async (t) => {
+it("remote inspection and publication reject embedded HTTPS credentials before transport", async (t) => {
   const f = await fixture(t);
   const head = f.commitInRun();
   git(

@@ -47,7 +47,7 @@ conditional prose.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question.
 - `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
-- A reviewer commit may return an updated `prBody`; the implementation owns the PR title, which the reviewer sees read-only and can question in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer body text with a commit ends `needs-human` before publication.
+- A reviewer commit includes an updated `prBody`. The implementation owns the read-only PR title, and the reviewer flags a wrong title under "Check before merging" in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer body text with a commit ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
   context (since split further, see the next entry): SPEC (each acceptance criterion against code and tests, with evidence
@@ -65,25 +65,24 @@ conditional prose.
   stage. Message Chains and Refused Bequest are left out: typical targets have little inheritance or call-chaining, and a
   short list keeps reviewers focused. Smells are
   judgement calls that yield to the repository's own rules and to tooling. The baseline lives in the prompt, not in this
-  repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The `summary` report gains a
+  repository's CODING_STANDARDS.md, because the factory reviews other repositories too. The review details have a
   `Correctness` section. Still one model call, no subagents.
 - Red tests, listed findings and cited standards (from the #78 runs on PR #85): a test counts
   as evidence (`tested`) only when the reviewer has seen it fail without the change (revert or mutate the code under test,
   run the test, restore); a new test that also passes on the base is a finding, and the criterion is `inferred`. Every stage
   ends with its findings, each with `file:line`, or "none" and what was checked; findings are listed whether or not stage 5
-  fixes them, and the report's `summary` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
+  fixes them, and `details` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
   (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
   old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
   Still one model call, no subagents, no new gate.
-- Report: `reviewed` may also carry `prBody`; `question` carries its questions. The `summary` string carries
-  `Spec`, `Correctness`, `Standards` and `Simplification` sections, each finding marked fixed, declined or unresolved with
-  evidence. An unresolved correctness finding or a material ambiguity is not reported as `reviewed`; it uses the
-  existing `question` result.
+- The prompt asks for two JSON strings in a `reviewed` result. The review summary (`summary`) opens with whether code changed and the fix count, gives one plain sentence per fix, and lists every unresolved, declined or weakly verified concern under "Check before merging", including material criteria marked `inferred` or `partial`. It omits source locations, passing criteria, command lists and commit IDs. It has no character limit.
+- The review details (`details`) carry `Spec`, `Correctness`, `Standards` and `Simplification`, with evidence and check commands and results. Each finding appears once, with `file:line` and its fixed, declined or unresolved status. Later sections refer back to it. A section with neither findings nor references says "none" and what was checked.
+- An unresolved correctness finding or a material ambiguity uses the existing `question` result. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for either result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
 - Review emission guidance adds a complete serialized envelope example and JSON serialization/validation instructions without changing acceptance rules.
-- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. They add no result type: an unverified material criterion uses the existing `question` result.
+- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the existing `question` result.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
@@ -93,7 +92,7 @@ template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
 
-An **invalid** result gets actionable serialization guidance and a complete illustrative review envelope. It explains that `summary` is a JSON string key, forbids an extra summary closing tag or other content after the JSON object inside the envelope, and asks for `JSON.stringify` plus validation of the exact serialization. The phase instructions still govern required fields and allowed results. The continuation preserves report content, verdict, questions and PR fields and forbids repeating task work or making new changes.
+An **invalid** result gets serialization guidance and a complete illustrative review envelope with `summary` and `details`. Both are JSON string keys. The guidance asks for `JSON.stringify` and validation of the exact serialization, with only the JSON object inside the envelope. The phase instructions govern required fields and allowed results. The continuation preserves report content, verdict, questions and PR fields and forbids repeating task work or making new changes.
 
 The prompt retains safe JSON trailing-content offsets and static validation feedback. Parser errors that may quote output and unsupported model-supplied result values are replaced by bounded generic feedback in the instruction only. Exact original errors remain in `continuation.reason` and phase evidence (`resultRead`), along with full raw output. No suffix is normalized, no malformed result is accepted, and the one-turn limit is unchanged. Native Sandcastle output-helper integration is a separate follow-up: its extraction and retry semantics differ from this reader and must not delay this feedback improvement.
 
