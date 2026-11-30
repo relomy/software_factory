@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { runTask } from "./engine.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
+import { parseRunRepository } from "./saved-run-validation.ts";
 
 export const start = "1".repeat(40);
 export const implemented = "3".repeat(40);
@@ -32,6 +34,7 @@ interface ReviewFixtureOptions {
   failPush?: boolean;
   failUpdate?: boolean;
   failReady?: boolean;
+  resume?: ReviewReply | Error | "push-error";
 }
 
 export async function runReview(
@@ -46,12 +49,14 @@ export async function runReview(
     failPush = false,
     failUpdate = false,
     failReady = false,
+    resume,
   }: ReviewFixtureOptions = {}
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
   const comments: string[] = [];
   const pushes: string[] = [];
+  let resuming = false;
   const pullRequest = {
     number: 7,
     url: "https://example.invalid/pull/7",
@@ -66,7 +71,8 @@ export async function runReview(
   const publication = {
     git: {
       async retainCommit() {
-        assert.fail("The fixture has no independent run repository");
+        assert.ok(resume);
+        return "refs/factory/retained";
       },
       async remoteBranchSha() {
         if (failPreflight) throw preflightError;
@@ -84,7 +90,7 @@ export async function runReview(
         await onPush?.();
         pushes.push(commit);
         remote = commit;
-        if (failPush) throw pushError;
+        if (failPush || (resuming && resume === "push-error")) throw pushError;
         return { branch, commit };
       },
     },
@@ -99,85 +105,122 @@ export async function runReview(
         if (failUpdate) throw updateError;
       },
       async postReviewComment({ body }: { body: string }) {
+        if (comments.length > 0)
+          return { id: 1, bodyPresent: comments[0] === body };
         comments.push(body);
-        return { id: 1 };
+        return { id: 1, bodyPresent: true };
       },
       async markReady() {
-        if (failReady) throw readyError;
+        if (failReady && !resuming) throw readyError;
         return { ...pullRequest, draft: false };
       },
     },
   };
   try {
     createScratchRepo(dir);
-    const run = runTask(
-      { id: taskId, input: { head: start } },
-      {
-        async run(
-          phase,
-          { head, baseline }: { head?: string; baseline?: boolean }
-        ) {
-          if (phase === "implementation") {
-            return {
-              result: "implemented",
-              head: implemented,
-              prTitle: "feat: update loader",
-              prBody,
-              summary: implementationSummary,
-            };
-          }
-          if (phase === "review") {
-            if (failure) throw failure;
-            return review;
-          }
-          assert.equal(phase, "checks");
-          if (failChecks && (head === edited || baseline))
-            return { result: "failed", findings: ["loader check failed"] };
-          return { result: "passed" };
-        },
-      },
-      dir,
-      {
-        coordinatorIdentity: {
-          commit: "a".repeat(40),
-          dirty: false,
-          dirtyDigest: null,
-        },
-        ...(mode === "review" && {
-          reviewPullRequest: {
-            ...pullRequest,
-            title: "feat: update loader",
-            body: prBody,
-            branch: "factory/original",
-            head: start,
-            comparison: { targetBranch: "main" },
+    const run = () =>
+      runTask(
+        { id: taskId, input: { head: start } },
+        {
+          async run(
+            phase,
+            { head, baseline }: { head?: string; baseline?: boolean }
+          ) {
+            if (phase === "implementation") {
+              return {
+                result: "implemented",
+                head: implemented,
+                prTitle: "feat: update loader",
+                prBody,
+                summary: implementationSummary,
+              };
+            }
+            if (phase === "review") {
+              if (resuming && resume instanceof Error) throw resume;
+              if (resuming && resume && resume !== "push-error") return resume;
+              if (failure) throw failure;
+              return review;
+            }
+            assert.equal(phase, "checks");
+            if (!resuming && failChecks && (head === edited || baseline))
+              return { result: "failed", findings: ["loader check failed"] };
+            return { result: "passed" };
           },
-        }),
-        ...(!local && { publication }),
-        report: local
-          ? { local: true }
-          : {
-              issue: pullRequest.number,
-              reporter: {
-                async publish({ body }: { body: string }) {
-                  reports.push(body);
-                  return { status: "published", commentId: 2 };
+        },
+        dir,
+        {
+          ...(resume &&
+            ((resuming
+              ? {
+                  resumeChecks: true,
+                  reopenRunRepository: parseRunRepository,
+                }
+              : {
+                  initializeRunRepository: async ({ record }) => {
+                    await record({
+                      version: 1,
+                      repositoryPath: dir,
+                      sourcePath: dir,
+                      startingCommit: start,
+                      currentHead: start,
+                      taskRef: "refs/heads/factory/stopped-review",
+                      status: "initialized",
+                    });
+                  },
+                }) satisfies RunTaskOptions)),
+          coordinatorIdentity: {
+            commit: "a".repeat(40),
+            dirty: false,
+            dirtyDigest: null,
+          },
+          ...(mode === "review" && {
+            reviewPullRequest: {
+              ...pullRequest,
+              title: "feat: update loader",
+              body: prBody,
+              branch: "factory/original",
+              head: start,
+              comparison: { targetBranch: "main" },
+            },
+          }),
+          ...(!local && { publication }),
+          report: local
+            ? { local: true }
+            : {
+                issue: pullRequest.number,
+                reporter: {
+                  async publish({ body }: { body: string }) {
+                    reports.push(body);
+                    return { status: "published", commentId: 2 };
+                  },
                 },
               },
-            },
-      }
-    );
+        }
+      );
     const expectedError =
       failure ??
       (failPreflight ? preflightError : undefined) ??
       (failPush ? pushError : undefined) ??
       (failUpdate ? updateError : undefined) ??
       (failReady ? readyError : undefined);
-    const state = expectedError
-      ? await assert.rejects(run, expectedError).then(() => undefined)
-      : await run;
+    let state = expectedError
+      ? await assert.rejects(run(), expectedError).then(() => undefined)
+      : await run();
+    const firstReport = reports[0];
+    if (resume) {
+      resuming = true;
+      const retryError =
+        resume instanceof Error
+          ? resume
+          : resume === "push-error"
+            ? pushError
+            : undefined;
+      state = retryError
+        ? await assert.rejects(run(), retryError).then(() => undefined)
+        : await run();
+    }
     let status: string | undefined;
-    if (!expectedError) {
+    if (state) {
       assert.ok(state && typeof state === "object" && "status" in state);
       assert.ok(typeof state.status === "string");
       status = state.status;
@@ -192,10 +235,13 @@ export async function runReview(
       assert.equal(comments.length, 0);
       return { report: report.body, status, comments, pushes, state };
     }
-    assert.equal(reports.length, 1);
-    const [report] = reports;
+    assert.equal(reports.length, resume ? 2 : 1);
+    const report = reports.at(-1);
     assert.ok(report);
-    return { report, status, comments, pushes, state };
+    const saved: unknown = JSON.parse(
+      await readFile(join(dir, `${taskId}.json`), "utf8")
+    );
+    return { report, firstReport, status, comments, pushes, state, saved };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

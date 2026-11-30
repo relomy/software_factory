@@ -74,13 +74,17 @@ export function makePhaseExecution({
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };
-
   const phase = async (name: string, context: { head?: string } = {}) => {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
     if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
       assertModelSelection(modelSelection);
     state.currentPhase = name;
+    if (name === "review") {
+      delete state.reviewSummary;
+      delete state.reviewDetails;
+      delete state.reviewCommentPosted;
+    }
     const historyEntry: HistoryEntry = {
       phase: name,
       status: "started",

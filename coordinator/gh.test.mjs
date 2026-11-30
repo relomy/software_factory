@@ -183,7 +183,7 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
     marker: reviewMarker("t1"),
     body: "b",
   });
-  assert.deepEqual(deduped, { id: 5 });
+  assert.deepEqual(deduped, { id: 5, bodyPresent: false });
   assert.ok(!gh.calls.some((c) => c.args.includes("POST")));
 
   assert.deepEqual(await tracker.markReady({ pullRequest: created }), {
@@ -224,7 +224,7 @@ test("tracker review comment is posted when its marker is absent", async () => {
       marker: "<!-- m -->",
       body: "<!-- m -->\nx",
     }),
-    { id: 6 }
+    { id: 6, bodyPresent: true }
   );
 });
 

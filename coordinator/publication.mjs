@@ -52,7 +52,7 @@ function reviewedPullRequestBody({
   return `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
 }
 
-// `update` requires an existing branch. `closes` links an optional source issue on merge.
+// See the publication adapter contract in docs/architecture.md.
 // Idempotent `onPush` records when a push could have happened: just before transport, or when the
 // remote already has the commit or the writer returns successfully.
 export async function publishDraftPullRequest({
@@ -381,7 +381,7 @@ export async function completeReview({
     marker,
     body,
   });
-  await onPost?.();
+  if (comment?.bodyPresent === true) await onPost?.();
   const pullRequest = factoryOwned
     ? await tracker.markReady({ pullRequest: published.pullRequest })
     : published.pullRequest;

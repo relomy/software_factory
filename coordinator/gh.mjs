@@ -377,13 +377,13 @@ export function createGhTracker({
       return pullRequest;
     },
 
-    async postReviewComment({ pullRequest, marker, body }) {
-      const existing = findByMarker(
-        await pages(`repos/${repo}/issues/${pullRequest.number}/comments`),
-        marker
-      );
-      if (existing) return { id: existing.id };
-      return postComment(pullRequest.number, body);
+    async postReviewComment({ pullRequest: { number }, marker, body }) {
+      const existing = findByMarker(await listComments(number), marker);
+      const comment = existing ?? (await postComment(number, body));
+      return {
+        id: comment.id,
+        bodyPresent: !existing || existing.body === body,
+      };
     },
 
     async markReady({ pullRequest }) {

@@ -16,7 +16,6 @@ export function appendRunReportSummary(
     reviewSummary?: string | null;
     reviewDetails?: string | null;
     reviewCommentPosted?: boolean;
-    review?: { readyAt?: string } | null;
     unpushedReviewCommit?: string;
   }
 ) {
@@ -28,9 +27,10 @@ export function appendRunReportSummary(
   }
   if (state.reviewSummary)
     summaries.push(formatReviewSummary(state.reviewSummary));
-  const commentPosted =
-    state.reviewCommentPosted ?? Boolean(state.review?.readyAt);
-  if (state.reviewDetails && (!commentPosted || !state.reviewSummary))
+  if (
+    state.reviewDetails &&
+    (!state.reviewCommentPosted || !state.reviewSummary)
+  )
     summaries.push(formatReviewDetails(state.reviewDetails));
   if (summaries.length === 0) {
     summaries.push(
