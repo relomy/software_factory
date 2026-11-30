@@ -3,13 +3,15 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import { it as nodeTest } from "node:test";
+import { testWithSeatbelt as it } from "./test-capabilities.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 
 const branch = "factory/issue-8";
 
 for (const independent of [false, true]) {
+  const test = independent ? it : nodeTest;
   test(`the ${independent ? "run-repository" : "legacy"} publisher records transport before an uncertain push`, async (t) => {
     const f = await fixture(t);
     const marker = join(f.root, "push-started");
@@ -74,7 +76,7 @@ process.exit(result.status ?? 1);
   });
 }
 
-test("run-repository preflight and hook rejections do not record transport", async (t) => {
+it("run-repository preflight and hook rejections do not record transport", async (t) => {
   const f = await fixture(t);
   const commit = f.commitInRun();
   const args = {

@@ -3,7 +3,7 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { fixture, git } from "./publication-validation-fixtures.ts";
 

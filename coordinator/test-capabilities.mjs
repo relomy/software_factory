@@ -1,10 +1,18 @@
 import { spawnSync } from "node:child_process";
+import test from "node:test";
+
+export const testWithSeatbelt =
+  process.platform === "darwin" && sandboxExecAvailable() ? test : test.skip;
 
 export function sandboxExecAvailable(run = spawnSync) {
   return classifyCapability(
     run(
       "/usr/bin/sandbox-exec",
-      ["-p", "(version 1)(allow default)", "/usr/bin/true"],
+      [
+        "-p",
+        '(version 1)(allow default)(deny file-write* (literal "/dev/null"))',
+        "/usr/bin/true",
+      ],
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],

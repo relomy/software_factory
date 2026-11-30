@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
 
 test(
   "setup and model commands receive the operator setting and exclude ambient GitHub credentials",
-  { skip: process.platform !== "darwin" },
+  { skip: process.platform !== "darwin" || !sandboxExecAvailable() },
   async (t) => {
     const { root, source, codexHome, head } = await nativeFixture();
     const previous = process.env.FACTORY_WRITER_TOKEN;

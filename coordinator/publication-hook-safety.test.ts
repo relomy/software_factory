@@ -3,7 +3,8 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import { it } from "node:test";
+import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 import { OUTPUT_LIMIT } from "./push-output.mjs";
@@ -126,7 +127,7 @@ test("publication preserves native pre-push helpers and their executable modes",
   );
 });
 
-test("publication refuses native hook trees containing symlinks", async (t) => {
+it("publication refuses native hook trees containing symlinks", async (t) => {
   const f = await publication(t);
   await writeFile(join(f.hooks, "pre-push"), "#!/bin/sh\nexit 0\n", {
     mode: 0o700,
