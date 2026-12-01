@@ -6,7 +6,6 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   BaseAllowanceError,
-  readBaseAllowance,
   readComparison,
   readRenames,
 } from "./ratchet-base-allowance.ts";
@@ -52,7 +51,10 @@ test("reads the allowance from the configured ref merge-base", (t) => {
     cwd: root,
   });
   assert.deepEqual(
-    readBaseAllowance({ git: gitAt(root), root, baseRef: "target" }),
+    readComparison(
+      { git: gitAt(root), root, baseRef: "target" },
+      { mode: "--check" }
+    ).baseAllowance,
     {
       "a.ts": { rule: 1 },
     }
@@ -62,17 +64,13 @@ test("reads the allowance from the configured ref merge-base", (t) => {
 test("falls back to the starting commit when there is no remote", (t) => {
   const root = repository();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const base = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
   writeFileSync(
     join(root, "scripts/ratchet-allowance.json"),
     '{"a.ts":{"rule":2}}\n'
   );
-  execFileSync("git", ["commit", "-am", "grow allowance"], { cwd: root });
   assert.deepEqual(
-    readBaseAllowance({ git: gitAt(root), root, startingCommit: base }),
+    readComparison({ git: gitAt(root), root }, { mode: "--check" })
+      .baseAllowance,
     {
       "a.ts": { rule: 1 },
     }
@@ -109,9 +107,11 @@ test("uses the checked-in allowance when HEAD does not exist yet", (t) => {
     join(root, "scripts/ratchet-allowance.json"),
     '{"a.ts":{"rule":2}}\n'
   );
-  assert.deepEqual(readBaseAllowance({ git: gitAt(root), root }), {
-    "a.ts": { rule: 2 },
-  });
+  assert.deepEqual(
+    readComparison({ git: gitAt(root), root }, { mode: "--check" })
+      .baseAllowance,
+    { "a.ts": { rule: 2 } }
+  );
 });
 
 test("fails closed with a one-line message when the base ref is missing", (t) => {
@@ -119,7 +119,7 @@ test("fails closed with a one-line message when the base ref is missing", (t) =>
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync("git", ["remote", "add", "origin", root], { cwd: root });
   assert.throws(
-    () => readBaseAllowance({ git: gitAt(root), root, baseRef: "origin/main" }),
+    () => readComparison({ git: gitAt(root), root }, { mode: "--check" }),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&

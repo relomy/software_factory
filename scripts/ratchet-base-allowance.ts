@@ -77,7 +77,7 @@ export function readComparison(
   };
 }
 
-export function readBaseAllowance(options: BaseOptions): Allowance {
+function readBaseAllowance(options: BaseOptions): Allowance {
   return allowanceAt(options, resolveBase(options));
 }
 

@@ -80,8 +80,14 @@ function main(argv: string[], git: GitRun): number {
   const mode = modes[0] ?? "--check";
   const args = argv.filter((arg) => !arg.startsWith("--"));
   const [revision] = args;
+  const comparisonRequest =
+    mode === "--committed"
+      ? args.length === 1 && revision !== undefined
+        ? ({ mode, revision } as const)
+        : undefined
+      : ({ mode: mode === "--staged" ? "--staged" : "--check" } as const);
   if (
-    (mode === "--committed" && (args.length !== 1 || revision === undefined)) ||
+    comparisonRequest === undefined ||
     (mode === "--staged" && args.length !== 0)
   ) {
     console.error("usage: --staged or --committed <comparison-revision>");
@@ -203,9 +209,7 @@ function main(argv: string[], git: GitRun): number {
   try {
     comparison = readComparison(
       { git, root, baseRef: process.env.RATCHET_BASE_REF },
-      mode === "--committed" && revision !== undefined
-        ? { mode, revision }
-        : { mode: mode === "--staged" ? mode : "--check" }
+      comparisonRequest
     );
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
