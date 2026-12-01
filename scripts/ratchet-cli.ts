@@ -4,15 +4,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { isAbsolute, join, relative } from "node:path";
 import { runRatchet, type Allowance } from "./ratchet.ts";
 import {
+  allowanceFile,
   readAllowance as readAllowanceFile,
   writeAllowance as writeAllowanceFile,
 } from "./ratchet-allowance-file.ts";
-import { configFile, introducedRules } from "./ratchet-new-entries.ts";
-import { baseCountCheck, countCheck } from "./ratchet-count-rules.ts";
+import { countRules } from "./ratchet-count-rules.ts";
 import {
   BaseAllowanceError,
-  readBaseAllowance,
-  readRenames,
+  readComparison,
   type GitRun,
 } from "./ratchet-base-allowance.ts";
 import {
@@ -22,7 +21,6 @@ import {
 import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
-  allowanceFile,
   checkTypeScript,
   committedSeed,
   intersectTypeScriptAllowances,
@@ -81,8 +79,15 @@ function main(argv: string[], git: GitRun): number {
   }
   const mode = modes[0] ?? "--check";
   const args = argv.filter((arg) => !arg.startsWith("--"));
+  const [revision] = args;
+  const comparisonRequest =
+    mode === "--committed"
+      ? args.length === 1 && revision !== undefined
+        ? ({ mode, revision } as const)
+        : undefined
+      : ({ mode: mode === "--staged" ? "--staged" : "--check" } as const);
   if (
-    (mode === "--committed" && args.length !== 1) ||
+    comparisonRequest === undefined ||
     (mode === "--staged" && args.length !== 0)
   ) {
     console.error("usage: --staged or --committed <comparison-revision>");
@@ -109,7 +114,11 @@ function main(argv: string[], git: GitRun): number {
       files: scope,
       sources,
       allowance: {},
-      counts: countCheck({ git, root, base: () => undefined }),
+      counts: {
+        rules: countRules,
+        base: () => undefined,
+        head: () => undefined,
+      },
     });
     writeAllowance(
       mergeAllowances(nextAllowance ?? {}, typescriptAllowance(readAllowance()))
@@ -196,38 +205,19 @@ function main(argv: string[], git: GitRun): number {
     }
     return 0;
   }
-  const revision = mode === "--committed" ? "HEAD" : undefined;
-  const staged = mode === "--staged";
-  const baseOptions = {
-    root,
-    git,
-    baseRef: process.env.RATCHET_BASE_REF ?? "origin/main",
-    comparison: revision ? args[0] : staged ? "HEAD" : undefined,
-    snapshot: revision
-      ? ("committed" as const)
-      : staged
-        ? ("index" as const)
-        : undefined,
-  };
-  let baseAllowance;
-  let renames;
-  let counts;
+  let comparison;
   try {
-    baseAllowance = readBaseAllowance(baseOptions);
-    renames = readRenames(baseOptions);
-    counts = baseCountCheck(baseOptions);
+    comparison = readComparison(
+      { git, root, baseRef: process.env.RATCHET_BASE_REF },
+      comparisonRequest
+    );
   } catch (error) {
     if (!(error instanceof BaseAllowanceError)) throw error;
     console.error(error.message);
     return 1;
   }
-  const allowance = readAllowance(
-    revision
-      ? git("show", `HEAD:${allowanceFile}`)
-      : staged
-        ? git("show", `:${allowanceFile}`)
-        : undefined
-  );
+  const { baseAllowance, renames, counts } = comparison;
+  const allowance = comparison.allowance();
   const { failures } = runRatchet({
     mode: "check",
     files: scope,
@@ -236,33 +226,28 @@ function main(argv: string[], git: GitRun): number {
     baseAllowance: lintAllowance(baseAllowance),
     renames,
     counts,
-    introduced: introducedRules(
-      counts.base(configFile),
-      counts.head(configFile)
-    ),
+    introduced: comparison.introduced(),
   });
   if (scope === undefined) {
     const head =
-      mode === "--check"
-        ? readBaseAllowance({ root, git, snapshot: "index" })
-        : baseAllowance;
+      mode === "--check" ? comparison.readHeadAllowance() : undefined;
     const seed =
       Object.keys(typescriptAllowance(baseAllowance)).length === 0 &&
       Object.keys(typescriptAllowance(allowance)).length > 0
         ? mode === "--check"
-          ? committedSeed(git, baseOptions.baseRef)
+          ? committedSeed(git, comparison.baseRef)
           : reviewedSeed(
               git,
               allowance,
-              baseOptions.comparison ?? "HEAD",
-              revision
+              comparison.seedComparison,
+              comparison.seedCandidate
             )
         : undefined;
     failures.push(
       ...checkTypeScript(
-        trackedJavaScript(git, revision),
+        comparison.trackedJavaScript(),
         allowance,
-        mode === "--check"
+        head !== undefined
           ? intersectTypeScriptAllowances(seed ?? baseAllowance, head)
           : (seed ?? baseAllowance)
       )
