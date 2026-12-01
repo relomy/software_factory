@@ -2,6 +2,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import type { Allowance } from "./ratchet.ts";
 
+export const allowanceFile = "scripts/ratchet-allowance.json";
+
 // Parses and validates the Allowance; `contents` defaults to the file at `path`.
 export function readAllowance(
   path: string,
