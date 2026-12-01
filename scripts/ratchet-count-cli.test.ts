@@ -112,9 +112,11 @@ test("a renamed file is compared with its pre-move content and carries its entry
   ok(run());
   write("moved.ts", lines(302));
   git("add", "moved.ts");
+  write("moved.ts", lines(305));
   const staged = run("--staged");
   assert.equal(staged.status, 1, staged.stderr);
   assert.match(staged.stderr, grew(301, 302, "moved.ts"));
+  assert.match(run().stderr, grew(301, 305, "moved.ts"));
   git("commit", "-qm", "move and grow");
   const committed = run("--committed", "origin/main");
   assert.equal(committed.status, 1, committed.stderr);

@@ -1,8 +1,10 @@
-// Reads the allowance at the merge-base so checked-in allowance changes can
-// only tighten the ratchet. Repositories without remotes use their starting
-// commit, as factory run repositories are deliberately remote-free.
+// Selects the ratchet comparison and reads evidence from its two snapshots.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { allowanceFile, readAllowance } from "./ratchet-allowance-file.ts";
+import { countRules } from "./ratchet-count-rules.ts";
+import { configFile, introducedRules } from "./ratchet-new-entries.ts";
+import { trackedJavaScript } from "./ratchet-typescript.ts";
 import type { Allowance } from "./ratchet.ts";
 
 export class BaseAllowanceError extends Error {}
@@ -18,16 +20,79 @@ export type BaseOptions = {
   snapshot?: "index" | "committed";
 };
 
-export function readBaseAllowance(options: BaseOptions): Allowance {
-  const git = options.git;
+type ComparisonRequest =
+  { mode: "--check" | "--staged" } | { mode: "--committed"; revision: string };
+
+export function readComparison(
+  {
+    git,
+    root,
+    baseRef = "origin/main",
+  }: Pick<BaseOptions, "git" | "root" | "baseRef">,
+  request: ComparisonRequest
+) {
+  const { mode } = request;
+  const committed = mode === "--committed";
+  const comparison = committed
+    ? request.revision
+    : mode === "--staged"
+      ? "HEAD"
+      : undefined;
+  const snapshot = committed
+    ? "committed"
+    : mode === "--staged"
+      ? "index"
+      : undefined;
+  const options: BaseOptions = { git, root, baseRef, comparison, snapshot };
   const base = resolveBase(options);
+  const baseAllowance = allowanceAt(options, base);
+  const renames = renamesSince(options, base);
+  const changed = changedSince(options, base);
+  const candidateRevision = committed ? "HEAD" : undefined;
+  const prefix = snapshot ? `${candidateRevision ?? ""}:` : undefined;
+  const baseFile = (file: string) =>
+    base ? gitFile(git, `${base}:${file}`) : undefined;
+  const headFile = (file: string) =>
+    prefix === undefined
+      ? worktreeFile(root, file)
+      : gitFile(git, prefix + file);
+  return {
+    baseAllowance,
+    renames,
+    counts: { rules: countRules, base: baseFile, head: headFile, changed },
+    allowance: () =>
+      readAllowance(
+        join(root, allowanceFile),
+        prefix === undefined ? undefined : git("show", prefix + allowanceFile)
+      ),
+    introduced: () =>
+      introducedRules(baseFile(configFile), headFile(configFile)),
+    trackedJavaScript: () => trackedJavaScript(git, candidateRevision),
+    // The default TypeScript check also limits the allowance against HEAD.
+    readHeadAllowance: () =>
+      readBaseAllowance({ root, git, snapshot: "index" }),
+    seedComparison: comparison ?? "HEAD",
+    seedCandidate: candidateRevision,
+    baseRef,
+  };
+}
+
+export function readBaseAllowance(options: BaseOptions): Allowance {
+  return allowanceAt(options, resolveBase(options));
+}
+
+function allowanceAt(
+  options: BaseOptions,
+  base: string | undefined
+): Allowance {
+  const git = options.git;
   if (!base)
     return JSON.parse(
-      readFileSync(allowancePath(options.root), "utf8")
+      readFileSync(join(options.root, allowanceFile), "utf8")
     ) as Allowance;
   let serialized: string;
   try {
-    serialized = git("show", `${base}:scripts/ratchet-allowance.json`);
+    serialized = git("show", `${base}:${allowanceFile}`);
   } catch {
     return {};
   }
@@ -38,21 +103,19 @@ export function readBaseAllowance(options: BaseOptions): Allowance {
   return parsed as Allowance;
 }
 
-// Reads a file's content at the comparison base, or undefined when the base has
-// no such file. Resolves the base like `readBaseAllowance`, so it fails closed
-// the same way when the merge-base cannot be found.
-export function readBaseFile(
-  options: BaseOptions
-): (path: string) => string | undefined {
-  const base = resolveBase(options);
-  if (!base) return () => undefined;
-  return (path) => gitFile(options.git, `${base}:${path}`);
+function worktreeFile(root: string, file: string): string | undefined {
+  try {
+    return readFileSync(join(root, file), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 // A tree-ish path such as `HEAD:a.ts` or `:a.ts` (the index). Returns undefined
 // when the tree has no such file, which `cat-file -e` reports by failing; any
 // other failure surfaces from `show`.
-export function gitFile(git: GitRun, spec: string): string | undefined {
+function gitFile(git: GitRun, spec: string): string | undefined {
   try {
     git("cat-file", "-e", spec);
   } catch {
@@ -66,17 +129,10 @@ export function gitFile(git: GitRun, spec: string): string | undefined {
 // or HEAD for `--committed`. Renamed-to paths are included. Undefined when there
 // is no base, so every listed file is compared. Fails closed when Git cannot list
 // the changes.
-export function readChangedFiles(
-  options: BaseOptions
-): Set<string> | undefined {
-  const base = resolveBase(options);
+function changedSince(options: BaseOptions, base: string | undefined) {
   if (!base) return undefined;
   try {
-    const args = ["diff", "-M", "--name-only", "-z"];
-    if (options.snapshot === "index") args.push("--cached");
-    args.push(base);
-    if (options.snapshot === "committed") args.push("HEAD");
-    const names = options.git(...args).split("\0");
+    const names = snapshotDiff(options, base, "--name-only");
     if (!options.snapshot) {
       const untracked = ["ls-files", "--others", "--exclude-standard", "-z"];
       names.push(...options.git(...untracked).split("\0"));
@@ -92,7 +148,6 @@ export function readChangedFiles(
 export function readRenames(
   options: BaseOptions
 ): { from: string; to: string }[] {
-  const git = options.git;
   let base: string | undefined;
   try {
     base = resolveBase(options);
@@ -100,13 +155,18 @@ export function readRenames(
     if (error instanceof BaseAllowanceError) throw error;
     throw renameFailure();
   }
+  return renamesSince(options, base);
+}
+
+function renamesSince(options: BaseOptions, base: string | undefined) {
   if (!base) return [];
   try {
-    const args = ["diff", "-M", "--diff-filter=R", "--name-status", "-z"];
-    if (options.snapshot === "index") args.push("--cached");
-    args.push(base);
-    if (options.snapshot === "committed") args.push("HEAD");
-    const fields = git(...args).split("\0");
+    const fields = snapshotDiff(
+      options,
+      base,
+      "--diff-filter=R",
+      "--name-status"
+    );
     const renames = [];
     for (let index = 0; index + 2 < fields.length; index += 3) {
       renames.push({ from: fields[index + 1]!, to: fields[index + 2]! });
@@ -115,6 +175,14 @@ export function readRenames(
   } catch {
     throw renameFailure();
   }
+}
+
+function snapshotDiff(options: BaseOptions, base: string, ...flags: string[]) {
+  const args = ["diff", "-M", ...flags, "-z"];
+  if (options.snapshot === "index") args.push("--cached");
+  args.push(base);
+  if (options.snapshot === "committed") args.push("HEAD");
+  return options.git(...args).split("\0");
 }
 
 function renameFailure(): BaseAllowanceError {
@@ -194,8 +262,4 @@ function mergeBaseWithHead(
       `ratchet: cannot find a merge-base of ${revision} and HEAD; fetch the comparison history (git fetch --unshallow origin)`
     );
   }
-}
-
-function allowancePath(root: string): string {
-  return join(root, "scripts", "ratchet-allowance.json");
 }

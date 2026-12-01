@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { allowanceFile } from "./ratchet-allowance-file.ts";
 import { isJavaScriptPath } from "./ratchet-javascript-path.ts";
 import type { GitRun } from "./ratchet-base-allowance.ts";
 import {
@@ -9,7 +10,6 @@ import {
 } from "./ratchet.ts";
 
 export const typescriptRule = "typescript-only";
-export const allowanceFile = "scripts/ratchet-allowance.json";
 const prePilotRevision = "877d6ddcf073de9ad86a747b46217f0aedc1a91c";
 // SHA-256 of the sorted JavaScript path array from the reviewed pilot. A squash
 // merge can leave the reviewed Git object outside the default branch history.

@@ -7,7 +7,7 @@ import test from "node:test";
 import {
   BaseAllowanceError,
   readBaseAllowance,
-  readChangedFiles,
+  readComparison,
   readRenames,
 } from "./ratchet-base-allowance.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
@@ -140,26 +140,48 @@ test("lists the files that differ from the base in the tree being checked", (t) 
   const root = repository();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = gitAt(root);
+  const original = "export const original = true;\n";
+  writeFileSync(join(root, "a.ts"), original);
+  git("add", "a.ts");
+  git("commit", "-qm", "add the original file");
   const base = git("rev-parse", "HEAD").trim();
-  const options = { git, root, comparison: base };
-  git("mv", "scripts/ratchet-allowance.json", "scripts/moved.json");
-  git("commit", "-qm", "move the allowance");
+  const options = { git, root, baseRef: base };
+  git("mv", "a.ts", "moved.ts");
+  git("commit", "-qm", "rename the original file");
   writeFileSync(join(root, "staged.ts"), "export {};\n");
   git("add", "staged.ts");
+  writeFileSync(join(root, "staged.ts"), "export const unstaged = true;\n");
   writeFileSync(join(root, "untracked.ts"), "export {};\n");
-  const committed = readChangedFiles({ ...options, snapshot: "committed" });
-  assert.deepEqual([...(committed ?? [])], ["scripts/moved.json"]);
-  const index = readChangedFiles({ ...options, snapshot: "index" });
-  assert.deepEqual([...(index ?? [])].sort(), [
-    "scripts/moved.json",
-    "staged.ts",
-  ]);
-  const worktree = readChangedFiles(options);
-  assert.deepEqual([...(worktree ?? [])].sort(), [
-    "scripts/moved.json",
+  const dirty = original + "\n";
+  writeFileSync(join(root, "moved.ts"), dirty);
+  const committed = readComparison(options, {
+    mode: "--committed",
+    revision: base,
+  });
+  assert.deepEqual([...(committed.counts.changed ?? [])], ["moved.ts"]);
+  const rename = committed.renames.find(({ to }) => to === "moved.ts");
+  assert.deepEqual(rename, { from: "a.ts", to: "moved.ts" });
+  assert.ok(rename);
+  assert.equal(committed.counts.base(rename.from), original);
+  assert.deepEqual(committed.baseAllowance[rename.from], { rule: 1 });
+  assert.equal(committed.counts.base("moved.ts"), undefined);
+  assert.equal(committed.counts.head("moved.ts"), original);
+  assert.equal(committed.counts.head("staged.ts"), undefined);
+  assert.equal(committed.counts.head("untracked.ts"), undefined);
+  const index = readComparison(options, { mode: "--staged" });
+  assert.deepEqual([...(index.counts.changed ?? [])], ["staged.ts"]);
+  assert.equal(index.counts.head("staged.ts"), "export {};\n");
+  const worktree = readComparison(options, { mode: "--check" });
+  assert.deepEqual([...(worktree.counts.changed ?? [])].sort(), [
+    "moved.ts",
     "staged.ts",
     "untracked.ts",
   ]);
+  assert.equal(
+    worktree.counts.head("staged.ts"),
+    "export const unstaged = true;\n"
+  );
+  assert.equal(worktree.counts.head("moved.ts"), dirty);
 });
 
 test("the changed files are unknown without a base and fail closed when Git cannot list them", (t) => {
@@ -170,14 +192,22 @@ test("the changed files are unknown without a base and fail closed when Git cann
     rmSync(root, { recursive: true, force: true });
   });
   createScratchRepo(empty);
-  assert.equal(readChangedFiles({ git: gitAt(empty), root: empty }), undefined);
+  mkdirSync(join(empty, "scripts"));
+  writeFileSync(join(empty, "scripts/ratchet-allowance.json"), "{}\n");
+  assert.equal(
+    readComparison({ git: gitAt(empty), root: empty }, { mode: "--check" })
+      .counts.changed,
+    undefined
+  );
   const git = gitAt(root);
   const broken = (...args: string[]) => {
-    if (args[0] === "diff") throw new Error("diff failed");
+    if (args[0] === "diff" && args.includes("--name-only")) {
+      throw new Error("diff failed");
+    }
     return git(...args);
   };
   assert.throws(
-    () => readChangedFiles({ git: broken, root, comparison: "HEAD" }),
+    () => readComparison({ git: broken, root }, { mode: "--staged" }),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
@@ -201,20 +231,27 @@ test("a committed comparison reads the merge-base with HEAD and fails closed wit
   git("commit", "-qam", "main moves on");
   const tip = git("rev-parse", "HEAD").trim();
   git("checkout", "-q", "work");
-  const options = {
-    git,
-    root,
-    comparison: tip,
-    snapshot: "committed" as const,
-  };
-  assert.deepEqual(readBaseAllowance(options), { "a.ts": { rule: 1 } });
-  assert.deepEqual([...(readChangedFiles(options) ?? [])], ["work.ts"]);
+  writeFileSync(join(root, "scripts/ratchet-allowance.json"), "{}\n");
+  writeFileSync(join(root, "dirty.js"), "export {};\n");
+  git("add", "dirty.js");
+  const comparison = readComparison(
+    { git, root },
+    { mode: "--committed", revision: tip }
+  );
+  assert.deepEqual(comparison.baseAllowance, { "a.ts": { rule: 1 } });
+  assert.deepEqual(comparison.allowance(), { "a.ts": { rule: 1 } });
+  assert.deepEqual(comparison.trackedJavaScript(), []);
+  assert.deepEqual([...(comparison.counts.changed ?? [])], ["work.ts"]);
   const noMergeBase = (...args: string[]) => {
     if (args[0] === "merge-base") throw new Error("no merge base");
     return git(...args);
   };
   assert.throws(
-    () => readBaseAllowance({ ...options, git: noMergeBase }),
+    () =>
+      readComparison(
+        { root, git: noMergeBase },
+        { mode: "--committed", revision: tip }
+      ),
     (error: unknown) =>
       error instanceof BaseAllowanceError &&
       !error.message.includes("\n") &&
