@@ -12,6 +12,12 @@ import { join } from "node:path";
 // No auto-restore. `git(args)` runs git in the source repository; the caller owns that dependency.
 const REMOTES = "refs/remotes/";
 
+/** @returns {string[] | undefined} */
+export function sourceGitChangesFrom(error) {
+  const changes = error?.sourceGitChanges;
+  return Array.isArray(changes) ? changes : undefined;
+}
+
 export async function openSourceGitGuard({ git, taskBranch }) {
   const gitDir = await git(["rev-parse", "--absolute-git-dir"]);
   const commonDir = await git([
