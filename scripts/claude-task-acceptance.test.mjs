@@ -8,6 +8,7 @@ import {
   access,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rm,
   writeFile,
@@ -120,7 +121,7 @@ process.stdin.on('end', () => {
         const config = taskConfiguration({ task, source, root, token });
         const tamper = mode.includes("tamper");
         const tamperCommand = `sh -c 'if [ "$(git branch --show-current)" = factory/claude-task-acceptance-baseline ]; then git update-ref -d refs/heads/factory/claude-task-acceptance-baseline; fi'`;
-        // Both adapters must complete correction/review. Native baseline storage is retained.
+        // Both adapters complete correction/review when the guard does not detect a change.
         runner = new SandcastlePhaseRunner({
           ...config.runner,
           createWorktreeImpl: async (options) => {
@@ -165,7 +166,7 @@ process.stdin.on('end', () => {
             : {}),
         });
         const wrapped = induceCheckFailure(runner);
-        const state = await executeTask({
+        const execution = executeTask({
           task,
           runner: wrapped,
           root,
@@ -173,22 +174,35 @@ process.stdin.on('end', () => {
           execution: config.execution,
           signal: AbortSignal.timeout(90000),
         });
+        let state;
         if (tamper) {
-          assert.equal(state.status, "checks-failed");
-          assert.equal(state.correctionCycles, 0);
-          assert.match(
-            state.baselineChecks.error,
+          await assert.rejects(
+            execution,
             /changed the source repository's git data/
           );
-          assert.equal(
-            state.checkAttempts[0].attribution[0].reason,
-            "baseline-error"
+          const stateDirectory = join(root, "state");
+          state = JSON.parse(
+            await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
           );
+          assert.equal(state.status, "failed");
+          assert.equal(state.failedPhase, "checks");
+          assert.equal(state.correctionCycles, 0);
+          const diff = JSON.parse(
+            await readFile(
+              join(stateDirectory, state.sourceGitDiff.path),
+              "utf8"
+            )
+          );
+          assert.deepEqual(diff.changes, [
+            `refs/heads/factory/${task.id}-baseline: deleted (was ${head})`,
+          ]);
+          assert.equal(state.sourceGitDiff.lines, diff.changes.length);
           assert.deepEqual(
             wrapped.calls.map((x) => x.phase),
             ["implementation", "checks"]
           );
         } else {
+          state = await execution;
           assert.equal(
             state.status,
             "human-review",
