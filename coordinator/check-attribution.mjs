@@ -21,6 +21,8 @@
 // finding. Limit: a failure is identified by its check name (`check-NN` or `setup`, the prefix the runner puts on
 // each finding; other findings are identified by their full text). A check that fails differently on both commits is
 // labelled pre-existing.
+import { sourceGitChangesFrom } from "./source-git-guard.mjs";
+
 export async function runChecksAndAttribute({ head, baseCommit }, { runner }) {
   const checks = await runner.head(head);
   if (checks.result !== "failed") return { ...checks, failures: [] };
@@ -46,6 +48,7 @@ async function baselineOutcome({ head, baseCommit, runner }) {
   try {
     baseline = await runner.baseline(baseCommit);
   } catch (error) {
+    if (sourceGitChangesFrom(error)) throw error;
     return {
       unknown: {
         reason: "baseline-error",

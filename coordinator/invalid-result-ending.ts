@@ -5,6 +5,7 @@ import { persist } from "./run-persistence.mjs";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { postUnparsedReview } from "./publication.mjs";
+import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 
 interface InvalidResultEndingScope {
   state: SavedRun;
@@ -32,7 +33,7 @@ export function makeInvalidResultEnding({
 }: InvalidResultEndingScope) {
   // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
   // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published. The end is
-  // `invalid-result` whether or not the checks complete: a checks error is recorded on the phase's entry (and shown in
+  // `invalid-result` after ordinary checks errors, which are recorded on the phase's entry (and shown in
   // the report), because the model's unusable report, not the checks, is why a human decides.
   const endOnInvalidResult = async (error: InvalidResultError) => {
     if (error.phase === "review") return await endOnUnreadableReview(error);
@@ -45,8 +46,8 @@ export function makeInvalidResultEnding({
       try {
         await attributedChecks(error.head);
       } catch (checksError) {
-        // An abort ends the run as it does anywhere else; any other checks error is only recorded.
-        if (signal?.aborted) throw checksError;
+        if (signal?.aborted || sourceGitChangesFrom(checksError))
+          throw checksError;
         if (!entry)
           throw new Error(
             "The saved run's history holds no invalid-result entry for the checks error; inspect the saved run",

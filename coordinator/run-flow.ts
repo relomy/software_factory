@@ -5,6 +5,7 @@ import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { finish } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.mjs";
 import { setupFinding } from "./sandbox-setup.mjs";
+import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.mjs";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.mjs";
@@ -206,23 +207,21 @@ export async function runFlow({
     state.error = error instanceof Error ? error.message : String(error);
     // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
     // run evidence, and the state and report keep a short preview with a pointer to it.
-    if (Array.isArray(error?.sourceGitChanges)) {
+    const changes = sourceGitChangesFrom(error);
+    if (changes) {
       const failed = state.history.at(-1);
       const evidence = await writePhaseEvidence(
         stateDirectory,
         task.id,
         "source-git-diff",
         failed?.attempt ?? 1,
-        { changes: error.sourceGitChanges }
+        { changes }
       );
       failed?.evidence?.push(evidence);
-      state.sourceGitChanges = error.sourceGitChanges.slice(
-        0,
-        SOURCE_GIT_PREVIEW_LINES
-      );
+      state.sourceGitChanges = changes.slice(0, SOURCE_GIT_PREVIEW_LINES);
       state.sourceGitDiff = {
         path: evidence.path,
-        lines: error.sourceGitChanges.length,
+        lines: changes.length,
       };
     }
     // finish() moves currentPhase to "finished"; keep the phase that failed.
