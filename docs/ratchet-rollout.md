@@ -103,15 +103,9 @@ PR, never inside a feature PR. Use `npm run ratchet:shrink` to remove obsolete
 entries and `npm run ratchet:report` to list the live JavaScript paths under the
 rule's `paths` field.
 
-The rollout verifies the exact seed using the JavaScript inventory from
-`1c10d626678b760b9bd3b8a35920d229b9c9c797`, after the TypeScript tooling
-pilot. A base advance such as a README edit can leave that inventory intact
-through a PR comparison, rebase, or squash merge. Bootstrap requires both the
-rollout parent and the comparison history to precede activation. Subsequent
-commits may only remove TypeScript-only entries. Running `--init` preserves
-those entries. Remove the one-time bootstrap code and its activation tests
-once the default branch contains the seed and CI's comparison revision
-includes it.
+A `typescript-only` entry can only be removed, never added or raised: the
+Allowance growth guard compares it with the merge-base, so an empty base
+Allowance admits no JavaScript. Running `--init` preserves those entries.
 
 Pre-commit checks the index against HEAD even when only the Allowance changed.
 Intent-to-add paths enter the inventory when their contents are staged.

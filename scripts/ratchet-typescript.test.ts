@@ -18,9 +18,6 @@ import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 const root = join(import.meta.dirname, "..");
 const allowance = "scripts/ratchet-allowance.json";
 const rule = "typescript-only";
-const reviewed = "1c10d626678b760b9bd3b8a35920d229b9c9c797";
-const prePilot = "877d6ddcf073de9ad86a747b46217f0aedc1a91c";
-const inventoryHistory = ["log", "--format=%H", "--diff-filter=A", "--"];
 
 function fixture(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "ratchet-typescript-"));
@@ -117,71 +114,26 @@ test("committed lint detects allowance growth against the previous push tip even
   assert.match(result.stderr, /new\.js:1:1: typescript-only: allowance grew/);
 });
 
-test("the exact seed activates once across a README-only base advance", (t) => {
+test("with an empty base Allowance, any typescript-only entry is allowance growth", (t) => {
   const { git, run, write } = fixture(t);
-  const pinExists =
-    spawnSync("git", ["cat-file", "-e", reviewed], { cwd: root }).status === 0;
-  const inventory = pinExists
-    ? reviewed
-    : execFileSync(
-        "git",
-        [...inventoryHistory, "scripts/ratchet-typescript.ts"],
-        {
-          cwd: root,
-          encoding: "utf8",
-        }
-      )
-        .trim()
-        .split("\n")
-        .at(-1)!;
-  git("fetch", "-q", root, inventory);
-  git("reset", "--mixed", prePilot);
-  write("README.md", "Updated README\n");
-  git("add", "README.md");
-  git("commit", "-qm", "advance the base");
-  const advanced = git("rev-parse", "HEAD");
-  const seed = JSON.parse(git("show", `${inventory}:${allowance}`));
-  // Only the TypeScript rule seeds: max-lines entries would compare lengths across the base.
-  for (const rules of Object.values<Record<string, number>>(seed))
-    for (const id of Object.keys(rules)) if (id !== rule) delete rules[id];
-  const paths = git("ls-tree", "-rz", "--name-only", inventory).split("\0");
-  for (const path of paths) {
-    if (/\.(?:js|mjs|cjs|jsx)$/.test(path)) (seed[path] ??= {})[rule] = 1;
-  }
-  git("reset", "--mixed", pinExists ? reviewed : prePilot);
-  git("read-tree", inventory);
-  write(allowance, JSON.stringify({ ...seed, "extra.js": { [rule]: 1 } }));
-  write("extra.js", "export const value = 1;\n");
-  git("add", allowance, "extra.js");
-  const rejected = run("--staged");
-  assert.equal(rejected.status, 1, rejected.stderr);
-  assert.match(rejected.stderr, /extra\.js:.*allowance grew/);
-  git("rm", "-f", "extra.js");
-  write(allowance, JSON.stringify(seed));
-  git("add", allowance);
-  assert.equal(run("--staged").status, 0);
-  git("commit", "-qm", "activate the TypeScript ratchet");
-  assert.equal(run("--committed", advanced).status, 0);
-  git("update-ref", "refs/remotes/origin/main", advanced);
-  assert.equal(run().status, 0);
-  git("commit", "--allow-empty", "-qm", "another commit");
-  const replay = run("--committed", prePilot);
-  assert.equal(replay.status, 1, replay.stderr);
-  assert.match(replay.stderr, /typescript-only: allowance grew/);
-  git("reset", "--soft", advanced);
-  const escaped = rule.replace("only", "\\u006fnly");
-  write(allowance, JSON.stringify(seed).replaceAll(rule, escaped));
-  git("add", "README.md", allowance);
-  assert.equal(run("--staged").status, 0);
-  git("commit", "-qm", "squash the pilot and rollout");
-  assert.equal(run("--committed", advanced).status, 0);
-  write(allowance, "{}\n");
-  git("commit", "-qm", "remove the seed", allowance);
-  write(allowance, JSON.stringify(seed));
-  git("add", allowance);
-  const reactivation = run("--staged");
-  assert.equal(reactivation.status, 1, reactivation.stderr);
-  assert.match(reactivation.stderr, /typescript-only: allowance grew/);
+  const previousTip = git("rev-parse", "HEAD");
+  git("update-ref", "refs/remotes/origin/main", previousTip);
+  write("old.js", "export const value = 1;\n");
+  write(allowance, JSON.stringify({ "old.js": { [rule]: 1 } }));
+  git("add", "old.js", allowance);
+  const staged = run("--staged");
+  assert.equal(staged.status, 1, staged.stderr);
+  assert.match(staged.stderr, /old\.js:1:1: typescript-only: allowance grew/);
+  git("commit", "-qm", "list JavaScript in an empty Allowance");
+  const committed = run("--committed", previousTip);
+  assert.equal(committed.status, 1, committed.stderr);
+  assert.match(
+    committed.stderr,
+    /old\.js:1:1: typescript-only: allowance grew/
+  );
+  const local = run();
+  assert.equal(local.status, 1, local.stderr);
+  assert.match(local.stderr, /old\.js:1:1: typescript-only: allowance grew/);
 });
 
 test("pre-commit checks an Allowance-only change from the index", (t) => {
