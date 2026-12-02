@@ -1,0 +1,142 @@
+// Retention of Explore experiment evidence and rendering of the saved report. The report text is replayed by `explore
+// publish`, so its format is fixed. Private to `coordinator/explore.mjs`.
+import { join } from "node:path";
+import { lstatSync } from "node:fs";
+import { writePrivate } from "../private-files.mjs";
+import { exploreContextReport } from "../explore-context.mjs";
+
+const EXPLORE_SECTIONS = {
+  question: "Question and scope",
+  reproduction: "Reproduction: expected and observed",
+  findings: "Findings and evidence",
+  competingExplanations: "Competing explanations",
+  solutions: "Potential solutions and regression risks",
+  nextAction: "Recommended next action",
+  limitations: "Limitations and omitted context",
+  conclusion: "Qualified conclusion",
+};
+
+interface ExploreExperiment {
+  name: string;
+  condition: string;
+  commands: string;
+  changes: string;
+  expected: string;
+  observed: string;
+  artifacts: string[];
+}
+
+interface ExploreOutput {
+  [section: string]: unknown;
+  baseline: string;
+  experiments: ExploreExperiment[];
+  missingEvidence: string;
+  unavailableArtifacts?: string[];
+}
+
+interface ExploreReportState {
+  writerIdentity?: unknown;
+  modelObservations?: unknown[];
+  linkedContext: unknown;
+  experimentalEvidence?: string;
+}
+
+interface ExploreReportOptions {
+  modelSelection?: { provider: string; model: string };
+}
+
+interface ExploreReportInputs {
+  state: ExploreReportState;
+  options: ExploreReportOptions;
+  directory: string;
+  id: string;
+  head: string;
+  evidenceDirectory: string;
+}
+
+export function createExploreReports({
+  state,
+  options,
+  directory,
+  id,
+  head,
+  evidenceDirectory,
+}: ExploreReportInputs) {
+  const retainExperiments = (output: ExploreOutput) => {
+    output.unavailableArtifacts = [
+      ...new Set(
+        output.experiments.flatMap((experiment) => experiment.artifacts)
+      ),
+    ].filter((name) => {
+      const parts = name.split("/");
+      if (
+        parts.some((part) => !part || part === "." || part === "..") ||
+        name.includes("\\")
+      )
+        return true;
+      try {
+        let path = evidenceDirectory;
+        if (!lstatSync(path).isDirectory()) return true;
+        for (const [index, part] of parts.entries()) {
+          path = join(path, part);
+          const entry = lstatSync(path);
+          if (
+            index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory()
+          )
+            return true;
+        }
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    state.experimentalEvidence = join(
+      directory,
+      "evidence",
+      id,
+      "experiments.json"
+    );
+    writePrivate(
+      state.experimentalEvidence,
+      JSON.stringify(
+        {
+          startingCommit: head,
+          baseline: output.baseline,
+          experiments: output.experiments,
+          missingEvidence: output.missingEvidence,
+          unavailableArtifacts: output.unavailableArtifacts,
+        },
+        null,
+        2
+      )
+    );
+    return output;
+  };
+  const renderReport = (output: ExploreOutput, heading: string) =>
+    `<!-- software-factory-explore:${id} -->\n## Explore: ${heading}\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\n` +
+    (options.modelSelection
+      ? `Requested model: ${options.modelSelection.provider} / ${options.modelSelection.model}\nResolved model observations: ${JSON.stringify(state.modelObservations?.length ? state.modelObservations : "unknown")}\n\n`
+      : "") +
+    Object.entries(EXPLORE_SECTIONS)
+      .map(
+        ([key, title]) =>
+          `### ${title}\n\n${output[key]}${key === "conclusion" ? `\n\nEvidence qualification: ${output.missingEvidence}${output.unavailableArtifacts?.length ? `\n\nMissing or unavailable material artifacts: ${output.unavailableArtifacts.join(", ")}. Conclusions relying on these artifacts remain unverified; inline observations alone are retained.` : ""}` : ""}`
+      )
+      .join("\n\n") +
+    `\n\n### Baseline and experimental observations\n\n${output.baseline}\n\nTemporary changes are disposable investigation work, not a delivered fix.\n\n` +
+    (output.experiments.length
+      ? output.experiments
+          .map(
+            (experiment) =>
+              `#### ${experiment.name}\n\nCondition: ${experiment.condition}\n\nCommands:\n\n\`\`\`text\n${experiment.commands}\n\`\`\`\n\nChanges and relevant snippets (including reverted changes):\n\n\`\`\`diff\n${experiment.changes}\n\`\`\`\n\nExpected: ${experiment.expected}\n\nObserved: ${experiment.observed}\n\nSupplementary private artifacts: ${experiment.artifacts.join(", ") || "None"}`
+          )
+          .join("\n\n")
+      : "No material modified conditions were tested.") +
+    exploreContextReport(state.linkedContext);
+  const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
+    draft
+      ? renderReport(draft, "PARTIAL — deadline-terminated")
+      : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
+        exploreContextReport(state.linkedContext);
+  return { retainExperiments, renderReport, renderDeadlineReport };
+}
