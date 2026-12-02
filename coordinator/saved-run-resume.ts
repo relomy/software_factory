@@ -17,6 +17,10 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 
+type SourceIssueArgument = Parameters<
+  typeof assertSourceAssociation
+>[0]["saved"];
+
 // The saved run is checked where it is loaded below (`parseSavedRun`); every module that reads the record imports its type
 // from here.
 export type { SavedRun };
@@ -83,12 +87,13 @@ export async function resumeOrStartRun({
       );
     // A changed source issue is refused here, before recovery reopens or changes anything. It is
     // separate from the exact execution-configuration comparison and never part of the run's identity.
+    // `state` and `suppliedSource` are unvalidated JSON; only the two issue fields are cast.
     assertSourceAssociation({
-      saved: state.sourceAssociation,
-      supplied: suppliedSource,
+      saved: state.sourceAssociation as SourceIssueArgument,
+      supplied: suppliedSource as SourceIssueArgument,
       taskId: task.id,
       retained,
-    } as Parameters<typeof assertSourceAssociation>[0]);
+    });
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
