@@ -662,19 +662,6 @@ export class SandcastlePhaseRunner {
       preflightPath.split("/").at(-1),
       `${JSON.stringify(boundary, null, 2)}\n`
     );
-    let result;
-    // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
-    // phase and `result` is never assigned.
-    let turn;
-    let read;
-    let accepted = false;
-    // The model's parsed result, once the phase has accepted the final turn's output.
-    let output;
-    // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
-    let continuation;
-    // The final turn's evidence record, once captured.
-    let finalEvidence;
-    let agentTempDirectory;
     // Each model turn's stderr and JSON event stream; see model-failure-output.mjs.
     const failureCapture = createModelFailureCapture();
     const modelLogging = (path) => {
@@ -697,6 +684,19 @@ export class SandcastlePhaseRunner {
         );
       return this.nativeFailure(error, context.signal, phase, count);
     };
+    let result;
+    // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
+    // phase and `result` is never assigned.
+    let turn;
+    let read;
+    let accepted = false;
+    // The model's parsed result, once the phase has accepted the final turn's output.
+    let output;
+    // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
+    let continuation;
+    // The final turn's evidence record, once captured.
+    let finalEvidence;
+    let agentTempDirectory;
     try {
       agentTempDirectory = await this.createAgentTempDirectory();
       boundary.agentTempDirectory = agentTempDirectory;
