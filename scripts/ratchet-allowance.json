@@ -78,7 +78,6 @@
     "typescript-only": 1
   },
   "coordinator/activity.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/activity.test.mjs": {

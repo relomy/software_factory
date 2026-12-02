@@ -4,13 +4,13 @@
 // identity), so it is never a claim about unmanaged runs, other hosts or global inactivity. Reporting is
 // ancillary: every failure here is contained and never changes how an execution ends.
 import { randomUUID } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { recordKind } from "./execution-run.ts";
 import {
-  TERMINAL_STATUSES,
-  executionRun,
-  recordKind,
-} from "./execution-run.ts";
+  assertCanonicalAdmission,
+  issueNeedsAttention,
+  recordEnded,
+} from "./activity/record-state.ts";
 import { savedSourceAssociation } from "./activity/source-association.ts";
 import {
   ACTIVITY_LABEL,
@@ -32,6 +32,15 @@ export {
   taskSourceIssue,
 } from "./activity/source-association.ts";
 export {
+  abandonmentEvidence,
+  assertCanonicalAdmission,
+  exploreFinalEnded,
+  exploreResolved,
+  issueNeedsAttention,
+  recordEnded,
+  recordResolved,
+} from "./activity/record-state.ts";
+export {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,
   SYNC_BUDGET_MS,
@@ -39,20 +48,6 @@ export {
   resolveActivityScope,
   synchronizeActivity,
 } from "./activity/synchronisation.ts";
-
-const OPERATOR_ACTION_OUTCOMES = new Set([
-  "failed",
-  "checks-failed",
-  "needs-human",
-]);
-
-export function issueNeedsAttention(state) {
-  return (
-    state?.publicationNeedsAttention === true ||
-    (state?.activity?.managesAttention === true &&
-      OPERATOR_ACTION_OUTCOMES.has(state.status))
-  );
-}
 
 const SKIP_EXPLANATIONS = {
   "alternate-state-directory":
@@ -63,195 +58,6 @@ const SKIP_EXPLANATIONS = {
   fixture: "the fixture runner makes no GitHub writes",
   "missing-association": "no explicit source issue is associated with this run",
 };
-
-// Explore's end is evidenced by `finalEndedAt`, saved atomically only after runner close and retained-head capture.
-// A saved termination alone is not that evidence: `normal` and `deadline` were saved at an early checkpoint, and the
-// timestamp is an end fact (when the lifecycle ended), never proof of when processes stopped.
-//
-// Legacy records (saved before activity existed, so with no activity facts) have no timestamp. They are accepted only
-// where their own content proves the one save that follows cleanup wrote them. Before `finalEndedAt`, Explore saved
-// its state at checkpoints that carried only `normal` (after the investigation) or `deadline` (before cleanup), and
-// again once after runner close; every other termination value, and the top-level error text, were set only in memory
-// until that last save. An operator abandonment is never cleanup evidence, whatever termination it wrote.
-const EARLY_CHECKPOINT_TERMINATIONS = new Set(["normal", "deadline"]);
-
-export function exploreFinalEnded(record) {
-  if (record.terminationReason == null) return false;
-  if (typeof record.finalEndedAt === "string")
-    return Number.isFinite(Date.parse(record.finalEndedAt));
-  if (record.activity !== undefined || record.activityHistory !== undefined)
-    return false;
-  if (
-    Array.isArray(record.events) &&
-    record.events.some((event) => event?.type === "operator-abandoned")
-  )
-    return false;
-  if (record.endedAt !== undefined) return false;
-  if (typeof record.terminationReason !== "string") return false;
-  if (!EARLY_CHECKPOINT_TERMINATIONS.has(record.terminationReason)) return true;
-  return (
-    record.terminationReason === "normal" && typeof record.error === "string"
-  );
-}
-
-const validTime = (value) =>
-  typeof value === "string" && Number.isFinite(Date.parse(value));
-const nonempty = (value) => typeof value === "string" && value.trim() !== "";
-
-/**
- * The durably saved operator abandonment of one saved record, validated for what it claims: exactly one
- * `operator-abandoned` event, saved after the latest attempt began, whose execution identity (task, kind, run) matches this record, with a reason, a
- * readable decision time and the stopped-work attestation with any supplied evidence reference, over a recorded end (a
- * terminal engine outcome, or an Explore termination with an end time). Pure. Returns `{ present: false }` when the
- * record carries none, `{ present: true, event }` when it is trustworthy, and `{ present: true, problem }` when it
- * is present but ambiguous or corrupt, which is never read as an abandonment and never guessed around.
- *
- * It is the operator's decision, not cleanup evidence: it says nothing about when processes stopped or whether
- * cleanup or publication succeeded.
- */
-export function abandonmentEvidence(record) {
-  const events = Array.isArray(record?.events)
-    ? record.events.filter((event) => event?.type === "operator-abandoned")
-    : [];
-  if (events.length === 0) return { present: false };
-  const problem = (why) => ({ present: true, problem: why });
-  if (events.length > 1) return problem("more than one abandonment is saved");
-  const [event] = events;
-  const kind = recordKind(record);
-  const execution = event.execution;
-  if (!execution || typeof execution !== "object")
-    return problem("it names no execution");
-  if (execution.taskId !== record.taskId || execution.kind !== kind)
-    return problem("it names a different execution");
-  const { runId } = executionRun(record, record.taskId);
-  if ((execution.runId ?? null) !== runId)
-    return problem("it names a different run");
-  if (!validTime(event.at)) return problem("its decision time is unreadable");
-  if (!nonempty(event.reason)) return problem("it records no reason");
-  if (event.attestation?.stoppedWorkAttested !== true)
-    return problem("it lacks the stopped-work attestation");
-  if (
-    event.attestation.evidence !== undefined &&
-    !nonempty(event.attestation.evidence)
-  )
-    return problem("its supplied evidence reference is invalid");
-  // A later attempt supersedes it: the decision is about the execution as it was, never a later one.
-  if (
-    record.events.findLastIndex((e) => e?.type === "activity-attempt-started") >
-    record.events.indexOf(event)
-  )
-    return problem("it predates the latest attempt");
-  const ended =
-    kind === "engine"
-      ? TERMINAL_STATUSES.has(record.status)
-      : typeof record.terminationReason === "string" &&
-        (validTime(record.finalEndedAt) || validTime(record.endedAt));
-  if (!ended) return problem("the record does not carry a recorded end");
-  return { present: true, event };
-}
-
-/**
- * Whether a saved record has a recorded end: an engine record's terminal status, or an Explore record's final-end
- * evidence. An operator abandonment is separate (see `recordResolved`).
- */
-export const recordEnded = (record) =>
-  recordKind(record) === "explore"
-    ? exploreFinalEnded(record)
-    : TERMINAL_STATUSES.has(record.status);
-
-/**
- * Whether a saved record is resolved for admission and repair: it has a recorded end, or (for Explore) trustworthy
- * operator-abandonment evidence. An engine abandonment is saved as a terminal status, so it already counts as ended.
- */
-export const recordResolved = (record) =>
-  recordKind(record) === "explore"
-    ? exploreResolved(record)
-    : TERMINAL_STATUSES.has(record.status);
-
-/**
- * Whether an Explore record is resolved for admission and repair: it carries final-end evidence, or an operator
- * explicitly abandoned it (trustworthy abandonment evidence). Neither proves cleanup beyond what each states.
- */
-export function exploreResolved(record) {
-  if (exploreFinalEnded(record)) return true;
-  const abandonment = abandonmentEvidence(record);
-  return abandonment.present && !abandonment.problem;
-}
-
-// Legacy readiness side files may carry a parent's identity or damaged contents. Execution-shaped records with a
-// borrowed identity remain ambiguous and are refused.
-const LEGACY_SIDE_FILE = /^(publication|answer)-/;
-
-function isLegacySideFile(name, record) {
-  if (!LEGACY_SIDE_FILE.test(name)) return false;
-  return !(
-    Array.isArray(record.history) ||
-    record.kind === "explore" ||
-    record.status === "running" ||
-    TERMINAL_STATUSES.has(record.status)
-  );
-}
-
-/**
- * Refuses managed admission while the canonical directory holds unresolved or ambiguous execution. Run under the
- * existing lease. It reads only the recognized top-level records of this one directory (never a scan of other
- * directories), and skips the selected task's own record, which has its own supported-recovery guards. A lock that
- * is absent, a saved terminal outcome or a manually cleared stale lock is not proof that descendants stopped, so
- * only a saved terminal engine outcome (an operator-abandoned running engine record is saved as one), a
- * final-ended Explore record or an explicitly abandoned Explore record counts as resolved.
- */
-export async function assertCanonicalAdmission({
-  stateDirectory,
-  selectedTaskId,
-}) {
-  const refuse = (name, why) => {
-    throw new Error(
-      `Managed activity refused: ${name} ${why}. Resolve it first (inspect and stop its work, then use a supported resume or explicit abandonment); a missing lock or manually cleared lease does not resolve it`
-    );
-  };
-  for (const name of (await readdir(stateDirectory)).sort()) {
-    if (!name.endsWith(".json") || name === `${selectedTaskId}.json`) continue;
-    let record;
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Re-read and persist label facts in order before any next mutation or retry.
-      record = JSON.parse(await readFile(join(stateDirectory, name), "utf8"));
-    } catch {
-      if (LEGACY_SIDE_FILE.test(name)) continue;
-      refuse(name, "is corrupt or unreadable");
-    }
-    if (!record || typeof record !== "object" || Array.isArray(record)) {
-      if (LEGACY_SIDE_FILE.test(name)) continue;
-      refuse(name, "is not a recognizable record");
-    }
-    if (typeof record.taskId !== "string") continue;
-    if (record.taskId !== basename(name, ".json")) {
-      if (isLegacySideFile(name, record)) continue;
-      refuse(name, "has an identity that does not match its filename");
-    }
-    const abandonment = abandonmentEvidence(record);
-    if (recordKind(record) === "explore") {
-      if (exploreResolved(record)) continue;
-      refuse(
-        name,
-        abandonment.problem
-          ? `is an Explore record whose abandonment evidence cannot be trusted (${abandonment.problem})`
-          : "is an Explore record without trustworthy final-end evidence"
-      );
-    }
-    if (TERMINAL_STATUSES.has(record.status)) continue;
-    if (abandonment.present)
-      refuse(
-        name,
-        `is not ended and its abandonment evidence cannot be trusted (${abandonment.problem ?? "it is not ended"})`
-      );
-    refuse(
-      name,
-      record.status === "running"
-        ? `is an unresolved running execution${record.sourceAssociation ? "" : " (legacy, no source association)"}`
-        : "has an unrecognized status"
-    );
-  }
-}
 
 /**
  * Decides this execution's policy under the lease and returns its lifecycle controller. Throws only for an
