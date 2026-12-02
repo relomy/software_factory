@@ -19,6 +19,7 @@ import {
   type FunctionBody,
 } from "./test-inventory-block-bodies.ts";
 import type { Block, Substitution } from "./test-inventory-block.ts";
+import type { Rewriter } from "./test-inventory-drop-ledger.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import { type Token } from "./test-inventory-lexer.ts";
 import { isMethodSymbol } from "./test-inventory-method.ts";
@@ -40,7 +41,8 @@ import type { ParsedSource, Statement } from "./test-inventory-source.ts";
 export function compareExtraction(
   blocks: Block[],
   substitutions: Substitution[],
-  head: ParsedSource
+  head: ParsedSource,
+  drops?: Rewriter
 ): Comparison {
   const rules = compileRules(substitutions, blocks);
   const findings: Finding[] = [];
@@ -48,7 +50,15 @@ export function compareExtraction(
   const homes = new Set<Statement>();
   for (const block of blocks) {
     block.tokens.forEach((token) => inside.add(token));
-    const wanted = block.statements.map((s) => substitute(s, rules));
+    const className = isMethodSymbol(block.spec.symbol)
+      ? block.spec.symbol.split(".")[0]
+      : undefined;
+    const wanted = block.statements.map((s) =>
+      substitute(
+        { tokens: drops?.rewrite(s.tokens, className) ?? s.tokens },
+        rules
+      )
+    );
     const candidates = functionsOf(head).flatMap((fn) => {
       const plan = align(
         wanted.map((tokens) => keyOf(tokens.map((token) => token.key))),
@@ -80,7 +90,11 @@ export function compareExtraction(
     findings.push(...extraction(wanted, found.fn, found.plan));
   }
   return {
-    findings: [...appliedRenames(rules), ...findings],
+    findings: [
+      ...appliedRenames(rules),
+      ...(drops?.findings() ?? []),
+      ...findings,
+    ],
     inside,
     homes: [...homes],
   };

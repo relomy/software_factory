@@ -14,10 +14,12 @@ import {
   type BlockSpec,
   type Substitution,
 } from "./test-inventory-block.ts";
-import { spelling } from "./test-inventory-block-nested.ts";
+import { dropLedgers } from "./test-inventory-drop-ledger.ts";
+import { keptClass } from "./test-inventory-drop-wrapper.ts";
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { selectMethods } from "./test-inventory-method.ts";
-import { keptMethods, movedMethods } from "./test-inventory-method-move.ts";
+import { movedMethods } from "./test-inventory-method-move.ts";
+import { labelOf } from "./test-inventory-pair-label.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
 import { reexportsOf } from "./test-inventory-reexport.ts";
@@ -55,6 +57,8 @@ export type PairSpec = {
   blocks: BlockSpec[];
   /** Substitutions the blocks of this pair are expected to make (`--rename`). */
   renames: Substitution[];
+  /** `<Class>.<method>` wrappers the base file drops (`--drop-wrapper`). */
+  dropWrappers?: string[];
 };
 
 export type PairSources = {
@@ -63,6 +67,8 @@ export type PairSources = {
   readBase(path: string): string | undefined;
   /** The file's text in the working tree, or undefined when it is not there. */
   readHead(path: string): string | undefined;
+  /** The `.name` references of the working tree's code outside `parent`, as `path:line`. */
+  references(name: string, parent: string): string[];
 };
 
 export type ProveOptions = {
@@ -160,10 +166,21 @@ export function proveMoves(
     return { statements, blocks, methods };
   });
   for (const [path, blocks] of blocksOf) guardBlockOverlaps(path, blocks);
+  const ledgers = dropLedgers(pairs, {
+    references: sources.references,
+    renames,
+    headOf: (path) => headOf(path).parsed[0]!,
+  });
+  const drops = pairs.map((p) => ledgers.get(p.base)?.rewriter(p.head));
   const extractions = pairs.map((pair, index) => {
     const blocks = selected[index]?.blocks ?? [];
     return blocks.length > 0
-      ? compareExtraction(blocks, pair.renames, headOf(pair.head).parsed[0]!)
+      ? compareExtraction(
+          blocks,
+          pair.renames,
+          headOf(pair.head).parsed[0]!,
+          drops[index]
+        )
       : undefined;
   });
   const claimed = claimedByOthers(
@@ -188,7 +205,8 @@ export function proveMoves(
         ? sideOfStatements(parsed, choice.statements, choice.blocks)
         : remainderSide(parsed, new Set()),
       choice?.methods ?? [],
-      pair.renames
+      pair.renames,
+      drops[index]
     );
     const compared = compareMove(moved.side, head.side, {
       renames,
@@ -205,7 +223,7 @@ export function proveMoves(
       moved.gate(settled?.gated)
     );
     run.add(
-      `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
+      `pair ${index + 1}: ${labelOf(pair)} -> ${pair.head}`,
       result,
       [parsed],
       head.parsed
@@ -229,10 +247,12 @@ export function proveMoves(
     const methods = selected.flatMap((s, i) =>
       pairs[i]?.base === path ? (s?.methods ?? []) : []
     );
-    const left = keptMethods(
+    const left = keptClass(
       remainderSide(parsed, statements, blocks),
       methods,
-      head?.parsed[0]
+      head?.parsed[0],
+      parsed,
+      ledgers.get(path)
     );
     const searched = compareMove(
       left.side,
@@ -274,25 +294,4 @@ export function proveMoves(
   }
   const problems = accountForTests(pairs, sources.readBase, readHead);
   return run.summary(problems, pairs.length);
-}
-
-function label(pair: PairSpec): string {
-  const blocks = pair.blocks.map((block) => {
-    const ends =
-      block.last === block.first
-        ? block.first
-        : `${block.first} .. ${block.last}`;
-    const path = block.within
-      ? ` > ${spelling(block.within, block.index)}`
-      : "";
-    return `block ${block.symbol}${path}: ${ends}`;
-  });
-  const parts = [
-    ...blocks,
-    pair.symbols.length > 0 ? `symbols ${pair.symbols.join(", ")}` : "",
-    pair.tests.length > 0
-      ? `tests ${pair.tests.map((t) => JSON.stringify(t)).join(", ")}`
-      : "",
-  ].filter(Boolean);
-  return parts.length > 0 ? `${pair.base} (${parts.join("; ")})` : pair.base;
 }

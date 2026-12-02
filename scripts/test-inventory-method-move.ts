@@ -17,6 +17,7 @@ import {
 import type { Substitution } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
+import type { Rewriter } from "./test-inventory-drop-ledger.ts";
 import { forwarded } from "./test-inventory-method-forward.ts";
 import { methodsOf, type Method } from "./test-inventory-method.ts";
 import type { MoveComparison, Side } from "./test-inventory-move.ts";
@@ -26,7 +27,7 @@ import { thisGuards } from "./test-inventory-this.ts";
 const DEFAULT_LEAD = "runner";
 
 /** Tokens for `text`, standing where `place` stands in the source. */
-function written(text: string, place: Token): Token[] {
+export function written(text: string, place: Token): Token[] {
   const { file, start, end, line, endLine } = place;
   const stand = (token: Token): Token => ({
     ...token,
@@ -42,8 +43,12 @@ function written(text: string, place: Token): Token[] {
 }
 
 /** The method written as a function of one more leading parameter. */
-function functionForm(method: Method, lead: string): Token[] {
-  const tokens = [...method.tokens];
+function functionForm(
+  method: Method,
+  lead: string,
+  source: Token[] = method.tokens
+): Token[] {
+  const tokens = [...source];
   if (method.params.length > 0) {
     tokens.splice(
       tokens.indexOf(method.open) + 1,
@@ -74,7 +79,8 @@ export type MovedMethods = {
 export function movedMethods(
   side: Side,
   methods: Method[],
-  renames: Substitution[]
+  renames: Substitution[],
+  drops?: Rewriter
 ): MovedMethods {
   if (methods.length === 0) {
     return { side, merge: (result) => result, gate: (gated) => new Set(gated) };
@@ -93,7 +99,11 @@ export function movedMethods(
   const tokens: Token[] = [];
   const guards: Finding[] = [];
   for (const method of methods) {
-    const moved = substitute({ tokens: functionForm(method, lead) }, rules);
+    const read = drops?.rewrite(method.tokens, method.className);
+    const moved = substitute(
+      { tokens: functionForm(method, lead, read) },
+      rules
+    );
     tokens.push(...moved);
     guards.push(
       ...thisGuards(
@@ -105,7 +115,11 @@ export function movedMethods(
       )
     );
   }
-  const findings = [...appliedRenames(rules), ...guards];
+  const findings = [
+    ...appliedRenames(rules),
+    ...(drops?.findings() ?? []),
+    ...guards,
+  ];
   return {
     side: {
       ...side,
@@ -142,6 +156,17 @@ function replaced(
   return kept;
 }
 
+/** The one statement a wrapper's body must be: `return fn(this, ...)`, optionally awaited. */
+export function wrapperBody(method: Method, awaited: boolean): Token[] {
+  const args = ["this", ...forwarded(method)].join(" , ");
+  const call = `return ${awaited ? "await " : ""}${method.name} ( ${args} ) ;`;
+  return written(call, method.bodyOpen);
+}
+
+export const sameTokens = (a: Token[], b: Token[]): boolean =>
+  a.map((token) => token.key).join("\u0001") ===
+  b.map((token) => token.key).join("\u0001");
+
 export function keptMethods(
   side: Side,
   methods: Method[],
@@ -159,13 +184,9 @@ export function keptMethods(
     const [first, second] =
       mine?.body.filter((t) => t.kind !== "comment") ?? [];
     const awaited = first?.text === "return" && second?.text === "await";
-    const args = ["this", ...forwarded(method)].join(" , ");
-    const call = `return ${awaited ? "await " : ""}${method.name} ( ${args} ) ;`;
-    const keys = (list: Token[]) =>
-      list.map((token) => token.key).join("\u0001");
-    const expected = written(call, method.bodyOpen);
+    const expected = wrapperBody(method, awaited);
     wrappers.set(method.bodyOpen, expected);
-    if (mine && keys(mine.body) === keys(expected)) {
+    if (mine && sameTokens(mine.body, expected)) {
       findings.push({
         label: "tolerated wrapper",
         fails: false,

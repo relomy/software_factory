@@ -30,6 +30,10 @@
 // (or awaits) must do so exactly where the block's last statement did, except that
 // a block ending in a try and catch whose every path returns or throws (or loops
 // forever without a break) takes `return await <call>`.
+// --drop-wrapper <Class>.<method> after a --pair deletes a class wrapper at head:
+// the method must be exactly `return fn(this, ...)` at the base ref, every
+// `this.<method>(args)` of the moved selections of the same base file must read
+// `<method>(runner, args)`, and no other reference to the member may remain.
 // --no-advisory turns every advisory into a failure (RESULT: FAIL (exit 1): N advisory).
 // --summary leaves the source lines of tolerated findings out of each pair's
 // block; their counts, advisories, differences and the RESULT line are unchanged.
@@ -49,7 +53,7 @@ import { isMethodSymbol } from "./test-inventory-method.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
-const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]...]... [paths or globs...]
+const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]... [--drop-wrapper <Class>.<method>]...]... [paths or globs...]
   --base <ref>  ref to compare against (default origin/main)
   Test inventory: reports every lost, renamed, skipped or added test between base and
                 head. Pair the paths of a rename or split; a pair also scopes the run.
@@ -76,6 +80,24 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 'this' left in the moved method fails: declare --rename
                 this=<leading parameter>. An import named like a member of a base
                 class is not reported as shadowing a name the base uses
+  --drop-wrapper <Class>.<method>
+                with the preceding --pair (needs a --symbol, --test or --block
+                on a --pair of the same base file): the class deletes the wrapper
+                in this change, because the last code calling it moved. At the
+                base ref the method is exactly 'return <name>(this, <the
+                parameters>);' (or 'return await'); at head the class has no
+                member of that name. Every 'this.<name>(args)' in the moved
+                selections of the base file reads '<name>(this, args)' before the
+                comparison ('--rename this=runner' then makes it
+                '<name>(runner, args)'; listed as "dropped wrapper call" with its
+                count, one advisory). Any other '.<name>', '?.<name>' or
+                '["<name>"]' fails: in the base file outside those calls, or in
+                the code of the working tree outside the parent file (an engine,
+                a subclass, a test or fixture keeps the wrapper). A head file
+                with a rewritten call must import <name> from the module the
+                parent imports it from, or be that module. Comments directly
+                before the wrapper leave with it; any other change to the class
+                fails, with or without --strip-types. Repeatable
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
@@ -184,12 +206,16 @@ function collectPairs(
         blocks: [],
         renames: [],
       });
-    } else if (["symbol", "test", "block", "rename"].includes(token.name)) {
+    } else if (
+      ["symbol", "test", "block", "rename", "drop-wrapper"].includes(token.name)
+    ) {
       const pair = pairs.at(-1);
       if (!pair) throw new Error(`--${token.name} must follow a --pair`);
       if (token.name === "block") pair.blocks.push(parseBlockSpec(value));
       else if (token.name === "rename") {
         pair.renames.push(parseSubstitution(value));
+      } else if (token.name === "drop-wrapper") {
+        pair.dropWrappers = [...(pair.dropWrappers ?? []), value];
       } else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
     }
   }
@@ -215,6 +241,7 @@ const OPTIONS = {
   test: { type: "string", multiple: true },
   block: { type: "string", multiple: true },
   rename: { type: "string", multiple: true },
+  "drop-wrapper": { type: "string", multiple: true },
   help: { type: "boolean", default: false },
 } as const;
 type ParseConfig = {

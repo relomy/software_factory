@@ -9,6 +9,7 @@ import {
   type MoveProof,
   type PairSpec,
 } from "./test-inventory-pairs.ts";
+import { memberReferences } from "./test-inventory-references.ts";
 import { detectRenames } from "./test-inventory-renames.ts";
 import { proveScopedMove, type SourceFile } from "./test-inventory-scoped.ts";
 import { cleanEnv, git, withBaseWorktree } from "./test-inventory-worktree.ts";
@@ -54,6 +55,7 @@ export function runTestInventory(options: InventoryOptions): {
     tests: pair.tests,
     blocks: pair.blocks,
     renames: pair.renames,
+    dropWrappers: pair.dropWrappers,
   }));
   const pairResult =
     pairs.length > 0
@@ -208,6 +210,8 @@ function pairSources(root: string, baseRef: string) {
         return undefined;
       }
     },
+    references: (name: string, parent: string) =>
+      memberReferences(root, name, parent),
   };
 }
 
