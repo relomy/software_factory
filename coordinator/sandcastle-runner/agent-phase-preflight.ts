@@ -1,0 +1,204 @@
+// What an agent phase does before the model runs: refuse a dirty worktree, build the prompt, count the attempt, name
+// the logs and record the boundary, then prepare the agent's temporary directory and probe the sandbox with it.
+// Private to `coordinator/sandcastle-runner.mjs`.
+import { chmod, mkdir, mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+import { captureRepositorySnapshot } from "../host-git-tool.mjs";
+import {
+  createModelFailureCapture,
+  retainModelFailure,
+} from "../model-failure-output.mjs";
+import { buildPhasePrompt } from "../prompts.mjs";
+import { shellQuote } from "./check-execution.ts";
+
+// What the agent sandbox returns for a probe command.
+interface ProbeResult {
+  exitCode: number;
+  stdout: string;
+  stderr?: string;
+}
+
+// The phase context members this module reads; the coordinator passes more.
+interface PreflightContext {
+  currentHead?: string;
+  phaseAttempt?: number;
+  signal?: AbortSignal;
+}
+
+// The runner members each function reads; the runner class satisfies these structurally.
+interface TempDirectoryRunner {
+  runtimeDirectory: string;
+}
+
+interface ProbeRunner {
+  sandbox: { exec: (command: string) => Promise<ProbeResult> };
+}
+
+interface PreflightRunner {
+  readHead: () => Promise<string>;
+  readWorkingTreeStatus: () => Promise<string>;
+  task: { id: string };
+  checks: string[];
+  phaseCounts: Map<string, number>;
+  diagnosticsDirectory: string;
+  sourceRepositoryPath: string;
+  gitToolPath: string;
+  runId: string;
+  model: string;
+  modelSelection: { provider: string };
+  branch: string;
+  codexHome: string;
+  deadlineMinutes: number;
+  writeDiagnostic: (name: string, contents: string) => Promise<void>;
+  nativeFailure: (
+    error: unknown,
+    signal: AbortSignal | undefined,
+    phase: string,
+    count: number
+  ) => Promise<unknown>;
+}
+
+// Refuse a worktree that is not the coordinator's clean reviewed head, then lay out what the phase needs before the
+// model runs. The first diagnostic write records the boundary with `modelInvoked: false`.
+export async function prepareAgentPhase(
+  runner: PreflightRunner,
+  phase: string,
+  context: PreflightContext
+) {
+  const beforeHead = await runner.readHead();
+  const beforeStatus = await runner.readWorkingTreeStatus();
+  if (beforeHead !== context.currentHead || beforeStatus) {
+    throw new Error(
+      `Refusing ${phase}: worktree does not match the coordinator's clean reviewed head`
+    );
+  }
+
+  const built = await buildPhasePrompt(
+    phase,
+    runner.task,
+    context,
+    runner.checks
+  );
+  const count =
+    context.phaseAttempt ?? (runner.phaseCounts.get(phase) ?? 0) + 1;
+  runner.phaseCounts.set(phase, count);
+  const logPath = join(
+    runner.diagnosticsDirectory,
+    `${runner.task.id}-${phase}-${count}.log`
+  );
+  const continuationLogPath = join(
+    runner.diagnosticsDirectory,
+    `${runner.task.id}-${phase}-${count}-continuation.log`
+  );
+  const preflightPath = join(
+    runner.diagnosticsDirectory,
+    `${runner.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`
+  );
+  const sourceBefore = await captureRepositorySnapshot(
+    runner.sourceRepositoryPath,
+    runner.gitToolPath
+  );
+  const boundary = {
+    invocation: {
+      runner: "sandcastle",
+      runId: runner.runId,
+      coordinatorPid: process.pid,
+      model: runner.model,
+      modelSelection: runner.modelSelection,
+      sourceRepositoryPath: runner.sourceRepositoryPath,
+      branch: runner.branch,
+      authDirectory: runner.codexHome,
+      deadlineMinutes: runner.deadlineMinutes,
+      checks: runner.checks,
+      providerFallback: "none",
+    },
+    sourceBefore,
+    taskWorktreeBefore: { head: beforeHead, status: beforeStatus },
+    modelInvoked: false,
+  };
+  await runner.writeDiagnostic(
+    preflightPath.split("/").at(-1)!,
+    `${JSON.stringify(boundary, null, 2)}\n`
+  );
+  // Each model turn's stderr and JSON event stream; see model-failure-output.mjs.
+  const failureCapture = createModelFailureCapture();
+  const modelLogging = (path: string) => {
+    failureCapture.beginTurn();
+    return {
+      type: "file",
+      path,
+      onAgentStreamEvent: failureCapture.onAgentStreamEvent,
+    };
+  };
+  // Only a failed agent invocation (not a guard, resume bookkeeping or result failure) keeps model output.
+  // Claude's failure text is deliberately fixed (see `nativeFailure`), so nothing is appended to it.
+  const invocationFailure = async (error: unknown) => {
+    if (runner.modelSelection.provider !== "claude" && !context.signal?.aborted)
+      await retainModelFailure(error, failureCapture, (contents: string) =>
+        runner.writeDiagnostic(
+          `${runner.task.id}-${phase}-${count}-model-error.txt`,
+          contents
+        )
+      );
+    return runner.nativeFailure(error, context.signal, phase, count);
+  };
+  return {
+    beforeHead,
+    built,
+    boundary,
+    logPath,
+    continuationLogPath,
+    preflightPath,
+    modelLogging,
+    invocationFailure,
+  };
+}
+
+// Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
+export async function createAgentTempDirectory(runner: TempDirectoryRunner) {
+  const root = join(runner.runtimeDirectory, "tmp");
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  await chmod(root, 0o700);
+  const directory = await mkdtemp(join(root, "agent-"));
+  await chmod(directory, 0o700);
+  return directory;
+}
+
+// Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
+export async function probeAgentSandbox(
+  runner: ProbeRunner,
+  tempDirectory: string
+) {
+  const environment = agentTempEnvironment(tempDirectory);
+  const prefix = `TMPDIR=${shellQuote(environment.TMPDIR)} TMPPREFIX=${shellQuote(environment.TMPPREFIX)}`;
+  const probeFile = join(tempDirectory, "heredoc-probe");
+  const heredoc = `cat > ${shellQuote(probeFile)} <<'FACTORY_PROBE'\nfactory-heredoc-probe\nFACTORY_PROBE\ncat ${shellQuote(probeFile)} && rm ${shellQuote(probeFile)}`;
+  const probes = [
+    {
+      name: "git status",
+      command: `${prefix} git status --porcelain`,
+      ok: () => true,
+    },
+    {
+      name: "zsh heredoc",
+      command: `${prefix} zsh -c ${shellQuote(heredoc)}`,
+      ok: (result: ProbeResult) =>
+        result.stdout.trim() === "factory-heredoc-probe",
+    },
+  ];
+  for (const probe of probes) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
+    const result = await runner.sandbox.exec(probe.command);
+    if (result.exitCode !== 0 || !probe.ok(result)) {
+      throw new Error(
+        `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${environment.TMPDIR}, TMPPREFIX=${environment.TMPPREFIX}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`
+      );
+    }
+  }
+}
+
+// The temporary settings of an agent phase: shared by the model env and the preflight probe so they cannot drift.
+// zsh puts heredoc files under TMPPREFIX (default /tmp/zsh), which Seatbelt denies, so TMPDIR alone is not enough.
+export function agentTempEnvironment(tempDirectory: string) {
+  return { TMPDIR: tempDirectory, TMPPREFIX: join(tempDirectory, "zsh-") };
+}
