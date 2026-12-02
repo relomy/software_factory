@@ -34,7 +34,9 @@ export function resolveSourceIssue({
       repo: resolvedRepository,
       issue: options.issue,
     });
-  const fromTask = taskSourceIssue(task);
+  const fromTask = taskSourceIssue(
+    task as Parameters<typeof taskSourceIssue>[0]
+  );
   if (options.sourceIssue === undefined) return fromTask;
   const fromFlag = parseSourceIssueFlag(options.sourceIssue, () =>
     options.repositoryPath

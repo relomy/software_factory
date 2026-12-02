@@ -88,7 +88,7 @@ export async function resumeOrStartRun({
       supplied: suppliedSource,
       taskId: task.id,
       retained,
-    });
+    } as Parameters<typeof assertSourceAssociation>[0]);
     const identityMatches = sameIdentity(
       state.inputIdentity,
       taskContentIdentity(task)
