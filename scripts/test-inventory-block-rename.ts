@@ -7,8 +7,7 @@
 // count.
 import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
-import type { Block, Substitution } from "./test-inventory-block.ts";
-import type { Statement } from "./test-inventory-source.ts";
+import type { Substitution } from "./test-inventory-block.ts";
 
 export type Rules = {
   rules: { from: string[]; to: Token[] }[];
@@ -95,7 +94,7 @@ function matches(
 
 export function compileRules(
   substitutions: Substitution[],
-  blocks: Block[]
+  blocks: { statements: { tokens: Token[] }[] }[]
 ): Rules {
   substitutions.forEach((a, i) =>
     substitutions.forEach((b, j) => {
@@ -132,7 +131,10 @@ export function compileRules(
 }
 
 /** A statement's tokens after the substitutions, standing at the lines they replace. */
-export function substitute(statement: Statement, rules: Rules): Token[] {
+export function substitute(
+  statement: { tokens: Token[] },
+  rules: Rules
+): Token[] {
   const { tokens } = statement;
   const inside = openers(tokens);
   const result: Token[] = [];
