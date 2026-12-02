@@ -12,7 +12,7 @@ import {
   routeImplementRequest,
 } from "./implement-routing.mjs";
 import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
-import { publicationBranch } from "./publication.mjs";
+import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
 import {
   publicationNeedsOperator,

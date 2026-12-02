@@ -3,10 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { normalizeSourceIssue } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
-import {
-  publicationBranch,
-  resolveFactoryPullRequest,
-} from "./publication.mjs";
+import { publicationBranch, resolveFactoryPullRequest } from "./publication.ts";
 
 export const REVIEW_USAGE =
   "Usage: node coordinator/cli.ts review --pr <number> --repo <checkout> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [--runner sandcastle] [--state-dir <path>] [--deadline-minutes <n>]";

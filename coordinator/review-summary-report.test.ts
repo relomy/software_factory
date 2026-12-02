@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reviewMarker } from "./publication.mjs";
+import { reviewMarker } from "./publication.ts";
 import { reportMarker, reportRun } from "./report.mjs";
 import { implemented, runReview, start } from "./review-report-fixture.ts";
 

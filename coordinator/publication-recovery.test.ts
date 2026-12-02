@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGitPublisher, publishDraftPullRequest } from "./publication.mjs";
+import { createGitPublisher, publishDraftPullRequest } from "./publication.ts";
 import {
   commitChange,
   environment,

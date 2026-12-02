@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { runIndependentAcceptance } from "./independent-acceptance.mjs";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>

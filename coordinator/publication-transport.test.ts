@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { fixture, git } from "./publication-validation-fixtures.ts";
 
 for (const [stderr, reason] of [

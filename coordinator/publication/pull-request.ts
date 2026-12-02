@@ -1,6 +1,6 @@
 // Publishing the draft pull request of a run: read the remote branch, take the lease, push, verify, then find or
 // create the draft pull request (ADR 0001 order), and the body footer that marks it as the run's. Private to
-// `coordinator/publication.mjs`, which re-exports these.
+// `coordinator/publication.ts`, which re-exports these.
 
 export interface PullRequest {
   number?: number;

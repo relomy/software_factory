@@ -1,6 +1,6 @@
 // Running git for publication behind the network access guard: a push or `ls-remote` through an access guard goes to
 // the validated URL, and its failure keeps only fixed reasons and process metadata. Private to
-// `coordinator/publication.mjs` through `git-publisher.ts`.
+// `coordinator/publication.ts` through `git-publisher.ts`.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";

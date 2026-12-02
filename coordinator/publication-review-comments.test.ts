@@ -7,7 +7,7 @@ import {
   reviewMarker,
   runMarker,
   unparsedReviewMarker,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { reportMarker } from "./report.mjs";
 

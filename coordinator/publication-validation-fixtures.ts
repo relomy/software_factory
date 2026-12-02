@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const git = (cwd: string, ...args: string[]) =>

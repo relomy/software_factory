@@ -15,7 +15,7 @@ import {
   createGitPublisher,
   resolveFactoryPullRequest,
   runMarker,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const coordinatorIdentity = {

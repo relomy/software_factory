@@ -4,7 +4,7 @@ import { InvalidResultError } from "./invalid-result-error.mjs";
 import { persist } from "./run-persistence.ts";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { postUnparsedReview } from "./publication.mjs";
+import { postUnparsedReview } from "./publication.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 
 type UnparsedArgs = Parameters<typeof postUnparsedReview>[0];

@@ -7,7 +7,7 @@ import { runTask } from "./engine.ts";
 import { InvalidResultError } from "./invalid-result-error.mjs";
 import { findByMarker } from "./markers.mjs";
 import { reportMarker } from "./report.mjs";
-import { unparsedReviewMarker } from "./publication.mjs";
+import { unparsedReviewMarker } from "./publication.ts";
 
 // The engine seam of #108: the review phase's result is still invalid after the resume. A fake runner throws the
 // runner's typed error and a fake publication records every write; the end is decided from the head git reports.

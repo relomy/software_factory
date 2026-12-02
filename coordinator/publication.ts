@@ -1,6 +1,8 @@
 import { requireWriterCredential } from "./credential.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { createGitPublisher } from "./publication/git-publisher.ts";
+import type { GitAccess } from "./publication/guarded-git.ts";
+import type { Publication } from "./publication/pull-request.ts";
 import { resolveFactoryPullRequest } from "./publication/factory-pull-request.ts";
 import {
   closingReference,
@@ -39,6 +41,18 @@ export function createProductionPublication({
   access,
   diagnosticsDirectory,
   createSetupPreparer = privateGitSetup,
+}: {
+  credential?: unknown;
+  repositoryPath: string;
+  repo?: string;
+  remote?: string;
+  tracker: Publication["tracker"];
+  base?: string;
+  allowGhFallback?: boolean;
+  closes?: string;
+  access?: GitAccess;
+  diagnosticsDirectory?: string;
+  createSetupPreparer?: typeof privateGitSetup;
 }) {
   const token = requireWriterCredential(credential, { allowGhFallback });
   if (!tracker)
@@ -51,7 +65,7 @@ export function createProductionPublication({
     repo,
     remote,
     access,
-    writerToken: token,
+    writerToken: token as string | undefined,
     createSetupPreparer,
     diagnosticsDirectory,
     env: !token

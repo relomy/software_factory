@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { inspect } from "node:util";
-import { publishDraftPullRequest } from "./publication.mjs";
+import { publishDraftPullRequest } from "./publication.ts";
 import { fixture, git, ref } from "./publication-independent-fixtures.ts";
 test("publishes the approved head from independent storage to the resolved remote and leaves the source unchanged", async (t) => {
   const f = await fixture(t);

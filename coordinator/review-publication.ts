@@ -8,7 +8,7 @@ import {
   publicationBranch,
   publishDraftPullRequest,
   completeReview,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
 type CompleteArgs = Parameters<typeof completeReview>[0];

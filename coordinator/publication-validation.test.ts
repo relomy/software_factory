@@ -8,7 +8,7 @@ import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import {
   createGitPublisher,
   createProductionPublication,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 
 test("publication uses the approved checkout without loading its Sandcastle environment", async (t) => {
@@ -46,7 +46,7 @@ test("production publication uses prepared Git config on a read-only setup mount
     credential: { token: writerToken },
     repositoryPath: f.source,
     repo: "example/fixture",
-    tracker: {},
+    tracker: {} as Parameters<typeof createProductionPublication>[0]["tracker"],
     base: undefined,
     closes: undefined,
     access: undefined,
