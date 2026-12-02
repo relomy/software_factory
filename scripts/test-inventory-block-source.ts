@@ -16,11 +16,13 @@ import {
 } from "./test-inventory-block-align.ts";
 import { calls } from "./test-inventory-block-call-site.ts";
 import {
+  clauseList,
+  clauseOf,
   frameOf,
-  type Clause,
+  isDeep,
   isTry,
   keepsReturn,
-  clauseList,
+  type Within,
 } from "./test-inventory-block-nested.ts";
 import { functionsOf, type Block } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
@@ -52,7 +54,8 @@ type Scope = {
   blocks: Block[];
   list: Statement[];
   container?: Statement;
-  within?: Clause;
+  outer?: Statement;
+  within?: Within;
 };
 
 function scopesOf(blocks: Block[]): Scope[] {
@@ -67,6 +70,7 @@ function scopesOf(blocks: Block[]): Scope[] {
             blocks: group,
             list: first.list,
             container: first.container,
+            outer: first.outer,
             within: first.spec.within,
           },
         ]
@@ -103,33 +107,33 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
     const scopes = scopesOf(mine);
     const nested = scopes.filter((scope) => scope.container);
     // A `try` that holds a nested block stands in its function's list as its
-    // frame, the tokens outside the nested list, on both sides.
+    // frame, the tokens outside the nested lists, on both sides.
     const tries = now.inner.filter(isTry);
     const headTry = tries[0];
-    if (nested.length > 0 && (tries.length !== 1 || !headTry)) {
+    const unmatched = (scope: Scope) =>
       findings.push(
         failing(
           "changed",
-          nested.flatMap((scope) => scope.container?.tokens ?? []),
+          (scope.outer ?? scope.container)?.tokens ?? [],
           tries.flatMap((statement) => statement.tokens)
         )
       );
+    if (nested.length > 0 && (tries.length !== 1 || !headTry)) {
+      nested.forEach(unmatched);
       continue;
+    }
+    const lists: { scope: Scope; into: Statement[]; holder?: Statement }[] = [];
+    for (const scope of nested) {
+      const found = headList(headTry, scope, head.text);
+      if (found) lists.push({ scope, ...found });
+      else unmatched(scope);
     }
     const source = inner.map((statement) => statement.tokens);
     const headView = now.inner.map((statement) => statement.tokens);
-    const lists: { scope: Scope; into: Statement[] }[] = [];
-    for (const scope of nested) {
-      const { container } = scope;
-      if (!container || !headTry) continue;
-      lists.push({
-        scope,
-        into: clauseList(headTry, head.text, scope.within),
-      });
-    }
     // The clauses of the `try` that hold a nested block are open to it; the
     // rest of the statement is its frame, on both sides.
-    const container = lists[0]?.scope.container;
+    const first = lists[0]?.scope;
+    const container = first?.outer ?? first?.container;
     if (container && headTry) {
       const at = inner.findIndex((s) => s.code[0] === container.code[0]);
       source[at] = frameOf(
@@ -145,19 +149,50 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
     findings.push(
       ...compareList(top?.blocks ?? [], inner, source, now.inner, headView)
     );
+    // The `try` inside the function's `try` that holds a deeper block stands in
+    // that body's list as its frame too.
+    const deeper = lists.filter(({ scope }) => scope.outer);
+    const held = deeper[0]?.scope.container;
+    const holder = deeper[0]?.holder;
     for (const { scope, into } of lists) {
+      const views = scope.list.map((s) => s.tokens);
+      const headViews = into.map((s) => s.tokens);
+      if (scope.within === "try" && held && holder) {
+        views[scope.list.findIndex((s) => s.code[0] === held.code[0])] =
+          frameOf(
+            held,
+            deeper.flatMap((d) => d.scope.list)
+          );
+        headViews[into.findIndex((s) => s.code[0] === holder.code[0])] =
+          frameOf(
+            holder,
+            deeper.flatMap((d) => d.into)
+          );
+      }
       findings.push(
-        ...compareList(
-          scope.blocks,
-          scope.list,
-          scope.list.map((s) => s.tokens),
-          into,
-          into.map((s) => s.tokens)
-        )
+        ...compareList(scope.blocks, scope.list, views, into, headViews)
       );
     }
   }
   return { findings, inside };
+}
+
+/** The head's statement list for a nested scope, and the `try` it belongs to for a deep one. */
+function headList(
+  headTry: Statement | undefined,
+  scope: Scope,
+  text: string
+): { into: Statement[]; holder?: Statement } | undefined {
+  if (!headTry || !scope.within) return undefined;
+  const clause = clauseOf(scope.within);
+  if (!isDeep(scope.within)) {
+    return { into: clauseList(headTry, text, clause) };
+  }
+  const holders = clauseList(headTry, text, "try").filter(isTry);
+  const [holder] = holders;
+  return holders.length === 1 && holder
+    ? { into: clauseList(holder, text, clause), holder }
+    : undefined;
 }
 
 /** One statement list of the source against the head's, each block's slot holding its call. */

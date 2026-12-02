@@ -125,13 +125,25 @@ test("the command line takes a nested block as <function> > try: <first> .. <las
   assert.equal(nowhere.status, 2);
   assert.match(
     nowhere.stderr,
-    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try` and `runTask > finally`/
+    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/
   );
-  const deeper = run("runTask > try > try: const recordStart =");
+  const deeper = run("runTask > try > try > try: const recordStart =");
   assert.equal(deeper.status, 2);
   assert.match(
     deeper.stderr,
-    /--block path `runTask > try > try` is not a statement list/
+    /--block path `runTask > try > try > try` is not a statement list/
+  );
+  const innerCatch = run("runTask > catch > try: const recordStart =");
+  assert.equal(innerCatch.status, 2);
+  assert.match(
+    innerCatch.stderr,
+    /--block path `runTask > catch > try` is not a statement list/
+  );
+  const noInner = run("runTask > try > try: const recordStart =");
+  assert.equal(noInner.status, 2);
+  assert.match(
+    noInner.stderr,
+    /block path `runTask > try > try`: the try block of runTask in cli\.mjs has no try statement/
   );
   const missing = run("runTask > try: const missing =");
   assert.equal(missing.status, 2);
@@ -148,6 +160,14 @@ test("a path parses into the block spec, and a top-level spec is unchanged", () 
     first: "a",
     last: "b",
   });
+  for (const within of ["try > try", "try > catch", "try > finally"]) {
+    assert.deepEqual(parseBlockSpec(`runTask > ${within}: a .. b`), {
+      symbol: "runTask",
+      within,
+      first: "a",
+      last: "b",
+    });
+  }
   assert.deepEqual(parseBlockSpec("runTask: a .. b"), {
     symbol: "runTask",
     first: "a",

@@ -8,9 +8,10 @@
 // now holds it) and test-inventory-block-source.ts (the source function against
 // its remainder).
 import {
-  clauseList,
-  onlyTry,
-  type Clause,
+  clauseOf,
+  isWithin,
+  locate,
+  type Within,
 } from "./test-inventory-block-nested.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
 import {
@@ -22,8 +23,8 @@ import {
 export type BlockSpec = {
   /** The top-level function the block was taken from. */
   symbol: string;
-  /** Set for a block taken from inside the function's one `try` statement: its body or its `finally`. */
-  within?: Clause;
+  /** Set for a block taken from inside the function's one `try` statement: its body or its `finally`, or a clause of the `try` inside its body. */
+  within?: Within;
   /** Source text the block's first statement starts with. */
   first: string;
   /** Source text the block's last statement starts with. */
@@ -39,10 +40,12 @@ export type Block = {
   declaration: Statement;
   /** Every statement of the source function body. */
   inner: Statement[];
-  /** The statement list the block was selected from: `inner`, or a `try` or `finally` body. */
+  /** The statement list the block was selected from: `inner`, or the body of a clause of a `try`. */
   list: Statement[];
   /** The `try` statement whose clause is `list`, for a nested block. */
   container?: Statement;
+  /** The function's `try` that holds `container` in its body, for a `try > ...` path. */
+  outer?: Statement;
   /** Index in `list` of the first and last statement of the block. */
   start: number;
   end: number;
@@ -69,10 +72,10 @@ export function parseBlockSpec(value: string): BlockSpec {
     .split(">")
     .map((part) => part.trim());
   if (at < 0 || !/^[\w$]+$/.test(symbol)) throw new Error(SYNTAX);
-  const [within] = path;
-  if (path.length > 1 || (within !== undefined && !isClause(within))) {
+  const within = path.join(" > ");
+  if (path.length > 0 && !isWithin(within)) {
     throw new Error(
-      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are \`${symbol} > try\` and \`${symbol} > finally\``
+      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are \`${symbol} > try\`, \`${symbol} > finally\`, \`${symbol} > try > try\`, \`${symbol} > try > catch\` and \`${symbol} > try > finally\``
     );
   }
   const ends = value
@@ -81,13 +84,10 @@ export function parseBlockSpec(value: string): BlockSpec {
     .map((end) => end.trim());
   const [first, last = first] = ends;
   if (ends.length > 2 || !first || !last) throw new Error(SYNTAX);
-  return within !== undefined && isClause(within)
+  return isWithin(within)
     ? { symbol, within, first, last }
     : { symbol, first, last };
 }
-
-const isClause = (name: string): name is Clause =>
-  name === "try" || name === "finally";
 
 const PATH = /^[\w$]+(\.[\w$]+)*$/;
 
@@ -140,15 +140,12 @@ export function selectBlocks(
       );
     }
     const { declaration, inner } = body;
-    const container = spec.within
-      ? onlyTry(inner, spec.symbol, pair.base, spec.within)
+    const found = spec.within
+      ? locate(inner, parsed.text, spec.symbol, pair.base, spec.within)
       : undefined;
-    const list =
-      container && spec.within
-        ? clauseList(container, parsed.text, spec.within)
-        : inner;
+    const list = found?.list ?? inner;
     const label = spec.within ? `${spec.symbol} > ${spec.within}` : spec.symbol;
-    const place = `in the ${spec.within ? `${spec.within} block` : "body"} of ${spec.symbol} in ${pair.base}`;
+    const place = `in the ${spec.within ? `${clauseOf(spec.within)} block` : "body"} of ${spec.symbol} in ${pair.base}`;
     const first = matching(list, spec.first, "start", label, place);
     const rest = list.slice(first);
     const last =
@@ -161,7 +158,8 @@ export function selectBlocks(
       declaration,
       inner,
       list,
-      ...(container ? { container } : {}),
+      ...(found ? { container: found.container } : {}),
+      ...(found?.outer ? { outer: found.outer } : {}),
       start: first,
       end: first + last,
       statements,
@@ -187,17 +185,23 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
     if ((ends.get(scope) ?? -1) >= block.start) overlap(block);
     ends.set(scope, block.end);
   }
-  // A nested block may not sit inside a run that selects its whole `try`.
+  // A nested block may not sit inside a run that selects its whole `try`: the
+  // function's `try` for a run of the function body, the `try` inside the
+  // function's `try` for a run of that `try`'s body.
+  const covers = (block: Block, list: Statement[], held?: Statement) => {
+    const at = list.findIndex((s) => s.code[0] === held?.code[0]);
+    return block.start <= at && at <= block.end;
+  };
   for (const nested of blocks.filter((block) => block.container)) {
-    const at = nested.inner.findIndex(
-      (statement) => statement.code[0] === nested.container?.code[0]
-    );
+    const top = nested.outer ?? nested.container;
     const covering = blocks.some(
       (block) =>
-        !block.container &&
         block.declaration === nested.declaration &&
-        block.start <= at &&
-        at <= block.end
+        (!block.container
+          ? covers(block, nested.inner, top)
+          : nested.outer !== undefined &&
+            block.spec.within === "try" &&
+            covers(block, block.list, nested.container))
     );
     if (covering) overlap(nested);
   }

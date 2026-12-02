@@ -19,8 +19,10 @@
 // place in the source function must hold exactly one statement that calls the
 // extracted function, and nothing else in either function may change.
 // "<function> > try: <first> .. <last>" selects the same run inside the body of
-// the function's one try statement; its catch and finally clauses and the
-// statements around the block must stay unchanged, and a call site that returns
+// the function's one try statement ("> finally": its finally clause; "> try > try",
+// "> try > catch", "> try > finally": a clause of the one try directly inside that
+// body); the rest of the try statements and the statements around the block must
+// stay unchanged, and a call site that returns
 // (or awaits) must do so exactly where the block's last statement did, except that
 // a block ending in a try and catch whose every path returns or throws (or loops
 // forever without a break) takes `return await <call>`.
@@ -60,11 +62,13 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
-  --block "<function>[ > try | > finally]: <first> .. <last>"
+  --block "<function>[ > try | > finally | > try > try | > try > catch | > try > finally]: <first> .. <last>"
                 with the preceding --pair: only the statements of the body of
                 this top-level function (with "> try" or "> finally", of the body
-                or the finally clause of its one try statement; the rest of
-                that try statement and every other statement must stay unchanged, and a call site that returns, or
+                or the finally clause of its one try statement; with "> try > try",
+                "> try > catch" or "> try > finally", of that clause of the one
+                try statement directly inside the body of that try; the rest of
+                those try statements and every other statement must stay unchanged, and a call site that returns, or
                 awaits, must do so exactly where the block's last statement
                 did; a block ending in a try and catch whose every path returns
                 or throws takes "return await <call>"), from the one that starts with <first>
@@ -83,7 +87,8 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --rename <from>=<to>
                 with the preceding --pair: the block reads <to> where the source
                 read <from> (e.g. options.values=values); each is an identifier
-                or a dotted path. An undotted <from> matches names, never a
+                or a dotted path (a dotted <to> may replace an assignment target:
+                --rename stage=progress.stage). An undotted <from> matches names, never a
                 property after ".", an object key or a method name, and a
                 shorthand property keeps its key ({ a } becomes { a: to });
                 <to> may not already occur in the block as a name, nor be the
