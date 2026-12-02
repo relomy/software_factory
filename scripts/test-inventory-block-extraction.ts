@@ -16,12 +16,13 @@ import {
 } from "./test-inventory-block-align.ts";
 import {
   functionsOf,
-  type Block,
   type FunctionBody,
-  type Substitution,
-} from "./test-inventory-block.ts";
+} from "./test-inventory-block-bodies.ts";
+import type { Block, Substitution } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import { type Token } from "./test-inventory-lexer.ts";
+import { isMethodSymbol } from "./test-inventory-method.ts";
+import { thisGuards } from "./test-inventory-this.ts";
 import {
   appliedRenames,
   compileRules,
@@ -60,6 +61,18 @@ export function compareExtraction(
     if (!found) {
       findings.push(failing("removed", block.tokens, []));
       continue;
+    }
+    // A block of a method moves into a function, which has no `this`.
+    if (isMethodSymbol(block.spec.symbol)) {
+      findings.push(
+        ...thisGuards(
+          block.spec.symbol,
+          "block",
+          block.tokens[0] as Token,
+          block.tokens,
+          wanted.flat()
+        )
+      );
     }
     block.callee = found.fn.name;
     found.fn.declaration.tokens.forEach((token) => inside.add(token));

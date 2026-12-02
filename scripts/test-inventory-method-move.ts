@@ -21,6 +21,7 @@ import { forwarded } from "./test-inventory-method-forward.ts";
 import { methodsOf, type Method } from "./test-inventory-method.ts";
 import type { MoveComparison, Side } from "./test-inventory-move.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
+import { thisGuards } from "./test-inventory-this.ts";
 
 const DEFAULT_LEAD = "runner";
 
@@ -39,11 +40,6 @@ function written(text: string, place: Token): Token[] {
     .filter((token) => token.kind !== "comment")
     .map(stand);
 }
-
-const isThis = (tokens: Token[], at: number) =>
-  tokens[at]?.text === "this" &&
-  tokens[at]?.kind === "word" &&
-  tokens[at - 1]?.text !== ".";
 
 /** The method written as a function of one more leading parameter. */
 function functionForm(method: Method, lead: string): Token[] {
@@ -64,16 +60,6 @@ function functionForm(method: Method, lead: string): Token[] {
   const before = method.star ?? method.nameToken;
   tokens.splice(tokens.indexOf(before), 0, ...written("function", before));
   return tokens;
-}
-
-function guard(method: Method, label: string, detail: string): Finding {
-  return {
-    label,
-    fails: true,
-    detail: `${method.qualified}: ${detail}`,
-    removed: [method.nameToken],
-    added: [],
-  };
 }
 
 /** A pair's base side with its methods written as functions, and what that says. */
@@ -109,30 +95,15 @@ export function movedMethods(
   for (const method of methods) {
     const moved = substitute({ tokens: functionForm(method, lead) }, rules);
     tokens.push(...moved);
-    const nested = method.tokens.some(
-      (token, i) =>
-        ["function", "class"].includes(token.text) &&
-        token.kind === "word" &&
-        method.tokens[i - 1]?.text !== "."
+    guards.push(
+      ...thisGuards(
+        method.qualified,
+        "method",
+        method.nameToken,
+        method.tokens,
+        moved
+      )
     );
-    const uses = method.tokens.some((_, i) => isThis(method.tokens, i));
-    if (moved.some((_, i) => isThis(moved, i))) {
-      guards.push(
-        guard(
-          method,
-          "this left in a moved method",
-          "a function has no `this`; declare --rename this=<leading parameter>"
-        )
-      );
-    } else if (uses && nested) {
-      guards.push(
-        guard(
-          method,
-          "this in a nested function or class",
-          "the rename reads `this` of an inner function as the outer one; review and move by hand"
-        )
-      );
-    }
   }
   const findings = [...appliedRenames(rules), ...guards];
   return {

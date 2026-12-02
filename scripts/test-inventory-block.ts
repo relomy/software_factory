@@ -6,25 +6,29 @@
 // `try` statement's `finally` clause) instead. Its two comparisons live in
 // test-inventory-block-extraction.ts (the block against the head function that
 // now holds it) and test-inventory-block-source.ts (the source function against
-// its remainder).
+// its remainder). `<Class>.<method>` in place of `<function>` selects the same
+// way inside a method of a top-level class: the method is the source function,
+// and the head function that holds the block is a top-level function, as for
+// any block (its `this` reads `--rename this=runner`).
 import {
   clauseOf,
-  isWithin,
+  parsePath,
   locate,
+  spelling,
   type Within,
 } from "./test-inventory-block-nested.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
-import {
-  groupStatements,
-  type ParsedSource,
-  type Statement,
-} from "./test-inventory-source.ts";
+import { bodyOf } from "./test-inventory-block-bodies.ts";
+import { isMethodSymbol } from "./test-inventory-method.ts";
+import type { ParsedSource, Statement } from "./test-inventory-source.ts";
 
 export type BlockSpec = {
-  /** The top-level function the block was taken from. */
+  /** The top-level function the block was taken from, or `<Class>.<method>`. */
   symbol: string;
-  /** Set for a block taken from inside the function's one `try` statement: its body or its `finally`, or a clause of the `try` inside its body. */
+  /** Set for a block taken from inside the function's one `try` statement: its body, its `finally` (its `catch` too, for a method), or a clause of the `try` inside its body. */
   within?: Within;
+  /** The 1-based `try[N]` of a body with several `try` statements; with `within` "catch" or "finally", that `try`'s clause. */
+  index?: number;
   /** Source text the block's first statement starts with. */
   first: string;
   /** Source text the block's last statement starts with. */
@@ -46,6 +50,8 @@ export type Block = {
   container?: Statement;
   /** The function's `try` that holds `container` in its body, for a `try > ...` path. */
   outer?: Statement;
+  /** Position (0-based) of the `try` the path goes through among the `try` statements of the body. */
+  at?: number;
   /** Index in `list` of the first and last statement of the block. */
   start: number;
   end: number;
@@ -55,14 +61,8 @@ export type Block = {
   callee?: string;
 };
 
-export type FunctionBody = {
-  name: string;
-  declaration: Statement;
-  inner: Statement[];
-};
-
 const SYNTAX =
-  "--block takes <function>: <first statement> [.. <last statement>]";
+  "--block takes <function>: <first statement> [.. <last statement>]; <function> may be <Class>.<method>";
 
 /** `<function>: <first> .. <last>`; with no `..`, the block is one statement. */
 export function parseBlockSpec(value: string): BlockSpec {
@@ -71,11 +71,19 @@ export function parseBlockSpec(value: string): BlockSpec {
     .slice(0, at)
     .split(">")
     .map((part) => part.trim());
-  if (at < 0 || !/^[\w$]+$/.test(symbol)) throw new Error(SYNTAX);
-  const within = path.join(" > ");
-  if (path.length > 0 && !isWithin(within)) {
+  if (at < 0 || !/^[\w$]+(\.[\w$]+)?$/.test(symbol)) throw new Error(SYNTAX);
+  const method = isMethodSymbol(symbol);
+  const found = path.length > 0 ? parsePath(path, method) : undefined;
+  if (path.length > 0 && !found) {
+    const paths = [
+      `\`${symbol} > try\``,
+      ...(method ? [`\`${symbol} > catch\``] : []),
+      `\`${symbol} > finally\``,
+      `\`${symbol} > try > try\``,
+      `\`${symbol} > try > catch\``,
+    ];
     throw new Error(
-      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are \`${symbol} > try\`, \`${symbol} > finally\`, \`${symbol} > try > try\`, \`${symbol} > try > catch\` and \`${symbol} > try > finally\``
+      `--block path \`${[symbol, ...path].join(" > ")}\` is not a statement list; the paths are ${paths.join(", ")} and \`${symbol} > try > finally\`; \`${symbol} > try[N]\`, \`${symbol} > try[N] > catch\` and \`${symbol} > try[N] > finally\` select the Nth of several try statements`
     );
   }
   const ends = value
@@ -84,8 +92,14 @@ export function parseBlockSpec(value: string): BlockSpec {
     .map((end) => end.trim());
   const [first, last = first] = ends;
   if (ends.length > 2 || !first || !last) throw new Error(SYNTAX);
-  return isWithin(within)
-    ? { symbol, within, first, last }
+  return found
+    ? {
+        symbol,
+        within: found.within,
+        ...(found.index === undefined ? {} : { index: found.index }),
+        first,
+        last,
+      }
     : { symbol, first, last };
 }
 
@@ -103,7 +117,7 @@ export function parseSubstitution(value: string): Substitution {
 }
 
 const CONFLICT = (symbol: string) =>
-  `block in ${symbol}: the whole function is also selected by --symbol`;
+  `block in ${symbol}: the whole ${isMethodSymbol(symbol) ? "method" : "function"} is also selected by --symbol`;
 
 /** A block's function may not also be moved whole, by any pair of its base. */
 export function guardBlockConflicts(
@@ -121,6 +135,15 @@ export function guardBlockConflicts(
       ) {
         throw new Error(CONFLICT(symbol));
       }
+      const owner = symbol.split(".")[0] ?? symbol;
+      if (
+        isMethodSymbol(symbol) &&
+        pairs.some((p) => p.base === pair.base && p.symbols.includes(owner))
+      ) {
+        throw new Error(
+          `block in ${symbol}: the whole class is also selected by --symbol`
+        );
+      }
     }
     if (pair.blocks.length > 0 && pair.symbols.length + pair.tests.length > 0) {
       throw new Error("--block cannot share a --pair with --symbol or --test");
@@ -133,18 +156,21 @@ export function selectBlocks(
   pair: { base: string; blocks: BlockSpec[] }
 ): Block[] {
   return pair.blocks.map((spec) => {
-    const body = functionsOf(parsed).find((f) => f.name === spec.symbol);
-    if (!body) {
-      throw new Error(
-        `block function ${spec.symbol} is not declared at top level in ${pair.base}`
-      );
-    }
-    const { declaration, inner } = body;
+    const { declaration, inner } = bodyOf(parsed, spec.symbol, pair.base);
     const found = spec.within
-      ? locate(inner, parsed.text, spec.symbol, pair.base, spec.within)
+      ? locate(
+          inner,
+          parsed.text,
+          spec.symbol,
+          pair.base,
+          spec.within,
+          spec.index
+        )
       : undefined;
     const list = found?.list ?? inner;
-    const label = spec.within ? `${spec.symbol} > ${spec.within}` : spec.symbol;
+    const label = spec.within
+      ? `${spec.symbol} > ${spelling(spec.within, spec.index)}`
+      : spec.symbol;
     const place = `in the ${spec.within ? `${clauseOf(spec.within)} block` : "body"} of ${spec.symbol} in ${pair.base}`;
     const first = matching(list, spec.first, "start", label, place);
     const rest = list.slice(first);
@@ -160,6 +186,7 @@ export function selectBlocks(
       list,
       ...(found ? { container: found.container } : {}),
       ...(found?.outer ? { outer: found.outer } : {}),
+      ...(found ? { at: found.at } : {}),
       start: first,
       end: first + last,
       statements,
@@ -168,6 +195,8 @@ export function selectBlocks(
   });
 }
 
+const tryName = ({ at }: Block) => `try[${(at ?? 0) + 1}]`;
+
 /** A source statement can belong to only one block across all pairs of a file. */
 export function guardBlockOverlaps(path: string, blocks: Block[]): void {
   const overlap = ({ spec }: Block) => {
@@ -175,6 +204,22 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
       `overlapping --block selections in ${spec.symbol} in ${path}: "${spec.first}" starts in an already selected block`
     );
   };
+  // One `try` statement of a function per run: the source comparison opens a
+  // single `try` of the body to its blocks.
+  for (const block of blocks) {
+    const other = blocks.find(
+      (b) =>
+        b.declaration === block.declaration &&
+        b.at !== undefined &&
+        block.at !== undefined &&
+        b.at !== block.at
+    );
+    if (other) {
+      throw new Error(
+        `--block selections in ${block.spec.symbol} in ${path} take different try statements (${tryName(block)} and ${tryName(other)}); select the blocks of one try statement at a time`
+      );
+    }
+  }
   // A list is its own scope: the function body, or one clause of its `try`.
   const lists = new Map<string, Map<Token | Statement, number>>();
   for (const block of blocks.toSorted((a, b) => a.start - b.start)) {
@@ -205,44 +250,6 @@ export function guardBlockOverlaps(path: string, blocks: Block[]): void {
     );
     if (covering) overlap(nested);
   }
-}
-
-/** The top-level function declarations of a file, with their body statements. */
-export function functionsOf(parsed: ParsedSource): FunctionBody[] {
-  return parsed.statements.flatMap((declaration) => {
-    const { code } = declaration;
-    const keyword = code.findIndex((t) => t.text === "function");
-    const params = code.findIndex((t) => t.text === "(");
-    const name = declaration.symbols[0];
-    if (name === undefined || keyword < 0 || keyword > params) return [];
-    let depth = 0;
-    let open: Token | undefined;
-    for (const [index, token] of code.entries()) {
-      if (token.text === "(") depth += 1;
-      else if (token.text === ")") depth -= 1;
-      else if (
-        token.text === "{" &&
-        depth === 0 &&
-        code[index - 1]?.text === ")"
-      ) {
-        open = token;
-        break;
-      }
-    }
-    const close = code.at(-1);
-    if (!open || close?.text !== "}") return [];
-    const inside = declaration.tokens.slice(
-      declaration.tokens.indexOf(open) + 1,
-      declaration.tokens.indexOf(close)
-    );
-    return [
-      {
-        name,
-        declaration,
-        inner: groupStatements(inside, parsed.text).statements,
-      },
-    ];
-  });
 }
 
 function matching(

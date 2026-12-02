@@ -24,7 +24,8 @@ import {
   keepsReturn,
   type Within,
 } from "./test-inventory-block-nested.ts";
-import { functionsOf, type Block } from "./test-inventory-block.ts";
+import { bodiesOf } from "./test-inventory-block-bodies.ts";
+import type { Block } from "./test-inventory-block.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import type { Token } from "./test-inventory-lexer.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
@@ -82,7 +83,7 @@ function scopesOf(blocks: Block[]): Scope[] {
 export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
   const findings: Finding[] = [];
   const inside = new Set<Token>();
-  const heads = functionsOf(head);
+  const heads = bodiesOf(head);
   for (const symbol of new Set(blocks.map((b) => b.spec.symbol))) {
     const mine = blocks.filter((b) => b.spec.symbol === symbol);
     const [selected] = mine;
@@ -108,8 +109,10 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
     const nested = scopes.filter((scope) => scope.container);
     // A `try` that holds a nested block stands in its function's list as its
     // frame, the tokens outside the nested lists, on both sides.
+    // The head holds as many `try` statements as the source did, and the same
+    // one of them is open to the blocks.
     const tries = now.inner.filter(isTry);
-    const headTry = tries[0];
+    const headTry = tries[mine.find((b) => b.at !== undefined)?.at ?? 0];
     const unmatched = (scope: Scope) =>
       findings.push(
         failing(
@@ -118,7 +121,10 @@ export function compareSource(blocks: Block[], head: ParsedSource): Comparison {
           tries.flatMap((statement) => statement.tokens)
         )
       );
-    if (nested.length > 0 && (tries.length !== 1 || !headTry)) {
+    if (
+      nested.length > 0 &&
+      (tries.length !== inner.filter(isTry).length || !headTry)
+    ) {
       nested.forEach(unmatched);
       continue;
     }

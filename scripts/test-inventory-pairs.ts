@@ -14,6 +14,7 @@ import {
   type BlockSpec,
   type Substitution,
 } from "./test-inventory-block.ts";
+import { spelling } from "./test-inventory-block-nested.ts";
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { selectMethods } from "./test-inventory-method.ts";
 import { keptMethods, movedMethods } from "./test-inventory-method-move.ts";
@@ -281,7 +282,9 @@ function label(pair: PairSpec): string {
       block.last === block.first
         ? block.first
         : `${block.first} .. ${block.last}`;
-    const path = block.within ? ` > ${block.within}` : "";
+    const path = block.within
+      ? ` > ${spelling(block.within, block.index)}`
+      : "";
     return `block ${block.symbol}${path}: ${ends}`;
   });
   const parts = [
