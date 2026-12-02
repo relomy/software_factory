@@ -140,3 +140,38 @@ test("a this the rename does not read fails under --strip-types too", (t) => {
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[this left in a moved method\] Runner\.capture/);
 });
+
+test("a trailing comma in the wrapper's argument list or object is tolerated", (t) => {
+  const broken = moved(t, {
+    "cli.mjs": classHead(
+      "return describe(\n      this,\n      prefix,\n      suffix,\n    );",
+      "return await capture(this, turn, {\n      built,\n      extra,\n    }, ...rest);"
+    ),
+  });
+  passes(broken.output, broken.exitCode, 1);
+  assert.match(broken.output, /\[tolerated wrapper\] Runner\.describe/);
+  assert.match(broken.output, /\[tolerated wrapper\] Runner\.capture/);
+});
+
+test("a trailing comma does not excuse any other difference in the wrapper", (t) => {
+  const bodies = [
+    "return describe(this, suffix, prefix,);",
+    "return describe(this, prefix, suffix, extra,);",
+    "return describe(this, prefix,);",
+    "return describe(this, prefix, suffix,) + 1;",
+    "return describe(this, prefix, suffix,);\n    log(this);",
+    "return describe(this,, prefix, suffix);",
+  ];
+  for (const body of bodies) {
+    const { exitCode, output } = moved(t, { "cli.mjs": classHead(body) });
+    assert.equal(exitCode, 1, `${body}\n${output}`);
+    assert.doesNotMatch(output, /\[tolerated wrapper\] Runner\.describe/);
+  }
+  const object = moved(t, {
+    "cli.mjs": classHead(
+      undefined,
+      "return await capture(this, turn, { extra, built, }, ...rest);"
+    ),
+  });
+  assert.equal(object.exitCode, 1, object.output);
+});
