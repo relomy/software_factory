@@ -19,7 +19,7 @@ import {
   postUnparsedReview,
   reviewMarker,
   runMarker,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("a cancelled coordinator stops a GitHub command through its abort signal", async () => {

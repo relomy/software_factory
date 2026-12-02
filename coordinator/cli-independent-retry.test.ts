@@ -5,7 +5,7 @@ import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { createIssueReporter } from "./report.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

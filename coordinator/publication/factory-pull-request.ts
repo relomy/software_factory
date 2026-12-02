@@ -1,4 +1,4 @@
-// Resolving an existing factory pull request for a review run. Private to `coordinator/publication.mjs`, which
+// Resolving an existing factory pull request for a review run. Private to `coordinator/publication.ts`, which
 // re-exports it.
 
 interface FactoryPullRequest {

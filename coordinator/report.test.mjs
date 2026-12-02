@@ -10,7 +10,7 @@ import {
   reviewMarker,
   runMarker,
   unparsedReviewMarker,
-} from "./publication.mjs";
+} from "./publication.ts";
 import {
   buildRunReport,
   createIssueReporter,

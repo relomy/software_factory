@@ -10,7 +10,7 @@ import {
   createGitPublisher,
   createProductionPublication,
   publishDraftPullRequest,
-} from "./publication.mjs";
+} from "./publication.ts";
 import {
   commitChange,
   coordinatorIdentity,

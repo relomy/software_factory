@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.mjs";
 import { runTask } from "./engine.ts";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const coordinatorIdentity = {

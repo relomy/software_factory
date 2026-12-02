@@ -11,7 +11,7 @@ import { createIssueReporter } from "./report.mjs";
 import {
   closingReference,
   createProductionPublication,
-} from "./publication.mjs";
+} from "./publication.ts";
 import { repositorySlug } from "./host-git.mjs";
 import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";

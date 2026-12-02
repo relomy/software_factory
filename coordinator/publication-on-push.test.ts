@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it as nodeTest } from "node:test";
 import { testWithSeatbelt as it } from "./test-capabilities.mjs";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 
 const branch = "factory/issue-8";

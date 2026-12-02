@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completeReview, createGitPublisher } from "./publication.mjs";
+import { completeReview, createGitPublisher } from "./publication.ts";
 import {
   commitChange,
   environment,

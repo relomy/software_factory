@@ -11,7 +11,7 @@ import type { IConfiguration } from "dependency-cruiser";
 
 // The single source of truth for which folders are split folders. A folder's
 // parent and tests are derived from its name: `coordinator/publication/` has
-// the parent `coordinator/publication.mjs` (later `.ts`).
+// the parent `coordinator/publication.ts`.
 export const splitFolders = [
   "coordinator/sandcastle-runner",
   "coordinator/publication",

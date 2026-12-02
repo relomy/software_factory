@@ -5,7 +5,7 @@ import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
-import { createGitPublisher } from "./publication.mjs";
+import { createGitPublisher } from "./publication.ts";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 import { OUTPUT_LIMIT } from "./push-output.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";

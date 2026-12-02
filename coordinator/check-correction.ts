@@ -9,7 +9,7 @@ import type {
 } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { requireHead } from "./task-validation.ts";
-import { notifyFinalChecksFailed } from "./publication.mjs";
+import { notifyFinalChecksFailed } from "./publication.ts";
 import {
   correctionRequest,
   runChecksAndAttribute,

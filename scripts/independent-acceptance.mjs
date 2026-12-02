@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
-import { createGitPublisher } from "../coordinator/publication.mjs";
+import { createGitPublisher } from "../coordinator/publication.ts";
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
