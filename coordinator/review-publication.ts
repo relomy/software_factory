@@ -203,7 +203,9 @@ export function makePublish({
       await persist(statePath, state);
     }
     state.publication = await publishDraftPullRequest({
-      publication,
+      publication: publication as Parameters<
+        typeof publishDraftPullRequest
+      >[0]["publication"],
       task,
       state,
       recovery: resumePublication,

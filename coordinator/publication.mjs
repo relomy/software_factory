@@ -13,211 +13,25 @@ import {
 } from "./publication-validation.ts";
 import { appendPushRejections, failureReason } from "./push-output.ts";
 import { runObservedPush } from "./push-diagnostics.mjs";
+import { resolveFactoryPullRequest } from "./publication/factory-pull-request.ts";
+import {
+  closingReference,
+  publicationBranch,
+  publishDraftPullRequest,
+  reviewedPullRequestBody,
+  runMarker,
+} from "./publication/pull-request.ts";
 import { buildReviewCommentBody } from "./review-comment-body.ts";
 
+export {
+  closingReference,
+  publicationBranch,
+  publishDraftPullRequest,
+  resolveFactoryPullRequest,
+  runMarker,
+};
+
 const execFileAsync = promisify(execFile);
-
-export function publicationBranch(taskId) {
-  return `factory/${taskId}`;
-}
-
-export function runMarker(taskId) {
-  return `<!-- software-factory-run:${taskId} -->`;
-}
-
-function pullRequestBody({ prBody, task, closes, startingCommit, commit }) {
-  const marker = runMarker(task.id);
-  const closesLine = closes ? `Closes ${closes}\n` : "";
-  return `${prBody.trimEnd()}\n\n${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
-}
-
-function reviewedPullRequestBody({
-  prBody,
-  pullRequest,
-  task,
-  closes,
-  startingCommit,
-  commit,
-}) {
-  const existingBody = pullRequest?.body;
-  const markerIndex =
-    existingBody?.search(/<!--[ \t]*software-factory-run:/iu) ?? -1;
-  if (markerIndex < 0)
-    return pullRequestBody({ prBody, task, closes, startingCommit, commit });
-  const existingFooter = existingBody.slice(markerIndex);
-  const headLine = /^Head:[ \t]*[^\r\n]*/mu;
-  const footer = headLine.test(existingFooter)
-    ? existingFooter.replace(headLine, `Head: ${commit}`)
-    : `${existingFooter.trimEnd()}\nHead: ${commit}\n`;
-  return `${prBody.trimEnd()}\n\n${footer.trimStart()}`;
-}
-
-// See the publication adapter contract in docs/architecture.md.
-// Idempotent `onPush` records when a push could have happened: just before transport, or when the
-// remote already has the commit or the writer returns successfully.
-export async function publishDraftPullRequest({
-  publication,
-  task,
-  state,
-  update = false,
-  recovery = false,
-  reportOnly = false,
-  onPush = /** @type {(() => Promise<void>) | undefined} */ (undefined),
-}) {
-  const { git, tracker, base = "main", closes } = publication;
-  const prior = state.publication;
-  const branch = prior?.branch ?? publicationBranch(task.id);
-  const commit = state.currentHead;
-  if (!state.startingCommit)
-    throw new Error("Publication requires the run's recorded starting commit");
-
-  const independent = {
-    ...(state.runRepository ? { runRepository: state.runRepository } : {}),
-    ...(recovery ? { recovery } : {}),
-  };
-  const setupCommands = state.executionConfig?.setupCommands ?? [];
-  const remoteSha = await git.remoteBranchSha({ branch, ...independent });
-  const marker = runMarker(task.id);
-  let recoveredPullRequest;
-  if (recovery) {
-    if (remoteSha && remoteSha !== commit)
-      throw new Error(
-        "The remote publication branch points to a different commit; inspect the branch before retrying"
-      );
-    recoveredPullRequest = await tracker.findPullRequest({
-      branch,
-      marker,
-      recovery,
-    });
-    if (
-      recoveredPullRequest &&
-      (!remoteSha ||
-        ["closed", "merged"].includes(recoveredPullRequest.state) ||
-        recoveredPullRequest.crossRepository ||
-        (recoveredPullRequest.head && recoveredPullRequest.head !== commit) ||
-        (recoveredPullRequest.baseBranch &&
-          recoveredPullRequest.baseBranch !== base) ||
-        (prior?.pullRequest &&
-          recoveredPullRequest.number !== prior.pullRequest.number))
-    )
-      throw new Error(
-        "The existing pull request conflicts with saved publication; inspect it before retrying"
-      );
-    if ((prior?.pullRequest || reportOnly) && !recoveredPullRequest)
-      throw new Error(
-        "The saved pull request could not be reconciled; inspect it before retrying"
-      );
-    if (
-      reportOnly &&
-      (recoveredPullRequest.head !== commit ||
-        recoveredPullRequest.baseBranch !== base ||
-        recoveredPullRequest.state !== "open" ||
-        recoveredPullRequest.crossRepository !== false ||
-        recoveredPullRequest.draft !== prior.pullRequest.draft)
-    )
-      throw new Error(
-        "The published pull request no longer matches the saved outcome; inspect it before retrying"
-      );
-    if (reportOnly) return prior;
-  }
-  let expectedRemoteSha = state.runRepository ? remoteSha : undefined;
-  if (prior) {
-    if (remoteSha !== commit && remoteSha !== prior.commit) {
-      throw new Error(
-        `Remote branch ${branch} moved to ${remoteSha ?? "nothing"} since publication at ${prior.commit}; refusing to overwrite it`
-      );
-    }
-    expectedRemoteSha = prior.commit;
-  } else if (update) {
-    if (!remoteSha)
-      throw new Error(
-        `There is no remote branch ${branch} to update; refusing an unguarded force push`
-      );
-    expectedRemoteSha = remoteSha;
-  }
-  if (remoteSha !== commit) {
-    await git.publishBranch({
-      branch,
-      commit,
-      startingCommit: state.startingCommit,
-      ...(expectedRemoteSha ? { expectedRemoteSha } : {}),
-      ...(recovery || (state.runRepository && !remoteSha)
-        ? { requireAbsent: true }
-        : {}),
-      ...independent,
-      ...(state.runRepository ? { setupCommands } : {}),
-      ...(onPush ? { onPush } : {}),
-    });
-  }
-  await onPush?.();
-  const verified = await git.remoteBranchSha({ branch, ...independent });
-  if (verified !== commit)
-    throw new Error(
-      `Remote branch ${branch} is at ${verified ?? "nothing"} after publishing, expected ${commit}`
-    );
-  if (!recovery && prior && prior.commit === commit && prior.pullRequest)
-    return prior;
-
-  let pullRequest = recovery
-    ? recoveredPullRequest
-    : (prior?.pullRequest ??
-      (await tracker.findPullRequest({ branch, marker })));
-  if (pullRequest && ["closed", "merged"].includes(pullRequest.state)) {
-    throw new Error(
-      `Pull request #${pullRequest.number} for run ${task.id} is ${pullRequest.state}; not creating a duplicate`
-    );
-  }
-  if (!pullRequest) {
-    // GitHub closes the source issue when this pull request merges into the default branch.
-    pullRequest = await tracker.createDraftPullRequest({
-      branch,
-      base,
-      title: state.prTitle,
-      body: pullRequestBody({
-        prBody: state.prBody,
-        task,
-        closes,
-        startingCommit: state.startingCommit,
-        commit,
-      }),
-    });
-  }
-  return {
-    ...(recovery ? prior : {}),
-    branch,
-    commit,
-    startingCommit: state.startingCommit,
-    pullRequest: recovery
-      ? { ...prior?.pullRequest, ...pullRequest }
-      : pullRequest,
-  };
-}
-
-// Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
-// marker, and live on a factory branch. Returns the facts the run records, with the head read now.
-//   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, baseBranch, crossRepository, body }
-export async function resolveFactoryPullRequest({ tracker, number }) {
-  const pr = await tracker.getPullRequest({ number });
-  if (pr.state !== "open")
-    throw new Error(
-      `Pull request #${number} is ${pr.state}; only an open pull request can be reviewed`
-    );
-  if (pr.crossRepository !== false)
-    throw new Error(
-      `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`
-    );
-  return {
-    number: pr.number,
-    url: pr.url,
-    draft: pr.draft,
-    title: pr.title,
-    body: pr.body,
-    branch: pr.branch,
-    head: pr.head,
-    baseBranch: pr.baseBranch,
-    crossRepository: pr.crossRepository,
-  };
-}
 
 export function reviewMarker(taskId) {
   return `<!-- software-factory-review:${taskId} -->`;
@@ -641,13 +455,6 @@ export function createGitPublisher({
       return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
     },
   };
-}
-
-// Use a qualified closing reference when the issue lives in another repository.
-export function closingReference({ issue, issueRepo, repo }) {
-  return issueRepo && issueRepo !== repo
-    ? `${issueRepo}#${issue}`
-    : `#${issue}`;
 }
 
 // Explicitly opting into the gh fallback allows ambient Git credentials.
