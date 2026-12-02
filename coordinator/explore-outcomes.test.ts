@@ -1,0 +1,210 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { main } from "./cli.ts";
+import { buildPhasePrompt } from "./prompts.mjs";
+import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
+import { report } from "./fixtures/explore.mjs";
+
+// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the tests read.
+interface BuiltPrompt {
+  template: string;
+  arguments: Record<string, string>;
+}
+
+test("Explore resolves a fresh Codex selection before runner creation", async (t) => {
+  const f = await exploreFixture(t);
+  const args = [...f.args];
+  args[args.indexOf("--runner") + 1] = "sandcastle";
+  args.push("--model", "current-alias", "--codex-home", "/task/auth");
+  const create = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = (options, ...rest) => {
+    assert.deepEqual(options.modelSelection, {
+      provider: "codex",
+      model: "current-alias",
+    });
+    return create(options, ...rest);
+  };
+  assert.equal(await main(args, f.dependencies), 0);
+  assert.deepEqual((await f.saved()).executionConfig.modelSelection, {
+    provider: "codex",
+    model: "current-alias",
+  });
+});
+
+test("Claude Explore persists requested identity without auth input and replays publication without a model", async (t) => {
+  const f = await exploreFixture(t);
+  const args = [...f.args];
+  args[args.indexOf("--runner") + 1] = "sandcastle";
+  args.push(
+    "--provider",
+    "claude",
+    "--model",
+    "sonnet",
+    "--claude-token-file",
+    "/private/operator-auth/token"
+  );
+  const create = f.dependencies.createPhaseRunner;
+  f.dependencies.createPhaseRunner = (options, ...rest) => {
+    assert.deepEqual(options.modelSelection, {
+      provider: "claude",
+      model: "sonnet",
+    });
+    assert.equal(options.codexHome, undefined);
+    assert.equal(options.claudeTokenFile, "/private/operator-auth/token");
+    return create(options, ...rest);
+  };
+  assert.equal(await main(args, f.dependencies), 0);
+  const state = await f.saved();
+  assert.deepEqual(state.executionConfig.modelSelection, {
+    provider: "claude",
+    model: "sonnet",
+  });
+  assert.equal(state.executionConfig.claudeTokenFile, undefined);
+  f.dependencies.createPhaseRunner = () =>
+    assert.fail("publication must not invoke a model");
+  assert.equal(
+    await main(
+      [
+        "explore",
+        "publish",
+        "--repo",
+        args[args.indexOf("--repo") + 1]!,
+        "--issue",
+        String(state.issue),
+        "--state-dir",
+        args[args.indexOf("--state-dir") + 1]!,
+        "--run-id",
+        state.runId,
+      ],
+      f.dependencies
+    ),
+    0
+  );
+});
+
+test("explicit Explore publishes a self-contained resolved finding with full discussion and distinct run identity", async (t) => {
+  const f = await exploreFixture(t);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(f.tasks[0]!.input.comments[0]!.body, f.comments[0]!.body);
+  assert.equal(f.tasks[0]!.request, "$(touch forbidden) `bad` {{request}}");
+  assert.match(f.published[0]!, /Already resolved/);
+  assert.match(f.published[0]!, /transport failure/);
+  assert.match(f.published[0]!, new RegExp(f.head));
+  const state = await f.saved();
+  assert.equal(state.investigationOutcome, "complete");
+  assert.equal(state.terminationReason, "normal");
+  assert.equal(state.publication.status, "published");
+  assert.deepEqual(state.writerIdentity, f.github.identity);
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.notEqual(f.tasks[0]!.id, f.tasks[1]!.id);
+  assert.equal(f.published.length, 2);
+});
+
+test("production investigation prompt preserves data and requires bounded autonomous evidence gathering", async () => {
+  const built: BuiltPrompt = await buildPhasePrompt(
+    "exploration",
+    {
+      id: "explore-test",
+      title: "Question",
+      request: "$(bad) {{discussion}}",
+      input: { head: "a".repeat(40), comments: [{ body: "Final comment" }] },
+    },
+    { currentHead: "a".repeat(40), draftDirectory: "/private/runtime/drafts" },
+    []
+  );
+  assert.equal(built.arguments.request, "$(bad) {{discussion}}");
+  assert.match(built.arguments.discussion!, /Final comment/);
+  assert.match(built.template, /competing explanations/);
+  assert.match(built.template, /Do not commit/);
+  assert.equal(built.arguments.draftDirectory, "/private/runtime/drafts");
+  assert.match(built.template, /meaningful.*milestones/);
+  assert.match(built.template, /atomic rename/);
+  assert.match(
+    built.template,
+    /Implementable as written: yes \/ no \/ only with answers to: …/
+  );
+  assert.match(built.template, /concrete questions/);
+  assert.doesNotMatch(built.template, /readiness/i);
+});
+
+test("inconclusive evidence is successful when published, with uncertainty intact", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      return {
+        ...report,
+        result: "inconclusive",
+        conclusion:
+          "Insufficient evidence: transport and parser remain plausible; low confidence.",
+      };
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.match(f.published[0]!, /Insufficient evidence/);
+  assert.equal((await f.saved()).investigationOutcome, "inconclusive");
+});
+
+test("Explore rejects implementation and triage options before any external action", async (t) => {
+  const f = await exploreFixture(t);
+  for (const option of [
+    "--task",
+    "--branch",
+    "--readiness-only",
+    "--no-writers",
+    "--review-pr",
+    "--resume-checks",
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    await assert.rejects(
+      main([...f.args, option, "x"], f.dependencies),
+      /Unknown Explore option/
+    );
+  }
+  assert.equal(f.tasks.length, 0);
+  assert.equal(f.published.length, 0);
+});
+
+test("investigation receives entire issue metadata and retains private runner evidence", async (t) => {
+  const f = await exploreFixture(t);
+  f.dependencies.createPhaseRunner = async (_options, task) => ({
+    async run(_phase, context: PhaseContext) {
+      const built: BuiltPrompt = await buildPhasePrompt(
+        "exploration",
+        task,
+        context,
+        []
+      );
+      assert.match(built.arguments.issueDetails!, /"number":9/);
+      const evidence = await context.captureEvidence({
+        returned: { stdout: "Observed baseline rejection" },
+      });
+      assert.match(
+        await readFile(evidence.absolutePath, "utf8"),
+        /Observed baseline rejection/
+      );
+      return report;
+    },
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal((await f.saved()).evidence.length, 1);
+});
+
+test("an existing issue with an empty body can still be investigated", async (t) => {
+  const f = await exploreFixture(t);
+  f.github.getIssue = async () => ({
+    number: 9,
+    title: "Question in title",
+    body: null,
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+});
+
+test("a publication without a comment identity is not reported as successful", async (t) => {
+  const f = await exploreFixture(t);
+  f.github.createComment = async () => ({ id: null });
+  assert.equal(await main(f.args, f.dependencies), 1);
+  assert.equal((await f.saved()).publication.status, "failed");
+});
