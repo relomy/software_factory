@@ -1,5 +1,34 @@
+export interface RecordedEvent {
+  type?: string;
+  operation?: string;
+  reportOnly?: boolean;
+  commit?: string;
+  branch?: string;
+  base?: string;
+  retainedRef?: string;
+  at?: string;
+}
+
+/** The fields of a saved run state that the recovery classifications read. */
+export interface RecoveryState {
+  status?: string;
+  failedPhase?: string;
+  events?: RecordedEvent[];
+  history?: Array<{ phase?: string }>;
+  readonly runRepository?: { status?: string; currentHead?: string };
+  implementationReport?: unknown;
+  sourceAssociation?: unknown;
+  sourceGitDiff?: unknown;
+  pullRequestReview?: unknown;
+  cleanupError?: unknown;
+  publication?: { pullRequest?: unknown; commit?: string };
+  report?: { status?: string };
+  currentHead?: string;
+  publicationNeedsAttention?: boolean;
+}
+
 /** The operator's recorded decision to abandon a saved execution (see abandon.mjs), if any. */
-export function operatorAbandonment(state) {
+export function operatorAbandonment(state?: RecoveryState) {
   return Array.isArray(state?.events)
     ? state.events.find((event) => event?.type === "operator-abandoned")
     : undefined;
@@ -13,7 +42,7 @@ export function operatorAbandonment(state) {
  * An operator-abandoned run is never interrupted. Anything else (including a legacy run without a run
  * repository) is neither.
  */
-export function classifyRecovery(state) {
+export function classifyRecovery(state: RecoveryState) {
   if (operatorAbandonment(state))
     return {
       interrupted: false,
@@ -34,13 +63,13 @@ export function classifyRecovery(state) {
   return { interrupted: unrecoverable === undefined, unrecoverable };
 }
 
-export function publicationIntent(state) {
+export function publicationIntent(state?: RecoveryState) {
   return Array.isArray(state?.events)
     ? state.events.findLast((event) => event?.type === "publication-started")
     : undefined;
 }
 
-export function isReportOnlyRecovery(state) {
+export function isReportOnlyRecovery(state: RecoveryState) {
   return (
     state.history?.some((entry) => entry.phase === "review") &&
     state.publication?.pullRequest &&
@@ -55,11 +84,11 @@ export function isReportOnlyRecovery(state) {
   );
 }
 
-export function publicationRecoveryProblem(state) {
+export function publicationRecoveryProblem(state: RecoveryState) {
   const intent = publicationIntent(state);
-  const reported = ["published", "updated", "already-current"].includes(
-    state.report?.status
-  );
+  const reported = (
+    ["published", "updated", "already-current"] as Array<string | undefined>
+  ).includes(state.report?.status);
   const reportOnly = isReportOnlyRecovery(state);
   if (
     !intent ||
@@ -69,7 +98,9 @@ export function publicationRecoveryProblem(state) {
     state.sourceGitDiff ||
     state.cleanupError ||
     operatorAbandonment(state) ||
-    !["failed", "checks-failed", "human-review"].includes(state.status) ||
+    !(
+      ["failed", "checks-failed", "human-review"] as Array<string | undefined>
+    ).includes(state.status) ||
     (state.history?.some((entry) => entry.phase === "review") && !reportOnly) ||
     (state.status === "human-review" && reported)
   )
@@ -84,7 +115,7 @@ export function publicationRecoveryProblem(state) {
   return undefined;
 }
 
-export function publicationNeedsOperator(state) {
+export function publicationNeedsOperator(state: RecoveryState) {
   if (state.publicationNeedsAttention) return true;
   // Older records entered the publisher directly from checks and had no separate attention projection.
   return (

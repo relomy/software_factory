@@ -1,7 +1,7 @@
 import {
   operatorAbandonment,
   publicationIntent,
-} from "./recovery-classification.mjs";
+} from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.mjs";
 import { isSourceAssociation } from "./activity.mjs";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";

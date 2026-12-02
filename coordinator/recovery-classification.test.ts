@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyRecovery } from "./recovery-classification.mjs";
+import { classifyRecovery } from "./recovery-classification.ts";
+import type { RecoveryState } from "./recovery-classification.ts";
 
 test("classifyRecovery names every saved-run recovery classification", () => {
   const initialization = "its initialization did not complete";
@@ -8,13 +9,17 @@ test("classifyRecovery names every saved-run recovery classification", () => {
     "the implementation result was never recorded (any work stays in the repository)";
   const sourceChange = "an unexpected source-git change ended the run";
   const diff = { path: "/evidence", lines: 5 };
-  const saved = (status, repository, extra = {}) => ({
+  const saved = (
+    status: string,
+    repository: "initialized" | "initializing" | undefined,
+    extra: RecoveryState = {}
+  ): RecoveryState => ({
     status,
     runRepository: repository && { status: repository },
     ...extra,
   });
   const report = { implementationReport: { result: "done" } };
-  const cases = [
+  const cases: Array<[string, RecoveryState, boolean?, string?]> = [
     ["running, complete", saved("running", "initialized", report), true],
     ["failed, complete", saved("failed", "initialized", report), true],
     [

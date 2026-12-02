@@ -11,7 +11,7 @@ import { driveRun } from "./drive-run.ts";
 import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
 import { acquireLease } from "./lease.mjs";
-import { requireHead, validateTask } from "./task-validation.mjs";
+import { requireHead, validateTask } from "./task-validation.ts";
 import { parseTaskFile } from "./task-file.ts";
 import {
   assertRunModes,

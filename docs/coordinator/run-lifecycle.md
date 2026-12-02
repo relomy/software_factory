@@ -184,7 +184,7 @@ Missing and invalid turns are continued; a valid turn is not.
 
 ### Shape check
 
-- `coordinator/result-shape.mjs` implements it. A valid shape has:
+- `coordinator/result-shape.ts` implements it. A valid shape has:
   - a JSON object;
   - a `result` the phase allows;
   - for a `question`, a non-empty array of non-empty strings in `questions`;

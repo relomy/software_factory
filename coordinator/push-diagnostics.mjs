@@ -17,7 +17,7 @@ import {
   createOutputTail,
   failureReason,
   writeHookOutputTail,
-} from "./push-output.mjs";
+} from "./push-output.ts";
 
 const execFileAsync = promisify(execFile);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;

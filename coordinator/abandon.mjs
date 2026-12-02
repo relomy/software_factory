@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { operatorAbandonment } from "./recovery-classification.mjs";
+import { operatorAbandonment } from "./recovery-classification.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   OPERATOR_TEXT_LIMIT,

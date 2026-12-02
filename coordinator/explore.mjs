@@ -25,7 +25,7 @@ import {
   resolveWriterIdentity,
   WRITER_TOKEN_ENV,
 } from "./gh.mjs";
-import { resultShapeError } from "./result-shape.mjs";
+import { resultShapeError } from "./result-shape.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { credentialToken } from "./credential.ts";
 import { initializeRunRepository } from "./run-repository.mjs";

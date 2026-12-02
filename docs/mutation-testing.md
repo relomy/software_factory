@@ -178,7 +178,7 @@ quickly in those tests; a hang that ends as a timeout or cancelled test is never
 kill and fails the gate.
 
 Measured on a 12-core macOS host (2026-11-18), with the credential module
-and `coordinator/result-shape.mjs` changed: 177 mutants, 86.4% killed, 0 timeouts.
+and `coordinator/result-shape.ts` changed: 177 mutants, 86.4% killed, 0 timeouts.
 Clean `test:unit` baseline about 60 s, instrumented coverage run about 60 s; the
 whole run took 15.2 min with two workers and 10.3 min with four. Running every
 covering test file per mutant without stopping at the first failure was roughly six

@@ -9,7 +9,7 @@ import {
   publishDraftPullRequest,
   completeReview,
 } from "./publication.mjs";
-import { publicationIntent } from "./recovery-classification.mjs";
+import { publicationIntent } from "./recovery-classification.ts";
 
 // What the final review reads of the review phase's result; the other fields pass through.
 interface ReviewResult {
@@ -184,7 +184,7 @@ export function makePublish({
       at: new Date().toISOString(),
     };
     if (resumePublication) {
-      const saved = publicationIntent(state);
+      const saved = publicationIntent(state)!;
       if (
         (saved.branch && saved.branch !== intent.branch) ||
         (saved.base && saved.base !== intent.base)

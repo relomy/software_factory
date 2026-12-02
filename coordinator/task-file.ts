@@ -3,7 +3,8 @@
 // `unknown`. The file's other fields (`outcomes` in a fixture, `input.sourceIssue`, `input.linkedContext`) are kept as the
 // file has them, so nothing downstream sees a different task.
 import { fields, ShapeError, text, type Fields } from "./shape-parsers.ts";
-import { validateTask } from "./task-validation.mjs";
+import { validateTask } from "./task-validation.ts";
+import type { TaskJson } from "./task-validation.ts";
 
 /** A task as `parseTaskFile` checks it. */
 export type TaskFile = Fields & {
@@ -26,7 +27,7 @@ export function parseTaskFile(
   value: unknown,
   { headOptional }: { headOptional: boolean }
 ): TaskFile {
-  validateTask(value, { headOptional });
+  validateTask(value as TaskJson, { headOptional });
   try {
     const task = fields(value, "task");
     const { title, request, input: rawInput, ...rest } = task;

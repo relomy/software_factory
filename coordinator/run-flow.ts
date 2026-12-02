@@ -3,11 +3,11 @@
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.mjs";
 import { finish } from "./run-outcome.ts";
-import { requireHead } from "./task-validation.mjs";
+import { requireHead } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.mjs";
 import { publishDraftPullRequest } from "./publication.mjs";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
-import { publicationIntent } from "./recovery-classification.mjs";
+import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
@@ -62,7 +62,7 @@ export async function runFlow({
         );
       if (recovery.reportOnly) {
         state.currentPhase = "publication";
-        const intent = publicationIntent(state);
+        const intent = publicationIntent(state)!;
         if (!state.publication)
           throw new Error(
             "The saved run records no publication to report on; inspect the saved run"

@@ -20,7 +20,7 @@ import {
   runAbandonCommand,
 } from "./abandon.mjs";
 import { runTask } from "./engine.ts";
-import { classifyRecovery } from "./recovery-classification.mjs";
+import { classifyRecovery } from "./recovery-classification.ts";
 import { exploreFixture } from "./fixtures/explore.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

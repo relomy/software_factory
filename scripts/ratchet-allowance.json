@@ -526,10 +526,6 @@
     "typescript(no-unsafe-argument)": 8,
     "typescript(no-unsafe-assignment)": 3
   },
-  "coordinator/publication-summary.ts": {
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 3
-  },
   "coordinator/publication.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
@@ -547,19 +543,10 @@
   "coordinator/push-hook-supervisor.mjs": {
     "typescript-only": 1
   },
-  "coordinator/push-output.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/readiness-retirement.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/reason-kind.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/recovery-classification.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/recovery-classification.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/report-marker.test.mjs": {
@@ -577,12 +564,6 @@
     "typescript-only": 1
   },
   "coordinator/resolved-model-observation.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/result-shape.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/result-shape.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/retry-archive.mjs": {
@@ -615,8 +596,8 @@
   },
   "coordinator/review-publication.ts": {
     "quality(no-object-parameters)": 1,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-member-access)": 5
+    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/review-request.mjs": {
     "typescript-only": 1
@@ -788,8 +769,7 @@
     "typescript-only": 1
   },
   "coordinator/saved-run-resume.ts": {
-    "typescript(no-unsafe-assignment)": 5,
-    "typescript(no-unsafe-member-access)": 3
+    "typescript(no-unsafe-assignment)": 2
   },
   "coordinator/setup-seatbelt.test.mjs": {
     "eslint(max-lines)": 1,
@@ -835,9 +815,6 @@
     "typescript-only": 1
   },
   "coordinator/task-sandboxes.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/task-validation.mjs": {
     "typescript-only": 1
   },
   "coordinator/termination-seatbelt-probe.mjs": {

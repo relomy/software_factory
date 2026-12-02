@@ -3,7 +3,7 @@ import { hostGit } from "./host-git.mjs";
 import {
   publicationIntent,
   publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
+} from "./recovery-classification.ts";
 import { reopenRunRepository } from "./run-repository.mjs";
 
 interface PublicationState {

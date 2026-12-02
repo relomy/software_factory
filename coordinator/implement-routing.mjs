@@ -1,7 +1,7 @@
 import {
   publicationIntent,
   publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
+} from "./recovery-classification.ts";
 import { retryProblem } from "./retry.mjs";
 
 const REFUSAL_MESSAGES = {

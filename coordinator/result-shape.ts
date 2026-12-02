@@ -2,19 +2,29 @@
 // `correction.md`), as one pure check. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
-const MODEL_RESULTS = {
+const MODEL_RESULTS: Record<string, string[]> = {
   exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question"],
   correction: ["implemented", "question"],
   review: ["reviewed", "question"],
 };
 
+// Any value a phase's result block may hold: what `JSON.parse` returns, and what a runner might return instead.
+export type ResultValue =
+  | Record<string, unknown>
+  | unknown[]
+  | string
+  | number
+  | boolean
+  | null
+  | undefined;
+
 // The error text for `value` as `phase`'s result, or undefined when it fits. `allowedResults` widens the `result`
 // values for a caller that accepts more than the model is asked for, or that checks a phase the model does not run.
 export function resultShapeError(
-  phase,
-  value,
-  { allowedResults = MODEL_RESULTS[phase] } = {}
+  phase: string,
+  value: ResultValue,
+  { allowedResults = MODEL_RESULTS[phase] }: { allowedResults?: unknown[] } = {}
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -39,7 +49,9 @@ export function resultShapeError(
     }
     if (!Array.isArray(value.experiments))
       return "exploration requires an experiments array (empty when no modified conditions were tested)";
-    for (const experiment of value.experiments) {
+    for (const experiment of value.experiments as Array<
+      Record<string, unknown>
+    >) {
       for (const key of [
         "name",
         "condition",
@@ -79,7 +91,7 @@ export function resultShapeError(
   return undefined;
 }
 
-function questionsError(phase, questions) {
+function questionsError(phase: string, questions: unknown) {
   if (questions === undefined)
     return `${phase} question result has no "questions" array`;
   if (!Array.isArray(questions))
