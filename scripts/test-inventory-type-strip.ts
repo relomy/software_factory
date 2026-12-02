@@ -8,7 +8,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
-import { castParentheses } from "./test-inventory-type-strip-cast.ts";
+import { castParentheses } from "./test-inventory-normalize.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
 
 const TYPESCRIPT = /\.[cm]?ts$/;

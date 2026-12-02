@@ -148,9 +148,15 @@ test("a trailing comma in the wrapper's argument list or object is tolerated", (
       "return await capture(this, turn, {\n      built,\n      extra,\n    }, ...rest);"
     ),
   });
-  passes(broken.output, broken.exitCode, 1);
+  // The two trailing commas are now listed, one advisory each, on top of the
+  // advisory the fixture already carries.
+  passes(broken.output, broken.exitCode, 3);
   assert.match(broken.output, /\[tolerated wrapper\] Runner\.describe/);
   assert.match(broken.output, /\[tolerated wrapper\] Runner\.capture/);
+  assert.equal(
+    broken.output.match(/\[normalized trailing comma\]/g)?.length,
+    2
+  );
 });
 
 test("a trailing comma does not excuse any other difference in the wrapper", (t) => {

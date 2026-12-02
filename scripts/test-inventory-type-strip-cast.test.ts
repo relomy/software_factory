@@ -73,22 +73,47 @@ test("a moved block takes the same tolerance, and a changed block still fails", 
 });
 
 test("parentheses that mean something stay a difference", (t) => {
+  // The base has no parentheses where the head's would be blanked, so a blanked pair would
+  // read as equal: it must instead show as a difference, with nothing flagged as erased.
   const cases = [
     ["const a = error.message;\n", "const a = f(error as Error).message;\n"],
     [
-      "const a = (error + other).message;\n",
+      "const a = error + other.message;\n",
       "const a = (error + other as Error).message;\n",
     ],
     [
-      "const a = (await error).message;\n",
+      "const a = await error.message;\n",
       "const a = (await error as Error).message;\n",
     ],
-    ["if (error) {}\n", "if (error as Error) {}\n"],
+    ["if error {}\n", "if (error as Error) {}\n"],
   ];
   for (const [base, head] of cases) {
     const f = fixture(t, { "a.mjs": base! });
     f.write({ "a.mjs": "", "a.ts": head! });
     const { output } = prove(f, [pair("a.mjs", "a.ts")]);
+    assert.doesNotMatch(output, /erased cast parentheses/, head);
+    assert.match(output, /\[runtime difference: /, head);
+  }
+});
+
+test("parentheses the original has too are compared as written, not blanked", (t) => {
+  const cases = [
+    [
+      "const a = (error + other).message;\n",
+      "(error + other as Error).message",
+    ],
+    ["const a = (await error).message;\n", "(await error as Error).message"],
+    ["if (error) {}\n", "if (error as Error) {}"],
+    ["const a = f(error).message;\n", "f(error as Error).message"],
+  ];
+  for (const [base, head] of cases) {
+    const f = fixture(t, { "a.mjs": base! });
+    f.write({
+      "a.mjs": "",
+      "a.ts": head!.startsWith("if") ? `${head}\n` : `const a = ${head};\n`,
+    });
+    const { exitCode, output } = prove(f, [pair("a.mjs", "a.ts")]);
+    passes(output, exitCode);
     assert.doesNotMatch(output, /erased cast parentheses/, head);
   }
 });
