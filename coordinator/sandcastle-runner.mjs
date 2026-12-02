@@ -24,7 +24,6 @@ import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { observeCodexTurn, observeSetup } from "./phase-observations.mjs";
-import { unavailablePromptEvidence } from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 
@@ -47,6 +46,7 @@ import {
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
 import { cleanupAgentPhase } from "./sandcastle-runner/agent-phase-cleanup.ts";
+import { recordAgentTurnFailure } from "./sandcastle-runner/agent-phase-failure.ts";
 import {
   agentTempEnvironment,
   createAgentTempDirectory,
@@ -60,7 +60,6 @@ import {
   runChecksIn,
 } from "./sandcastle-runner/check-execution.ts";
 import {
-  captureLastTurnEvidence,
   captureTurnEvidence,
   invalidResultError,
   rawOutputEvidence,
@@ -772,35 +771,20 @@ export class SandcastlePhaseRunner {
       output = read.output;
       accepted = true;
     } catch (error) {
-      if (error?.sourceGitChanges)
-        boundary.sourceGitChanges = error.sourceGitChanges;
-      if (boundary.modelInvoked) {
-        // The guard can reject the phase before its result was accepted; the account is still worth keeping.
-        output ??= read?.output;
-        await attachModelWork(error, phase, output, beforeHead, {
-          readHead: () => this.readHead(),
-        });
-        if (continuation) {
-          // The phase ended inside or after the resumed turn: its evidence is the turn if it returned, else a marker.
-          finalEvidence ??= await this.captureLastTurnEvidence(
-            continuation.resumed ? turn : undefined,
-            built,
-            context,
-            read
-          );
-          await context.recordContinuation?.({
-            kind: continuation.kind,
-            reason: continuation.reason,
-            evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
-          });
-        } else if (!result) {
-          await context.captureEvidence?.({
-            promptEvidence: unavailablePromptEvidence(
-              "the attempt ended abruptly before native prompt evidence could be retained"
-            ),
-          });
-        }
-      }
+      await recordAgentTurnFailure(this, {
+        error,
+        boundary,
+        phase,
+        beforeHead,
+        built,
+        context,
+        result,
+        turn,
+        read,
+        continuation,
+        output,
+        finalEvidence,
+      });
       throw error;
     } finally {
       await cleanupAgentPhase(this, {
@@ -854,11 +838,6 @@ export class SandcastlePhaseRunner {
       beforeHead,
       message,
     });
-  }
-
-  // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
-  captureLastTurnEvidence(turn, built, context, read) {
-    return captureLastTurnEvidence(this, turn, built, context, read);
   }
 
   // One model turn's returned run, retained as evidence together with the prompt evidence for its session and
