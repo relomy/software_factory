@@ -104,7 +104,9 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 listed, not a gate; "!" and "satisfies" are flagged as "erased
                 non-null assertion" and "erased satisfies" lines, which a reviewer
                 reads because they erase silently and can hide a weaker static
-                contract. A type strip error fails the run: use
+                contract. The parentheses of a cast of a plain name or member
+                chain, "(error as Error).message", are blanked after the strip
+                and listed as "erased cast parentheses". A type strip error fails the run: use
                 erasable syntax. The final line reads
                 "RESULT: PASS (N advisory)"
   --no-advisory fail on any advisory (a declared --rename, a runtime difference
