@@ -32,7 +32,13 @@ test("a multi-second npm start passes the ordinary bound the old 2000 ms bound f
   const options = { cwd: dir, sink: { stdout: silent, stderr: silent } };
   const pending = evaluate(join(dir, "baseline.json"), options);
   const tight = hangBounds({ env: mutationEnv }).bounded(() => pending);
-  const ordinary = hangBounds({ env: {} }).bounded(() => pending);
+  // A shorter ordinary bound than the 50 s default (still 4 times the stub's
+  // start) keeps a hung `evaluate` mutant inside Stryker's timeout, so it is
+  // killed rather than reported as a timeout.
+  const ordinary = hangBounds({
+    env: {},
+    ordinaryMilliseconds: 10_000,
+  }).bounded(() => pending);
   const [old, current] = await Promise.allSettled([tight(), ordinary()]);
   assert.equal(old.status, "rejected");
   assert.match(
