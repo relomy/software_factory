@@ -36,15 +36,6 @@ interface EvidenceContext {
   captureEvidence?: (evidence: unknown) => unknown;
 }
 
-interface LastTurnRunner {
-  captureTurnEvidence: (
-    turn: Turn,
-    built: unknown,
-    context: EvidenceContext,
-    read: ResultRead | undefined
-  ) => Promise<unknown>;
-}
-
 interface TurnEvidenceRunner {
   modelSelection: { provider: string };
   claudeSessionStorage: { hostProjectsDir: string };
@@ -106,13 +97,13 @@ export async function invalidResultError(
 
 // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
 export function captureLastTurnEvidence(
-  runner: LastTurnRunner,
+  runner: TurnEvidenceRunner,
   turn: Turn | undefined,
   built: unknown,
   context: EvidenceContext,
   read: ResultRead | undefined
 ) {
-  if (turn) return runner.captureTurnEvidence(turn, built, context, read);
+  if (turn) return captureTurnEvidence(runner, turn, built, context, read);
   return context.captureEvidence?.({
     promptEvidence: unavailablePromptEvidence(
       "the resumed turn ended before it returned a result"
