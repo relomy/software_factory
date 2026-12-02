@@ -1,0 +1,137 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { publishDraftPullRequest } from "./publication.mjs";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+
+// Shared by the publication tests that run against a real temporary Git repository.
+type PublishState = Parameters<typeof publishDraftPullRequest>[0]["state"];
+
+export interface FixturePullRequest {
+  number?: number;
+  url?: string;
+  draft?: boolean;
+  state?: string;
+}
+
+// What a fake tracker was asked, as the request object it received.
+export type TrackerRequest = Record<string, unknown>;
+interface ReadyRequest {
+  pullRequest: FixturePullRequest | null | undefined;
+}
+
+export type Call = [string, TrackerRequest];
+
+// What the publication tests read of the saved run `runTask` returns, which the engine types as `{}`.
+export interface RunView {
+  status?: string;
+  blocker?: string;
+  questions?: string[];
+  startingCommit?: string;
+  currentHead?: string;
+  prTitle?: string;
+  publication?: {
+    branch?: string;
+    commit?: string;
+    pullRequest?: { number?: number };
+  };
+}
+
+export const coordinatorIdentity = {
+  commit: "a".repeat(40),
+  dirty: false,
+  dirtyDigest: null,
+};
+export const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+export async function environment(
+  body: (paths: {
+    root: string;
+    remote: string;
+    work: string;
+    stateDirectory: string;
+  }) => Promise<void>
+) {
+  const root = await mkdtemp(join(tmpdir(), "factory-publication-"));
+  try {
+    const remote = join(root, "remote.git");
+    const work = join(root, "work");
+    createScratchRepo(remote, { bare: true });
+    createScratchRepo(work);
+    await writeFile(join(work, "f.txt"), "one\n");
+    git(work, "add", ".");
+    git(work, "commit", "-q", "-m", "one");
+    git(work, "remote", "add", "origin", remote);
+    await body({ root, remote, work, stateDirectory: join(root, "state") });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+export async function commitChange(work: string, text: string) {
+  await writeFile(join(work, "f.txt"), text);
+  git(work, "commit", "-q", "-am", text.trim());
+  return git(work, "rev-parse", "HEAD");
+}
+
+export function fakeTracker(
+  calls: Call[],
+  existing: FixturePullRequest | null = null
+) {
+  return {
+    async findPullRequest(args: TrackerRequest) {
+      calls.push(["find", args]);
+      return existing;
+    },
+    async createDraftPullRequest(args: TrackerRequest) {
+      calls.push(["create", args]);
+      return { number: 7, url: "https://example.invalid/pull/7", draft: true };
+    },
+    async postReviewComment(args: TrackerRequest) {
+      calls.push(["comment", args]);
+      return { id: 1 };
+    },
+    async markReady({ pullRequest }: ReadyRequest) {
+      return { ...pullRequest, draft: false };
+    },
+  };
+}
+
+export function runner(order: string[], head: string) {
+  return {
+    async run(phase: string, context: { currentHead: string }) {
+      order.push(phase);
+      if (phase === "implementation")
+        return { result: "implemented", head, prTitle: "feat: do it", prBody };
+      if (phase === "checks") return { result: "passed" };
+      return { result: "reviewed", head: context.currentHead };
+    },
+  };
+}
+
+export const task = {
+  id: "issue-8",
+  title: "Do it",
+  request: "r",
+  input: {},
+};
+export const prBody =
+  "## Summary\nA\n## Evidence\nBefore and after\n## Merge Danger\nDoor and blast radius";
+
+export const reviewable = (
+  commit: string,
+  extra: { startingCommit?: string; state?: Partial<PublishState> } = {}
+) => ({
+  task,
+  state: {
+    currentHead: commit,
+    startingCommit: extra.startingCommit,
+    prTitle: "feat: do it",
+    prBody,
+    ...extra.state,
+  },
+});
