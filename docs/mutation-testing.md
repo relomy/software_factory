@@ -77,10 +77,12 @@ Excluded targets:
   `scripts/mutation-node-reporter.mjs`: the Stryker test-runner plugin. They run only
   inside test runs, as test machinery, and are excluded by exact path (no glob).
   `scripts/mutation.mjs` itself remains a target, and so does its split folder
-  `scripts/mutation/` (`scripts/mutation/snapshot.ts` so far); its selection, policy and
-  scoring logic is covered by direct unit tests in `scripts/mutation-policy.test.mjs`
-  and, for snapshot selection, `scripts/mutation-snapshot-selection.test.ts`,
-  `scripts/mutation-snapshot-paths.test.ts` and `scripts/mutation-snapshot-entries.test.ts`.
+  `scripts/mutation/` (`scripts/mutation/snapshot.ts` and `scripts/mutation/report.ts`
+  so far); its selection, policy and scoring logic is covered by direct unit tests in
+  `scripts/mutation-policy.test.mjs`, for snapshot selection
+  `scripts/mutation-snapshot-selection.test.ts`, `scripts/mutation-snapshot-paths.test.ts`
+  and `scripts/mutation-snapshot-entries.test.ts`, and for report scoring
+  `scripts/mutation-report-scoring.test.ts` and `scripts/mutation-report-baseline.test.ts`.
 - `diagnostics`: operator probes are not the submitted runtime product.
 - `generated`, `dist`, `build`, `coverage`, `reports`, `node_modules`: derived
   output and third-party code should be changed through their sources.
@@ -178,7 +180,8 @@ into `scripts/mutation/`) takes about 10.5 minutes at four workers with 89.5% ki
 (551 killed, 49 survived, 16 uncovered, none invalid, timed out or infrastructure),
 using fast in-process unit tests (`scripts/mutation-policy.test.mjs`,
 `scripts/mutation-orchestration.test.mjs`, `scripts/mutation-snapshot-selection.test.ts`,
-`scripts/mutation-snapshot-paths.test.ts`, `scripts/mutation-snapshot-entries.test.ts`).
+`scripts/mutation-snapshot-paths.test.ts`, `scripts/mutation-snapshot-entries.test.ts`,
+`scripts/mutation-report-scoring.test.ts`, `scripts/mutation-report-baseline.test.ts`).
 The mutant count, killed share and time have not been re-measured since the split;
 #533 re-measures them once. Hanging mutants must fail an assertion
 quickly in those tests; a hang that ends as a timeout or cancelled test is never a

@@ -30,11 +30,7 @@ test("a multi-second npm start passes the ordinary bound the old 2000 ms bound f
   process.env["PATH"] = `${dir}${delimiter}${path}`;
   const silent = { write: () => true };
   const options = { cwd: dir, sink: { stdout: silent, stderr: silent } };
-  const pending = evaluate(
-    join(dir, "baseline.json"),
-    // oxlint-disable-next-line quality/no-chained-type-assertions -- evaluate's inferred sink type is the whole process; this fake supplies only stdout and stderr
-    options as unknown as Parameters<typeof evaluate>[1]
-  );
+  const pending = evaluate(join(dir, "baseline.json"), options);
   const tight = hangBounds({ env: mutationEnv }).bounded(() => pending);
   const ordinary = hangBounds({ env: {} }).bounded(() => pending);
   const [old, current] = await Promise.allSettled([tight(), ordinary()]);

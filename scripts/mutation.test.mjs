@@ -13,12 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
-import {
-  selectSnapshot,
-  exportSnapshot,
-  assessReport,
-  runMutation,
-} from "./mutation.mjs";
+import { selectSnapshot, exportSnapshot, runMutation } from "./mutation.mjs";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 function repository(t) {
@@ -37,41 +32,6 @@ function repository(t) {
   git("commit", "-qm", "fixture");
   return { root, git };
 }
-
-test("score counts only kills and fails closed on invalid, timeout and infrastructure outcomes", () => {
-  const report = (...statuses) => ({
-    files: {
-      "scripts/a.mjs": { mutants: statuses.map((status) => ({ status })) },
-    },
-  });
-  assert.equal(assessReport(report("Killed")).passed, true);
-  for (const status of [
-    "Survived",
-    "NoCoverage",
-    "Timeout",
-    "CompileError",
-    "RuntimeError",
-    "Pending",
-  ]) {
-    const result = assessReport(report("Killed", status));
-    assert.equal(result.passed, false, status);
-    assert.equal(result.killed, 1);
-    assert.equal(result.score, 50);
-  }
-  assert.equal(assessReport(report()).passed, false);
-  assert.equal(
-    assessReport(report("Killed", "Killed", "Killed", "Killed", "Survived"))
-      .passed,
-    true
-  );
-  for (const status of ["Timeout", "CompileError", "RuntimeError", "Pending"]) {
-    const result = assessReport(
-      report("Killed", "Killed", "Killed", "Killed", status)
-    );
-    assert.equal(result.score, 80);
-    assert.equal(result.passed, false, status);
-  }
-});
 
 test("snapshot rejects symlinks and reports cannot write into the source through aliases", async (t) => {
   const { root, git } = repository(t);

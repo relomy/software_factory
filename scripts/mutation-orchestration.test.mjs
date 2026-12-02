@@ -7,7 +7,6 @@ import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { hangBounds } from "./hang-bounds.ts";
 import {
   command as rawCommand,
-  evaluate as rawEvaluate,
   isEntryPoint,
   main as rawMain,
   remainingMilliseconds,
@@ -25,7 +24,6 @@ import {
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
 const { bounded, quick, commandDeadline } = hangBounds();
 const command = bounded(rawCommand);
-const evaluate = bounded(rawEvaluate);
 const main = bounded(rawMain);
 const runMutation = bounded(rawRunMutation, 6000);
 
@@ -121,53 +119,6 @@ test(
     }
     assert.equal(process.listenerCount("SIGTERM"), before.term);
     assert.equal(process.listenerCount("SIGINT"), before.int);
-  }
-);
-
-test(
-  "evaluate classifies the repository's own test summary and echoes its output",
-  quick,
-  async (t) => {
-    const dir = directory(t);
-    const output = join(dir, "baseline.json");
-    const sink = { out: "", err: "" };
-    const stream = (name) => ({ write: (chunk) => (sink[name] += chunk) });
-    const run = (script) => {
-      writeFileSync(
-        join(dir, "package.json"),
-        JSON.stringify({ scripts: { "test:unit": script } })
-      );
-      return evaluate(output, {
-        cwd: dir,
-        sink: { stdout: stream("out"), stderr: stream("err") },
-      });
-    };
-    const kind = await run(
-      "node -e \"console.log('tests 4 · pass 4 · fail 0 · skipped 0 · todo 0'); console.error('E')\""
-    );
-    assert.equal(kind, "passed");
-    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), {
-      kind: "passed",
-    });
-    assert.equal(readFileSync(output, "utf8").endsWith("\n"), true);
-    assert.ok(sink.out.includes("tests 4"));
-    assert.ok(sink.err.includes("E"));
-    assert.equal(
-      await run(
-        "node -e \"console.log('tests 4 · pass 3 · fail 1 · skipped 0 · todo 0'); process.exit(1)\""
-      ),
-      "test-failure"
-    );
-    assert.equal(
-      await run("node -e \"console.log('nothing')\""),
-      "infrastructure"
-    );
-    assert.equal(await run("definitely-not-a-program-xyz"), "infrastructure");
-    const unreachable = await evaluate(output, {
-      cwd: join(dir, "missing"),
-      sink: { stdout: stream("out"), stderr: stream("err") },
-    });
-    assert.equal(unreachable, "infrastructure");
   }
 );
 
