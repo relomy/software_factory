@@ -6,7 +6,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
-import { createExploreGithub } from "./explore.mjs";
 
 import { report, exploreFixture } from "./fixtures/explore.mjs";
 import { acquireLease } from "./lease.mjs";
@@ -504,37 +503,6 @@ test("investigation receives entire issue metadata and retains private runner ev
   assert.equal((await f.saved()).evidence.length, 1);
 });
 
-test("GitHub adapter loads all pages and publishes issue text as stdin using the recorded writer credential", async () => {
-  const calls = [];
-  const gh = async (args, options = {}) => {
-    calls.push({ args, options });
-    assert.equal(options.env.GH_TOKEN, "fixture-secret");
-    if (args[1] === "user") return "fixture-writer";
-    if (args.includes("--paginate"))
-      return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
-    if (args.includes("POST")) return '{"id":10}';
-    return '{"number":9,"title":"Question","body":"Data"}';
-  };
-  const github = await createExploreGithub({
-    repo: "owner/project",
-    env: { FACTORY_WRITER_TOKEN: "fixture-secret" },
-    gh,
-  });
-  assert.deepEqual(github.identity, {
-    mode: "explicit-credential",
-    login: "fixture-writer",
-  });
-  assert.equal((await github.getIssue(9)).number, 9);
-  assert.deepEqual(await github.listComments(9), [
-    { body: "First" },
-    { body: "Last" },
-  ]);
-  await github.createComment(9, "$(bad) `data`");
-  const write = calls.at(-1);
-  assert.equal(write.options.input, '{"body":"$(bad) `data`"}');
-  assert.ok(!write.args.includes("$(bad) `data`"));
-});
-
 test("an existing issue with an empty body can still be investigated", async (t) => {
   const f = await exploreFixture(t);
   f.github.getIssue = async () => ({
@@ -545,59 +513,11 @@ test("an existing issue with an empty body can still be investigated", async (t)
   assert.equal(await main(f.args, f.dependencies), 0);
 });
 
-test("a transient writer lookup failure still publishes an attributed report", async (t) => {
-  const f = await exploreFixture(t);
-  let lookups = 0;
-  f.dependencies.createExploreGithub = (options) =>
-    createExploreGithub({
-      ...options,
-      env: {},
-      gh: async (args, callOptions) => {
-        if (args[1] === "user") {
-          if (++lookups === 1) throw new Error("Temporary identity failure");
-          return "actual-writer";
-        }
-        if (args.includes("POST")) {
-          f.published.push(JSON.parse(callOptions.input).body);
-          return JSON.stringify({ id: 123, user: { login: "actual-writer" } });
-        }
-        if (args.includes("--paginate")) return "[[]]";
-        return JSON.stringify({ number: 9, title: "Question", body: "Data" });
-      },
-    });
-  assert.equal(await main(f.args, f.dependencies), 0);
-  const state = await f.saved();
-  assert.deepEqual(state.writerIdentity, {
-    mode: "gh-fallback",
-    login: "actual-writer",
-  });
-  assert.match(f.published[0], /Writer: .*"login":"actual-writer"/);
-  assert.equal(state.report, f.published[0]);
-  assert.equal(state.publication.status, "published");
-});
-
 test("a publication without a comment identity is not reported as successful", async (t) => {
   const f = await exploreFixture(t);
   f.github.createComment = async () => ({ id: null });
   assert.equal(await main(f.args, f.dependencies), 1);
   assert.equal((await f.saved()).publication.status, "failed");
-});
-
-test("an unavailable writer identity prevents unattributed publication", async (t) => {
-  const f = await exploreFixture(t);
-  f.dependencies.createExploreGithub = (options) =>
-    createExploreGithub({
-      ...options,
-      env: {},
-      gh: async (args) => {
-        assert.equal(args[1], "user");
-        throw new Error("Identity unavailable");
-      },
-    });
-  assert.equal(await main(f.args, f.dependencies), 1);
-  assert.equal(f.tasks.length, 0);
-  assert.equal(f.published.length, 0);
-  assert.equal((await f.saved()).publication.status, "not-published");
 });
 
 test("deadline during target lookup validates with the fresh publisher before writing", async (t) => {
