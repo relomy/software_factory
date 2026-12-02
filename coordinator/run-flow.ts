@@ -76,7 +76,9 @@ export async function runFlow({
             "The publication branch or base differs from the saved destination; inspect the saved run"
           );
         await publishDraftPullRequest({
-          publication,
+          publication: publication as Parameters<
+            typeof publishDraftPullRequest
+          >[0]["publication"],
           task,
           state,
           recovery: true,
