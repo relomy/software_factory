@@ -159,7 +159,7 @@ export function proveMoves(
         moved.set(name, pair.head);
       }
     }
-    for (const method of methods) byName.set(method.name, pair.head);
+    for (const method of methods) byName.set(method.head, pair.head);
     movedTo.set(pair.base, moved);
     taken.set(pair.base, all);
     targets.set(pair.base, byName);
@@ -206,7 +206,8 @@ export function proveMoves(
         : remainderSide(parsed, new Set()),
       choice?.methods ?? [],
       pair.renames,
-      drops[index]
+      drops[index],
+      head.parsed[0]
     );
     const compared = compareMove(moved.side, head.side, {
       renames,

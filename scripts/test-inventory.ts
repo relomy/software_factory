@@ -79,7 +79,10 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 change to the method fails, with or without --strip-types.
                 'this' left in the moved method fails: declare --rename
                 this=<leading parameter>. An import named like a member of a base
-                class is not reported as shadowing a name the base uses
+                class is not reported as shadowing a name the base uses.
+                "<Class>.constructor=<function>" selects a constructor (the
+                symbol names its head function); the class keeps
+                'constructor(<name>) { <function>(this, <name>); }'
   --drop-wrapper <Class>.<method>
                 with the preceding --pair (needs a --symbol, --test or --block
                 on a --pair of the same base file): the class deletes the wrapper
