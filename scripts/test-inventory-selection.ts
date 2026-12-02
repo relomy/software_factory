@@ -3,6 +3,7 @@
 // remainder, and every base test title is accounted for across the head files.
 import type { Block } from "./test-inventory-block.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
+import { isMethodSymbol, memberNames } from "./test-inventory-method.ts";
 import type { Side } from "./test-inventory-move.ts";
 import {
   parseSource,
@@ -21,7 +22,7 @@ export function selectStatements(
   parsed: ParsedSource,
   pair: PairSpec
 ): Statement[] {
-  for (const symbol of pair.symbols) {
+  for (const symbol of pair.symbols.filter((s) => !isMethodSymbol(s))) {
     if (!parsed.statements.some((s) => s.symbols.includes(symbol))) {
       throw new Error(
         `symbol ${symbol} is not declared at top level in ${pair.base}`
@@ -57,7 +58,7 @@ export function sideOfStatements(
             (a, b) => a.start - b.start
           ),
     imports: parsed.imports,
-    declared: declaredIn([parsed]),
+    declared: [...declaredIn([parsed]), ...memberNames(parsed)],
   };
 }
 
@@ -76,7 +77,7 @@ export function remainderSide(
       ...parsed.trailing,
     ].filter((token) => !gone.has(token)),
     imports: parsed.imports,
-    declared: declaredIn([parsed]),
+    declared: [...declaredIn([parsed]), ...memberNames(parsed)],
   };
 }
 
@@ -145,7 +146,7 @@ export function wholeSide(files: { path: string; text: string }[]): {
         ...p.trailing,
       ]),
       imports: parsed.flatMap((p) => p.imports),
-      declared: declaredIn(parsed),
+      declared: [...declaredIn(parsed), ...parsed.flatMap(memberNames)],
     },
   };
 }

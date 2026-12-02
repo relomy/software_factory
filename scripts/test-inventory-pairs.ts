@@ -15,6 +15,8 @@ import {
   type Substitution,
 } from "./test-inventory-block.ts";
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
+import { selectMethods } from "./test-inventory-method.ts";
+import { keptMethods, movedMethods } from "./test-inventory-method-move.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
 import { reexportsOf } from "./test-inventory-reexport.ts";
@@ -136,6 +138,7 @@ export function proveMoves(
     if (!isSelection(pair)) return undefined;
     const statements = selectStatements(parsed, pair);
     const blocks = selectBlocks(parsed, pair);
+    const methods = selectMethods(parsed, pair);
     blocksOf.set(pair.base, [...(blocksOf.get(pair.base) ?? []), ...blocks]);
     const all = taken.get(pair.base) ?? new Set<Statement>();
     const byName =
@@ -149,10 +152,11 @@ export function proveMoves(
         moved.set(name, pair.head);
       }
     }
+    for (const method of methods) byName.set(method.name, pair.head);
     movedTo.set(pair.base, moved);
     taken.set(pair.base, all);
     targets.set(pair.base, byName);
-    return { statements, blocks };
+    return { statements, blocks, methods };
   });
   for (const [path, blocks] of blocksOf) guardBlockOverlaps(path, blocks);
   const extractions = pairs.map((pair, index) => {
@@ -178,10 +182,14 @@ export function proveMoves(
     }
     if (baseError !== undefined || head.prepared.error !== undefined) return;
     const choice = selected[index];
-    const base = choice
-      ? sideOfStatements(parsed, choice.statements, choice.blocks)
-      : remainderSide(parsed, new Set());
-    const compared = compareMove(base, head.side, {
+    const moved = movedMethods(
+      choice
+        ? sideOfStatements(parsed, choice.statements, choice.blocks)
+        : remainderSide(parsed, new Set()),
+      choice?.methods ?? [],
+      pair.renames
+    );
+    const compared = compareMove(moved.side, head.side, {
       renames,
       lookup: choice !== undefined,
       elsewhere: [],
@@ -191,9 +199,9 @@ export function proveMoves(
     const extraction = extractions[index];
     const settled = extraction ? settle(compared, extraction) : undefined;
     const result = advise(
-      settled?.result ?? compared,
+      moved.merge(settled?.result ?? compared),
       [head.prepared],
-      settled?.gated
+      moved.gate(settled?.gated)
     );
     run.add(
       `pair ${index + 1}: ${label(pair)} -> ${pair.head}`,
@@ -217,8 +225,16 @@ export function proveMoves(
     const reexports = head?.parsed[0]
       ? reexportsOf(head.parsed[0], movedTo.get(path) ?? new Map())
       : undefined;
-    const searched = compareMove(
+    const methods = selected.flatMap((s, i) =>
+      pairs[i]?.base === path ? (s?.methods ?? []) : []
+    );
+    const left = keptMethods(
       remainderSide(parsed, statements, blocks),
+      methods,
+      head?.parsed[0]
+    );
+    const searched = compareMove(
+      left.side,
       head?.side ?? { tokens: [], imports: [] },
       {
         renames,
@@ -232,12 +248,16 @@ export function proveMoves(
     );
     const compared = {
       ...searched,
-      findings: [...(reexports?.findings ?? []), ...searched.findings],
+      findings: [
+        ...(reexports?.findings ?? []),
+        ...left.findings,
+        ...searched.findings,
+      ],
     };
     const settled =
       blocks.length > 0 && head
         ? proveSource(compared, blocks, head.parsed[0]!)
-        : undefined;
+        : left.settle(compared);
     const result = advise(
       settled?.result ?? compared,
       kept ? [kept] : [],

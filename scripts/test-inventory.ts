@@ -11,7 +11,10 @@
 // ignored, an added `export` and added imports are tolerated and listed, and
 // every other difference is reported. --symbol and --test after a --pair select
 // the top-level declarations or test( titles of the base file that moved, so one
-// base file can pair with several head files. --block selects statements inside
+// base file can pair with several head files. --symbol <Class>.<method> selects
+// one method of a top-level class, moved into a head function of the same name
+// that adds one leading parameter (--rename this=runner); the class keeps a
+// wrapper, whose body is one `return fn(this, ...)`. --block selects statements inside
 // a function instead: the body statements of <function> from the one starting
 // with <first> to the one starting with <last>, compared with the head function
 // that holds them. For a block every difference fails, with or without
@@ -41,6 +44,7 @@
 // RESULT: ERROR (exit 2): <message>, so tail -1 retains the outcome.
 import { parseArgs } from "node:util";
 import { parseBlockSpec, parseSubstitution } from "./test-inventory-block.ts";
+import { isMethodSymbol } from "./test-inventory-method.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { runTestInventory } from "./test-inventory-run.ts";
 
@@ -58,7 +62,19 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 by --symbol or --test; the rest of the base file is compared with
                 the same path at head
   --symbol <name>  with the preceding --pair: only this top-level declaration of
-                the base file moved; repeatable
+                the base file moved; repeatable. "<Class>.<method>" selects one
+                whole method of a top-level class (a plain method, optionally
+                async or a generator; not a block inside it): it moved to a head
+                function of the same name that adds one leading parameter
+                ('runner', or the <to> of --rename this=<to>) and is compared
+                like any --symbol. The class keeps the method, with the same name
+                and parameter list, as a wrapper whose body is exactly one
+                statement, 'return <name>(this, <the parameters>);' or the same
+                with 'return await' (listed as "tolerated wrapper"); any other
+                change to the method fails, with or without --strip-types.
+                'this' left in the moved method fails: declare --rename
+                this=<leading parameter>. An import named like a member of a base
+                class is not reported as shadowing a name the base uses
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
@@ -96,7 +112,8 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 is replaced before the comparison; each rename applied is
                 listed with its count and is one advisory; one that matches
                 nothing is an error.
-                Repeatable; needs a --block
+                Repeatable; needs a --block, or a --symbol <Class>.<method> on the
+                same --pair (where --rename this=runner is the usual rename)
   --strip-types strip the types of every .ts base and head file (module.stripTypeScriptTypes,
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
@@ -162,8 +179,11 @@ function collectPairs(
     }
   }
   for (const pair of pairs) {
-    if (pair.renames.length > 0 && pair.blocks.length === 0) {
-      throw new Error("--rename needs a --block on the same --pair");
+    const methods = pair.symbols.some(isMethodSymbol);
+    if (pair.renames.length > 0 && pair.blocks.length === 0 && !methods) {
+      throw new Error(
+        "--rename needs a --block on the same --pair (or a --symbol <Class>.<method>)"
+      );
     }
   }
   return pairs;
