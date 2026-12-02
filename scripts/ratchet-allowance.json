@@ -917,10 +917,6 @@
     "typescript-only": 1
   },
   "scripts/mutation-orchestration.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "scripts/mutation-policy.test.mjs": {
     "typescript-only": 1
   },
   "scripts/mutation.mjs": {
