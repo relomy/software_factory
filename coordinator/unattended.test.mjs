@@ -28,7 +28,7 @@ import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.mjs";
-import { createExploreGithub } from "./explore.mjs";
+import { createExploreGithub } from "./explore.ts";
 import { loadExploreReferences } from "./explore-context.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

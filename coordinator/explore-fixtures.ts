@@ -3,7 +3,7 @@
 // test file.
 import type { TestContext } from "node:test";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import type { createExploreGithub } from "./explore.mjs";
+import type { createExploreGithub } from "./explore.ts";
 import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
 
 // The fake adapter the fixture builds: only the members the tests replace or spread. What each returns is `unknown`

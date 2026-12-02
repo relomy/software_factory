@@ -1,6 +1,6 @@
 // Typed view of the Explore activity fixtures for the `explore-activity-*.test.ts` files. The fixtures themselves are
 // untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a test file.
-import type { runExploreCommand } from "./explore.mjs";
+import type { runExploreCommand } from "./explore.ts";
 import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,

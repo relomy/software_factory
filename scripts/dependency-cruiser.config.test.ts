@@ -151,13 +151,13 @@ test("another split folder's parent and files fail, and so do a test of another 
   assert.deepEqual(
     violatingImporters({
       "coordinator/publication/module.ts": leaf,
-      "coordinator/explore.mjs": importing("./publication/module.ts"),
+      "coordinator/explore.ts": importing("./publication/module.ts"),
       "coordinator/explore/module.ts": importing("../publication/module.ts"),
       "coordinator/activity.test.mjs": importing("./publication/module.ts"),
     }),
     [
       "coordinator/activity.test.mjs -> coordinator/publication/module.ts",
-      "coordinator/explore.mjs -> coordinator/publication/module.ts",
+      "coordinator/explore.ts -> coordinator/publication/module.ts",
       "coordinator/explore/module.ts -> coordinator/publication/module.ts",
     ]
   );

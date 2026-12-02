@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { runExploreCommand } from "./explore.mjs";
+import { runExploreCommand } from "./explore.ts";
 import { exploreFinalEnded } from "./activity.ts";
 import {
   fakeTracker,

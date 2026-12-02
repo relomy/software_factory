@@ -309,10 +309,6 @@
   "coordinator/explore-repair.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/factory-config-fake.mjs": {
     "typescript-only": 1
   },

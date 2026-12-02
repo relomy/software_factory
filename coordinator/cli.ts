@@ -8,7 +8,7 @@ import { writeRequestSummary } from "./actions-summary.mjs";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
-} from "./explore.mjs";
+} from "./explore.ts";
 import { FixturePhaseRunner } from "./fixture-runner.mjs";
 import { defaultStateDirectory } from "./engine.ts";
 import { issueFetcher } from "./issue-fetcher.ts";

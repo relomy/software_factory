@@ -1,5 +1,5 @@
 // The Explore GitHub adapter: paged reads, issue text as stdin, the writer identity and its one retry, and
-// linked-reference reads. Private to `coordinator/explore.mjs`, which re-exports `createExploreGithub`;
+// linked-reference reads. Private to `coordinator/explore.ts`, which re-exports `createExploreGithub`;
 // `validateExploreTarget` is exported for the sibling modules only.
 import { credentialToken } from "../credential.ts";
 import {
@@ -22,6 +22,7 @@ type IdentityOptions = Parameters<typeof resolveWriterIdentity>[0];
 type Gh = (args: string[], options?: GhCallOptions) => Promise<string>;
 
 interface ExploreIssue {
+  comments: number;
   pull_request?: unknown;
   number?: unknown;
   body?: unknown;

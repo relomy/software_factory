@@ -1,5 +1,5 @@
 // Retention of Explore experiment evidence and rendering of the saved report. The report text is replayed by `explore
-// publish`, so its format is fixed. Private to `coordinator/explore.mjs`.
+// publish`, so its format is fixed. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { lstatSync } from "node:fs";
 import { writePrivate } from "../private-files.mjs";
@@ -42,7 +42,7 @@ interface ExploreReportState {
 }
 
 interface ExploreReportOptions {
-  modelSelection?: { provider: string; model: string };
+  modelSelection?: { provider: string; model: string } | null;
 }
 
 interface ExploreReportInputs {

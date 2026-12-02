@@ -1,5 +1,5 @@
 // Persistence setup of an Explore run: the saved state file, the private draft and evidence directories and the report
-// renderers. Private to `coordinator/explore.mjs`.
+// renderers. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { ensurePrivateDirectory, writePrivate } from "../private-files.mjs";
 import { createExploreReports } from "./report.ts";
@@ -14,7 +14,7 @@ interface ExplorePersistenceState {
 }
 
 interface ExplorePersistenceOptions {
-  modelSelection?: { provider: string; model: string };
+  modelSelection?: { provider: string; model: string } | null;
 }
 
 interface ExplorePersistenceInputs {

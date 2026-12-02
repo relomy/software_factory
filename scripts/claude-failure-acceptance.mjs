@@ -19,7 +19,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import { runTask } from "../coordinator/engine.ts";
 import { acquireLease, releaseLease } from "../coordinator/lease.mjs";
-import { runExploreCommand } from "../coordinator/explore.mjs";
+import { runExploreCommand } from "../coordinator/explore.ts";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";
 import { hostGit } from "../coordinator/host-git.mjs";
