@@ -85,7 +85,7 @@ Plain `run --task` runs have no report writers, so their label transport is buil
 
 ## Synchronization
 
-One shared function (`synchronizeActivity` in `coordinator/activity.mjs`) observes the labels, applies only the required delta and verifies. It takes injected tracker and persistence, and the caller already holds the lease: there is no nested acquisition.
+One shared function (`synchronizeActivity` in `coordinator/activity/synchronisation.ts`) observes the labels, applies only the required delta and verifies. It takes injected tracker and persistence, and the caller already holds the lease: there is no nested acquisition.
 
 - The whole attempt has a 10-second budget; cancellation is forwarded through the transport's abort signal, and the attempt returns when the budget ends even if a transport ignores the signal.
 - A failed verification or lost response triggers at most one retry, and only from a fresh observation: every retry reloads current local facts and current remote labels, and stops if either cannot be observed safely. An already-correct presence or absence needs no delta.
