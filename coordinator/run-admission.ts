@@ -5,7 +5,7 @@ import { issueNeedsAttention } from "./activity.mjs";
 import type { RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.ts";
 import { readSavedState, type HostAccess } from "./execution-inputs.ts";
-import { executionRun } from "./execution-run.mjs";
+import { executionRun } from "./execution-run.ts";
 import { repositorySlug } from "./host-git.mjs";
 import {
   needsCurrentTask,

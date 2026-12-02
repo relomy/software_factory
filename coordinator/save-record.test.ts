@@ -11,9 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { saveRecordAtomically } from "./save-record.mjs";
+import { saveRecordAtomically } from "./save-record.ts";
 
-async function withDirectory(body) {
+async function withDirectory(
+  body: (directory: string) => Promise<void>
+): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "factory-save-record-"));
   try {
     await body(directory);

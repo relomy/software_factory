@@ -1,10 +1,10 @@
 // Resumes a saved run at checks or publication recovery, or starts a fresh saved run, once the retry archive (if any) is in place.
 import { readFile } from "node:fs/promises";
 import { assertSourceAssociation } from "./activity.mjs";
-import { sameIdentity, taskContentIdentity } from "./coordinator-identity.mjs";
+import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
 import type { archiveRetryCandidate } from "./retry-archive.mjs";
 import { RetryRefusal } from "./retry.mjs";
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.ts";
 import { parseSavedRun } from "./saved-run-validation.ts";

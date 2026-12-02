@@ -30,7 +30,7 @@ import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { credentialToken } from "./credential.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { admitActivity } from "./activity.mjs";
-import { saveRecordAtomically } from "./save-record.mjs";
+import { saveRecordAtomically } from "./save-record.ts";
 import {
   loadExploreReferences,
   exploreContextReport,

@@ -10,7 +10,7 @@ import {
   TERMINAL_STATUSES,
   executionRun,
   recordKind,
-} from "./execution-run.mjs";
+} from "./execution-run.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 export const ATTENTION_LABEL = "agent:needs-attention";

@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
-import { executionRun } from "./execution-run.mjs";
+import { executionRun } from "./execution-run.ts";
 import { waitForFile } from "./file-barrier.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

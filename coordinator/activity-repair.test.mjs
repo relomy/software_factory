@@ -5,7 +5,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { repairActivity } from "./activity-repair.mjs";
-import { saveRecordAtomically } from "./save-record.mjs";
+import { saveRecordAtomically } from "./save-record.ts";
 import {
   SOURCE,
   fakeTracker,

@@ -1,7 +1,7 @@
 // How a run ends when a model phase's result report is still unusable after the resume: which phases end this way,
 // and the factory `runTask` calls where these closures were defined, after the saved run is loaded.
 import { InvalidResultError } from "./invalid-result-error.mjs";
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { postUnparsedReview } from "./publication.mjs";

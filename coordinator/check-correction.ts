@@ -1,7 +1,7 @@
 // Checks at one head and the shared correction budget: attribution against the starting commit, the correction
 // cycle, the hook gate, and the final checks after review. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type {
   CheckedPhaseRunner,

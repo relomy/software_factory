@@ -30,8 +30,8 @@ import {
   TASK_ID,
   executionRun,
   recordKind,
-} from "./execution-run.mjs";
-import { saveRecordAtomically } from "./save-record.mjs";
+} from "./execution-run.ts";
+import { saveRecordAtomically } from "./save-record.ts";
 import { createActivityTracker } from "./gh.mjs";
 
 class RepairRefused extends Error {}

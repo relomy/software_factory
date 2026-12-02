@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
+import { createHash, type Hash } from "node:crypto";
 import { lstat, readFile, readdir, readlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,13 +7,15 @@ import { gitChildEnv } from "./git-env.mjs";
 
 export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const git = (args, options = {}) =>
+  const git = (args: string[], options: ExecFileSyncOptions = {}) =>
     execFileSync("git", args, {
       cwd: repositoryRoot,
       env: gitChildEnv(),
       ...options,
     });
-  const commit = git(["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const commit = (
+    git(["rev-parse", "HEAD"], { encoding: "utf8" }) as string
+  ).trim();
   const status = git([
     "status",
     "--porcelain=v1",
@@ -51,7 +53,11 @@ export async function captureCoordinatorIdentity() {
   };
 }
 
-async function addPathToDigest(digest, repositoryRoot, path) {
+async function addPathToDigest(
+  digest: Hash,
+  repositoryRoot: string,
+  path: string
+): Promise<void> {
   const entryPath = join(repositoryRoot, path);
   const info = await lstat(entryPath);
   digest.update(
@@ -72,7 +78,11 @@ async function addPathToDigest(digest, repositoryRoot, path) {
   digest.update(await readFile(entryPath));
 }
 
-export function taskContentIdentity(task) {
+export function taskContentIdentity(task: {
+  input: { head?: unknown };
+  title?: unknown;
+  request?: unknown;
+}) {
   return {
     head: task.input.head,
     title: task.title ?? null,
@@ -80,17 +90,20 @@ export function taskContentIdentity(task) {
   };
 }
 
-function canonicalJson(value) {
+function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.keys(value)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`
+      )
       .join(",")}}`;
   }
   return JSON.stringify(value);
 }
 
-export function sameIdentity(left, right) {
+export function sameIdentity(left: unknown, right: unknown): boolean {
   return canonicalJson(left) === canonicalJson(right);
 }
