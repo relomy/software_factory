@@ -1,0 +1,75 @@
+// Typed view of `fixtures/explore.mjs` for the `explore-*.test.ts` files that drive `runExploreCommand` through `main`.
+// The fixture itself is untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a
+// test file.
+import type { TestContext } from "node:test";
+import type { MainDependencies } from "./cli-dependencies.ts";
+import type { createExploreGithub } from "./explore.mjs";
+import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
+
+// The fake adapter the fixture builds: only the members the tests replace or spread. What each returns is `unknown`
+// because the tests deliberately return malformed values (a missing issue, a comment without an id).
+export interface FixtureGithub {
+  identity: { mode: string; login: string };
+  getIssue: (issue: number) => Promise<unknown>;
+  listComments: () => Promise<unknown[]>;
+  createComment: (issue: number, body: string) => Promise<unknown>;
+}
+
+type GithubOptions = Parameters<typeof createExploreGithub>[0];
+
+// Reads give the real factory `main` takes; writes accept the fake adapter, which has no `getReference` or label members.
+interface FixtureDependencies extends Omit<
+  MainDependencies,
+  "createExploreGithub" | "createPhaseRunner"
+> {
+  get createExploreGithub(): typeof createExploreGithub;
+  set createExploreGithub(
+    create: (options: GithubOptions) => Promise<FixtureGithub>
+  );
+  createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]>;
+}
+
+export interface SavedExploreRun {
+  runId: string;
+  issue: number;
+  report: string;
+  writerIdentity: unknown;
+  executionConfig: { modelSelection: unknown; claudeTokenFile?: string };
+  cleanupError: string;
+  terminationReason: string;
+  investigationOutcome: string | null;
+  latestDraft: string;
+  evidence: unknown[];
+  publication: { status: string; error: string };
+}
+
+interface FixtureTask {
+  id: string;
+  request: string;
+  input: { comments: { body: string }[] };
+}
+
+// What the tests read from the context `runTask` hands a runner (the typed `PhaseRunner` takes `object`).
+export interface PhaseContext {
+  signal: AbortSignal;
+  draftDirectory: string;
+  captureEvidence: (evidence: {
+    returned: { stdout: string };
+  }) => Promise<{ absolutePath: string }>;
+}
+
+export interface ExploreFixture {
+  args: string[];
+  dependencies: FixtureDependencies;
+  github: FixtureGithub;
+  published: string[];
+  tasks: FixtureTask[];
+  comments: { body: string }[];
+  head: string;
+  saved: () => Promise<SavedExploreRun>;
+}
+
+// `exploreFixture` is untyped JavaScript whose results are `any`; this gives the tests the shape they read.
+export const exploreFixture = untypedExploreFixture as (
+  t: TestContext
+) => Promise<ExploreFixture>;
