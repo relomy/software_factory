@@ -64,6 +64,8 @@ export async function exploreFixture(t) {
       return structuredClone(comment);
     },
   };
+  // The fake adapter has no `getReference` or label methods, so only this annotation lets a typed test pass the dependencies to `main`.
+  /** @type {import("../cli-dependencies.ts").MainDependencies} */
   const dependencies = {
     createExploreGithub: async () => github,
     createPhaseRunner: async (_options, task) => {
