@@ -20,10 +20,8 @@ import {
   codex,
   claudeCode,
   createWorktree,
-  findClaudeSessionOnHost,
   findCodexSessionOnHost,
 } from "@ai-hero/sandcastle";
-import { InvalidResultError } from "./invalid-result-error.mjs";
 import {
   resolveModelSelection,
   assertModelSelection,
@@ -42,11 +40,7 @@ import {
   observeSetup,
 } from "./phase-observations.mjs";
 import { setupFinding } from "./sandbox-setup.mjs";
-import {
-  buildPhasePrompt,
-  capturePromptEvidence,
-  unavailablePromptEvidence,
-} from "./prompts.mjs";
+import { buildPhasePrompt, unavailablePromptEvidence } from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 
@@ -61,7 +55,6 @@ import {
 } from "./host-git-tool.mjs";
 import {
   readAgentResult,
-  resultReadEvidence,
   invalidResultPrompt,
 } from "./agent-result-reading.mjs";
 import {
@@ -70,7 +63,14 @@ import {
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
-import { observeResolvedModel } from "./resolved-model-observation.mjs";
+import {
+  captureLastTurnEvidence,
+  captureTurnEvidence,
+  invalidResultError,
+  rawOutputEvidence,
+  readFailure,
+  resumeFailure,
+} from "./sandcastle-runner/turn-evidence.ts";
 import {
   DISALLOWED_PROVIDER_ENV,
   assertNoApiKeysInSandcastleEnv,
@@ -1085,74 +1085,26 @@ export class SandcastlePhaseRunner {
     beforeHead,
     message,
   }) {
-    const turn = (turnRead, evidence) => ({
-      kind: turnRead.kind,
-      error: turnRead.error,
-      blocks: turnRead.blocks,
-      ...(evidence ? { evidence } : {}),
-    });
-    let head;
-    try {
-      const afterHead = await this.readHead();
-      if (afterHead !== beforeHead) head = afterHead;
-    } catch {
-      // The worktree is unreadable; report no head.
-    }
-    return new InvalidResultError({
+    return await invalidResultError(this, {
       phase,
-      turns: [
-        ...(continuation?.resumed
-          ? [turn(continuation.firstRead, continuation.firstEvidence)]
-          : []),
-        turn(read, finalEvidence),
-      ],
-      head,
+      read,
+      finalEvidence,
+      continuation,
       commits,
+      beforeHead,
       message,
     });
   }
 
   // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
   captureLastTurnEvidence(turn, built, context, read) {
-    if (turn) return this.captureTurnEvidence(turn, built, context, read);
-    return context.captureEvidence?.({
-      promptEvidence: unavailablePromptEvidence(
-        "the resumed turn ended before it returned a result"
-      ),
-    });
+    return captureLastTurnEvidence(this, turn, built, context, read);
   }
 
   // One model turn's returned run, retained as evidence together with the prompt evidence for its session and
   // what the coordinator read from it (`read`: the kind, the exact error text and every block's raw text).
   async captureTurnEvidence(turn, built, context, read) {
-    const sessionId = turn.iterations?.find(
-      (iteration) => iteration.sessionId
-    )?.sessionId;
-    const promptEvidence = await capturePromptEvidence({
-      built,
-      sessionId,
-      findSession:
-        this.modelSelection.provider === "claude"
-          ? (id) =>
-              findClaudeSessionOnHost(
-                id,
-                this.claudeSessionStorage.hostProjectsDir
-              )
-          : this.findCodexSession,
-    });
-    const resolvedModel = await observeResolvedModel(
-      this.modelSelection,
-      turn,
-      promptEvidence
-    );
-    return context.captureEvidence?.({
-      modelSelection: this.modelSelection,
-      resolvedModel,
-      returnedState: "available",
-      returned: turn,
-      promptEvidence,
-      ...(read ? { resultRead: resultReadEvidence(read) } : {}),
-    });
+    return await captureTurnEvidence(this, turn, built, context, read);
   }
 
   // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
@@ -1311,31 +1263,6 @@ export class SandcastlePhaseRunner {
       )}\n`
     );
   }
-}
-
-// The error for an unreadable result. `evidencePath` is where the raw output was retained; the message names it so
-// the offending text can be read.
-function readFailure({ error, cause }, evidencePath) {
-  const where = evidencePath ? ` (raw output: ${evidencePath})` : "";
-  const problem = cause
-    ? `agent result did not contain valid JSON: ${error}`
-    : error;
-  return new Error(`${problem}${where}`, cause ? { cause } : undefined);
-}
-
-// A resume that threw: the first turn's missing result stays as the cause, and the message names its raw output.
-function resumeFailure(error, firstRead, firstEvidence) {
-  const reason = error instanceof Error ? error.message : String(error);
-  return new Error(
-    `Resuming the model after a turn with no valid result failed: ${reason} (first turn raw output: ${firstEvidence?.absolutePath})`,
-    { cause: readFailure(firstRead, firstEvidence?.absolutePath) }
-  );
-}
-
-// Where the raw output was retained: the one turn's evidence file, or both turns' after a continuation.
-function rawOutputEvidence(firstEvidence, finalEvidence) {
-  if (!firstEvidence) return finalEvidence?.absolutePath;
-  return `${firstEvidence.absolutePath} (first turn), ${finalEvidence?.absolutePath} (resumed turn)`;
 }
 
 // The parse error stays as `cause`; the message does not repeat it.
