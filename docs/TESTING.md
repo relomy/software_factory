@@ -61,9 +61,9 @@ For a block the proof is statement by statement, and a difference fails with or 
 
 A batch of whole-file renames (a leaf, then the leaves that import only converted or untyped files) is its own PR, never part of a feature ([CODING_STANDARDS.md](../CODING_STANDARDS.md)). Steps:
 
-1. `git mv` each module and its own test file (`<name>.test.mjs` to `<name>.test.ts`) in the same PR. Type the file with annotations only (erasable syntax: no enums, no parameter properties); change no runtime token.
+1. `git mv` each module and its own test file (`<name>.test.mjs` to `<name>.test.ts`) in the same PR. Change nothing else yet.
 2. Rewrite every importer, `.mjs` and `.ts`, plus docs that name the path (`git grep -nE '<name>(\.test)?\.mjs'`). A `.mjs` may import a `.ts` file: Node strips the types.
-3. Stage, then `npm run ratchet:transfer -- <old>.mjs <new>.ts` for each file (right after steps 1 and 2, before typing: the rename must be one Git detects). It drops `typescript-only` and writes the file's live untyped counts. After typing, `npm run ratchet:shrink` lowers them; aim for no entry on the new files.
+3. Stage, then run `npm run ratchet:transfer -- <old>.mjs <new>.ts` once per file ([ratchet-rollout.md](ratchet-rollout.md)) while the rename is still one Git detects. Then type each file with annotations only (erasable syntax: no enums, no parameter properties; change no runtime token), run `npm run ratchet:shrink`, and aim for no entry on the new files. Check `git diff -M --stat origin/main` still shows each file as a rename (`R`).
 4. Typing a function that was `any` flows into its importers, which can then fail `npm run typecheck`. Fix them with erasable edits only (`!` or `as` at the call site) and list each in the PR body.
 5. Prove each pair: `node scripts/test-inventory.ts --base origin/main --strip-types --pair <old>.mjs=<new>.ts` (one `--pair` per module and per test file, then the test files as paths). `RESULT: PASS (N advisory)` is the goal; the PR body justifies each advisory and every `erased non-null assertion` or `erased satisfies`.
 6. Run `npm run lint`, `npm run typecheck`, `npm run docs:paths` and the tests of the renamed files and of their importers.
