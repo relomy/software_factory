@@ -4,6 +4,7 @@
 // of the same head file claims are not its additions. A statement no pair claims
 // still is, and a statement two pairs claim is refused: one of them is wrong.
 import type { Token } from "./test-inventory-lexer.ts";
+import { headName } from "./test-inventory-method.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
 import { isSelection } from "./test-inventory-selection.ts";
 import type { ParsedSource, Statement } from "./test-inventory-source.ts";
@@ -49,7 +50,7 @@ export function claimedByOthers(pairs: HeadPair[]): Set<Token>[] {
 function claimsOf({ pair, head, homes }: HeadPair): Statement[] {
   if (!isSelection(pair)) return [];
   // A method moved as `Class.name` is the head function `name`.
-  const symbols = pair.symbols.map((s) => s.slice(s.lastIndexOf(".") + 1));
+  const symbols = pair.symbols.map(headName);
   const named = head.statements.filter(
     (s) =>
       s.symbols.some((name) => symbols.includes(name)) ||

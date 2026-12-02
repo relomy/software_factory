@@ -3,6 +3,9 @@
 // <Class>.<method>`). Only a plain method (optionally `async` or a generator,
 // named by an identifier) can be selected; accessors, static and private
 // members, computed names and fields are members the proof can name but not move.
+// The one exception is the constructor, selected as `--symbol
+// <Class>.constructor=<function>`: it has no name, so the symbol names the head
+// function it moved to.
 import type { Token } from "./test-inventory-lexer.ts";
 import type { ParsedSource, Statement } from "./test-inventory-source.ts";
 
@@ -12,6 +15,8 @@ export type Method = {
   name: string;
   /** `<Class>.<method>`, as written after `--symbol`. */
   qualified: string;
+  /** The head function the member moved to: its name, or the one a constructor is given. */
+  head: string;
   async?: Token;
   star?: Token;
   nameToken: Token;
@@ -29,7 +34,8 @@ export type Method = {
   body: Token[];
 };
 
-export type Member = { name: string; method?: Method };
+/** A member by name; `ctor` is a constructor with a body, not a plain method. */
+export type Member = { name: string; method?: Method; ctor?: Method };
 
 const MODIFIERS = new Set([
   "static",
@@ -46,11 +52,15 @@ const MODIFIERS = new Set([
   "accessor",
 ]);
 const CLASS_PREFIX = new Set(["export", "default", "declare", "abstract"]);
-const METHOD_SYMBOL = /^[\w$]+\.[\w$]+$/;
+const METHOD_SYMBOL = /^[\w$]+\.[\w$]+(=[\w$]+)?$/;
 
-/** A `--symbol` of the form `Class.method`. */
+/** A `--symbol` of the form `Class.method` or `Class.constructor=function`. */
 export const isMethodSymbol = (symbol: string): boolean =>
   METHOD_SYMBOL.test(symbol);
+
+/** The head function a `--symbol` moved to: `fn` of `Class.constructor=fn`, else the last name. */
+export const headName = (symbol: string): string =>
+  symbol.slice(Math.max(symbol.lastIndexOf("."), symbol.indexOf("=")) + 1);
 
 /** How much a token opens (+1) or closes (-1) of brackets and template substitutions. */
 export function depthChange(token: Token): number {
@@ -119,28 +129,33 @@ export function membersOf(declaration: Statement): Member[] {
         : -1;
     if (open?.text === "(" && bodyAt > 0) {
       const end = closing(code, bodyAt);
-      const plain =
+      const named =
         !computed &&
         nameToken.kind === "word" &&
-        !nameToken.text.startsWith("#") &&
+        !nameToken.text.startsWith("#");
+      const ctor =
+        named &&
+        nameToken.text === "constructor" &&
+        modifiers.length === 0 &&
+        !star;
+      const plain =
+        named &&
         nameToken.text !== "constructor" &&
         modifiers.every((token) => token.text === "async");
+      const parts: Parts = {
+        async: modifiers[0],
+        star,
+        nameToken,
+        open,
+        parenClose: closing(code, at),
+        bodyOpen: code[bodyAt] as Token,
+        bodyClose: code[end] as Token,
+        first: code[first] as Token,
+      };
       members.push({
         name: nameToken.text,
-        ...(plain
-          ? {
-              method: methodOf(declaration, {
-                async: modifiers[0],
-                star,
-                nameToken,
-                open,
-                parenClose: closing(code, at),
-                bodyOpen: code[bodyAt] as Token,
-                bodyClose: code[end] as Token,
-                first: code[first] as Token,
-              }),
-            }
-          : {}),
+        ...(plain ? { method: methodOf(declaration, parts) } : {}),
+        ...(ctor ? { ctor: methodOf(declaration, parts) } : {}),
       });
       at = end + 1;
       continue;
@@ -182,6 +197,7 @@ function methodOf(declaration: Statement, parts: Parts): Method {
     className,
     name: parts.nameToken.text,
     qualified: `${className}.${parts.nameToken.text}`,
+    head: parts.nameToken.text,
     ...(parts.async ? { async: parts.async } : {}),
     ...(parts.star ? { star: parts.star } : {}),
     nameToken: parts.nameToken,
@@ -202,6 +218,13 @@ export function methodsOf(parsed: ParsedSource): Method[] {
   );
 }
 
+/** The constructor with a body of every top-level class of the file. */
+export function constructorsOf(parsed: ParsedSource): Method[] {
+  return parsed.statements.flatMap((statement) =>
+    membersOf(statement).flatMap((member) => member.ctor ?? [])
+  );
+}
+
 /** The names of every member of every top-level class: not imports' shadows. */
 export function memberNames(parsed: ParsedSource): string[] {
   return parsed.statements.flatMap((statement) =>
@@ -209,12 +232,16 @@ export function memberNames(parsed: ParsedSource): string[] {
   );
 }
 
+/** The constructor, moved to the head function the author named. */
+const movedTo = (ctor: Method, head: string): Method => ({ ...ctor, head });
+
 /** The methods a pair selects with `--symbol <Class>.<method>`; each must exist. */
 export function selectMethods(
   parsed: ParsedSource,
   pair: { base: string; symbols: string[] }
 ): Method[] {
-  return pair.symbols.filter(isMethodSymbol).map((qualified) => {
+  return pair.symbols.filter(isMethodSymbol).map((symbol) => {
+    const [qualified = "", moved] = symbol.split("=");
     const [className = "", name = ""] = qualified.split(".");
     const declaration = parsed.statements.find(
       (s) => s.symbols[0] === className && classBody(s) !== undefined
@@ -236,9 +263,20 @@ export function selectMethods(
       );
     }
     const [only] = named;
+    if (moved !== undefined && name !== "constructor") {
+      throw new Error(
+        `${symbol}: only a constructor is selected with =<head function>`
+      );
+    }
+    if (moved !== undefined && named.length === 1 && only?.ctor) {
+      return movedTo(only.ctor, moved);
+    }
     if (named.length > 1 || !only?.method) {
       throw new Error(
-        `${qualified} is not a plain method in ${pair.base}: an accessor, static or private member, computed name, field or overload cannot be selected`
+        `${qualified} is not a plain method in ${pair.base}: an accessor, static or private member, computed name, field or overload cannot be selected` +
+          (name === "constructor"
+            ? `; a constructor is selected as ${qualified}=<head function>`
+            : "")
       );
     }
     return only.method;
