@@ -1,0 +1,213 @@
+// The investigation of an Explore run: repository initialization, context loading, the exploration turn and the
+// publication of its report. It records the stage it reaches in the progress holder, which the failure handler and
+// the finalization read afterwards. Private to `coordinator/explore.mjs`.
+import { join } from "node:path";
+import { closeExecution } from "../execution-cleanup.mjs";
+import { loadExploreReferences } from "../explore-context.mjs";
+import { hostGit } from "../host-git.mjs";
+import { writePrivate } from "../private-files.mjs";
+import { resultShapeError } from "../result-shape.ts";
+import { initializeRunRepository } from "../run-repository.mjs";
+import { validateExploreTarget } from "./github.ts";
+import type {
+  ExploreComment,
+  ExploreEvidence,
+  ExploreIssue,
+  ExploreRun,
+  ExploreRunRepository,
+} from "./progress.ts";
+
+// Conservative input envelope: at most 64 KiB of UTF-8 issue/discussion data,
+// leaving room for instructions, repository inspection and output in the model context.
+// Never shorten the originating discussion to make it fit.
+const CONTEXT_BYTES = 64 * 1024;
+
+interface ExploreTask {
+  id: string;
+  title: unknown;
+  request: unknown;
+  input: {
+    head: string;
+    issue: ExploreIssue;
+    comments: ExploreComment[];
+    linkedContext?: unknown;
+  };
+}
+
+type InvestigationRun = Pick<
+  ExploreRun,
+  | "state"
+  | "options"
+  | "progress"
+  | "directory"
+  | "id"
+  | "head"
+  | "repo"
+  | "signal"
+  | "bounded"
+  | "save"
+  | "createGithub"
+  | "createPhaseRunner"
+  | "activity"
+  | "draftDirectory"
+  | "evidenceDirectory"
+  | "retainExperiments"
+  | "renderReport"
+>;
+
+export async function runExploreInvestigation(run: InvestigationRun) {
+  const {
+    state,
+    options,
+    progress,
+    directory,
+    id,
+    head,
+    repo,
+    signal,
+    bounded,
+    save,
+    createGithub,
+    createPhaseRunner,
+    activity,
+    draftDirectory,
+    evidenceDirectory,
+    retainExperiments,
+    renderReport,
+  } = run;
+  progress.stage = "repository-initialization";
+  await initializeRunRepository({
+    sourcePath: options.repositoryPath,
+    startingCommit: head,
+    runId: id,
+    taskId: id,
+    taskRef: `refs/heads/${options.branch}`,
+    directory: join(directory, "runtime", id),
+    git: hostGit,
+    record(metadata: ExploreRunRepository) {
+      state.runRepository = metadata;
+      save();
+    },
+  });
+  options.repositoryPath = state.runRepository!.repositoryPath;
+  options.runRepository = state.runRepository;
+  state.executionConfig.repositoryPath = options.repositoryPath;
+  state.executionConfig.runRepository = options.runRepository;
+  save();
+  progress.stage = "context-loading";
+  progress.github = await bounded(() => createGithub({ repo, signal: signal }));
+  state.writerIdentity = progress.github.identity;
+  const issue = await bounded(() => progress.github!.getIssue(options.issue));
+  validateExploreTarget(issue, options.issue);
+  const comments = await bounded(() =>
+    progress.github!.listComments(options.issue)
+  );
+  if (
+    !Array.isArray(comments) ||
+    comments.some((comment) => typeof comment.body !== "string") ||
+    (Number.isInteger(issue.comments) && comments.length < issue.comments)
+  )
+    throw new Error("Complete originating discussion could not be loaded");
+  const task: ExploreTask = {
+    id,
+    title: issue.title,
+    request: issue.body || "(Empty issue body)",
+    input: { head, issue, comments },
+  };
+  if (Buffer.byteLength(JSON.stringify(task), "utf8") > CONTEXT_BYTES)
+    throw new Error(
+      `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`
+    );
+  await loadExploreReferences({
+    repo,
+    head,
+    issue,
+    comments,
+    github: progress.github,
+    bounded,
+    context: state.linkedContext,
+  });
+  task.input.linkedContext = state.linkedContext;
+  save();
+  writePrivate(
+    join(directory, "requests", `${id}.json`),
+    JSON.stringify(task, null, 2)
+  );
+  progress.stage = "execution";
+  // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
+  // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
+  let acceptance: Promise<unknown> | undefined;
+  const acceptOnce = () => (acceptance ??= activity.accept(state));
+  progress.runner = await bounded(() =>
+    createPhaseRunner(options, task, directory, [], [], {
+      runId: id,
+      recordTaskWorkspace(path: string) {
+        state.runRepository!.taskWorkspace = path;
+        save();
+      },
+    })
+  );
+  if (!progress.runner.reportsReadiness) await acceptOnce();
+  const output = await bounded(() =>
+    progress.runner!.run("exploration", {
+      readyForFirstTurn: acceptOnce,
+      draftDirectory,
+      evidenceDirectory,
+      task,
+      currentHead: head,
+      modelSelection: options.modelSelection,
+      startingCommit: head,
+      signal: signal,
+      captureEvidence: async (evidence: ExploreEvidence) => {
+        if (evidence.resolvedModel)
+          (state.modelObservations ??= []).push(evidence.resolvedModel);
+        const path = join(
+          "evidence",
+          id,
+          `turn-${(state.evidence?.length ?? 0) + 1}.json`
+        );
+        const absolutePath = join(directory, path);
+        writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
+        (state.evidence ??= []).push(path);
+        save();
+        return { path, absolutePath };
+      },
+      recordContinuation: async (details: unknown) => {
+        (state.continuations ??= []).push(details);
+        save();
+      },
+      recordSourceGitNotes: async (details: unknown) => {
+        (state.sourceGitNotes ??= []).push(details);
+        save();
+      },
+    })
+  );
+  const invalid = resultShapeError("exploration", output);
+  if (invalid) throw new Error(invalid);
+  retainExperiments(output);
+  state.investigationOutcome = output.result;
+  state.terminationReason = "normal";
+  state.history.push({ phase: "exploration", result: output });
+  state.report = renderReport(output, output.result);
+  save();
+  await closeExecution(progress.runner, { discard: !state.runRepository });
+  progress.stage = "publication";
+  if (state.report.length > 60_000)
+    throw new Error(
+      "Explore report exceeds GitHub comment size; saved locally without truncation"
+    );
+  state.publication = { status: "publishing", attempts: 1 };
+  save();
+  const comment = await bounded(() =>
+    progress.github!.createComment(options.issue, state.report!)
+  );
+  if (!comment?.id)
+    throw new Error(
+      "GitHub publication returned no comment identity; publication is unconfirmed"
+    );
+  state.publication = {
+    ...state.publication,
+    status: "published",
+    comment,
+  };
+}
