@@ -16,24 +16,26 @@ interface InvalidResultRunner {
 }
 
 // What a model turn returned: the provider session ids its iterations ran under.
-interface Turn {
+export interface Turn {
   iterations?: Array<{ sessionId?: string }>;
 }
 
 // What the coordinator read from a turn's output, and the evidence record kept for a turn.
-interface ResultRead {
+export interface ResultRead {
   kind: string;
   error: string;
   blocks: string[];
+  output?: unknown;
   cause?: unknown;
 }
 
-interface Evidence {
+export interface Evidence {
+  path?: string;
   absolutePath?: string;
 }
 
-interface EvidenceContext {
-  captureEvidence?: (evidence: unknown) => unknown;
+export interface EvidenceContext {
+  captureEvidence?: (evidence: unknown) => Promise<Evidence | undefined>;
 }
 
 interface TurnEvidenceRunner {
