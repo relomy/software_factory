@@ -191,6 +191,15 @@ test("a grown max-lines allowance points at the seam folders for its file", () =
   );
 });
 
+test("a grown max-lines allowance on a test file points at test seams, not a folder", () => {
+  const output = formatRatchetFailures([
+    growth("coordinator/publication.test.mjs"),
+  ]);
+  assert.match(output, /splitting coordinator\/publication\.test\.mjs along/);
+  assert.doesNotMatch(output, /publication\.test\//);
+  assert.doesNotMatch(output, /Parent exports/);
+});
+
 test("a grown allowance for another rule gets no seam pointer", () => {
   const output = formatRatchetFailures([
     { ...growth("src/a.ts"), rule: "eslint(no-console)" },

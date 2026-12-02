@@ -24,8 +24,12 @@ const ruleHints = new Map([[maxLinesRule, maxLinesHint]]);
 // in CODING_STANDARDS.md; the check only names the folder for this file.
 function splitHint(files: readonly string[]): string {
   const shown = files.slice(0, maxTransfers);
+  const isTest = (file: string) => /\.test$/.test(posix.parse(file).name);
   const lines = shown.map((file) => {
     const { dir, name } = posix.parse(file);
+    if (isTest(file)) {
+      return `  Make room by moving tests into the test file of the module they cover, or splitting ${file} along the source module's seams.`;
+    }
     const folder = dir === "" ? `${name}/` : `${dir}/${name}/`;
     return `  Make room by splitting along a seam: a public module (passes Design checks) or a private module in ${folder} (imported only by ${file}).`;
   });
@@ -36,7 +40,9 @@ function splitHint(files: readonly string[]): string {
   return [
     ...lines,
     ...more,
-    "  Parent exports stay unchanged. See CODING_STANDARDS.md#splitting-files.",
+    shown.every(isTest)
+      ? "  See CODING_STANDARDS.md#splitting-files."
+      : "  Parent exports stay unchanged. See CODING_STANDARDS.md#splitting-files.",
   ].join("\n");
 }
 
