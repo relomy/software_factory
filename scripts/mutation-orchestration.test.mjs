@@ -1,26 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { hangBounds } from "./hang-bounds.ts";
 import {
-  assertIndexUnchanged,
   command as rawCommand,
   evaluate as rawEvaluate,
-  existingAncestor,
-  exportSnapshot,
   isEntryPoint,
   main as rawMain,
   remainingMilliseconds,
@@ -28,7 +15,11 @@ import {
   selectSnapshot,
   workerCount,
 } from "./mutation.mjs";
-import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
+import {
+  directory,
+  pathsRepository,
+  repository,
+} from "./test-support/mutation-repository.ts";
 
 // A mutant that hangs the code under test must fail an assertion here; see
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
@@ -37,28 +28,6 @@ const command = bounded(rawCommand);
 const evaluate = bounded(rawEvaluate);
 const main = bounded(rawMain);
 const runMutation = bounded(rawRunMutation, 6000);
-
-function directory(t, prefix = "mutation-orchestration-") {
-  const path = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(path, { recursive: true, force: true }));
-  return path;
-}
-
-function repository(t) {
-  const root = directory(t);
-  const git = (...args) =>
-    execFileSync("git", args, {
-      cwd: root,
-      env: gitChildEnv(),
-      encoding: "utf8",
-    });
-  createScratchRepo(root);
-  mkdirSync(join(root, "scripts"));
-  writeFileSync(join(root, "scripts/value.mjs"), "export const value = 1;\n");
-  git("add", ".");
-  git("commit", "-qm", "fixture");
-  return { root, git };
-}
 
 test(
   "command logs output, keeps only the last megabyte and resolves on success",
@@ -332,13 +301,6 @@ test(
   }
 );
 
-test("report directories resolve through the nearest existing ancestor", (t) => {
-  const dir = directory(t);
-  assert.equal(existingAncestor(dir), dir);
-  assert.equal(existingAncestor(join(dir, "a", "b")), dir);
-  assert.equal(existingAncestor("/definitely-missing-root-xyz/a"), "/");
-});
-
 test("remaining budget counts down and throws once spent", () => {
   assert.equal(remainingMilliseconds(60_000, 1_000, 11_000), 50_000);
   assert.throws(
@@ -364,149 +326,6 @@ test("the entry-point test matches only the module's own path", () => {
   assert.equal(isEntryPoint("/a/c.mjs", "/a/b.mjs"), false);
   assert.equal(isEntryPoint(undefined, "/a/b.mjs"), false);
   assert.equal(isEntryPoint("", ""), false);
-});
-
-test("a changed index aborts selection", () => {
-  const entry = { mode: "100644", oid: "a", path: "x" };
-  assertIndexUnchanged([entry], [{ ...entry }]);
-  assert.throws(
-    () => assertIndexUnchanged([entry], [{ ...entry, oid: "b" }]),
-    /Index changed/
-  );
-  assert.throws(
-    () => assertIndexUnchanged([entry], []),
-    /retry mutation testing/
-  );
-});
-
-test("shallow history only blocks diff mode, and diff reads the commit, not the index", (t) => {
-  const { root, git } = repository(t);
-  writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
-  git("commit", "-qam", "second");
-  const shallow = directory(t);
-  execFileSync(
-    "git",
-    ["clone", "-q", "--depth", "1", `file://${root}`, shallow],
-    { env: gitChildEnv() }
-  );
-  const staged = selectSnapshot(shallow, { mode: "staged" });
-  assert.equal(staged.comparison, "index");
-  assert.equal(staged.comparisonBase, staged.assessedCommit);
-  assert.throws(
-    () => selectSnapshot(shallow, { mode: "diff", base: "HEAD", head: "HEAD" }),
-    /unshallow/
-  );
-
-  const base = git("rev-parse", "HEAD^").trim();
-  const head = git("rev-parse", "HEAD").trim();
-  writeFileSync(join(root, "scripts/value.mjs"), "export const value = 3;\n");
-  git("add", ".");
-  const diff = selectSnapshot(root, { mode: "diff", base, head });
-  assert.equal(diff.comparison, "merge-base");
-  assert.equal(diff.comparisonBase, base);
-  const committed = git("ls-tree", "-r", head).split("\n").filter(Boolean);
-  assert.equal(diff.entries.length, committed.length);
-  assert.ok(committed[0].includes(diff.entries[0].oid));
-  assert.equal(
-    selectSnapshot(root, { mode: "diff", base, head, comparison: "direct" })
-      .comparison,
-    "direct"
-  );
-  assert.throws(
-    () => selectSnapshot(root, { mode: "diff", head }),
-    /--base and --head/
-  );
-  assert.throws(
-    () => selectSnapshot(root, { mode: "diff", base }),
-    /--base and --head/
-  );
-});
-
-test("the direct comparison uses the base itself, the default uses the merge base", (t) => {
-  const { root, git } = repository(t);
-  const root0 = git("rev-parse", "HEAD").trim();
-  git("checkout", "-q", "-b", "side");
-  writeFileSync(join(root, "scripts/side.mjs"), "export const side = 1;\n");
-  git("add", ".");
-  git("commit", "-qm", "side");
-  const side = git("rev-parse", "HEAD").trim();
-  git("checkout", "-q", "-");
-  writeFileSync(join(root, "scripts/main.mjs"), "export const main = 1;\n");
-  git("add", ".");
-  git("commit", "-qm", "main");
-  const mainCommit = git("rev-parse", "HEAD").trim();
-  const merged = selectSnapshot(root, {
-    mode: "diff",
-    base: mainCommit,
-    head: side,
-  });
-  assert.equal(merged.comparisonBase, root0);
-  assert.deepEqual(merged.files, ["scripts/side.mjs"]);
-  const direct = selectSnapshot(root, {
-    mode: "diff",
-    base: mainCommit,
-    head: side,
-    comparison: "direct",
-  });
-  assert.equal(direct.comparisonBase, mainCommit);
-  assert.deepEqual(direct.files, ["scripts/side.mjs"]);
-});
-
-test("selected files are sorted and exclude non-production paths", (t) => {
-  const { root, git } = repository(t);
-  mkdirSync(join(root, "coordinator"));
-  for (const path of [
-    "scripts/z.mjs",
-    "coordinator/b.mjs",
-    "scripts/a.mjs",
-    "scripts/a.test.mjs",
-    "scripts/n.txt",
-  ])
-    writeFileSync(join(root, path), "export {};\n");
-  git("add", ".");
-  assert.deepEqual(selectSnapshot(root, { mode: "staged" }).files, [
-    "coordinator/b.mjs",
-    "scripts/a.mjs",
-    "scripts/z.mjs",
-  ]);
-});
-
-test("export keeps executable modes, nested paths and refuses unsafe entries", async (t) => {
-  const { root, git } = repository(t);
-  const oid = git("rev-parse", "HEAD:scripts/value.mjs").trim();
-  const destination = join(directory(t), "nested/export");
-  await exportSnapshot(
-    root,
-    {
-      entries: [
-        { mode: "100755", oid, path: "scripts/run.mjs" },
-        { mode: "100644", oid, path: "docs/deep/file.mjs" },
-      ],
-    },
-    destination
-  );
-  const executable = (path) =>
-    (statSync(join(destination, path)).mode & 0o100) !== 0;
-  assert.equal(executable("scripts/run.mjs"), true);
-  assert.equal(executable("docs/deep/file.mjs"), false);
-  assert.equal(
-    readFileSync(join(destination, "docs/deep/file.mjs"), "utf8"),
-    "export const value = 1;\n"
-  );
-  const bad = join(directory(t), "bad");
-  for (const entry of [
-    { mode: "100644", oid, path: "../escape.mjs" },
-    { mode: "100644", oid, path: "a\\b.mjs" },
-    { mode: "120000", oid, path: "link.mjs" },
-    { mode: "160000", oid, path: "module" },
-    { mode: "", oid, path: "empty.mjs" },
-  ])
-    // oxlint-disable-next-line no-await-in-loop -- each unsafe entry is checked independently.
-    await assert.rejects(
-      exportSnapshot(root, { entries: [entry] }, bad),
-      /Unsupported snapshot entry/,
-      JSON.stringify(entry)
-    );
 });
 
 test(
@@ -544,139 +363,6 @@ test(
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
   }
 );
-
-function pathsRepository(t) {
-  const fixture = repository(t);
-  const { root, git } = fixture;
-  mkdirSync(join(root, "coordinator/fixtures"), { recursive: true });
-  for (const path of [
-    "coordinator/b.mjs",
-    "scripts/a.test.mjs",
-    "scripts/n.txt",
-    "coordinator/fixtures/f.mjs",
-    "scripts/[x].mjs",
-  ])
-    writeFileSync(join(root, path), "export {};\n");
-  git("add", ".");
-  git("commit", "-qm", "more");
-  return fixture;
-}
-
-test("paths mode selects the named files from HEAD, sorted and de-duplicated", (t) => {
-  const { root, git } = pathsRepository(t);
-  const selected = selectSnapshot(root, {
-    mode: "paths",
-    paths: [
-      "scripts/value.mjs",
-      "coordinator/b.mjs",
-      "./scripts/value.mjs",
-      "coordinator/../coordinator/b.mjs",
-    ],
-  });
-  assert.deepEqual(selected.files, ["coordinator/b.mjs", "scripts/value.mjs"]);
-  assert.deepEqual(selected.paths, selected.files);
-  assert.equal(selected.mode, "paths");
-  assert.equal(selected.comparison, "none");
-  assert.equal(selected.comparisonBase, null);
-  assert.equal(selected.assessedCommit, git("rev-parse", "HEAD").trim());
-  const committed = git("ls-tree", "-r", "HEAD").split("\n").filter(Boolean);
-  assert.equal(selected.entries.length, committed.length);
-});
-
-test("paths mode reads HEAD, not the index or the working tree", (t) => {
-  const { root, git } = pathsRepository(t);
-  writeFileSync(join(root, "scripts/new.mjs"), "export {};\n");
-  git("add", ".");
-  assert.throws(
-    () => selectSnapshot(root, { mode: "paths", paths: ["scripts/new.mjs"] }),
-    /missing at HEAD/
-  );
-  git("rm", "-q", "--cached", "scripts/value.mjs");
-  assert.deepEqual(
-    selectSnapshot(root, { mode: "paths", paths: ["scripts/value.mjs"] }).files,
-    ["scripts/value.mjs"]
-  );
-});
-
-test("paths mode resolves paths against the working directory", (t) => {
-  const { root } = pathsRepository(t);
-  const options = { mode: "paths", cwd: join(root, "scripts") };
-  assert.deepEqual(
-    selectSnapshot(root, {
-      ...options,
-      paths: ["value.mjs", "../coordinator/b.mjs"],
-    }).files,
-    ["coordinator/b.mjs", "scripts/value.mjs"]
-  );
-  assert.deepEqual(
-    selectSnapshot(root, {
-      ...options,
-      paths: [join(root, "scripts/value.mjs")],
-    }).files,
-    ["scripts/value.mjs"]
-  );
-});
-
-test("paths mode rejects every unusable path, naming each and dropping none", (t) => {
-  const { root } = pathsRepository(t);
-  const reject = (paths, pattern) =>
-    assert.throws(
-      () => selectSnapshot(root, { mode: "paths", paths }),
-      pattern,
-      paths.join(" ")
-    );
-  reject([], /at least one path/);
-  reject(["scripts/*.mjs"], /glob.*scripts\/\*\.mjs/s);
-  reject(["scripts/[x].mjs"], /glob/);
-  reject(["scripts/{a,b}.mjs"], /glob/);
-  reject(["scripts/v?lue.mjs"], /glob/);
-  reject(["../outside.mjs"], /outside the repository.*\.\.\/outside\.mjs/s);
-  reject(["/etc/hosts"], /outside the repository/);
-  reject(["scripts/gone.mjs"], /missing at HEAD.*scripts\/gone\.mjs/s);
-  reject(["scripts"], /ineligible/);
-  reject(["scripts/sub.mjs"], /missing at HEAD/);
-  reject(["scripts/nodir/value.mjs"], /missing at HEAD.*nodir/s);
-  reject(["scripts/a.test.mjs"], /ineligible.*scripts\/a\.test\.mjs/s);
-  reject(["scripts/n.txt"], /ineligible/);
-  reject(["coordinator/fixtures/f.mjs"], /ineligible/);
-  reject(["scripts/mutation-node-runner.mjs"], /ineligible/);
-  reject(["scripts/value.mjs", "scripts/n.txt"], /scripts\/n\.txt/);
-  assert.throws(
-    () =>
-      selectSnapshot(root, {
-        mode: "paths",
-        paths: ["scripts/n.txt", "scripts/gone.mjs", "../x.mjs"],
-      }),
-    (error) =>
-      /scripts\/n\.txt/.test(error.message) &&
-      /scripts\/gone\.mjs/.test(error.message) &&
-      /\.\.\/x\.mjs/.test(error.message)
-  );
-});
-
-test("paths mode refuses diff-only options and non-regular tracked entries", (t) => {
-  const { root, git } = pathsRepository(t);
-  const paths = ["scripts/value.mjs"];
-  assert.throws(
-    () => selectSnapshot(root, { mode: "paths", paths, base: "HEAD" }),
-    /--base/
-  );
-  assert.throws(
-    () => selectSnapshot(root, { mode: "paths", paths, comparison: "direct" }),
-    /--comparison/
-  );
-  symlinkSync("value.mjs", join(root, "scripts/link.mjs"));
-  git("add", ".");
-  git("commit", "-qm", "link");
-  assert.throws(
-    () => selectSnapshot(root, { mode: "paths", paths: ["scripts/link.mjs"] }),
-    /not a regular file/
-  );
-  assert.deepEqual(
-    selectSnapshot(root, { mode: "paths", paths, head: "HEAD~1" }).files,
-    paths
-  );
-});
 
 test(
   "main records the paths mode and explicit paths in both summaries",

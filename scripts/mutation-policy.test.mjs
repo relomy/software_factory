@@ -5,8 +5,6 @@ import {
   assessReport,
   baselineKind,
   budgetMilliseconds,
-  eligible,
-  parseEntries,
   strykerConfiguration,
   summaryMarkdown,
   undetectedMutations,
@@ -16,71 +14,6 @@ const report = (...statuses) => ({
   files: {
     "scripts/a.mjs": { mutants: statuses.map((status) => ({ status })) },
   },
-});
-
-test("eligibility accepts production modules and rejects test machinery", () => {
-  for (const path of [
-    "coordinator/cli.ts",
-    "scripts/mutation.mjs",
-    "scripts/nested/deep.mjs",
-    "coordinator/credential.ts",
-  ])
-    assert.equal(eligible(path), true, path);
-  for (const path of [
-    "coordinator/cli.test.mjs",
-    "scripts/a.spec.mjs",
-    "coordinator/credential.test.ts",
-    "scripts/a.spec.ts",
-    "scripts/a.d.ts",
-    "coordinator/fixtures/x.mjs",
-    "coordinator/fixture/x.mjs",
-    "scripts/test-support/x.mjs",
-    "scripts/tests/x.mjs",
-    "scripts/__tests__/x.mjs",
-    "coordinator/diagnostics/x.mjs",
-    "coordinator/generated/x.mjs",
-    "scripts/node_modules/x.mjs",
-    "scripts/dist/x.mjs",
-    "scripts/build/x.mjs",
-    "scripts/coverage/x.mjs",
-    "scripts/reports/x.mjs",
-    "scripts/a.js",
-    "scripts/a.mts",
-    "docs/a.mjs",
-    "other/a.mjs",
-    "scripts.mjs",
-    "coordinator/x.sh",
-    "xcoordinator/a.mjs",
-  ])
-    assert.equal(eligible(path), false, path);
-  // The runner plugin files are excluded by name, never by a glob.
-  for (const name of ["runner", "preload", "reporter"])
-    assert.equal(eligible(`scripts/mutation-node-${name}.mjs`), false, name);
-  assert.equal(eligible("scripts/mutation-node-other.mjs"), true);
-  assert.equal(eligible("coordinator/mutation-node-runner.mjs"), true);
-});
-
-test("tree and index entries parse mode, blob and path, and reject conflicts", () => {
-  const blob = "a".repeat(40);
-  assert.deepEqual(
-    parseEntries(`100644 blob ${blob}\tscripts/a b.mjs\u0000`, true),
-    [{ mode: "100644", oid: blob, path: "scripts/a b.mjs" }]
-  );
-  assert.deepEqual(
-    parseEntries(
-      `100755 ${blob} 0\tscripts/x.mjs\u0000100644 ${blob} 0\ty\u0000`,
-      false
-    ),
-    [
-      { mode: "100755", oid: blob, path: "scripts/x.mjs" },
-      { mode: "100644", oid: blob, path: "y" },
-    ]
-  );
-  assert.deepEqual(parseEntries("", false), []);
-  assert.throws(
-    () => parseEntries(`100644 ${blob} 2\tscripts/a.mjs\u0000`, false),
-    /index conflicts/
-  );
 });
 
 test("scoring counts only kills and every other outcome stays in the denominator", () => {
@@ -311,33 +244,6 @@ test("the runtime budget defaults to thirty minutes and rejects unusable values"
       /--budget-minutes/,
       String(value)
     );
-});
-
-test("eligibility patterns are anchored and match whole directory names", () => {
-  for (const path of [
-    "coordinator/a.mjs.bak",
-    "coordinator/a.mjs/x.txt",
-    "xscripts/a.mjs",
-    "scripts/a.test.mjs.mjs",
-    "scripts/a.testxmjs",
-    "scripts/mytests/a.mjs",
-    "scripts/fixtures-extra/a.mjs",
-  ]) {
-    const expected =
-      path === "scripts/a.test.mjs.mjs" ||
-      path.includes("mytests") ||
-      path.includes("fixtures-extra");
-    assert.equal(eligible(path), expected, path);
-  }
-  assert.equal(eligible("scripts/a.testxmjs"), false);
-  assert.equal(eligible("scripts/a.testamjs"), false);
-  assert.equal(eligible("scripts/a.test.mjs"), false);
-  assert.equal(eligible("scripts/a.test.mjsx"), false);
-  assert.equal(eligible("scripts/x.mjs/y.mjs"), true);
-  assert.equal(eligible("scripts/a\nb.mjs"), true);
-  assert.equal(eligible("scripts/x/tests/a.mjs"), false);
-  assert.equal(eligible("scripts/testsuite/a.mjs"), true);
-  assert.equal(eligible("scripts/a.spec.mjs"), false);
 });
 
 test("baseline summaries are matched exactly, line by line", () => {
