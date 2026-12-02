@@ -40,9 +40,11 @@ interface HookRange {
   repositoryPath?: string;
 }
 
+type NoticeArgs = Parameters<typeof notifyFinalChecksFailed>[0];
+
 interface CheckCorrectionScope {
   phaseRunner: CheckedPhaseRunner;
-  task: { input: { head?: string } };
+  task: { id: string; input: { head?: string } };
   state: SavedRun;
   statePath: string;
   signal?: AbortSignal;
@@ -236,10 +238,10 @@ export function makeCheckCorrection({
         // Best effort: a failed notice is recorded and never changes the outcome.
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         const notice = await notifyFinalChecksFailed({
-          publication,
+          publication: publication as NoticeArgs["publication"],
           task,
           state,
-          reportTarget: reportTargets.get(state),
+          reportTarget: reportTargets.get(state) as NoticeArgs["reportTarget"],
         });
         if (notice.status === "failed") {
           state.events.push({
