@@ -8,6 +8,7 @@ import {
   type Op,
 } from "./test-inventory-edit-script.ts";
 import type { Token } from "./test-inventory-lexer.ts";
+import { formattingFindings } from "./test-inventory-normalize.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import {
   compareImports,
@@ -86,7 +87,15 @@ export function compareMove(
     };
   }
   return {
-    findings: [...classify(hunks(ops, base.tokens, own)), ...importFindings],
+    findings: [
+      ...classify(hunks(ops, base.tokens, own)),
+      ...formattingFindings(
+        base.tokens,
+        own,
+        ops.filter((op) => op.kind === "equal")
+      ),
+      ...importFindings,
+    ],
     importFindings,
   };
 }

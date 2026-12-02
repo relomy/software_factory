@@ -128,25 +128,6 @@ export type KeptMethods = {
   settle(compared: MoveComparison): Settled | undefined;
 };
 
-const isTrailingComma = (tokens: Token[], at: number) =>
-  tokens[at]?.text === "," && [")", "}"].includes(tokens[at + 1]?.text ?? "");
-
-/**
- * The expected wrapper with a trailing comma wherever the head's has one before
- * a closing `)` or `}` (prettier adds one to a call it breaks across lines).
- * Only that comma is tolerated: any other difference stays a difference.
- */
-function withTrailingCommas(expected: Token[], found: Token[]): Token[] {
-  const comma = expected.find((token) => token.text === ",");
-  if (!comma) return expected;
-  const rest = [...expected];
-  const tokens = found.flatMap((_, at) => {
-    const next = isTrailingComma(found, at) ? { ...comma } : rest.shift();
-    return next ? [next] : [];
-  });
-  return [...tokens, ...rest];
-}
-
 // The tokens without the bodies in `gone`; a wrapper follows its method's `{`.
 function replaced(
   tokens: Token[],
@@ -182,9 +163,7 @@ export function keptMethods(
     const call = `return ${awaited ? "await " : ""}${method.name} ( ${args} ) ;`;
     const keys = (list: Token[]) =>
       list.map((token) => token.key).join("\u0001");
-    const exact = written(call, method.bodyOpen);
-    const commas = withTrailingCommas(exact, mine?.body ?? []);
-    const expected = mine && keys(mine.body) === keys(commas) ? commas : exact;
+    const expected = written(call, method.bodyOpen);
     wrappers.set(method.bodyOpen, expected);
     if (mine && keys(mine.body) === keys(expected)) {
       findings.push({

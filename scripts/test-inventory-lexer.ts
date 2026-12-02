@@ -21,6 +21,8 @@ export type Token = {
   endLine: number;
   /** Set on a leading `export` modifier of a top-level declaration. */
   role?: "export";
+  /** Set by `dropTrailingCommas` on the token before a trailing comma it took out. */
+  trailingComma?: Token;
 };
 
 const TERMINATOR = /[\n\r\u2028\u2029]/;
