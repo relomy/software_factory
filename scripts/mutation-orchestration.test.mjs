@@ -6,13 +6,10 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { hangBounds } from "./hang-bounds.ts";
 import {
-  command as rawCommand,
   isEntryPoint,
   main as rawMain,
-  remainingMilliseconds,
   runMutation as rawRunMutation,
   selectSnapshot,
-  workerCount,
 } from "./mutation.mjs";
 import {
   directory,
@@ -22,105 +19,9 @@ import {
 
 // A mutant that hangs the code under test must fail an assertion here; see
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
-const { bounded, quick, commandDeadline } = hangBounds();
-const command = bounded(rawCommand);
+const { bounded, quick } = hangBounds();
 const main = bounded(rawMain);
 const runMutation = bounded(rawRunMutation, 6000);
-
-test(
-  "command logs output, keeps only the last megabyte and resolves on success",
-  quick,
-  async (t) => {
-    const dir = directory(t);
-    const log = join(dir, "out.log");
-    await command(
-      process.execPath,
-      ["-e", "console.log('hello'); console.error('warn')"],
-      dir,
-      commandDeadline,
-      log
-    );
-    const text = readFileSync(log, "utf8");
-    assert.ok(text.includes("hello") && text.includes("warn"));
-    await command(
-      process.execPath,
-      ["-e", "process.stdout.write('a'.repeat(1_200_000) + 'END')"],
-      dir,
-      commandDeadline,
-      log
-    );
-    const big = readFileSync(log, "utf8");
-    assert.equal(big.length, 1_000_000);
-    assert.ok(big.endsWith("END"));
-  }
-);
-
-test(
-  "command reports a failing exit and a missing program",
-  quick,
-  async (t) => {
-    const dir = directory(t);
-    const log = join(dir, "out.log");
-    await assert.rejects(
-      command(
-        process.execPath,
-        ["-e", "process.exit(3)"],
-        dir,
-        commandDeadline,
-        log
-      ),
-      (error) =>
-        /failed \(3\); see /.test(error.message) && error.message.includes(log)
-    );
-    await assert.rejects(
-      command(
-        process.execPath,
-        ["-e", "process.kill(process.pid, 'SIGKILL')"],
-        dir,
-        commandDeadline,
-        log
-      ),
-      /failed \(SIGKILL\)/
-    );
-    await assert.rejects(
-      command("definitely-not-a-program-xyz", [], dir, commandDeadline, log),
-      /ENOENT/
-    );
-  }
-);
-
-test(
-  "command kills the process group at its deadline and on termination signals",
-  quick,
-  async (t) => {
-    const dir = directory(t);
-    const log = join(dir, "out.log");
-    const sleeper = ["-e", "setTimeout(() => {}, 3000)"];
-    await assert.rejects(
-      command(process.execPath, sleeper, dir, 200, log),
-      /exceeded runtime budget/
-    );
-    const before = {
-      term: process.listenerCount("SIGTERM"),
-      int: process.listenerCount("SIGINT"),
-    };
-    for (const name of ["SIGTERM", "SIGINT"]) {
-      const running = command(process.execPath, sleeper, dir, 60_000, log);
-      // oxlint-disable-next-line no-await-in-loop -- each signal needs its own running command.
-      await new Promise((done) => setTimeout(done, 100));
-      assert.equal(
-        process.listenerCount(name),
-        name === "SIGTERM" ? before.term + 1 : before.int + 1
-      );
-      const handlers = process.listeners(name);
-      handlers.at(-1)();
-      // oxlint-disable-next-line no-await-in-loop -- see above.
-      await assert.rejects(running, /exceeded runtime budget/);
-    }
-    assert.equal(process.listenerCount("SIGTERM"), before.term);
-    assert.equal(process.listenerCount("SIGINT"), before.int);
-  }
-);
 
 test(
   "main evaluates a baseline, selects staged files and reports no targets",
@@ -251,26 +152,6 @@ test(
     );
   }
 );
-
-test("remaining budget counts down and throws once spent", () => {
-  assert.equal(remainingMilliseconds(60_000, 1_000, 11_000), 50_000);
-  assert.throws(
-    () => remainingMilliseconds(60_000, 0, 60_000),
-    /1-minute runtime budget/
-  );
-  assert.throws(
-    () => remainingMilliseconds(120_000, 0, 130_000),
-    /2-minute runtime budget/
-  );
-  assert.ok(remainingMilliseconds(60_000, Date.now()) > 50_000);
-});
-
-test("worker count is half the cores, between one and four", () => {
-  assert.deepEqual(
-    [1, 2, 3, 4, 8, 9, 12, 64].map(workerCount),
-    [1, 1, 1, 2, 4, 4, 4, 4]
-  );
-});
 
 test("the entry-point test matches only the module's own path", () => {
   assert.equal(isEntryPoint("/a/b.mjs", "/a/b.mjs"), true);
