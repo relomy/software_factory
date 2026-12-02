@@ -13,11 +13,7 @@ import {
   writePrivate,
   makeTreePrivate,
 } from "./private-files.mjs";
-import {
-  hostGit,
-  hostGitPassthroughStderr,
-  repositorySlug,
-} from "./host-git.mjs";
+import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
 
 import { resultShapeError } from "./result-shape.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
@@ -32,6 +28,7 @@ import {
   createExploreGithub,
   validateExploreTarget,
 } from "./explore/github.ts";
+import { parseExploreOptions } from "./explore/options.ts";
 import { publishExploreRun } from "./explore/report-publication.ts";
 
 export { createExploreGithub };
@@ -63,56 +60,7 @@ export async function runExploreCommand(
     canonicalDirectory = defaultStateDirectory(),
   }
 ) {
-  const publishing = args[0] === "publish";
-  if (publishing) args = args.slice(1);
-  const options = { runner: "sandcastle", deadlineMinutes: 30 };
-  const names = {
-    "--repo": "repositoryPath",
-    "--issue": "issue",
-    "--runner": "runner",
-    "--model": "model",
-    "--provider": "provider",
-    "--codex-home": "codexHome",
-    "--claude-token-file": "claudeTokenFile",
-    "--state-dir": "stateDir",
-    "--deadline-minutes": "deadlineMinutes",
-    ...(!publishing ? { "--starting-commit": "startingCommit" } : {}),
-    ...(publishing ? { "--run-id": "runId" } : {}),
-  };
-  for (let i = 0; i < args.length; i += 2) {
-    if (!names[args[i]]) throw new Error(`Unknown Explore option: ${args[i]}`);
-    if (!args[i + 1] || args[i + 1].startsWith("--"))
-      throw new Error(`${args[i]} requires a value`);
-    options[names[args[i]]] = args[i + 1];
-  }
-  options.issue = Number(options.issue);
-  options.deadlineMinutes = Number(options.deadlineMinutes);
-  if (
-    !options.repositoryPath ||
-    !Number.isInteger(options.issue) ||
-    options.issue < 1
-  )
-    throw new Error("Explore requires --repo <checkout> and --issue <number>");
-  if (
-    !Number.isInteger(options.deadlineMinutes) ||
-    options.deadlineMinutes < 1 ||
-    options.deadlineMinutes > 120
-  )
-    throw new Error("--deadline-minutes must be an integer from 1 to 120");
-  if (!["sandcastle", "fixture"].includes(options.runner))
-    throw new Error(`Unknown runner: ${options.runner}`);
-  if (
-    !publishing &&
-    options.runner === "sandcastle" &&
-    (!options.model || (options.provider !== "claude" && !options.codexHome))
-  )
-    throw new Error(
-      options.provider === "claude"
-        ? "Claude Explore requires an explicit --model"
-        : "Sandcastle Explore requires --model and --codex-home"
-    );
-  options.repositoryPath = resolve(options.repositoryPath);
-  const repo = repositorySlug(options.repositoryPath);
+  const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
   options.modelSelection = resolveModelSelection(options);
   if (options.modelSelection) assertModelSelection(options.modelSelection);
