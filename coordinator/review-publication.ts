@@ -11,6 +11,8 @@ import {
 } from "./publication.mjs";
 import { publicationIntent } from "./recovery-classification.ts";
 
+type CompleteArgs = Parameters<typeof completeReview>[0];
+
 // What the final review reads of the review phase's result; the other fields pass through.
 interface ReviewResult {
   result: string;
@@ -143,9 +145,9 @@ export function makeFinalReview({
       return await finish(statePath, state, "human-review", { findings: [] });
     }
     const completed = await completeReview({
-      publication,
+      publication: publication as CompleteArgs["publication"],
       task,
-      state,
+      state: state as CompleteArgs["state"],
       onPush: () => clearUnpushedReviewCommit(statePath, state),
       onPost: async () => {
         state.reviewCommentPosted = true;

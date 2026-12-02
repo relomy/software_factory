@@ -7,6 +7,8 @@ import type { SavedRun } from "./saved-run-resume.ts";
 import { postUnparsedReview } from "./publication.mjs";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 
+type UnparsedArgs = Parameters<typeof postUnparsedReview>[0];
+
 interface InvalidResultEndingScope {
   state: SavedRun;
   statePath: string;
@@ -79,11 +81,11 @@ export function makeInvalidResultEnding({
       await persist(statePath, state);
     }
     const comment = await postUnparsedReview({
-      publication,
+      publication: publication as UnparsedArgs["publication"],
       task,
       state,
-      reportTarget: reportTargets.get(state),
-      raw: joinBlocks(error.blocks),
+      reportTarget: reportTargets.get(state) as UnparsedArgs["reportTarget"],
+      raw: joinBlocks(error.blocks) as string,
       error: error.resultError,
     });
     const unreadableReview = { error: error.resultError, comment };

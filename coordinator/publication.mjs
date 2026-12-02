@@ -5,7 +5,6 @@ import { promisify } from "node:util";
 import { requireWriterCredential } from "./credential.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGit } from "./host-git.mjs";
-import { fenceFor, neutralizeMarkers } from "./markers.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
 import {
   assertPublicationDestination,
@@ -18,10 +17,8 @@ import {
   closingReference,
   publicationBranch,
   publishDraftPullRequest,
-  reviewedPullRequestBody,
   runMarker,
 } from "./publication/pull-request.ts";
-import { buildReviewCommentBody } from "./review-comment-body.ts";
 
 export {
   closingReference,
@@ -30,185 +27,16 @@ export {
   resolveFactoryPullRequest,
   runMarker,
 };
+export {
+  checksFailedMarker,
+  completeReview,
+  notifyFinalChecksFailed,
+  postUnparsedReview,
+  reviewMarker,
+  unparsedReviewMarker,
+} from "./publication/review-comments.ts";
 
 const execFileAsync = promisify(execFile);
-
-export function reviewMarker(taskId) {
-  return `<!-- software-factory-review:${taskId} -->`;
-}
-
-export function checksFailedMarker(taskId) {
-  return `<!-- software-factory-checks-failed:${taskId} -->`;
-}
-
-// Best-effort notice on the pull request that the final checks did not pass after review. It posts only
-// for a final-checks `checks-failed` end whose run published through a tracker and has a pull request, and
-// the comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Its text is fixed:
-// no model output. It never throws and never changes the run: a failed lookup or write comes back as
-// `{ status: "failed", error }` for the caller to record.
-//   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
-export async function notifyFinalChecksFailed({
-  publication,
-  task,
-  state,
-  reportTarget,
-}) {
-  const pullRequest = state.publication?.pullRequest;
-  if (
-    !publication ||
-    state.status !== "checks-failed" ||
-    state.failedStage !== "final-checks" ||
-    !pullRequest
-  ) {
-    return { status: "skipped" };
-  }
-  try {
-    const marker = checksFailedMarker(task.id);
-    // Only a pull request recorded as draft is said to stay draft; a ready one is left as it was.
-    const consequence =
-      pullRequest.draft === true
-        ? "so this pull request stays draft"
-        : "so the review was not completed";
-    const comment = await publication.tracker.postReviewComment({
-      pullRequest,
-      marker,
-      body: `${marker}\n\nFinal checks did not pass after review, ${consequence}. ${reportLocation(state, reportTarget)}`,
-    });
-    return { status: "posted", commentId: comment?.id ?? null };
-  } catch (error) {
-    return {
-      status: "failed",
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-export function unparsedReviewMarker(taskId) {
-  return `<!-- software-factory-unparsed-review:${taskId} -->`;
-}
-
-// Posts the model's raw, unparsed review on an existing pull request when its result block could not be
-// used. `raw` and `error` are untrusted: they appear only in this comment body, fenced and with factory
-// markers neutralised, never in a title, body, commit subject or any field the coordinator acts on. The
-// comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Like
-// `notifyFinalChecksFailed` it never throws: a failed write comes back as `{ status: "failed", error }`.
-//   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
-export async function postUnparsedReview({
-  publication,
-  task,
-  state,
-  reportTarget,
-  raw,
-  error,
-}) {
-  const pullRequest = state.publication?.pullRequest;
-  if (!publication || !pullRequest) return { status: "skipped" };
-  try {
-    const marker = unparsedReviewMarker(task.id);
-    const text = neutralizeMarkers(raw);
-    const fence = fenceFor(text);
-    const comment = await publication.tracker.postReviewComment({
-      pullRequest,
-      marker,
-      body: [
-        marker,
-        "",
-        "The review result could not be read, so this is the model's unparsed output, posted as it was written. Nothing in it was used.",
-        "",
-        `Error: ${neutralizeMarkers(String(error))}`,
-        "",
-        reportLocation(state, reportTarget),
-        "",
-        `${fence}text unparsed model output`,
-        text,
-        fence,
-        "",
-      ].join("\n"),
-    });
-    return { status: "posted", commentId: comment?.id ?? null };
-  } catch (caught) {
-    return {
-      status: "failed",
-      error: caught instanceof Error ? caught.message : String(caught),
-    };
-  }
-}
-
-// The run report comment when its URL is known, else the report target (qualified, so a report in another
-// repository is not mistaken for one here).
-function reportLocation(state, reportTarget) {
-  const { repo, issue } = reportTarget ?? {};
-  if (issue === undefined) return "See the run report for details.";
-  const target = repo ? `${repo}#${issue}` : `#${issue}`;
-  if (state.report?.commentId && repo) {
-    return `See the run report: https://github.com/${repo}/issues/${issue}#issuecomment-${state.report.commentId}.`;
-  }
-  return `The run report target is ${target}.`;
-}
-
-// Update the reviewed branch under its lease before editing, commenting or marking ready.
-export async function completeReview({
-  publication,
-  task,
-  state,
-  onPost,
-  onPush = /** @type {(() => Promise<void>) | undefined} */ (undefined),
-}) {
-  const { tracker } = publication;
-  const priorPublication = state.publication;
-  const factoryOwned = state.pullRequestReview?.factoryOwned !== false;
-  const headChanged =
-    priorPublication !== undefined &&
-    state.currentHead !== priorPublication.commit;
-  const editRequired =
-    factoryOwned && Boolean(state.prEditRequired || headChanged);
-  if (editRequired && !tracker.updatePullRequest)
-    throw new Error(
-      "Publication tracker cannot update the reviewed pull request"
-    );
-  const published = await publishDraftPullRequest({
-    publication,
-    task,
-    state,
-    update: true,
-    onPush,
-  });
-  // Record a successful branch push before the subsequent metadata edit can fail.
-  state.publication = published;
-  if (editRequired) {
-    await tracker.updatePullRequest({
-      pullRequest: published.pullRequest,
-      body: reviewedPullRequestBody({
-        prBody: state.prBody,
-        pullRequest: published.pullRequest,
-        task,
-        closes: publication.closes,
-        startingCommit: state.startingCommit,
-        commit: published.commit,
-      }),
-    });
-  }
-  const marker = reviewMarker(task.id);
-  const body = buildReviewCommentBody({ marker, state, published, task });
-  const comment = await tracker.postReviewComment({
-    pullRequest: published.pullRequest,
-    marker,
-    body,
-  });
-  if (comment?.bodyPresent === true) await onPost?.();
-  const pullRequest = factoryOwned
-    ? await tracker.markReady({ pullRequest: published.pullRequest })
-    : published.pullRequest;
-  return {
-    ...published,
-    pullRequest,
-    review: {
-      commit: published.commit,
-      commentId: comment?.id ?? null,
-      readyAt: new Date().toISOString(),
-    },
-  };
-}
 
 // Without explicit Git credentials, Git uses ambient authentication.
 // Independent publication resolves the destination from read-only source configuration,
