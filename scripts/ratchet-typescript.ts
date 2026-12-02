@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { allowanceFile } from "./ratchet-allowance-file.ts";
 import { isJavaScriptPath } from "./ratchet-javascript-path.ts";
 import type { GitRun } from "./ratchet-base-allowance.ts";
 import {
@@ -10,11 +8,6 @@ import {
 } from "./ratchet.ts";
 
 export const typescriptRule = "typescript-only";
-const prePilotRevision = "877d6ddcf073de9ad86a747b46217f0aedc1a91c";
-// SHA-256 of the sorted JavaScript path array from the reviewed pilot. A squash
-// merge can leave the reviewed Git object outside the default branch history.
-const reviewedInventory =
-  "83839a6b01bbc96fcfb5d2e3656a124c25c47d94bac4700c65f7d1ad51ebe8f8";
 
 export function trackedJavaScript(git: GitRun, revision?: string): string[] {
   const args = revision
@@ -117,120 +110,6 @@ export function checkTypeScript(
     }
   }
   return failures;
-}
-
-export function committedSeed(
-  git: GitRun,
-  baseRef: string
-): Allowance | undefined {
-  let comparison: string;
-  try {
-    comparison = git(
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      "--end-of-options",
-      baseRef + "^{commit}"
-    ).trim();
-  } catch {
-    return undefined;
-  }
-  const history = seedHistory(git, "HEAD");
-  const activation = history.pop();
-  if (!activation) return undefined;
-  const seed = reviewedSeed(
-    git,
-    allowanceAt(git, activation),
-    comparison,
-    activation
-  );
-  if (!seed) return undefined;
-  // Keep reductions committed after activation while the comparison is pre-rollout.
-  for (const revision of history) {
-    const allowance = allowanceAt(git, revision);
-    for (const path of Object.keys(seed)) {
-      const count = allowance[path]?.[typescriptRule];
-      if (count === undefined) delete seed[path];
-    }
-  }
-  return seed;
-}
-
-function allowanceAt(git: GitRun, revision: string): Allowance {
-  let contents: string;
-  try {
-    contents = git("show", revision + ":" + allowanceFile);
-  } catch {
-    return {};
-  }
-  return JSON.parse(contents) as Allowance;
-}
-
-function seedHistory(git: GitRun, revision: string): string[] {
-  const revisions = git(
-    "log",
-    "--full-history",
-    "--topo-order",
-    "--format=%H",
-    revision,
-    "--",
-    allowanceFile
-  )
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-  const activation = revisions.findLastIndex(
-    (commit) =>
-      Object.keys(typescriptAllowance(allowanceAt(git, commit))).length > 0
-  );
-  return revisions.slice(0, activation + 1);
-}
-
-// Accept the reviewed inventory across a rebase or squash. Check both histories
-// so an empty allowance after graduation cannot activate the seed again.
-export function reviewedSeed(
-  git: GitRun,
-  allowance: Allowance,
-  comparison: string,
-  revision?: string
-): Allowance | undefined {
-  const entries = typescriptAllowance(allowance);
-  const paths = Object.keys(entries).sort();
-  const digest = createHash("sha256")
-    .update(JSON.stringify(paths))
-    .digest("hex");
-  if (
-    digest !== reviewedInventory ||
-    paths.some((path) => entries[path]?.[typescriptRule] !== 1)
-  )
-    return undefined;
-  const parents = revision
-    ? git("rev-list", "--parents", "-1", revision).trim().split(" ").slice(1)
-    : [git("rev-parse", "--verify", "HEAD").trim()];
-  const [parent] = parents;
-  if (!parent || parents.length !== 1) return undefined;
-  let common: string;
-  try {
-    if (git("merge-base", parent, prePilotRevision).trim() !== prePilotRevision)
-      return undefined;
-    common = git("merge-base", comparison, parent).trim();
-  } catch {
-    return undefined;
-  }
-  const base = git(
-    "rev-parse",
-    "--verify",
-    "--end-of-options",
-    comparison + "^{commit}"
-  ).trim();
-  if (
-    common !== base &&
-    git("merge-base", common, prePilotRevision).trim() !== prePilotRevision
-  )
-    return undefined;
-  return seedHistory(git, parent).length || seedHistory(git, base).length
-    ? undefined
-    : entries;
 }
 
 export function intersectTypeScriptAllowances(

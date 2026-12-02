@@ -22,11 +22,9 @@ import { oxlintSource, type OxlintRun } from "./ratchet-oxlint.ts";
 import { formatRatchetFailures, transferNote } from "./ratchet-hints.ts";
 import {
   checkTypeScript,
-  committedSeed,
   intersectTypeScriptAllowances,
   lintAllowance,
   mergeAllowances,
-  reviewedSeed,
   trackedJavaScript,
   transferredTypeScript,
   typescriptAllowance,
@@ -231,25 +229,13 @@ function main(argv: string[], git: GitRun): number {
   if (scope === undefined) {
     const head =
       mode === "--check" ? comparison.readHeadAllowance() : undefined;
-    const seed =
-      Object.keys(typescriptAllowance(baseAllowance)).length === 0 &&
-      Object.keys(typescriptAllowance(allowance)).length > 0
-        ? mode === "--check"
-          ? committedSeed(git, comparison.baseRef)
-          : reviewedSeed(
-              git,
-              allowance,
-              comparison.seedComparison,
-              comparison.seedCandidate
-            )
-        : undefined;
     failures.push(
       ...checkTypeScript(
         comparison.trackedJavaScript(),
         allowance,
         head !== undefined
-          ? intersectTypeScriptAllowances(seed ?? baseAllowance, head)
-          : (seed ?? baseAllowance)
+          ? intersectTypeScriptAllowances(baseAllowance, head)
+          : baseAllowance
       )
     );
   }

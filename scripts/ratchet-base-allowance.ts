@@ -71,9 +71,6 @@ export function readComparison(
     // The default TypeScript check also limits the allowance against HEAD.
     readHeadAllowance: () =>
       readBaseAllowance({ root, git, snapshot: "index" }),
-    seedComparison: comparison ?? "HEAD",
-    seedCandidate: candidateRevision,
-    baseRef,
   };
 }
 
