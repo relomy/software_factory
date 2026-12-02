@@ -28,12 +28,30 @@ The unit runner, test time budgets, documentation-path check, git hooks, test-in
 | `self-hosted`                 | Mac runner `software-factory-ci` (labels `self-hosted, macOS, ARM64, software-factory-ci`) | run            |
 
 Switch to the Mac: `gh variable set CI_RUNNER_MODE --body self-hosted`.
-Fall back to hosted: `gh variable delete CI_RUNNER_MODE`.
+Fall back to hosted: `gh variable delete CI_RUNNER_MODE`, after [checking hosted CI](#check-hosted-ci-before-switching-back).
 
 - The Mac runs as the shared `cirunner` account, which is not a security boundary. Run trusted code only.
 - One runner serves every workflow, so CI queues behind other jobs.
 - Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.mjs` fails it.
 - A run keeps the runner label it was queued with. After a switch, cancel runs queued before it.
+
+### Check hosted CI before switching back
+
+The Mac can hide drift: it has a git identity, a macOS temporary directory, `xcrun` and many CPUs, and a hosted runner has none of them. Before deleting `CI_RUNNER_MODE`, run the suite on `ubuntu-latest` for one commit without touching the variable. `ci.yml` has a `runner` input on manual dispatch that overrides the variable for that run only:
+
+```sh
+gh workflow run ci.yml --repo relomy/software_factory --ref BRANCH -f runner=hosted
+gh run list --repo relomy/software_factory --workflow ci.yml --branch BRANCH --limit 1
+gh run watch RUN_ID --repo relomy/software_factory --exit-status
+```
+
+- `runner` is `hosted` or `self-hosted`; empty (and every other event) follows `CI_RUNNER_MODE`. Any value but `self-hosted` runs hosted, so a typo does not queue on the Mac.
+- The dispatch runs the workflow file at `BRANCH`, so it needs `ci.yml` with `workflow_dispatch` on the default branch, which it has. Use `main` to check what is about to be relied on.
+- The run shares the concurrency group `ci-CI-<ref>` with other runs on that ref, and a newer run cancels the older one. Dispatch one at a time per ref.
+- Green means the `Run deterministic tests` step passed, including its totals line. It takes about 5 to 6 minutes on 2 CPUs against the 10-minute job limit: if a hosted run nears 8 minutes, profile the slowest files before raising anything.
+- Hosted skips the Seatbelt tests (62 skipped on 2026-12-02), so a green hosted run does not replace the Mac run; both must pass.
+- Do this after changing the runner-related parts of the suite (`scripts/run-unit-tests.mjs`, fixtures that spawn git, token or temporary paths), and at least before any switch. The last hosted-green `main` run before the 2026-12-02 repair was 2026-11-20, and 16 days of Mac-only CI let four causes accumulate.
+- Then delete the variable (`gh variable delete CI_RUNNER_MODE`), which is the operator's step.
 
 ### Precondition: fork code must not reach the Mac
 

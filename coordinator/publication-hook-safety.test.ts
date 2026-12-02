@@ -3,7 +3,6 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
@@ -127,7 +126,11 @@ test("publication preserves native pre-push helpers and their executable modes",
   );
 });
 
-it("publication refuses native hook trees containing symlinks", async (t) => {
+// Publication validation resolves Git through macOS Command Line Tools (`xcrun`,
+// coordinator/host-git-tool.mjs), so like its neighbours this runs only where
+// Seatbelt does: it throws "spawnSync /usr/bin/xcrun ENOENT" on Linux before the
+// hook check.
+test("publication refuses native hook trees containing symlinks", async (t) => {
   const f = await publication(t);
   await writeFile(join(f.hooks, "pre-push"), "#!/bin/sh\nexit 0\n", {
     mode: 0o700,

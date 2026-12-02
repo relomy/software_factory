@@ -1,8 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir, userInfo } from "node:os";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const reporter = fileURLToPath(
@@ -11,26 +17,53 @@ const reporter = fileURLToPath(
 
 // The incident baseline took 71 s (slowest passing test 12.9 s).
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
+//
+// The suite is CPU-bound (about 750 CPU-seconds, mostly spawned node and git
+// processes), with no single slow file: the slowest, unattended.test.mjs, is
+// about a tenth of it. A GitHub-hosted ubuntu-latest runner has 2 CPUs
+// and finished in 293-343 s with 2 files at a time (515 s serially, 391-455 s
+// with 3-8, which only adds contention and one timing flake). So hosts with
+// fewer than 4 CPUs get a longer suite ceiling and at least 2 files at a time.
+// node's own default is one fewer than the CPU count, which is 1 there.
+const SMALL_HOST_CPUS = 4;
+export function hostLimits(cpus = availableParallelism()) {
+  return cpus < SMALL_HOST_CPUS
+    ? { suiteTimeoutMs: 450_000, testConcurrency: Math.max(cpus, 2) }
+    : { suiteTimeoutMs: 300_000, testConcurrency: Math.max(cpus - 1, 1) };
+}
+
 export async function runUnitTests(
   files,
   {
     testTimeoutMs = 90_000,
-    suiteTimeoutMs = 300_000,
+    suiteTimeoutMs = hostLimits().suiteTimeoutMs,
+    testConcurrency = hostLimits().testConcurrency,
     listProcesses = listProcessTable,
   } = {}
 ) {
-  const root = mkdtempSync(join(tmpdir(), "factory-unit-tests-"));
+  const root = mkdtempSync(join(isolatedRootParent(), "factory-unit-tests-"));
   const temporary = join(root, "tmp");
   const home = join(root, "home");
   let deadline;
   try {
     mkdirSync(temporary);
     mkdirSync(home);
+    // Tests commit with whatever identity git finds. A developer Mac derives one
+    // from the account, but a hosted Linux runner has none ("Author identity
+    // unknown"). Supply a global one. Several tests point HOME at their own
+    // fixture, so it is named by GIT_CONFIG_GLOBAL rather than kept in HOME. A
+    // fixture's own repository config still wins.
+    const gitConfig = join(root, "gitconfig");
+    writeFileSync(
+      gitConfig,
+      "[user]\n\tname = Factory Unit Tests\n\temail = unit-tests@example.invalid\n"
+    );
     const runner = spawn(
       process.execPath,
       [
         "--test",
         `--test-timeout=${testTimeoutMs}`,
+        `--test-concurrency=${testConcurrency}`,
         `--test-reporter=${reporter}`,
         "--test-reporter-destination=stdout",
         ...files,
@@ -38,6 +71,7 @@ export async function runUnitTests(
       {
         env: {
           ...process.env,
+          GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
           TEMP: temporary,
           TMP: temporary,
@@ -87,6 +121,28 @@ export async function runUnitTests(
     clearTimeout(deadline);
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+// Fixtures put their repositories under TMPDIR and their writer tokens under HOME.
+// The writer-token guard rejects /tmp and /var/tmp (coordinator/writer-access.mjs),
+// and the checks sandbox mounts /tmp writable, which it refuses to overlap with a
+// source repository. macOS tmpdir() is a per-user /var/folders path, so the root can
+// live there. Linux tmpdir() is /tmp, so the root has to live in the account's real
+// home directory instead.
+function isolatedRootParent() {
+  const temporaryRoot = realpathSync(tmpdir());
+  const rejected = ["/tmp", "/var/tmp"].map((path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return path;
+    }
+  });
+  return rejected.some(
+    (path) => temporaryRoot === path || temporaryRoot.startsWith(path + sep)
+  )
+    ? userInfo().homedir
+    : tmpdir();
 }
 
 function listProcessTable() {
