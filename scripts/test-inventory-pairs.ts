@@ -17,6 +17,7 @@ import {
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
+import { reexportsOf } from "./test-inventory-reexport.ts";
 import { Tally } from "./test-inventory-tally.ts";
 import {
   accountForTests,
@@ -127,6 +128,8 @@ export function proveMoves(
   const run = new Tally(options.summary === true);
   const taken = new Map<string, Set<Statement>>();
   const targets = new Map<string, Map<string, string>>();
+  // Per base file, each symbol a pair moved out of it, and the head path it moved to.
+  const movedTo = new Map<string, Map<string, string>>();
   const blocksOf = new Map<string, Block[]>();
   const selected = pairs.map((pair) => {
     const parsed = baseOf(pair.base);
@@ -138,10 +141,15 @@ export function proveMoves(
     const byName =
       targets.get(pair.base) ??
       new Map(declaredIn([parsed]).map((name) => [name, pair.base]));
+    const moved = movedTo.get(pair.base) ?? new Map<string, string>();
     for (const statement of statements) {
       all.add(statement);
-      for (const name of statement.symbols) byName.set(name, pair.head);
+      for (const name of statement.symbols) {
+        byName.set(name, pair.head);
+        moved.set(name, pair.head);
+      }
     }
+    movedTo.set(pair.base, moved);
     taken.set(pair.base, all);
     targets.set(pair.base, byName);
     return { statements, blocks };
@@ -205,7 +213,11 @@ export function proveMoves(
     const head =
       kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
     const blocks = blocksOf.get(path) ?? [];
-    const compared = compareMove(
+    // A re-export of a moved symbol is not a change: leave it out and list it.
+    const reexports = head?.parsed[0]
+      ? reexportsOf(head.parsed[0], movedTo.get(path) ?? new Map())
+      : undefined;
+    const searched = compareMove(
       remainderSide(parsed, statements, blocks),
       head?.side ?? { tokens: [], imports: [] },
       {
@@ -215,8 +227,13 @@ export function proveMoves(
         elsewhere: pairs
           .filter((p) => p.base === path)
           .flatMap((p) => headOf(p.head).side.imports),
+        claimed: reexports?.claimed,
       }
     );
+    const compared = {
+      ...searched,
+      findings: [...(reexports?.findings ?? []), ...searched.findings],
+    };
     const settled =
       blocks.length > 0 && head
         ? proveSource(compared, blocks, head.parsed[0]!)

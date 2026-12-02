@@ -188,7 +188,9 @@ function headWord(code: Token[]): { word: string | undefined; at: number } {
 }
 
 function isBlockDeclaration(code: Token[]): boolean {
-  const { word } = headWord(code);
+  const { word, at } = headWord(code);
+  // `export { a, b } from "x";` and `export default { … };` end at their `;`.
+  if (word === "{" && at > 0) return false;
   return word !== undefined && BLOCK_DECLARATIONS.has(word);
 }
 
