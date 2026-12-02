@@ -36,6 +36,7 @@ interface FinalReviewScope {
 // What `publish` reads of the publication writers; it only runs for a run that has them.
 interface PublicationWriters {
   base?: string;
+  tracker?: unknown;
   git: {
     retainCommit?: (request: {
       runRepository: unknown;
