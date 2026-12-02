@@ -1,0 +1,125 @@
+// The shared context of an Explore run's lifecycle: the locals that the investigation, the failure handler and the
+// finalization read, and the progress holder that the investigation writes and the other two read afterwards. Types
+// only, apart from `createProgress`. Private to `coordinator/explore.mjs`.
+import type { createExplorePersistence } from "./persistence.ts";
+
+export interface ExploreRunRepository {
+  status?: string;
+  repositoryPath: string;
+  taskRef: string;
+  currentHead?: string;
+  taskWorkspace?: string;
+}
+
+export interface ExploreRunOptions {
+  issue: number;
+  repositoryPath: string;
+  branch: string;
+  runRepository?: ExploreRunRepository;
+  modelSelection?: { provider: string; model: string };
+}
+
+type ExplorePersistence = ReturnType<typeof createExplorePersistence>;
+export type ExploreOutput = Parameters<
+  ExplorePersistence["retainExperiments"]
+>[0];
+
+export interface ExplorePublication {
+  status: string;
+  attempts?: number;
+  comment?: { id?: unknown };
+  error?: string;
+}
+
+export interface ExploreEvidence {
+  resolvedModel?: unknown;
+}
+
+export interface ExploreRunState {
+  runRepository?: ExploreRunRepository;
+  executionConfig: { repositoryPath?: string; runRepository?: unknown };
+  writerIdentity?: unknown;
+  linkedContext: unknown;
+  modelObservations?: unknown[];
+  evidence?: string[];
+  continuations?: unknown[];
+  sourceGitNotes?: unknown[];
+  investigationOutcome: string | null;
+  terminationReason: string | null;
+  history: unknown[];
+  report?: string;
+  publication: ExplorePublication;
+  error?: string;
+  cleanupError?: string;
+  repositoryError?: string;
+  draftError?: string;
+  latestDraft?: string;
+  finalEndedAt?: string;
+}
+
+export interface ExploreIssue {
+  title?: unknown;
+  body?: unknown;
+  comments: number;
+  number?: unknown;
+  pull_request?: unknown;
+}
+
+export interface ExploreComment {
+  body?: unknown;
+  id?: unknown;
+}
+
+export interface ExploreGithub {
+  identity?: unknown;
+  getIssue: (issue: number) => Promise<ExploreIssue>;
+  listComments: (issue: number) => Promise<ExploreComment[]>;
+  createComment: (
+    issue: number,
+    body: string
+  ) => Promise<{ id?: unknown } | undefined>;
+}
+
+export interface ExploreRunner {
+  reportsReadiness?: boolean;
+  run: (
+    phase: string,
+    request: Record<string, unknown>
+  ) => Promise<ExploreOutput & { result: string }>;
+}
+
+export interface ExploreProgress {
+  runner: ExploreRunner | undefined;
+  github: ExploreGithub | undefined;
+  stage: string;
+}
+
+export function createProgress(): ExploreProgress {
+  return { runner: undefined, github: undefined, stage: "context-loading" };
+}
+
+export interface ExploreRun extends ExplorePersistence {
+  state: ExploreRunState;
+  options: ExploreRunOptions;
+  progress: ExploreProgress;
+  directory: string;
+  id: string;
+  head: string;
+  repo: string;
+  statePath: string;
+  lease: { cleanupError?: string };
+  signal: AbortSignal;
+  bounded: <T>(operation: () => T | Promise<T>) => Promise<T>;
+  createGithub: (request: {
+    repo: string;
+    signal?: AbortSignal;
+  }) => Promise<ExploreGithub>;
+  createPhaseRunner: (...args: unknown[]) => Promise<ExploreRunner>;
+  saveRecord: (path: string, contents: string) => Promise<void>;
+  activity: {
+    accept: (state: ExploreRunState) => Promise<unknown>;
+    finalize: () => Promise<unknown>;
+  };
+  deadline: ReturnType<typeof setTimeout>;
+  onInterrupt: () => void;
+}

@@ -4,37 +4,24 @@ import {
   assertModelSelection,
 } from "./model-selection.mjs";
 import { join, resolve } from "node:path";
-import { readdirSync, readFileSync, lstatSync } from "node:fs";
-import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
 import { defaultStateDirectory } from "./engine.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
-import {
-  ensurePrivateDirectory,
-  writePrivate,
-  makeTreePrivate,
-} from "./private-files.mjs";
-import { hostGit, hostGitPassthroughStderr } from "./host-git.mjs";
+import { ensurePrivateDirectory } from "./private-files.mjs";
+import { hostGitPassthroughStderr } from "./host-git.mjs";
 
-import { resultShapeError } from "./result-shape.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
-import { initializeRunRepository } from "./run-repository.mjs";
 import { admitActivity } from "./activity.ts";
 import { saveRecordAtomically } from "./save-record.ts";
-import { loadExploreReferences } from "./explore-context.mjs";
-import {
-  createExploreGithub,
-  validateExploreTarget,
-} from "./explore/github.ts";
+import { createExploreGithub } from "./explore/github.ts";
 import { parseExploreOptions } from "./explore/options.ts";
 import { publishExploreRun } from "./explore/report-publication.ts";
 import { createExplorePersistence } from "./explore/persistence.ts";
+import { createProgress } from "./explore/progress.ts";
+import { runExploreInvestigation } from "./explore/investigation.ts";
+import { handleExploreFailure } from "./explore/failure.ts";
+import { finalizeExplore } from "./explore/finalization.ts";
 
 export { createExploreGithub };
-
-// Conservative input envelope: at most 64 KiB of UTF-8 issue/discussion data,
-// leaving room for instructions, repository inspection and output in the model context.
-// Never shorten the originating discussion to make it fit.
-const CONTEXT_BYTES = 64 * 1024;
 
 export async function runExploreCommand(
   args,
@@ -118,9 +105,7 @@ export async function runExploreCommand(
       renderReport,
       renderDeadlineReport,
     } = createExplorePersistence({ state, options, directory, id, head });
-    let runner;
-    let github;
-    let stage = "context-loading";
+    const progress = createProgress();
     const controller = new AbortController();
     const signal = hostAccess
       ? AbortSignal.any([controller.signal, hostAccess.signal])
@@ -151,309 +136,56 @@ export async function runExploreCommand(
       }
     };
     try {
-      stage = "repository-initialization";
-      await initializeRunRepository({
-        sourcePath: options.repositoryPath,
-        startingCommit: head,
-        runId: id,
-        taskId: id,
-        taskRef: `refs/heads/${options.branch}`,
-        directory: join(directory, "runtime", id),
-        git: hostGit,
-        record(metadata) {
-          state.runRepository = metadata;
-          save();
-        },
-      });
-      options.repositoryPath = state.runRepository.repositoryPath;
-      options.runRepository = state.runRepository;
-      state.executionConfig.repositoryPath = options.repositoryPath;
-      state.executionConfig.runRepository = options.runRepository;
-      save();
-      stage = "context-loading";
-      github = await bounded(() => createGithub({ repo, signal: signal }));
-      state.writerIdentity = github.identity;
-      const issue = await bounded(() => github.getIssue(options.issue));
-      validateExploreTarget(issue, options.issue);
-      const comments = await bounded(() => github.listComments(options.issue));
-      if (
-        !Array.isArray(comments) ||
-        comments.some((comment) => typeof comment.body !== "string") ||
-        (Number.isInteger(issue.comments) && comments.length < issue.comments)
-      )
-        throw new Error("Complete originating discussion could not be loaded");
-      const task = {
+      await runExploreInvestigation({
+        state,
+        options,
+        progress,
+        directory,
         id,
-        title: issue.title,
-        request: issue.body || "(Empty issue body)",
-        input: { head, issue, comments },
-      };
-      if (Buffer.byteLength(JSON.stringify(task), "utf8") > CONTEXT_BYTES)
-        throw new Error(
-          `Complete originating discussion exceeds Explore's ${CONTEXT_BYTES}-byte context envelope`
-        );
-      await loadExploreReferences({
-        repo,
         head,
-        issue,
-        comments,
-        github,
+        repo,
+        signal,
         bounded,
-        context: state.linkedContext,
+        save,
+        createGithub,
+        createPhaseRunner,
+        activity,
+        draftDirectory,
+        evidenceDirectory,
+        retainExperiments,
+        renderReport,
       });
-      task.input.linkedContext = state.linkedContext;
-      save();
-      writePrivate(
-        join(directory, "requests", `${id}.json`),
-        JSON.stringify(task, null, 2)
-      );
-      stage = "execution";
-      // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
-      // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
-      let acceptance;
-      const acceptOnce = () => (acceptance ??= activity.accept(state));
-      runner = await bounded(() =>
-        createPhaseRunner(options, task, directory, [], [], {
-          runId: id,
-          recordTaskWorkspace(path) {
-            state.runRepository.taskWorkspace = path;
-            save();
-          },
-        })
-      );
-      if (!runner.reportsReadiness) await acceptOnce();
-      const output = await bounded(() =>
-        runner.run("exploration", {
-          readyForFirstTurn: acceptOnce,
-          draftDirectory,
-          evidenceDirectory,
-          task,
-          currentHead: head,
-          modelSelection: options.modelSelection,
-          startingCommit: head,
-          signal: signal,
-          captureEvidence: async (evidence) => {
-            if (evidence.resolvedModel)
-              (state.modelObservations ??= []).push(evidence.resolvedModel);
-            const path = join(
-              "evidence",
-              id,
-              `turn-${(state.evidence?.length ?? 0) + 1}.json`
-            );
-            const absolutePath = join(directory, path);
-            writePrivate(absolutePath, JSON.stringify(evidence, null, 2));
-            (state.evidence ??= []).push(path);
-            save();
-            return { path, absolutePath };
-          },
-          recordContinuation: async (details) => {
-            (state.continuations ??= []).push(details);
-            save();
-          },
-          recordSourceGitNotes: async (details) => {
-            (state.sourceGitNotes ??= []).push(details);
-            save();
-          },
-        })
-      );
-      const invalid = resultShapeError("exploration", output);
-      if (invalid) throw new Error(invalid);
-      retainExperiments(output);
-      state.investigationOutcome = output.result;
-      state.terminationReason = "normal";
-      state.history.push({ phase: "exploration", result: output });
-      state.report = renderReport(output, output.result);
-      save();
-      await closeExecution(runner, { discard: !state.runRepository });
-      stage = "publication";
-      if (state.report.length > 60_000)
-        throw new Error(
-          "Explore report exceeds GitHub comment size; saved locally without truncation"
-        );
-      state.publication = { status: "publishing", attempts: 1 };
-      save();
-      const comment = await bounded(() =>
-        github.createComment(options.issue, state.report)
-      );
-      if (!comment?.id)
-        throw new Error(
-          "GitHub publication returned no comment identity; publication is unconfirmed"
-        );
-      state.publication = {
-        ...state.publication,
-        status: "published",
-        comment,
-      };
     } catch (error) {
-      state.error = error instanceof Error ? error.message : String(error);
-      if (stage === "publication")
-        state.publication = {
-          ...state.publication,
-          status: "failed",
-          error: state.error,
-        };
-      else state.terminationReason = `${stage}-failure`;
-      if (signal.aborted)
-        state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
-      if (signal.aborted && stage === "publication") {
-        retainExecutionLease(
+      await handleExploreFailure(
+        {
+          state,
+          options,
+          progress,
+          repo,
+          signal,
           lease,
-          new Error("Publication aborted; termination is unconfirmed")
-        );
-        state.cleanupError = lease.cleanupError;
-      }
-      if (deadlineExpired && stage !== "publication") {
-        let deadlineDraft;
-        try {
-          if (!lstatSync(draftDirectory).isDirectory())
-            // oxlint-disable-next-line eslint/preserve-caught-error -- This is a new draft-validation failure, independent of the outer investigation error.
-            throw new Error("Draft directory is not a directory");
-          const draftNames = readdirSync(draftDirectory)
-            .filter((name) => /^\d{4,}\.json$/u.test(name))
-            .sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)));
-          for (const name of draftNames) {
-            const path = join(draftDirectory, name);
-            try {
-              const stat = lstatSync(path);
-              if (!stat.isFile() || stat.size > 60_000) continue;
-              const draft = JSON.parse(readFileSync(path, "utf8"));
-              if (resultShapeError("exploration", draft)) continue;
-              retainExperiments(draft);
-              const report = renderReport(
-                draft,
-                "PARTIAL — deadline-terminated"
-              );
-              if (report.length > 60_000) continue;
-              state.latestDraft = path;
-              deadlineDraft = draft;
-              state.report = report;
-              break;
-            } catch {
-              // A write interrupted before its atomic rename is not a usable draft.
-            }
-          }
-        } catch (caughtError) {
-          state.draftError = String(caughtError);
-        }
-        state.report = renderDeadlineReport(deadlineDraft);
-        save();
-        try {
-          await closeExecution(runner, { discard: !state.runRepository });
-        } catch (caughtError) {
-          state.cleanupError = String(caughtError);
-          retainExecutionLease(lease, caughtError);
-          throw caughtError;
-        }
-        // The investigation signal is expired. Give only the host-side publication
-        // a separate, bounded cleanup window; never start another investigation.
-        const publicationController = new AbortController();
-        const publicationTimer = setTimeout(
-          () =>
-            publicationController.abort(
-              new Error("Deadline report publication timed out")
-            ),
-          30_000
-        );
-        let abort;
-        try {
-          const interrupted = new Promise((_, reject) => {
-            abort = () => reject(publicationController.signal.reason);
-            publicationController.signal.addEventListener("abort", abort, {
-              once: true,
-            });
-          });
-          const comment = await Promise.race([
-            (async () => {
-              const publisher = await createGithub({
-                repo,
-                signal: publicationController.signal,
-              });
-              validateExploreTarget(
-                await publisher.getIssue(options.issue),
-                options.issue
-              );
-              publicationController.signal.throwIfAborted();
-              state.writerIdentity = publisher.identity;
-              state.report = renderDeadlineReport(deadlineDraft);
-              state.publication = { status: "publishing", attempts: 1 };
-              save();
-              return publisher.createComment(options.issue, state.report);
-            })(),
-            interrupted,
-          ]);
-          if (!comment?.id)
-            // oxlint-disable-next-line eslint/preserve-caught-error -- Missing publication identity is a new failure, independent of the outer investigation error.
-            throw new Error(
-              "GitHub publication returned no comment identity; publication is unconfirmed"
-            );
-          state.publication = {
-            ...state.publication,
-            status: "published",
-            comment,
-          };
-        } catch (caughtError) {
-          if (publicationController.signal.aborted) {
-            retainExecutionLease(
-              lease,
-              new Error(
-                "Deadline publication aborted; termination is unconfirmed"
-              )
-            );
-            state.cleanupError = lease.cleanupError;
-          }
-          state.publication = {
-            ...state.publication,
-            status: "failed",
-            error: String(caughtError),
-          };
-        } finally {
-          clearTimeout(publicationTimer);
-          publicationController.signal.removeEventListener("abort", abort);
-        }
-      }
+          save,
+          createGithub,
+          draftDirectory,
+          retainExperiments,
+          renderReport,
+          renderDeadlineReport,
+        },
+        error,
+        deadlineExpired
+      );
     } finally {
-      clearTimeout(deadline);
-      process.off("SIGINT", onInterrupt);
-      process.off("SIGTERM", onInterrupt);
-      try {
-        await closeExecution(runner, { discard: !state.runRepository });
-      } catch (error) {
-        state.cleanupError = String(error);
-        retainExecutionLease(lease, error);
-        if (state.terminationReason === "normal")
-          state.terminationReason = "execution-failure";
-      }
-      try {
-        if (state.runRepository?.status === "initialized") {
-          try {
-            state.runRepository.currentHead = hostGitPassthroughStderr(
-              state.runRepository.repositoryPath,
-              "rev-parse",
-              state.runRepository.taskRef
-            );
-          } catch (error) {
-            state.repositoryError = `Cannot record retained run head: ${error.message}`;
-            if (state.terminationReason === "normal")
-              state.terminationReason = "execution-failure";
-          }
-        }
-        // Never follow a replaced root into a tree outside the retained artifacts.
-        if (
-          lstatSync(evidenceDirectory, { throwIfNoEntry: false })?.isDirectory()
-        )
-          await makeTreePrivate(evidenceDirectory);
-        // Cleanup and head capture are done: save the final outcome with its correlated end fact in one atomic
-        // replace. A failed save throws before the removal below, which then never runs.
-        state.finalEndedAt = new Date().toISOString();
-        await saveRecord(statePath, `${JSON.stringify(state, null, 2)}\n`);
-      } catch (error) {
-        // An unsaved end fact must not be left where a later save could make it a claim.
-        delete state.finalEndedAt;
-        // oxlint-disable-next-line eslint/no-unsafe-finally -- A failed final-state save must override success and prevent activity-label removal.
-        throw error;
-      }
-      // Still under the lease: end the label from the saved final-end evidence (contained; never throws).
-      await activity.finalize();
+      await finalizeExplore({
+        state,
+        progress,
+        lease,
+        statePath,
+        activity,
+        saveRecord,
+        evidenceDirectory,
+        deadline,
+        onInterrupt,
+      });
     }
   } finally {
     await releaseLease(lease, id);
