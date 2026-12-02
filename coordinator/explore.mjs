@@ -28,6 +28,7 @@ import {
 import { parseExploreOptions } from "./explore/options.ts";
 import { publishExploreRun } from "./explore/report-publication.ts";
 import { createExplorePersistence } from "./explore/persistence.ts";
+import { createProgress } from "./explore/progress.ts";
 
 export { createExploreGithub };
 
@@ -118,9 +119,7 @@ export async function runExploreCommand(
       renderReport,
       renderDeadlineReport,
     } = createExplorePersistence({ state, options, directory, id, head });
-    let runner;
-    let github;
-    let stage = "context-loading";
+    const progress = createProgress();
     const controller = new AbortController();
     const signal = hostAccess
       ? AbortSignal.any([controller.signal, hostAccess.signal])
@@ -151,7 +150,7 @@ export async function runExploreCommand(
       }
     };
     try {
-      stage = "repository-initialization";
+      progress.stage = "repository-initialization";
       await initializeRunRepository({
         sourcePath: options.repositoryPath,
         startingCommit: head,
@@ -170,12 +169,18 @@ export async function runExploreCommand(
       state.executionConfig.repositoryPath = options.repositoryPath;
       state.executionConfig.runRepository = options.runRepository;
       save();
-      stage = "context-loading";
-      github = await bounded(() => createGithub({ repo, signal: signal }));
-      state.writerIdentity = github.identity;
-      const issue = await bounded(() => github.getIssue(options.issue));
+      progress.stage = "context-loading";
+      progress.github = await bounded(() =>
+        createGithub({ repo, signal: signal })
+      );
+      state.writerIdentity = progress.github.identity;
+      const issue = await bounded(() =>
+        progress.github.getIssue(options.issue)
+      );
       validateExploreTarget(issue, options.issue);
-      const comments = await bounded(() => github.listComments(options.issue));
+      const comments = await bounded(() =>
+        progress.github.listComments(options.issue)
+      );
       if (
         !Array.isArray(comments) ||
         comments.some((comment) => typeof comment.body !== "string") ||
@@ -197,7 +202,7 @@ export async function runExploreCommand(
         head,
         issue,
         comments,
-        github,
+        github: progress.github,
         bounded,
         context: state.linkedContext,
       });
@@ -207,12 +212,12 @@ export async function runExploreCommand(
         join(directory, "requests", `${id}.json`),
         JSON.stringify(task, null, 2)
       );
-      stage = "execution";
+      progress.stage = "execution";
       // Acceptance (lifecycle, association, attempt, policy) then label addition happen once the agent can start real
       // work: from the runner's readiness signal, or just before a runner that has no pre-work of its own.
       let acceptance;
       const acceptOnce = () => (acceptance ??= activity.accept(state));
-      runner = await bounded(() =>
+      progress.runner = await bounded(() =>
         createPhaseRunner(options, task, directory, [], [], {
           runId: id,
           recordTaskWorkspace(path) {
@@ -221,9 +226,9 @@ export async function runExploreCommand(
           },
         })
       );
-      if (!runner.reportsReadiness) await acceptOnce();
+      if (!progress.runner.reportsReadiness) await acceptOnce();
       const output = await bounded(() =>
-        runner.run("exploration", {
+        progress.runner.run("exploration", {
           readyForFirstTurn: acceptOnce,
           draftDirectory,
           evidenceDirectory,
@@ -264,8 +269,8 @@ export async function runExploreCommand(
       state.history.push({ phase: "exploration", result: output });
       state.report = renderReport(output, output.result);
       save();
-      await closeExecution(runner, { discard: !state.runRepository });
-      stage = "publication";
+      await closeExecution(progress.runner, { discard: !state.runRepository });
+      progress.stage = "publication";
       if (state.report.length > 60_000)
         throw new Error(
           "Explore report exceeds GitHub comment size; saved locally without truncation"
@@ -273,7 +278,7 @@ export async function runExploreCommand(
       state.publication = { status: "publishing", attempts: 1 };
       save();
       const comment = await bounded(() =>
-        github.createComment(options.issue, state.report)
+        progress.github.createComment(options.issue, state.report)
       );
       if (!comment?.id)
         throw new Error(
@@ -286,23 +291,23 @@ export async function runExploreCommand(
       };
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
-      if (stage === "publication")
+      if (progress.stage === "publication")
         state.publication = {
           ...state.publication,
           status: "failed",
           error: state.error,
         };
-      else state.terminationReason = `${stage}-failure`;
+      else state.terminationReason = `${progress.stage}-failure`;
       if (signal.aborted)
         state.terminationReason = deadlineExpired ? "deadline" : "interrupted";
-      if (signal.aborted && stage === "publication") {
+      if (signal.aborted && progress.stage === "publication") {
         retainExecutionLease(
           lease,
           new Error("Publication aborted; termination is unconfirmed")
         );
         state.cleanupError = lease.cleanupError;
       }
-      if (deadlineExpired && stage !== "publication") {
+      if (deadlineExpired && progress.stage !== "publication") {
         let deadlineDraft;
         try {
           if (!lstatSync(draftDirectory).isDirectory())
@@ -338,7 +343,9 @@ export async function runExploreCommand(
         state.report = renderDeadlineReport(deadlineDraft);
         save();
         try {
-          await closeExecution(runner, { discard: !state.runRepository });
+          await closeExecution(progress.runner, {
+            discard: !state.runRepository,
+          });
         } catch (caughtError) {
           state.cleanupError = String(caughtError);
           retainExecutionLease(lease, caughtError);
@@ -416,7 +423,9 @@ export async function runExploreCommand(
       process.off("SIGINT", onInterrupt);
       process.off("SIGTERM", onInterrupt);
       try {
-        await closeExecution(runner, { discard: !state.runRepository });
+        await closeExecution(progress.runner, {
+          discard: !state.runRepository,
+        });
       } catch (error) {
         state.cleanupError = String(error);
         retainExecutionLease(lease, error);
