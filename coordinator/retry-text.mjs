@@ -1,4 +1,4 @@
-import { RUN_UUID } from "./execution-run.mjs";
+import { RUN_UUID } from "./execution-run.ts";
 
 const REASONS = new Map([
   ["needs-human", new Set(["question", "invalid-result"])],

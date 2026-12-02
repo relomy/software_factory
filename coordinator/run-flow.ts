@@ -1,7 +1,7 @@
 // The main flow of a run and its error finalization: start or resume, implement, check, correct, publish and review, and
 // how a failure ends the run. Called once by `runTask` where this flow was written, inside its lease and cleanup.
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
-import { persist, writePhaseEvidence } from "./run-persistence.mjs";
+import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { finish } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.mjs";

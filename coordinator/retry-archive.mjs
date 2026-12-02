@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { executionRun, TASK_ID } from "./execution-run.mjs";
+import { executionRun, TASK_ID } from "./execution-run.ts";
 import { assertSourceAssociation } from "./activity.mjs";
 import { retryProblem, RetryRefusal } from "./retry.mjs";
 

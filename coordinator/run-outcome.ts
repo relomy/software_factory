@@ -1,6 +1,6 @@
 // How a run ends: the terminal state write, the outcome report, and the invocation-local registries behind them.
 import { reportRun } from "./report.mjs";
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 
 interface OutcomeState {

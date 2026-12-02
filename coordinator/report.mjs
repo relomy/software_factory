@@ -14,7 +14,7 @@ import {
 import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
-import { RUN_UUID, TASK_ID } from "./execution-run.mjs";
+import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.mjs";
 import { errorExcerpt } from "./error-output.mjs";
 import { appendRunReportSummary } from "./run-report-summary.ts";

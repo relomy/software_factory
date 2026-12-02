@@ -1,9 +1,35 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { saveRecordAtomically } from "./save-record.mjs";
+import { saveRecordAtomically } from "./save-record.ts";
 
-export async function persist(path, state) {
+/** The fields `persist` reads and writes on a run state. */
+interface PersistedState {
+  runRepository?: { currentHead?: string } | null;
+  currentHead?: string;
+}
+
+/** Any value a phase can hand back as evidence. */
+interface EvidenceObject {
+  [key: string]: unknown;
+}
+
+type EvidenceValue =
+  | EvidenceObject
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | (() => unknown)
+  | null
+  | undefined;
+
+// `& object` lets a state that shares no optional field with PersistedState (a weak type) through.
+export async function persist(
+  path: string,
+  state: PersistedState & object
+): Promise<void> {
   // The recorded repository head follows the run's head, so a saved run can be reopened at it.
   if (state.runRepository && state.currentHead)
     state.runRepository.currentHead = state.currentHead;
@@ -11,12 +37,12 @@ export async function persist(path, state) {
 }
 
 export async function writePhaseEvidence(
-  stateDirectory,
-  taskId,
-  phase,
-  attempt,
-  evidence
-) {
+  stateDirectory: string,
+  taskId: string,
+  phase: string,
+  attempt: number,
+  evidence: EvidenceValue
+): Promise<{ path: string; capturedAt: string }> {
   const directory = join(stateDirectory, "evidence", taskId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
@@ -37,11 +63,11 @@ export async function writePhaseEvidence(
   };
 }
 
-function serializeEvidence(value) {
+function serializeEvidence(value: EvidenceValue): EvidenceObject {
   const seen = new WeakMap();
   let nextReference = 1;
   let visited = 0;
-  const encode = (item, depth = 0) => {
+  const encode = (item: EvidenceValue, depth = 0): unknown => {
     if (item === undefined) return { $type: "undefined" };
     if (item === null || typeof item === "string" || typeof item === "boolean")
       return item;
@@ -77,7 +103,10 @@ function serializeEvidence(value) {
       }
       for (const key of ["name", "message", "stack", "cause"]) {
         if (!(key in fields) && key in item)
-          fields[key] = encode(item[key], depth + 1);
+          fields[key] = encode(
+            (item as Error & Record<string, EvidenceValue>)[key],
+            depth + 1
+          );
       }
       return { $type: "Error", reference, fields };
     }
@@ -100,5 +129,5 @@ function serializeEvidence(value) {
     }
     return fields;
   };
-  return encode(value);
+  return encode(value) as EvidenceObject;
 }

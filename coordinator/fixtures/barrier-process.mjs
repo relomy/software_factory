@@ -5,7 +5,7 @@
 import "../test-git-env.mjs";
 import { createInterface } from "node:readline";
 import { abandonExecution } from "../abandon.mjs";
-import { saveRecordAtomically } from "../save-record.mjs";
+import { saveRecordAtomically } from "../save-record.ts";
 import { runTask } from "../engine.ts";
 import { main } from "../cli.ts";
 import { exploreFixture } from "./explore.mjs";

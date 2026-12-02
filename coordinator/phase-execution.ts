@@ -3,7 +3,7 @@
 // closures were defined, after the saved run is loaded.
 import { resolve } from "node:path";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
-import { persist, writePhaseEvidence } from "./run-persistence.mjs";
+import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { normalizeResult } from "./task-validation.ts";
 import { assertModelSelection } from "./model-selection.mjs";
 import { parseRunRepository } from "./saved-run-validation.ts";

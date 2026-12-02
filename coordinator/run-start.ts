@@ -1,7 +1,7 @@
 // The facts of this invocation that a run records once its saved run is loaded or created: the diagnostics link, the report
 // target, the writer identity, and the starting commit or the reviewed pull request. `runTask` calls it where this code was
 // written, under its lease and cleanup.
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import {
   linkDiagnostics,
   reportRecoveries,

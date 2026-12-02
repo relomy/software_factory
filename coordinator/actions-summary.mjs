@@ -1,6 +1,6 @@
 import { appendFile } from "node:fs/promises";
 import { issueNeedsAttention } from "./activity.mjs";
-import { TASK_ID } from "./execution-run.mjs";
+import { TASK_ID } from "./execution-run.ts";
 import { closedRetryFacts } from "./retry-text.mjs";
 
 // Use closed workflow facts. Error strings, paths, report bodies and check output belong in private evidence.

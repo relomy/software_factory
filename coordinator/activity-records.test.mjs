@@ -7,7 +7,7 @@ import {
   recordEnded,
   recordResolved,
 } from "./activity.mjs";
-import { recordKind } from "./execution-run.mjs";
+import { recordKind } from "./execution-run.ts";
 
 const explore = (extra = {}) => ({
   kind: "explore",

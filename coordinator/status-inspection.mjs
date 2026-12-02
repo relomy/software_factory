@@ -7,7 +7,7 @@ import {
   executionRun,
   ambiguousExecutionRun,
   TASK_ID,
-} from "./execution-run.mjs";
+} from "./execution-run.ts";
 import { recordResolved } from "./activity.mjs";
 import { quote } from "./ended-run-text.mjs";
 import { assessOwnership } from "./status-ownership.mjs";

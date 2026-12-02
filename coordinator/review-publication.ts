@@ -1,7 +1,7 @@
 // The two steps that put a run's work in front of people: publishing the draft pull request, and the final review
 // that ends the run (or marks the pull request ready). Each is a factory `runTask` calls where its closure was
 // defined, after the saved run is loaded.
-import { persist } from "./run-persistence.mjs";
+import { persist } from "./run-persistence.ts";
 import { finish } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {

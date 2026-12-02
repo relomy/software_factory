@@ -10,8 +10,8 @@ import {
   executionRun,
   ambiguousExecutionRun,
   recordKind,
-} from "./execution-run.mjs";
-import { saveRecordAtomically } from "./save-record.mjs";
+} from "./execution-run.ts";
+import { saveRecordAtomically } from "./save-record.ts";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ATTESTATION =

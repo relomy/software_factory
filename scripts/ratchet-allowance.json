@@ -205,9 +205,6 @@
   "coordinator/continuation-seatbelt.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/coordinator-identity.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/direct-run.test.mjs": {
     "typescript-only": 1
   },
@@ -286,8 +283,9 @@
     "typescript(no-unsafe-member-access)": 1,
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/execution-run.mjs": {
-    "typescript-only": 1
+  "coordinator/execution-run.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/explore-abandonment.test.mjs": {
     "typescript-only": 1
@@ -608,7 +606,7 @@
   },
   "coordinator/run-admission.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 13,
+    "typescript(no-unsafe-assignment)": 12,
     "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/run-cleanup.ts": {
@@ -627,16 +625,17 @@
   },
   "coordinator/run-flow.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 5,
-    "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 11
+    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/run-outcome.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 1
   },
-  "coordinator/run-persistence.mjs": {
-    "typescript-only": 1
+  "coordinator/run-persistence.ts": {
+    "typescript(no-unsafe-argument)": 3,
+    "typescript(no-unsafe-assignment)": 4,
+    "typescript(no-unsafe-member-access)": 3
   },
   "coordinator/run-repository-phases.test.mjs": {
     "eslint(max-lines)": 1,
@@ -760,12 +759,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/save-record.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/save-record.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/saved-run-resume.ts": {

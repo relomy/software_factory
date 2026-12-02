@@ -1,4 +1,4 @@
-import { TASK_ID } from "./execution-run.mjs";
+import { TASK_ID } from "./execution-run.ts";
 import { resultShapeError } from "./result-shape.ts";
 
 type JsonScalar = string | number | boolean | null;

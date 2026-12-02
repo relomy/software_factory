@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { executionRun } from "./execution-run.mjs";
+import { executionRun } from "./execution-run.ts";
 import { acquireLease } from "./lease.mjs";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.mjs";
