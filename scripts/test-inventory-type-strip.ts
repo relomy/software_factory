@@ -2,11 +2,13 @@
 // of its types so it can be compared in order with an untyped original. What
 // remains different is advisory: runtime differences are listed for the PR body
 // to justify, not gated. `!` and `satisfies` erase silently and can hide a
-// weaker static contract, so each is flagged with its source line. A strip
-// error (an enum, a parameter property) is kept apart from any diff.
+// weaker static contract, so each is flagged with its source line; so are the
+// parentheses of a cast, which are removed (test-inventory-type-strip-cast.ts).
+// A strip error (an enum, a parameter property) is kept apart from any diff.
 import { stripTypeScriptTypes } from "node:module";
 import type { Finding } from "./test-inventory-finding.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
+import { castParentheses } from "./test-inventory-type-strip-cast.ts";
 import type { MoveComparison } from "./test-inventory-move.ts";
 
 const TYPESCRIPT = /\.[cm]?ts$/;
@@ -54,10 +56,11 @@ export function prepareHead(
     return { text, stripped: false, flags: [] };
   }
   try {
+    const cast = castParentheses(path, text, stripTypes(text));
     return {
-      text: stripTypes(text),
+      text: cast.text,
       stripped: true,
-      flags: erasures(path, text),
+      flags: [...erasures(path, text), ...cast.flags],
     };
   } catch (error) {
     const code = (error as { code?: string }).code;
