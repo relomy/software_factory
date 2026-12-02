@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { existingAncestor, selectSnapshot } from "./mutation.mjs";
+import { existingAncestor, selectSnapshot } from "./mutation.ts";
 import {
   directory,
   pathsRepository,

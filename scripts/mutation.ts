@@ -59,11 +59,36 @@ export {
 
 const script = fileURLToPath(import.meta.url);
 
-export function isEntryPoint(argvPath, scriptPath) {
-  return Boolean(argvPath) && resolve(argvPath) === scriptPath;
+type Report = Parameters<typeof assessReport>[0];
+type StrykerOptions = ConstructorParameters<
+  typeof import("@stryker-mutator/core").Stryker
+>[0];
+type Selection = ReturnType<typeof selectSnapshot>;
+type RunSummary = Parameters<typeof summaryMarkdown>[0];
+type MutationResult = RunSummary & {
+  policy?: string;
+  budgetMinutes?: number;
+  baselineMs?: number;
+  concurrency?: number;
+  passed?: boolean;
+};
+interface MutationRun {
+  root: string;
+  selection: Selection;
+  output: string;
+  budgetMinutes?: unknown;
 }
 
-export async function runMutation({ root, selection, output, budgetMinutes }) {
+export function isEntryPoint(argvPath: string | undefined, scriptPath: string) {
+  return Boolean(argvPath) && resolve(argvPath!) === scriptPath;
+}
+
+export async function runMutation({
+  root,
+  selection,
+  output,
+  budgetMinutes,
+}: MutationRun) {
   const budgetMs = budgetMilliseconds(budgetMinutes);
   root = resolve(root);
   output = resolve(output);
@@ -76,7 +101,7 @@ export async function runMutation({ root, selection, output, budgetMinutes }) {
     throw new Error("Report directory must be empty");
   mkdirSync(output, { recursive: true });
   const { entries: snapshotEntries, ...metadata } = selection;
-  const result = {
+  const result: MutationResult = {
     ...metadata,
     policy:
       "80% killed / all mutants; invalid, timeout and infrastructure outcomes fail",
@@ -128,7 +153,7 @@ export async function runMutation({ root, selection, output, budgetMinutes }) {
       );
     } catch (error) {
       throw new Error(
-        `Clean test baseline failed; mutation testing stopped: ${error.message}`,
+        `Clean test baseline failed; mutation testing stopped: ${(error as Error).message}`,
         { cause: error }
       );
     }
@@ -152,7 +177,7 @@ export async function runMutation({ root, selection, output, budgetMinutes }) {
     );
     const report = JSON.parse(
       readFileSync(join(output, "mutations.json"), "utf8")
-    );
+    ) as Report;
     assertReportedFiles(report, selection.files);
     result.undetected = undetectedMutations(report);
     Object.assign(result, assessReport(report));
@@ -160,7 +185,7 @@ export async function runMutation({ root, selection, output, budgetMinutes }) {
     return result;
   } catch (error) {
     result.status = "error";
-    result.message = error.message;
+    result.message = (error as Error).message;
     return result;
   } finally {
     result.elapsedMs = Date.now() - started;
@@ -191,10 +216,12 @@ export async function main(
     },
   });
   if (positionals[0] === "evaluate")
-    return (await evaluate(values.output, { cwd })) === "passed" ? 0 : 1;
+    return (await evaluate(values.output!, { cwd })) === "passed" ? 0 : 1;
   if (positionals[0] === "worker") {
     const { Stryker } = await import("@stryker-mutator/core");
-    const config = JSON.parse(readFileSync(values.config, "utf8"));
+    const config = JSON.parse(
+      readFileSync(values.config!, "utf8")
+    ) as StrykerOptions;
     config.plugins = [
       fileURLToPath(new URL("./mutation-node-runner.mjs", import.meta.url)),
     ];
@@ -218,7 +245,7 @@ export async function main(
   });
   log(`Mutation gate: ${result.status}; report: ${output}`);
   if (result.message) log(result.message);
-  return ["passed", "no-targets"].includes(result.status) ? 0 : 1;
+  return ["passed", "no-targets"].includes(result.status!) ? 0 : 1;
 }
 
 if (isEntryPoint(process.argv[1], script)) {
@@ -227,7 +254,7 @@ if (isEntryPoint(process.argv[1], script)) {
       process.exitCode = code;
     },
     (error) => {
-      console.error(error.message);
+      console.error((error as Error).message);
       process.exitCode = 1;
     }
   );

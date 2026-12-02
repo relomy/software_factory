@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { eligible, exportSnapshot, parseEntries } from "./mutation.mjs";
+import { eligible, exportSnapshot, parseEntries } from "./mutation.ts";
 import { directory, repository } from "./test-support/mutation-repository.ts";
 
 test("eligibility accepts production modules and rejects test machinery", () => {
   for (const path of [
     "coordinator/cli.ts",
-    "scripts/mutation.mjs",
+    "scripts/mutation.ts",
     "scripts/nested/deep.mjs",
     "coordinator/credential.ts",
   ])
