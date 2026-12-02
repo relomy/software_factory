@@ -18,10 +18,10 @@ export type Clause = "try" | "catch" | "finally";
 
 /**
  * The statement list a nested block is selected from: the `try` or `finally`
- * clause of the function's one `try`, or a clause of the one `try` directly
+ * clause of the function's one `try` (and its `catch` clause, for a method), or a clause of the one `try` directly
  * inside that `try`'s body (`try > try`, `try > catch`, `try > finally`).
  */
-export type Within = "try" | "finally" | `try > ${Clause}`;
+export type Within = "try" | "catch" | "finally" | `try > ${Clause}`;
 
 const WITHINS: readonly string[] = [
   "try",
@@ -34,6 +34,40 @@ const WITHINS: readonly string[] = [
 export const isWithin = (name: string): name is Within =>
   WITHINS.includes(name);
 
+/**
+ * The paths a class method takes: those of a top-level function, and the
+ * `catch` clause of the method's one `try` (`Class.method > catch`). A top-level
+ * function keeps its paths: `function > catch` is still not one.
+ */
+export const isMethodWithin = (name: string): name is Within =>
+  isWithin(name) || name === "catch";
+
+const INDEXED = /^try\[(\d+)\]$/;
+
+/**
+ * The statement list a path names (the parts between `>`, after the function)
+ * and, for `try[N]`, the 1-based `try` statement it picks from a body with
+ * several; undefined when the path is not a statement list. `try[N]`,
+ * `try[N] > catch` and `try[N] > finally` are the paths of the Nth `try`: its
+ * body and its two clauses.
+ */
+export function parsePath(
+  path: string[],
+  method: boolean
+): { within: Within; index?: number } | undefined {
+  const [first = "", ...rest] = path;
+  const picked = INDEXED.exec(first);
+  if (picked) {
+    const index = Number(picked[1]);
+    const clause = rest.join(" > ");
+    return index >= 1 && ["", "catch", "finally"].includes(clause)
+      ? { within: clause === "" ? "try" : (clause as Within), index }
+      : undefined;
+  }
+  const within = path.join(" > ");
+  return (method ? isMethodWithin : isWithin)(within) ? { within } : undefined;
+}
+
 /** The clause of the nearest `try` statement a path ends in. */
 export const clauseOf = (within: Within): Clause =>
   within.slice(within.lastIndexOf(" ") + 1) as Clause;
@@ -41,26 +75,44 @@ export const clauseOf = (within: Within): Clause =>
 /** Whether the path goes through the function's `try` into one inside it. */
 export const isDeep = (within: Within): boolean => within.startsWith("try >");
 
-/** The one `try` statement of a statement list; anything else is an error. */
+/**
+ * The one `try` statement of a statement list, or the `pick`th (1-based) when
+ * the path says which; anything else is an error. A list with several names
+ * the lines of its `try` statements when `pick` could choose among them.
+ */
 export function onlyTry(
   inner: Statement[],
   scope: string,
   path: string,
-  clause: Clause = "try"
+  clause: Clause = "try",
+  pick?: { index?: number; suggest: boolean }
 ): Statement {
   const found = inner.filter(isTry);
   const where = `block path \`${path}\`: ${scope}`;
   const [only] = found;
   if (!only) throw new Error(`${where} has no try statement`);
-  if (found.length > 1) {
+  const index = pick?.index;
+  if (index === undefined && found.length > 1) {
+    const lines = found.map((statement) => statement.code[0]?.line).join(", ");
     throw new Error(
-      `${where} has ${found.length} try statements; a nested --block needs a body with one`
+      `${where} has ${found.length} try statements; a nested --block needs a body with one${
+        pick?.suggest
+          ? ` (try statements at lines ${lines}; select one with \`try[N]\`, N from 1 to ${found.length})`
+          : ""
+      }`
     );
   }
-  if (clause !== "try" && clauseOpen(only.code, clause) < 0) {
+  const chosen = index === undefined ? only : found[index - 1];
+  if (!chosen) {
+    const lines = found.map((statement) => statement.code[0]?.line).join(", ");
+    throw new Error(
+      `${where} has ${found.length} try statement${found.length === 1 ? "" : "s"} (line${found.length === 1 ? "" : "s"} ${lines}); try[${index}] selects none of them`
+    );
+  }
+  if (clause !== "try" && clauseOpen(chosen.code, clause) < 0) {
     throw new Error(`${where} has no ${clause} clause`);
   }
-  return only;
+  return chosen;
 }
 
 /** A nested block's `try` statement, the one around it for a deep path, and its list. */
@@ -68,22 +120,33 @@ export type Located = {
   container: Statement;
   outer?: Statement;
   list: Statement[];
+  /** Position (0-based) of the function's `try` among the `try` statements of its body. */
+  at: number;
 };
 
-/** Finds the statement list a nested path names in a function's body. */
+/** Finds the statement list a nested path names in a function's body; `index` is the 1-based `try[N]`. */
 export function locate(
   inner: Statement[],
   text: string,
   symbol: string,
   file: string,
-  within: Within
+  within: Within,
+  index?: number
 ): Located {
-  const path = `${symbol} > ${within}`;
+  const path = `${symbol} > ${spelling(within, index)}`;
   const clause = clauseOf(within);
   const body = `the body of ${symbol} in ${file}`;
+  const tries = inner.filter(isTry);
   if (!isDeep(within)) {
-    const container = onlyTry(inner, body, path, clause);
-    return { container, list: clauseList(container, text, clause) };
+    const container = onlyTry(inner, body, path, clause, {
+      index,
+      suggest: true,
+    });
+    return {
+      container,
+      list: clauseList(container, text, clause),
+      at: tries.indexOf(container),
+    };
   }
   const outer = onlyTry(inner, body, path);
   const container = onlyTry(
@@ -92,7 +155,18 @@ export function locate(
     path,
     clause
   );
-  return { container, outer, list: clauseList(container, text, clause) };
+  return {
+    container,
+    outer,
+    list: clauseList(container, text, clause),
+    at: tries.indexOf(outer),
+  };
+}
+
+/** A path as written: `try[N]` selects the Nth `try` of a body that has several. */
+export function spelling(within: Within, index?: number): string {
+  if (index === undefined) return within;
+  return within === "try" ? `try[${index}]` : `try[${index}] > ${within}`;
 }
 
 /**

@@ -25,7 +25,8 @@
 // the function's one try statement ("> finally": its finally clause; "> try > try",
 // "> try > catch", "> try > finally": a clause of the one try directly inside that
 // body); the rest of the try statements and the statements around the block must
-// stay unchanged, and a call site that returns
+// stay unchanged ("> try[N]", "> try[N] > catch" and "> try[N] > finally" pick the Nth of
+// several try statements; a method also takes "> catch"), and a call site that returns
 // (or awaits) must do so exactly where the block's last statement did, except that
 // a block ending in a try and catch whose every path returns or throws (or loops
 // forever without a break) takes `return await <call>`.
@@ -78,7 +79,7 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
   --test <title>   with the preceding --pair: only this top-level test( of the
                 base file moved; repeatable. A base test title in no head file
                 or in more than one is reported
-  --block "<function>[ > try | > finally | > try > try | > try > catch | > try > finally]: <first> .. <last>"
+  --block "<function>[ > try | > finally | > try > try | > try > catch | > try > finally | > try[N] [> catch | > finally]]: <first> .. <last>"
                 with the preceding --pair: only the statements of the body of
                 this top-level function (with "> try" or "> finally", of the body
                 or the finally clause of its one try statement; with "> try > try",
@@ -99,7 +100,19 @@ const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move
                 parameters before the block (defaults only literals) and a
                 final return of plain names after it (listed as "added
                 extraction code"; a default in its own parameter list may only be a
-                literal). Repeatable; not with --symbol or --test
+                literal). Repeatable; not with --symbol or --test.
+                "<Class>.<method>" in place of <function> selects inside a
+                plain method of a top-level class, with the same paths and the
+                path "> catch" (the catch clause of the method's one try); the
+                head function is a top-level function, and the method's
+                "this" reads --rename this=runner (a "this" left in the moved
+                code, or read in a nested function or class, fails).
+                "> try[N]", "> try[N] > catch" and "> try[N] > finally" take the
+                body, the catch clause and the finally clause of the Nth (from
+                1) try statement of a body that has several, for a function
+                and a method; without N a body with several try statements is
+                an error that lists their lines. One run selects blocks of
+                one try statement
   --rename <from>=<to>
                 with the preceding --pair: the block reads <to> where the source
                 read <from> (e.g. options.values=values); each is an identifier
