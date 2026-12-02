@@ -2,7 +2,7 @@
 // confirmed), end the activity label, release the lease, report the terminal observation, then flush the observer within
 // one deadline. `runTask` calls it from its `finally`, so it runs whether the run ended, threw or was aborted.
 import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
-import type { admitActivity } from "./activity.mjs";
+import type { admitActivity } from "./activity.ts";
 import { persist } from "./run-persistence.ts";
 import { terminalObservations } from "./run-outcome.ts";
 import { releaseLease } from "./lease.mjs";

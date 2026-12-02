@@ -1,5 +1,5 @@
 import { appendFile } from "node:fs/promises";
-import { issueNeedsAttention } from "./activity.mjs";
+import { issueNeedsAttention } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import { closedRetryFacts } from "./retry-text.mjs";
 

@@ -22,7 +22,7 @@ import {
 import { resultShapeError } from "./result-shape.ts";
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { initializeRunRepository } from "./run-repository.mjs";
-import { admitActivity } from "./activity.mjs";
+import { admitActivity } from "./activity.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import {
   loadExploreReferences,

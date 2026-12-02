@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { admitActivity } from "./activity.mjs";
+import { admitActivity } from "./activity.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";

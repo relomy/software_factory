@@ -8,6 +8,7 @@ import {
   recordKind,
   type ExecutionRecord,
 } from "../execution-run.ts";
+import type { SourceIssue } from "./source-association.ts";
 
 /** An operator abandonment event, as far as `abandonmentEvidence` reads it. */
 interface RecordEvent {
@@ -35,6 +36,12 @@ interface SavedRecord extends ExecutionRecord {
   error?: unknown;
   history?: unknown;
   sourceAssociation?: unknown;
+}
+
+/** The saved record as the activity label's facts reread it from disk. */
+export interface FactsRecord extends SavedRecord {
+  activity?: { attempt?: string } | null;
+  sourceAssociation?: SourceIssue | null;
 }
 
 /** What `issueNeedsAttention` reads of an engine's state. */

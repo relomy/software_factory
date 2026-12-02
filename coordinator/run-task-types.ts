@@ -1,5 +1,6 @@
 // The views `runTask` takes of its caller: the task, the phase runner and the options. Types only, so the engine stays
 // under the file limit.
+import type { ActivityRequest } from "./activity.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
 import type {
   ExecutionConfigOptions,
@@ -45,7 +46,7 @@ export type RunTaskOptions = RunModeOptions &
     hookGate?: Parameters<typeof makeCheckCorrection>[0]["hookGate"];
     initializeRunRepository?: RunFlowScope["initializeRunRepository"];
     reopenRunRepository?: ResumeRequest["reopenRunRepository"];
-    activity?: { source?: unknown };
+    activity?: ActivityRequest;
     coordinatorIdentity?: unknown;
     executionConfig?: ExecutionConfig;
     observer?: RunObserver;

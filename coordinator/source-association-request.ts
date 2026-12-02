@@ -8,7 +8,7 @@ import {
   parseSourceIssueFlag,
   sameSourceIssue,
   taskSourceIssue,
-} from "./activity.mjs";
+} from "./activity.ts";
 import type { CliOptions } from "./cli-options.ts";
 
 interface SourceIssue {

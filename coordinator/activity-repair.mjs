@@ -21,7 +21,7 @@ import {
   resolveActivityScope,
   sameSourceIssue,
   synchronizeActivity,
-} from "./activity.mjs";
+} from "./activity.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { publicationNeedsOperator } from "./recovery-classification.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";

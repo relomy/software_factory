@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
-import { assertSourceAssociation } from "./activity.mjs";
+import { assertSourceAssociation } from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;

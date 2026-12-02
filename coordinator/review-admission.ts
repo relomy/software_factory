@@ -1,7 +1,7 @@
 // Review admission: what `review --pr` and `--review-pr` check and read before a review run starts (the saved run record, the pull request's head, the commands at its target branch's tip). Hides where the pull request, writers and commands come from.
 import { appendFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { describeSourceIssue } from "./activity.mjs";
+import { describeSourceIssue } from "./activity.ts";
 import { parseOptions, type RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import {
