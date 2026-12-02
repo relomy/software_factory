@@ -27,7 +27,7 @@ import {
 } from "./explore/github.ts";
 import { parseExploreOptions } from "./explore/options.ts";
 import { publishExploreRun } from "./explore/report-publication.ts";
-import { createExploreReports } from "./explore/report.ts";
+import { createExplorePersistence } from "./explore/persistence.ts";
 
 export { createExploreGithub };
 
@@ -110,33 +110,14 @@ export async function runExploreCommand(
         additionalOmissions: 0,
       },
     };
-    const save = () =>
-      writePrivate(
-        join(directory, `${id}.json`),
-        `${JSON.stringify(state, null, 2)}\n`
-      );
-    // Individual immutable milestone files survive interruption and sandbox disposal.
-    // Ignore incomplete/invalid/newer drafts rather than losing the last usable one.
-    const draftDirectory = join(directory, "runtime", id, "explore-drafts");
-    ensurePrivateDirectory(draftDirectory);
-    state.draftDirectory = draftDirectory;
-    const evidenceDirectory = join(
-      directory,
-      "runtime",
-      id,
-      "explore-evidence"
-    );
-    ensurePrivateDirectory(evidenceDirectory);
-    state.evidenceDirectory = evidenceDirectory;
-    const { retainExperiments, renderReport, renderDeadlineReport } =
-      createExploreReports({
-        state,
-        options,
-        directory,
-        id,
-        head,
-        evidenceDirectory,
-      });
+    const {
+      save,
+      draftDirectory,
+      evidenceDirectory,
+      retainExperiments,
+      renderReport,
+      renderDeadlineReport,
+    } = createExplorePersistence({ state, options, directory, id, head });
     let runner;
     let github;
     let stage = "context-loading";
