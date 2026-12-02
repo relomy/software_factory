@@ -8,6 +8,8 @@ import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { psAvailable } from "../coordinator/test-capabilities.mjs";
 
+import { hostLimits } from "./run-unit-tests.mjs";
+
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
 const hang = fixture("unit-test-hang.mjs");
 const failure = fixture("unit-test-failure.mjs");
@@ -90,6 +92,67 @@ test("a passing run prints only the totals line, with no dot progress", (t) => {
     result.stdout,
     "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n"
   );
+});
+
+test("a small host runs two files at a time under a longer suite ceiling", () => {
+  assert.deepEqual(hostLimits(2), {
+    suiteTimeoutMs: 450_000,
+    testConcurrency: 2,
+  });
+  assert.deepEqual(hostLimits(1), {
+    suiteTimeoutMs: 450_000,
+    testConcurrency: 2,
+  });
+  // node's own default (one fewer than the CPU count) and the 300 s ceiling stay.
+  assert.deepEqual(hostLimits(4), {
+    suiteTimeoutMs: 300_000,
+    testConcurrency: 3,
+  });
+  assert.deepEqual(hostLimits(12), {
+    suiteTimeoutMs: 300_000,
+    testConcurrency: 11,
+  });
+});
+
+test("tests get a git identity that survives a changed HOME, and a root outside /tmp", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "identity.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+test("commits with the supplied identity and keeps fixtures out of /tmp", () => {
+  // Several coordinator tests point HOME at their own fixture.
+  process.env.HOME = mkdtempSync(join(tmpdir(), "relocated-home-"));
+  const repo = mkdtempSync(join(tmpdir(), "repo-"));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "feat: x");
+  assert.equal(git("log", "-1", "--format=%an <%ae>"), "Factory Unit Tests <unit-tests@example.invalid>");
+  for (const rejected of ["/tmp", "/var/tmp"]) {
+    const base = realpathSync(rejected);
+    for (const path of [realpathSync(tmpdir()), realpathSync(repo)])
+      assert.ok(path !== base && !path.startsWith(base + "/"), path + " is under " + base);
+  }
+});
+`
+  );
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, [fileURLToPath(runner), probe], {
+    env: childEnv,
+    encoding: "utf8",
+    timeout: 60000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("the suite deadline kills the primary process group when ps fails", (t) => {

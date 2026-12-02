@@ -4,7 +4,13 @@ This document covers running and writing tests, and the local checks beside them
 
 ## Unit runner
 
-The unit runner reports failures to stderr with the test name and file as they occur and ends with one totals line. The default per-test timeout is 90 seconds. The incident baseline took 71 seconds overall, with a slowest passing test of 12.9 seconds, and file barriers may legitimately wait 60 seconds. Explicit test timeouts still apply, including 120-second budgets in the activity process tests. After five minutes the supervisor lists the files still running, kills the test process group and any detached descendant groups it can identify, and fails the run.
+The unit runner reports failures to stderr with the test name and file as they occur and ends with one totals line. The default per-test timeout is 90 seconds. The incident baseline took 71 seconds overall, with a slowest passing test of 12.9 seconds, and file barriers may legitimately wait 60 seconds. Explicit test timeouts still apply, including 120-second budgets in the activity process tests. After five minutes (seven and a half on a host with fewer than four CPUs) the supervisor lists the files still running, kills the test process group and any detached descendant groups it can identify, and fails the run.
+
+The runner gives every test the same environment on macOS and Linux. `HOME`, `TMPDIR` and a global Git identity (`GIT_CONFIG_GLOBAL`, user `Factory Unit Tests`) are isolated per run, so a test commits without relying on the host account having an identity; a fixture's own repository config still wins. The isolated root sits under the OS temporary directory when that is not `/tmp` or `/var/tmp` (macOS), and under the account's home directory otherwise (Linux), because the writer-token guard (`coordinator/writer-access.mjs`) and the checks sandbox's writable `/tmp` mount both reject fixtures under `/tmp`. Run tests through `scripts/run-unit-tests.mjs`; a bare `node --test` on Linux puts fixtures under `/tmp` and fails those guards.
+
+The suite is CPU-bound, about 750 CPU-seconds, with no single slow file (the slowest, `coordinator/unattended.test.mjs`, takes about a tenth of the one-core time). `node --test` defaults to one fewer file at a time than CPUs, which is 1 on the 2-CPU GitHub-hosted `ubuntu-latest` runner and took 515 seconds there. The runner passes `--test-concurrency` explicitly: two files at a time on a host with fewer than four CPUs (293 and 343 seconds hosted), otherwise node's default. Three to eight files at a time were slower on two CPUs (391 to 455 seconds) and produced a timing flake, so more is not better. Do not raise the test or suite timeouts to hide a slow test; profile the files first.
+
+A test that needs macOS-only tooling uses `testWithSeatbelt` from `coordinator/test-capabilities.mjs`. That includes any test that reaches `resolveCommandLineToolsGit` (`/usr/bin/xcrun`), such as publication validation.
 
 ## Unit-test time budgets
 

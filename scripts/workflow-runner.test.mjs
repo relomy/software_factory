@@ -3,11 +3,16 @@ import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// A job's `runs-on` is either the CI_RUNNER_MODE expression copied from ci.yml
+// A job's `runs-on` is either a CI_RUNNER_MODE expression copied from ci.yml
 // or a self-hosted label array. A hard-coded hosted label such as
 // `ubuntu-latest` bypasses the runner switch (see docs/ci.md, Runner selection).
+// ci.yml's expression also honours its manual-dispatch `runner` input, for a
+// hosted run that leaves the repository variable alone.
 const RUNNER_MODE =
   '${{ fromJSON(vars.CI_RUNNER_MODE == \'self-hosted\' && \'["self-hosted","macOS","ARM64","software-factory-ci"]\' || \'["ubuntu-latest"]\') }}';
+const RUNNER_MODE_WITH_DISPATCH_INPUT =
+  '${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == \'self-hosted\' && \'["self-hosted","macOS","ARM64","software-factory-ci"]\' || \'["ubuntu-latest"]\') }}';
+const RUNNER_MODES = [RUNNER_MODE, RUNNER_MODE_WITH_DISPATCH_INPUT];
 const SELF_HOSTED = /^\[\s*self-hosted\b[^\]]*\]$/;
 
 // The `runs-on` value of each job: inline, or a block list joined as `[a, b]`.
@@ -34,7 +39,7 @@ function runsOnValues(workflow) {
 
 function invalidRunsOn(workflow) {
   return runsOnValues(workflow).filter(
-    (value) => value !== RUNNER_MODE && !SELF_HOSTED.test(value)
+    (value) => !RUNNER_MODES.includes(value) && !SELF_HOSTED.test(value)
   );
 }
 
@@ -74,11 +79,18 @@ test("tolerates a trailing comment", () => {
 test("accepts only the exact CI_RUNNER_MODE expression and self-hosted label arrays", () => {
   assert.deepEqual(invalidRunsOn(`runs-on: ${RUNNER_MODE}`), []);
   assert.deepEqual(
+    invalidRunsOn(`runs-on: ${RUNNER_MODE_WITH_DISPATCH_INPUT}`),
+    []
+  );
+  assert.deepEqual(
     invalidRunsOn("runs-on: [self-hosted, macOS, ARM64, software-factory-ci]"),
     []
   );
   const loose = "${{ vars.CI_RUNNER_MODE && 'ubuntu-latest' }}";
   assert.deepEqual(invalidRunsOn(`runs-on: ${loose}`), [loose]);
+  const looseInput =
+    "${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) && '[\"ubuntu-latest\"]') }}";
+  assert.deepEqual(invalidRunsOn(`runs-on: ${looseInput}`), [looseInput]);
 });
 
 test("every workflow job selects its runner through CI_RUNNER_MODE or self-hosted labels", () => {

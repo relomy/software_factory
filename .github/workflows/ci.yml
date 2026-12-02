@@ -5,6 +5,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: >-
+          Runner for this run only: "hosted" (ubuntu-latest) or "self-hosted"
+          (the Mac). Empty follows the repository variable CI_RUNNER_MODE.
+          Use "hosted" to check hosted CI before deleting that variable.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -18,9 +27,11 @@ jobs:
   # "self-hosted" runs on ubuntu-latest (hosted). "self-hosted" runs on the Mac
   # runner (label software-factory-ci). Switch with:
   #   gh variable set CI_RUNNER_MODE --body self-hosted
+  # A manual dispatch can override the variable for that run alone with the
+  # `runner` input (empty on every other event, so the variable decides).
   test:
     name: Format, lint and coordinator tests
-    runs-on: ${{ fromJSON(vars.CI_RUNNER_MODE == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == 'self-hosted' && '["self-hosted","macOS","ARM64","software-factory-ci"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 10
     # Read-only. The issue-reference step reads the pull request body
     # (pull-requests) and looks up each referenced issue (issues).
