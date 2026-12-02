@@ -69,7 +69,6 @@ export async function finalizeExplore(run: FinalizationRun) {
   } catch (error) {
     // An unsaved end fact must not be left where a later save could make it a claim.
     delete state.finalEndedAt;
-    // oxlint-disable-next-line eslint/no-unsafe-finally -- A failed final-state save must override success and prevent activity-label removal.
     throw error;
   }
   // Still under the lease: end the label from the saved final-end evidence (contained; never throws).
