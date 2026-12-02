@@ -1,5 +1,5 @@
 // The saved-report retry of `explore publish --run-id`: marker reconciliation, durable publication intent, the retained
-// writer identity and the 30 s window. Private to `coordinator/explore.mjs`.
+// writer identity and the 30 s window. Private to `coordinator/explore.ts`.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "../engine.ts";
@@ -50,7 +50,7 @@ interface ListedComment extends PublicationComment {
 }
 
 interface PublicationGithub {
-  identity?: { mode?: string; login?: string };
+  identity?: { mode?: string; login?: string | null } | null;
   listComments: (issue: number) => Promise<ListedComment[]>;
   getIssue: (
     issue: number

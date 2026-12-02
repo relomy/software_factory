@@ -1,6 +1,6 @@
 // The investigation of an Explore run: repository initialization, context loading, the exploration turn and the
 // publication of its report. It records the stage it reaches in the progress holder, which the failure handler and
-// the finalization read afterwards. Private to `coordinator/explore.mjs`.
+// the finalization read afterwards. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { closeExecution } from "../execution-cleanup.mjs";
 import { loadExploreReferences } from "../explore-context.mjs";

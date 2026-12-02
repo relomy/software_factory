@@ -20,7 +20,7 @@ import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { describeEndedRun } from "./cli-output.mjs";
 import { withExploreFixture } from "./explore-activity-fixtures.mjs";
-import { runExploreCommand } from "./explore.mjs";
+import { runExploreCommand } from "./explore.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>

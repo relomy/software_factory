@@ -1,7 +1,12 @@
 // The shared context of an Explore run's lifecycle: the locals that the investigation, the failure handler and the
 // finalization read, and the progress holder that the investigation writes and the other two read afterwards. Types
-// only, apart from `createProgress`. Private to `coordinator/explore.mjs`.
+// only, apart from `createProgress`. Private to `coordinator/explore.ts`.
 import type { createExplorePersistence } from "./persistence.ts";
+
+interface WriterIdentity {
+  mode: string;
+  login?: string | null;
+}
 
 export interface ExploreRunRepository {
   status?: string;
@@ -14,9 +19,9 @@ export interface ExploreRunRepository {
 export interface ExploreRunOptions {
   issue: number;
   repositoryPath: string;
-  branch: string;
+  branch?: string;
   runRepository?: ExploreRunRepository;
-  modelSelection?: { provider: string; model: string };
+  modelSelection?: { provider: string; model: string } | null;
 }
 
 type ExplorePersistence = ReturnType<typeof createExplorePersistence>;
@@ -36,9 +41,19 @@ export interface ExploreEvidence {
 }
 
 export interface ExploreRunState {
+  taskId: string;
+  runId: string;
+  kind: string;
+  repo: string;
+  issue: number;
+  startingCommit: string;
   runRepository?: ExploreRunRepository;
-  executionConfig: { repositoryPath?: string; runRepository?: unknown };
-  writerIdentity?: unknown;
+  executionConfig: {
+    repositoryPath?: string;
+    runRepository?: unknown;
+    claudeTokenFile?: string;
+  };
+  writerIdentity?: WriterIdentity | null;
   linkedContext: unknown;
   modelObservations?: unknown[];
   evidence?: string[];
@@ -66,12 +81,12 @@ export interface ExploreIssue {
 }
 
 export interface ExploreComment {
-  body?: unknown;
+  body?: string;
   id?: unknown;
 }
 
 export interface ExploreGithub {
-  identity?: unknown;
+  identity?: WriterIdentity | null;
   getIssue: (issue: number) => Promise<ExploreIssue>;
   listComments: (issue: number) => Promise<ExploreComment[]>;
   createComment: (

@@ -1,6 +1,6 @@
 // The failure handler of an Explore run: records how the investigation ended and, on the overall deadline, builds
 // the partial report from the latest usable draft and publishes it in a separate bounded window. Private to
-// `coordinator/explore.mjs`.
+// `coordinator/explore.ts`.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.mjs";

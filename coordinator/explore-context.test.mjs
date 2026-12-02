@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture } from "./fixtures/explore.mjs";
-import { createExploreGithub } from "./explore.mjs";
+import { createExploreGithub } from "./explore.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 
 test("Explore reads first-hop references from the full discussion and discloses its bounded context", async (t) => {

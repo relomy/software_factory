@@ -1,10 +1,10 @@
 // Option parsing and validation of `explore` and `explore publish`: the option table, the argument loop and the order of
-// the checks. Private to `coordinator/explore.mjs`.
+// the checks. Private to `coordinator/explore.ts`.
 import { resolve } from "node:path";
 import { repositorySlug } from "../host-git.mjs";
 
 export interface ExploreOptions {
-  [name: string]: string | number | undefined;
+  [name: string]: unknown;
   runner: string;
   deadlineMinutes: number | string;
   repositoryPath?: string;
@@ -16,6 +16,16 @@ export interface ExploreOptions {
   stateDir?: string;
   startingCommit?: string;
   runId?: string;
+}
+
+/** The options once the checks below have passed, with the fields the run assigns later. */
+export interface ParsedExploreOptions extends ExploreOptions {
+  deadlineMinutes: number;
+  repositoryPath: string;
+  issue: number;
+  branch?: string;
+  exploration?: boolean;
+  modelSelection?: { provider: string; model: string } | null;
 }
 
 export function parseExploreOptions(args: string[]) {
@@ -68,6 +78,6 @@ export function parseExploreOptions(args: string[]) {
         : "Sandcastle Explore requires --model and --codex-home"
     );
   options.repositoryPath = resolve(options.repositoryPath);
-  const repo = repositorySlug(options.repositoryPath);
-  return { publishing, options, repo };
+  const repo = repositorySlug(options.repositoryPath)!;
+  return { publishing, options: options as ParsedExploreOptions, repo };
 }

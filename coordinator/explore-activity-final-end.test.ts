@@ -8,7 +8,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.mjs";
-import { runExploreCommand } from "./explore.mjs";
+import { runExploreCommand } from "./explore.ts";
 import { exploreFinalEnded } from "./activity.ts";
 import { EXPLORE_SOURCE, LABEL } from "./explore-activity-fixtures.mjs";
 import {

@@ -11,20 +11,43 @@ import { hostGitPassthroughStderr } from "./host-git.mjs";
 
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { admitActivity } from "./activity.ts";
+import type { ExecutionDeps } from "./execution-inputs.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { createExploreGithub } from "./explore/github.ts";
-import { parseExploreOptions } from "./explore/options.ts";
+import {
+  parseExploreOptions,
+  type ParsedExploreOptions,
+} from "./explore/options.ts";
 import { publishExploreRun } from "./explore/report-publication.ts";
 import { createExplorePersistence } from "./explore/persistence.ts";
-import { createProgress } from "./explore/progress.ts";
+import {
+  createProgress,
+  type ExploreRun,
+  type ExploreRunState,
+} from "./explore/progress.ts";
 import { runExploreInvestigation } from "./explore/investigation.ts";
 import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
 
+// The inferred type of `createProcessDiagnostics`'s `runId` default, a UUID template; an Explore id is a prefixed one.
+type ModelSelection = ParsedExploreOptions["modelSelection"];
+
+type ProcessRunId = NonNullable<
+  Parameters<typeof createProcessDiagnostics>[0]["runId"]
+>;
+
 export { createExploreGithub };
 
+interface ExploreDependencies {
+  createPhaseRunner: ExecutionDeps["createPhaseRunner"];
+  hostAccess?: { signal: AbortSignal };
+  createExploreGithub?: ExploreRun["createGithub"];
+  saveRecord?: ExploreRun["saveRecord"];
+  canonicalDirectory?: string;
+}
+
 export async function runExploreCommand(
-  args,
+  args: string[],
   {
     createPhaseRunner,
     hostAccess,
@@ -32,16 +55,17 @@ export async function runExploreCommand(
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),
-  }
+  }: ExploreDependencies
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
   if (publishing) return publishExploreRun(options, repo, createGithub);
-  options.modelSelection = resolveModelSelection(options);
+  options.modelSelection = resolveModelSelection(options) as
+    ModelSelection | undefined;
   if (options.modelSelection) assertModelSelection(options.modelSelection);
   const head =
     options.startingCommit ??
     hostGitPassthroughStderr(options.repositoryPath, "rev-parse", "HEAD");
-  const id = `explore-${randomUUID()}`;
+  const id: string = `explore-${randomUUID()}`;
   options.branch = `factory/${id}`;
   options.exploration = true;
   const directory = options.stateDir
@@ -50,12 +74,12 @@ export async function runExploreCommand(
   ensurePrivateDirectory(directory);
   const lease = await acquireLease(directory, id);
   let lifecycle;
-  let state;
+  let state!: ExploreRunState;
   // The whole acquired region releases the lease, including fallible diagnostics, directory and state setup.
   try {
     const statePath = join(directory, `${id}.json`);
     // Issue activity is decided under the lease, before anything is saved: an unsafe managed admission is refused.
-    let activityGithub;
+    let activityGithub: Awaited<ReturnType<typeof createGithub>> | undefined;
     const activity = await admitActivity({
       activity: {
         // Explore's saved repository and issue are its explicit source association.
@@ -75,7 +99,7 @@ export async function runExploreCommand(
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
-      runId: id,
+      runId: id as ProcessRunId,
     });
     lifecycle.record("run-started", { kind: "explore", startingCommit: head });
     state = {
@@ -119,10 +143,10 @@ export async function runExploreCommand(
       controller.abort(new Error("Explore interrupted"));
     process.once("SIGINT", onInterrupt);
     process.once("SIGTERM", onInterrupt);
-    const bounded = async (operation) => {
+    const bounded = async <T>(operation: () => T | Promise<T>): Promise<T> => {
       signal.throwIfAborted();
-      let abort;
-      const interrupted = new Promise((_, reject) => {
+      let abort!: () => void;
+      const interrupted = new Promise<never>((_, reject) => {
         abort = () => reject(signal.reason);
         signal.addEventListener("abort", abort, { once: true });
       });
@@ -148,7 +172,8 @@ export async function runExploreCommand(
         bounded,
         save,
         createGithub,
-        createPhaseRunner,
+        // Explore hands the runner its own narrower options, not the full `CliOptions` that `main` types it with.
+        createPhaseRunner: createPhaseRunner as ExploreRun["createPhaseRunner"],
         activity,
         draftDirectory,
         evidenceDirectory,

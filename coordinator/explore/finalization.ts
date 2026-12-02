@@ -1,6 +1,6 @@
 // The finalization of an Explore run: stops the deadline timer and the signal handlers, closes the execution,
 // records the retained run head, saves the final outcome with its end fact, then ends the activity label.
-// Private to `coordinator/explore.mjs`.
+// Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.mjs";
 import { hostGitPassthroughStderr } from "../host-git.mjs";
