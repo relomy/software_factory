@@ -1,7 +1,18 @@
 import { TASK_ID } from "./execution-run.mjs";
-import { resultShapeError } from "./result-shape.mjs";
+import { resultShapeError } from "./result-shape.ts";
 
-export function validateTask(task, { headOptional = false } = {}) {
+type JsonScalar = string | number | boolean | null;
+
+/** A parsed task file: any JSON value until `validateTask` accepts it. */
+export type TaskJson =
+  | { id?: unknown; input?: JsonScalar | { head?: unknown } }
+  | JsonScalar
+  | undefined;
+
+export function validateTask(
+  task: TaskJson,
+  { headOptional = false }: { headOptional?: boolean } = {}
+) {
   if (!task || typeof task !== "object")
     throw new Error("Task must be a JSON object");
   if (typeof task.id !== "string" || !TASK_ID.test(task.id)) {
@@ -14,7 +25,7 @@ export function validateTask(task, { headOptional = false } = {}) {
   if (!headOptional) requireHead(task.input.head, "input head");
 }
 
-export function requireHead(value, name) {
+export function requireHead(value: unknown, name: string) {
   if (
     typeof value !== "string" ||
     !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)
@@ -26,17 +37,17 @@ export function requireHead(value, name) {
   return value;
 }
 
-// The shared shape rules (result-shape.mjs) run first; the runner already applies them to the model's block, so a
+// The shared shape rules (result-shape.ts) run first; the runner already applies them to the model's block, so a
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
-const ENGINE_RESULTS = {
+const ENGINE_RESULTS: Record<string, string[]> = {
   review: ["reviewed", "approved", "blocking", "question"],
   checks: ["passed", "failed", "question"],
 };
 
 export function normalizeResult(
-  phase,
-  value,
-  { requirePullRequest = false } = {}
+  phase: string,
+  value: { result: string; [key: string]: unknown },
+  { requirePullRequest = false }: { requirePullRequest?: boolean } = {}
 ) {
   const shapeError = resultShapeError(phase, value, {
     allowedResults: ENGINE_RESULTS[phase],
@@ -172,18 +183,18 @@ export function normalizeResult(
   throw new Error(`Unknown task phase: ${phase}`);
 }
 
-function requirePullRequestText(value) {
+function requirePullRequestText(value: Record<string, unknown>) {
   for (const field of ["prTitle", "prBody"]) {
     if (typeof value[field] !== "string" || !value[field].trim())
       throw new Error(`Result requires a non-empty ${field}`);
   }
-  if (/[\r\n]/u.test(value.prTitle))
+  if (/[\r\n]/u.test(value.prTitle as string))
     throw new Error("prTitle must be a single line");
   requirePullRequestBody(value.prBody);
-  return { prTitle: value.prTitle, prBody: value.prBody };
+  return { prTitle: value.prTitle as string, prBody: value.prBody as string };
 }
 
-function requirePullRequestBody(body) {
+function requirePullRequestBody(body: unknown) {
   if (typeof body !== "string" || !body.trim())
     throw new Error("Result requires a non-empty prBody");
   if (/<!--[ \t]*software-factory-/iu.test(body))
@@ -201,7 +212,7 @@ function requirePullRequestBody(body) {
   return body;
 }
 
-function optionalReviewBody(value) {
+function optionalReviewBody(value: Record<string, unknown>) {
   try {
     return { prBody: requirePullRequestBody(value.prBody) };
   } catch (error) {
@@ -211,7 +222,11 @@ function optionalReviewBody(value) {
   }
 }
 
-function requireStrings(values, name, { allowEmpty = false } = {}) {
+function requireStrings(
+  values: unknown,
+  name: string,
+  { allowEmpty = false }: { allowEmpty?: boolean } = {}
+) {
   if (
     !Array.isArray(values) ||
     (!allowEmpty && values.length === 0) ||
@@ -221,5 +236,5 @@ function requireStrings(values, name, { allowEmpty = false } = {}) {
       `${name} must be ${allowEmpty ? "an array" : "a non-empty array"} of non-empty strings`
     );
   }
-  return values;
+  return values as string[];
 }

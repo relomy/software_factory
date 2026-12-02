@@ -23,7 +23,7 @@ import {
   synchronizeActivity,
 } from "./activity.mjs";
 import { defaultStateDirectory } from "./engine.ts";
-import { publicationNeedsOperator } from "./recovery-classification.mjs";
+import { publicationNeedsOperator } from "./recovery-classification.ts";
 import { acquireLease, releaseLease } from "./lease.mjs";
 import {
   OPERATOR_TEXT_LIMIT,

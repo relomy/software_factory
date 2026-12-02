@@ -11,7 +11,7 @@ import {
   assertPublicationDestination,
   validatePublication,
 } from "./publication-validation.ts";
-import { appendPushRejections, failureReason } from "./push-output.mjs";
+import { appendPushRejections, failureReason } from "./push-output.ts";
 import { runObservedPush } from "./push-diagnostics.mjs";
 import { buildReviewCommentBody } from "./review-comment-body.ts";
 

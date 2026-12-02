@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { operatorAbandonment } from "./recovery-classification.mjs";
+import { operatorAbandonment } from "./recovery-classification.ts";
 import { REASON_PLACEHOLDER } from "./abandon.mjs";
 import {
   TERMINAL_STATUSES,

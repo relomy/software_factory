@@ -17,7 +17,7 @@ import { retainedPublicationCommit } from "./publication-summary.ts";
 import {
   publicationNeedsOperator,
   publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
+} from "./recovery-classification.ts";
 import { resolveSourceIssue } from "./source-association-request.ts";
 
 export interface AdmittedTask {

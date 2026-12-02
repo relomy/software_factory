@@ -2,7 +2,10 @@ import { constants } from "node:fs";
 import { chmod, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 
-export async function writeHookOutputTail(directory, tail) {
+export async function writeHookOutputTail(
+  directory: string | undefined,
+  tail: string | undefined
+) {
   return await writePrivateOutputTail(
     directory,
     "push-hook-output-tail.log",
@@ -10,7 +13,11 @@ export async function writeHookOutputTail(directory, tail) {
   );
 }
 
-export async function writePrivateOutputTail(directory, filename, tail) {
+export async function writePrivateOutputTail(
+  directory: string | undefined,
+  filename: string,
+  tail: string | undefined
+) {
   if (!directory || !tail) return undefined;
   await mkdir(directory, { recursive: true, mode: 0o700 });
   await chmod(directory, 0o700);
@@ -44,7 +51,7 @@ export function createOutputTail() {
   let window = Buffer.alloc(0);
   let discarded = false;
   return {
-    retain(chunk) {
+    retain(chunk: Buffer) {
       window = Buffer.concat([window, chunk]);
       if (window.length > CAPTURE_LIMIT) {
         window = window.subarray(-CAPTURE_LIMIT);
@@ -60,7 +67,7 @@ export function createOutputTail() {
         : window.subarray(lineBreak + 1).toString("utf8");
     },
     // Redacts the whole window first, then enforces the bound on the redacted text.
-    redacted(env) {
+    redacted(env: NodeJS.ProcessEnv) {
       const authorization = env.GIT_CONFIG_VALUE_2?.replace(
         /^Authorization:\s*/iu,
         ""
@@ -77,7 +84,7 @@ export function createOutputTail() {
         env.FACTORY_WRITER_TOKEN,
         authorization,
         credential,
-      ].filter(Boolean))
+      ].filter(Boolean) as string[])
         output = output.replaceAll(secret, REDACTED);
       output = output
         .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
@@ -99,13 +106,13 @@ const CREDENTIAL_REJECTION =
   /authentication failed|invalid username or password|remote: Permission to \S+ denied to/iu;
 
 // A closed reason from a failed push that no hook rejected: `HTTP status <code>`, `credential rejection`, or undefined.
-export function failureReason(text) {
+export function failureReason(text: string) {
   const status = HTTP_STATUS.exec(text)?.[1];
   if (status) return `HTTP status ${status}`;
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
   return undefined;
 }
-export function appendPushRejections(error) {
+export function appendPushRejections(error: Error & { stdout?: unknown }) {
   if (!(error instanceof Error) || typeof error.stdout !== "string") return;
   const rejections = error.stdout
     .split("\n")

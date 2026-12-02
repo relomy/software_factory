@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runObservedPush } from "./push-diagnostics.mjs";
-import { failureReason } from "./push-output.mjs";
+import { failureReason } from "./push-output.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const TAIL_FILE = "push-hook-output-tail.log";

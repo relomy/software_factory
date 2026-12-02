@@ -7,7 +7,7 @@ import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.mjs";
 import { createGitPublisher } from "./publication.mjs";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
-import { OUTPUT_LIMIT } from "./push-output.mjs";
+import { OUTPUT_LIMIT } from "./push-output.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 
 async function publication(t: Parameters<typeof fixture>[0]) {

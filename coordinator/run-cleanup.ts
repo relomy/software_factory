@@ -6,7 +6,7 @@ import type { admitActivity } from "./activity.mjs";
 import { persist } from "./run-persistence.mjs";
 import { terminalObservations } from "./run-outcome.ts";
 import { releaseLease } from "./lease.mjs";
-import { publicationIntent } from "./recovery-classification.mjs";
+import { publicationIntent } from "./recovery-classification.ts";
 import type { RunObserver } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 

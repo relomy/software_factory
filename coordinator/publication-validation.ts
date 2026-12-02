@@ -23,7 +23,7 @@ import {
   createOutputTail,
   writeHookOutputTail,
   writePrivateOutputTail,
-} from "./push-output.mjs";
+} from "./push-output.ts";
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { runSetupCommand } from "./sandbox-setup.mjs";
 

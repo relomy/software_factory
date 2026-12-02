@@ -8,7 +8,7 @@ import type {
   RunnerResult,
 } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { requireHead } from "./task-validation.mjs";
+import { requireHead } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.mjs";
 import {
   correctionRequest,

@@ -6,7 +6,7 @@ import type { archiveRetryCandidate } from "./retry-archive.mjs";
 import { RetryRefusal } from "./retry.mjs";
 import { persist } from "./run-persistence.mjs";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
-import { requireHead } from "./task-validation.mjs";
+import { requireHead } from "./task-validation.ts";
 import { parseSavedRun } from "./saved-run-validation.ts";
 import type { SavedRun } from "./saved-run-validation.ts";
 import {
@@ -15,7 +15,7 @@ import {
   operatorAbandonment,
   publicationIntent,
   publicationRecoveryProblem,
-} from "./recovery-classification.mjs";
+} from "./recovery-classification.ts";
 
 // The saved run is checked where it is loaded below (`parseSavedRun`); every module that reads the record imports its type
 // from here.
@@ -110,7 +110,7 @@ export async function resumeOrStartRun({
           problem ??
             "Saved publication does not match this issue, task or execution configuration; inspect the saved run"
         );
-      const intent = publicationIntent(state);
+      const intent = publicationIntent(state)!;
       const reportOnly = isReportOnlyRecovery(state);
       const reopened = reopenRunRepository?.(
         state.runRepository,

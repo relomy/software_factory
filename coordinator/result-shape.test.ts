@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resultShapeError } from "./result-shape.mjs";
+import { resultShapeError } from "./result-shape.ts";
 
-const PHASES = ["implementation", "review", "correction"];
+const PHASES = ["implementation", "review", "correction"] as const;
 // What each phase prompt promises as a fitting block.
-const FITTING = {
+const FITTING: Record<
+  (typeof PHASES)[number],
+  Array<{ result: string; [key: string]: unknown }>
+> = {
   implementation: [
     { result: "implemented", summary: "Done.", choices: ["a"] },
     { result: "question", questions: ["Which one?"], blocker: "Stuck." },
@@ -28,7 +31,7 @@ for (const phase of PHASES) {
   test(`${phase}: JSON that is not an object has an error`, () => {
     for (const value of [[], "x", null, 3, true])
       assert.match(
-        resultShapeError(phase, value),
+        resultShapeError(phase, value) as string,
         new RegExp(`^${phase} phase must return a structured object`)
       );
   });
@@ -69,19 +72,28 @@ test("synthetic: a question without questions, with an empty array and with an e
       { result: "question", questions: "Which one?" },
     ].map((value) => resultShapeError(phase, value));
     assert.equal(new Set([absent, empty, emptyString, notArray]).size, 4);
-    assert.match(absent, /no "questions"/);
-    assert.match(empty, /empty array/);
-    assert.match(emptyString, /non-empty strings/);
-    assert.match(notArray, /must be an array/);
+    assert.match(absent as string, /no "questions"/);
+    assert.match(empty as string, /empty array/);
+    assert.match(emptyString as string, /non-empty strings/);
+    assert.match(notArray as string, /must be an array/);
   }
 });
 
 test("synthetic: summary and blocker must be strings and choices an array, when present", () => {
   for (const phase of ["implementation", "correction", "review"]) {
     const result = phase === "review" ? "reviewed" : "implemented";
-    assert.match(resultShapeError(phase, { result, summary: 3 }), /summary/);
-    assert.match(resultShapeError(phase, { result, blocker: {} }), /blocker/);
-    assert.match(resultShapeError(phase, { result, choices: "a" }), /choices/);
+    assert.match(
+      resultShapeError(phase, { result, summary: 3 }) as string,
+      /summary/
+    );
+    assert.match(
+      resultShapeError(phase, { result, blocker: {} }) as string,
+      /blocker/
+    );
+    assert.match(
+      resultShapeError(phase, { result, choices: "a" }) as string,
+      /choices/
+    );
     assert.equal(
       resultShapeError(phase, { result, summary: "", choices: [] }),
       undefined
@@ -116,15 +128,15 @@ test("synthetic: a valid question result still has its summary, blocker and choi
   const question = { result: "question", questions: ["Which one?"] };
   for (const phase of PHASES) {
     assert.match(
-      resultShapeError(phase, { ...question, summary: 3 }),
+      resultShapeError(phase, { ...question, summary: 3 }) as string,
       /summary must be a string/
     );
     assert.match(
-      resultShapeError(phase, { ...question, blocker: 3 }),
+      resultShapeError(phase, { ...question, blocker: 3 }) as string,
       /blocker must be a string/
     );
     assert.match(
-      resultShapeError(phase, { ...question, choices: "a" }),
+      resultShapeError(phase, { ...question, choices: "a" }) as string,
       /choices must be an array/
     );
   }

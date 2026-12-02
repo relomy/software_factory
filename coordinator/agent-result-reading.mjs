@@ -1,6 +1,6 @@
 // Reads one agent turn's output into a single result: finds the <factory-result> blocks, parses them and checks the
 // shape the phase promised. The runner owns the messages built from a read; this owns the read itself.
-import { resultShapeError } from "./result-shape.mjs";
+import { resultShapeError } from "./result-shape.ts";
 
 const RESULT_OPEN = "<factory-result>";
 const RESULT_CLOSE = "</factory-result>";
