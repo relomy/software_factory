@@ -70,6 +70,8 @@ jobs:
         run: npm run lint -- --committed "$RATCHET_COMPARISON"
       - name: Typecheck the scripts
         run: npm run typecheck
+      - name: Check split-folder boundaries
+        run: npm run boundaries
       - name: Check documentation paths
         run: npm run docs:paths
       - name: Run deterministic tests
