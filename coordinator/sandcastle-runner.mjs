@@ -1,18 +1,8 @@
-import {
-  chmod,
-  lstat,
-  mkdir,
-  readFile,
-  writeFile,
-  realpath,
-  rm,
-  stat,
-} from "node:fs/promises";
+import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, dirname } from "node:path";
 import {
   appendPrivate,
   ensurePrivateDirectory,
-  makeTreePrivate,
   writePrivate,
 } from "./private-files.mjs";
 import {
@@ -42,7 +32,6 @@ import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
 import { hostGitPassthroughStderr } from "./host-git.mjs";
 import {
-  captureRepositorySnapshot,
   createHostGitExecutor,
   ensureLocalBranch,
   resolveCommandLineToolsGit,
@@ -57,6 +46,7 @@ import {
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
+import { cleanupAgentPhase } from "./sandcastle-runner/agent-phase-cleanup.ts";
 import {
   agentTempEnvironment,
   createAgentTempDirectory,
@@ -813,71 +803,16 @@ export class SandcastlePhaseRunner {
       }
       throw error;
     } finally {
-      if (agentTempDirectory && !this.nativeExecutionStarted)
-        await rm(agentTempDirectory, { recursive: true, force: true });
-      boundary.sourceAfter = await captureRepositorySnapshot(
-        this.sourceRepositoryPath,
-        this.gitToolPath
-      );
-      try {
-        boundary.taskWorktreeAfter = {
-          head: await this.readHead(),
-          status: await this.readWorkingTreeStatus(),
-        };
-      } catch (error) {
-        boundary.taskWorktreeAfter = {
-          unavailable: error instanceof Error ? error.message : String(error),
-        };
-      }
-      await this.writeDiagnostic(
-        preflightPath.split("/").at(-1),
-        `${JSON.stringify(boundary, null, 2)}\n`
-      );
-      for (const [path, valid] of [
-        [
-          logPath,
-          continuation
-            ? continuation.firstRead.kind === "valid"
-            : read?.kind === "valid",
-        ],
-        [continuationLogPath, continuation?.resumed && read?.kind === "valid"],
-      ]) {
-        const rawPath = path.replace(/\.log$/, ".raw.log");
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-        await chmodIfPresent(rawPath);
-        try {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          const raw = await readFile(rawPath);
-          // Sandcastle FileDisplay appends terminal status after model output, followed only by
-          // context-window lines. Match that suffix once; identical model prose must survive.
-          // Presentation only: retain the native diagnostic bytes in the raw log.
-          const presented =
-            accepted && valid
-              ? Buffer.from(
-                  raw
-                    .toString("latin1")
-                    .replace(
-                      /^Run complete: reached 1 iteration\(s\) without completion signal\.\r?\n(?=(?:Context window: [^\n]*\n)*$(?![\s\S]))/m,
-                      ""
-                    ),
-                  "latin1"
-                )
-              : raw;
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          await writeFile(path, presented, { mode: 0o600 });
-        } catch (error) {
-          // oxlint-disable-next-line eslint/no-unsafe-finally -- An unexpected diagnostic-write failure must fail the phase instead of returning an accepted result.
-          if (error.code !== "ENOENT" && error.code !== "EACCES") throw error;
-        }
-      }
-      await chmodIfPresent(logPath);
-      await chmodIfPresent(continuationLogPath);
-      // Sandcastle copied the session onto the host; it holds the prompt and the model's output.
-      await makeTreePrivate(
-        this.modelSelection.provider === "claude"
-          ? this.claudeSessionStorage.hostProjectsDir
-          : this.codexSessionStorage.hostSessionsDir
-      );
+      await cleanupAgentPhase(this, {
+        agentTempDirectory,
+        boundary,
+        preflightPath,
+        logPath,
+        continuationLogPath,
+        continuation,
+        read,
+        accepted,
+      });
     }
 
     try {
@@ -1033,13 +968,5 @@ function parseJson(text, description, where = "") {
     throw new Error(`${description} did not contain valid JSON${where}`, {
       cause,
     });
-  }
-}
-
-async function chmodIfPresent(path) {
-  try {
-    await chmod(path, 0o600);
-  } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
   }
 }
