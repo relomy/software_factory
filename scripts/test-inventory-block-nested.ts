@@ -1,9 +1,11 @@
 // A statement list nested in a function body: the body of the function's one
 // `try` (`--block "runTask > try: <first> .. <last>"`), or of that `try`
-// statement's `finally` clause (`runTask > finally: ...`). The source function
-// is compared with its frame, the tokens of the `try` statement outside the
-// selected lists (`try {`, the closing braces, the `catch` clause and the
-// clause not selected), so only the lists are open to the block.
+// statement's `finally` clause (`runTask > finally: ...`), or a clause of the one
+// `try` inside that `try`'s body (`runTask > try > try`, `> try > catch`,
+// `> try > finally`). The source function is compared with its frame, the
+// tokens of the `try` statement outside the selected lists (`try {`, the
+// closing braces, the clauses not selected), so only the lists are open to the
+// block.
 import type { Block } from "./test-inventory-block.ts";
 import type { Token } from "./test-inventory-lexer.ts";
 import { groupStatements, type Statement } from "./test-inventory-source.ts";
@@ -12,17 +14,42 @@ export const isTry = (statement: Statement): boolean =>
   statement.code[0]?.text === "try";
 
 /** The clause of a `try` statement a nested block is selected from. */
-export type Clause = "try" | "finally";
+export type Clause = "try" | "catch" | "finally";
 
-/** The one `try` statement of a function body; anything else is an error. */
+/**
+ * The statement list a nested block is selected from: the `try` or `finally`
+ * clause of the function's one `try`, or a clause of the one `try` directly
+ * inside that `try`'s body (`try > try`, `try > catch`, `try > finally`).
+ */
+export type Within = "try" | "finally" | `try > ${Clause}`;
+
+const WITHINS: readonly string[] = [
+  "try",
+  "finally",
+  "try > try",
+  "try > catch",
+  "try > finally",
+];
+
+export const isWithin = (name: string): name is Within =>
+  WITHINS.includes(name);
+
+/** The clause of the nearest `try` statement a path ends in. */
+export const clauseOf = (within: Within): Clause =>
+  within.slice(within.lastIndexOf(" ") + 1) as Clause;
+
+/** Whether the path goes through the function's `try` into one inside it. */
+export const isDeep = (within: Within): boolean => within.startsWith("try >");
+
+/** The one `try` statement of a statement list; anything else is an error. */
 export function onlyTry(
   inner: Statement[],
-  symbol: string,
+  scope: string,
   path: string,
   clause: Clause = "try"
 ): Statement {
   const found = inner.filter(isTry);
-  const where = `block path \`${symbol} > ${clause}\`: the body of ${symbol} in ${path}`;
+  const where = `block path \`${path}\`: ${scope}`;
   const [only] = found;
   if (!only) throw new Error(`${where} has no try statement`);
   if (found.length > 1) {
@@ -30,10 +57,42 @@ export function onlyTry(
       `${where} has ${found.length} try statements; a nested --block needs a body with one`
     );
   }
-  if (clause === "finally" && clauseOpen(only.code, "finally") < 0) {
-    throw new Error(`${where} has no finally clause`);
+  if (clause !== "try" && clauseOpen(only.code, clause) < 0) {
+    throw new Error(`${where} has no ${clause} clause`);
   }
   return only;
+}
+
+/** A nested block's `try` statement, the one around it for a deep path, and its list. */
+export type Located = {
+  container: Statement;
+  outer?: Statement;
+  list: Statement[];
+};
+
+/** Finds the statement list a nested path names in a function's body. */
+export function locate(
+  inner: Statement[],
+  text: string,
+  symbol: string,
+  file: string,
+  within: Within
+): Located {
+  const path = `${symbol} > ${within}`;
+  const clause = clauseOf(within);
+  const body = `the body of ${symbol} in ${file}`;
+  if (!isDeep(within)) {
+    const container = onlyTry(inner, body, path, clause);
+    return { container, list: clauseList(container, text, clause) };
+  }
+  const outer = onlyTry(inner, body, path);
+  const container = onlyTry(
+    clauseList(outer, text, "try"),
+    `the try block of ${symbol} in ${file}`,
+    path,
+    clause
+  );
+  return { container, outer, list: clauseList(container, text, clause) };
 }
 
 /**
@@ -47,12 +106,15 @@ export function clauseOpen(code: Token[], clause: Clause): number {
   if (clause === "try") return 1;
   let at = closing(code, 1) + 1;
   if (at <= 0) return -1;
+  let catchOpen = -1;
   if (code[at]?.text === "catch") {
     at += 1;
     if (code[at]?.text === "(") at = closing(code, at) + 1;
     if (code[at]?.text !== "{") return -1;
+    catchOpen = at;
     at = closing(code, at) + 1;
   }
+  if (clause === "catch") return catchOpen;
   return code[at]?.text === "finally" && code[at + 1]?.text === "{"
     ? at + 1
     : -1;

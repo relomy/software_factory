@@ -231,7 +231,7 @@ test("the command line takes a finally block as <function> > finally: <first> ..
   assert.equal(nowhere.status, 2);
   assert.match(
     nowhere.stderr,
-    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try` and `runTask > finally`/
+    /--block path `runTask > catch` is not a statement list; the paths are `runTask > try`, `runTask > finally`, `runTask > try > try`, `runTask > try > catch` and `runTask > try > finally`/
   );
   const deeper = run("runTask > finally > try: try");
   assert.equal(deeper.status, 2);
