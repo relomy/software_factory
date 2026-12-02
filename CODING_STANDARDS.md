@@ -15,8 +15,13 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 
 ## Splitting files
 
-Split a file past the 300-line limit along module seams. Each new file is a deep module; name it for its responsibility, never by position.
+Split a file past the 300-line limit along seams, and name each new file for its responsibility. The PR body classifies each new file as one of:
 
+- **Public module**: other files import it. It passes the Design checks above.
+- **Private module**: lives in a folder named for its parent (`coordinator/publication/review-comments.ts` beside `coordinator/publication.ts`) and is imported only by that parent and its tests. Its depth is judged with the parent's interface, so it may be small. <!-- docs-paths: ignore-next-line -->
+- Flag a split that changes the parent's exports.
+- Flag a public module whose functions take the parent's state as several parameters; make it private or leave the code in place.
+- Prefer one deep typed file over 300 lines, within its allowance, to several shallow modules.
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
 - A pure move adds `--no-advisory`, so any advisory fails it. A typed extraction adds `--strip-types` and may end `PASS (N advisory)`: the PR body justifies each advisory, and a reviewer reads every `erased non-null assertion` and `erased satisfies` line.

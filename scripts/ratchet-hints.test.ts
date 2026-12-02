@@ -108,7 +108,7 @@ test("a new violation on a renamed target counts toward the transfer hint", () =
   );
 });
 
-test("the hint block stays under 1000 characters in the worst case", () => {
+test("the hint block stays under 1100 characters in the worst case", () => {
   const output = formatRatchetFailures(
     [violation("src/new.ts"), growth("src/new.ts")],
     [{ from: "src/old.ts", to: "src/new.ts" }]
@@ -137,7 +137,7 @@ test("the hint block stays under 1000 characters in the worst case", () => {
     )
   );
   assert.equal(worst.match(/ratchet hint:/g)?.length, 3);
-  assert.ok(worst.length < 1000);
+  assert.ok(worst.length < 1100);
 });
 
 test("a lone new violation on a renamed grandfathered file gets the transfer hint", () => {
@@ -169,4 +169,40 @@ test("hints key off the failure kind, not the message text", () => {
 
 test("passing output has no hints", () => {
   assert.equal(formatRatchetFailures([]), "");
+});
+
+test("a grown max-lines allowance points at the seam folders for its file", () => {
+  const output = formatRatchetFailures([growth("coordinator/publication.ts")]);
+  const lines = output.split("\n");
+  assert.equal(
+    lines[0],
+    "coordinator/publication.ts:1:1: eslint(max-lines): allowance grew from 2 to 3"
+  );
+  assert.match(hintBlock(output), /An allowance cannot grow/);
+  assert.ok(
+    lines.includes(
+      "  Make room by splitting along a seam: a public module (passes Design checks) or a private module in coordinator/publication/ (imported only by coordinator/publication.ts)."
+    )
+  );
+  assert.ok(
+    lines.includes(
+      "  Parent exports stay unchanged. See CODING_STANDARDS.md#splitting-files."
+    )
+  );
+});
+
+test("a grown max-lines allowance on a test file points at test seams, not a folder", () => {
+  const output = formatRatchetFailures([
+    growth("coordinator/publication.test.mjs"),
+  ]);
+  assert.match(output, /splitting coordinator\/publication\.test\.mjs along/);
+  assert.doesNotMatch(output, /publication\.test\//);
+  assert.doesNotMatch(output, /Parent exports/);
+});
+
+test("a grown allowance for another rule gets no seam pointer", () => {
+  const output = formatRatchetFailures([
+    { ...growth("src/a.ts"), rule: "eslint(no-console)" },
+  ]);
+  assert.doesNotMatch(output, /splitting-files/);
 });
