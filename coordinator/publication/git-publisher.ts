@@ -1,0 +1,233 @@
+// The publishing operations of the git transport: the intended destination and its own-repository check, the
+// retained commit, the remote branch read and the validated push. Private to `coordinator/publication.mjs`, which
+// re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
+
+import { realpath } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import { hostGit } from "../host-git.mjs";
+import { privateGitSetup } from "../private-git-setup.ts";
+import {
+  assertPublicationDestination,
+  validatePublication,
+} from "../publication-validation.ts";
+import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
+
+interface GitRunRepository {
+  repositoryPath: string;
+  sourcePath?: string;
+  sourceCommonDirectory?: string;
+}
+
+// Without explicit Git credentials, Git uses ambient authentication.
+// Independent publication resolves the destination from read-only source configuration,
+// validates in a separate repository, and pushes from the run repository.
+export function createGitPublisher({
+  repositoryPath,
+  remote = "origin",
+  repo,
+  env = {},
+  writerToken = undefined,
+  createSetupPreparer = privateGitSetup,
+  access,
+  diagnosticsDirectory,
+}: {
+  repositoryPath: string;
+  remote?: string;
+  repo?: string;
+  env?: Record<string, string | undefined>;
+  writerToken?: string;
+  createSetupPreparer?: typeof privateGitSetup;
+  access?: GitAccess;
+  diagnosticsDirectory?: string;
+}) {
+  const run = createGuardedGit({
+    repositoryPath,
+    remote,
+    env,
+    access,
+    diagnosticsDirectory,
+  });
+  const intended = async (
+    runRepository: GitRunRepository,
+    recovery: boolean
+  ) => {
+    // Resolve the actual push URL, including pushurl and pushInsteadOf.
+    const configured = (
+      await run([
+        "remote",
+        "get-url",
+        "--push",
+        ...(recovery ? ["--all"] : []),
+        remote,
+      ]).catch((error) => {
+        if (recovery) throw error;
+        return { stdout: remote };
+      })
+    ).stdout.trim();
+    assertPublicationDestination(configured);
+    if (recovery && repo) {
+      const target =
+        /^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/iu.exec(
+          configured
+        )?.[1];
+      if (target?.replace(/\.git$/iu, "").toLowerCase() !== repo.toLowerCase())
+        throw new Error(
+          "The Git publication destination does not match the saved GitHub repository; inspect origin and its push URL"
+        );
+    }
+    const destination =
+      configured.includes("://") ||
+      /^[^/]+@[^/]+:/u.test(configured) ||
+      isAbsolute(configured)
+        ? configured
+        : resolve(repositoryPath, configured);
+    const own = [
+      runRepository.sourcePath,
+      runRepository.sourceCommonDirectory,
+      runRepository.repositoryPath,
+    ].filter(Boolean) as string[];
+    const real = await realpath(destination).catch(() => destination);
+    const candidates = await Promise.all(own.map((path) => realpath(path)));
+    if (candidates.some((path) => real === path || real === join(path, ".git")))
+      throw new Error(
+        `Publication remote ${remote} resolves to a run's own repository (${destination}); refusing to publish to it`
+      );
+    return destination;
+  };
+  return {
+    async retainCommit({
+      runRepository,
+      commit,
+    }: {
+      runRepository: unknown;
+      commit: string;
+    }) {
+      const ref = `refs/factory/publication/${commit}`;
+      const home = (runRepository as GitRunRepository).repositoryPath;
+      const existing = await run(
+        ["for-each-ref", "--format=%(objectname)", ref],
+        home
+      );
+      if (existing.stdout.trim() !== commit)
+        await run(["update-ref", ref, commit, ""], home);
+      return ref;
+    },
+    async remoteBranchSha({
+      branch,
+      runRepository,
+      recovery = false,
+    }: {
+      branch: string;
+      runRepository?: GitRunRepository;
+      recovery?: boolean;
+    }) {
+      const { stdout } = runRepository
+        ? await run(
+            [
+              "ls-remote",
+              await intended(runRepository, recovery),
+              `refs/heads/${branch}`,
+            ],
+            runRepository.repositoryPath
+          )
+        : await run(["ls-remote", remote, `refs/heads/${branch}`]);
+      return stdout.trim().split(/\s+/u)[0] || null;
+    },
+    async publishBranch({
+      branch,
+      commit,
+      startingCommit,
+      expectedRemoteSha = undefined,
+      requireAbsent = false,
+      recovery = false,
+      runRepository,
+      setupCommands = [],
+      onPush = undefined,
+    }: {
+      branch: string;
+      commit: string;
+      startingCommit?: string;
+      expectedRemoteSha?: string | null;
+      requireAbsent?: boolean;
+      recovery?: boolean;
+      runRepository?: GitRunRepository;
+      setupCommands?: string[];
+      onPush?: () => Promise<void>;
+    }) {
+      if (!startingCommit)
+        throw new Error(
+          "Publication requires the run's recorded starting commit"
+        );
+      const home = runRepository?.repositoryPath ?? repositoryPath;
+      try {
+        await run(
+          ["merge-base", "--is-ancestor", startingCommit, commit],
+          home
+        );
+      } catch {
+        throw new Error(
+          `Commit ${commit} does not descend from the recorded starting commit ${startingCommit}`
+        );
+      }
+      const ref = `refs/heads/${branch}`;
+      const mode =
+        expectedRemoteSha || requireAbsent
+          ? `--force-with-lease=${ref}:${expectedRemoteSha ?? ""}`
+          : "--force";
+      if (!runRepository) {
+        await onPush?.();
+        const result = await run(["push", mode, remote, `${commit}:${ref}`]);
+        return {
+          branch,
+          commit,
+          ...(result.prePush ? { prePush: result.prePush } : {}),
+        };
+      }
+      const destination = await intended(runRepository, recovery);
+      const { stdout } = await run(["ls-remote", destination, ref], home);
+      const observed = stdout.trim().split(/\s+/u)[0] || null;
+      const expected = expectedRemoteSha ?? (requireAbsent ? null : observed);
+      if (expected !== observed)
+        throw new Error(
+          `Publication destination changed for ${ref}; expected ${expected ?? "absence"}, observed ${observed ?? "absence"}`
+        );
+      const prePushHook = await validatePublication({
+        sourcePath: repositoryPath,
+        home,
+        commit,
+        old: expected,
+        ref,
+        destination,
+        setupCommands,
+        diagnosticsDirectory,
+        env: { ...process.env, ...env, ...access?.env },
+        writerToken,
+        createSetupPreparer,
+        rejectHook: access?.reject,
+        git: hostGit,
+      });
+      await onPush?.();
+      const result = await run(
+        [
+          "push",
+          "--no-verify",
+          "--recurse-submodules=no",
+          "--porcelain",
+          `--force-with-lease=${ref}:${expected ?? ""}`,
+          destination,
+          `${commit}:${ref}`,
+        ],
+        home,
+        { transport: "validated-push" }
+      );
+      if (
+        expected !== commit &&
+        result.stdout.split("\n").some((line) => line.startsWith("=\t"))
+      )
+        throw new Error(
+          `Publication destination changed for ${ref}; the approved commit arrived during validation`
+        );
+      return { branch, commit, ...(prePushHook ? { prePushHook } : {}) };
+    },
+  };
+}

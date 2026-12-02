@@ -504,16 +504,11 @@
   "coordinator/provider-credentials.mjs": {
     "typescript-only": 1
   },
-  "coordinator/publication-independent.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/publication-summary.test.ts": {
     "typescript(no-unsafe-argument)": 8,
     "typescript(no-unsafe-assignment)": 3
   },
   "coordinator/publication.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/publication.test.mjs": {
