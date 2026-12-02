@@ -34,12 +34,7 @@ import {
 import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
-import {
-  observeCodexTurn,
-  observeOperation,
-  observeSetup,
-} from "./phase-observations.mjs";
-import { setupFinding } from "./sandbox-setup.mjs";
+import { observeCodexTurn, observeSetup } from "./phase-observations.mjs";
 import { buildPhasePrompt, unavailablePromptEvidence } from "./prompts.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
@@ -64,6 +59,13 @@ import {
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
 import {
+  execWithDeadline,
+  prepareCheckEnvironment,
+  runChecks,
+  runChecksIn,
+  shellQuote,
+} from "./sandcastle-runner/check-execution.ts";
+import {
   captureLastTurnEvidence,
   captureTurnEvidence,
   invalidResultError,
@@ -87,7 +89,6 @@ import {
 const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
-const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 // The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
 // model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
 const CONTINUATION_PROMPT =
@@ -594,124 +595,15 @@ export class SandcastlePhaseRunner {
   // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
   // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
   async runChecks(context, aroundBaselineChecks, observation) {
-    const scope = context.baseline ? "baseline" : "head";
-    const setup = (record) => observeSetup(observation, scope, record);
-    const run = (sandbox) =>
-      this.runChecksIn(context, sandbox, observation, scope);
-    try {
-      return context.baseline
-        ? await this.taskSandboxes.withBaselineChecks(
-            context.head,
-            run,
-            aroundBaselineChecks,
-            setup
-          )
-        : await this.taskSandboxes.withChecks(run, setup);
-    } catch (error) {
-      if (!error?.setupFailure) throw error;
-      return {
-        result: "failed",
-        findings: [setupFinding(error.setupFailure)],
-        setupFailure: error.setupFailure,
-      };
-    }
+    return await runChecks(this, context, aroundBaselineChecks, observation);
   }
 
   async runChecksIn(context, sandbox, observation, scope) {
-    const checkTempRoot = await this.prepareCheckEnvironment(sandbox);
-    const failures = [];
-    const diagnostics = [];
-    const attempt = context.checkAttempt ?? 1;
-    const attemptPrefix = `check-${context.baseline ? "baseline-" : ""}attempt-${String(attempt).padStart(3, "0")}`;
-    for (const [index, command] of this.checks.entries()) {
-      context.signal?.throwIfAborted();
-      const name = `check-${String(index + 1).padStart(2, "0")}`;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-      const checkTempDirectory = await mkdtemp(join(checkTempRoot, "check-"));
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-      await chmod(checkTempDirectory, 0o700);
-      try {
-        const stdout = `${attemptPrefix}-${name}.stdout`;
-        const stderr = `${attemptPrefix}-${name}.stderr`;
-        let result;
-        try {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          result = await observeOperation(
-            observation,
-            { kind: "check", scope, sequence: index + 1 },
-            () =>
-              this.execWithDeadline(
-                `TMPDIR=${shellQuote(checkTempDirectory)} ${command}`,
-                this.commandTimeoutMs,
-                context.signal,
-                sandbox
-              ),
-            (execution) => (execution.exitCode === 0 ? "completed" : "failed")
-          );
-        } catch (error) {
-          const failure =
-            error instanceof Error ? error : new Error(String(error));
-          const metadataName = `${attemptPrefix}-${name}.error.json`;
-          const partialStdout =
-            typeof failure.partialStdout === "string"
-              ? failure.partialStdout
-              : "";
-          if (failure.partialStdoutAvailable) {
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-            await this.writeDiagnostic(stdout, partialStdout);
-            diagnostics.push(stdout);
-          }
-          const diagnostic = {
-            result: "error",
-            head: context.currentHead ?? this.task.input.head,
-            attempt,
-            check: name,
-            reason: failure.message,
-            partialOutput: {
-              stdout: failure.partialStdoutAvailable
-                ? "captured"
-                : "unavailable",
-              stderr: "unavailable",
-              stdoutTruncated: Boolean(failure.partialStdoutTruncated),
-            },
-          };
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          await this.writeDiagnostic(
-            metadataName,
-            `${JSON.stringify(diagnostic, null, 2)}\n`
-          );
-          diagnostics.push(metadataName);
-          failure.diagnostics = diagnostics;
-          failure.checkDiagnostic = diagnostic;
-          throw failure;
-        }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-        await this.writeDiagnostic(stdout, result.stdout);
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-        await this.writeDiagnostic(stderr, result.stderr);
-        diagnostics.push(stdout, stderr);
-        if (result.exitCode !== 0) {
-          const output = `${result.stdout}\n${result.stderr}`.trim();
-          failures.push(
-            `${name} exited with code ${result.exitCode}${output ? `\n${output.slice(-4000)}` : ""}`
-          );
-        }
-      } finally {
-        if (!this.nativeExecutionStarted)
-          // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-          await rm(checkTempDirectory, { recursive: true, force: true });
-      }
-    }
-    return failures.length === 0
-      ? { result: "passed", diagnostics }
-      : { result: "failed", findings: failures, diagnostics };
+    return await runChecksIn(this, context, sandbox, observation, scope);
   }
 
   async prepareCheckEnvironment(sandbox) {
-    const tempRoot = join(this.runtimeDirectory, "tmp");
-    await this.exec(`mkdir -p ${shellQuote(tempRoot)}`, sandbox);
-    await this.exec(`chmod 700 ${shellQuote(tempRoot)}`, sandbox);
-    return tempRoot;
+    return await prepareCheckEnvironment(this, sandbox);
   }
 
   async runAgentPhase(phase, context) {
@@ -1165,49 +1057,13 @@ export class SandcastlePhaseRunner {
   }
 
   async execWithDeadline(command, milliseconds, signal, checkSandbox) {
-    let partialStdout = "";
-    let partialStdoutTruncated = false;
-    const execPromise = checkSandbox.exec(command, {
-      onLine: (line) => {
-        const next = `${partialStdout}${partialStdout ? "\n" : ""}${line}`;
-        if (next.length > PARTIAL_OUTPUT_LIMIT) {
-          partialStdout = next.slice(-PARTIAL_OUTPUT_LIMIT);
-          partialStdoutTruncated = true;
-        } else {
-          partialStdout = next;
-        }
-      },
-    });
-    let timer;
-    let abortHandler;
-    const interrupted = new Promise((_, reject) => {
-      timer = setTimeout(
-        () =>
-          reject(new Error("Deterministic check exceeded its 5-minute limit")),
-        milliseconds
-      );
-      abortHandler = () => reject(signal.reason ?? new Error("Run aborted"));
-      signal?.addEventListener("abort", abortHandler, { once: true });
-      if (signal?.aborted) abortHandler();
-    });
-    try {
-      return await Promise.race([execPromise, interrupted]);
-    } catch (error) {
-      const failure = error instanceof Error ? error : new Error(String(error));
-      failure.partialStdout = partialStdout;
-      failure.partialStdoutAvailable = true;
-      failure.partialStdoutTruncated = partialStdoutTruncated;
-      try {
-        await this.close();
-      } catch (closeError) {
-        failure.closeError =
-          closeError instanceof Error ? closeError.message : String(closeError);
-      }
-      throw failure;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", abortHandler);
-    }
+    return await execWithDeadline(
+      this,
+      command,
+      milliseconds,
+      signal,
+      checkSandbox
+    );
   }
 
   async readHead() {
@@ -1280,10 +1136,6 @@ function parseJson(text, description, where = "") {
 // zsh puts heredoc files under TMPPREFIX (default /tmp/zsh), which Seatbelt denies, so TMPDIR alone is not enough.
 function agentTempEnvironment(tempDirectory) {
   return { TMPDIR: tempDirectory, TMPPREFIX: join(tempDirectory, "zsh-") };
-}
-
-function shellQuote(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 async function chmodIfPresent(path) {
