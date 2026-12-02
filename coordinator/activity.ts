@@ -10,8 +10,12 @@ import {
   assertCanonicalAdmission,
   issueNeedsAttention,
   recordEnded,
+  type FactsRecord,
 } from "./activity/record-state.ts";
-import { savedSourceAssociation } from "./activity/source-association.ts";
+import {
+  savedSourceAssociation,
+  type SourceIssue,
+} from "./activity/source-association.ts";
 import {
   ACTIVITY_LABEL,
   ATTENTION_LABEL,
@@ -20,6 +24,9 @@ import {
   normalizeCreatedTracker,
   resolveActivityScope,
   synchronizeActivity,
+  type MadeTracker,
+  type SavedDiagnostic,
+  type WriterIdentity,
 } from "./activity/synchronisation.ts";
 
 export {
@@ -49,7 +56,45 @@ export {
   synchronizeActivity,
 } from "./activity/synchronisation.ts";
 
-const SKIP_EXPLANATIONS = {
+/** The injected activity request: the explicit source, the label transport and the reporting hooks. */
+export interface ActivityRequest {
+  source?: SourceIssue | null;
+  skipReason?: string;
+  createTracker: (request: { source?: SourceIssue }) => unknown;
+  canonicalDirectory: string;
+  warn?: (message: string) => void;
+  budgetMs?: number;
+  bookkeeping?: (diagnostic: SavedDiagnostic, save: () => unknown) => unknown;
+  unattended?: boolean;
+  clearAttention?: boolean;
+}
+
+/** The activity facts a run record carries for the current attempt (and its latest diagnostics). */
+interface ActivityAttempt {
+  label?: string;
+  policy?: string;
+  skipReason?: string;
+  attempt?: string;
+  managesAttention?: boolean;
+  acceptedAt?: string;
+  sync?: SavedDiagnostic | null;
+  attentionSync?: SavedDiagnostic | null;
+}
+
+/** The fields of a run record that this lifecycle controller reads and writes. */
+interface ActivityRunState {
+  status?: string;
+  publicationNeedsAttention?: unknown;
+  sourceAssociation?: SourceIssue | null;
+  activity?: ActivityAttempt | null;
+  activityHistory?: unknown[];
+  events?: unknown[];
+  writerIdentity?: WriterIdentity | null;
+}
+
+type AcceptedState = ActivityRunState & { activity: ActivityAttempt };
+
+const SKIP_EXPLANATIONS: Record<string, string> = {
   "alternate-state-directory":
     "the state directory is not the canonical one, so this run is unmanaged",
   "scope-unverifiable":
@@ -70,6 +115,12 @@ export async function admitActivity({
   taskId,
   statePath,
   persist,
+}: {
+  activity: ActivityRequest;
+  stateDirectory: string;
+  taskId: string;
+  statePath: string;
+  persist: (path: string, state: ActivityRunState) => unknown;
 }) {
   const warn = activity.warn ?? (() => {});
   const budgetMs = activity.budgetMs ?? SYNC_BUDGET_MS;
@@ -88,29 +139,33 @@ export async function admitActivity({
   if (!skipReason)
     await assertCanonicalAdmission({ stateDirectory, selectedTaskId: taskId });
 
-  let state;
-  let attempt;
+  let state: AcceptedState;
+  let attempt: string | undefined;
   let enabled = false;
 
-  const facts = (want, requiresEnd) => async () => {
-    let saved;
-    try {
-      saved = JSON.parse(await readFile(statePath, "utf8"));
-    } catch {
-      return null;
-    }
-    if (saved.activity?.attempt !== attempt) return null;
-    if (!saved.sourceAssociation) return null;
-    // An Explore record has no engine status: it ends when its final-end evidence is saved.
-    const ended = recordEnded(saved);
-    const running =
-      recordKind(saved) === "explore" ? !ended : saved.status === "running";
-    // The saved attempt must own the requested running or terminal projection.
-    if (requiresEnd ? !ended : !running) return null;
-    return { source: saved.sourceAssociation, desired: want };
-  };
+  const facts =
+    (want: "present" | "absent", requiresEnd: boolean) => async () => {
+      let saved: FactsRecord;
+      try {
+        saved = JSON.parse(await readFile(statePath, "utf8")) as FactsRecord;
+      } catch {
+        return null;
+      }
+      if (saved.activity?.attempt !== attempt) return null;
+      if (!saved.sourceAssociation) return null;
+      // An Explore record has no engine status: it ends when its final-end evidence is saved.
+      const ended = recordEnded(saved);
+      const running =
+        recordKind(saved) === "explore" ? !ended : saved.status === "running";
+      // The saved attempt must own the requested running or terminal projection.
+      if (requiresEnd ? !ended : !running) return null;
+      return { source: saved.sourceAssociation, desired: want };
+    };
 
-  const record = async (diagnostic, field) => {
+  const record = async (
+    diagnostic: SavedDiagnostic,
+    field: "sync" | "attentionSync"
+  ) => {
     if (state.activity.attempt !== attempt)
       throw new Error("a later attempt owns this record");
     // A diagnostic that was not saved is never left in memory, where a later save would make it a claim.
@@ -137,17 +192,22 @@ export async function admitActivity({
   // The writer identity of a transport built for this run alone (a task-file run has no report writers), saved with
   // the run as the writers' would be. It is only remembered here and saved by `record`, inside the live attempt: a
   // construction that finishes after its budget ended never touches saved state.
-  let builtIdentity;
-  const createTracker = async ({ signal } = {}) => {
+  let builtIdentity: WriterIdentity | undefined;
+  const createTracker = async ({ signal }: { signal?: AbortSignal } = {}) => {
     const { tracker, identity } =
-      normalizeCreatedTracker(await activity.createTracker({ source })) ?? {};
+      normalizeCreatedTracker(
+        (await activity.createTracker({ source })) as MadeTracker
+      ) ?? {};
     if (identity && !signal?.aborted) builtIdentity = identity;
     return tracker;
   };
 
   const synchronize = async (
-    want,
-    { label = ACTIVITY_LABEL, ended = want === "absent" } = {}
+    want: "present" | "absent",
+    {
+      label = ACTIVITY_LABEL,
+      ended = want === "absent",
+    }: { label?: string; ended?: boolean } = {}
   ) => {
     const outcome = await synchronizeActivity({
       createTracker,
@@ -175,8 +235,8 @@ export async function admitActivity({
   };
 
   return {
-    async accept(loaded) {
-      state = loaded;
+    async accept(loaded: ActivityRunState) {
+      state = loaded as AcceptedState;
       const saved = state.sourceAssociation;
       const supplied = source;
       // A changed association was refused before the run was reopened; here only a legacy record can be missing it.
@@ -231,7 +291,7 @@ export async function admitActivity({
       else if (
         state.activity.managesAttention &&
         !["confirmed", "unchanged"].includes(
-          state.activity.attentionSync?.status
+          state.activity.attentionSync?.status as string
         )
       )
         await synchronize("absent", { label: ATTENTION_LABEL, ended: true });

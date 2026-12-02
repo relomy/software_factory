@@ -24,16 +24,19 @@ interface Tracker {
 }
 
 /** The writer identity of a transport that was built for one run alone. */
-interface WriterIdentity {
+export interface WriterIdentity {
   mode: string;
   login?: string | null;
 }
 
 /** What a `createTracker` returns: a bare tracker, or `{ tracker, identity }`. */
-interface CreatedTracker extends Partial<Tracker> {
+export interface CreatedTracker extends Partial<Tracker> {
   tracker?: Tracker;
   identity?: WriterIdentity | null;
 }
+
+/** What a `createTracker` may hand back, before `normalizeCreatedTracker` reads it. */
+export type MadeTracker = CreatedTracker | null | undefined;
 
 /** The current authoritative local facts: the explicit source and whether the label should be present. */
 interface ActivityFacts {
@@ -47,6 +50,9 @@ interface Diagnostic {
   status: string;
   detail?: string;
 }
+
+/** A diagnostic as it is saved with a run: `at` and `attempt` are added then. */
+export type SavedDiagnostic = Diagnostic & { at?: string; attempt?: string };
 
 /**
  * Normalizes what a `createTracker` returns: a bare tracker, or `{ tracker, identity }` when the transport was built

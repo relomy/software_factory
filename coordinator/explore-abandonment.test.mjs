@@ -8,7 +8,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { repairActivity } from "./activity-repair.mjs";
-import { exploreResolved } from "./activity.mjs";
+import { exploreResolved } from "./activity.ts";
 import { fakeTracker, operations } from "./activity-fixtures.mjs";
 import { abandonSaved } from "./activity-repair-fixtures.mjs";
 import { LABEL, withExploreFixture } from "./explore-activity-fixtures.mjs";

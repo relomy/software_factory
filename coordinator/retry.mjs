@@ -3,7 +3,7 @@ import {
   publicationIntent,
 } from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.ts";
-import { isSourceAssociation } from "./activity.mjs";
+import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;

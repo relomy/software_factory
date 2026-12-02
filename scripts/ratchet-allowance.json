@@ -77,9 +77,6 @@
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
@@ -582,8 +579,8 @@
     "typescript-only": 1
   },
   "coordinator/review-admission.ts": {
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 4
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 1
   },
   "coordinator/review-comparison.mjs": {
     "typescript-only": 1
@@ -592,9 +589,7 @@
     "typescript-only": 1
   },
   "coordinator/review-publication.ts": {
-    "quality(no-object-parameters)": 1,
-    "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-member-access)": 1
+    "quality(no-object-parameters)": 1
   },
   "coordinator/review-request.mjs": {
     "typescript-only": 1

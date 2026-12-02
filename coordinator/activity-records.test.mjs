@@ -6,7 +6,7 @@ import {
   isSourceAssociation,
   recordEnded,
   recordResolved,
-} from "./activity.mjs";
+} from "./activity.ts";
 import { recordKind } from "./execution-run.ts";
 
 const explore = (extra = {}) => ({

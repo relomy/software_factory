@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { normalizeSourceIssue } from "./activity.mjs";
+import { normalizeSourceIssue } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import {
   publicationBranch,
