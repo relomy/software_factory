@@ -5,15 +5,21 @@ import type { Finding } from "./test-inventory-finding.ts";
 import type { ImportDeclaration } from "./test-inventory-import-syntax.ts";
 import { unquote } from "./test-inventory-unquote.ts";
 
+/** A relative specifier resolved against the importing file; undefined for a package. */
+export function resolveLocal(
+  file: string,
+  quotedSpecifier: string
+): string | undefined {
+  const specifier = unquote(quotedSpecifier);
+  if (!specifier.startsWith("./") && !specifier.startsWith("../"))
+    return undefined;
+  return posix.normalize(posix.join(posix.dirname(file), specifier));
+}
+
 export function localImportPath(
   declaration: ImportDeclaration
 ): string | undefined {
-  const specifier = unquote(declaration.specifier);
-  if (!specifier.startsWith("./") && !specifier.startsWith("../"))
-    return undefined;
-  return posix.normalize(
-    posix.join(posix.dirname(declaration.file), specifier)
-  );
+  return resolveLocal(declaration.file, declaration.specifier);
 }
 
 export function targetOf(
