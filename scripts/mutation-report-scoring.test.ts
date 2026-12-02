@@ -5,7 +5,7 @@ import {
   assessReport,
   summaryMarkdown,
   undetectedMutations,
-} from "./mutation.mjs";
+} from "./mutation.ts";
 
 const report = (...statuses: string[]) => ({
   files: {

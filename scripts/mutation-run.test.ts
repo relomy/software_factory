@@ -9,7 +9,7 @@ import {
   remainingMilliseconds,
   strykerConfiguration,
   workerCount,
-} from "./mutation.mjs";
+} from "./mutation.ts";
 import { directory } from "./test-support/mutation-repository.ts";
 
 // A mutant that hangs the code under test must fail an assertion here; see

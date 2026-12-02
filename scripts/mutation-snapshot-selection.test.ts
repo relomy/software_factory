@@ -15,7 +15,7 @@ import {
   assertIndexUnchanged,
   exportSnapshot,
   selectSnapshot,
-} from "./mutation.mjs";
+} from "./mutation.ts";
 import { directory, repository } from "./test-support/mutation-repository.ts";
 
 test("staged snapshot preserves partial staging, tests and source git state", async (t) => {

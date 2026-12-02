@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hangBounds } from "./hang-bounds.ts";
-import { baselineKind, evaluate as rawEvaluate } from "./mutation.mjs";
+import { baselineKind, evaluate as rawEvaluate } from "./mutation.ts";
 import { directory } from "./test-support/mutation-repository.ts";
 
 // A mutant that hangs the code under test must fail an assertion here; see

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { hangBounds } from "./hang-bounds.ts";
-import { evaluate } from "./mutation.mjs";
+import { evaluate } from "./mutation.ts";
 
 const mutationEnv = { MUTATION_COVERAGE_DIRECTORY: "/tmp/coverage" };
 const never = () => new Promise<never>(() => {});

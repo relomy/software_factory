@@ -10,7 +10,7 @@ import {
   main as rawMain,
   runMutation as rawRunMutation,
   selectSnapshot,
-} from "./mutation.mjs";
+} from "./mutation.ts";
 import {
   directory,
   pathsRepository,

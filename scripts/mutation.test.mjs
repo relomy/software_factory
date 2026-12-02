@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
-import { selectSnapshot, exportSnapshot, runMutation } from "./mutation.mjs";
+import { selectSnapshot, exportSnapshot, runMutation } from "./mutation.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 function repository(t) {

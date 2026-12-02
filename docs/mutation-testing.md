@@ -76,7 +76,7 @@ Excluded targets:
 - `scripts/mutation-node-runner.mjs`, `scripts/mutation-node-preload.mjs` and
   `scripts/mutation-node-reporter.mjs`: the Stryker test-runner plugin. They run only
   inside test runs, as test machinery, and are excluded by exact path (no glob).
-  `scripts/mutation.mjs` itself remains a target, and so does its split folder
+  `scripts/mutation.ts` itself remains a target, and so does its split folder
   `scripts/mutation/` (`scripts/mutation/snapshot.ts`, `scripts/mutation/report.ts` and
   `scripts/mutation/run.ts` so far); its selection, policy, scoring and run logic is
   covered by direct unit tests: for snapshot selection
@@ -176,15 +176,21 @@ deadline and cancellation kill the active command's process group and remove
 disposable storage. Detached descendants can escape process groups; this is the same
 best-effort cleanup limit as other repository checks.
 
-Mutating `scripts/mutation.mjs` itself (617 mutants, measured before the file was split
-into `scripts/mutation/`) takes about 10.5 minutes at four workers with 89.5% killed
-(551 killed, 49 survived, 16 uncovered, none invalid, timed out or infrastructure),
-using fast in-process unit tests (`scripts/mutation-orchestration.test.mjs`,
+Mutating the tool itself (`scripts/mutation.ts` and its split folder `scripts/mutation/`:
+`snapshot.ts`, `report.ts` and `run.ts`, named by exact path) was measured once after
+the rename to `.ts`, at four workers on a 12-core macOS host (2026-12-02): 710 mutants,
+89.9% killed (638 killed, 55 survived, 17 uncovered, none invalid, timed out or
+infrastructure) in about 10.4 minutes, with a 92 s clean baseline. Per file:
+`scripts/mutation.ts` 146 mutants, 80.8%; `scripts/mutation/snapshot.ts` 291, 94.2%;
+`scripts/mutation/report.ts` 176, 93.2%; `scripts/mutation/run.ts` 97, 84.5%. This
+replaces the 617 mutants, 89.5% and 10.5 minutes measured on the unsplit file. The
+run also proves that the child processes, which spawn the file by path
+(`scripts/mutation.ts evaluate` and `worker`), work under Node type stripping. It uses
+fast in-process unit tests (`scripts/mutation-orchestration.test.mjs`,
 `scripts/mutation-run.test.ts`, `scripts/mutation-snapshot-selection.test.ts`,
 `scripts/mutation-snapshot-paths.test.ts`, `scripts/mutation-snapshot-entries.test.ts`,
-`scripts/mutation-report-scoring.test.ts`, `scripts/mutation-report-baseline.test.ts`).
-The mutant count, killed share and time have not been re-measured since the split;
-#533 re-measures them once. Hanging mutants must fail an assertion
+`scripts/mutation-report-scoring.test.ts`, `scripts/mutation-report-baseline.test.ts`,
+`scripts/hang-bounds.test.ts`). Hanging mutants must fail an assertion
 quickly in those tests; a hang that ends as a timeout or cancelled test is never a
 kill and fails the gate.
 
@@ -196,7 +202,7 @@ covering test file per mutant without stopping at the first failure was roughly 
 times slower and could not finish. Budget roughly 3.5 s per mutant plus about three
 minutes of fixed cost: the thirty-minute budget fits on the order of 450 mutants
 (a few hundred lines of changed production code). Mutating files that the slowest
-tests cover, such as `scripts/mutation.mjs` (covered by Stryker-in-Stryker tests),
+tests cover, such as `scripts/mutation.ts` (covered by Stryker-in-Stryker tests),
 costs much more per mutant.
 
 Large diffs may exceed the budget and fail (status `error`). No mutant sampling,

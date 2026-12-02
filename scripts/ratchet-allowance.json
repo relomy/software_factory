@@ -895,10 +895,6 @@
   "scripts/mutation-orchestration.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/mutation.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "scripts/mutation.test.mjs": {
     "typescript-only": 1
   },
