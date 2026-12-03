@@ -13,6 +13,7 @@ import {
   nativeSandboxOptions,
 } from "../native-sandbox-options.mjs";
 import { observeSetup } from "../phase-observations.mjs";
+import type { PhaseContext } from "../run-task-types.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
 import type { Diagnostics } from "./diagnostics.ts";
 import { checkHostInputs } from "./host-input-checks.ts";
@@ -31,13 +32,13 @@ type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
 type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 // `nativeSandboxOptions` infers `never[]` from the `[]` defaults of its paths and mounts, so they are typed so here.
 type PathList = (directory: string, names: string[]) => Promise<never[]>;
-type Outcome = ((outcome: unknown) => unknown) | undefined;
 // The phase context's recorders and observation that opening the workspace reports to, as one record.
-export interface WorkspaceRecorders {
-  recordSandboxHooks?: Outcome;
-  recordSandcastleIgnore?: Outcome;
-  observation?: unknown;
-}
+export type WorkspaceRecorders = Partial<
+  Pick<
+    PhaseContext,
+    "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
+  >
+>;
 // The adapters the sandboxes open with: the runner passes its own fields, which stay assignable (sandcastle-runner.ts).
 export type SandboxAdapters = Pick<
   RunnerSettings,
@@ -106,10 +107,7 @@ export class TaskWorkspace<Sandbox> {
   adopt({
     runRepository,
     recordTaskWorkspace,
-  }: {
-    runRepository?: RunRepository;
-    recordTaskWorkspace?: (path: string) => unknown;
-  }) {
+  }: Pick<PhaseContext, "runRepository" | "recordTaskWorkspace">) {
     if (!runRepository) return;
     const path = resolve(runRepository.repositoryPath);
     if (this.#sandbox || this.#runRepository) {

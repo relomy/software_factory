@@ -28,6 +28,42 @@ export interface PhaseRunner {
   run(name: string, context: object): Promise<unknown>;
 }
 
+// The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
+// check-correction.ts for a baseline checks run (`baseline`, with `head` the starting commit). The engine passes more
+// (the task and its identities), and the phase's own inputs; the prompt inputs below are those prompts.mjs reads.
+export interface PhaseContext {
+  signal?: AbortSignal;
+  currentHead?: string;
+  head?: string;
+  baseline?: boolean;
+  checkAttempt?: number;
+  phaseAttempt?: number;
+  modelSelection?: { provider: string; model: string };
+  observation: unknown;
+  readyForFirstTurn?: () => Promise<void>;
+  captureEvidence?: (
+    evidence: unknown
+  ) => Promise<{ path?: string; absolutePath?: string } | undefined>;
+  recordContinuation?: (record: unknown) => Promise<void>;
+  recordSourceGitNotes: (notes: unknown) => void;
+  recordSandboxHooks?: (outcome: unknown) => unknown;
+  recordSandcastleIgnore?: (outcome: unknown) => unknown;
+  runRepository?: {
+    repositoryPath: string;
+    sourcePath?: string;
+    sourceCommonDirectory?: string;
+  };
+  recordTaskWorkspace?: (path: string) => unknown;
+  startingCommit?: string;
+  reviewBase?: string;
+  discussion?: unknown[];
+  findings?: unknown[];
+  pullRequest?: { title?: string; body?: string };
+  draftDirectory?: string;
+  evidenceDirectory?: string;
+  browserValidation?: string;
+}
+
 // What an observer receives and may flush; it never decides execution.
 export interface RunObserver {
   [kind: string]: ((facts: object) => unknown) | undefined;

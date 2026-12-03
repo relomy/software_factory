@@ -20,6 +20,7 @@ import {
 } from "./sandcastle-runner/check-execution.ts";
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
+import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
@@ -131,7 +132,7 @@ export class SandcastlePhaseRunner {
     this.#workspace.sandbox = sandbox;
   }
 
-  async run(phase: string, context: Parameters<typeof run>[2]) {
+  async run(phase: string, context: PhaseContext) {
     return await run(this, phase, context);
   }
 
@@ -200,10 +201,7 @@ export class SandcastlePhaseRunner {
     return await prepareCheckEnvironment(this, sandbox);
   }
 
-  async runAgentPhase(
-    phase: string,
-    context: Parameters<typeof runAgentPhase>[2]
-  ) {
+  async runAgentPhase(phase: string, context: PhaseContext) {
     return await runAgentPhase(this, phase, context);
   }
 

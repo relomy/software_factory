@@ -23,10 +23,10 @@ interface CheckSandbox {
   ) => Promise<CommandResult>;
 }
 
-// The attempt a check run belongs to; `head` is the baseline commit for a baseline run.
+// The attempt a check run belongs to; `head` is the baseline commit, set for a baseline run only.
 interface CheckContext {
   baseline?: boolean;
-  head: string;
+  head?: string;
   checkAttempt?: number;
   currentHead?: string;
   signal?: AbortSignal;
@@ -53,7 +53,7 @@ interface ChecksRunner extends ChecksInRunner {
   taskSandboxes:
     | {
         withBaselineChecks: (
-          head: string,
+          head: string | undefined,
           run: (sandbox: CheckSandbox) => Promise<unknown>,
           aroundBaselineChecks: AroundChecks,
           setup: (record: unknown) => void
