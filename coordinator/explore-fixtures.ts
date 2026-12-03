@@ -9,9 +9,9 @@ import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs"
 // The fake adapter the fixture builds: only the members the tests replace or spread. What each returns is `unknown`
 // because the tests deliberately return malformed values (a missing issue, a comment without an id).
 export interface FixtureGithub {
-  identity: { mode: string; login: string };
+  identity: { mode: string; login: string | null };
   getIssue: (issue: number) => Promise<unknown>;
-  listComments: () => Promise<unknown[]>;
+  listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
 }
 

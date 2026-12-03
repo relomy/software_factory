@@ -1,0 +1,141 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.mjs";
+import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createGhRunner } from "./gh.mjs";
+
+/** A rejected gh call, as far as these tests read it. */
+interface GhFailure {
+  status?: number;
+  exitCode?: number;
+  message: string;
+}
+
+test("a cancelled coordinator stops a GitHub command through its abort signal", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const gh = createGhRunner({ command: process.execPath });
+  await assert.rejects(gh(["-e", ""], { signal: controller.signal }), {
+    name: "AbortError",
+  });
+});
+
+test("a GitHub command does not inherit Langfuse variables", async () => {
+  const names = [
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_ENABLED",
+  ];
+  const saved = Object.fromEntries(
+    names.map((name) => [name, process.env[name]])
+  );
+  for (const name of names) process.env[name] = "synthetic-value";
+  try {
+    const gh = createGhRunner({ command: process.execPath });
+    const out = await gh([
+      "-e",
+      "process.stdout.write(Object.keys(process.env).filter((k) => k.startsWith('LANGFUSE_')).join(','))",
+    ]);
+    assert.equal(out, "");
+  } finally {
+    for (const name of names)
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+  }
+});
+
+test("real runner executes the configured gh executable with env and stdin", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-"));
+  try {
+    const script = join(dir, "gh");
+    await writeFile(
+      script,
+      '#!/bin/sh\nprintf "%s|%s|" "$GH_TOKEN" "$*"\ncat\n'
+    );
+    await chmod(script, 0o755);
+    const run = createGhRunner({ command: script, env: { GH_TOKEN: "abc" } });
+    assert.equal(await run(["a", "b"], { input: "in" }), "abc|a b|in");
+    const failing = join(dir, "bad");
+    await writeFile(failing, "#!/bin/sh\necho oops >&2\nexit 3\n");
+    await chmod(failing, 0o755);
+    await assert.rejects(createGhRunner({ command: failing })(["x"]), /oops/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("real runner exposes a bounded HTTP status without changing the failure message or exit code", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-"));
+  try {
+    const failing = join(dir, "bad");
+    await writeFile(
+      failing,
+      "#!/bin/sh\necho 'gh: Not Found (HTTP 404)' >&2\nexit 1\n"
+    );
+    await chmod(failing, 0o755);
+    await assert.rejects(
+      createGhRunner({ command: failing })(["api"]),
+      (error: GhFailure) => {
+        assert.equal(error.status, 404);
+        assert.equal(error.exitCode, 1);
+        assert.match(error.message, /gh: Not Found \(HTTP 404\)/);
+        return true;
+      }
+    );
+    const noCode = join(dir, "no-code");
+    await writeFile(
+      noCode,
+      "#!/bin/sh\necho 'permission denied' >&2\nexit 1\n"
+    );
+    await chmod(noCode, 0o755);
+    await assert.rejects(
+      createGhRunner({ command: noCode })(["api"]),
+      (error: GhFailure) => {
+        assert.equal(Object.hasOwn(error, "status"), false);
+        assert.equal(error.exitCode, 1);
+        return true;
+      }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("real runner parses only a trailing bounded HTTP marker", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-status-trailing-"));
+  try {
+    await Promise.all(
+      [
+        ["mention", "see http 404 docs\\ngh: Forbidden (HTTP 403)", 403],
+        [
+          "earlier-marker",
+          "Earlier (HTTP 404)\\ngh: Forbidden (HTTP 403)",
+          403,
+        ],
+        ["missing-marker", "see HTTP 404 docs", undefined],
+        ["out-of-range", "gh: Error (HTTP 999)", undefined],
+      ].map(async ([name, stderr, expected]) => {
+        const failing = join(dir, name as string);
+        await writeFile(
+          failing,
+          `#!/bin/sh\nprintf '%b\\n' '${stderr}' >&2\nexit 1\n`
+        );
+        await chmod(failing, 0o755);
+        await assert.rejects(
+          createGhRunner({ command: failing })(["api"]),
+          (error: GhFailure) => {
+            if (expected === undefined)
+              assert.equal(Object.hasOwn(error, "status"), false);
+            else assert.equal(error.status, expected);
+            return true;
+          }
+        );
+      })
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
