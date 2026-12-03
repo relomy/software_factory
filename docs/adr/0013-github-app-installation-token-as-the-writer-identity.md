@@ -1,6 +1,6 @@
 # 0013: A GitHub App installation token is the factory's writer identity
 
-Status: proposed 2026-12-02 (operator decision on [#614](https://github.com/relomy/software_factory/issues/614)). Implementation follows after the spike under Open items. Supersedes the rejected alternative "A GitHub App writer identity" in [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and amends its "single trusted writer" wording.
+Status: proposed 2026-12-02 (operator decision on [#614](https://github.com/relomy/software_factory/issues/614)). The 2026-12-03 spike results are recorded under Open items; implementation follows once the remaining open items are settled. Supersedes the rejected alternative "A GitHub App writer identity" in [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and amends its "single trusted writer" wording.
 
 ## Context
 
@@ -31,14 +31,15 @@ The evidence is in [#614](https://github.com/relomy/software_factory/issues/614)
 - **Docs follow with the implementation**, not with this ADR: `writer-identity.md`, `ci.md` (token scoping, owner gate, forwarded provisioning), `GLOSSARY.md`, `architecture.md` pointers.
 - Out of scope: the read-only private-git setup PAT, `dk_results` implement and review, onboarding the two held repositories.
 
-## Open items for a spike before implementation
+## Open items
 
-These are unverified, not decisions.
+The 2026-12-03 spike (a throwaway App on `relomy/dk_results`, evidence in `app-spike-2026-12-03.md` in the software_factory wiki attachments; [#614](https://github.com/relomy/software_factory/issues/614)) resolved items 1 to 3 and confirmed the gap in item 5. Items 4, 6 and 7 stay open, and item 8 is new. These are unverified unless marked resolved, not decisions.
 
-1. Behaviour of `GET /user` with an installation token (expected to fail), and the identity source that replaces it: the configured App slug, or `GET /app` with the JWT.
-2. Commit authorship. The coordinator sets none in production; whether commits take the operator's identity, and whether to set the bot's noreply identity.
-3. Branch protection, rulesets and required reviews against App-authored pull requests and pushes, and whether CI triggers as expected.
-4. Hand-rolled RS256 JWT with `node:crypto` and one `fetch` (recommended in the report) versus `@octokit/auth-app`.
-5. Token lifetime against resumed or retried runs, and whether the `push-output.ts` redaction pattern covers GitHub's stateless `ghs_APPID_JWT` token format.
-6. One App for all repositories or one per repository, and the registry shape for installation IDs.
-7. Pass the token in memory, or write an ephemeral token file to keep `--writer-token-file` semantics.
+1. **Resolved by the 2026-12-03 spike.** Identity source. `GET /user` with an installation token returns 403 (`Resource not accessible by integration`). `GET /app` with the JWT returns 200 with `slug` and `id`, so the writer login is `<slug>[bot]`. `GET /users/<slug>[bot]` returns the bot user id (type `Bot`).
+2. **Resolved as a required change by the 2026-12-03 spike.** Commit authorship. With the operator's global git identity in place, a commit pushed with the App token is attributed to the operator (`author.login` and `committer.login` both `relomy`); authorship follows the commit identity, not the push credential. The coordinator must set author and committer to the bot noreply identity `<id>+<slug>[bot]@users.noreply.github.com` (id from `/users/<slug>[bot]`), which attributed both to `<slug>[bot]`. Commits stay unsigned.
+3. **Resolved for `dk_results` by the 2026-12-03 spike.** The App's pull request was authored by the bot, the operator approved it (`reviewDecision: APPROVED`), and CI started with no `action_required` (fork-approval policy `first_time_contributors`). `dk_results` has no branch protection, no rulesets and no rules for `main`. Repositories that do have protection, rulesets or required reviews are not yet tested.
+4. Hand-rolled RS256 JWT with `node:crypto` and one `fetch` (recommended in the report) versus `@octokit/auth-app`. The spike used the hand-rolled form without a dependency and it worked; the choice is not yet decided.
+5. Token lifetime against resumed or retried runs: still open (the token's `expires_at` is one hour; resume and retry were not tested). **The redaction gap is confirmed by the 2026-12-03 spike.** The installation token is the stateless format `ghs_<appid>_<JWT-like>` (390 characters) containing `.` and `-`, so the `push-output.ts` pattern matches the prefix but leaves a residual after replacement. Exact-value redaction of `FACTORY_WRITER_TOKEN` covers a verbatim leak, but a substring or URL-encoded form would leave part of the token visible. [#644](https://github.com/relomy/software_factory/issues/644) tracks the pattern change.
+6. One App for all repositories or one per repository, and the registry shape for installation IDs. The spike tested a single installation.
+7. Pass the token in memory, or write an ephemeral token file to keep `--writer-token-file` semantics. The spike passed it as an env-only git header and it never appeared in argv; the choice is still open.
+8. **New.** Activity-label noise in source repositories. Any `labeled` or `unlabeled` event restarts CI, and the forwarded `Factory dispatch` run in `dk_results` (`pull_request_target`) ended `startup_failure` (run 47093373627) when the App added `agent:in-progress`. Earlier `startup_failure` runs (47016646477, 47081430321) predate the repository Actions policy the operator added on 2026-12-03, which allows `issues` and `pull_request_target` for `factory-dispatch.yml` with actors limited to `relomy`; after it, `relomy`'s run 47083503728 succeeded. The likely cause is that the policy blocks the App as actor; this is unverified. If so, App-written activity labels on pull requests may leave a failed `Factory dispatch` run each time in the source repositories' Actions. Decide whether to allow the App actor in the policy, skip the label write, or accept the noise.
