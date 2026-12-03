@@ -113,6 +113,7 @@ export async function readClaudeToken({
   }
 }
 
+/** @param {string} path @returns {Promise<string>} */
 export async function realpathOrOriginal(path) {
   try {
     return await realpath(path);
