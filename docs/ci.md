@@ -29,6 +29,21 @@ GITHUB_REPOSITORY=relomy/software_factory GITHUB_TOKEN="$(gh auth token)" \
 
 `--body-file -` reads stdin. It exits non-zero and names each unmarked `#N`; a clean body exits 0. Only an unmarked `#N` needs the API (to tell a pull request from an issue), so `GITHUB_REPOSITORY` and `GITHUB_TOKEN` matter only then.
 
+#### Claude Code hook
+
+A `PreToolUse` hook in the committed `.claude/settings.json` runs `scripts/pr-reference-hook.ts` before each Bash command in a Claude Code session in this repository (worktrees included; `${CLAUDE_PROJECT_DIR}` is the session's project root). It applies the same rule as the CI step, through `scripts/pr-issue-references.mjs`, to:
+
+- `gh pr create` and `gh pr edit` with `--body`/`-b` or `--body-file`/`-F` (a path, or `-` with a here-document): the body on the command line. Commands inside `&&`, `;`, `|` and `cd dir && ...` chains are found; so is the `--body "$(cat <<'EOF' ... EOF)"` form.
+- `gh pr merge <number|url|branch>` (or no argument, for the current branch): the pull request's current body, read with `gh pr view`. This is the check that closes the gap above, because merging is when `Fixes #N` closes issues.
+
+On an unmarked `#N` the hook exits 2, which blocks the command, and its stderr names each `#N`. Fix the body, then run the command again.
+
+It allows the command, saying nothing, when the body has no unmarked `#N` or the command is not one of these. Accepted gaps:
+
+- A command with no body flag (`gh pr create --fill`, `gh pr edit --title`) has no body to check, so it is allowed. A merge always has one, so it is always checked.
+- When the check cannot run, the hook fails open: it allows the command with a stderr warning. This covers `gh auth token` or the API failing, an unreadable `--body-file`, and a body the shell expands (`--body "$BODY"`, `$(...)`, piped stdin), which the hook does not run. A broken hook or an outage should not stop all PR work, and the CI step still checks the body on each push.
+- Only Claude Code sessions in this repository are covered. Codex agents, a terminal `gh`, a nested shell (`bash -c "gh pr ..."`) and the GitHub web UI are not; the CI step is the check that applies to everyone, at open and on each push.
+
 ## Runner selection
 
 `ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
