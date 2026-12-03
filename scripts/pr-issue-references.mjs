@@ -4,7 +4,7 @@
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
 //
 // Two modes: with PR_NUMBER it checks the pull request's current body from the
-// API (the `PR issue references` workflow); with `--body-file <path|->` it
+// API (the issue-reference step of the CI job); with `--body-file <path|->` it
 // checks a draft body before `gh pr create`.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
