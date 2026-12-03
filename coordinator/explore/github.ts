@@ -66,12 +66,15 @@ export async function createExploreGithub({
   gh = createGhRunner(),
   signal,
   strictIdentity = false,
+  identity: established,
 }: {
   repo: string;
   env?: Record<string, string | undefined>;
   gh?: Gh;
   signal?: AbortSignal;
   strictIdentity?: boolean;
+  /** An identity the writer source established itself (the GitHub App's `<slug>[bot]`); no login lookup. */
+  identity?: { mode: string; login: string };
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   // A caller-supplied signal (a label synchronization's own budget) wins over the investigation's.
@@ -86,6 +89,7 @@ export async function createExploreGithub({
     credential,
     gh: boundedGh,
     strictIdentity,
+    identity: established,
   } as IdentityOptions);
   // A transient lookup failure must not leave a successfully posted report
   // unattributed. Resolve before rendering so saved and posted bodies agree.

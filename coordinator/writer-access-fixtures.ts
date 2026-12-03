@@ -18,31 +18,35 @@ export const git = (cwd: string, ...args: string[]) =>
     env: gitChildEnv(),
   }).trim();
 
-export async function writerFixture(
-  t: TestContext,
-  { origin = "https://github.com/example/fixture.git" } = {}
-) {
+// An owner-only private directory (mkdtemp creates it 0700) under the isolated home, removed after the test.
+export async function privateDirectory(t: TestContext) {
+  const directory = await mkdtemp(join(homedir(), ".factory-writer-private-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+export async function writerFixture(t: TestContext) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), ".factory-writer-test-"))
   );
-  // mkdtemp creates the directory owner-only (0700).
-  const privateDirectory = await mkdtemp(
-    join(homedir(), ".factory-writer-private-")
-  );
-  t.after(async () => {
-    await rm(root, { recursive: true, force: true });
-    await rm(privateDirectory, { recursive: true, force: true });
-  });
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = await privateDirectory(t);
   const repo = createScratchRepo(join(root, "source"));
-  git(repo, "remote", "add", "origin", origin);
+  git(
+    repo,
+    "remote",
+    "add",
+    "origin",
+    "https://github.com/example/fixture.git"
+  );
   git(repo, "commit", "--allow-empty", "-qm", "seed");
-  const tokenFile = join(privateDirectory, "writer");
+  const tokenFile = join(directory, "writer");
   await writeFile(tokenFile, `${SYNTHETIC_WRITER_TOKEN}\n`, { mode: 0o600 });
   return {
     root,
     repo,
     state: join(root, "state"),
-    privateDirectory,
+    privateDirectory: directory,
     tokenFile,
   };
 }

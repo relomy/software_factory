@@ -51,11 +51,13 @@ export async function main(
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
+    fetch,
   }: MainDependencies = {}
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await writerAccess(args, {
     gh,
+    fetch,
     stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
@@ -88,6 +90,8 @@ export async function main(
           gh: session.gh,
           strictIdentity: session.strictIdentity,
           access: hostAccess,
+          // A writer source that establishes its own identity (the GitHub App's bot); no login lookup.
+          identity: session.identity,
         });
     createWriters = bind(createWriters);
     createActivityTracker = bind(createActivityTracker);

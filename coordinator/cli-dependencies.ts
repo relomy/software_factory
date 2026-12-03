@@ -21,6 +21,8 @@ export interface MainDependencies {
   reportProcessLifecycle?: boolean;
   observeProcess?: typeof observeStatusProcess;
   coordinatorIdentity?: unknown;
+  /** The GitHub App API transport of the App writer source; the global `fetch` by default. */
+  fetch?: typeof fetch;
 }
 
 // What `executeRun` takes; `main` hands it everything but the run's summary callbacks.

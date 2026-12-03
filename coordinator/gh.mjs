@@ -19,12 +19,16 @@ import { createGhTracker } from "./gh/tracker.ts";
 export { createGhRunner };
 export { createGhTracker };
 
-// Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
+// Returns { mode: "explicit-credential" | "gh-fallback" | "github-app", login: string | null }. Never contains the token.
+// A writer source that establishes its own identity passes it as `identity`: the GitHub App's installation token
+// cannot read `GET /user`, so its `<slug>[bot]` login, confirmed by the installation, satisfies the strict rule.
 export async function resolveWriterIdentity({
   credential,
   strictIdentity = false,
   gh = createGhRunner(),
+  identity = undefined,
 } = {}) {
+  if (identity) return identity;
   const token = credentialToken(credential);
   let login = null;
   try {
