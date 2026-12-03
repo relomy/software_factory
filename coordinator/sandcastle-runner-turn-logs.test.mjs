@@ -35,7 +35,6 @@ for (const [name, stdout, accepted] of [
       await writeFile(rawPath, raw);
       return { stdout, commits: [], iterations: [] };
     });
-    h.runner.diagnosticsDirectory = h.runner.runtimeDirectory;
     try {
       const result = h.runner.run("review", h.context);
       if (accepted) await result;
@@ -56,27 +55,33 @@ for (const resumed of [false, true]) {
     const raw =
       "Run complete: reached 1 iteration(s) without completion signal.\n";
     const paths = [];
-    const h = await agentPhaseHarness(async (options) => {
-      paths.push(options.logging.path);
-      await writeFile(options.logging.path, raw);
-      return {
-        stdout: resumed ? "no block" : IMPLEMENTED,
-        commits: [],
-        iterations: [],
-        resume: async (_prompt, callOptions) => {
-          paths.push(callOptions.logging.path);
-          await writeFile(callOptions.logging.path, raw);
-          return { stdout: IMPLEMENTED, commits: [], iterations: [] };
-        },
-      };
-    });
-    h.runner.diagnosticsDirectory = h.runner.runtimeDirectory;
-    h.runner.guard = {
-      around: async (work) => {
-        await work();
-        throw new Error("source git guard rejected");
+    const h = await agentPhaseHarness(
+      async (options) => {
+        paths.push(options.logging.path);
+        await writeFile(options.logging.path, raw);
+        return {
+          stdout: resumed ? "no block" : IMPLEMENTED,
+          commits: [],
+          iterations: [],
+          resume: async (_prompt, callOptions) => {
+            paths.push(callOptions.logging.path);
+            await writeFile(callOptions.logging.path, raw);
+            return { stdout: IMPLEMENTED, commits: [], iterations: [] };
+          },
+        };
       },
-    };
+      {
+        // A guard that rejects the phase once the model's turns are over.
+        openSourceGitGuard: async () => ({
+          readOnlyMounts: [],
+          sandboxEnv: {},
+          around: async (work) => {
+            await work();
+            throw new Error("source git guard rejected");
+          },
+        }),
+      }
+    );
     try {
       await assert.rejects(
         h.runner.run("implementation", h.context),

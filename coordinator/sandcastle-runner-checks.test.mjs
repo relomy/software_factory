@@ -1,243 +1,262 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
-  makeRunner,
-  stubChecksSandbox,
-  task,
-  useSandbox,
-  withoutGuard,
-} from "./sandcastle-runner-fixtures.mjs";
+  diagnosticNames,
+  fakeSandbox,
+  fakeWorktrees,
+  runnerOptions,
+  runnerRoot,
+} from "./sandcastle-runner-fakes.ts";
+
+// A runner whose checks (`npm test`) run in fake sandboxes that `check` answers; the sandboxes report `head`.
+async function checksRunner(check, { head, extra = {} } = {}) {
+  const root = await runnerRoot();
+  const answer = (command, options) =>
+    command.endsWith(" npm test") ? check(command, options) : undefined;
+  const sandboxes = [];
+  const worktrees = fakeWorktrees((worktree) => {
+    const sandbox = fakeSandbox({ head: head ?? root.head, answer });
+    sandboxes.push({ worktree, sandbox });
+    return sandbox;
+  });
+  const runner = new SandcastlePhaseRunner(
+    runnerOptions(root, worktrees.createWorktreeImpl, {
+      checks: ["npm test"],
+      ...extra,
+    })
+  );
+  const diagnostic = (name) => readFile(join(root.diagnostics, name), "utf8");
+  return { root, runner, worktrees, sandboxes, diagnostic };
+}
 
 test("each deterministic check attempt writes distinct diagnostic files", async () => {
-  const runner = new SandcastlePhaseRunner({
-    task,
-    repositoryPath: "/repo",
-    branch: "factory/check-test",
-    model: "gpt-6-luna",
-    codexHome: "/task/codex-home",
-    checks: ["npm test"],
-    diagnosticsDirectory: "/task/diagnostics",
-    cacheDirectory: "/task/cache",
-    runtimeDirectory: "/task/runtime",
-  });
-  const written = [];
-  withoutGuard(runner);
-  runner.open = async () => {};
-  stubChecksSandbox(runner);
-  runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.execWithDeadline = async () => ({
+  const { root, runner } = await checksRunner(() => ({
     exitCode: 0,
     stdout: "passed",
     stderr: "",
-  });
-  runner.writeDiagnostic = async (name) => written.push(name);
+  }));
+  try {
+    const first = await runner.run("checks", { checkAttempt: 1 });
+    const second = await runner.run("checks", { checkAttempt: 2 });
 
-  const first = await runner.run("checks", { checkAttempt: 1 });
-  const second = await runner.run("checks", { checkAttempt: 2 });
-
-  assert.deepEqual(first.diagnostics, [
-    "check-attempt-001-check-01.stdout",
-    "check-attempt-001-check-01.stderr",
-  ]);
-  assert.deepEqual(second.diagnostics, [
-    "check-attempt-002-check-01.stdout",
-    "check-attempt-002-check-01.stderr",
-  ]);
-  assert.equal(new Set(written).size, 4);
+    assert.deepEqual(first.diagnostics, [
+      "check-attempt-001-check-01.stdout",
+      "check-attempt-001-check-01.stderr",
+    ]);
+    assert.deepEqual(second.diagnostics, [
+      "check-attempt-002-check-01.stdout",
+      "check-attempt-002-check-01.stderr",
+    ]);
+    const written = (await diagnosticNames(root.diagnostics)).filter((name) =>
+      name.startsWith("check-")
+    );
+    assert.equal(new Set(written).size, 4);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
 });
 
-test("each check runs under a 5-minute limit", async () => {
-  const runner = makeRunner();
-  const limits = [];
-  runner.open = async () => {};
-  stubChecksSandbox(runner);
-  runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.writeDiagnostic = async () => {};
-  runner.execWithDeadline = async (_command, milliseconds) => {
-    limits.push(milliseconds);
-    return { exitCode: 0, stdout: "", stderr: "" };
-  };
-  await runner.run("checks", { checkAttempt: 1 });
-  assert.deepEqual(limits, [5 * 60 * 1000]);
+test("each check runs under a 5-minute limit", async (t) => {
+  let started;
+  const running = new Promise((resolve) => {
+    started = resolve;
+  });
+  const { root, runner } = await checksRunner(() => {
+    started();
+    return new Promise(() => {});
+  });
+  try {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const outcome = { settled: false };
+    const checks = runner.run("checks", { checkAttempt: 1 });
+    checks.catch(() => {}).finally(() => (outcome.settled = true));
+    await running;
+    // A stopped check still closes the sandboxes and reads the guard's snapshot, which takes some turns of the loop.
+    const settle = async () => {
+      for (let turns = 0; turns < 200 && !outcome.settled; turns += 1)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Wait one event-loop turn at a time for the run to settle.
+        await new Promise((resolve) => setImmediate(resolve));
+    };
+    t.mock.timers.tick(5 * 60 * 1000 - 1);
+    await settle();
+    assert.equal(
+      outcome.settled,
+      false,
+      "the check still runs just before 5 minutes"
+    );
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(outcome.settled, true, "the check is stopped at 5 minutes");
+    await assert.rejects(checks, /exceeded its 5-minute limit/);
+  } finally {
+    t.mock.timers.reset();
+    await runner.close().catch(() => {});
+    await root.cleanup();
+  }
 });
 
 test("timed out checks retain streamed stdout while the sandbox closes", async () => {
-  const runner = makeRunner();
-  const written = new Map();
-  runner.open = async () => {};
-  runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.writeDiagnostic = async (name, contents) =>
-    written.set(name, contents);
-  runner.execWithDeadline = (command, _milliseconds, signal, sandbox) =>
-    SandcastlePhaseRunner.prototype.execWithDeadline.call(
-      runner,
-      command,
-      5,
-      signal,
-      sandbox
-    );
-  useSandbox(runner, {
-    exec: async (_command, { onLine }) => {
+  const { root, runner, sandboxes, diagnostic } = await checksRunner(
+    (_command, { onLine }) => {
       onLine("partial output before timeout");
       return new Promise(() => {});
     },
-    close: async () => {},
-  });
-  await assert.rejects(
-    runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }),
-    (error) => {
-      assert.deepEqual(error.diagnostics, [
-        "check-attempt-002-check-01.stdout",
-        "check-attempt-002-check-01.error.json",
-      ]);
-      assert.match(error.message, /5-minute limit/);
-      return true;
-    }
+    { head: "b".repeat(40), extra: { commandTimeoutMs: 5 } }
   );
-  assert.equal(
-    written.get("check-attempt-002-check-01.stdout"),
-    "partial output before timeout"
-  );
-  assert.deepEqual(
-    JSON.parse(written.get("check-attempt-002-check-01.error.json")),
-    {
-      result: "error",
-      head: "b".repeat(40),
-      attempt: 2,
-      check: "check-01",
-      reason: "Deterministic check exceeded its 5-minute limit",
-      partialOutput: {
-        stdout: "captured",
-        stderr: "unavailable",
-        stdoutTruncated: false,
-      },
-    }
-  );
+  try {
+    await assert.rejects(
+      runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }),
+      (error) => {
+        assert.deepEqual(error.diagnostics, [
+          "check-attempt-002-check-01.stdout",
+          "check-attempt-002-check-01.error.json",
+        ]);
+        assert.match(error.message, /5-minute limit/);
+        return true;
+      }
+    );
+    assert.ok(sandboxes.every(({ sandbox }) => sandbox.closes === 1));
+    assert.equal(
+      await diagnostic("check-attempt-002-check-01.stdout"),
+      "partial output before timeout"
+    );
+    assert.deepEqual(
+      JSON.parse(await diagnostic("check-attempt-002-check-01.error.json")),
+      {
+        result: "error",
+        head: "b".repeat(40),
+        attempt: 2,
+        check: "check-01",
+        reason: "Deterministic check exceeded its 5-minute limit",
+        partialOutput: {
+          stdout: "captured",
+          stderr: "unavailable",
+          stdoutTruncated: false,
+        },
+      }
+    );
+  } finally {
+    await root.cleanup();
+  }
 });
 
 test("aborted checks retain reason and write durable diagnostics with the attempt head", async () => {
-  const runner = makeRunner();
-  const written = new Map();
-  runner.open = async () => {};
-  runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.writeDiagnostic = async (name, contents) =>
-    written.set(name, contents);
-  useSandbox(runner, {
-    exec: async (_command, { onLine }) => {
+  const controller = new AbortController();
+  const expectedReason = new Error("operator cancelled");
+  const { root, runner, diagnostic } = await checksRunner(
+    (_command, { onLine }) => {
       onLine("before cancellation");
       controller.abort(expectedReason);
       return new Promise(() => {});
     },
-    close: async () => {},
-  });
-  const controller = new AbortController();
-  const expectedReason = new Error("operator cancelled");
-  const pending = runner.run("checks", {
-    checkAttempt: 3,
-    currentHead: "a".repeat(40),
-    signal: controller.signal,
-  });
+    { head: "a".repeat(40) }
+  );
+  try {
+    const pending = runner.run("checks", {
+      checkAttempt: 3,
+      currentHead: "a".repeat(40),
+      signal: controller.signal,
+    });
 
-  await assert.rejects(pending, (error) => {
-    assert.deepEqual(error.diagnostics, [
-      "check-attempt-003-check-01.stdout",
-      "check-attempt-003-check-01.error.json",
-    ]);
-    return true;
-  });
-  assert.equal(
-    written.get("check-attempt-003-check-01.stdout"),
-    "before cancellation"
-  );
-  assert.deepEqual(
-    JSON.parse(written.get("check-attempt-003-check-01.error.json")),
-    {
-      result: "error",
-      head: "a".repeat(40),
-      attempt: 3,
-      check: "check-01",
-      reason: expectedReason.message,
-      partialOutput: {
-        stdout: "captured",
-        stderr: "unavailable",
-        stdoutTruncated: false,
-      },
-    }
-  );
+    await assert.rejects(pending, (error) => {
+      assert.deepEqual(error.diagnostics, [
+        "check-attempt-003-check-01.stdout",
+        "check-attempt-003-check-01.error.json",
+      ]);
+      return true;
+    });
+    assert.equal(
+      await diagnostic("check-attempt-003-check-01.stdout"),
+      "before cancellation"
+    );
+    assert.deepEqual(
+      JSON.parse(await diagnostic("check-attempt-003-check-01.error.json")),
+      {
+        result: "error",
+        head: "a".repeat(40),
+        attempt: 3,
+        check: "check-01",
+        reason: expectedReason.message,
+        partialOutput: {
+          stdout: "captured",
+          stderr: "unavailable",
+          stdoutTruncated: false,
+        },
+      }
+    );
+  } finally {
+    await root.cleanup();
+  }
 });
 
 test("successful check diagnostics retain complete stdout and stderr", async () => {
-  const runner = makeRunner();
-  const written = new Map();
-  runner.open = async () => {};
-  stubChecksSandbox(runner);
-  runner.prepareCheckEnvironment = async () => tmpdir();
-  runner.execWithDeadline = async () => ({
+  const { root, runner, diagnostic } = await checksRunner(() => ({
     exitCode: 0,
     stdout: "complete stdout",
     stderr: "complete stderr",
-  });
-  runner.writeDiagnostic = async (name, contents) =>
-    written.set(name, contents);
+  }));
+  try {
+    const result = await runner.run("checks", { checkAttempt: 4 });
 
-  const result = await runner.run("checks", { checkAttempt: 4 });
-
-  assert.equal(result.result, "passed");
-  assert.deepEqual(result.diagnostics, [
-    "check-attempt-004-check-01.stdout",
-    "check-attempt-004-check-01.stderr",
-  ]);
-  assert.equal(written.get(result.diagnostics[0]), "complete stdout");
-  assert.equal(written.get(result.diagnostics[1]), "complete stderr");
+    assert.equal(result.result, "passed");
+    assert.deepEqual(result.diagnostics, [
+      "check-attempt-004-check-01.stdout",
+      "check-attempt-004-check-01.stderr",
+    ]);
+    assert.equal(await diagnostic(result.diagnostics[0]), "complete stdout");
+    assert.equal(await diagnostic(result.diagnostics[1]), "complete stderr");
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
 });
 
 test("baseline checks run in a throwaway checks sandbox at the baseline commit, with their own diagnostics", async () => {
-  const runner = makeRunner();
-  const written = new Map();
-  const sandboxes = [];
   const baselineCommit = "9".repeat(40);
-  runner.open = async () => {};
-  runner.writeDiagnostic = async (name, contents) =>
-    written.set(name, contents);
-  runner.prepareCheckEnvironment = async (sandbox) => {
-    sandboxes.push(["prepare", sandbox.name]);
-    return tmpdir();
-  };
-  runner.execWithDeadline = async (
-    _command,
-    _milliseconds,
-    _signal,
-    sandbox
-  ) => {
-    sandboxes.push(["exec", sandbox.name]);
-    return { exitCode: 1, stdout: "out", stderr: "err" };
-  };
-  runner.taskSandboxes = {
-    withBaselineChecks: async (commit, use) => {
-      sandboxes.push(["baseline", commit]);
-      return use({ name: "baseline" });
-    },
-  };
+  const { root, runner, worktrees, sandboxes } = await checksRunner(() => ({
+    exitCode: 1,
+    stdout: "out",
+    stderr: "err",
+  }));
+  try {
+    const result = await runner.run("checks", {
+      baseline: true,
+      head: baselineCommit,
+      checkAttempt: 2,
+    });
 
-  const result = await runner.run("checks", {
-    baseline: true,
-    head: baselineCommit,
-    checkAttempt: 2,
-  });
-
-  assert.equal(result.result, "failed");
-  assert.match(result.findings[0], /^check-01 exited with code 1/);
-  assert.deepEqual(sandboxes, [
-    ["baseline", baselineCommit],
-    ["prepare", "baseline"],
-    ["exec", "baseline"],
-  ]);
-  assert.deepEqual(result.diagnostics, [
-    "check-baseline-attempt-002-check-01.stdout",
-    "check-baseline-attempt-002-check-01.stderr",
-  ]);
+    assert.equal(result.result, "failed");
+    assert.match(result.findings[0], /^check-01 exited with code 1/);
+    // The task worktree's model sandbox, then a worktree of its own at the baseline commit for the checks.
+    assert.deepEqual(
+      worktrees.created.map(({ branch, baseBranch }) => [branch, baseBranch]),
+      [
+        ["factory/runner-test", root.head],
+        ["factory/runner-test-baseline", baselineCommit],
+      ]
+    );
+    const [model, baseline] = sandboxes;
+    assert.equal(baseline.worktree, 1);
+    // The baseline sandbox prepares the check temp root, then runs the check.
+    assert.equal(baseline.sandbox.received.length, 3);
+    assert.match(baseline.sandbox.received[0], /^mkdir -p '/);
+    assert.match(baseline.sandbox.received[1], /^chmod 700 '/);
+    assert.match(baseline.sandbox.received[2], /^TMPDIR='[^']+' npm test$/);
+    assert.ok(
+      model.sandbox.received.every((command) => !/npm test/.test(command))
+    );
+    assert.deepEqual(result.diagnostics, [
+      "check-baseline-attempt-002-check-01.stdout",
+      "check-baseline-attempt-002-check-01.stderr",
+    ]);
+  } finally {
+    await runner.close();
+    await root.cleanup();
+  }
 });

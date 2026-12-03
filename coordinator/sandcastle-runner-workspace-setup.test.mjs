@@ -108,18 +108,19 @@ test("the generated hooks reach the task worktree before setup runs, and the out
 });
 
 test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the first worktree, and the outcome is recorded and diagnosed", async () => {
-  const { fixture: testFixture, runner } = await realGitRunner({ setup: [] });
-  try {
-    const ignoreFile = join(testFixture.source, ".sandcastle", ".gitignore");
-    const createWorktree = runner.createWorktree;
-    let existedAtWorktree;
-    runner.createWorktree = async (...args) => {
+  let ignoreFile;
+  let existedAtWorktree;
+  const { fixture: testFixture, runner } = await realGitRunner({
+    setup: [],
+    beforeWorktree: async () => {
       existedAtWorktree = await stat(ignoreFile).then(
         () => true,
         () => false
       );
-      return createWorktree(...args);
-    };
+    },
+  });
+  try {
+    ignoreFile = join(testFixture.source, ".sandcastle", ".gitignore");
     const outcomes = [];
     await runner.open(undefined, testFixture.head, {
       recordSandcastleIgnore: async (outcome) => outcomes.push(outcome),

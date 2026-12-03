@@ -2,8 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -69,8 +68,8 @@ test("a guard rejection when the resumed turn returned nothing writes the unavai
     first: () => ({ stdout: "no block" }),
     resumed: () => assert.fail("replaced below"),
   });
-  const run = harness.runner.sandbox.run;
-  harness.runner.sandbox.run = async (options) => {
+  const run = harness.sandbox.run;
+  harness.sandbox.run = async (options) => {
     const first = await run(options);
     return {
       ...first,
@@ -165,7 +164,6 @@ test("an abort during the resumed turn ends the phase as an abort does, with evi
 });
 
 test("the captured sessions tree is made owner-only after the phase", async () => {
-  const sessions = await mkdtemp(join(tmpdir(), "factory-sessions-test-"));
   const harness = await continuationHarness({
     first: () => ({ stdout: "no block" }),
     resumed: ({ moveHead, committed }) => {
@@ -173,14 +171,13 @@ test("the captured sessions tree is made owner-only after the phase", async () =
       return { stdout: IMPLEMENTED, commits: [{ sha: committed }] };
     },
   });
-  harness.runner.codexSessionStorage = {
-    hostSessionsDir: sessions,
-    sandboxSessionsDir: sessions,
-  };
+  // Sandcastle copies the session under the task's Codex home.
+  const sessions = join(harness.codexHome, "sessions");
   const nested = join(sessions, "2026", "11", "11");
-  const run = harness.runner.sandbox.run;
-  harness.runner.sandbox.run = async (options) => {
+  const run = harness.sandbox.run;
+  harness.sandbox.run = async (options) => {
     await mkdir(nested, { recursive: true, mode: 0o755 });
+    await chmod(sessions, 0o755);
     await writeFile(join(nested, "rollout.jsonl"), "{}\n", { mode: 0o644 });
     await chmod(nested, 0o755);
     await chmod(join(nested, "rollout.jsonl"), 0o644);
@@ -197,6 +194,5 @@ test("the captured sessions tree is made owner-only after the phase", async () =
     );
   } finally {
     await harness.cleanup();
-    await rm(sessions, { recursive: true, force: true });
   }
 });

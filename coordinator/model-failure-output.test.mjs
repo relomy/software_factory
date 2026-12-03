@@ -1,7 +1,15 @@
 // What a failed model invocation keeps of its output: the JSON event stream (which Sandcastle's thrown error
 // omits whenever stderr is non-blank), per turn, bounded, and only for a failed invocation.
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
@@ -94,6 +102,10 @@ test("a failed resume names only the resumed turn's output, not the first turn's
 });
 
 test("Claude's fixed failure message gets no stream text, even when stream events were captured", async () => {
+  // A privately provisioned token: an owner-only file in an owner-only directory outside the run's storage.
+  const tokenDirectory = await mkdtemp(join(tmpdir(), "factory-token-"));
+  const claudeTokenFile = join(tokenDirectory, "token");
+  await writeFile(claudeTokenFile, "token", { mode: 0o600 });
   const harness = await agentPhaseHarness(
     async (options) => {
       raw(options, usageEvent("claude stream canary"));
@@ -102,16 +114,16 @@ test("Claude's fixed failure message gets no stream text, even when stream event
     {
       modelSelection: { provider: "claude", model: "sonnet" },
       codexHome: undefined,
-      claudeTokenFile: "/unused/token",
+      claudeTokenFile,
     }
   );
-  harness.runner.readClaudeToken = async () => "token";
   try {
     const error = await failure(harness);
     assert.match(error.message, /^Claude invocation failed; /u);
     assert.doesNotMatch(error.message, /canary|reset at|usage limit/u);
   } finally {
     await harness.cleanup();
+    await rm(tokenDirectory, { recursive: true, force: true });
   }
 });
 
@@ -166,7 +178,6 @@ test("a long stream keeps only the bounded end, in the message and the diagnosti
     raw(options, usageEvent(`${"x".repeat(6000)}${ending}`));
     throw new Error(BANNER);
   });
-  delete harness.runner.writeDiagnostic;
   try {
     const error = await failure(harness);
     assert.ok(error.message.length <= ERROR_EXCERPT_LIMIT);
@@ -191,7 +202,6 @@ test("the diagnostic file is written for real, owner-only, with both channels", 
     raw(options, usageEvent());
     throw new Error(BANNER);
   });
-  delete harness.runner.writeDiagnostic;
   try {
     await failure(harness);
     const path = join(
@@ -213,15 +223,18 @@ test("a failing diagnostic write cannot mask the original failure", async () => 
     raw(options, usageEvent());
     throw new Error(BANNER);
   });
-  const real = harness.runner.writeDiagnostic;
-  harness.runner.writeDiagnostic = async (name, contents) => {
-    if (name.endsWith("-model-error.txt")) throw new Error("disk full");
-    return real(name, contents);
-  };
+  // A directory where the model error file goes, so writing that file fails.
+  await mkdir(
+    join(
+      harness.runner.diagnosticsDirectory,
+      "check-retention-test-implementation-1-model-error.txt"
+    ),
+    { recursive: true }
+  );
   try {
     const error = await failure(harness);
     assert.match(error.message, /Reading prompt from stdin/u);
-    assert.doesNotMatch(error.message, /disk full/u);
+    assert.doesNotMatch(error.message, /EISDIR|model-error/u);
   } finally {
     await harness.cleanup();
   }

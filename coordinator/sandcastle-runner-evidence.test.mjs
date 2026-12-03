@@ -1,8 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
@@ -31,12 +30,9 @@ test("a completed attempt retains prompt evidence labeled with the form that exi
 });
 
 test("a completed attempt references the native session record when it holds the task request", async () => {
-  const sessionDirectory = await mkdtemp(
-    join(tmpdir(), "factory-native-session-")
-  );
-  const sessionPath = join(sessionDirectory, "rollout-1-sess-9.jsonl");
-  const { runner, context, evidence, cleanup } = await agentPhaseHarness(
-    async ({ promptArgs }) => {
+  let sessionPath;
+  const { runner, context, evidence, codexHome, cleanup } =
+    await agentPhaseHarness(async ({ promptArgs }) => {
       await writeFile(
         sessionPath,
         `${JSON.stringify({ payload: { type: "message", role: "user", content: [{ type: "input_text", text: promptArgs.request }] } })}\n`
@@ -47,11 +43,10 @@ test("a completed attempt references the native session record when it holds the
         commits: [],
         iterations: [{ sessionId: "sess-9" }],
       };
-    }
-  );
-  runner.findCodexSession = async (id) => ({
-    path: id === "sess-9" ? sessionPath : undefined,
-  });
+    });
+  // Sandcastle copies the turn's session under the task's Codex home, where the runner looks it up by its id.
+  await mkdir(join(codexHome, "sessions"), { mode: 0o700 });
+  sessionPath = join(codexHome, "sessions", "rollout-1-sess-9.jsonl");
   try {
     await runner.run("implementation", context);
     const prompt = evidence.find((item) => item.promptEvidence)?.promptEvidence;
@@ -63,7 +58,6 @@ test("a completed attempt references the native session record when it holds the
     });
   } finally {
     await cleanup();
-    await rm(sessionDirectory, { recursive: true, force: true });
   }
 });
 
@@ -88,15 +82,21 @@ test("resolved identity is attributable optional metadata and never changes a su
   ])
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(name, async () => {
-      const { runner, context, evidence, runtimeDirectory, cleanup } =
+      const { runner, context, evidence, codexHome, cleanup } =
         await agentPhaseHarness(async () => ({
           stdout:
             '<factory-result>{"result":"question","questions":["Which behavior?"]}</factory-result>',
           commits: [],
           iterations: [{ sessionId: "sess-identity" }],
         }));
-      const sessionPath = join(runtimeDirectory, "session.jsonl");
-      runner.findCodexSession = async () => ({ path: sessionPath });
+      await mkdir(join(codexHome, "sessions"), { mode: 0o700 });
+      const sessionPath = join(
+        codexHome,
+        "sessions",
+        "rollout-1-sess-identity.jsonl"
+      );
+      // The extractor fails on a session record it finds but cannot read.
+      if (!records) await writeFile(sessionPath, "", { mode: 0o000 });
       if (records)
         await writeFile(
           sessionPath,

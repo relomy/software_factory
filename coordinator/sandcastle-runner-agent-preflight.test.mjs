@@ -183,11 +183,8 @@ test("an API-key preflight rejection never announces readiness", async () => {
   const harness = await agentPhaseHarness(async () => {
     throw new Error("the model must not run");
   });
-  harness.runner.open = async () => {
-    throw new Error(
-      "Sandbox environment contains disallowed provider configuration"
-    );
-  };
+  // The sandbox's environment carries a provider key, so opening it is refused.
+  harness.sandbox.providerKeys = ["OPENAI_API_KEY"];
   try {
     await assert.rejects(
       harness.runner.run("implementation", {
