@@ -1,7 +1,9 @@
 // The optional type-strip pre-step of the move proof. A `.ts` head is stripped
 // of its types so it can be compared in order with an untyped original. What
 // remains different is advisory: runtime differences are listed for the PR body
-// to justify, not gated. `!` and `satisfies` erase silently and can hide a
+// to justify, not gated, except those a pair's gate holds (a block's, a moved
+// method's or constructor's: test-inventory-method-gate.ts). `!` and
+// `satisfies` erase silently and can hide a
 // weaker static contract, so each is flagged with its source line; so are the
 // parentheses of a cast, which are removed (test-inventory-type-strip-cast.ts).
 // A strip error (an enum, a parameter property) is kept apart from any diff.
@@ -112,7 +114,7 @@ const isComment = (token: Token) =>
 
 // Comments cannot change runtime behaviour: a difference made only of them is
 // listed, not counted. One that mixes a comment with code is not comment-only.
-function commentOnly(finding: Finding): boolean {
+export function commentOnly(finding: Finding): boolean {
   const tokens = [...finding.removed, ...finding.added];
   return tokens.length > 0 && tokens.every(isComment);
 }

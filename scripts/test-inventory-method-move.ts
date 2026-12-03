@@ -29,6 +29,7 @@ import {
   superGuards,
 } from "./test-inventory-method-assign.ts";
 import { forwarded } from "./test-inventory-method-forward.ts";
+import { bodyGates } from "./test-inventory-method-gate.ts";
 import {
   constructorsOf,
   methodsOf,
@@ -95,8 +96,11 @@ export type MovedMethods = {
   side: Side;
   /** The result with the applied renames and the `this` guards listed. */
   merge(result: MoveComparison): MoveComparison;
-  /** The guards fail even when `--strip-types` makes differences advisory. */
-  gate(gated?: ReadonlySet<Finding>): Set<Finding>;
+  /**
+   * The guards, and the differences of `result` inside a moved method or its
+   * head function, fail even when `--strip-types` makes differences advisory.
+   */
+  gate(result: MoveComparison, gated?: ReadonlySet<Finding>): Set<Finding>;
 };
 
 export function movedMethods(
@@ -107,7 +111,11 @@ export function movedMethods(
   head?: ParsedSource
 ): MovedMethods {
   if (methods.length === 0) {
-    return { side, merge: (result) => result, gate: (gated) => new Set(gated) };
+    return {
+      side,
+      merge: (result) => result,
+      gate: (_result, gated) => new Set(gated),
+    };
   }
   const named = renames.find((rename) => rename.from === "this")?.to;
   const lead = named ?? DEFAULT_LEAD;
@@ -155,7 +163,12 @@ export function movedMethods(
       ...result,
       findings: [...result.findings, ...findings],
     }),
-    gate: (gated) => new Set([...(gated ?? []), ...guards]),
+    gate: (result, gated) =>
+      new Set([
+        ...(gated ?? []),
+        ...guards,
+        ...bodyGates(result, methods, head),
+      ]),
   };
 }
 

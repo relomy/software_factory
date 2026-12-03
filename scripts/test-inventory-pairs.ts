@@ -223,7 +223,7 @@ export function proveMoves(
     const result = advise(
       moved.merge(settled?.result ?? compared),
       [head.prepared],
-      moved.gate(settled?.gated)
+      moved.gate(settled?.result ?? compared, settled?.gated)
     );
     run.add(
       `pair ${index + 1}: ${labelOf(pair)} -> ${pair.head}`,
