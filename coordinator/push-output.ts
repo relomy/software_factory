@@ -43,6 +43,8 @@ export const OUTPUT_LIMIT = 8192;
 // Redaction runs on a window wider than the retained bound, so a secret near the retained edge is whole when it is replaced.
 const CAPTURE_LIMIT = OUTPUT_LIMIT * 8;
 const REDACTED = "[REDACTED]";
+const TOKEN_PATTERN =
+  /(?:gh[pousr]_|github_pat_)(?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-])){20,}/giu;
 // Base64 of `x-access-token:` at the start of an encoded credential.
 const BASIC_CREDENTIAL_PREFIX = "eC1hY2Nlc3MtdG9rZW46";
 
@@ -88,8 +90,8 @@ export function createOutputTail() {
         output = output.replaceAll(secret, REDACTED);
       output = output
         .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
-        // No word boundaries: a token glued to other text is still a token.
-        .replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/giu, REDACTED)
+        // No word boundaries: a token glued to other text is still a token. A stateless `ghs_` token is JWT-like, so `-` and an inner `.` belong to it; a `.` counts only when a token character follows, so a sentence's final period is kept.
+        .replace(TOKEN_PATTERN, REDACTED)
         .replace(
           new RegExp(`${BASIC_CREDENTIAL_PREFIX}[A-Za-z0-9+/_=-]*`, "gu"),
           REDACTED
