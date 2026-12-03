@@ -156,11 +156,12 @@ for (const folder of splitFolders) {
         [`${parentDirectory}/stranger.ts`]: importing(targetFromParent),
         [`${parentDirectory}/${name}-helper.mjs`]: importing(targetFromParent),
       }),
+      // The cruiser reports importers in path order.
       [
         `${parentDirectory}/${name}-helper.mjs -> ${target}`,
         `${parentDirectory}/stranger.mjs -> ${target}`,
         `${parentDirectory}/stranger.ts -> ${target}`,
-      ]
+      ].sort()
     );
   });
 
