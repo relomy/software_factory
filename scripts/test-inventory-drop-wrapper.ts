@@ -2,9 +2,13 @@
 // method is a forwarding wrapper at the base ref, the class has no such member at
 // head, and nothing else reads it: not the rest of the base file, not the code of
 // the working tree, and the head files that now call the function import it from
-// the module the wrapper's parent did.
+// the module the wrapper's parent did. `--drop-method <Class>.<method>` is the
+// same for a method with a full body that moved with the pair and leaves no
+// wrapper: the base method is not a wrapper, and the callers import the function
+// from the pair's head file (or are that file).
 import { settle, type Settled } from "./test-inventory-block-align.ts";
 import type { Drop, DropLedger } from "./test-inventory-drop-ledger.ts";
+import { isWrapper } from "./test-inventory-drop-shape.ts";
 import type { Finding } from "./test-inventory-finding.ts";
 import { localImportPath, targetOf } from "./test-inventory-import-order.ts";
 import type { Token } from "./test-inventory-lexer.ts";
@@ -13,12 +17,7 @@ import {
   selectMethods,
   type Method,
 } from "./test-inventory-method.ts";
-import {
-  keptMethods,
-  sameTokens,
-  wrapperBody,
-  type KeptMethods,
-} from "./test-inventory-method-move.ts";
+import { keptMethods, type KeptMethods } from "./test-inventory-method-move.ts";
 import type { Side } from "./test-inventory-move.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
 import { unquote } from "./test-inventory-unquote.ts";
@@ -69,20 +68,30 @@ function dropOne(
   moved: Set<string>
 ): { gone: Token[]; findings: Finding[] } {
   const { world } = ledger;
+  const flag = drop.moveTo === undefined ? "--drop-wrapper" : "--drop-method";
+  const noun = drop.moveTo === undefined ? "wrapper" : "method";
   const [method] = selectMethods(base, {
     base: ledger.base,
     symbols: [drop.qualified],
   });
   if (!method || moved.has(method.qualified)) {
     throw new Error(
-      `--drop-wrapper ${drop.qualified}: the method is also selected by --symbol`
+      `${flag} ${drop.qualified}: the method is also selected by --symbol`
     );
   }
-  const wrapper = wrapperBody(
-    method,
-    method.body.some((t) => t.text === "await")
-  );
-  if (!sameTokens(method.body, wrapper)) {
+  if (drop.moveTo !== undefined && isWrapper(method)) {
+    return {
+      gone: [],
+      findings: [
+        fail(
+          "method is a wrapper",
+          `${drop.qualified}: its body is \`return ${drop.name}(this, ...)\` at ${ledger.base}, a wrapper has no body to move: use --drop-wrapper`,
+          method.body
+        ),
+      ],
+    };
+  }
+  if (drop.moveTo === undefined && !isWrapper(method)) {
     return {
       gone: [],
       findings: [
@@ -109,7 +118,7 @@ function dropOne(
   for (const member of kept) {
     findings.push(
       fail(
-        "dropped wrapper kept",
+        `dropped ${noun} kept`,
         `${drop.qualified} is still a member of the class at head`,
         [],
         member.method?.tokens ?? []
@@ -121,7 +130,7 @@ function dropOne(
   for (const token of memberReferences(all, drop.name, skip)) {
     findings.push(
       fail(
-        "wrapper still called",
+        `${noun} still called`,
         `${drop.qualified} is read at ${ledger.base}:${token.line} outside a plain \`this.${drop.name}(...)\` call of the moved selections`,
         [token]
       )
@@ -130,7 +139,7 @@ function dropOne(
   for (const place of world.references(drop.name, ledger.base)) {
     findings.push(
       fail(
-        "wrapper still called",
+        `${noun} still called`,
         `${drop.qualified} is read at ${place}, outside the parent file`
       )
     );
@@ -148,6 +157,7 @@ function importFindings(
 ): Finding[] {
   const heads = [...(ledger.heads.get(drop.qualified) ?? [])];
   if (heads.length === 0) return [];
+  if (drop.moveTo !== undefined) return moveImports(ledger, drop, heads);
   const origin = base.imports.find((d) =>
     d.bindings.some((b) => b.local === drop.name)
   );
@@ -182,6 +192,31 @@ function importFindings(
   });
 }
 
+// A method that moved with the pair: the callers are in its head file or import it.
+function moveImports(
+  ledger: DropLedger,
+  drop: Drop,
+  heads: string[]
+): Finding[] {
+  return heads.flatMap((path) => {
+    const imported = ledger.world
+      .headOf(path)
+      .imports.some(
+        (d) =>
+          d.bindings.some((b) => b.local === drop.name) &&
+          localImportPath(d) === drop.moveTo
+      );
+    return path === drop.moveTo || imported
+      ? []
+      : [
+          fail(
+            "dropped method function not imported",
+            `${path} calls ${drop.name}(...) but does not import it from ${drop.moveTo}, where ${drop.qualified} moved`
+          ),
+        ];
+  });
+}
+
 /** What the class keeps, with the dropped wrappers taken out and the drops checked. */
 export function keptClass(
   side: Side,
@@ -190,9 +225,21 @@ export function keptClass(
   base: ParsedSource,
   ledger: DropLedger | undefined
 ): KeptMethods {
-  const kept = keptMethods(side, methods, head);
+  const dropped = new Set(
+    ledger?.drops.filter((d) => d.moveTo !== undefined).map((d) => d.qualified)
+  );
+  // A method moved and deleted keeps no wrapper: it leaves with its comments.
+  const kept = keptMethods(
+    side,
+    methods.filter((method) => !dropped.has(method.qualified)),
+    head
+  );
   if (!ledger) return kept;
-  const moved = new Set(methods.map((method) => method.qualified));
+  const moved = new Set(
+    methods
+      .filter((method) => !dropped.has(method.qualified))
+      .map((method) => method.qualified)
+  );
   const results = ledger.drops.map((drop) =>
     dropOne(ledger, drop, base, head, moved)
   );
@@ -207,7 +254,8 @@ export function keptClass(
       ...ledger.drops
         .filter((_, i) => (results[i]?.gone.length ?? 0) > 0)
         .map((drop) => ({
-          label: "dropped wrapper",
+          label:
+            drop.moveTo === undefined ? "dropped wrapper" : "dropped method",
           fails: false,
           detail: drop.qualified,
           removed: [],

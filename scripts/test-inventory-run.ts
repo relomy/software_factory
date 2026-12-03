@@ -56,6 +56,7 @@ export function runTestInventory(options: InventoryOptions): {
     blocks: pair.blocks,
     renames: pair.renames,
     dropWrappers: pair.dropWrappers,
+    dropMethods: pair.dropMethods,
   }));
   const pairResult =
     pairs.length > 0
@@ -188,7 +189,7 @@ function compareScope(
 
 // Sources for the explicit pairs: the base file from the ref, the head file from
 // the working tree.
-function pairSources(root: string, baseRef: string) {
+export function pairSources(root: string, baseRef: string) {
   const commit = git(root, [
     "rev-parse",
     "--verify",
@@ -216,7 +217,7 @@ function pairSources(root: string, baseRef: string) {
 }
 
 // Patterns are relative to the caller's directory but matched from each root.
-function insideRepo(root: string, cwd: string, pattern: string): string {
+export function insideRepo(root: string, cwd: string, pattern: string): string {
   const path = relative(root, resolve(cwd, pattern));
   if (path.startsWith("..") || isAbsolute(path)) {
     throw new Error(`${pattern} is outside the repository`);
