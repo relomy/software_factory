@@ -25,6 +25,7 @@ Split a file past the 300-line limit along seams, and name each new file for its
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
 - A pure move adds `--no-advisory`, so any advisory fails it. A typed extraction adds `--strip-types` and may end `PASS (N advisory)`: the PR body justifies each advisory, and a reviewer reads every `erased non-null assertion` and `erased satisfies` line.
+- Back a behaviour-preserving refactor that changes interfaces, which the move proof cannot prove, with three things: characterization tests that land in earlier commits and pass unchanged before and after it, the full test set of the code it changes, and the native Seatbelt tests on the CI host. Prove any part that is a move with `scripts/test-inventory.ts` as above. Source: https://github.com/relomy/software_factory/issues/637 (decision Q2).
 - Move a module's tests with it, and split large test files by module or behaviour. Split documentation by topic and link the parts.
 
 ## Process, tests and boundaries
