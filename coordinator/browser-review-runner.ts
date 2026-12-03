@@ -37,6 +37,9 @@ interface BrowserReviewSettings {
 }
 
 class BrowserReviewRunner extends BaseSandcastleRunner {
+  declare gitToolPath: string;
+  declare runtimeDirectory: string;
+  declare task: { id: string };
   private settings: BrowserReviewSettings;
   // Set while the agent has the review sandbox: the runner's own git reads stay on the model sandbox.
   private modelSandbox: Sandbox | undefined;

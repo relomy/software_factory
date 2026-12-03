@@ -45,18 +45,24 @@ export interface SandcastleRunner extends PhaseRunner {
   close(options?: { discard?: boolean }): Promise<void>;
 }
 
-export interface BaseRunner extends SandcastleRunner {
+// Without `gitToolPath`, `runtimeDirectory` and `task`: they are assigned in `sandcastle-runner/task-workspace.ts` and
+// `sandcastle-runner/runner-configuration.ts`, so the untyped class no longer shows them. The review runner declares
+// them, until the class declares its own fields.
+interface ClassRunner extends SandcastleRunner {
   sandbox: Sandbox | undefined;
   taskSandboxes: TaskSandboxes;
-  runtimeDirectory: string;
-  gitToolPath: string;
-  task: { id: string };
   exec(command: string, sandbox?: Sandbox): Promise<unknown>;
   runAgentPhase(phase: string, context: PhaseContext): Promise<unknown>;
   sourceGitGuard(): Promise<SourceGitGuard>;
   writeDiagnostic(name: string, contents: string): Promise<void>;
 }
 
+export interface BaseRunner extends ClassRunner {
+  gitToolPath: string;
+  runtimeDirectory: string;
+  task: { id: string };
+}
+
 export const BaseSandcastleRunner = SandcastlePhaseRunner as new (
   runnerArguments: RunnerArguments
-) => BaseRunner;
+) => ClassRunner;
