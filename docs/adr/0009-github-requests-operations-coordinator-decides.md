@@ -1,6 +1,6 @@
 # GitHub requests Implement, Explore and Review; the coordinator decides
 
-Status: implemented in #288–#289. Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
+Status: implemented in #288–#289. The rejection of a GitHub App writer identity is superseded by [ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md) (#614). Revisit if the factory gains another operator, another host, or a reason to run unattended work outside this account.
 
 ## Context
 
@@ -22,7 +22,7 @@ The operator wants to request factory work from GitHub (a phone), first by manua
 - Handing jobs from `cirunner` into the operator account: reverses the deliberately credential-free CI boundary.
 - A host poller or scheduled sweep: a daemon to watch, or an unreliable schedule, plus rules to tell a stale label from a fresh request.
 - Exposing re-run, checks resumption and status through Actions: turns the workflow into a remote administration surface for coordinator internals.
-- A GitHub App writer identity: not worth operating for one person; a fine-grained token suffices.
+- A GitHub App writer identity: not worth operating for one person; a fine-grained token suffices. (Superseded by [ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md).)
 
 ## Consequences
 
