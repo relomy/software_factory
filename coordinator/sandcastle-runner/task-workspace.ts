@@ -14,7 +14,7 @@ import {
 } from "../native-sandbox-options.mjs";
 import { observeSetup } from "../phase-observations.mjs";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
-import { writeSetupDiagnostic } from "./diagnostics.ts";
+import type { Diagnostics } from "./diagnostics.ts";
 import { checkHostInputs } from "./host-input-checks.ts";
 import type { RunnerSettings, RunRepository } from "./runner-settings.ts";
 import {
@@ -26,7 +26,7 @@ import {
 } from "./source-checkout.ts";
 import { checkOpenedWorkspace } from "./workspace-checks.ts";
 
-type SetupRecord = Parameters<typeof writeSetupDiagnostic>[1];
+type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
 type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
 type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 // `nativeSandboxOptions` infers `never[]` from the `[]` defaults of its paths and mounts, so they are typed so here.
@@ -43,15 +43,13 @@ export type SandboxAdapters = Pick<
   RunnerSettings,
   "createWorktree" | "resolveGitTool" | "sandboxProvider"
 >;
-// What the workspace calls on the runner: `exec`, which the browser review runner overrides, and the diagnostics.
-interface RunnerCalls {
-  exec: (command: string) => Promise<{ stdout: string }>;
-  writeDiagnostic: OutcomeRecording["writeDiagnostic"];
-}
+// The git command runner of the workspace's reads: the runner's `exec`, which the browser review runner overrides.
+type Exec = (command: string) => Promise<{ stdout: string }>;
 
 export class TaskWorkspace<Sandbox> {
   #settings: RunnerSettings;
-  #runner: RunnerCalls;
+  #diagnostics: Diagnostics;
+  #exec: Exec;
   #sourcePath: string;
   #runRepository: RunRepository | undefined;
   #recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
@@ -66,9 +64,10 @@ export class TaskWorkspace<Sandbox> {
   #closeOutcome: Promise<void> | undefined;
   #cleanupFailure: unknown;
 
-  constructor(settings: RunnerSettings, runner: RunnerCalls) {
+  constructor(settings: RunnerSettings, diagnostics: Diagnostics, exec: Exec) {
     this.#settings = settings;
-    this.#runner = runner;
+    this.#diagnostics = diagnostics;
+    this.#exec = exec;
     this.#sourcePath = settings.sourceRepositoryPath;
     this.#runRepository = settings.runRepository;
     this.#recordTaskWorkspace = settings.recordTaskWorkspace;
@@ -190,7 +189,7 @@ export class TaskWorkspace<Sandbox> {
         }),
         setupTimeoutMs: settings.commandTimeoutMs,
         recordSetup: (record: SetupRecord) =>
-          writeSetupDiagnostic(settings, record),
+          this.#diagnostics.writeSetupRecord(record),
         recordModelSetup: (record: unknown) =>
           observeSetup(recorders.observation, "model", record),
         prepareWorktree: (worktreePath: string) =>
@@ -234,7 +233,7 @@ export class TaskWorkspace<Sandbox> {
       {
         readHead: () => this.readHead(),
         readWorkingTreeStatus: () => this.readWorkingTreeStatus(),
-        exec: this.#runner.exec,
+        exec: this.#exec,
         close: (options) => this.close(options),
       },
       {
@@ -261,12 +260,12 @@ export class TaskWorkspace<Sandbox> {
   }
 
   async readHead() {
-    const result = await this.#runner.exec("git rev-parse HEAD");
+    const result = await this.#exec("git rev-parse HEAD");
     return result.stdout.trim();
   }
 
   async readWorkingTreeStatus() {
-    const result = await this.#runner.exec(
+    const result = await this.#exec(
       "git status --porcelain --untracked-files=all"
     );
     return result.stdout.trim();
@@ -291,7 +290,6 @@ export class TaskWorkspace<Sandbox> {
   }
 
   #recording(): OutcomeRecording {
-    const { task, runId } = this.#settings;
-    return { task, runId, writeDiagnostic: this.#runner.writeDiagnostic };
+    return { taskId: this.#settings.task.id, diagnostics: this.#diagnostics };
   }
 }

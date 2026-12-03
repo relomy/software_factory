@@ -8,24 +8,24 @@ import {
   provisionSandboxHooks,
 } from "../sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
+import type { Diagnostics } from "./diagnostics.ts";
 
 // The source checkout and the git the workspace runs on it.
 export interface SourceCheckout {
   gitToolPath: string;
   sourcePath: string;
 }
-// Where an outcome is recorded: the private diagnostics, then the engine.
+// Where an outcome is recorded: the private diagnostics, under the task's ID, then the engine.
 export interface OutcomeRecording {
-  task: { id: string };
-  runId: string | undefined;
-  writeDiagnostic: (name: string, contents: string) => Promise<void>;
+  taskId: string;
+  diagnostics: Pick<Diagnostics, "write" | "sandcastleIgnore" | "sandboxHooks">;
 }
 type Outcome = ((outcome: unknown) => unknown) | undefined;
 
 // Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
 export async function prepareSandcastleIgnore(
   { gitToolPath, sourcePath }: SourceCheckout,
-  { task, runId, writeDiagnostic }: OutcomeRecording,
+  { taskId, diagnostics }: OutcomeRecording,
   recordSandcastleIgnore: Outcome
 ) {
   const outcome = await ensureSandcastleIgnore({
@@ -38,9 +38,9 @@ export async function prepareSandcastleIgnore(
         stdio: ["ignore", "pipe", "pipe"],
       }).trim(),
   });
-  await writeDiagnostic(
-    `${task.id}-sandcastle-ignore-run-${runId ?? "untracked"}.json`,
-    `${JSON.stringify({ taskId: task.id, ...outcome }, null, 2)}\n`
+  await diagnostics.write(
+    diagnostics.sandcastleIgnore,
+    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`
   );
   await recordSandcastleIgnore?.(outcome);
 }
@@ -48,7 +48,7 @@ export async function prepareSandcastleIgnore(
 // The outcome goes to the diagnostics and the engine, so a model commit without the repository's hooks is never silent.
 export async function prepareSandboxHooks(
   { gitToolPath, sourcePath }: SourceCheckout,
-  { task, runId, writeDiagnostic }: OutcomeRecording,
+  { taskId, diagnostics }: OutcomeRecording,
   worktreePath: string,
   recordSandboxHooks: Outcome
 ) {
@@ -63,9 +63,9 @@ export async function prepareSandboxHooks(
         stdio: ["ignore", "pipe", "pipe"],
       }).trim(),
   });
-  await writeDiagnostic(
-    `${task.id}-sandbox-hooks-run-${runId ?? "untracked"}.json`,
-    `${JSON.stringify({ taskId: task.id, ...outcome }, null, 2)}\n`
+  await diagnostics.write(
+    diagnostics.sandboxHooks,
+    `${JSON.stringify({ taskId, ...outcome }, null, 2)}\n`
   );
   // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
   if (outcome.outcome === "unavailable")

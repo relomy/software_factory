@@ -5,6 +5,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.mjs";
 import { setupFinding } from "../sandbox-setup.mjs";
+import type { Diagnostics } from "./diagnostics.ts";
 
 export const PARTIAL_OUTPUT_LIMIT = 64 * 1024;
 
@@ -78,6 +79,7 @@ interface ChecksInRunner {
     checkSandbox: CheckSandbox
   ) => Promise<CommandResult>;
   writeDiagnostic: (name: string, contents: string) => Promise<void>;
+  diagnostics: Pick<Diagnostics, "checkFiles">;
 }
 
 interface PrepareRunner {
@@ -132,7 +134,6 @@ export async function runChecksIn(
   const failures = [];
   const diagnostics: string[] = [];
   const attempt = context.checkAttempt ?? 1;
-  const attemptPrefix = `check-${context.baseline ? "baseline-" : ""}attempt-${String(attempt).padStart(3, "0")}`;
   for (const [index, command] of runner.checks.entries()) {
     context.signal?.throwIfAborted();
     const name = `check-${String(index + 1).padStart(2, "0")}`;
@@ -141,8 +142,11 @@ export async function runChecksIn(
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
     await chmod(checkTempDirectory, 0o700);
     try {
-      const stdout = `${attemptPrefix}-${name}.stdout`;
-      const stderr = `${attemptPrefix}-${name}.stderr`;
+      const {
+        stdout,
+        stderr,
+        error: metadataName,
+      } = runner.diagnostics.checkFiles(context.baseline, attempt, name);
       let result: CommandResult;
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
@@ -162,7 +166,6 @@ export async function runChecksIn(
       } catch (error) {
         const failure: CheckFailure =
           error instanceof Error ? error : new Error(String(error));
-        const metadataName = `${attemptPrefix}-${name}.error.json`;
         const partialStdout =
           typeof failure.partialStdout === "string"
             ? failure.partialStdout

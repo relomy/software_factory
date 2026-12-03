@@ -1,9 +1,11 @@
-import { join } from "node:path";
-import { writePrivate } from "./private-files.mjs";
 import {
   createAgentTempDirectory,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
+import {
+  createDiagnostics,
+  type Diagnostics,
+} from "./sandcastle-runner/diagnostics.ts";
 import {
   readRunnerSettings,
   type RunnerSettings,
@@ -30,9 +32,10 @@ export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
-  // The constructor options, validated once (see runner-settings.ts), and the task workspace, which owns the run
-  // repository, the sandboxes and the close (see task-workspace.ts). The getters below read them.
+  // The constructor options, validated once (see runner-settings.ts), the private diagnostics (diagnostics.ts) and the
+  // task workspace, which owns the run repository, the sandboxes and the close (task-workspace.ts). Read by getters.
   #settings: RunnerSettings;
+  #diagnostics: Diagnostics;
   #workspace: TaskWorkspace<Sandbox>;
   // Fields the constructor sets. `declare` emits nothing: under type stripping a plain typed field would become an own
   // property (undefined) before the constructor runs. The three adapters stay assignable while
@@ -49,11 +52,16 @@ export class SandcastlePhaseRunner {
     this.resolveGitTool = settings.resolveGitTool;
     this.sandboxProvider = settings.sandboxProvider;
     this.phaseCounts = new Map();
-    this.#workspace = new TaskWorkspace(settings, {
-      exec: (command: string) => this.exec(command),
-      writeDiagnostic: (name: string, contents: string) =>
-        this.writeDiagnostic(name, contents),
-    });
+    this.#diagnostics = createDiagnostics(settings);
+    this.#workspace = new TaskWorkspace(
+      settings,
+      this.#diagnostics,
+      (command: string) => this.exec(command)
+    );
+  }
+
+  get diagnostics() {
+    return this.#diagnostics;
   }
 
   get task() {
@@ -176,7 +184,7 @@ export class SandcastlePhaseRunner {
     if (signal?.aborted)
       throw signal.reason ?? new Error("Claude invocation aborted");
     await this.writeDiagnostic(
-      `${this.task.id}-${phase}-${count}-native-error.txt`,
+      this.#diagnostics.nativeError(phase, count),
       error instanceof Error ? error.message : String(error)
     );
     // Sandcastle can include launcher text and raw provider output in exceptions.
@@ -242,8 +250,7 @@ export class SandcastlePhaseRunner {
     return this.#workspace.readWorkingTreeStatus();
   }
 
-  async writeDiagnostic(name: string, contents: string) {
-    const path = join(this.diagnosticsDirectory, name);
-    writePrivate(path, contents);
+  writeDiagnostic(name: string, contents: string) {
+    return this.#diagnostics.write(name, contents);
   }
 }
