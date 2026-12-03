@@ -2,8 +2,8 @@
 // agent's temporary directory, record the post-run snapshots, present the raw logs and make what the run left private.
 // Private to `coordinator/sandcastle-runner.ts`.
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
-import { captureRepositorySnapshot } from "../host-git-tool.mjs";
-import { makeTreePrivate } from "../private-files.mjs";
+import { captureRepositorySnapshot } from "../host-git-tool.ts";
+import { makeTreePrivate } from "../private-files.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 
 // The runner members the cleanup reads; the runner class satisfies this structurally.

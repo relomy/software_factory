@@ -4,8 +4,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { gitChildEnv, REPOSITORY_ENV_VARS } from "./git-env.mjs";
-import { ensureLocalBranch } from "./host-git-tool.mjs";
+import { gitChildEnv, REPOSITORY_ENV_VARS } from "./git-env.ts";
+import { ensureLocalBranch } from "./host-git-tool.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const fixtureIdentity = [
@@ -15,7 +15,7 @@ const fixtureIdentity = [
   "user.email=test@example.invalid",
 ];
 
-function git(cwd, args, options = {}) {
+function git(cwd: string, args: string[], options = {}) {
   return execFileSync("git", [...fixtureIdentity, ...args], {
     cwd,
     encoding: "utf8",
@@ -24,7 +24,7 @@ function git(cwd, args, options = {}) {
   }).trim();
 }
 
-function repositoryState(gitDir) {
+function repositoryState(gitDir: string) {
   return {
     refs: git(gitDir, ["--git-dir", gitDir, "for-each-ref"]),
     head: git(gitDir, ["--git-dir", gitDir, "symbolic-ref", "HEAD"]),

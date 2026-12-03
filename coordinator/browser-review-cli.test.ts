@@ -1,7 +1,7 @@
 // The CLI's own phase runner factory: a review of the allowlisted repository gets browser validation from the tooling
 // provisioned on the host.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
@@ -11,9 +11,9 @@ import type { SandcastleRunner } from "./browser-review-base.ts";
 import { DASHBOARD_ORIGIN } from "./browser-review-fixtures.ts";
 import type { CliOptions } from "./cli-options.ts";
 import { makePhaseRunner } from "./cli.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
-import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
+import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 interface Options {
   machServicePrefixes?: string[];

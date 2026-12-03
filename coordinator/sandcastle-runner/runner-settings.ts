@@ -3,11 +3,11 @@
 import { join, resolve } from "node:path";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { resolveCommandLineToolsGit } from "../host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "../host-git-tool.ts";
 import {
   assertModelSelection,
   resolveModelSelection,
-} from "../model-selection.mjs";
+} from "../model-selection.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { openSourceGitGuard } from "../source-git-guard.mjs";
 

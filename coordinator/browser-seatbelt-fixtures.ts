@@ -16,7 +16,7 @@ import {
   defaultBrowserToolsRoot,
   locateBrowserTools,
 } from "./browser-tools.ts";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { patchedSeatbeltSkipReason } from "./seatbelt-mach-fixtures.ts";
 
 // The unit runner gives tests a private HOME; the tooling is provisioned under the account's real one.

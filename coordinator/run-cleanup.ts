@@ -9,14 +9,14 @@ import {
 import type { admitActivity } from "./activity.ts";
 import { persist } from "./run-persistence.ts";
 import { terminalObservations } from "./run-outcome.ts";
-import { releaseLease } from "./lease.mjs";
+import { releaseLease, type Lease } from "./lease.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunObserver } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 interface CleanupScope {
   phaseRunner: ClosableExecution & object;
-  lock: { cleanupError?: string };
+  lock: Lease;
   state: SavedRun | undefined;
   statePath: string;
   activity: Awaited<ReturnType<typeof admitActivity>> | undefined;

@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,7 +10,7 @@ import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";
-import { resolveReviewComparison } from "./review-comparison.mjs";
+import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   createGitPublisher,
   resolveFactoryPullRequest,

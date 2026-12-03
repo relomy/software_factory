@@ -3,14 +3,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { admitActivity } from "./activity.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { captureCoordinatorIdentity } from "./coordinator-identity.ts";
 import { persist } from "./run-persistence.ts";
 import { cleanUpRun } from "./run-cleanup.ts";
 import { driveRun } from "./drive-run.ts";
 import { loadOrStartState } from "./load-run-state.ts";
 import { seedRun } from "./run-start.ts";
-import { acquireLease } from "./lease.mjs";
+import { acquireLease } from "./lease.ts";
 import { requireHead, validateTask } from "./task-validation.ts";
 import { parseTaskFile } from "./task-file.ts";
 import {

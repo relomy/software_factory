@@ -2,7 +2,7 @@
 // resumes) at the CLI seam: injected phase runner and label transport over real temporary Git repositories.
 // Never a model, GitHub or the real home directory.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { fakeTracker, operations, outcomeOf } from "./activity-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

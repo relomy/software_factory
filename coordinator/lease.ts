@@ -1,19 +1,37 @@
 import { open, readFile, rm, writeFile } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-/** @returns {Promise<{ path: string, token: string, cleanupError?: string }>} */
-export async function acquireLease(stateDirectory, taskId) {
+export interface Lease {
+  path: string;
+  token: string;
+  cleanupError?: string;
+}
+
+// The lease file: the holder, and why exclusion was retained when cleanup could not be confirmed.
+interface LeaseRecord {
+  taskId: string;
+  pid: number;
+  token: string;
+  acquiredAt: string;
+  cleanupError?: string;
+}
+
+export async function acquireLease(
+  stateDirectory: string,
+  taskId: string
+): Promise<Lease> {
   const path = join(stateDirectory, "active-task.lock");
   const token = randomUUID();
-  let handle;
+  let handle: FileHandle;
   try {
     handle = await open(path, "wx", 0o600);
   } catch (error) {
-    if (error?.code === "EEXIST") {
+    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
       let owner = "unknown owner";
       try {
-        const current = JSON.parse(await readFile(path, "utf8"));
+        const current: LeaseRecord = JSON.parse(await readFile(path, "utf8"));
         owner = `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`;
       } catch {
         owner = "an unreadable lease";
@@ -37,9 +55,9 @@ export async function acquireLease(stateDirectory, taskId) {
   return { path, token };
 }
 
-export async function releaseLease(lock, taskId) {
+export async function releaseLease(lock: Lease, taskId: string) {
   try {
-    const owner = JSON.parse(await readFile(lock.path, "utf8"));
+    const owner: LeaseRecord = JSON.parse(await readFile(lock.path, "utf8"));
     if (owner.taskId === taskId && owner.token === lock.token) {
       if (lock.cleanupError) {
         await writeFile(
@@ -52,6 +70,6 @@ export async function releaseLease(lock, taskId) {
       await rm(lock.path);
     }
   } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
   }
 }

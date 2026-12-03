@@ -7,7 +7,7 @@ import {
   existsSync,
 } from "node:fs";
 import { join, resolve, relative, isAbsolute } from "node:path";
-import { ensurePrivateDirectory, writePrivate } from "./private-files.mjs";
+import { ensurePrivateDirectory, writePrivate } from "./private-files.ts";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 

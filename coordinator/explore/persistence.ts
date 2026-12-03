@@ -1,7 +1,7 @@
 // Persistence setup of an Explore run: the saved state file, the private draft and evidence directories and the report
 // renderers. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
-import { ensurePrivateDirectory, writePrivate } from "../private-files.mjs";
+import { ensurePrivateDirectory, writePrivate } from "../private-files.ts";
 import { createExploreReports } from "./report.ts";
 
 interface ExplorePersistenceState {

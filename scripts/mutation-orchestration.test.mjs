@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 import { hangBounds } from "./hang-bounds.ts";
 import {
   isEntryPoint,

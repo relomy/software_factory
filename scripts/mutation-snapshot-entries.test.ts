@@ -42,9 +42,9 @@ test("eligibility accepts production modules and rejects test machinery", () => 
     assert.equal(eligible(path), false, path);
   // The runner plugin files are excluded by name, never by a glob.
   for (const name of ["runner", "preload", "reporter"])
-    assert.equal(eligible(`scripts/mutation-node-${name}.mjs`), false, name);
-  assert.equal(eligible("scripts/mutation-node-other.mjs"), true);
-  assert.equal(eligible("coordinator/mutation-node-runner.mjs"), true);
+    assert.equal(eligible(`scripts/mutation-node-${name}.ts`), false, name);
+  assert.equal(eligible("scripts/mutation-node-other.ts"), true);
+  assert.equal(eligible("coordinator/mutation-node-runner.ts"), true);
 });
 
 test("tree and index entries parse mode, blob and path, and reject conflicts", () => {

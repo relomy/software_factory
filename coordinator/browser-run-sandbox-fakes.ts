@@ -3,7 +3,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import type { ExecResult, SandboxOptions } from "./browser-review-fixtures.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 
 export type Agent = (
   phase: string,

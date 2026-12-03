@@ -1,7 +1,29 @@
 // Requested identity is durable policy; a runner (including fixture) is an adapter, not a provider.
+
+// A requested or saved selection, before assertModelSelection checks it.
+interface Selection {
+  provider?: string;
+  model?: string | null;
+}
+
+// The flags a selection is resolved from.
+interface SelectionOptions extends Selection {
+  runner?: string;
+  claudeTokenFile?: string;
+  codexHome?: string;
+}
+
 export function resolveModelSelection(
-  options,
-  { saved, recovery = false, historicalSelection = null } = {}
+  options: SelectionOptions,
+  {
+    saved,
+    recovery = false,
+    historicalSelection = null,
+  }: {
+    saved?: Selection & { modelSelection?: Selection | null };
+    recovery?: boolean;
+    historicalSelection?: Selection | null;
+  } = {}
 ) {
   if (
     options.provider !== undefined &&
@@ -37,7 +59,7 @@ export function resolveModelSelection(
       throw new Error("--claude-token-file requires the claude provider");
     if (options.codexHome !== undefined && selection.provider !== "codex")
       throw new Error("--codex-home requires the codex provider");
-    for (const key of ["provider", "model"])
+    for (const key of ["provider", "model"] as const)
       if (options[key] !== undefined && options[key] !== selection[key])
         throw new Error(
           `Conflicting --${key}; saved requested ${key} is ${selection[key]}; start a new run to change selection`
@@ -53,10 +75,12 @@ export function resolveModelSelection(
   return selection;
 }
 
-export function assertModelSelection(selection) {
+export function assertModelSelection(
+  selection: Selection | null | undefined
+): asserts selection is { provider: string; model: string } {
   if (
     !selection ||
-    !["codex", "claude"].includes(selection.provider) ||
+    !["codex", "claude"].includes(selection.provider as string) ||
     typeof selection.model !== "string" ||
     !selection.model.trim() ||
     /[\r\n\0]/u.test(selection.model)

@@ -8,7 +8,7 @@ import {
   appendPrivate,
   ensurePrivateDirectory,
   writePrivate,
-} from "../coordinator/private-files.mjs";
+} from "../coordinator/private-files.ts";
 
 // The run a supervisor starts; the JSON config of the command-line entry point.
 export interface SupervisedRun {

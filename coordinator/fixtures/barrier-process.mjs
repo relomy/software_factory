@@ -2,7 +2,7 @@
 // engine task, an Explore run, or an abandonment) and stops at one deterministic barrier: it prints `ready`,
 // then waits for a line on stdin. `go` continues; `crash` kills the process with no cleanup at all.
 // Usage: node barrier-process.mjs <engine|explore|abandon> '<json configuration>'
-import "../test-git-env.mjs";
+import "../test-git-env.ts";
 import { createInterface } from "node:readline";
 import { abandonExecution } from "../abandon.mjs";
 import { saveRecordAtomically } from "../save-record.ts";

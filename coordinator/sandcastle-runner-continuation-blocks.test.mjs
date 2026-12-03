@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -9,7 +9,7 @@ import {
   fixture,
   IMPLEMENTED,
   resumePrompts,
-} from "./sandcastle-runner-turn-fixtures.mjs";
+} from "./sandcastle-runner-turn-fixtures.ts";
 
 for (const [label, stdout, error] of [
   [

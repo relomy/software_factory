@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 import { selectSnapshot, exportSnapshot, runMutation } from "./mutation.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 

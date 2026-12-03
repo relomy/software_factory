@@ -1,16 +1,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
 import {
   nativeFixture,
   nativeRunner,
   setupSandbox,
-} from "./sandcastle-runner-native-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
 
 test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
   const fixture = await nativeFixture();

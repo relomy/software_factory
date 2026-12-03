@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import {
   resolveModelSelection,
   assertModelSelection,
-} from "./model-selection.mjs";
+} from "./model-selection.ts";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { acquireLease, releaseLease } from "./lease.mjs";
-import { ensurePrivateDirectory } from "./private-files.mjs";
-import { hostGitPassthroughStderr } from "./host-git.mjs";
+import { acquireLease, releaseLease } from "./lease.ts";
+import { ensurePrivateDirectory } from "./private-files.ts";
+import { hostGitPassthroughStderr } from "./host-git.ts";
 
 import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import { admitActivity } from "./activity.ts";

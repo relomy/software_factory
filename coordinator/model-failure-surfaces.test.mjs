@@ -1,7 +1,7 @@
 // A failed model invocation through the CLI seam: the real phase runner over a scripted fake agent. The bounded
 // model output reaches the saved state's `error`, the issue report and the `run-error` lifecycle record.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { main } from "./cli.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.mjs";

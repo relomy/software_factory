@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.mjs";
 import { createGitPublisher } from "../coordinator/publication.ts";
 

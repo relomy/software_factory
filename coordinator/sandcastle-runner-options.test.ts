@@ -1,7 +1,7 @@
 // The constructor options that let the code building a runner choose its source-git guard and its per-command time
 // limit (#638). Their defaults (`openSourceGitGuard`, five minutes) are what the CLI gets.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";

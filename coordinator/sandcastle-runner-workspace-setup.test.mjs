@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
@@ -9,8 +9,8 @@ import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import {
   realGitRunner,
   sourceWithGeneratedHooks,
-} from "./sandcastle-runner-native-fixtures.mjs";
-import { task } from "./sandcastle-runner-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
+import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("a setup that leaves unignored changes is refused as a non-retryable failure and its worktree and branch are discarded", async () => {
   const {

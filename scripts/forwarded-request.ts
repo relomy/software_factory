@@ -6,10 +6,10 @@ import { defaultStateDirectory } from "../coordinator/engine.ts";
 import {
   gitFileReader,
   loadFactoryConfig,
-} from "../coordinator/factory-config.mjs";
+} from "../coordinator/factory-config.ts";
 import { createGhRunner } from "../coordinator/gh.mjs";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
-import { hostGit } from "../coordinator/host-git.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
+import { hostGit } from "../coordinator/host-git.ts";
 import { writerAccess } from "../coordinator/writer-access.mjs";
 import { isForwardedRequest } from "./forwarded-repos.ts";
 

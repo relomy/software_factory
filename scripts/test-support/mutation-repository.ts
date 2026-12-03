@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import type { TestContext } from "node:test";
-import { gitChildEnv } from "../../coordinator/git-env.mjs";
+import { gitChildEnv } from "../../coordinator/git-env.ts";
 import { createScratchRepo } from "./scratch-git-repo.ts";
 
 export function directory(t: TestContext, prefix = "mutation-orchestration-") {

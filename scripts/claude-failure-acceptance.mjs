@@ -18,12 +18,12 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 // Sandcastle is installed by the coordinator package, not the root scripts package.
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import { runTask } from "../coordinator/engine.ts";
-import { acquireLease, releaseLease } from "../coordinator/lease.mjs";
+import { acquireLease, releaseLease } from "../coordinator/lease.ts";
 import { runExploreCommand } from "../coordinator/explore.ts";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";
-import { hostGit } from "../coordinator/host-git.mjs";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { hostGit } from "../coordinator/host-git.ts";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 
 export const SCENARIOS = [
   "invalid-auth",

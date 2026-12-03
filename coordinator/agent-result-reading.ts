@@ -1,6 +1,7 @@
 // Reads one agent turn's output into a single result: finds the <factory-result> blocks, parses them and checks the
 // shape the phase promised. The runner owns the messages built from a read; this owns the read itself.
 import { resultShapeError } from "./result-shape.ts";
+import type { ResultValue } from "./result-shape.ts";
 
 const RESULT_OPEN = "<factory-result>";
 const RESULT_CLOSE = "</factory-result>";
@@ -8,8 +9,8 @@ const RESULT_CLOSE = "</factory-result>";
 // The raw text of every block. A block ends at the first closing tag after which its content parses as JSON, so a
 // closing tag quoted inside a JSON string does not cut it off; with no such tag it ends at the first one, and the
 // parse error is reported from that text.
-function findResultBlocks(stdout) {
-  const blocks = [];
+function findResultBlocks(stdout: string) {
+  const blocks: string[] = [];
   let from = 0;
   for (;;) {
     const start = stdout.indexOf(RESULT_OPEN, from);
@@ -30,7 +31,7 @@ function findResultBlocks(stdout) {
   }
 }
 
-function parsesAsJson(text) {
+function parsesAsJson(text: string) {
   try {
     JSON.parse(text.trim());
     return true;
@@ -42,7 +43,7 @@ function parsesAsJson(text) {
 // Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
 // whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
 // (`output` is the parsed result). `blocks` is the raw text of every block found.
-export function readAgentResult(stdout, phase) {
+export function readAgentResult(stdout: string, phase: string) {
   const blocks = findResultBlocks(stdout);
   if (blocks.length === 0)
     return {
@@ -56,11 +57,16 @@ export function readAgentResult(stdout, phase) {
       error: `Agent output contained ${blocks.length} <factory-result> blocks, expected one`,
       blocks,
     };
-  let output;
+  let output: ResultValue;
   try {
-    output = JSON.parse(blocks[0].trim());
+    output = JSON.parse(blocks[0]!.trim());
   } catch (cause) {
-    return { kind: "invalid", error: cause.message, blocks, cause };
+    return {
+      kind: "invalid",
+      error: (cause as SyntaxError).message,
+      blocks,
+      cause,
+    };
   }
   const error = resultShapeError(phase, output);
   return error
@@ -69,13 +75,21 @@ export function readAgentResult(stdout, phase) {
 }
 
 // The part of a read that the phase evidence keeps: the parsed output is already in the retained stdout.
-export function resultReadEvidence({ kind, error, blocks }) {
+export function resultReadEvidence({
+  kind,
+  error,
+  blocks,
+}: {
+  kind: string;
+  error?: string;
+  blocks: string[];
+}) {
   return { kind, ...(error ? { error } : {}), blocks };
 }
 
 // Parser errors can quote arbitrary output, and unsupported result values are model text.
 // Keep exact errors in evidence; only bounded validation feedback reaches the repair instruction.
-export function invalidResultPrompt(read) {
+export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
   let feedback = read.error;
   if (read.cause) {
     feedback =

@@ -2,7 +2,7 @@
 // report destination alone never becomes the association. Injected writers and phase runner over temporary Git
 // repositories, with HOME pointed at the fixture so the canonical directory is the fixture's.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

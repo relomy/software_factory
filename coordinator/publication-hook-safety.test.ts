@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -127,7 +127,7 @@ test("publication preserves native pre-push helpers and their executable modes",
 });
 
 // Publication validation resolves Git through macOS Command Line Tools (`xcrun`,
-// coordinator/host-git-tool.mjs), so like its neighbours this runs only where
+// coordinator/host-git-tool.ts), so like its neighbours this runs only where
 // Seatbelt does: it throws "spawnSync /usr/bin/xcrun ENOENT" on Linux before the
 // hook check.
 test("publication refuses native hook trees containing symlinks", async (t) => {

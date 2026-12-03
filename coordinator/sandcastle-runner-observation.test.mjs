@@ -1,16 +1,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
   nativeFixture,
   nativeRunner,
   setupSandbox,
-} from "./sandcastle-runner-native-fixtures.mjs";
-import { block } from "./sandcastle-runner-turn-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
+import { block } from "./sandcastle-runner-turn-fixtures.ts";
 
 const claude = { provider: "claude", model: "sonnet" };
 const REVIEWED = block('{"result":"reviewed","summary":"Spec"}');

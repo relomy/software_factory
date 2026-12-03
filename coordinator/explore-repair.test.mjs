@@ -1,7 +1,7 @@
 // Explicit repair of a stale activity label for safely ended Explore records, at the coordinator command seam: real
 // Explore executions over temporary Git repositories, injected tracker. Never a model, GitHub or the real home.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";

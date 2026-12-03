@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Keep fixture Git commands isolated from the invoking hook.
-import "../coordinator/test-git-env.mjs";
+import "../coordinator/test-git-env.ts";
 import { ratchetModulePaths } from "../coordinator/hook-fixture-source.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

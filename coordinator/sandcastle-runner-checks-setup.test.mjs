@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rm } from "node:fs/promises";
@@ -9,8 +9,8 @@ import {
   nativeFixture,
   checksSetupSandbox,
   setupRunner,
-} from "./sandcastle-runner-native-fixtures.mjs";
-import { runnerWith, task } from "./sandcastle-runner-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
+import { runnerWith, task } from "./sandcastle-runner-fixtures.ts";
 
 test("runner cleanup keeps rejecting after a worktree close failure", async () => {
   const testFixture = await nativeFixture();

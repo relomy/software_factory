@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import test from "node:test";
 import {
   invalidResultPrompt,
   readAgentResult,
-} from "./agent-result-reading.mjs";
+} from "./agent-result-reading.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 import {
   fillPlaceholders,
@@ -15,7 +15,7 @@ import {
   resultExamples,
   runWithRealRunner,
 } from "./sandcastle-runner-prompt-example-fixtures.mjs";
-import { task } from "./sandcastle-runner-fixtures.mjs";
+import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {
   const phases = [];

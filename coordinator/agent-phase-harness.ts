@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   fakeProvider,
@@ -17,8 +17,21 @@ import {
   fakeWorktrees,
   hostGit,
 } from "./sandcastle-runner-fakes.ts";
+import type {
+  Answer,
+  ModelTurn,
+  RunnerOptions,
+} from "./sandcastle-runner-fakes.ts";
 
-const git = (...args) =>
+// The part of the phase context the harness builds; runner tests replace its recorders.
+export interface HarnessContext {
+  currentHead: string;
+  phaseAttempt: number;
+  captureEvidence: (item: unknown) => Promise<unknown>;
+  recordContinuation?: (record: unknown) => Promise<unknown>;
+}
+
+const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf8", env: gitChildEnv() }).trim();
 
 const task = {
@@ -27,7 +40,10 @@ const task = {
   input: { head: "1".repeat(40) },
 };
 
-export async function agentPhaseHarness(runResult, extra = {}) {
+export async function agentPhaseHarness(
+  runResult: ModelTurn,
+  extra: Partial<RunnerOptions> = {}
+) {
   const repositoryPath = await mkdtemp(
     join(tmpdir(), "factory-evidence-test-")
   );
@@ -53,7 +69,7 @@ export async function agentPhaseHarness(runResult, extra = {}) {
   const codexHome = join(hostState, "codex-home");
   await mkdir(codexHome, { mode: 0o700 });
   await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
-  const state = {
+  const state: { probeResult: (command: string) => ReturnType<Answer> } = {
     probeResult: () => ({
       exitCode: 0,
       stdout: "factory-heredoc-probe\n",
@@ -62,7 +78,7 @@ export async function agentPhaseHarness(runResult, extra = {}) {
   };
   const sandbox = fakeSandbox({
     head,
-    answer: (command) => state.probeResult(command),
+    answer: (command: string) => state.probeResult(command),
     run: runResult,
   });
   const runner = new SandcastlePhaseRunner({
@@ -80,11 +96,11 @@ export async function agentPhaseHarness(runResult, extra = {}) {
     sandboxProvider: fakeProvider,
     ...extra,
   });
-  const evidence = [];
-  const context = {
+  const evidence: unknown[] = [];
+  const context: HarnessContext = {
     currentHead: head,
     phaseAttempt: 1,
-    captureEvidence: async (item) => evidence.push(item),
+    captureEvidence: async (item: unknown) => evidence.push(item),
   };
   return {
     runner,

@@ -11,8 +11,8 @@ import {
   type HostAccess,
   type Writers,
 } from "./execution-inputs.ts";
-import { repositorySlug } from "./host-git.mjs";
-import { resolveReviewComparison } from "./review-comparison.mjs";
+import { repositorySlug } from "./host-git.ts";
+import { resolveReviewComparison } from "./review-comparison.ts";
 import {
   newReviewTaskId,
   parseReviewArguments,

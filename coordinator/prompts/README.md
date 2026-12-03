@@ -1,7 +1,7 @@
 # Phase prompts
 
 Templates are Sandcastle 0.14.0 native prompt files (`promptFile` plus `promptArgs`). Arguments are
-substituted once and never expanded or executed (validated in `native-templating.test.mjs`). Templates
+substituted once and never expanded or executed (validated in `native-templating.test.ts`). Templates
 contain no `!` shell blocks. Sandcastle does not expand `@file` itself, so standards files are named in
 conditional prose.
 
@@ -87,7 +87,7 @@ conditional prose.
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
 The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON or is the wrong shape for the phase, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
-the model's own session once with a short follow-up. The texts live in `sandcastle-runner/agent-turns.ts` (`CONTINUATION_PROMPT`) and `agent-result-reading.mjs` (`invalidResultPrompt`), not in a
+the model's own session once with a short follow-up. The texts live in `sandcastle-runner/agent-turns.ts` (`CONTINUATION_PROMPT`) and `agent-result-reading.ts` (`invalidResultPrompt`), not in a
 template file, and are not templated. A **missing** result gets:
 
 > You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.

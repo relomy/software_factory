@@ -92,7 +92,7 @@ test("paths mode rejects every unusable path, naming each and dropping none", (t
   reject(["scripts/a.test.mjs"], /ineligible.*scripts\/a\.test\.mjs/s);
   reject(["scripts/n.txt"], /ineligible/);
   reject(["coordinator/fixtures/f.mjs"], /ineligible/);
-  reject(["scripts/mutation-node-runner.mjs"], /ineligible/);
+  reject(["scripts/mutation-node-runner.ts"], /ineligible/);
   reject(["scripts/value.mjs", "scripts/n.txt"], /scripts\/n\.txt/);
   assert.throws(
     () =>

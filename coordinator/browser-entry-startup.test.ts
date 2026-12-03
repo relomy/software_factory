@@ -1,7 +1,7 @@
 // A browser that cannot start, through each coordinator entry point that reviews: the same primary diagnostic and the
 // same question result for a criterion the reviewer cannot verify without it.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";

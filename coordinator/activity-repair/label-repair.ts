@@ -11,7 +11,7 @@ import {
   synchronizeActivity,
 } from "../activity.ts";
 import { defaultStateDirectory } from "../engine.ts";
-import { acquireLease, releaseLease } from "../lease.mjs";
+import { acquireLease, releaseLease } from "../lease.ts";
 import { OPERATOR_TEXT_LIMIT, TASK_ID } from "../execution-run.ts";
 import { saveRecordAtomically } from "../save-record.ts";
 import { RepairRefused, loadCurrent, refuse } from "./repair-eligibility.ts";

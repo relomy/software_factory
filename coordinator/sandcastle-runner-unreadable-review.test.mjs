@@ -1,14 +1,14 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
 import { createIssueReporter } from "./report.mjs";
-import { task } from "./sandcastle-runner-fixtures.mjs";
+import { task } from "./sandcastle-runner-fixtures.ts";
 import {
   block,
   committedModelHarness,
@@ -16,7 +16,7 @@ import {
   continuationHarness,
   fixture,
   resumePrompts,
-} from "./sandcastle-runner-turn-fixtures.mjs";
+} from "./sandcastle-runner-turn-fixtures.ts";
 
 test("a review rejected for uncommitted changes keeps both review fields in the ended report", async (t) => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-dirty-review-"));

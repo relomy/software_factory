@@ -1,5 +1,5 @@
 // Credential-free, bounded counterexample to treating native close as tree-exit
-// evidence. Run explicitly: node coordinator/termination-seatbelt-probe.mjs.
+// evidence. Run explicitly: node coordinator/termination-seatbelt-probe.ts.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,13 +7,13 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { acquireLease } from "./lease.mjs";
-import { gitChildEnv } from "./git-env.mjs";
+import { acquireLease } from "./lease.ts";
+import { gitChildEnv } from "./git-env.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "termination-probe-"));
 let worktree;
 let sandbox;
-let child;
+let child: number | undefined;
 try {
   execFileSync("git", ["init", "--quiet", directory], { env: gitChildEnv() });
   execFileSync(
@@ -37,7 +37,7 @@ try {
     branchStrategy: { type: "branch", branch: "probe" },
   });
   sandbox = await worktree.createSandbox({ sandbox: seatbelt() });
-  let ready;
+  let ready: (value?: unknown) => void;
   const started = new Promise((resolve) => {
     ready = resolve;
   });
@@ -66,14 +66,14 @@ try {
   ]);
   await sandbox.close();
   await running;
-  process.kill(child, 0);
+  process.kill(child!, 0);
   console.log(
     "Observed: native close returned and parent exec settled while detached child remained alive (20-second self-expiry)."
   );
 
   // A separate coordinator exits after retaining the lease; acquisition must
   // still fail in this process. No owner PID/status inference is involved.
-  const program = `import { acquireLease, releaseLease } from ${JSON.stringify(new URL("./lease.mjs", import.meta.url).href)}; import { retainExecutionLease } from ${JSON.stringify(new URL("./execution-cleanup.ts", import.meta.url).href)}; const lock = await acquireLease(process.argv[1], 'probe'); retainExecutionLease(lock, new Error('native child termination unconfirmed')); await releaseLease(lock, 'probe');`;
+  const program = `import { acquireLease, releaseLease } from ${JSON.stringify(new URL("./lease.ts", import.meta.url).href)}; import { retainExecutionLease } from ${JSON.stringify(new URL("./execution-cleanup.ts", import.meta.url).href)}; const lock = await acquireLease(process.argv[1], 'probe'); retainExecutionLease(lock, new Error('native child termination unconfirmed')); await releaseLease(lock, 'probe');`;
   const owner = spawnSync(
     process.execPath,
     ["--input-type=module", "-e", program, directory],
@@ -93,7 +93,7 @@ try {
       process.kill(child, "SIGKILL");
     } catch (error) {
       // oxlint-disable-next-line eslint/no-unsafe-finally -- Failure to terminate the probe child must fail the probe even after successful observations.
-      if (error.code !== "ESRCH") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
   }
   await sandbox?.close();

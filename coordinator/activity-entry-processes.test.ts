@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { LABEL, git, withFixture } from "./activity-process-fixture.mjs";
+import { LABEL, git, withFixture } from "./activity-process-fixture.ts";
 
 test(
   "alternate-directory execution and supported recovery work beside a managed run, with visible skips; a canonical alias is still managed",
@@ -23,7 +23,7 @@ test(
         })
       );
       await mkdir(join(root, "alt"));
-      const manual = (...extra) => [
+      const manual = (...extra: string[]) => [
         "run",
         "--task",
         taskPath,

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { acquireLease } from "./lease.mjs";
+import { acquireLease } from "./lease.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 test("failed cleanup retains enforceable exclusion and its diagnostic", async (t) => {

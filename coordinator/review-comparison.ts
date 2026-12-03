@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
+
+// A guarded run's host access: extra git env, the check that the run is still active, and its refusal.
+interface ComparisonAccess {
+  env?: Record<string, string | undefined>;
+  assertActive(repositoryPath: string): unknown;
+  reject(): unknown;
+}
 
 // What a PR-head review compares. The run starts at the pull request's head (pinned for the publication
 // guards), but the reviewer must see the pull request's changes: the merge-base of that head and the tip of
@@ -11,12 +18,17 @@ export function resolveReviewComparison({
   head,
   baseBranch,
   access,
+}: {
+  repositoryPath: string;
+  head: string;
+  baseBranch?: string;
+  access?: ComparisonAccess;
 }) {
   if (!baseBranch)
     throw new Error(
       "The pull request record has no base branch to review against"
     );
-  const git = (args) =>
+  const git = (args: string[]) =>
     execFileSync("git", args, {
       cwd: repositoryPath,
       env: gitChildEnv({ ...process.env, ...access?.env }),
@@ -36,7 +48,7 @@ export function resolveReviewComparison({
     throw error;
   }
   const targetTip = git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]);
-  let mergeBase;
+  let mergeBase: string;
   try {
     mergeBase = git(["merge-base", head, targetTip]);
   } catch {

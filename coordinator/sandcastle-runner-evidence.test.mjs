@@ -1,12 +1,12 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
-import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
-import { task } from "./sandcastle-runner-fixtures.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
+import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(

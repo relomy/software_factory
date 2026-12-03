@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 import {
   assertIndexUnchanged,
   exportSnapshot,

@@ -1,7 +1,7 @@
 // The Source association and Activity label request for the engine: which source issue a run is tied to, and when and how its labels are applied.
 import { resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { repositorySlug } from "./host-git.mjs";
+import { repositorySlug } from "./host-git.ts";
 import {
   describeSourceIssue,
   normalizeSourceIssue,

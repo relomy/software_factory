@@ -11,7 +11,7 @@ import {
   closingReference,
   createProductionPublication,
 } from "./publication.ts";
-import { repositorySlug } from "./host-git.mjs";
+import { repositorySlug } from "./host-git.ts";
 import { credentialToken } from "./credential.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
 import { createGhTracker } from "./gh/tracker.ts";

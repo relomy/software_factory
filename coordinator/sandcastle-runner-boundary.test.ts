@@ -1,7 +1,7 @@
 // C6 (#637): the preflight boundary an agent phase leaves after each stage it can fail at, and which error file goes
 // beside it, driven through the runner's constructor options, `run` and fake sandboxes.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";

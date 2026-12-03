@@ -5,7 +5,7 @@ import { runTask } from "./engine.ts";
 import { mkdtemp, readFile, rm, access, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { spawnSync } from "node:child_process";
 import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
 

@@ -2,7 +2,7 @@
 // temporary git repositories and worktrees, fake GitHub, and fake sandboxes that record what each was opened with and
 // what ran in it. Not a test file.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
 import {
   mkdir,
@@ -21,7 +21,7 @@ import {
   type FactoryResult,
   type SandboxOptions,
 } from "./browser-review-fixtures.ts";
-import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { main, makePhaseRunner } from "./cli.ts";
 import { fakeGitHub, type FakePullRequest } from "./browser-run-github.ts";
 import {
@@ -30,7 +30,7 @@ import {
   type Agent,
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd: string, ...args: string[]) =>

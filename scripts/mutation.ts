@@ -223,7 +223,7 @@ export async function main(
       readFileSync(values.config!, "utf8")
     ) as StrykerOptions;
     config.plugins = [
-      fileURLToPath(new URL("./mutation-node-runner.mjs", import.meta.url)),
+      fileURLToPath(new URL("./mutation-node-runner.ts", import.meta.url)),
     ];
     await new Stryker(config).runMutationTest();
     return 0;

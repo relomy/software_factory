@@ -2,13 +2,13 @@
 // turn whose result block could not be read, the evidence for each turn, and the invalid-result outcome. Private to
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
-import { resultReadEvidence } from "../agent-result-reading.mjs";
+import { resultReadEvidence } from "../agent-result-reading.ts";
 import { InvalidResultError } from "../invalid-result-error.ts";
 import {
   capturePromptEvidence,
   unavailablePromptEvidence,
 } from "../prompts.mjs";
-import { observeResolvedModel } from "../resolved-model-observation.mjs";
+import { observeResolvedModel } from "../resolved-model-observation.ts";
 
 // The runner members each function reads; the runner class satisfies these structurally.
 interface InvalidResultRunner {

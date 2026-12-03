@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 

@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.mjs";
+import type { StdioOptions } from "node:child_process";
+import { gitChildEnv } from "./git-env.ts";
 
-const QUIET_STDIO = ["ignore", "pipe", "pipe"];
+const QUIET_STDIO: StdioOptions = ["ignore", "pipe", "pipe"];
 
 // Runs host git in `cwd` and returns trimmed stdout. Repository-locating
 // GIT_* variables are stripped from the child environment. A non-zero exit
@@ -9,9 +10,11 @@ const QUIET_STDIO = ["ignore", "pipe", "pipe"];
 //
 // `stderr: "passthrough"` keeps Node's default stdio, which also writes the
 // child's stderr to this process; the default captures it quietly.
-export function createHostGit({ stderr = "capture" } = {}) {
+export function createHostGit({
+  stderr = "capture",
+}: { stderr?: "capture" | "passthrough" } = {}) {
   const stdio = stderr === "passthrough" ? undefined : QUIET_STDIO;
-  return function hostGit(cwd, ...args) {
+  return function hostGit(cwd: string, ...args: string[]) {
     return execFileSync("git", args, {
       cwd,
       encoding: "utf8",
@@ -22,7 +25,7 @@ export function createHostGit({ stderr = "capture" } = {}) {
 }
 
 export const hostGit = createHostGit();
-export function repositorySlug(repoPath) {
+export function repositorySlug(repoPath: string) {
   const remote = hostGit(repoPath, "remote", "get-url", "origin");
   const match = remote.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);
   if (!match)

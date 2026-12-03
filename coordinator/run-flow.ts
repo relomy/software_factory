@@ -4,7 +4,7 @@ import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { finish } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.ts";
-import { setupFinding } from "./sandbox-setup.mjs";
+import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.ts";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";

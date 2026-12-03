@@ -1,15 +1,15 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import {
   nativeFixture,
   nativeRunner,
   setupSandbox,
-} from "./sandcastle-runner-native-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
 
 test("fixture: production git resolution still requires Command Line Tools via xcrun", () => {
   let call;

@@ -2,8 +2,9 @@
 // the fixture's, a file-backed fake label tracker and real coordinator child processes paused by
 // file barriers. Not a test file; it holds no assertions.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import { execFileSync, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import {
   access,
   mkdir,
@@ -17,12 +18,42 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForFile } from "./file-barrier.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const child = new URL("./activity-process-child.mjs", import.meta.url).pathname;
 export const LABEL = "agent:in-progress";
-export const git = (cwd, ...args) =>
+
+// A coordinator child process, paused at its file barriers until released.
+interface Launched {
+  done: Promise<{ code: number | null; stdout: string; stderr: string }>;
+  crash: () => boolean;
+  reached: (point: string) => Promise<unknown>;
+  release: (point: string) => Promise<void>;
+}
+
+export interface ProcessFixture {
+  root: string;
+  shared: string;
+  canonical: string;
+  aliases: [string, string];
+  source: string;
+  codexHome: string;
+  launch: (
+    name: string,
+    args: string[],
+    options?: { barriers?: string[]; env?: Record<string, string> }
+  ) => Launched;
+  start: (
+    name: string,
+    issue: number,
+    options?: { barriers?: string[]; stateDir?: string }
+  ) => Launched;
+  labels: () => Promise<string[]>;
+  calls: () => Promise<string[]>;
+}
+
+export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, {
     cwd,
     encoding: "utf8",
@@ -30,13 +61,15 @@ export const git = (cwd, ...args) =>
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 
-export const exists = (path) =>
+export const exists = (path: string) =>
   access(path).then(
     () => true,
     () => false
   );
 
-export async function withFixture(body) {
+export async function withFixture(
+  body: (fixture: ProcessFixture) => Promise<void>
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-procs-")));
   try {
     const source = createScratchRepo(join(root, "source"));
@@ -61,7 +94,7 @@ export async function withFixture(body) {
     await mkdir(canonical, { recursive: true });
     // An alias of the canonical directory through an ancestor symlink and a parent traversal.
     await symlink(home, join(root, "home-link"));
-    const aliases = [
+    const aliases: [string, string] = [
       join(
         root,
         "home-link",
@@ -72,8 +105,12 @@ export async function withFixture(body) {
       ),
       join(canonical, "..", "coordinator"),
     ];
-    const processes = [];
-    const launch = (name, args, { barriers = [], env = {} } = {}) => {
+    const processes: ChildProcess[] = [];
+    const launch: ProcessFixture["launch"] = (
+      name,
+      args,
+      { barriers = [], env = {} } = {}
+    ) => {
       const proc = spawn(process.execPath, [child, ...args], {
         env: {
           ...process.env,
@@ -89,7 +126,11 @@ export async function withFixture(body) {
       let stderr = "";
       proc.stdout.on("data", (chunk) => (stdout += chunk));
       proc.stderr.on("data", (chunk) => (stderr += chunk));
-      const done = new Promise((resolve) =>
+      const done = new Promise<{
+        code: number | null;
+        stdout: string;
+        stderr: string;
+      }>((resolve) =>
         proc.on("close", (code) => resolve({ code, stdout, stderr }))
       );
       processes.push(proc);
@@ -97,13 +138,17 @@ export async function withFixture(body) {
         done,
         // Ends the process where it stands, as a crash would: its lease and saved record stay behind.
         crash: () => proc.kill("SIGKILL"),
-        reached: (point) =>
+        reached: (point: string) =>
           waitForFile(join(shared, `${name}.${point}.reached`)),
-        release: (point) =>
+        release: (point: string) =>
           writeFile(join(shared, `${name}.${point}.release`), ""),
       };
     };
-    const start = (name, issue, { barriers = [], stateDir } = {}) =>
+    const start: ProcessFixture["start"] = (
+      name,
+      issue,
+      { barriers = [], stateDir } = {}
+    ) =>
       launch(
         name,
         [

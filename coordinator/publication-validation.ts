@@ -16,7 +16,7 @@ import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
-} from "./host-git-tool.mjs";
+} from "./host-git-tool.ts";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import {
@@ -25,7 +25,7 @@ import {
   writePrivateOutputTail,
 } from "./push-output.ts";
 import { copyNativeHooks, provisionSandboxHooks } from "./sandbox-hooks.mjs";
-import { runSetupCommand } from "./sandbox-setup.mjs";
+import { runSetupCommand } from "./sandbox-setup.ts";
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const mount = (path: string, readonly = false) => ({

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 // A git child that inherits GIT_DIR and friends from a git hook acts on the
 // hook's repository. Source must spawn git with gitChildEnv(); tests must scrub
-// the process env through test-git-env.mjs (or import git-env.mjs directly).
+// the process env through test-git-env.ts (or import git-env.ts directly).
 // Both .mjs and .ts files are scanned.
 
 const here = dirname(fileURLToPath(import.meta.url));

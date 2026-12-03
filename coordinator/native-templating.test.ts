@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -15,7 +15,7 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 // Model-free validation of Sandcastle 0.14.0 promptFile + promptArgs: a fake agent
 // provider writes the prompt it receives to a file, so we can see exactly what a
 // model would be given.
-async function runNative(template, promptArgs) {
+async function runNative(template: string, promptArgs: Record<string, string>) {
   const dir = await mkdtemp(join(tmpdir(), "factory-native-template-"));
   try {
     const repo = createScratchRepo(join(dir, "repo"));
@@ -41,7 +41,7 @@ async function runNative(template, promptArgs) {
       name: "fake",
       env: {},
       captureSessions: false,
-      buildPrintCommand: ({ prompt }) => ({
+      buildPrintCommand: ({ prompt }: { prompt: string }) => ({
         command: `cat > '${received}'`,
         stdin: prompt,
       }),

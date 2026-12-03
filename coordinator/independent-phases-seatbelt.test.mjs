@@ -4,7 +4,7 @@
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -21,7 +21,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

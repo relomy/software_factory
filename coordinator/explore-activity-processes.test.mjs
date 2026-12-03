@@ -2,7 +2,7 @@
 // barriers at accepted investigation, the early outcome save, runner close, the final-end save and final label
 // synchronization. Engine, Explore, publication and repair contenders. No live model, GitHub or sleeps.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { waitForFile } from "./file-barrier.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

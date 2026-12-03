@@ -19,7 +19,7 @@ const PHASES = new Set([
 
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
-// (validated model-free in native-templating.test.mjs). Only arguments the template references are passed.
+// (validated model-free in native-templating.test.ts). Only arguments the template references are passed.
 export async function buildPhasePrompt(phase, task, context, checks) {
   if (!PHASES.has(phase))
     throw new Error(`No prompt template for phase ${phase}`);

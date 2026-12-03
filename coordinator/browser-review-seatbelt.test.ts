@@ -2,7 +2,7 @@
 // for the codex CLI: no model, no credential. Skipped without macOS, the patched Sandcastle and the provisioned
 // browser tooling; the Dashboard flow also needs a checkout (see docs/coordinator/browser-validation.md).
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

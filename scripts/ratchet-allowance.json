@@ -31,8 +31,9 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/activity-entry-processes.test.mjs": {
-    "typescript-only": 1
+  "coordinator/activity-entry-processes.test.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 2
   },
   "coordinator/activity-failures.test.mjs": {
     "eslint(max-lines)": 1,
@@ -44,11 +45,8 @@
   "coordinator/activity-process-child.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-process-fixture.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/activity-processes.test.mjs": {
-    "typescript-only": 1
+  "coordinator/activity-process-fixture.ts": {
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/activity-repair-child.mjs": {
     "typescript-only": 1
@@ -73,11 +71,8 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/agent-phase-harness.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/agent-result-reading.mjs": {
-    "typescript-only": 1
+  "coordinator/agent-result-reading.ts": {
+    "typescript(no-unsafe-assignment)": 1
   },
   "coordinator/check-attribution.mjs": {
     "typescript-only": 1
@@ -101,9 +96,6 @@
     "typescript-only": 1
   },
   "coordinator/claude-seatbelt.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/cli-fixture-identity.mjs": {
     "typescript-only": 1
   },
   "coordinator/cli-implement-routing.test.mjs": {
@@ -158,9 +150,6 @@
     "typescript(no-unsafe-assignment)": 6,
     "typescript(no-unsafe-member-access)": 8
   },
-  "coordinator/cli-routing-failure.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/cli-run-id.test.mjs": {
     "typescript-only": 1
   },
@@ -170,9 +159,6 @@
     "typescript(no-unsafe-member-access)": 10
   },
   "coordinator/cli-usage.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/cli-writers.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/codex-actions-file.test.mjs": {
@@ -251,7 +237,7 @@
   },
   "coordinator/execution-inputs.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 3,
+    "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 1,
     "typescript(no-unsafe-return)": 1
   },
@@ -285,11 +271,9 @@
   "coordinator/explore-repair.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/factory-config.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/factory-config.test.mjs": {
-    "typescript-only": 1
+  "coordinator/factory-config.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/final-review.test.mjs": {
     "eslint(max-lines)": 1,
@@ -310,25 +294,10 @@
   "coordinator/gh.mjs": {
     "typescript-only": 1
   },
-  "coordinator/git-env.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/git-env.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/hook-gate.mjs": {
     "typescript-only": 1
   },
   "coordinator/hook-gate.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/host-git-tool.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/host-git.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/host-git.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/implement-routing.mjs": {
@@ -355,8 +324,8 @@
   "coordinator/keychain-probe.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/lease.mjs": {
-    "typescript-only": 1
+  "coordinator/lease.ts": {
+    "typescript(no-unsafe-assignment)": 2
   },
   "coordinator/model-failure-output.mjs": {
     "typescript-only": 1
@@ -367,13 +336,7 @@
   "coordinator/model-failure-surfaces.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/model-selection.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/native-sandbox-options.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/native-templating.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/native-worktree-check.mjs": {
@@ -412,9 +375,6 @@
   },
   "coordinator/pr-review.test.mjs": {
     "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/private-files.mjs": {
     "typescript-only": 1
   },
   "coordinator/process-diagnostics.mjs": {
@@ -463,8 +423,9 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/resolved-model-observation.mjs": {
-    "typescript-only": 1
+  "coordinator/resolved-model-observation.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/retry-archive.mjs": {
     "typescript-only": 1
@@ -487,12 +448,6 @@
   "coordinator/review-admission.ts": {
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 1
-  },
-  "coordinator/review-comparison.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/review-comparison.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/review-publication.ts": {
     "quality(no-object-parameters)": 1
@@ -570,9 +525,6 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/sandbox-setup.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-ignore.mjs": {
     "typescript-only": 1
   },
@@ -603,13 +555,7 @@
   "coordinator/sandcastle-runner-evidence.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/sandcastle-runner-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-invalid-result.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-runner-native-fixtures.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-native-open.test.mjs": {
@@ -634,9 +580,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-source-git-guard.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-runner-turn-fixtures.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-turn-logs.test.mjs": {
@@ -704,12 +647,6 @@
   "coordinator/task-sandboxes.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/termination-seatbelt-probe.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/test-git-env.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/unattended.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
@@ -768,14 +705,9 @@
   "scripts/langfuse-synthetic.mjs": {
     "typescript-only": 1
   },
-  "scripts/mutation-node-preload.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/mutation-node-reporter.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/mutation-node-runner.mjs": {
-    "typescript-only": 1
+  "scripts/mutation-node-runner.ts": {
+    "typescript(no-unsafe-assignment)": 2,
+    "typescript(no-unsafe-return)": 1
   },
   "scripts/mutation-orchestration.test.mjs": {
     "typescript-only": 1

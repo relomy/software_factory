@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { gitChildEnv } from "../../coordinator/git-env.mjs";
+import { gitChildEnv } from "../../coordinator/git-env.ts";
 
 const defaultBudgetMinutes = 30;
 

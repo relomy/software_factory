@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Scrub inherited Git settings for temporary repositories.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

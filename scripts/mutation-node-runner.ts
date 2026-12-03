@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { ChildProcess, SpawnOptions } from "node:child_process";
 import {
   mkdtempSync,
   readFileSync,
@@ -11,19 +12,64 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareFactoryPlugin, PluginKind } from "@stryker-mutator/api/plugin";
 import { toMutantRunResult } from "@stryker-mutator/api/test-runner";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import type {
+  DryRunResult,
+  TestRunner,
+} from "@stryker-mutator/api/test-runner";
+import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 
 const reporter = fileURLToPath(
-  new URL("./mutation-node-reporter.mjs", import.meta.url)
+  new URL("./mutation-node-reporter.ts", import.meta.url)
 );
 const preload = fileURLToPath(
-  new URL("./mutation-node-preload.mjs", import.meta.url)
+  new URL("./mutation-node-preload.ts", import.meta.url)
 );
+
+// One line of the reporter: a test file summary, or the run total (no file).
+interface NativeSummary {
+  file?: string;
+  duration_ms: number;
+  counts: { tests: number; passed: number; failed: number; cancelled: number };
+}
+
+interface NativeTest {
+  id: string;
+  name: string;
+  fileName: string;
+  timeSpentMs: number;
+  status: 0 | 1 | 2;
+}
+
+type RunResult =
+  | { status: "error"; errorMessage: string; tests?: undefined }
+  | {
+      status: "complete";
+      tests: NativeTest[];
+      mutantCoverage?: MutantCoverage;
+    };
 
 // Native Node isolates test files in workers and reports their actual outcomes.
 // Coverage scopes mutant evaluation by observed test-file hits, never filenames.
 export class NativeNodeRunner {
-  constructor({ root, spawnProcess }) {
+  declare root: string;
+  declare spawnProcess: (
+    command: string,
+    args: string[],
+    options: SpawnOptions
+  ) => ChildProcess;
+  // Set by init(), which Stryker calls before any run.
+  declare files: string[];
+  declare durations?: Map<string, number>;
+  declare child?: ChildProcess;
+
+  constructor({
+    root,
+    spawnProcess,
+  }: {
+    root: string;
+    spawnProcess: NativeNodeRunner["spawnProcess"];
+  }) {
     this.root = root;
     this.spawnProcess = spawnProcess;
   }
@@ -51,7 +97,7 @@ export class NativeNodeRunner {
     try {
       process.kill(-this.child.pid, "SIGKILL");
     } catch (error) {
-      if (error.code !== "ESRCH") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
   }
   async dryRun() {
@@ -63,22 +109,29 @@ export class NativeNodeRunner {
   }
   // Test files run one at a time, fastest first, and stop at the first failure:
   // a killed mutant need not pay for the remaining covering files.
-  async mutantRun({ activeMutant, testFilter }) {
+  async mutantRun({
+    activeMutant,
+    testFilter,
+  }: {
+    activeMutant: { id: string };
+    testFilter?: string[];
+  }) {
     const files = [...(testFilter ?? this.files)].sort(
       (a, b) => (this.durations?.get(a) ?? 0) - (this.durations?.get(b) ?? 0)
     );
-    const tests = [];
+    const tests: NativeTest[] = [];
     for (const file of files) {
       // oxlint-disable-next-line no-await-in-loop -- bail-on-first-failure requires sequential test files.
       const result = await this.run([file], activeMutant.id);
-      if (result.status !== "complete") return toMutantRunResult(result);
+      if (result.status !== "complete")
+        return toMutantRunResult(result as DryRunResult);
       tests.push(...result.tests);
       if (result.tests.some((test) => test.status === 1)) break;
     }
-    return toMutantRunResult({ status: "complete", tests });
+    return toMutantRunResult({ status: "complete", tests } as DryRunResult);
   }
 
-  async run(files, activeMutant) {
+  async run(files: string[], activeMutant?: string): Promise<RunResult> {
     const storage = mkdtempSync(join(tmpdir(), "mutation-coverage-"));
     try {
       if (!files.length)
@@ -112,20 +165,23 @@ export class NativeNodeRunner {
       this.child = child;
       let stdout = "";
       let stderr = "";
-      child.stdout.on("data", (chunk) => {
+      child.stdout!.on("data", (chunk: Buffer) => {
         stdout += chunk;
       });
-      child.stderr.on("data", (chunk) => {
+      child.stderr!.on("data", (chunk: Buffer) => {
         stderr = (stderr + chunk).slice(-16_384);
       });
-      const { code, signal } = await new Promise((done, reject) => {
+      const { code, signal } = await new Promise<{
+        code: number | null;
+        signal: NodeJS.Signals | null;
+      }>((done, reject) => {
         child.once("error", reject);
         child.once("close", (exitCode, exitSignal) =>
           done({ code: exitCode, signal: exitSignal })
         );
       });
       this.child = undefined;
-      const summaries = stdout
+      const summaries: NativeSummary[] = stdout
         .trim()
         .split("\n")
         .filter(Boolean)
@@ -147,9 +203,9 @@ export class NativeNodeRunner {
           errorMessage: `Native test infrastructure failed (${signal ?? code}): ${stderr}`,
         };
       }
-      const coverage = { static: {}, perTest: {} };
+      const coverage: MutantCoverage = { static: {}, perTest: {} };
       for (const filename of readdirSync(storage)) {
-        const record = JSON.parse(
+        const record: { file: string; coverage: CoverageData } = JSON.parse(
           readFileSync(join(storage, filename), "utf8")
         );
         if (files.includes(record.file))
@@ -166,16 +222,16 @@ export class NativeNodeRunner {
       return {
         status: "complete",
         tests: byFile.map((item) => ({
-          id: resolve(item.file),
-          name: resolve(item.file),
-          fileName: resolve(item.file),
+          id: resolve(item.file!),
+          name: resolve(item.file!),
+          fileName: resolve(item.file!),
           timeSpentMs: item.duration_ms,
           status: item.counts.failed ? 1 : item.counts.passed ? 0 : 2,
         })),
         mutantCoverage: coverage,
       };
     } catch (error) {
-      return { status: "error", errorMessage: error.message };
+      return { status: "error", errorMessage: (error as Error).message };
     } finally {
       rmSync(storage, { recursive: true, force: true });
     }
@@ -183,7 +239,10 @@ export class NativeNodeRunner {
 }
 
 function createNativeNodeRunner() {
-  return new NativeNodeRunner({ root: process.cwd(), spawnProcess: spawn });
+  return new NativeNodeRunner({
+    root: process.cwd(),
+    spawnProcess: spawn,
+  }) as TestRunner;
 }
 export const strykerPlugins = [
   declareFactoryPlugin(

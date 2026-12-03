@@ -1,7 +1,7 @@
 // Option parsing and validation of `explore` and `explore publish`: the option table, the argument loop and the order of
 // the checks. Private to `coordinator/explore.ts`.
 import { resolve } from "node:path";
-import { repositorySlug } from "../host-git.mjs";
+import { repositorySlug } from "../host-git.ts";
 
 export interface ExploreOptions {
   [name: string]: unknown;

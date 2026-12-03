@@ -1,4 +1,5 @@
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import type { RunnerOptions } from "./sandcastle-runner-fakes.ts";
 
 export const task = {
   id: "check-retention-test",
@@ -12,7 +13,7 @@ export const coordinatorIdentity = {
   dirtyDigest: null,
 };
 
-export function runnerWith(extra) {
+export function runnerWith(extra: Partial<RunnerOptions>) {
   return () =>
     new SandcastlePhaseRunner({
       task,

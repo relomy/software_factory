@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.ts";
-import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
-import { gitChildEnv } from "./git-env.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.ts";
+import { gitChildEnv } from "./git-env.ts";
 import { createFileBarrier } from "./file-barrier.ts";
 
 const shared = process.env.ACTIVITY_SHARED;

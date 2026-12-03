@@ -1,16 +1,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InvalidResultError } from "./invalid-result-error.ts";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import {
   committedModelHarness,
   committingTurn,
   continuationHarness,
   fixture,
   resumePrompts,
-} from "./sandcastle-runner-turn-fixtures.mjs";
+} from "./sandcastle-runner-turn-fixtures.ts";
 
 test("a result still invalid after the resume rejects with the typed error carrying git's head, the raw blocks, both errors and both evidence paths", async () => {
   const [turn1, resumed] = await Promise.all([

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import { execFileSync, spawnSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { createServer } from "node:http";
 import fs, {
   mkdtemp,
@@ -27,7 +27,7 @@ import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.ts";
-import { resolveReviewComparison } from "./review-comparison.mjs";
+import { resolveReviewComparison } from "./review-comparison.ts";
 import { createExploreGithub } from "./explore.ts";
 import { loadExploreReferences } from "./explore-context.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

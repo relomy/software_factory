@@ -1,18 +1,23 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { resolveReviewComparison } from "./review-comparison.mjs";
+import { resolveReviewComparison } from "./review-comparison.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
-const git = (cwd, ...args) =>
+const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-async function commit(work, file, content, message) {
+async function commit(
+  work: string,
+  file: string,
+  content: string,
+  message: string
+) {
   await writeFile(join(work, file), content);
   git(work, "add", ".");
   git(work, "commit", "-q", "-m", message);
@@ -20,7 +25,7 @@ async function commit(work, file, content, message) {
 }
 
 // A checkout with origin; each target branch is pushed so the resolver has to fetch it.
-async function repository(body) {
+async function repository(body: (repo: { work: string }) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "factory-review-comparison-"));
   try {
     const remote = join(root, "remote.git");
@@ -34,7 +39,7 @@ async function repository(body) {
   }
 }
 
-const push = (work, branch) =>
+const push = (work: string, branch: string) =>
   git(work, "push", "-q", "origin", `${branch}:refs/heads/${branch}`);
 
 test("the comparison base is the merge-base with the fetched target tip, so later base commits stay out of the review", () =>

@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
 import { runExploreCommand } from "./explore.ts";
-import { gitChildEnv } from "./git-env.mjs";
-import { coordinatorIdentity } from "./sandcastle-runner-fixtures.mjs";
+import { gitChildEnv } from "./git-env.ts";
+import { coordinatorIdentity } from "./sandcastle-runner-fixtures.ts";
 
 export const promptDirectory = join(import.meta.dirname, "prompts");
 

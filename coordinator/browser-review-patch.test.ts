@@ -1,6 +1,6 @@
 // An allowlisted review on a Sandcastle without the coordinator's patch stops; it never runs on without the grant.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sandcastleSupportsGrant } from "./browser-grant.ts";
