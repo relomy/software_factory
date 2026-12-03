@@ -143,6 +143,13 @@ export async function openTaskSandboxes({
     // A sandbox for one review phase, on the task worktree, whose options are `grant`ed what no other sandbox of the
     // run has. Closed when `use` settles, and by the host as soon as `signal` aborts: the run's deadline does not
     // rely on the native run stopping its own processes.
+    /**
+     * @template Sandbox, Result
+     * @param {unknown} grant
+     * @param {(sandbox: Sandbox) => Promise<Result>} use
+     * @param {{ reviewSignal?: AbortSignal }} [options]
+     * @returns {Promise<Result>}
+     */
     async withReviewSandbox(grant, use, { reviewSignal } = {}) {
       const sandbox = await open("review", worktree, undefined, "HEAD", grant);
       activeReview = sandbox;

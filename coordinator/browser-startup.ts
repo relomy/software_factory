@@ -1,6 +1,5 @@
 // Whether Chromium starts in a sandbox, found out before the model runs: launch, render, screenshot, close. The
 // deadline is the host's own, outside native exec; the caller closes the sandbox, which kills what a hung probe left.
-import type { Sandbox } from "./browser-review-base.ts";
 import type { BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.mjs";
 
@@ -49,9 +48,16 @@ function failed(error: string, output = error): BrowserStartup {
   return { ready: false, error, output };
 }
 
+// What the probe reads of a sandbox: the command's exit code and output.
+interface ProbeSandbox {
+  exec(
+    command: string
+  ): Promise<{ exitCode: number; stdout: string; stderr?: string }>;
+}
+
 /** Rejects only when `signal` aborts; every other failure is a result the review carries on from. */
 export async function probeBrowserStartup(
-  sandbox: Sandbox,
+  sandbox: ProbeSandbox,
   tools: BrowserTools,
   { timeoutMs, signal }: { timeoutMs: number; signal?: AbortSignal }
 ): Promise<BrowserStartup> {
@@ -73,7 +79,7 @@ export async function probeBrowserStartup(
     );
     if (result.exitCode === 0 && result.stdout.includes(READY))
       return { ready: true };
-    const output = `${result.stderr}\n${result.stdout}`.trim();
+    const output = `${result.stderr ?? ""}\n${result.stdout}`.trim();
     return failed(
       primaryStartupError(output) ||
         `Browser startup exited with code ${result.exitCode} and no output`,
