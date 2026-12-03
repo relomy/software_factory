@@ -1,19 +1,11 @@
 import { join, resolve } from "node:path";
 import { writePrivate } from "./private-files.mjs";
-import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
-import {
-  resolveModelSelection,
-  assertModelSelection,
-} from "./model-selection.mjs";
-import { privateGitSetup } from "./private-git-setup.ts";
-import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import {
   createAgentTempDirectory,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
+import { configureRunner } from "./sandcastle-runner/runner-configuration.ts";
 import {
   openTaskWorkspace,
   sourceGitGuard,
@@ -26,133 +18,13 @@ import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
 
-// One limit for every setup and check command, so a repo cannot tune it per command.
-const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
-
 export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
   /** @param {{ setup?: unknown[] } & Record<string, unknown>} options */
-  constructor({
-    task,
-    repositoryPath,
-    branch,
-    model,
-    modelSelection,
-    checksOnly = false,
-    codexHome,
-    claudeTokenFile,
-    checks,
-    setup = [],
-    writerToken,
-    createSetupPreparer = privateGitSetup,
-    diagnosticsDirectory,
-    runId,
-    cacheDirectory,
-    runtimeDirectory,
-    deadlineMinutes = 15,
-    exploration = false,
-    runRepository,
-    recordTaskWorkspace,
-    createWorktreeImpl = createWorktree,
-    resolveGitTool = resolveCommandLineToolsGit,
-    sandboxProvider = seatbelt,
-    requiresTerminationConfirmation = () => false,
-  }) {
-    if (typeof task.request !== "string" || task.request.trim().length === 0) {
-      throw new Error("Sandcastle execution requires a non-empty task.request");
-    }
-    if (
-      !repositoryPath ||
-      !branch ||
-      (!checksOnly &&
-        ((!model && modelSelection !== null) ||
-          (modelSelection?.provider !== "claude" && !codexHome))) ||
-      !cacheDirectory
-    ) {
-      throw new Error(
-        "Sandcastle execution requires --repo, --branch, --model, and task cache directory; Codex requires --codex-home; Claude requires --claude-token-file before execution"
-      );
-    }
-    if (!runtimeDirectory)
-      throw new Error(
-        "Sandcastle execution requires a task-owned runtime directory"
-      );
-    if (
-      !Array.isArray(checks) ||
-      checks.some((command) => !command.trim()) ||
-      (!exploration && checks.length === 0)
-    ) {
-      throw new Error(
-        "Sandcastle execution requires check commands (from .factory.json) unless running Explore"
-      );
-    }
-    if (
-      !Array.isArray(setup) ||
-      setup.some((command) => typeof command !== "string" || !command.trim())
-    ) {
-      throw new Error("Sandcastle setup commands must be non-blank strings");
-    }
-    if (
-      !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(branch) ||
-      branch.includes("..") ||
-      branch.endsWith("/")
-    ) {
-      throw new Error("Branch must be a safe, explicit Git branch name");
-    }
-
-    this.task = task;
-    this.sourceRepositoryPath = resolve(repositoryPath);
-    this.runtimeDirectory = resolve(runtimeDirectory);
-    this.createWorktree = createWorktreeImpl;
-    this.resolveGitTool = resolveGitTool;
-    this.sandboxProvider = sandboxProvider;
-    this.requiresTerminationConfirmation = requiresTerminationConfirmation;
-    this.branch = branch;
-    this.modelSelection = checksOnly
-      ? null
-      : modelSelection === undefined
-        ? resolveModelSelection({ runner: "sandcastle", model })
-        : modelSelection;
-    if (this.modelSelection) assertModelSelection(this.modelSelection);
-    this.model = this.modelSelection?.model;
-    this.codexHome =
-      checksOnly || this.modelSelection?.provider === "claude"
-        ? undefined
-        : resolve(codexHome);
-    this.claudeTokenFile = checksOnly ? undefined : claudeTokenFile;
-    this.checks = checks;
-    this.setup = setup;
-    this.writerToken = writerToken;
-    this.createSetupPreparer = createSetupPreparer;
-    this.exploration = exploration;
-    this.runRepository = runRepository;
-    this.recordTaskWorkspace = recordTaskWorkspace;
-    this.commandTimeoutMs = COMMAND_TIMEOUT_MS;
-    this.deadlineMinutes = deadlineMinutes;
-    this.diagnosticsDirectory = resolve(diagnosticsDirectory);
-    this.runId = runId;
-    this.cacheDirectory = resolve(cacheDirectory);
-    this.phaseCounts = new Map();
-    // Sandcastle resumes from the mounted task sessions directory.
-    this.codexSessionStorage = {
-      hostSessionsDir: join(
-        this.codexHome ?? this.runtimeDirectory,
-        "sessions"
-      ),
-      sandboxSessionsDir: join(
-        this.codexHome ?? this.runtimeDirectory,
-        "sessions"
-      ),
-    };
-    this.findCodexSession = (id) =>
-      findCodexSessionOnHost(id, this.codexSessionStorage.hostSessionsDir);
-    this.claudeSessionStorage = {
-      // Host capture must not be beneath a model-writable mount: a model could
-      // otherwise redirect the native host copy through a symlink.
-      hostProjectsDir: join(this.diagnosticsDirectory, "claude-sessions"),
-    };
+  constructor(options) {
+    configureRunner(this, options);
   }
 
   async run(phase, context) {
