@@ -108,3 +108,108 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
     );
   }
 });
+
+// The workflow and job inventory. docs/ci.md rules that new CI checks are
+// steps in the existing `ci.yml` job, so adding a workflow file or a job means
+// editing this table on purpose, with the operator's approval in the PR.
+const WORKFLOW_INVENTORY = {
+  "ci.yml": ["test"],
+  "cirunner-smoke.yml": ["smoke"],
+  "factory.yml": ["factory"],
+  "manual-product-ci.yml": ["product"],
+  "mutation.yml": ["mutation"],
+};
+const INVENTORY_RULE =
+  'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs". Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
+
+// Job ids: the two-space-indented keys directly under the top-level `jobs:`.
+function jobIds(workflow) {
+  const ids = [];
+  let inJobs = false;
+  for (const line of workflow.split("\n")) {
+    if (/^jobs:[ \t]*(?:#.*)?$/.test(line)) {
+      inJobs = true;
+    } else if (/^\S/.test(line) && !line.startsWith("#")) {
+      inJobs = false;
+    } else if (inJobs) {
+      const match = line.match(/^ {2}["']?([\w-]+)["']?:/);
+      if (match) ids.push(match[1]);
+    }
+  }
+  return ids;
+}
+
+// One message per added or removed workflow file or job; empty when the
+// actual inventory (file name -> job ids) equals the expected one.
+function inventoryProblems(actual, expected) {
+  const problems = [];
+  for (const name of Object.keys(actual)) {
+    if (!(name in expected)) {
+      problems.push(`added workflow file ${name}`);
+      continue;
+    }
+    for (const id of actual[name]) {
+      if (!expected[name].includes(id)) {
+        problems.push(`added job "${id}" in ${name}`);
+      }
+    }
+  }
+  for (const name of Object.keys(expected)) {
+    if (!(name in actual)) {
+      problems.push(`removed workflow file ${name}`);
+      continue;
+    }
+    for (const id of expected[name]) {
+      if (!actual[name].includes(id)) {
+        problems.push(`removed job "${id}" in ${name}`);
+      }
+    }
+  }
+  return problems;
+}
+
+function inventoryFailure(problems) {
+  return `${problems.join("; ")}. ${INVENTORY_RULE}`;
+}
+
+test("jobIds reads the top-level job keys only", () => {
+  const workflow =
+    'name: x\non:\n  push:\njobs:\n  test:\n    runs-on: a\n    steps:\n      - run: x\n  "other-job":\n    needs: test\nenv:\n  late: 1\n';
+  assert.deepEqual(jobIds(workflow), ["test", "other-job"]);
+  assert.deepEqual(jobIds("on:\n  push:\n"), []);
+});
+
+test("inventoryProblems names an added file, an added job and a removed job", () => {
+  const expected = { "ci.yml": ["test"] };
+  assert.deepEqual(inventoryProblems(expected, expected), []);
+  assert.deepEqual(
+    inventoryProblems({ "ci.yml": ["test"], "scratch.yml": ["x"] }, expected),
+    ["added workflow file scratch.yml"]
+  );
+  assert.deepEqual(
+    inventoryProblems({ "ci.yml": ["test", "lint"] }, expected),
+    ['added job "lint" in ci.yml']
+  );
+  assert.deepEqual(inventoryProblems({ "ci.yml": [] }, expected), [
+    'removed job "test" in ci.yml',
+  ]);
+  assert.deepEqual(inventoryProblems({}, expected), [
+    "removed workflow file ci.yml",
+  ]);
+  assert.match(
+    inventoryFailure(["added workflow file scratch.yml"]),
+    /added workflow file scratch\.yml.*new CI checks are steps in the existing `ci\.yml` job/
+  );
+});
+
+test("the workflow and job inventory matches WORKFLOW_INVENTORY (docs/ci.md)", () => {
+  const directory = fileURLToPath(
+    new URL("../.github/workflows", import.meta.url)
+  );
+  const actual = {};
+  for (const name of readdirSync(directory).filter((n) => /\.ya?ml$/.test(n))) {
+    actual[name] = jobIds(readFileSync(`${directory}/${name}`, "utf8"));
+  }
+  const problems = inventoryProblems(actual, WORKFLOW_INVENTORY);
+  assert.deepEqual(problems, [], inventoryFailure(problems));
+});
