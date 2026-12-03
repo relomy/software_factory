@@ -4,9 +4,12 @@
 // grant, and is told the primary error.
 import { randomUUID } from "node:crypto";
 import { dirname, join, relative, resolve } from "node:path";
-import { grantBrowser, sandcastleSupportsGrant } from "./browser-grant.ts";
 import {
-  BaseSandcastleRunner,
+  type GrantableOptions,
+  grantBrowser,
+  sandcastleSupportsGrant,
+} from "./browser-grant.ts";
+import {
   type PhaseContext,
   type RunnerArguments,
   type Sandbox,
@@ -19,13 +22,14 @@ import {
   MAX_SCREENSHOTS,
   retainScreenshots,
 } from "./browser-screenshots.ts";
-import { probeBrowserStartup } from "./browser-startup.ts";
+import { type BrowserStartup, probeBrowserStartup } from "./browser-startup.ts";
 import {
   browserValidationTarget,
   type BrowserTarget,
 } from "./browser-targets.ts";
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
 import { errorMessageText } from "./error-output.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;
 
@@ -36,10 +40,20 @@ interface BrowserReviewSettings {
   startupTimeoutMs: number;
 }
 
-class BrowserReviewRunner extends BaseSandcastleRunner {
-  declare gitToolPath: string;
-  declare runtimeDirectory: string;
-  declare task: { id: string };
+// What the review runner reads of the source git guard, which `source-git-guard.mjs` leaves untyped.
+interface SourceGitGuard {
+  around<Result>(
+    work: () => Promise<Result>,
+    options: { onInformational?: (lines: string[]) => unknown }
+  ): Promise<Result>;
+}
+
+// What the review sandbox's work settles to: the startup that failed, or the review that ran.
+type ReviewOutcome =
+  | { startup: Extract<BrowserStartup, { ready: false }>; review?: undefined }
+  | { review: unknown; startup?: undefined };
+
+class BrowserReviewRunner extends SandcastlePhaseRunner {
   private settings: BrowserReviewSettings;
   // Set while the agent has the review sandbox: the runner's own git reads stay on the model sandbox.
   private modelSandbox: Sandbox | undefined;
@@ -76,9 +90,11 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
       maxScreenshots: String(MAX_SCREENSHOTS),
       maxScreenshotMegabytes: String(MAX_SCREENSHOT_BYTES / 1024 / 1024),
     });
-    const guard = await this.sourceGitGuard();
+    const { taskSandboxes } = this;
+    if (!taskSandboxes) throw new Error("The review runner has no open task");
+    const guard: SourceGitGuard = await this.sourceGitGuard();
     let reviewed = false;
-    let outcome;
+    let outcome: ReviewOutcome;
     // The runner opens the model sandbox with its Git first on PATH, and Seatbelt takes a sandbox's PATH from the
     // host's when it opens: the reviewer must commit with the same toolchain.
     const hostPath = process.env.PATH;
@@ -87,9 +103,9 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
       // Opening the sandbox runs the head's setup, so the guard covers the sandbox's whole life.
       outcome = await guard.around(
         () =>
-          this.taskSandboxes.withReviewSandbox(
-            (options) => grantBrowser(options, tools),
-            async (sandbox) => {
+          taskSandboxes.withReviewSandbox(
+            (options: GrantableOptions) => grantBrowser(options, tools),
+            async (sandbox: Sandbox): Promise<ReviewOutcome> => {
               const startup = await probeBrowserStartup(sandbox, tools, {
                 timeoutMs: this.settings.startupTimeoutMs,
                 signal: context.signal,
@@ -187,10 +203,11 @@ class BrowserReviewRunner extends BaseSandcastleRunner {
         ...(diagnostic ? { diagnostic } : {}),
       },
     });
-    return super.runAgentPhase("review", {
+    const unavailable: PhaseContext = {
       ...context,
       browserValidation: await unavailableGuidance(error),
-    });
+    };
+    return super.runAgentPhase("review", unavailable);
   }
 }
 
@@ -214,7 +231,7 @@ export function sandcastleRunner(
       ? undefined
       : browserValidationTarget(options);
   // The base class itself, so a run that is not opted in behaves exactly as without browser validation.
-  if (!target) return new BaseSandcastleRunner(runnerArguments);
+  if (!target) return new SandcastlePhaseRunner(runnerArguments);
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.
   if (!supportsGrant())
     throw new Error(
