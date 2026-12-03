@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { task } from "./sandcastle-runner-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

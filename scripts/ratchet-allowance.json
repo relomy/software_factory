@@ -720,9 +720,6 @@
   "coordinator/sandcastle-runner-workspace-setup.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/sandcastle-runner.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner.test.mjs": {
     "typescript-only": 1
   },

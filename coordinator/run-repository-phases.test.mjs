@@ -17,7 +17,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { initializeRunRepository } from "./run-repository.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>

@@ -17,17 +17,80 @@ import {
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
+import type { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import type { openTaskSandboxes } from "./task-sandboxes.mjs";
+import type { privateGitSetup } from "./private-git-setup.ts";
+import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
+
+type Selection = { provider: string; model: string } | null;
+type Task = { id: string; request: unknown; input: { head: string } };
+type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
+// The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
+type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] & Exec;
+interface Exec {
+  exec: (command: string) => Promise<{ exitCode: number; stdout: string }>;
+}
+// The run repository the engine hands a phase; `adoptRunRepository` stores it.
+interface RunRepository {
+  repositoryPath: string;
+  sourcePath?: string;
+  sourceCommonDirectory?: string;
+}
 
 export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
-  /** @param {{ setup?: unknown[] } & Record<string, unknown>} options */
-  constructor(options) {
+  // Fields `configureRunner` assigns. `declare` emits nothing: under type stripping a plain typed field would become
+  // an own property (undefined) before the constructor runs.
+  declare task: Task;
+  declare sourceRepositoryPath: string;
+  declare runtimeDirectory: string;
+  declare createWorktree: Parameters<
+    typeof configureRunner
+  >[0]["createWorktree"];
+  declare resolveGitTool: typeof resolveCommandLineToolsGit;
+  declare sandboxProvider: unknown;
+  declare requiresTerminationConfirmation: (provider: unknown) => boolean;
+  declare branch: string;
+  declare modelSelection: Selection & object;
+  declare model: string;
+  declare codexHome: string;
+  declare claudeTokenFile: string | undefined;
+  declare checks: string[];
+  declare setup: string[];
+  declare writerToken: string | undefined;
+  declare createSetupPreparer: typeof privateGitSetup;
+  declare exploration: boolean;
+  declare runRepository: RunRepository | undefined;
+  declare recordTaskWorkspace: ((path: string) => unknown) | undefined;
+  declare commandTimeoutMs: number;
+  declare deadlineMinutes: number;
+  declare diagnosticsDirectory: string;
+  declare runId: string;
+  declare cacheDirectory: string;
+  declare phaseCounts: Map<string, number>;
+  declare codexSessionStorage: {
+    hostSessionsDir: string;
+    sandboxSessionsDir: string;
+  };
+  declare findCodexSession: (id: string) => Promise<unknown>;
+  declare claudeSessionStorage: { hostProjectsDir: string };
+  // Fields the open, close and guard paths assign.
+  declare closing: boolean | undefined;
+  declare closeOutcome: Promise<void> | undefined;
+  declare sandbox: Sandbox | undefined;
+  declare taskSandboxes: Sandboxes | undefined;
+  declare cleanupFailure: unknown;
+  declare guard: ReturnType<typeof sourceGitGuard> | undefined;
+  declare gitToolPath: string;
+  declare nativeExecutionStarted: boolean;
+
+  constructor(options: Parameters<typeof configureRunner>[1]) {
     configureRunner(this, options);
   }
 
-  async run(phase, context) {
+  async run(phase: string, context: Parameters<typeof run>[2]) {
     return await run(this, phase, context);
   }
 
@@ -35,7 +98,13 @@ export class SandcastlePhaseRunner {
   // The engine supplies an independent run's repository with each phase. It becomes the root of everything this
   // runner does (worktrees, baselines, guards, hooks, mounts) before the first sandbox opens; the source checkout
   // the CLI named is never a fallback, and a sandbox already opened elsewhere cannot be moved into it.
-  adoptRunRepository({ runRepository, recordTaskWorkspace }) {
+  adoptRunRepository({
+    runRepository,
+    recordTaskWorkspace,
+  }: {
+    runRepository?: RunRepository;
+    recordTaskWorkspace?: (path: string) => unknown;
+  }) {
     if (!runRepository) return;
     const path = resolve(runRepository.repositoryPath);
     if (this.sandbox || this.runRepository) {
@@ -50,7 +119,7 @@ export class SandcastlePhaseRunner {
     this.recordTaskWorkspace ??= recordTaskWorkspace;
   }
 
-  async close({ discard = false } = {}) {
+  async close({ discard = false }: { discard?: boolean } = {}) {
     // Keep the handle and the original outcome. Native wrappers may make a second
     // close a no-op even when the first failed. Never reopen after cleanup starts.
     this.closing = true;
@@ -63,9 +132,18 @@ export class SandcastlePhaseRunner {
     return this.closeOutcome;
   }
   async open(
-    signal,
+    signal?: AbortSignal,
     expectedHead = this.task.input.head,
-    { recordSandboxHooks, recordSandcastleIgnore, observation } = {}
+    {
+      recordSandboxHooks,
+      recordSandcastleIgnore,
+      observation,
+    }: Partial<
+      Pick<
+        Parameters<typeof run>[2],
+        "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
+      >
+    > = {}
   ) {
     if (this.closing)
       throw new Error("Execution cleanup has started; start a new run");
@@ -86,7 +164,9 @@ export class SandcastlePhaseRunner {
     return sourceGitGuard(this);
   }
 
-  async readClaudeToken({ validateOnly = false } = {}) {
+  async readClaudeToken({
+    validateOnly = false,
+  }: { validateOnly?: boolean } = {}) {
     return readClaudeToken({
       claudeTokenFile: this.claudeTokenFile,
       sourceRepositoryPath: this.sourceRepositoryPath,
@@ -95,10 +175,15 @@ export class SandcastlePhaseRunner {
       cacheDirectory: this.cacheDirectory,
       diagnosticsDirectory: this.diagnosticsDirectory,
       validateOnly,
-    });
+    } as Parameters<typeof readClaudeToken>[0]);
   }
 
-  async nativeFailure(error, signal, phase, count) {
+  async nativeFailure(
+    error: unknown,
+    signal: AbortSignal | undefined,
+    phase: string,
+    count: number
+  ) {
     if (this.modelSelection.provider !== "claude") throw error;
     if (signal?.aborted)
       throw signal.reason ?? new Error("Claude invocation aborted");
@@ -113,11 +198,16 @@ export class SandcastlePhaseRunner {
     );
   }
 
-  async prepareCheckEnvironment(sandbox) {
+  async prepareCheckEnvironment(
+    sandbox: Parameters<typeof prepareCheckEnvironment>[1]
+  ) {
     return await prepareCheckEnvironment(this, sandbox);
   }
 
-  async runAgentPhase(phase, context) {
+  async runAgentPhase(
+    phase: string,
+    context: Parameters<typeof runAgentPhase>[2]
+  ) {
     return await runAgentPhase(this, phase, context);
   }
 
@@ -127,11 +217,11 @@ export class SandcastlePhaseRunner {
   }
 
   // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
-  async probeAgentSandbox(tempDirectory) {
+  async probeAgentSandbox(tempDirectory: string) {
     return await probeAgentSandbox(this, tempDirectory);
   }
 
-  async exec(command, sandbox = this.sandbox) {
+  async exec(command: string, sandbox: Exec = this.sandbox!) {
     const result = await sandbox.exec(command);
     if (result.exitCode !== 0) {
       throw new Error(
@@ -141,7 +231,12 @@ export class SandcastlePhaseRunner {
     return result;
   }
 
-  async execWithDeadline(command, milliseconds, signal, checkSandbox) {
+  async execWithDeadline(
+    command: string,
+    milliseconds: number,
+    signal: AbortSignal | undefined,
+    checkSandbox: Parameters<typeof execWithDeadline>[4]
+  ) {
     return await execWithDeadline(
       this,
       command,
@@ -163,7 +258,7 @@ export class SandcastlePhaseRunner {
     return result.stdout.trim();
   }
 
-  async writeDiagnostic(name, contents) {
+  async writeDiagnostic(name: string, contents: string) {
     const path = join(this.diagnosticsDirectory, name);
     writePrivate(path, contents);
   }

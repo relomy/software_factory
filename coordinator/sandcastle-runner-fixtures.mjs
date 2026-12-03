@@ -1,4 +1,4 @@
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 export const task = {
   id: "check-retention-test",

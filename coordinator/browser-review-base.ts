@@ -1,9 +1,9 @@
-// The typed view of the untyped `SandcastlePhaseRunner` that the browser review runner extends: only the members it
-// calls, overrides or reads. The review runner relies on one behaviour of the base: `runAgentPhase` probes the
+// The review runner's own view of `SandcastlePhaseRunner`, which it extends: only the members it calls, overrides or
+// reads, with the narrower types its overrides use. The review runner relies on one behaviour of the base: `runAgentPhase` probes the
 // agent's environment and runs the agent in `this.sandbox`, and makes its own git reads through `exec`.
 import type { GrantableOptions } from "./browser-grant.ts";
 import type { PhaseRunner } from "./run-task-types.ts";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 export type RunnerArguments = ConstructorParameters<
   typeof SandcastlePhaseRunner
@@ -45,9 +45,9 @@ export interface SandcastleRunner extends PhaseRunner {
   close(options?: { discard?: boolean }): Promise<void>;
 }
 
-// Without `gitToolPath`, `runtimeDirectory` and `task`: they are assigned in `sandcastle-runner/task-workspace.ts` and
-// `sandcastle-runner/runner-configuration.ts`, so the untyped class no longer shows them. The review runner declares
-// them, until the class declares its own fields.
+// Without `gitToolPath`, `runtimeDirectory` and `task`, which `BaseRunner` adds with the review runner's narrower types
+// (the class declares them with wider ones); replacing this view by the class itself needs the review runner's
+// `sandbox`, `task` and context types reworked.
 interface ClassRunner extends SandcastleRunner {
   sandbox: Sandbox | undefined;
   taskSandboxes: TaskSandboxes;

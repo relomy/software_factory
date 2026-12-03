@@ -3,7 +3,7 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   makeRunner,
   stubChecksSandbox,

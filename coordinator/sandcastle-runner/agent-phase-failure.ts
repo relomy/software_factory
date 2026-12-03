@@ -1,5 +1,5 @@
 // What an agent phase keeps when it fails inside the guarded region: the source git changes the guard saw, the model's
-// work so far and the evidence for the turn the phase ended in. Private to `coordinator/sandcastle-runner.mjs`.
+// work so far and the evidence for the turn the phase ended in. Private to `coordinator/sandcastle-runner.ts`.
 import { attachModelWork } from "../phase-outcome.mjs";
 import { unavailablePromptEvidence } from "../prompts.mjs";
 import {

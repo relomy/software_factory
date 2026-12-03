@@ -15,7 +15,7 @@ import { runTask } from "../coordinator/engine.ts";
 import { hostGit } from "../coordinator/host-git.mjs";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";
 import { checkCommitHooks } from "../coordinator/hook-gate.mjs";
-import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 
 // Only the first successful head check is faulted. Baseline and later checks are native.

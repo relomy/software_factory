@@ -1,6 +1,6 @@
 // What an agent phase does before the model runs: refuse a dirty worktree, build the prompt, count the attempt, name
 // the logs and record the boundary, then prepare the agent's temporary directory and probe the sandbox with it.
-// Private to `coordinator/sandcastle-runner.mjs`.
+// Private to `coordinator/sandcastle-runner.ts`.
 import { chmod, mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { captureRepositorySnapshot } from "../host-git-tool.mjs";
@@ -31,7 +31,7 @@ interface TempDirectoryRunner {
 }
 
 interface ProbeRunner {
-  sandbox: { exec: (command: string) => Promise<ProbeResult> };
+  sandbox: { exec: (command: string) => Promise<ProbeResult> } | undefined;
 }
 
 interface PreflightRunner {
@@ -188,7 +188,7 @@ export async function probeAgentSandbox(
   ];
   for (const probe of probes) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
-    const result = await runner.sandbox.exec(probe.command);
+    const result = await runner.sandbox!.exec(probe.command);
     if (result.exitCode !== 0 || !probe.ok(result)) {
       throw new Error(
         `Agent sandbox preflight probe "${probe.name}" failed with exit code ${result.exitCode} (TMPDIR=${environment.TMPDIR}, TMPPREFIX=${environment.TMPPREFIX}); the model was not invoked: ${`${result.stderr ?? ""}`.trim().slice(-500)}`

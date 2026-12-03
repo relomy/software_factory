@@ -22,7 +22,7 @@ import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repositoryRoot = join(import.meta.dirname, "..");

@@ -23,7 +23,7 @@ import {
   createImplementationWriters,
   createGhRunner,
 } from "./gh.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.ts";

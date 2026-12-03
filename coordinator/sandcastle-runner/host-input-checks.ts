@@ -1,6 +1,6 @@
 // What the runner checks on the host before it opens a sandbox: reopen the run repository, check the source checkout
 // and the `--codex-home` ownership and modes, refuse ambient credentials and API keys, and create the private
-// directories the run writes to. Private to `coordinator/sandcastle-runner.mjs`.
+// directories the run writes to. Private to `coordinator/sandcastle-runner.ts`.
 import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";

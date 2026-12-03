@@ -1,6 +1,6 @@
 // What an agent phase does once the model's turns are over, whether the phase was accepted or failed: remove the
 // agent's temporary directory, record the post-run snapshots, present the raw logs and make what the run left private.
-// Private to `coordinator/sandcastle-runner.mjs`.
+// Private to `coordinator/sandcastle-runner.ts`.
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { captureRepositorySnapshot } from "../host-git-tool.mjs";
 import { makeTreePrivate } from "../private-files.mjs";

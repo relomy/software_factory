@@ -1,6 +1,6 @@
 // How the deterministic checks run: each attempt in a sandbox of its own, each command under a deadline and with a
 // task-owned temp directory, and the diagnostics a failed or timed-out check leaves. Private to
-// `coordinator/sandcastle-runner.mjs`.
+// `coordinator/sandcastle-runner.ts`.
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { observeOperation, observeSetup } from "../phase-observations.mjs";
@@ -45,20 +45,24 @@ interface CheckFailure extends Error {
   checkDiagnostic?: unknown;
 }
 
+type AroundChecks = ((work: () => Promise<unknown>) => unknown) | undefined;
+
 // The runner members each function reads; the runner class satisfies these structurally.
 interface ChecksRunner extends ChecksInRunner {
-  taskSandboxes: {
-    withBaselineChecks: (
-      head: string,
-      run: (sandbox: CheckSandbox) => Promise<unknown>,
-      aroundBaselineChecks: unknown,
-      setup: (record: unknown) => void
-    ) => Promise<unknown>;
-    withChecks: (
-      run: (sandbox: CheckSandbox) => Promise<unknown>,
-      setup: (record: unknown) => void
-    ) => Promise<unknown>;
-  };
+  taskSandboxes:
+    | {
+        withBaselineChecks: (
+          head: string,
+          run: (sandbox: CheckSandbox) => Promise<unknown>,
+          aroundBaselineChecks: AroundChecks,
+          setup: (record: unknown) => void
+        ) => Promise<unknown>;
+        withChecks: (
+          run: (sandbox: CheckSandbox) => Promise<unknown>,
+          setup: (record: unknown) => void
+        ) => Promise<unknown>;
+      }
+    | undefined;
 }
 
 interface ChecksInRunner {
@@ -91,7 +95,7 @@ interface DeadlineRunner {
 export async function runChecks(
   runner: ChecksRunner,
   context: CheckContext,
-  aroundBaselineChecks: unknown,
+  aroundBaselineChecks: AroundChecks,
   observation: unknown
 ) {
   const scope = context.baseline ? "baseline" : "head";
@@ -100,13 +104,13 @@ export async function runChecks(
     runChecksIn(runner, context, sandbox, observation, scope);
   try {
     return context.baseline
-      ? await runner.taskSandboxes.withBaselineChecks(
+      ? await runner.taskSandboxes!.withBaselineChecks(
           context.head,
           run,
           aroundBaselineChecks,
           setup
         )
-      : await runner.taskSandboxes.withChecks(run, setup);
+      : await runner.taskSandboxes!.withChecks(run, setup);
   } catch (error) {
     if (!(error as SetupFailureError | undefined)?.setupFailure) throw error;
     return {
