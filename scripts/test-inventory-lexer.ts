@@ -23,6 +23,8 @@ export type Token = {
   role?: "export";
   /** Set by `dropTrailingCommas` on the token before a trailing comma it took out. */
   trailingComma?: Token;
+  /** Set by `dropRedundantParentheses` on the first token kept inside the pairs it took out: their `(`. */
+  openGroups?: Token[];
 };
 
 const TERMINATOR = /[\n\r\u2028\u2029]/;

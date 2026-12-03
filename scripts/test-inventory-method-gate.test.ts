@@ -162,6 +162,18 @@ const ARTEFACTS: {
     expect: /\[erased cast parentheses\]/,
   },
   {
+    name: "an arrow body `=> (c ? a : b)` written without parentheses",
+    base: "return turn.map((x) => (x ? 1 : 2));",
+    head: "return turn.map((x) => x ? 1 : 2);",
+    expect: /\[normalized redundant parentheses\] cli\.mjs:\d+: removed/,
+  },
+  {
+    name: "the grouping a cast needs, `(a || b) as T`",
+    base: "const out = turn || 1;\n    return out;",
+    head: "const out = (turn || 1) as string;\n  return out;",
+    expect: /\[normalized redundant parentheses\] run\.ts:\d+: added/,
+  },
+  {
     name: "typed parameters, defaults and destructuring",
     base: "return extra;",
     head: "return extra;",
@@ -205,3 +217,26 @@ for (const item of ARTEFACTS) {
     assert.doesNotMatch(output, /\[(changed|removed|added|moved)\]\n/);
   });
 }
+
+test("parentheses a method's runtime depends on still fail under --strip-types", (t) => {
+  const changes: [string, string, string][] = [
+    [
+      "an arrow body that is an object",
+      "return turn.map((x) => ({ x }));",
+      "return turn.map((x) => { x });",
+    ],
+    ["a sequence", "return (turn, 1);", "return turn, 1;"],
+    ["an optional chain", "return (turn?.a).b;", "return turn?.a.b;"],
+    ["precedence", "return (turn + 1) * 2;", "return turn + 1 * 2;"],
+  ];
+  for (const [what, base, head] of changes) {
+    for (const [from, to] of [
+      [base, head],
+      [head, base],
+    ] as const) {
+      const { exitCode, output } = method(t, { body: from }, { body: to });
+      assert.equal(exitCode, 1, `${what}\n${output}`);
+      assert.match(output, /RESULT: FAIL/, what);
+    }
+  }
+});

@@ -8,7 +8,7 @@ import {
   type ImportDeclaration,
 } from "./test-inventory-import-syntax.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
-import { dropTrailingCommas } from "./test-inventory-normalize.ts";
+import { normalizeTokens } from "./test-inventory-normalize.ts";
 import { unquote } from "./test-inventory-unquote.ts";
 
 export type Statement = {
@@ -121,7 +121,7 @@ export function groupStatements(
 
 export function parseSource(file: string, source: string): ParsedSource {
   const text = source.replace(/\r\n?/g, "\n");
-  const all = dropTrailingCommas(lex(source, file));
+  const all = normalizeTokens(lex(source, file));
   // A shebang is not a comment of the first import: an import inserted after
   // it must not move it.
   const [first] = all;
