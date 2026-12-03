@@ -94,6 +94,56 @@ test("a passing run prints only the totals line, with no dot progress", (t) => {
   );
 });
 
+test("the runner guards fetch in test workers and their Node subprocesses", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const probe = join(root, "fetch-guard.test.mjs");
+  writeFileSync(
+    probe,
+    `import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { test } from "node:test";
+
+test("blocks external fetches and dispatches loopback fetches", async () => {
+  const denied = { message: "Unit tests may not reach the network (example.com). Inject a fake fetch." };
+  const reachedDispatcher = new Error("fetch reached the dispatcher");
+  const options = { dispatcher: { dispatch() { throw reachedDispatcher; } } };
+  const external = "https://example.com";
+
+  for (const input of [external, new URL(external), new Request(external)]) {
+    await assert.rejects(fetch(input, options), denied);
+  }
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
+    await assert.rejects(fetch("http://" + host + ":8080", options), { cause: reachedDispatcher });
+  }
+
+  const child = spawnSync(process.execPath, [
+    "-e",
+    'fetch("https://example.com", { dispatcher: { dispatch() { throw new Error("fetch reached the dispatcher"); } } })',
+  ], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(child.error);
+  assert.equal(child.status, 1, child.stderr);
+  assert.ok(child.stderr.includes(denied.message), child.stderr);
+});
+`
+  );
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  // The nested runner must supply its own preload even under an outer runner.
+  delete childEnv.NODE_OPTIONS;
+  const result = spawnSync(process.execPath, [fileURLToPath(runner), probe], {
+    env: childEnv,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n"
+  );
+});
+
 test("a small host runs two files at a time under a longer suite ceiling", () => {
   assert.deepEqual(hostLimits(2), {
     suiteTimeoutMs: 450_000,
