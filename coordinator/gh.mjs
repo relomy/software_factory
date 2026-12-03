@@ -6,62 +6,19 @@
 //
 // All gh access goes through an injected command runner `gh(args, { env, input }) -> stdout`, so tests
 // use a fake and never reach GitHub.
-import { spawn } from "node:child_process";
 import { createIssueReporter } from "./report.mjs";
 import {
   closingReference,
   createProductionPublication,
 } from "./publication.ts";
 import { repositorySlug } from "./host-git.mjs";
-import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";
 import { issueLabelOperations } from "./gh/issue-labels.ts";
 import { pullRequestOperations } from "./gh/pull-requests.ts";
 import { createDiscussionReader } from "./gh/discussion.ts";
+import { createGhRunner } from "./gh/command-runner.ts";
 
-export function createGhRunner({ command = "gh", env = {} } = {}) {
-  return (args, options = {}) =>
-    new Promise((resolve, reject) => {
-      const child = spawn(command, args, {
-        signal: options.signal,
-        env: {
-          ...withoutLangfuseEnv(process.env),
-          GH_PROMPT_DISABLED: "1",
-          GIT_TERMINAL_PROMPT: "0",
-          ...env,
-          ...options.env,
-        },
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.on("data", (chunk) => {
-        stdout += chunk;
-      });
-      child.stderr.on("data", (chunk) => {
-        stderr += chunk;
-      });
-      child.on("error", reject);
-      child.on("close", (code) => {
-        if (code === 0) resolve(stdout);
-        else {
-          const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
-          const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
-          const status = Number(parsedStatus);
-          reject(
-            Object.assign(new Error(message), {
-              exitCode: code,
-              ...(Number.isInteger(status) && status >= 100 && status <= 599
-                ? { status }
-                : {}),
-            })
-          );
-        }
-      });
-      child.stdin.on("error", () => {});
-      child.stdin.end(options.input ?? "");
-    });
-}
+export { createGhRunner };
 
 // Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
 export async function resolveWriterIdentity({
