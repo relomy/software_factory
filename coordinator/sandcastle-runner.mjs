@@ -9,10 +9,8 @@ import { privateGitSetup } from "./private-git-setup.ts";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
-import { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 import {
   createAgentTempDirectory,
-  prepareAgentPhase,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
@@ -23,12 +21,10 @@ import {
 import {
   execWithDeadline,
   prepareCheckEnvironment,
-  runChecks,
-  runChecksIn,
 } from "./sandcastle-runner/check-execution.ts";
+import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
-import { attachModelWork, finishPhase } from "./phase-outcome.mjs";
 
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
@@ -160,50 +156,7 @@ export class SandcastlePhaseRunner {
   }
 
   async run(phase, context) {
-    const observation =
-      this.modelSelection?.provider === "codex"
-        ? context.observation
-        : undefined;
-    if (phase !== "checks") {
-      assertModelSelection(this.modelSelection);
-      if (
-        context.modelSelection !== undefined &&
-        (context.modelSelection?.provider !== this.modelSelection.provider ||
-          context.modelSelection?.model !== this.modelSelection.model)
-      )
-        throw new Error(
-          "Phase selection does not match the runner's saved requested identity"
-        );
-    }
-    if (this.exploration && phase !== "exploration")
-      throw new Error("Explore runner only supports exploration");
-    this.adoptRunRepository(context);
-    if (phase !== "checks" && this.modelSelection.provider === "claude")
-      await this.readClaudeToken({ validateOnly: true });
-    await this.open(context.signal, context.currentHead, {
-      recordSandboxHooks: context.recordSandboxHooks,
-      recordSandcastleIgnore: context.recordSandcastleIgnore,
-      observation,
-    });
-    if (phase === "checks") {
-      // Checks run model-authored code, so they get the same source-git detection as a model phase.
-      const guard = await this.sourceGitGuard();
-      await context.readyForFirstTurn?.();
-      const aroundChecks = (work) =>
-        guard.around(work, { onInformational: context.recordSourceGitNotes });
-      // Baseline ref creation/retention belongs to the host, outside the guarded sandbox lifetime.
-      return context.baseline
-        ? await this.runChecks(context, aroundChecks, observation)
-        : await aroundChecks(() =>
-            this.runChecks(context, undefined, observation)
-          );
-    }
-    if (
-      !["implementation", "review", "correction", "exploration"].includes(phase)
-    ) {
-      throw new Error(`Unsupported Sandcastle phase: ${phase}`);
-    }
-    return await this.runAgentPhase(phase, { ...context, observation });
+    return await run(this, phase, context);
   }
 
   // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
@@ -288,62 +241,12 @@ export class SandcastlePhaseRunner {
     );
   }
 
-  // Every checks attempt runs in a checks sandbox of its own with the repo's setup run in it first; a baseline
-  // run (`context.baseline`, `context.head` = the baseline commit) uses a throwaway worktree at that commit
-  // instead. The task worktree is never touched. Failed setup is a failed result, so it is attributed like a check.
-  async runChecks(context, aroundBaselineChecks, observation) {
-    return await runChecks(this, context, aroundBaselineChecks, observation);
-  }
-
-  async runChecksIn(context, sandbox, observation, scope) {
-    return await runChecksIn(this, context, sandbox, observation, scope);
-  }
-
   async prepareCheckEnvironment(sandbox) {
     return await prepareCheckEnvironment(this, sandbox);
   }
 
   async runAgentPhase(phase, context) {
-    const {
-      beforeHead,
-      built,
-      boundary,
-      logPath,
-      continuationLogPath,
-      preflightPath,
-      modelLogging,
-      invocationFailure,
-    } = await prepareAgentPhase(this, phase, context);
-    const { result, output } = await runAgentTurns(this, {
-      phase,
-      context,
-      beforeHead,
-      built,
-      boundary,
-      logPath,
-      continuationLogPath,
-      preflightPath,
-      modelLogging,
-      invocationFailure,
-    });
-
-    try {
-      return await finishPhase(
-        phase,
-        { result, output, beforeHead },
-        {
-          readHead: () => this.readHead(),
-          readWorkingTreeStatus: () => this.readWorkingTreeStatus(),
-          summarizeUncommittedChanges: (status) =>
-            this.summarizeUncommittedChanges(status),
-        }
-      );
-    } catch (error) {
-      await attachModelWork(error, phase, output, beforeHead, {
-        readHead: () => this.readHead(),
-      });
-      throw error;
-    }
+    return await runAgentPhase(this, phase, context);
   }
 
   // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.
@@ -354,14 +257,6 @@ export class SandcastlePhaseRunner {
   // Fail before the model if git or a zsh heredoc cannot work with the agent's temporary directory.
   async probeAgentSandbox(tempDirectory) {
     return await probeAgentSandbox(this, tempDirectory);
-  }
-
-  async summarizeUncommittedChanges(status) {
-    const diffStat = (await this.exec("git diff --stat HEAD")).stdout.trim();
-    const untracked = status
-      .split("\n")
-      .filter((line) => line.startsWith("??"));
-    return [diffStat, ...untracked].filter(Boolean).join("\n");
   }
 
   async exec(command, sandbox = this.sandbox) {

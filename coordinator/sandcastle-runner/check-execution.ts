@@ -46,7 +46,7 @@ interface CheckFailure extends Error {
 }
 
 // The runner members each function reads; the runner class satisfies these structurally.
-interface ChecksRunner {
+interface ChecksRunner extends ChecksInRunner {
   taskSandboxes: {
     withBaselineChecks: (
       head: string,
@@ -59,12 +59,6 @@ interface ChecksRunner {
       setup: (record: unknown) => void
     ) => Promise<unknown>;
   };
-  runChecksIn: (
-    context: CheckContext,
-    sandbox: CheckSandbox,
-    observation: unknown,
-    scope: string
-  ) => Promise<unknown>;
 }
 
 interface ChecksInRunner {
@@ -103,7 +97,7 @@ export async function runChecks(
   const scope = context.baseline ? "baseline" : "head";
   const setup = (record: unknown) => observeSetup(observation, scope, record);
   const run = (sandbox: CheckSandbox) =>
-    runner.runChecksIn(context, sandbox, observation, scope);
+    runChecksIn(runner, context, sandbox, observation, scope);
   try {
     return context.baseline
       ? await runner.taskSandboxes.withBaselineChecks(

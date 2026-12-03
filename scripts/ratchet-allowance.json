@@ -721,7 +721,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner.test.mjs": {
