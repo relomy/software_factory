@@ -6,7 +6,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { withDashboard, type ReviewTurn } from "./browser-run-fixtures.ts";
-import type { FileSandbox } from "./browser-run-sandboxes.ts";
+import type { FileSandbox } from "./browser-run-sandbox-fakes.ts";
 import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
 
 const PREFIX = "org.chromium.Chromium.MachPortRendezvousServer.";

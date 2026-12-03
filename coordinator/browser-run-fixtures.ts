@@ -29,7 +29,7 @@ import {
   fakeWorktrees,
   type Agent,
   type FileSandbox,
-} from "./browser-run-sandboxes.ts";
+} from "./browser-run-sandbox-fakes.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd: string, ...args: string[]) =>
