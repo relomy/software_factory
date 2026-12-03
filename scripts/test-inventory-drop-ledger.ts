@@ -10,7 +10,13 @@ import { isSelection } from "./test-inventory-selection.ts";
 import type { ParsedSource } from "./test-inventory-source.ts";
 import { isThis } from "./test-inventory-this.ts";
 
-export type Drop = { className: string; name: string; qualified: string };
+export type Drop = {
+  className: string;
+  name: string;
+  qualified: string;
+  /** The head file a method with a full body moves to (`--drop-method`); a wrapper has none. */
+  moveTo?: string;
+};
 
 /** What the proof reads outside the parent file, and how a head file is parsed. */
 export type DropWorld = {
@@ -44,27 +50,55 @@ const standing = (token: Token, at: Token): Token => {
   return { ...token, file, start, end, line, endLine };
 };
 
-/** One ledger per base file whose pairs name a `--drop-wrapper`. */
+/** `--drop-method` also lists its method among the symbols, so twice means `--symbol` as well. */
+export const selectedTwice = (
+  pairs: PairSpec[],
+  base: string,
+  qualified: string
+): boolean =>
+  pairs
+    .filter((p) => p.base === base)
+    .flatMap((p) => p.symbols)
+    .filter((symbol) => symbol === qualified).length > 1;
+
+/** One ledger per base file whose pairs name a `--drop-wrapper` or `--drop-method`. */
 export function dropLedgers(
   pairs: PairSpec[],
   world: DropWorld
 ): Map<string, DropLedger> {
   const ledgers = new Map<string, DropLedger>();
   for (const pair of pairs) {
-    for (const qualified of pair.dropWrappers ?? []) {
-      if (!isMethodSymbol(qualified)) {
-        throw new Error(`--drop-wrapper ${qualified}: takes <Class>.<method>`);
+    const named: { qualified: string; moveTo?: string }[] = [
+      ...(pair.dropWrappers ?? []).map((qualified) => ({ qualified })),
+      ...(pair.dropMethods ?? []).map((qualified) => ({
+        qualified,
+        moveTo: pair.head,
+      })),
+    ];
+    for (const { qualified, moveTo } of named) {
+      const flag = moveTo === undefined ? "--drop-wrapper" : "--drop-method";
+      if (!isMethodSymbol(qualified) || qualified.includes("=")) {
+        throw new Error(`${flag} ${qualified}: takes <Class>.<method>`);
       }
       if (!pairs.some((p) => p.base === pair.base && isSelection(p))) {
         throw new Error(
-          `--drop-wrapper ${qualified}: needs a --symbol, --test or --block on a --pair of ${pair.base}`
+          `${flag} ${qualified}: needs a --symbol, --test or --block on a --pair of ${pair.base}`
         );
       }
       const [className = "", name = ""] = qualified.split(".");
       const ledger = ledgers.get(pair.base) ?? ledgerOf(pair.base, world);
-      if (!ledger.drops.some((d) => d.qualified === qualified)) {
-        ledger.drops.push({ className, name, qualified });
+      const seen = ledger.drops.find((d) => d.qualified === qualified);
+      if (seen && (seen.moveTo === undefined) !== (moveTo === undefined)) {
+        throw new Error(
+          `${qualified}: --drop-wrapper and --drop-method name the same method`
+        );
       }
+      if (moveTo !== undefined && selectedTwice(pairs, pair.base, qualified)) {
+        throw new Error(
+          `--drop-method ${qualified}: the method is also selected by --symbol`
+        );
+      }
+      if (!seen) ledger.drops.push({ className, name, qualified, moveTo });
       ledgers.set(pair.base, ledger);
     }
   }

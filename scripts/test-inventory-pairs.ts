@@ -59,6 +59,8 @@ export type PairSpec = {
   renames: Substitution[];
   /** `<Class>.<method>` wrappers the base file drops (`--drop-wrapper`). */
   dropWrappers?: string[];
+  /** Full-body methods moved and deleted (`--drop-method`); also in `symbols`. */
+  dropMethods?: string[];
 };
 
 export type PairSources = {
