@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.ts";
+import { gitFailureReason } from "./push-output.ts";
 
 // A guarded run's host access: extra git env, the check that the run is still active, and its refusal.
 interface ComparisonAccess {
   env?: Record<string, string | undefined>;
   assertActive(repositoryPath: string): unknown;
-  reject(): unknown;
+  reject(reason?: string): unknown;
 }
 
 // What a PR-head review compares. The run starts at the pull request's head (pinned for the publication
@@ -44,7 +45,7 @@ export function resolveReviewComparison({
       `refs/heads/${baseBranch}`,
     ]);
   } catch (error) {
-    if (access) throw access.reject();
+    if (access) throw access.reject(gitFailureReason(error));
     throw error;
   }
   const targetTip = git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]);

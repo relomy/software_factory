@@ -2,16 +2,15 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { defaultStateDirectory } from "../coordinator/engine.ts";
+import { openWriterSession } from "../coordinator/cli.ts";
 import {
   gitFileReader,
   loadFactoryConfig,
 } from "../coordinator/factory-config.ts";
-import { createGhRunner } from "../coordinator/gh.mjs";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { writerAccess } from "../coordinator/writer-access.mjs";
-import { isForwardedRequest } from "./forwarded-repos.ts";
+import { gitFailureReason } from "../coordinator/push-output.ts";
+import { isForwardedRequest, usesAppWriter } from "./forwarded-repos.ts";
 
 const operator = "relomy";
 export function fetchFailureMessage(repository: string) {
@@ -128,7 +127,11 @@ export async function consumeForwardedRequest({
 export async function prepareSourceCheckout(
   repository: string,
   checkout: string,
-  access: { assertActive: (path: string) => void; env: NodeJS.ProcessEnv }
+  access: {
+    assertActive: (path: string) => void;
+    env: NodeJS.ProcessEnv;
+    reject?: (reason: string) => Error;
+  }
 ) {
   const origin = `https://github.com/${repository}.git`;
   if (
@@ -161,7 +164,10 @@ export async function prepareSourceCheckout(
         stdio: "pipe",
       }
     );
-  } catch {
+  } catch (error) {
+    const reason = gitFailureReason(error);
+    if (reason === "HTTP status 401" && access.reject)
+      throw access.reject(reason);
     // The underlying error can contain the transport credential.
     // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.
     throw new Error(fetchFailureMessage(repository));
@@ -176,75 +182,102 @@ export async function prepareSourceCheckout(
   );
 }
 
-async function main({
-  NUMBER: number,
-  LABEL_EVENT_ID: eventId,
-  TARGET_REPO: repository = "",
-  OPERATION: operation = "",
-  FORWARDED_CHECKOUT: checkout,
-  FORWARDED_WRITER_TOKEN_FILE: tokenFile,
-  FACTORY_CODEX_HOME: codexHome,
-}: NodeJS.ProcessEnv) {
+export async function prepareForwardedRequest(
+  {
+    NUMBER: number,
+    LABEL_EVENT_ID: eventId,
+    TARGET_REPO: repository = "",
+    OPERATION: operation = "",
+    FORWARDED_CHECKOUT: checkout,
+    FORWARDED_WRITER_TOKEN_FILE: tokenFile,
+    FORWARDED_APP_KEY_FILE: keyFile,
+    FORWARDED_APP_CLIENT_ID: clientId,
+    FORWARDED_APP_SLUG: slug,
+    FACTORY_CODEX_HOME: codexHome,
+  }: NodeJS.ProcessEnv,
+  openSession: (args: string[]) => ReturnType<typeof openWriterSession>,
+  prepare = prepareSourceCheckout
+) {
   requestLabel(repository, operation);
-  if (
-    !checkout ||
-    !isAbsolute(checkout) ||
-    !tokenFile ||
-    !isAbsolute(tokenFile) ||
-    !codexHome
-  )
+  if (!checkout || !isAbsolute(checkout) || !codexHome)
     throw new Error(
-      `Set the checkout and writer token file variables for ${repository} to absolute paths on the runner`
+      `Set the checkout directory for ${repository} to an absolute path on the runner`
     );
 
-  const session = await writerAccess(
-    [
-      operation === "implement" ? "run" : operation,
-      "--unattended",
-      "--writer-token-file",
-      tokenFile,
-      "--repo",
-      checkout,
-      "--codex-home",
-      codexHome,
-    ],
-    {
-      gh: createGhRunner(),
-      stateDirectory: defaultStateDirectory(),
-      preflight: undefined,
-    }
-  );
-  const gh = session.gh as RunGh | undefined;
-  const { access } = session;
-  if (
-    !gh ||
-    !access ||
-    (await gh(["api", "user", "--jq", ".login"])).trim() !== operator
-  )
+  const app = usesAppWriter(repository, operation);
+  let writerArgs;
+  if (app) {
+    if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
+      throw new Error(
+        `Set the App key file, client ID and slug for ${repository}`
+      );
+    if (
+      hostGit(checkout, "remote", "get-url", "origin") !==
+      `https://github.com/${repository}.git`
+    )
+      throw new Error(`The forwarded checkout origin must match ${repository}`);
+    writerArgs = [
+      "--writer-app-key-file",
+      keyFile,
+      "--writer-app-client-id",
+      clientId,
+      "--writer-app-slug",
+      slug,
+    ];
+  } else {
+    if (!tokenFile || !isAbsolute(tokenFile))
+      throw new Error(
+        `Set the writer token file for ${repository} to an absolute path on the runner`
+      );
+    writerArgs = ["--writer-token-file", tokenFile];
+  }
+  const {
+    gh,
+    access,
+    app: appSession,
+  } = await openSession([
+    operation === "implement" ? "run" : operation,
+    "--unattended",
+    "--repo",
+    checkout,
+    "--codex-home",
+    codexHome,
+    ...writerArgs,
+  ]);
+  if (!gh || !access)
+    throw new Error("Forwarded requests require an unattended writer");
+  if (app && appSession?.repository !== repository)
+    throw new Error(
+      `The forwarded token was not minted for exactly ${repository}`
+    );
+  if (!app && (await gh(["api", "user", "--jq", ".login"])).trim() !== operator)
     throw new Error(
       "The forwarded writer credential must belong to the repository owner"
     );
-  const consumed = await consumeForwardedRequest({
+  return consumeForwardedRequest({
     repository,
     operation,
     number: number ?? "",
     eventId: eventId ?? "",
     gh,
-    prepare: () => prepareSourceCheckout(repository, checkout, access),
+    prepare: () => prepare(repository, checkout, access),
   });
-  process.stdout.write(consumed ? "true\n" : "false\n");
 }
 
 if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.env).catch((error) => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : "Forwarded request preparation failed"
-    );
-    process.exitCode = 1;
-  });
+  prepareForwardedRequest(process.env, openWriterSession)
+    .then((consumed) => {
+      process.stdout.write(consumed ? "true\n" : "false\n");
+    })
+    .catch((error) => {
+      console.error(
+        error instanceof Error
+          ? error.message
+          : "Forwarded request preparation failed"
+      );
+      process.exitCode = 1;
+    });
 }

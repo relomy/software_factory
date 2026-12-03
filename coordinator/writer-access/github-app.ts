@@ -6,9 +6,16 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 
 // Each operation's permission subset, from the table in docs/ci.md; `metadata: read` is implied. Never
-// Administration, Workflows or Actions. Implement and review move to the App in a later change (#614).
+// Administration, Workflows or Actions.
+const IMPLEMENT_PERMISSIONS = {
+  contents: "write",
+  pull_requests: "write",
+  issues: "write",
+};
 const OPERATION_PERMISSIONS: Record<string, Record<string, string>> = {
   explore: { contents: "read", issues: "write" },
+  run: IMPLEMENT_PERMISSIONS,
+  review: IMPLEMENT_PERMISSIONS,
 };
 
 export interface GithubAppFlags {
@@ -53,7 +60,9 @@ export function githubAppSettings(
       ? OPERATION_PERMISSIONS[command]
       : undefined;
   if (!permissions)
-    throw new Error("The GitHub App writer applies only to explore");
+    throw new Error(
+      "The GitHub App writer applies only to run, explore and review"
+    );
   if (!/^[A-Za-z0-9.]+$/u.test(clientId))
     throw new Error("--writer-app-client-id must be the App's client ID");
   if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(slug))
@@ -221,6 +230,7 @@ export async function mintInstallationToken({
   return {
     token,
     expiresAt,
+    repository,
     identity: { mode: "github-app", login },
     slug,
     botId,

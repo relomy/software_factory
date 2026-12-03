@@ -9,6 +9,7 @@ import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { gitFailureReason } from "./push-output.ts";
 import {
   assertModelSelection,
   resolveModelSelection,
@@ -38,7 +39,7 @@ export interface HostAccess {
   env?: Record<string, string | undefined>;
   signal: AbortSignal;
   assertActive(repositoryPath: string): unknown;
-  reject(): unknown;
+  reject(reason?: string): unknown;
 }
 
 export interface Commands {
@@ -192,8 +193,8 @@ export function ensureCommitAvailable(
       stdio: "ignore",
     });
   } catch {
+    access?.assertActive(repositoryPath);
     try {
-      access?.assertActive(repositoryPath);
       execFileSync(
         "git",
         [
@@ -205,15 +206,16 @@ export function ensureCommitAvailable(
         {
           cwd: repositoryPath,
           env: gitChildEnv({ ...process.env, ...access?.env }),
-          stdio: "ignore",
+          stdio: ["ignore", "ignore", "pipe"],
         }
       );
-    } catch {
-      if (access) throw access.reject();
-      throw new Error(
-        `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
-      );
+      return;
+    } catch (error) {
+      if (access) throw access.reject(gitFailureReason(error));
     }
+    throw new Error(
+      `${label} ${commit} is not available in ${repositoryPath} and could not be fetched from origin`
+    );
   }
 }
 

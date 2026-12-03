@@ -12,12 +12,14 @@ const dashboard = "relomy/dk_dashboard";
 const results = "relomy/dk_results";
 
 function allVariables() {
-  return Object.fromEntries(
-    Object.values(forwardedRepos).flatMap((entry) => [
-      [entry.checkoutVariable, "/runner/checkout"],
-      [entry.writerTokenFileVariable, "/runner/token"],
-    ])
-  );
+  return {
+    FACTORY_DASHBOARD_CHECKOUT: "/runner/dashboard",
+    FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/dashboard-token",
+    FACTORY_RESULTS_CHECKOUT: "/runner/results",
+    FACTORY_APP_KEY_FILE: "/runner/private/key.pem",
+    FACTORY_APP_CLIENT_ID: "fixture-app-id",
+    FACTORY_APP_SLUG: "fixture-app",
+  };
 }
 
 test("registers exactly the repositories and operations forwarded today", () => {
@@ -37,7 +39,6 @@ test("registers exactly the repositories and operations forwarded today", () => 
       [results]: {
         operations: ["implement", "explore", "review"],
         checkoutVariable: "FACTORY_RESULTS_CHECKOUT",
-        writerTokenFileVariable: "FACTORY_RESULTS_WRITER_TOKEN_FILE",
       },
     }
   );
@@ -88,6 +89,35 @@ test("refuses an unregistered pair before reading any variable", () => {
   );
 });
 
+test("DK Results resolves App configuration for every forwarded operation", () => {
+  for (const operation of ["implement", "explore", "review"]) {
+    assert.deepEqual(resolveForwardedRepo(results, operation, allVariables()), {
+      checkout: "/runner/results",
+      appKeyFile: "/runner/private/key.pem",
+      appClientId: "fixture-app-id",
+      appSlug: "fixture-app",
+    });
+  }
+});
+
+test("DK Results refuses absent or malformed App configuration even with a legacy writer file", () => {
+  for (const [name, value] of [
+    ["FACTORY_APP_KEY_FILE", "relative.pem"],
+    ["FACTORY_APP_CLIENT_ID", ""],
+    ["FACTORY_APP_SLUG", "fixture\nother=value"],
+  ] as const) {
+    assert.throws(
+      () =>
+        resolveForwardedRepo(results, "explore", {
+          ...allVariables(),
+          FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/retired-token",
+          [name]: value,
+        }),
+      new RegExp(name, "u")
+    );
+  }
+});
+
 test("names the missing or relative variable instead of returning an empty path", () => {
   for (const [name, value] of [
     ["FACTORY_DASHBOARD_CHECKOUT", undefined],
@@ -122,15 +152,12 @@ test("the step prints the resolved paths as step outputs and refuses otherwise",
   const ok = runCli({
     TARGET_REPO: results,
     OPERATION: "explore",
-    FORWARDED_VARS: JSON.stringify({
-      FACTORY_RESULTS_CHECKOUT: "/runner/results",
-      FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/results-token",
-    }),
+    FORWARDED_VARS: JSON.stringify(allVariables()),
   });
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(
     ok.stdout,
-    "checkout=/runner/results\nwriter_token_file=/runner/results-token\n"
+    "checkout=/runner/results\napp_key_file=/runner/private/key.pem\napp_client_id=fixture-app-id\napp_slug=fixture-app\n"
   );
   for (const env of [
     { TARGET_REPO: results, OPERATION: "abandon", FORWARDED_VARS: "{}" },

@@ -129,6 +129,68 @@ test("label-triggered Review keeps the owner and request-label gates", () => {
   assert.match(script, /review\) command=review; target=--pr/);
 });
 
+function writerArgs(env: NodeJS.ProcessEnv) {
+  const begin = script.indexOf("writer_args=()");
+  const end = script.indexOf('if [ "$OPERATION" = implement ]', begin);
+  assert.ok(begin >= 0 && end > begin);
+  const probe = 'printf "%s\\n" "$repo" "${writer_args[@]}"';
+  const { status, stdout, stderr } = spawnSync(
+    "bash",
+    ["-ec", script.slice(begin, end) + "\n" + probe],
+    {
+      env: { PATH: process.env.PATH, GITHUB_WORKSPACE: "/local", ...env },
+      encoding: "utf8",
+    }
+  );
+  assert.equal(status, 0, stderr);
+  return stdout.trimEnd().split("\n");
+}
+
+test("the workflow selects the App for a forwarded repository resolved without a token file", () => {
+  assert.deepEqual(
+    writerArgs({
+      TARGET_REPO: "relomy/dk_results",
+      FORWARDED_CHECKOUT: "/results",
+      FORWARDED_APP_KEY_FILE: "/private key.pem",
+      FORWARDED_APP_CLIENT_ID: "Iv23fixtureclient",
+      FORWARDED_APP_SLUG: "fixture-app",
+    }),
+    [
+      "/results",
+      "--unattended",
+      "--writer-app-key-file",
+      "/private key.pem",
+      "--writer-app-client-id",
+      "Iv23fixtureclient",
+      "--writer-app-slug",
+      "fixture-app",
+    ]
+  );
+  for (const output of ["app_key_file", "app_client_id", "app_slug"])
+    assert.equal(workflow.split(`steps.resolved.outputs.${output}`).length, 3);
+});
+
+test("Dashboard and local requests keep their existing workflow credential selection", () => {
+  assert.deepEqual(
+    writerArgs({
+      TARGET_REPO: "relomy/dk_dashboard",
+      FORWARDED_CHECKOUT: "/dashboard",
+      FORWARDED_WRITER_TOKEN_FILE: "/dashboard-token",
+    }),
+    ["/dashboard", "--unattended", "--writer-token-file", "/dashboard-token"]
+  );
+  assert.deepEqual(
+    writerArgs({
+      GITHUB_EVENT_NAME: "issues",
+      WRITER_TOKEN_FILE: "/local-token",
+    }),
+    ["/local", "--unattended", "--writer-token-file", "/local-token"]
+  );
+  assert.deepEqual(writerArgs({ GITHUB_EVENT_NAME: "workflow_dispatch" }), [
+    "/local",
+  ]);
+});
+
 test("only label-triggered Review turns eligibility refusal into job success", () => {
   assert.match(
     script,

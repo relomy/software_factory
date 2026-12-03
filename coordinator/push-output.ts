@@ -114,6 +114,20 @@ export function failureReason(text: string) {
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
   return undefined;
 }
+
+// A failed synchronous Git command may carry stderr as a Buffer. Only a closed reason leaves this boundary.
+export function gitFailureReason(error: unknown) {
+  if (!error || typeof error !== "object" || !("stderr" in error))
+    return undefined;
+  const { stderr } = error;
+  return failureReason(
+    Buffer.isBuffer(stderr)
+      ? stderr.toString("utf8")
+      : typeof stderr === "string"
+        ? stderr
+        : ""
+  );
+}
 export function appendPushRejections(error: Error & { stdout?: unknown }) {
   if (!(error instanceof Error) || typeof error.stdout !== "string") return;
   const rejections = error.stdout

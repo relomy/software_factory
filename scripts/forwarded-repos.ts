@@ -14,7 +14,7 @@ export const forwardedRepos: Readonly<
     {
       readonly operations: readonly string[];
       readonly checkoutVariable: string;
-      readonly writerTokenFileVariable: string;
+      readonly writerTokenFileVariable?: string;
     }
   >
 > = {
@@ -26,7 +26,6 @@ export const forwardedRepos: Readonly<
   "relomy/dk_results": {
     operations: ["implement", "explore", "review"],
     checkoutVariable: "FACTORY_RESULTS_CHECKOUT",
-    writerTokenFileVariable: "FACTORY_RESULTS_WRITER_TOKEN_FILE",
   },
 };
 
@@ -41,6 +40,11 @@ export function isForwardedRequest(repository: string, operation: string) {
   return registeredRepo(repository, operation) !== undefined;
 }
 
+export function usesAppWriter(repository: string, operation: string) {
+  const entry = registeredRepo(repository, operation);
+  return entry !== undefined && entry.writerTokenFileVariable === undefined;
+}
+
 export function resolveForwardedRepo(
   repository: string,
   operation: string,
@@ -50,15 +54,33 @@ export function resolveForwardedRepo(
   if (!entry) throw new Error("Unsupported forwarded factory request");
   function absolutePath(name: string) {
     const value = variables[name];
-    if (!value || !isAbsolute(value) || /[\r\n]/u.test(value))
+    if (
+      typeof value !== "string" ||
+      !isAbsolute(value) ||
+      /[\r\n]/u.test(value)
+    )
       throw new Error(
         `Set the repository variable ${name} to an absolute path on the runner for ${repository}`
       );
     return value;
   }
+  function publicIdentifier(name: string) {
+    const value = variables[name];
+    if (typeof value !== "string" || !value.trim() || /[\r\n]/u.test(value))
+      throw new Error(`Set the repository variable ${name} for ${repository}`);
+    return value;
+  }
+  const checkout = absolutePath(entry.checkoutVariable);
+  if (entry.writerTokenFileVariable)
+    return {
+      checkout,
+      writerTokenFile: absolutePath(entry.writerTokenFileVariable),
+    };
   return {
-    checkout: absolutePath(entry.checkoutVariable),
-    writerTokenFile: absolutePath(entry.writerTokenFileVariable),
+    checkout,
+    appKeyFile: absolutePath("FACTORY_APP_KEY_FILE"),
+    appClientId: publicIdentifier("FACTORY_APP_CLIENT_ID"),
+    appSlug: publicIdentifier("FACTORY_APP_SLUG"),
   };
 }
 
@@ -76,14 +98,21 @@ function main({
   }
   if (typeof variables !== "object" || variables === null)
     throw new Error("The repository variables were not readable");
-  const { checkout, writerTokenFile } = resolveForwardedRepo(
+  const config = resolveForwardedRepo(
     repository,
     operation,
     variables as Record<string, string | undefined>
   );
-  process.stdout.write(
-    `checkout=${checkout}\nwriter_token_file=${writerTokenFile}\n`
-  );
+  const lines = [`checkout=${config.checkout}`];
+  if (config.writerTokenFile)
+    lines.push(`writer_token_file=${config.writerTokenFile}`);
+  else
+    lines.push(
+      `app_key_file=${config.appKeyFile}`,
+      `app_client_id=${config.appClientId}`,
+      `app_slug=${config.appSlug}`
+    );
+  process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 if (

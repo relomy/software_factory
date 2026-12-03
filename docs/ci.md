@@ -154,8 +154,8 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Inputs:** `operation` (`implement`, `explore` or `review`) and `number` (a positive integer, validated in shell before anything else): the issue number, or for `review` the pull request number. There are no provider, model or runner inputs.
 - **What it runs:** `node coordinator/cli.ts run --issue N`, `explore --issue N` or `review --pr N` against a checkout of `main` with `--runner sandcastle`, Codex, the persistent `--codex-home` (`~/.local/share/software-factory/codex-home`) and a model chosen per operation: `gpt-6.1-terra` for `review`, `gpt-6-luna` for `implement` and `explore`. Provider, runner and auth are constants in the workflow; the model is the only per-operation choice, in the workflow's `case`. The coordinator step decides success or failure. The job summary uses bounded outcome facts and recovery instructions. Detailed diagnostics remain in the coordinator log.
 - **Runner and account:** the self-hosted runner `software-factory-mac-mini` (labels `self-hosted, macOS, ARM64, software-factory`), which runs as the operator account and already holds the factory's model auth and canonical state directory. Never the credential-free `software-factory-ci` runner, never GitHub-hosted runners. The job runs only on `refs/heads/main` and only for the repository owner.
-- **Trust:** workflow code on the default branch runs with the operator account's full access. This rests on the single trusted writer; reassess it if the repository gains another writer.
-- **Token scoping:** only the label consumption step gets the Actions token through `GH_TOKEN`. It uses the job's `issues: write` and `pull-requests: write` permissions for issue and pull request requests. The checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Manual dispatch uses attended writer selection. Label requests use `--unattended --writer-token-file` with the absolute path set in the repository variable `FACTORY_WRITER_TOKEN_FILE`. Set that variable to the path of the private credential file already provisioned on the runner. Missing or invalid credentials cause refusal. Unattended coordinator writes record `explicit-credential`. See the [writer identity rule](coordinator/writer-identity.md).
+- **Trust:** workflow code on the default branch runs with the operator account's full access. This rests on a single trusted operator and App key.
+- **Token scoping:** the local label consumption step gets the Actions token through `GH_TOKEN`. It uses the job's `issues: write` and `pull-requests: write` permissions for issue and pull request requests. The checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Local manual dispatch uses attended writer selection. Software Factory's own label requests use `--unattended --writer-token-file` with the absolute path set in the repository variable `FACTORY_WRITER_TOKEN_FILE`. Set that variable to the path of the private credential file already provisioned on the runner. Missing or invalid credentials cause refusal. These local label runs record `explicit-credential`. See the [writer identity rule](coordinator/writer-identity.md).
 - **Telemetry (optional):** the repository variable `FACTORY_LANGFUSE_ENV_FILE`, read by the "Run the coordinator" step only, names a private key file. With it unset nothing changes. The file, its modes and the loader are described in [Langfuse observations](coordinator/observations.md#factory-requests).
 - **Review:** `review --pr N` is a thin request for the existing PR review path ([README](../coordinator/README.md#review-a-factory-pull-request)). The workflow reads no saved state; the coordinator verifies any factory marker against its saved publication before taking the lease. A repeated Review is a new review, not a refusal.
 - **Queueing:** `concurrency: { group: factory, queue: max }` queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
@@ -170,13 +170,15 @@ Another repository forwards a request label by calling the Factory dispatch
 workflow. The receiver accepts only these pairs, and each uses the label
 `agent:<operation>`. The registry `scripts/forwarded-repos.ts` is the single
 list of repositories, their operations and the names of their checkout and
-writer-token file variables; a test fails if this table or the workflow drifts
-from it. After checking out `main`, the "Resolve the forwarded repository" step
-runs it and refuses an unregistered repository or operation, and a missing or
-non-absolute variable, naming the variable, before anything else runs. It reads
-`${{ toJSON(vars) }}`, so every repository variable reaches that step's
-environment: repository variables must never hold secrets (paths and modes
-only; keep credentials in files on the runner or in Actions secrets). It runs
+legacy writer-token file variables. Entries without a token-file variable use
+the App. A test fails if this table or the workflow drifts from the registry.
+After checking out `main`, the "Resolve the forwarded repository" step
+runs it and refuses an unregistered repository or operation, missing writer
+configuration or a non-absolute path, naming the missing or invalid variable.
+It reads `${{ toJSON(vars) }}`, so every repository variable reaches that step's
+environment. Use repository variables for public configuration such as paths,
+modes and App identifiers. Keep credentials in files on the runner or in
+Actions secrets. It runs
 only from the `main` checkout. The "Validate the request" step before checkout
 still checks only the request's shape; refusing an unregistered repository or
 operation now happens after checkout of `main`, not before it. If the fetch of the
@@ -202,9 +204,11 @@ and no others:
 | `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
 | `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
 
-The owner-only gate applies: the dispatching actor must be the owner of Software
-Factory, the writer token must belong to `relomy`, and the latest addition or
-removal of the request label must be an addition by `relomy`. The receiver
+The dispatching actor must be the owner of Software Factory, and the latest
+addition or removal of the request label must be an addition by `relomy`.
+For DK Results, the receiver verifies that the App exchange returned a token
+for exactly the source repository and uses that token to consume the label.
+Dashboard's legacy writer token still belongs to `relomy`. The receiver
 confirms the target is open and is the kind in the table. For `review` it also
 requires GitHub to report `target_repo` as both the head and base repository, so
 a fork or deleted head repository is refused. It checks all of this again
@@ -235,7 +239,7 @@ Provision a Dashboard-scoped owner credential using the existing
 `FACTORY_DASHBOARD_WRITER_TOKEN_FILE` in Software Factory to the absolute path
 of that file, and keep the file outside both checkouts. One writer token serves
 all three Dashboard operations, so it needs Contents, Issues and Pull requests
-read and write on Dashboard only:
+read and write on Dashboard only. The App requests permissions per operation:
 
 | Operation   | What needs write access                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -260,12 +264,14 @@ summary before requesting the work again.
 
 For DK Results, use a separate clean `main` checkout with
 `https://github.com/relomy/dk_results.git` as its sole origin fetch and push URL.
-Set `FACTORY_RESULTS_CHECKOUT` and `FACTORY_RESULTS_WRITER_TOKEN_FILE` in
-Software Factory to the absolute paths of that checkout and the DK Results
-writer token file. Explore needs Contents read and Issues write for DK Results;
-Implement and Review need Contents, Issues and Pull requests read and write, as
-in the table above, with no Workflows permission. The DK Results sender uses the
-same shape as Dashboard's: `issues` for Implement and Explore, and
+Set `FACTORY_RESULTS_CHECKOUT` in Software Factory to the absolute checkout path.
+Install `relomy-factory` on DK Results and set the Software Factory repository
+variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
+to the App's client ID, slug and absolute private key path on the runner.
+The receiver and the coordinator each mint a token scoped to DK Results and the
+operation's permissions in the table. A missing installation or invalid
+configuration refuses the forwarded request before the label is consumed.
+The DK Results sender uses `issues` for Implement and Explore, and
 `pull_request_target` for Review from a same-repository head. DK Results is
 public, so its sender never checks out pull request code. DK Results has no
 browser target, so its Review runs without the browser.
