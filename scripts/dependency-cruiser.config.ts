@@ -20,6 +20,7 @@ export const splitFolders = [
   "coordinator/explore",
   "coordinator/activity",
   "scripts/mutation",
+  "coordinator/gh",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads

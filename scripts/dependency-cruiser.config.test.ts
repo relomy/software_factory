@@ -83,14 +83,35 @@ const importing = (specifier: string): string =>
   `import ${JSON.stringify(specifier)};\n`;
 const leaf = "export {};\n";
 
-test("the five split folders are the ones the issue names", () => {
+test("the six split folders are the ones the issues name", () => {
   assert.deepEqual(splitFolders, [
     "coordinator/sandcastle-runner",
     "coordinator/publication",
     "coordinator/explore",
     "coordinator/activity",
     "scripts/mutation",
+    "coordinator/gh",
   ]);
+});
+
+// #626: the gh tracker's operations move to `coordinator/gh/`, private to
+// `coordinator/gh.mjs` and its tests, `gh-labels.test.mjs` included.
+test("coordinator/gh: only gh.mjs, its tests and the folder may import its modules", () => {
+  assert.deepEqual(
+    violatingImporters({
+      "coordinator/gh/issue-labels.ts": leaf,
+      "coordinator/gh/pull-requests.ts": importing("./issue-labels.ts"),
+      "coordinator/gh.mjs": importing("./gh/issue-labels.ts"),
+      "coordinator/gh.test.mjs": importing("./gh/issue-labels.ts"),
+      "coordinator/gh-labels.test.mjs": importing("./gh/issue-labels.ts"),
+      "coordinator/cli.ts": importing("./gh/issue-labels.ts"),
+      "coordinator/explore/github.ts": importing("../gh/issue-labels.ts"),
+    }),
+    [
+      "coordinator/cli.ts -> coordinator/gh/issue-labels.ts",
+      "coordinator/explore/github.ts -> coordinator/gh/issue-labels.ts",
+    ]
+  );
 });
 
 test("a repository without the split folders passes", () => {
