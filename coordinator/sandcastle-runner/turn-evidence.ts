@@ -1,6 +1,6 @@
 // How a model turn ends up as retained evidence, and how an unreadable result is reported: the failure errors for a
 // turn whose result block could not be read, the evidence for each turn, and the invalid-result outcome. Private to
-// `coordinator/sandcastle-runner.mjs`.
+// `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import { resultReadEvidence } from "../agent-result-reading.mjs";
 import { InvalidResultError } from "../invalid-result-error.mjs";

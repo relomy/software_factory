@@ -1,5 +1,5 @@
 // What the runner's constructor does: validate the options in order, then wire the runner's fields from them. Private
-// to `coordinator/sandcastle-runner.mjs`.
+// to `coordinator/sandcastle-runner.ts`.
 import { join, resolve } from "node:path";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
@@ -21,13 +21,18 @@ type ResolveSelection = (options: {
   model?: string;
 }) => Selection;
 
+// Fakes in tests return less than a Sandcastle worktree, so the result is not typed.
+type CreateWorktree = (
+  options: Parameters<typeof createWorktree>[0]
+) => Promise<unknown>;
+
 // What the coordinator passes to the runner; the members without `?` are validated below.
 interface Options {
-  task: { request: unknown };
+  task: { id: string; request?: unknown; input?: { head: string } };
   repositoryPath: string | undefined;
   branch: string | undefined;
   model?: string;
-  modelSelection?: Selection;
+  modelSelection?: { provider?: string; model?: string } | null;
   checksOnly?: boolean;
   codexHome?: string;
   claudeTokenFile?: string;
@@ -43,7 +48,7 @@ interface Options {
   exploration?: boolean;
   runRepository?: unknown;
   recordTaskWorkspace?: unknown;
-  createWorktreeImpl?: typeof createWorktree;
+  createWorktreeImpl?: CreateWorktree;
   resolveGitTool?: typeof resolveCommandLineToolsGit;
   sandboxProvider?: unknown;
   requiresTerminationConfirmation?: (provider: unknown) => boolean;
@@ -54,7 +59,7 @@ interface Configured {
   task: Options["task"];
   sourceRepositoryPath: string;
   runtimeDirectory: string;
-  createWorktree: typeof createWorktree;
+  createWorktree: CreateWorktree;
   resolveGitTool: typeof resolveCommandLineToolsGit;
   sandboxProvider: unknown;
   requiresTerminationConfirmation: (provider: unknown) => boolean;
@@ -167,7 +172,7 @@ export function configureRunner(
           runner: "sandcastle",
           model,
         })
-      : modelSelection;
+      : (modelSelection as Selection);
   if (runner.modelSelection) assertModelSelection(runner.modelSelection);
   runner.model = runner.modelSelection?.model;
   runner.codexHome =

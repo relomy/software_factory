@@ -265,7 +265,7 @@ export async function makePhaseRunner(
     checksOnly: correlation.checksOnly,
     codexHome: options.codexHome,
     claudeTokenFile: options.claudeTokenFile,
-    checks,
+    checks: checks as string[],
     setup,
     writerToken,
     runId: correlation.runId,

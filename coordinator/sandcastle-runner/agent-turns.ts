@@ -1,5 +1,5 @@
 // The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
-// acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.mjs`.
+// acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.ts`.
 import { claudeCode, codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
@@ -56,7 +56,7 @@ interface TurnsContext extends FailureContext {
 type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
   Parameters<typeof captureTurnEvidence>[0] &
   Parameters<typeof invalidResultError>[0] & {
-    sandbox: { run: (options: unknown) => Promise<ModelTurn> };
+    sandbox: { run: (options: unknown) => Promise<ModelTurn> } | undefined;
     model: string;
     codexSessionStorage: unknown;
     nativeExecutionStarted: boolean;
@@ -66,7 +66,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
         options: { onInformational: unknown }
       ) => Promise<T>;
     }>;
-    readClaudeToken: () => Promise<string>;
+    readClaudeToken: () => Promise<string | undefined>;
     createAgentTempDirectory: () => Promise<string>;
     probeAgentSandbox: (tempDirectory: string) => Promise<void>;
   };
@@ -136,8 +136,8 @@ export async function runAgentTurns(
           context.observation,
           1,
           async () =>
-            runner.sandbox
-              .run({
+            runner
+              .sandbox!.run({
                 name: `factory-${phase}`,
                 // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
                 agent:
@@ -151,7 +151,7 @@ export async function runAgentTurns(
                           CLAUDE_CODE_TMPDIR: agentTempDirectory!,
                           CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
                           CLAUDE_CODE_OAUTH_TOKEN:
-                            await runner.readClaudeToken(),
+                            (await runner.readClaudeToken())!,
                         },
                       })
                     : codex(runner.model, {

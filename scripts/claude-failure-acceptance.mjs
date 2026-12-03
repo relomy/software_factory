@@ -20,7 +20,7 @@ import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/
 import { runTask } from "../coordinator/engine.ts";
 import { acquireLease, releaseLease } from "../coordinator/lease.mjs";
 import { runExploreCommand } from "../coordinator/explore.ts";
-import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { initializeRunRepository } from "../coordinator/run-repository.mjs";
 import { hostGit } from "../coordinator/host-git.mjs";
 import { gitChildEnv } from "../coordinator/git-env.mjs";

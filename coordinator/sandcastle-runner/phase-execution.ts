@@ -1,6 +1,6 @@
 // How a phase runs: the engine's entry (`run`), which validates the phase, opens the workspace and sends the checks and
 // the agent phases on their way, and the frame of an agent phase around its preflight, its turns and the phase
-// outcome. Private to `coordinator/sandcastle-runner.mjs`.
+// outcome. Private to `coordinator/sandcastle-runner.ts`.
 import { assertModelSelection } from "../model-selection.mjs";
 import { attachModelWork, finishPhase } from "../phase-outcome.mjs";
 import { prepareAgentPhase } from "./agent-phase-preflight.ts";
@@ -19,10 +19,10 @@ type Guard = {
 type RunContext = Parameters<typeof runChecks>[1] & {
   observation: unknown;
   modelSelection?: Selection;
-  recordSandboxHooks?: unknown;
-  recordSandcastleIgnore?: unknown;
+  recordSandboxHooks?: (outcome: unknown) => unknown;
+  recordSandcastleIgnore?: (outcome: unknown) => unknown;
   readyForFirstTurn?: () => Promise<void>;
-  recordSourceGitNotes?: unknown;
+  recordSourceGitNotes: (notes: unknown) => void;
 };
 
 // The runner members `run` reads. They are called through the runner, never as the sibling function: the browser

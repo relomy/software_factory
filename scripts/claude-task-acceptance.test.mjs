@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { sandboxExecAvailable } from "../coordinator/test-capabilities.mjs";
 import { createWorktree } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/index.js";
 import { seatbelt } from "../coordinator/node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js";

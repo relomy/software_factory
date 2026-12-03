@@ -5,7 +5,7 @@ import { lstat, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { closeExecution } from "../coordinator/execution-cleanup.mjs";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 

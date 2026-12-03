@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { sandboxExecAvailable } from "./test-capabilities.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
 
 test(

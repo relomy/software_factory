@@ -1,5 +1,5 @@
 // How a setup record becomes diagnostic files: the event line, then the stdout, stderr and metadata files of a
-// finished command, named by one prefix. Private to `coordinator/sandcastle-runner.mjs`.
+// finished command, named by one prefix. Private to `coordinator/sandcastle-runner.ts`.
 import { join } from "node:path";
 import {
   appendPrivate,

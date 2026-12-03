@@ -1,5 +1,5 @@
 // Blocks B and C of `open`: the git tool, the ignore file, the `PATH` swap, the sandboxes with their setup, the head
-// and clean checks, and the discard of an unusable worktree. Private to `coordinator/sandcastle-runner.mjs`.
+// and clean checks, and the discard of an unusable worktree. Private to `coordinator/sandcastle-runner.ts`.
 import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
@@ -17,11 +17,14 @@ import {
   provisionSandboxHooks,
 } from "../sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
+import type { privateGitSetup } from "../private-git-setup.ts";
 import { openSourceGitGuard } from "../source-git-guard.mjs";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
+import type { configureRunner } from "./runner-configuration.ts";
 import { writeSetupDiagnostic } from "./setup-diagnostics.ts";
 
-type OpenOptions = Parameters<typeof openTaskSandboxes>[0];
+// `openTaskSandboxes` is untyped JavaScript, so its parameter type reads as `never`: the fields come from here.
+type RunnerFields = Parameters<typeof configureRunner>[0];
 type SetupRecord = Parameters<typeof writeSetupDiagnostic>[1];
 type Guard = ReturnType<typeof openSourceGitGuard>;
 type Discard = { worktreePath: string; branch: string };
@@ -47,21 +50,18 @@ type GuardRunner = GitRunner & { branch: string; guard: Guard | undefined };
 type Runner = HooksRunner &
   GuardRunner &
   Parameters<typeof writeSetupDiagnostic>[0] &
-  Pick<OpenOptions, "createWorktree" | "sandboxProvider"> & {
-    recordTaskWorkspace: OpenOptions["recordTaskWorkspace"];
+  Pick<RunnerFields, "createWorktree" | "sandboxProvider"> & {
+    recordTaskWorkspace: ((path: string) => unknown) | undefined;
     task: { input: { head: string } };
     runRepository?: { sourcePath?: string; sourceCommonDirectory?: string };
     resolveGitTool: () => string;
-    sourceGitGuard: () => Promise<{
-      readOnlyMounts: never[];
-      sandboxEnv: Record<string, string>;
-    }>;
+    sourceGitGuard: () => Guard;
     requiresTerminationConfirmation: (provider: unknown) => boolean;
     nativeExecutionStarted: boolean;
     taskSandboxes: Awaited<ReturnType<typeof openTaskSandboxes>> | undefined;
     sandbox: unknown;
     setup: string[];
-    createSetupPreparer: (options: unknown) => OpenOptions["prepareSetup"];
+    createSetupPreparer: typeof privateGitSetup;
     runtimeDirectory: string;
     writerToken: string | undefined;
     commandTimeoutMs: number;
@@ -148,7 +148,7 @@ export async function openTaskWorkspace(runner: Runner, options: Options) {
           hostTemp: scope === "checks",
           workspaceMetadataPaths,
           xcrunCachePath,
-          sourceGitMounts,
+          sourceGitMounts: sourceGitMounts as never[],
           sourceGitEnv,
           originalSourcePath: runner.runRepository?.sourcePath,
           originalSourceCommonDirectory:

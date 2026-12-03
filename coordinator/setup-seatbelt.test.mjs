@@ -23,7 +23,7 @@ import test from "node:test";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.mjs";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

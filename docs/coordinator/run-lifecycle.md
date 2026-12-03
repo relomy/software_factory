@@ -4,7 +4,7 @@ How a run moves through its phases, ends, publishes and recovers. End statuses, 
 
 - `runTask` in `coordinator/engine.ts` depends on `phaseRunner.run(phase, context)`. The phases are implementation, checks, review and correction.
 - `FixturePhaseRunner` (`coordinator/fixture-runner.mjs`) answers phases from scripted outcomes. It needs no model, repository, GitHub or Sandcastle access.
-- `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.mjs`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities.
+- `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.ts`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities.
 - Deterministic checks and the factory policy gates stay in the coordinator.
 
 Model phases:
