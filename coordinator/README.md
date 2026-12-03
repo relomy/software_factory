@@ -73,7 +73,7 @@ node coordinator/cli.ts status [--state-dir <path>] [--task-id <id>] [--json]
 
 The overview lists human handoffs and uncertain ownership first, then potentially in-flight tasks and recent outcomes (ten in the human view; `--json` lists all). An Explore record with a terminal termination but unresolved final-end evidence is flagged for attention when ownership is uncorroborated. `--task-id` shows detail with evidence paths and each recovery prerequisite assessed individually. A path's presence does not establish its integrity or recovery eligibility, and missing metadata or old activity does not prove a process is gone or stalled. Local human-action state can lag GitHub. `status` exits 0 for a complete inspection (including attention items and no matches), 1 for an incomplete one, 2 for invalid arguments.
 
-The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner/runner-configuration.ts`.
+The task deadline defaults to 15 minutes for `run` (`--deadline-minutes`). The per-command limit for setup and checks is `COMMAND_TIMEOUT_MS` in `sandcastle-runner/runner-settings.ts`.
 
 Model actions accept `--provider codex` (the omitted-provider default) and require
 an explicit `--model`. Aliases pass through unchanged; there is no model catalog,
