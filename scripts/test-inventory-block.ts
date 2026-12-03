@@ -18,7 +18,7 @@ import {
   type Within,
 } from "./test-inventory-block-nested.ts";
 import { lex, type Token } from "./test-inventory-lexer.ts";
-import { dropTrailingCommas } from "./test-inventory-normalize.ts";
+import { normalizeTokens } from "./test-inventory-normalize.ts";
 import { bodyOf } from "./test-inventory-block-bodies.ts";
 import { isMethodSymbol } from "./test-inventory-method.ts";
 import type { ParsedSource, Statement } from "./test-inventory-source.ts";
@@ -260,7 +260,7 @@ function matching(
   symbol: string,
   place: string
 ): number {
-  const keys = dropTrailingCommas(lex(anchor, "block"))
+  const keys = normalizeTokens(lex(anchor, "block"))
     .filter((token) => token.kind !== "comment")
     .map((token) => token.key);
   const found = statements.flatMap((statement, index) =>

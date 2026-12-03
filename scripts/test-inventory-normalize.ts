@@ -1,5 +1,5 @@
 // The one place that normalizes tokens which carry no runtime meaning, before
-// the move proof compares anything. Two classes, both reported as an advisory
+// the move proof compares anything. Three classes, all reported as an advisory
 // where the two sides disagree about them and silent where they agree:
 //
 // - A trailing comma before `)`, `]` or `}` (prettier adds one to a call, array
@@ -8,6 +8,13 @@
 //   it, so the block, symbol and method-wrapper comparisons all read the same
 //   normalized tokens. `formattingFindings` lists a note one side has and the
 //   other lacks.
+// - Redundant grouping parentheses, the ones that group nothing (`=> (c ? a : b)`
+//   and `x = (await f()) ;` left by a stripped cast): `dropRedundantParentheses`
+//   (test-inventory-normalize-groups.ts) takes them out of the same token
+//   stream under the same rule and `groupFindings` lists a pair only one side
+//   had. Only a pair that stands for a whole expression goes; a call's, a
+//   sequence's, an object body's and any that an operator, `?.` or a call
+//   follows keep theirs.
 // - The parentheses a stripped cast leaves behind, `(x as T).y` -> `(x ).y`,
 //   under --strip-types: `castParentheses` (test-inventory-type-strip-cast.ts)
 //   blanks them in the stripped head text, which needs the original text to
@@ -19,6 +26,10 @@
 // properties stay a difference.
 import type { Finding } from "./test-inventory-finding.ts";
 import type { Token } from "./test-inventory-lexer.ts";
+import {
+  dropRedundantParentheses,
+  groupFindings,
+} from "./test-inventory-normalize-groups.ts";
 
 export { castParentheses } from "./test-inventory-type-strip-cast.ts";
 
@@ -63,13 +74,17 @@ export function dropTrailingCommas(tokens: Token[]): Token[] {
   return result;
 }
 
-/** One advisory per pair of equal tokens where only one side has a trailing comma. */
+/** Every normalization the move proof applies to a token stream, in one call. */
+export const normalizeTokens = (tokens: Token[]): Token[] =>
+  dropRedundantParentheses(dropTrailingCommas(tokens));
+
+/** One advisory per pair of equal tokens where only one side has a trailing comma or redundant parentheses. */
 export function formattingFindings(
   base: Token[],
   head: Token[],
   pairs: { base: number; head: number }[]
 ): Finding[] {
-  const findings: Finding[] = [];
+  const findings: Finding[] = groupFindings(base, head, pairs);
   for (const pair of pairs) {
     const was = base[pair.base]?.trailingComma;
     const now = head[pair.head]?.trailingComma;
