@@ -18,6 +18,7 @@ import { dropLedgers } from "./test-inventory-drop-ledger.ts";
 import { keptClass } from "./test-inventory-drop-wrapper.ts";
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { selectMethods } from "./test-inventory-method.ts";
+import { functionGates } from "./test-inventory-function-gate.ts";
 import { movedMethods } from "./test-inventory-method-move.ts";
 import { labelOf } from "./test-inventory-pair-label.ts";
 import { compareMove } from "./test-inventory-move.ts";
@@ -195,12 +196,7 @@ export function proveMoves(
   pairs.forEach((pair, index) => {
     const parsed = baseOf(pair.base);
     const head = headOf(pair.head);
-    const baseError = baseEntry(pair.base).error;
-    if (baseError !== undefined) run.stripError(baseError);
-    if (head.prepared.error !== undefined) {
-      run.stripError(head.prepared.error);
-    }
-    if (baseError !== undefined || head.prepared.error !== undefined) return;
+    if (run.stripError(baseEntry(pair.base).error, head.prepared.error)) return;
     const choice = selected[index];
     const moved = movedMethods(
       choice
@@ -220,11 +216,12 @@ export function proveMoves(
     });
     const extraction = extractions[index];
     const settled = extraction ? settle(compared, extraction) : undefined;
-    const result = advise(
-      moved.merge(settled?.result ?? compared),
-      [head.prepared],
-      moved.gate(settled?.result ?? compared, settled?.gated)
-    );
+    const final = settled?.result ?? compared;
+    const gates = [
+      ...moved.gate(final, settled?.gated),
+      ...functionGates(final, choice?.statements ?? [], head.parsed[0]),
+    ];
+    const result = advise(moved.merge(final), [head.prepared], new Set(gates));
     run.add(
       `pair ${index + 1}: ${labelOf(pair)} -> ${pair.head}`,
       result,
@@ -236,10 +233,7 @@ export function proveMoves(
   for (const [path, statements] of taken) {
     const parsed = baseOf(path);
     const kept = prepare(path);
-    const baseError = baseEntry(path).error;
-    if (baseError !== undefined) run.stripError(baseError);
-    if (kept?.error !== undefined) run.stripError(kept.error);
-    if (baseError !== undefined || kept?.error !== undefined) continue;
+    if (run.stripError(baseEntry(path).error, kept?.error)) continue;
     const head =
       kept === undefined ? undefined : wholeSide([{ path, text: kept.text }]);
     const blocks = blocksOf.get(path) ?? [];
