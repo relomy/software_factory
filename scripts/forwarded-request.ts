@@ -11,17 +11,15 @@ import { createGhRunner } from "../coordinator/gh.mjs";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 import { hostGit } from "../coordinator/host-git.mjs";
 import { writerAccess } from "../coordinator/writer-access.mjs";
+import { isForwardedRequest } from "./forwarded-repos.ts";
 
 const operator = "relomy";
-// The "Validate the request" step of factory.yml admits the same pairs.
-const forwardedRequests = new Set([
-  "relomy/dk_dashboard:implement",
-  "relomy/dk_dashboard:explore",
-  "relomy/dk_dashboard:review",
-  "relomy/dk_results:explore",
-]);
+export function fetchFailureMessage(repository: string) {
+  return `Could not fetch forwarded source main with the factory writer credential; the writer token may lack access to ${repository}`;
+}
+
 function requestLabel(repository: string, operation: string) {
-  if (!forwardedRequests.has(`${repository}:${operation}`))
+  if (!isForwardedRequest(repository, operation))
     throw new Error("Unsupported forwarded factory request");
   return `agent:${operation}`;
 }
@@ -166,9 +164,7 @@ async function prepareSourceCheckout(
   } catch {
     // The underlying error can contain the transport credential.
     // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.
-    throw new Error(
-      "Could not fetch forwarded source main with the factory writer credential"
-    );
+    throw new Error(fetchFailureMessage(repository));
   }
   hostGit(checkout, "merge", "--ff-only", "refs/remotes/origin/main");
   const commit = hostGit(checkout, "rev-parse", "refs/heads/main");

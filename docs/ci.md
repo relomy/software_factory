@@ -168,7 +168,17 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 
 Another repository forwards a request label by calling the Factory dispatch
 workflow. The receiver accepts only these pairs, and each uses the label
-`agent:<operation>`:
+`agent:<operation>`. The registry `scripts/forwarded-repos.ts` is the single
+list of repositories, their operations and the names of their checkout and
+writer-token file variables; a test fails if this table or the workflow drifts
+from it. After checking out `main`, the "Resolve the forwarded repository" step
+runs it and refuses an unregistered repository or operation, and a missing or
+non-absolute variable, naming the variable, before anything else runs. It reads
+`${{ toJSON(vars) }}`, which holds repository variables (configuration, not
+secrets), and only from the `main` checkout. The "Validate the request" step
+before checkout still checks only the request's shape. If the fetch of the
+source's `main` fails, the error says the writer token may lack access to the
+repository, without printing the token.
 
 | `target_repo`         | `operation` | Label goes on |
 | --------------------- | ----------- | ------------- |

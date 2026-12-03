@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consumeForwardedRequest } from "./forwarded-request.ts";
+import { forwardedRepos } from "./forwarded-repos.ts";
+import {
+  consumeForwardedRequest,
+  fetchFailureMessage,
+} from "./forwarded-request.ts";
 
 const issue = { state: "open", labels: [{ name: "agent:implement" }] };
 const labeled = {
@@ -103,10 +107,18 @@ test("consumes the existing owner Explore label on DK Results without an event I
   ]);
 });
 
+// Every operation the registry does not list for a registered repository.
+function unregisteredOperations() {
+  return Object.entries(forwardedRepos).flatMap(([repository, entry]) =>
+    ["implement", "explore", "review"]
+      .filter((operation) => !entry.operations.includes(operation))
+      .map((operation) => [repository, operation] as const)
+  );
+}
+
 test("rejects unsupported repository and operation pairs before GitHub access", async () => {
   const requests = [
-    ["relomy/dk_results", "implement"],
-    ["relomy/dk_results", "review"],
+    ...unregisteredOperations(),
     ["relomy/software_factory", "review"],
     ["relomy/dk_dashboard", "abandon"],
     ["elsewhere/dk_results", "explore"],
@@ -275,4 +287,10 @@ test("refuses Review and Explore labels added by anyone but the owner", async ()
       });
     })
   );
+});
+
+test("a failed fetch says the writer token may lack access to the repository", () => {
+  const message = fetchFailureMessage("relomy/dk_results");
+  assert.match(message, /writer token may lack access to relomy\/dk_results/u);
+  assert.doesNotMatch(message, /ghp_|github_pat_|Authorization|token file/u);
 });
