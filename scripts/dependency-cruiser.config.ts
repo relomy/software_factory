@@ -1,9 +1,11 @@
-// Boundary check for the split folders of #504. Run by `npm run boundaries`.
+// Dependency boundary check, run by `npm run boundaries`.
 //
 // Each oversized parent keeps its extracted modules in one folder named after
-// it. Only the parent file and the parent's own tests may import from that
-// folder. The folders need not exist: the rule matches nothing until a file
-// appears in one.
+// it (#504). Only the parent file and the parent's own tests may import from
+// that folder. The folders need not exist: the rule matches nothing until a
+// file appears in one. Three more rules (#625) forbid runtime import cycles,
+// `coordinator/` importing `scripts/` outside the shared test support, and
+// production code importing test-only files.
 //
 // Repo-local on purpose: this is a pilot, so it stays out of `ts-standard`
 // until the rule has proved itself.
@@ -52,6 +54,23 @@ const allowedTargets = Array.from(
   (_group, index) => `^$${index + 1}/`
 ).join("|");
 
+// Test-only files, by the repository's naming: tests (`x.test.ts`), fixtures
+// (`x-fixtures.ts`, `x-fixture.mjs`, `cli-fixture-identity.mjs`), fakes
+// (`x-fake.ts`, `x-fakes.ts`), test child processes (`x-child.mjs`), the
+// `fixtures/` and `test-support/` folders, and `coordinator/test-*` helpers
+// (`coordinator/test-git-env.mjs`). `scripts/test-*` is the test tooling
+// itself (`scripts/test-inventory.ts`), so it is production code here. So is
+// `coordinator/fixture-runner.mjs`, the second adapter of the phase runner seam
+// (docs/architecture.md).
+export const testOnlyPath = [
+  `\\.test\\.${sourceExtension}$`,
+  `-fixtures?[.-][^/]*$`,
+  `-fakes?\\.${sourceExtension}$`,
+  `-child\\.${sourceExtension}$`,
+  "(?:^|/)(?:fixtures|test-support)/",
+  "^coordinator/test-",
+].join("|");
+
 const config: IConfiguration = {
   forbidden: [
     {
@@ -64,6 +83,33 @@ const config: IConfiguration = {
         path: `^(?:${splitFolders.join("|")})/`,
         pathNot: allowedTargets,
       },
+    },
+    {
+      name: "no-runtime-import-cycle",
+      comment:
+        "Modules that load each other at runtime depend on evaluation order (#625). An `import type` edge is erased by Node's type stripping (docs/TESTING.md, Lint and typecheck), so a cycle through one passes, as with the `import/no-cycle` lint rule there. Move the shared code into a module both import.",
+      severity: "error",
+      from: {},
+      to: {
+        circular: true,
+        viaOnly: { dependencyTypesNot: ["type-only"] },
+      },
+    },
+    {
+      name: "coordinator-does-not-import-scripts",
+      comment:
+        "`coordinator/` is the factory and `scripts/` the CI and repository tooling around it (#625; README.md, Layout), so the factory never loads the tooling. Only `scripts/test-support/` is shared, and only with test-only files (rule `production-does-not-import-test-only-files`).",
+      severity: "error",
+      from: { path: "^coordinator/" },
+      to: { path: "^scripts/", pathNot: "^scripts/test-support/" },
+    },
+    {
+      name: "production-does-not-import-test-only-files",
+      comment:
+        "Production code must not load tests, fixtures, fakes or test child processes (#625; CODING_STANDARDS.md, Process, tests and boundaries). Move what production needs out of the test-only file, or name a test helper as test-only.",
+      severity: "error",
+      from: { pathNot: testOnlyPath },
+      to: { path: testOnlyPath },
     },
   ],
   options: {
