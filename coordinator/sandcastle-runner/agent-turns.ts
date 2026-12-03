@@ -79,8 +79,8 @@ type ObserveTurn = (
   findSession: unknown
 ) => Promise<ModelTurn>;
 
-// The guarded region of `runAgentPhase`. The runner is read where each member is used, because a subclass can reassign
-// `sandbox` and tests replace the git readers, the diagnostic writer and the guard on the instance.
+// The guarded region of `runAgentPhase`. The runner is read where each member is used, because the browser review
+// runner puts its review sandbox in `sandbox` and routes the git reads through its own `exec`.
 export async function runAgentTurns(
   runner: TurnsRunner,
   {
@@ -119,7 +119,7 @@ export async function runAgentTurns(
     await runner.probeAgentSandbox(agentTempDirectory);
     boundary.modelInvoked = true;
     await context.readyForFirstTurn?.();
-    await runner.writeDiagnostic(
+    await runner.diagnostics.write(
       preflightPath.split("/").at(-1)!,
       `${JSON.stringify(boundary, null, 2)}\n`
     );

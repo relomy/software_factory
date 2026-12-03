@@ -6,6 +6,8 @@ import { attachModelWork, finishPhase } from "../phase-outcome.mjs";
 import { prepareAgentPhase } from "./agent-phase-preflight.ts";
 import { runAgentTurns } from "./agent-turns.ts";
 import { runChecks } from "./check-execution.ts";
+import type { PhaseContext } from "../run-task-types.ts";
+import type { WorkspaceRecorders } from "./task-workspace.ts";
 
 type Selection = { provider: string; model: string };
 type Guard = {
@@ -15,37 +17,24 @@ type Guard = {
   ) => Promise<T>;
 };
 
-// What `run` reads from the phase context; the coordinator passes more.
-type RunContext = Parameters<typeof runChecks>[1] & {
-  observation: unknown;
-  modelSelection?: Selection;
-  recordSandboxHooks?: (outcome: unknown) => unknown;
-  recordSandcastleIgnore?: (outcome: unknown) => unknown;
-  readyForFirstTurn?: () => Promise<void>;
-  recordSourceGitNotes: (notes: unknown) => void;
-};
-
 // The runner members `run` reads. They are called through the runner, never as the sibling function: the browser
-// review runner overrides `runAgentPhase` and tests replace the others on an instance.
+// review runner overrides `runAgentPhase`.
 interface RunRunner {
   modelSelection: Selection | null;
   exploration: boolean;
-  adoptRunRepository: (context: RunContext) => void;
+  adoptRunRepository: (context: PhaseContext) => void;
   readClaudeToken: (options: { validateOnly: boolean }) => Promise<unknown>;
   open: (
     signal: AbortSignal | undefined,
     expectedHead: string | undefined,
-    options: Pick<
-      RunContext,
-      "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
-    >
+    recorders: WorkspaceRecorders
   ) => Promise<void>;
   sourceGitGuard: () => Promise<Guard>;
-  runAgentPhase: (phase: string, context: RunContext) => Promise<unknown>;
+  runAgentPhase: (phase: string, context: PhaseContext) => Promise<unknown>;
 }
 
-// The runner members the frame reads, with those of the preflight and the turns. The runner is read where each member
-// is used, because tests replace the git readers on the instance.
+// The runner members the frame reads, with those of the preflight and the turns. The git reads go through the runner,
+// because the browser review runner routes them through its own `exec`.
 type AgentRunner = Parameters<typeof prepareAgentPhase>[0] &
   Parameters<typeof runAgentTurns>[0] & {
     exec: (command: string) => Promise<{ stdout: string }>;
@@ -54,7 +43,7 @@ type AgentRunner = Parameters<typeof prepareAgentPhase>[0] &
 export async function run(
   runner: RunRunner & Parameters<typeof runChecks>[0],
   phase: string,
-  context: RunContext
+  context: PhaseContext
 ) {
   const observation =
     runner.modelSelection?.provider === "codex"
@@ -105,8 +94,7 @@ export async function run(
 export async function runAgentPhase(
   runner: AgentRunner,
   phase: string,
-  context: Parameters<typeof prepareAgentPhase>[2] &
-    Parameters<typeof runAgentTurns>[1]["context"]
+  context: PhaseContext
 ): Promise<unknown> {
   const {
     beforeHead,

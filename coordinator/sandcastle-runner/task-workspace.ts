@@ -1,8 +1,10 @@
-// Blocks B and C of `open`: the git tool, the ignore file, the `PATH` swap, the sandboxes with their setup, the head
-// and clean checks, and the discard of an unusable worktree. Private to `coordinator/sandcastle-runner.ts`.
+// The task workspace: the repository the runner is rooted in, the host checks, the sandboxes on the task worktree with
+// their setup, the source-git guard, the git reads in the model sandbox, and the close. It owns that state; the runner
+// reads it through getters. Private to `coordinator/sandcastle-runner.ts`.
 import { execFileSync } from "node:child_process";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { closeExecution } from "../execution-cleanup.ts";
 import { gitChildEnv } from "../git-env.mjs";
 import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.mjs";
 import {
@@ -11,290 +13,281 @@ import {
   nativeSandboxOptions,
 } from "../native-sandbox-options.mjs";
 import { observeSetup } from "../phase-observations.mjs";
-import { DISALLOWED_PROVIDER_ENV } from "../provider-credentials.mjs";
-import {
-  describeSandboxHooks,
-  provisionSandboxHooks,
-} from "../sandbox-hooks.mjs";
-import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
-import type { privateGitSetup } from "../private-git-setup.ts";
+import type { PhaseContext } from "../run-task-types.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
-import type { configureRunner } from "./runner-configuration.ts";
-import { writeSetupDiagnostic } from "./setup-diagnostics.ts";
+import type { Diagnostics } from "./diagnostics.ts";
+import { checkHostInputs } from "./host-input-checks.ts";
+import type { RunnerSettings, RunRepository } from "./runner-settings.ts";
+import {
+  discardWorktree,
+  prepareSandboxHooks,
+  prepareSandcastleIgnore,
+  type OutcomeRecording,
+  type SourceCheckout,
+} from "./source-checkout.ts";
+import { checkOpenedWorkspace } from "./workspace-checks.ts";
 
-// `openTaskSandboxes` is untyped JavaScript, so its parameter type reads as `never`: the fields come from here.
-type RunnerFields = Parameters<typeof configureRunner>[0];
-type SetupRecord = Parameters<typeof writeSetupDiagnostic>[1];
-type Guard = ReturnType<RunnerFields["openSourceGitGuard"]>;
-type Discard = { worktreePath: string; branch: string };
+type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
+type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
+type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 // `nativeSandboxOptions` infers `never[]` from the `[]` defaults of its paths and mounts, so they are typed so here.
 type PathList = (directory: string, names: string[]) => Promise<never[]>;
-type Outcome = ((outcome: unknown) => unknown) | undefined;
-interface Options {
-  signal: AbortSignal | undefined;
-  expectedHead: string;
-  recordSandboxHooks: Outcome;
-  recordSandcastleIgnore: Outcome;
-  observation: unknown;
-}
-// The runner members each function reads or `open` writes; the runner class satisfies these structurally. `sandbox`
-// is read where it is used, because the browser review runner reassigns it.
-type GitRunner = { gitToolPath: string; sourceRepositoryPath: string };
-interface HooksRunner extends GitRunner {
-  task: { id: string };
-  runId: string | undefined;
-  writeDiagnostic: (name: string, contents: string) => Promise<void>;
-}
-type GuardRunner = GitRunner &
-  Pick<RunnerFields, "openSourceGitGuard" | "branch"> & { guard?: Guard };
-type Runner = HooksRunner &
-  GuardRunner &
-  Parameters<typeof writeSetupDiagnostic>[0] &
-  Pick<RunnerFields, "createWorktree" | "sandboxProvider"> & {
-    recordTaskWorkspace: ((path: string) => unknown) | undefined;
-    task: { input: { head: string } };
-    runRepository?: { sourcePath?: string; sourceCommonDirectory?: string };
-    resolveGitTool: () => string;
-    sourceGitGuard: () => Guard;
-    requiresTerminationConfirmation: (provider: unknown) => boolean;
-    nativeExecutionStarted: boolean;
-    taskSandboxes: Awaited<ReturnType<typeof openTaskSandboxes>> | undefined;
-    sandbox: unknown;
-    setup: string[];
-    createSetupPreparer: typeof privateGitSetup;
-    runtimeDirectory: string;
-    writerToken: string | undefined;
-    commandTimeoutMs: number;
-    cleanupFailure: unknown;
-    codexHome: string | undefined;
-    cacheDirectory: string;
-    readHead: () => Promise<string>;
-    readWorkingTreeStatus: () => Promise<string>;
-    exec: (command: string) => Promise<{ stdout: string }>;
-    close: (options: { discard: boolean }) => Promise<unknown>;
-  };
+// The phase context's recorders and observation that opening the workspace reports to, as one record.
+export type WorkspaceRecorders = Partial<
+  Pick<
+    PhaseContext,
+    "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
+  >
+>;
+// The adapters the sandboxes open with: the runner passes its own fields, which stay assignable (sandcastle-runner.ts).
+export type SandboxAdapters = Pick<
+  RunnerSettings,
+  "createWorktree" | "resolveGitTool" | "sandboxProvider"
+>;
+// The git command runner of the workspace's reads: the runner's `exec`, which the browser review runner overrides.
+type Exec = (command: string) => Promise<{ stdout: string }>;
 
-export async function openTaskWorkspace(runner: Runner, options: Options) {
-  const {
-    signal,
-    expectedHead,
-    recordSandboxHooks,
-    recordSandcastleIgnore,
-    observation,
-  } = options;
-  const originalPath = process.env.PATH ?? "";
-  const gitToolPath = runner.resolveGitTool();
-  runner.gitToolPath = gitToolPath;
-  ensureLocalBranch(
-    runner.gitToolPath,
-    runner.sourceRepositoryPath,
-    runner.branch,
-    runner.runRepository ? expectedHead : runner.task.input.head
-  );
-  // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
-  await prepareSandcastleIgnore(runner, recordSandcastleIgnore);
-  process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
-  try {
-    const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
-      await runner.sourceGitGuard();
-    const workspaceMetadataPaths = await (existingFiles as PathList)(
-      runner.sourceRepositoryPath,
-      ["pyproject.toml"]
-    );
-    const xcrunCachePath = (
-      await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
-    )[0];
-    runner.nativeExecutionStarted =
-      runner.sandboxProvider === seatbelt ||
-      runner.requiresTerminationConfirmation(runner.sandboxProvider);
-    runner.taskSandboxes = await openTaskSandboxes({
-      createWorktree: runner.createWorktree,
-      worktree: {
-        cwd: runner.sourceRepositoryPath,
-        branch: runner.branch,
-        baseBranch: expectedHead,
-      },
-      sandboxProvider: runner.sandboxProvider,
-      setupCommands: runner.setup as never[],
-      prepareSetup: runner.createSetupPreparer({
-        sourcePath:
-          runner.runRepository?.sourcePath ?? runner.sourceRepositoryPath,
-        directory: `${runner.runtimeDirectory}-setup-inputs`,
-        executeGit: createHostGitExecutor(gitToolPath),
-        writerToken: runner.writerToken,
-      }),
-      setupTimeoutMs: runner.commandTimeoutMs,
-      recordSetup: (record: SetupRecord) =>
-        writeSetupDiagnostic(runner, record),
-      recordModelSetup: (record: unknown) =>
-        observeSetup(observation, "model", record),
-      prepareWorktree: (worktreePath: string) =>
-        prepareSandboxHooks(runner, worktreePath, recordSandboxHooks),
-      signal,
-      preserveWorktree:
-        Boolean(runner.runRepository) || runner.nativeExecutionStarted,
-      preserveBaselineWorktree: runner.nativeExecutionStarted,
-      onCleanupFailure: (error: unknown) => {
-        runner.cleanupFailure ??= error;
-      },
-      recordTaskWorkspace: runner.recordTaskWorkspace,
-      discardWorktree: ({ worktreePath, branch }: Discard) =>
-        discardWorktree(runner, { worktreePath, branch }),
-      optionsFor: (scope: string) =>
-        nativeSandboxOptions({
-          codexHome: runner.codexHome,
-          cacheDirectory: runner.cacheDirectory,
-          runtimeDirectory: runner.runtimeDirectory,
-          hostTemp: scope === "checks",
-          workspaceMetadataPaths,
-          xcrunCachePath,
-          sourceGitMounts: sourceGitMounts as never[],
-          sourceGitEnv,
-          originalSourcePath: runner.runRepository?.sourcePath,
-          originalSourceCommonDirectory:
-            runner.runRepository?.sourceCommonDirectory,
-        }),
-    });
-    runner.sandbox = runner.taskSandboxes.model;
-  } finally {
-    process.env.PATH = originalPath;
+export class TaskWorkspace<Sandbox> {
+  #settings: RunnerSettings;
+  #diagnostics: Diagnostics;
+  #exec: Exec;
+  #sourcePath: string;
+  #runRepository: RunRepository | undefined;
+  #recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
+  #codexHome: string | undefined;
+  // Set as `open` starts, and read only after it.
+  #gitToolPath!: string;
+  #nativeExecutionStarted!: boolean;
+  #guard: Guard | undefined;
+  #sandbox: Sandbox | undefined;
+  #taskSandboxes: Sandboxes | undefined;
+  #closing = false;
+  #closeOutcome: Promise<void> | undefined;
+  #cleanupFailure: unknown;
+
+  constructor(settings: RunnerSettings, diagnostics: Diagnostics, exec: Exec) {
+    this.#settings = settings;
+    this.#diagnostics = diagnostics;
+    this.#exec = exec;
+    this.#sourcePath = settings.sourceRepositoryPath;
+    this.#runRepository = settings.runRepository;
+    this.#recordTaskWorkspace = settings.recordTaskWorkspace;
+    this.#codexHome = settings.codexHome;
   }
 
-  // Sandcastle keeps a dirty worktree and its branch on close; set when they are of no further use.
-  let discardOnClose = false;
-  try {
+  get sourcePath() {
+    return this.#sourcePath;
+  }
+  get runRepository() {
+    return this.#runRepository;
+  }
+  get codexHome() {
+    return this.#codexHome;
+  }
+  get gitToolPath() {
+    return this.#gitToolPath;
+  }
+  get nativeExecutionStarted() {
+    return this.#nativeExecutionStarted;
+  }
+  get taskSandboxes() {
+    return this.#taskSandboxes;
+  }
+  // The model sandbox; the browser review runner swaps in its review sandbox while the reviewer runs.
+  get sandbox() {
+    return this.#sandbox;
+  }
+  set sandbox(sandbox: Sandbox | undefined) {
+    this.#sandbox = sandbox;
+  }
+
+  // The engine supplies an independent run's repository with each phase. It becomes the root of everything this
+  // runner does (worktrees, baselines, guards, hooks, mounts) before the first sandbox opens; the source checkout
+  // the CLI named is never a fallback, and a sandbox already opened elsewhere cannot be moved into it.
+  adopt({
+    runRepository,
+    recordTaskWorkspace,
+  }: Pick<PhaseContext, "runRepository" | "recordTaskWorkspace">) {
+    if (!runRepository) return;
+    const path = resolve(runRepository.repositoryPath);
+    if (this.#sandbox || this.#runRepository) {
+      if (this.#runRepository?.repositoryPath !== runRepository.repositoryPath)
+        throw new Error(
+          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
+        );
+      return;
+    }
+    this.#runRepository = runRepository;
+    this.#sourcePath = path;
+    this.#recordTaskWorkspace ??= recordTaskWorkspace;
+  }
+
+  // In order: the host checks, the git tool, the local branch, the ignore file, the `PATH` swap, the guard's mounts and
+  // the sandboxes with their setup; then the head, clean and environment checks, which close the workspace on failure.
+  async open(
+    signal: AbortSignal | undefined,
+    expectedHead: string,
+    recorders: WorkspaceRecorders,
+    { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters
+  ) {
+    if (this.#closing)
+      throw new Error("Execution cleanup has started; start a new run");
+    if (this.#sandbox) return;
     signal?.throwIfAborted();
-    const actualHead = await runner.readHead();
-    if (actualHead !== expectedHead) {
-      throw new Error(
-        `Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`
-      );
-    }
-    const dirty = await runner.readWorkingTreeStatus();
-    if (dirty && runner.runRepository)
-      // A reopened run workspace holds work from before the interruption: never clean, reset or discard it.
-      throw new Error(
-        `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
-      );
-    if (dirty && runner.setup.length > 0) {
-      // Setup output must be ignored before a new run can use this repository.
-      discardOnClose = true;
-      throw new Error(
-        `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
-      );
-    }
-    if (dirty) throw new Error("New Sandcastle worktree is not clean");
-    const envResult = await runner.exec(
-      `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
-    );
-    const presentKeys = parseJson(
-      envResult.stdout,
-      "sandbox API-key preflight"
-    );
-    if (!Array.isArray(presentKeys) || presentKeys.length > 0) {
-      throw new Error(
-        "Sandbox environment contains disallowed provider configuration"
-      );
-    }
-  } catch (error) {
-    try {
-      await runner.close({ discard: discardOnClose });
-    } catch (closeError) {
-      (error as { closeError?: string }).closeError = String(closeError);
-    }
-    throw error;
-  }
-}
-
-// Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
-async function prepareSandcastleIgnore(
-  runner: HooksRunner,
-  recordSandcastleIgnore: Options["recordSandcastleIgnore"]
-) {
-  const outcome = await ensureSandcastleIgnore({
-    repositoryPath: runner.sourceRepositoryPath,
-    git: (cwd: string, ...args: string[]) =>
-      execFileSync(runner.gitToolPath, args, {
-        cwd,
-        encoding: "utf8",
-        env: gitChildEnv(),
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim(),
-  });
-  await runner.writeDiagnostic(
-    `${runner.task.id}-sandcastle-ignore-run-${runner.runId ?? "untracked"}.json`,
-    `${JSON.stringify({ taskId: runner.task.id, ...outcome }, null, 2)}\n`
-  );
-  await recordSandcastleIgnore?.(outcome);
-}
-
-// The outcome goes to the diagnostics and the engine, so a model commit without the repository's hooks is never silent.
-async function prepareSandboxHooks(
-  runner: HooksRunner,
-  worktreePath: string,
-  recordSandboxHooks: Options["recordSandboxHooks"]
-) {
-  const outcome = await provisionSandboxHooks({
-    sourcePath: runner.sourceRepositoryPath,
-    worktreePath,
-    git: (cwd: string, ...args: string[]) =>
-      execFileSync(runner.gitToolPath, args, {
-        cwd,
-        encoding: "utf8",
-        env: gitChildEnv(),
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim(),
-  });
-  await runner.writeDiagnostic(
-    `${runner.task.id}-sandbox-hooks-run-${runner.runId ?? "untracked"}.json`,
-    `${JSON.stringify({ taskId: runner.task.id, ...outcome }, null, 2)}\n`
-  );
-  // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
-  if (outcome.outcome === "unavailable")
-    console.error(describeSandboxHooks(outcome));
-  await recordSandboxHooks?.(outcome);
-}
-
-// Host-side removal of a throwaway worktree and its branch, each step tolerating "already gone", so the source
-// checkout's refs end as they began.
-function discardWorktree(runner: GitRunner, { worktreePath, branch }: Discard) {
-  const git = (args: string[]) => {
-    try {
-      execFileSync(runner.gitToolPath, args, {
-        cwd: runner.sourceRepositoryPath,
-        stdio: "ignore",
-        env: gitChildEnv(),
-      });
-    } catch {
-      // Already removed by Sandcastle: nothing to do.
-    }
-  };
-  if (worktreePath) git(["worktree", "remove", "--force", worktreePath]);
-  git(["worktree", "prune"]);
-  git(["branch", "-D", branch]);
-}
-
-// The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
-export function sourceGitGuard(runner: GuardRunner) {
-  runner.guard ??= runner.openSourceGitGuard({
-    git: (args: string[]) =>
-      execFileSync(runner.gitToolPath, args, {
-        cwd: runner.sourceRepositoryPath,
-        encoding: "utf8",
-        env: gitChildEnv(),
-      }).trim(),
-    taskBranch: runner.branch,
-  });
-  return runner.guard;
-}
-
-// The parse error stays as `cause`; the message does not repeat it.
-function parseJson(text: string, description: string, where = ""): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`${description} did not contain valid JSON${where}`, {
-      cause,
+    const settings = this.#settings;
+    this.#codexHome = await checkHostInputs({
+      ...settings,
+      runRepository: this.#runRepository,
+      sourceRepositoryPath: this.#sourcePath,
+      codexHome: this.#codexHome,
     });
+    const originalPath = process.env.PATH ?? "";
+    const gitToolPath = resolveGitTool();
+    this.#gitToolPath = gitToolPath;
+    ensureLocalBranch(
+      gitToolPath,
+      this.#sourcePath,
+      settings.branch,
+      this.#runRepository ? expectedHead : settings.task.input.head
+    );
+    // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
+    await prepareSandcastleIgnore(
+      this.#checkout(),
+      this.#recording(),
+      recorders.recordSandcastleIgnore
+    );
+    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
+    try {
+      const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
+        await this.guard();
+      const workspaceMetadataPaths = await (existingFiles as PathList)(
+        this.#sourcePath,
+        ["pyproject.toml"]
+      );
+      const xcrunCachePath = (
+        await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
+      )[0];
+      this.#nativeExecutionStarted =
+        sandboxProvider === seatbelt ||
+        settings.requiresTerminationConfirmation(sandboxProvider);
+      this.#taskSandboxes = await openTaskSandboxes({
+        createWorktree,
+        worktree: {
+          cwd: this.#sourcePath,
+          branch: settings.branch,
+          baseBranch: expectedHead,
+        },
+        sandboxProvider,
+        setupCommands: settings.setup as never[],
+        prepareSetup: settings.createSetupPreparer({
+          sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,
+          directory: `${settings.runtimeDirectory}-setup-inputs`,
+          executeGit: createHostGitExecutor(gitToolPath),
+          writerToken: settings.writerToken,
+        }),
+        setupTimeoutMs: settings.commandTimeoutMs,
+        recordSetup: (record: SetupRecord) =>
+          this.#diagnostics.writeSetupRecord(record),
+        recordModelSetup: (record: unknown) =>
+          observeSetup(recorders.observation, "model", record),
+        prepareWorktree: (worktreePath: string) =>
+          prepareSandboxHooks(
+            this.#checkout(),
+            this.#recording(),
+            worktreePath,
+            recorders.recordSandboxHooks
+          ),
+        signal,
+        preserveWorktree:
+          Boolean(this.#runRepository) || this.#nativeExecutionStarted,
+        preserveBaselineWorktree: this.#nativeExecutionStarted,
+        onCleanupFailure: (error: unknown) => {
+          this.#cleanupFailure ??= error;
+        },
+        recordTaskWorkspace: this.#recordTaskWorkspace,
+        discardWorktree: (worktree: Parameters<typeof discardWorktree>[1]) =>
+          discardWorktree(this.#checkout(), worktree),
+        optionsFor: (scope: string) =>
+          nativeSandboxOptions({
+            codexHome: this.#codexHome,
+            cacheDirectory: settings.cacheDirectory,
+            runtimeDirectory: settings.runtimeDirectory,
+            hostTemp: scope === "checks",
+            workspaceMetadataPaths,
+            xcrunCachePath,
+            sourceGitMounts: sourceGitMounts as never[],
+            sourceGitEnv,
+            originalSourcePath: this.#runRepository?.sourcePath,
+            originalSourceCommonDirectory:
+              this.#runRepository?.sourceCommonDirectory,
+          }),
+      });
+      // `openTaskSandboxes` is untyped JavaScript: its model sandbox reads as `any`.
+      this.#sandbox = this.#taskSandboxes.model as Sandbox;
+    } finally {
+      process.env.PATH = originalPath;
+    }
+    await checkOpenedWorkspace(
+      {
+        readHead: () => this.readHead(),
+        readWorkingTreeStatus: () => this.readWorkingTreeStatus(),
+        exec: this.#exec,
+        close: (options) => this.close(options),
+      },
+      {
+        signal,
+        expectedHead,
+        reopened: Boolean(this.#runRepository),
+        setupCommands: settings.setup.length,
+      }
+    );
+  }
+
+  // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
+  guard() {
+    this.#guard ??= this.#settings.openSourceGitGuard({
+      git: (args: string[]) =>
+        execFileSync(this.#gitToolPath, args, {
+          cwd: this.#sourcePath,
+          encoding: "utf8",
+          env: gitChildEnv(),
+        }).trim(),
+      taskBranch: this.#settings.branch,
+    });
+    return this.#guard;
+  }
+
+  async readHead() {
+    const result = await this.#exec("git rev-parse HEAD");
+    return result.stdout.trim();
+  }
+
+  async readWorkingTreeStatus() {
+    const result = await this.#exec(
+      "git status --porcelain --untracked-files=all"
+    );
+    return result.stdout.trim();
+  }
+
+  // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
+  async close({ discard = false }: { discard?: boolean } = {}) {
+    // Keep the handle and the original outcome. Native wrappers may make a second
+    // close a no-op even when the first failed. Never reopen after cleanup starts.
+    this.#closing = true;
+    this.#closeOutcome ??= (async () => {
+      await closeExecution(this.#taskSandboxes, { discard });
+      if (this.#cleanupFailure) throw this.#cleanupFailure;
+      this.#sandbox = undefined;
+      this.#taskSandboxes = undefined;
+    })();
+    return this.#closeOutcome;
+  }
+
+  #checkout(): SourceCheckout {
+    return { gitToolPath: this.#gitToolPath, sourcePath: this.#sourcePath };
+  }
+
+  #recording(): OutcomeRecording {
+    return { taskId: this.#settings.task.id, diagnostics: this.#diagnostics };
   }
 }

@@ -10,6 +10,7 @@ import {
 } from "../model-failure-output.mjs";
 import { buildPhasePrompt } from "../prompts.mjs";
 import { shellQuote } from "./check-execution.ts";
+import type { Diagnostics } from "./diagnostics.ts";
 
 // What the agent sandbox returns for a probe command.
 interface ProbeResult {
@@ -40,16 +41,15 @@ interface PreflightRunner {
   task: { id: string };
   checks: string[];
   phaseCounts: Map<string, number>;
-  diagnosticsDirectory: string;
+  diagnostics: Pick<Diagnostics, "write" | "phaseFiles" | "modelError">;
   sourceRepositoryPath: string;
   gitToolPath: string;
-  runId: string;
+  runId: string | undefined;
   model: string;
   modelSelection: { provider: string };
   branch: string;
-  codexHome: string;
+  codexHome: string | undefined;
   deadlineMinutes: number;
-  writeDiagnostic: (name: string, contents: string) => Promise<void>;
   nativeFailure: (
     error: unknown,
     signal: AbortSignal | undefined,
@@ -82,18 +82,8 @@ export async function prepareAgentPhase(
   const count =
     context.phaseAttempt ?? (runner.phaseCounts.get(phase) ?? 0) + 1;
   runner.phaseCounts.set(phase, count);
-  const logPath = join(
-    runner.diagnosticsDirectory,
-    `${runner.task.id}-${phase}-${count}.log`
-  );
-  const continuationLogPath = join(
-    runner.diagnosticsDirectory,
-    `${runner.task.id}-${phase}-${count}-continuation.log`
-  );
-  const preflightPath = join(
-    runner.diagnosticsDirectory,
-    `${runner.task.id}-${phase}-attempt-${String(count).padStart(3, "0")}-preflight.json`
-  );
+  const { logPath, continuationLogPath, preflightPath } =
+    runner.diagnostics.phaseFiles(phase, count);
   const sourceBefore = await captureRepositorySnapshot(
     runner.sourceRepositoryPath,
     runner.gitToolPath
@@ -116,7 +106,7 @@ export async function prepareAgentPhase(
     taskWorktreeBefore: { head: beforeHead, status: beforeStatus },
     modelInvoked: false,
   };
-  await runner.writeDiagnostic(
+  await runner.diagnostics.write(
     preflightPath.split("/").at(-1)!,
     `${JSON.stringify(boundary, null, 2)}\n`
   );
@@ -135,8 +125,8 @@ export async function prepareAgentPhase(
   const invocationFailure = async (error: unknown) => {
     if (runner.modelSelection.provider !== "claude" && !context.signal?.aborted)
       await retainModelFailure(error, failureCapture, (contents: string) =>
-        runner.writeDiagnostic(
-          `${runner.task.id}-${phase}-${count}-model-error.txt`,
+        runner.diagnostics.write(
+          runner.diagnostics.modelError(phase, count),
           contents
         )
       );

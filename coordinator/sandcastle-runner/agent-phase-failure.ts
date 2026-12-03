@@ -51,8 +51,8 @@ interface FailureState {
   finalEvidence: Evidence | undefined;
 }
 
-// The `catch` of `runAgentPhase`, before it rethrows. The runner is read where each member is used, because tests
-// replace the git readers on the instance.
+// The `catch` of `runAgentPhase`, before it rethrows. The git reads go through the runner, because the browser review
+// runner routes them through its own `exec`.
 export async function recordAgentTurnFailure(
   runner: FailureRunner,
   state: FailureState
