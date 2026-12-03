@@ -18,7 +18,6 @@ import {
 } from "../sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
 import type { privateGitSetup } from "../private-git-setup.ts";
-import { openSourceGitGuard } from "../source-git-guard.mjs";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
 import type { configureRunner } from "./runner-configuration.ts";
 import { writeSetupDiagnostic } from "./setup-diagnostics.ts";
@@ -26,7 +25,7 @@ import { writeSetupDiagnostic } from "./setup-diagnostics.ts";
 // `openTaskSandboxes` is untyped JavaScript, so its parameter type reads as `never`: the fields come from here.
 type RunnerFields = Parameters<typeof configureRunner>[0];
 type SetupRecord = Parameters<typeof writeSetupDiagnostic>[1];
-type Guard = ReturnType<typeof openSourceGitGuard>;
+type Guard = ReturnType<RunnerFields["openSourceGitGuard"]>;
 type Discard = { worktreePath: string; branch: string };
 // `nativeSandboxOptions` infers `never[]` from the `[]` defaults of its paths and mounts, so they are typed so here.
 type PathList = (directory: string, names: string[]) => Promise<never[]>;
@@ -46,7 +45,8 @@ interface HooksRunner extends GitRunner {
   runId: string | undefined;
   writeDiagnostic: (name: string, contents: string) => Promise<void>;
 }
-type GuardRunner = GitRunner & { branch: string; guard: Guard | undefined };
+type GuardRunner = GitRunner &
+  Pick<RunnerFields, "openSourceGitGuard" | "branch"> & { guard?: Guard };
 type Runner = HooksRunner &
   GuardRunner &
   Parameters<typeof writeSetupDiagnostic>[0] &
@@ -276,7 +276,7 @@ function discardWorktree(runner: GitRunner, { worktreePath, branch }: Discard) {
 
 // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
 export function sourceGitGuard(runner: GuardRunner) {
-  runner.guard ??= openSourceGitGuard({
+  runner.guard ??= runner.openSourceGitGuard({
     git: (args: string[]) =>
       execFileSync(runner.gitToolPath, args, {
         cwd: runner.sourceRepositoryPath,
