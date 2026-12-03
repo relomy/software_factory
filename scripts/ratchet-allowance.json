@@ -314,10 +314,6 @@
   "coordinator/gh.mjs": {
     "typescript-only": 1
   },
-  "coordinator/gh.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/git-env-guard.test.mjs": {
     "typescript-only": 1
   },

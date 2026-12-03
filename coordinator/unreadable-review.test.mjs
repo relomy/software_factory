@@ -261,7 +261,7 @@ for (const [name, mode] of withPullRequest) {
         .blocks[0],
       HOSTILE
     );
-    // That a repeat adds nothing is the tracker's job: gh.test.mjs runs the real postUnparsedReview twice through the
+    // That a repeat adds nothing is the tracker's job: gh-tracker.test.ts runs the real postUnparsedReview twice through the
     // real tracker over a fake `gh`. This fake tracker dedups by itself, so it could not show it.
   });
 
