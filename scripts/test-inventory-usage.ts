@@ -130,7 +130,9 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 reported apart from any diff. What then differs is advisory:
                 listed, not a gate, except inside a moved class method or
                 constructor (--symbol <Class>.<method>, --drop-method,
-                --symbol <Class>.constructor=<fn>), where a changed, dropped or
+                --symbol <Class>.constructor=<fn>) or a moved top-level function
+                (--symbol <name> of a function declaration, or of a const bound
+                to an arrow or function expression), where a changed, dropped or
                 inserted statement fails and names its line, as in a block;
                 "!" and "satisfies" are flagged as "erased
                 non-null assertion" and "erased satisfies" lines, which a reviewer

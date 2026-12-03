@@ -50,7 +50,8 @@
 // --pure-move without pairs treats all scoped files at base and at head as one pair, each side in path order.
 // --strip-types first strips the types of each .ts base and head file, for a
 // typed copy of untyped code; runtime differences then are advisory, not a gate,
-// except inside a moved class method or constructor, where they fail.
+// except inside a moved class method or constructor or a moved top-level
+// function, where they fail.
 // A pair of production files needs no test path; the inventory is skipped when
 // no test file is in scope.
 // The final output line is RESULT: PASS (RESULT: PASS (N advisory) when N > 0

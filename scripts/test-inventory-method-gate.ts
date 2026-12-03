@@ -14,9 +14,9 @@ import type { ParsedSource } from "./test-inventory-source.ts";
 import { commentOnly } from "./test-inventory-type-strip.ts";
 
 /** A stretch of one file, as offsets of its text. */
-type Span = { file: string; start: number; end: number };
+export type Span = { file: string; start: number; end: number };
 
-const spanOf = (tokens: Token[]): Span | undefined => {
+export const spanOf = (tokens: Token[]): Span | undefined => {
   const first = tokens[0];
   const last = tokens.at(-1);
   return first && last
@@ -54,7 +54,18 @@ export function bodyGates(
   methods: Method[],
   head?: ParsedSource
 ): Finding[] {
-  const inside = movedSpans(methods, head);
+  return failingInside(result, movedSpans(methods, head));
+}
+
+/**
+ * The failing findings of `result` with a token in one of the spans, by file
+ * and offset, so renamed and added tokens placed where they stand count. A
+ * difference made only of comments is not one.
+ */
+export function failingInside(
+  result: MoveComparison,
+  inside: Span[]
+): Finding[] {
   return result.findings.filter(
     (finding) =>
       finding.fails &&

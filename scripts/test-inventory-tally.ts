@@ -22,8 +22,11 @@ export class Tally {
     this.summaryOnly = summary;
   }
 
-  stripError(message: string): void {
-    this.stripErrors.add(message);
+  /** Lists each strip error given; true when there was one. */
+  stripError(...messages: (string | undefined)[]): boolean {
+    const errors = messages.filter((message) => message !== undefined);
+    for (const error of errors) this.stripErrors.add(error);
+    return errors.length > 0;
   }
 
   add(
