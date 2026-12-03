@@ -419,10 +419,6 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/report.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/resolved-model-observation.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1

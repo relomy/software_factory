@@ -17,7 +17,6 @@ import { dirname, join, normalize } from "node:path";
 // Out of scope of #623: a separate split spec covers these and their tests.
 export const OUT_OF_SCOPE = [
   "coordinator/report.mjs",
-  "coordinator/report.test.mjs",
   "coordinator/gh.mjs",
   "coordinator/gh.test.mjs",
   "coordinator/activity-repair.mjs",
