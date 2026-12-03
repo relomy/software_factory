@@ -41,7 +41,7 @@ interface PreflightRunner {
   task: { id: string };
   checks: string[];
   phaseCounts: Map<string, number>;
-  diagnostics: Pick<Diagnostics, "phaseFiles" | "modelError">;
+  diagnostics: Pick<Diagnostics, "write" | "phaseFiles" | "modelError">;
   sourceRepositoryPath: string;
   gitToolPath: string;
   runId: string | undefined;
@@ -50,7 +50,6 @@ interface PreflightRunner {
   branch: string;
   codexHome: string | undefined;
   deadlineMinutes: number;
-  writeDiagnostic: (name: string, contents: string) => Promise<void>;
   nativeFailure: (
     error: unknown,
     signal: AbortSignal | undefined,
@@ -107,7 +106,7 @@ export async function prepareAgentPhase(
     taskWorktreeBefore: { head: beforeHead, status: beforeStatus },
     modelInvoked: false,
   };
-  await runner.writeDiagnostic(
+  await runner.diagnostics.write(
     preflightPath.split("/").at(-1)!,
     `${JSON.stringify(boundary, null, 2)}\n`
   );
@@ -126,7 +125,7 @@ export async function prepareAgentPhase(
   const invocationFailure = async (error: unknown) => {
     if (runner.modelSelection.provider !== "claude" && !context.signal?.aborted)
       await retainModelFailure(error, failureCapture, (contents: string) =>
-        runner.writeDiagnostic(
+        runner.diagnostics.write(
           runner.diagnostics.modelError(phase, count),
           contents
         )

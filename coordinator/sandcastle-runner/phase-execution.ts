@@ -27,7 +27,7 @@ type RunContext = Parameters<typeof runChecks>[1] & {
 };
 
 // The runner members `run` reads. They are called through the runner, never as the sibling function: the browser
-// review runner overrides `runAgentPhase` and tests replace the others on an instance.
+// review runner overrides `runAgentPhase`.
 interface RunRunner {
   modelSelection: Selection | null;
   exploration: boolean;
@@ -42,8 +42,8 @@ interface RunRunner {
   runAgentPhase: (phase: string, context: RunContext) => Promise<unknown>;
 }
 
-// The runner members the frame reads, with those of the preflight and the turns. The runner is read where each member
-// is used, because tests replace the git readers on the instance.
+// The runner members the frame reads, with those of the preflight and the turns. The git reads go through the runner,
+// because the browser review runner routes them through its own `exec`.
 type AgentRunner = Parameters<typeof prepareAgentPhase>[0] &
   Parameters<typeof runAgentTurns>[0] & {
     exec: (command: string) => Promise<{ stdout: string }>;

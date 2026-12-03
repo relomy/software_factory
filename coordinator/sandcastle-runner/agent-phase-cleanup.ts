@@ -4,6 +4,7 @@
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { captureRepositorySnapshot } from "../host-git-tool.mjs";
 import { makeTreePrivate } from "../private-files.mjs";
+import type { Diagnostics } from "./diagnostics.ts";
 
 // The runner members the cleanup reads; the runner class satisfies this structurally.
 interface CleanupRunner {
@@ -12,7 +13,7 @@ interface CleanupRunner {
   gitToolPath: string;
   readHead: () => Promise<string>;
   readWorkingTreeStatus: () => Promise<string>;
-  writeDiagnostic: (name: string, contents: string) => Promise<void>;
+  diagnostics: Pick<Diagnostics, "write">;
   modelSelection: { provider: string };
   claudeSessionStorage: { hostProjectsDir: string };
   codexSessionStorage: { hostSessionsDir: string };
@@ -30,8 +31,8 @@ interface CleanupState {
   accepted: boolean;
 }
 
-// The `finally` of `runAgentPhase`. The runner is read where each member is used, because a subclass can reassign
-// `sandbox` and tests replace the diagnostic and git readers on the instance.
+// The `finally` of `runAgentPhase`. The git reads go through the runner, because the browser review runner routes them
+// through its own `exec` while its review sandbox is the runner's `sandbox`.
 export async function cleanupAgentPhase(
   runner: CleanupRunner,
   {
@@ -61,7 +62,7 @@ export async function cleanupAgentPhase(
       unavailable: error instanceof Error ? error.message : String(error),
     };
   }
-  await runner.writeDiagnostic(
+  await runner.diagnostics.write(
     preflightPath.split("/").at(-1)!,
     `${JSON.stringify(boundary, null, 2)}\n`
   );
