@@ -41,10 +41,11 @@ test("under --strip-types a typed head is compared as stripped code, the wrapper
   };
   const ok = run(head);
   passes(ok.output, ok.exitCode, 1);
-  // A changed body is a runtime difference, advisory as for any --symbol.
+  // A changed body in a moved method fails, naming its line (#607).
   const changed = run(head, typed.replace("${suffix}", "${suffix}${prefix}"));
-  assert.equal(changed.exitCode, 0, changed.output);
-  assert.match(changed.output, /runtime difference/);
+  assert.equal(changed.exitCode, 1, changed.output);
+  assert.doesNotMatch(changed.output, /\[runtime difference/);
+  assert.match(changed.output, /\+ methods\.ts:\d+: /);
   // The wrapper is a hard gate.
   const wrapper = run(
     head.replace(

@@ -128,7 +128,11 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 experimental) before the proof. A file with syntax that cannot
                 be stripped (enum, parameter property) is a type strip error,
                 reported apart from any diff. What then differs is advisory:
-                listed, not a gate; "!" and "satisfies" are flagged as "erased
+                listed, not a gate, except inside a moved class method or
+                constructor (--symbol <Class>.<method>, --drop-method,
+                --symbol <Class>.constructor=<fn>), where a changed, dropped or
+                inserted statement fails and names its line, as in a block;
+                "!" and "satisfies" are flagged as "erased
                 non-null assertion" and "erased satisfies" lines, which a reviewer
                 reads because they erase silently and can hide a weaker static
                 contract. The parentheses of a cast of a plain name or member

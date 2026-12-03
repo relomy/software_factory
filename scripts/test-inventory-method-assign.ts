@@ -1,7 +1,7 @@
 // The fields a moved constructor assigns (`this.x = ...`): the head function
-// must assign the same fields in the same order. Under `--strip-types` a body
-// difference is only advisory, so a dropped, added or reordered assignment is a
-// gate of its own.
+// must assign the same fields in the same order. A dropped, added or reordered
+// assignment is a gate of its own, with a label that says what the constructor
+// must still do, beside the body gate of test-inventory-method-gate.ts.
 import type { Finding } from "./test-inventory-finding.ts";
 import type { Token } from "./test-inventory-lexer.ts";
 import type { Method } from "./test-inventory-method.ts";
