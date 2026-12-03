@@ -1,51 +1,32 @@
-import { join, resolve, dirname } from "node:path";
+import { join, resolve } from "node:path";
 import { writePrivate } from "./private-files.mjs";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import {
   resolveModelSelection,
   assertModelSelection,
 } from "./model-selection.mjs";
-import { openSourceGitGuard } from "./source-git-guard.mjs";
-import {
-  describeSandboxHooks,
-  provisionSandboxHooks,
-} from "./sandbox-hooks.mjs";
-import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
-import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
-import { observeSetup } from "./phase-observations.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 
-import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.mjs";
-import {
-  createHostGitExecutor,
-  ensureLocalBranch,
-  resolveCommandLineToolsGit,
-} from "./host-git-tool.mjs";
-import {
-  existingFiles,
-  hostDarwinTempDirectory,
-  nativeSandboxOptions,
-} from "./native-sandbox-options.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 import {
   createAgentTempDirectory,
   prepareAgentPhase,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
-import { writeSetupDiagnostic } from "./sandcastle-runner/setup-diagnostics.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
+import {
+  openTaskWorkspace,
+  sourceGitGuard,
+} from "./sandcastle-runner/task-workspace.ts";
 import {
   execWithDeadline,
   prepareCheckEnvironment,
   runChecks,
   runChecksIn,
 } from "./sandcastle-runner/check-execution.ts";
-import {
-  DISALLOWED_PROVIDER_ENV,
-  readClaudeToken,
-} from "./provider-credentials.mjs";
+import { readClaudeToken } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
 import { attachModelWork, finishPhase } from "./phase-outcome.mjs";
 
@@ -266,203 +247,18 @@ export class SandcastlePhaseRunner {
     if (this.sandbox) return;
     signal?.throwIfAborted();
     await checkHostInputs(this);
-    const originalPath = process.env.PATH ?? "";
-    const gitToolPath = this.resolveGitTool();
-    this.gitToolPath = gitToolPath;
-    ensureLocalBranch(
-      this.gitToolPath,
-      this.sourceRepositoryPath,
-      this.branch,
-      this.runRepository ? expectedHead : this.task.input.head
-    );
-    // Before the first worktree: Sandcastle writes `.sandcastle/worktrees/` inside the source checkout.
-    await this.prepareSandcastleIgnore(recordSandcastleIgnore);
-    process.env.PATH = `${dirname(gitToolPath)}:${originalPath}`;
-    try {
-      const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
-        await this.sourceGitGuard();
-      const workspaceMetadataPaths = await existingFiles(
-        this.sourceRepositoryPath,
-        ["pyproject.toml"]
-      );
-      const xcrunCachePath = (
-        await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
-      )[0];
-      this.nativeExecutionStarted =
-        this.sandboxProvider === seatbelt ||
-        this.requiresTerminationConfirmation(this.sandboxProvider);
-      this.taskSandboxes = await openTaskSandboxes({
-        createWorktree: this.createWorktree,
-        worktree: {
-          cwd: this.sourceRepositoryPath,
-          branch: this.branch,
-          baseBranch: expectedHead,
-        },
-        sandboxProvider: this.sandboxProvider,
-        setupCommands: this.setup,
-        prepareSetup: this.createSetupPreparer({
-          sourcePath:
-            this.runRepository?.sourcePath ?? this.sourceRepositoryPath,
-          directory: `${this.runtimeDirectory}-setup-inputs`,
-          executeGit: createHostGitExecutor(gitToolPath),
-          writerToken: this.writerToken,
-        }),
-        setupTimeoutMs: this.commandTimeoutMs,
-        recordSetup: (record) => this.writeSetupDiagnostic(record),
-        recordModelSetup: (record) =>
-          observeSetup(observation, "model", record),
-        prepareWorktree: (worktreePath) =>
-          this.prepareSandboxHooks(worktreePath, recordSandboxHooks),
-        signal,
-        preserveWorktree:
-          Boolean(this.runRepository) || this.nativeExecutionStarted,
-        preserveBaselineWorktree: this.nativeExecutionStarted,
-        onCleanupFailure: (error) => {
-          this.cleanupFailure ??= error;
-        },
-        recordTaskWorkspace: this.recordTaskWorkspace,
-        discardWorktree: ({ worktreePath, branch }) =>
-          this.discardWorktree({ worktreePath, branch }),
-        optionsFor: (scope) =>
-          nativeSandboxOptions({
-            codexHome: this.codexHome,
-            cacheDirectory: this.cacheDirectory,
-            runtimeDirectory: this.runtimeDirectory,
-            hostTemp: scope === "checks",
-            workspaceMetadataPaths,
-            xcrunCachePath,
-            sourceGitMounts,
-            sourceGitEnv,
-            originalSourcePath: this.runRepository?.sourcePath,
-            originalSourceCommonDirectory:
-              this.runRepository?.sourceCommonDirectory,
-          }),
-      });
-      this.sandbox = this.taskSandboxes.model;
-    } finally {
-      process.env.PATH = originalPath;
-    }
-
-    // Sandcastle keeps a dirty worktree and its branch on close; set when they are of no further use.
-    let discardOnClose = false;
-    try {
-      signal?.throwIfAborted();
-      const actualHead = await this.readHead();
-      if (actualHead !== expectedHead) {
-        throw new Error(
-          `Sandcastle worktree started at ${actualHead}, expected ${expectedHead}`
-        );
-      }
-      const dirty = await this.readWorkingTreeStatus();
-      if (dirty && this.runRepository)
-        // A reopened run workspace holds work from before the interruption: never clean, reset or discard it.
-        throw new Error(
-          `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
-        );
-      if (dirty && this.setup.length > 0) {
-        // Setup output must be ignored before a new run can use this repository.
-        discardOnClose = true;
-        throw new Error(
-          `Setup left uncommitted changes in the new worktree; the setup output must be gitignored:\n${dirty}`
-        );
-      }
-      if (dirty) throw new Error("New Sandcastle worktree is not clean");
-      const envResult = await this.exec(
-        `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
-      );
-      const presentKeys = parseJson(
-        envResult.stdout,
-        "sandbox API-key preflight"
-      );
-      if (!Array.isArray(presentKeys) || presentKeys.length > 0) {
-        throw new Error(
-          "Sandbox environment contains disallowed provider configuration"
-        );
-      }
-    } catch (error) {
-      try {
-        await this.close({ discard: discardOnClose });
-      } catch (closeError) {
-        error.closeError = String(closeError);
-      }
-      throw error;
-    }
-  }
-
-  // Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
-  async prepareSandcastleIgnore(recordSandcastleIgnore) {
-    const outcome = await ensureSandcastleIgnore({
-      repositoryPath: this.sourceRepositoryPath,
-      git: (cwd, ...args) =>
-        execFileSync(this.gitToolPath, args, {
-          cwd,
-          encoding: "utf8",
-          env: gitChildEnv(),
-          stdio: ["ignore", "pipe", "pipe"],
-        }).trim(),
+    await openTaskWorkspace(this, {
+      signal,
+      expectedHead,
+      recordSandboxHooks,
+      recordSandcastleIgnore,
+      observation,
     });
-    await this.writeDiagnostic(
-      `${this.task.id}-sandcastle-ignore-run-${this.runId ?? "untracked"}.json`,
-      `${JSON.stringify({ taskId: this.task.id, ...outcome }, null, 2)}\n`
-    );
-    await recordSandcastleIgnore?.(outcome);
-  }
-
-  // The outcome goes to the run's diagnostics and to the engine, so a model commit that ran without the
-  // repository's hooks is never silent.
-  async prepareSandboxHooks(worktreePath, recordSandboxHooks) {
-    const outcome = await provisionSandboxHooks({
-      sourcePath: this.sourceRepositoryPath,
-      worktreePath,
-      git: (cwd, ...args) =>
-        execFileSync(this.gitToolPath, args, {
-          cwd,
-          encoding: "utf8",
-          env: gitChildEnv(),
-          stdio: ["ignore", "pipe", "pipe"],
-        }).trim(),
-    });
-    await this.writeDiagnostic(
-      `${this.task.id}-sandbox-hooks-run-${this.runId ?? "untracked"}.json`,
-      `${JSON.stringify({ taskId: this.task.id, ...outcome }, null, 2)}\n`
-    );
-    // Also on stderr, so an operator watching the run sees commits ran without hooks before the report is read.
-    if (outcome.outcome === "unavailable")
-      console.error(describeSandboxHooks(outcome));
-    await recordSandboxHooks?.(outcome);
-  }
-
-  // Host-side removal of a throwaway worktree and its branch (the same three steps as the operator cleanup
-  // command, each tolerating "already gone"), so the source checkout's refs end as they began.
-  discardWorktree({ worktreePath, branch }) {
-    const git = (args) => {
-      try {
-        execFileSync(this.gitToolPath, args, {
-          cwd: this.sourceRepositoryPath,
-          stdio: "ignore",
-          env: gitChildEnv(),
-        });
-      } catch {
-        // Already removed by Sandcastle: nothing to do.
-      }
-    };
-    if (worktreePath) git(["worktree", "remove", "--force", worktreePath]);
-    git(["worktree", "prune"]);
-    git(["branch", "-D", branch]);
   }
 
   // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
   sourceGitGuard() {
-    this.guard ??= openSourceGitGuard({
-      git: (args) =>
-        execFileSync(this.gitToolPath, args, {
-          cwd: this.sourceRepositoryPath,
-          encoding: "utf8",
-          env: gitChildEnv(),
-        }).trim(),
-      taskBranch: this.branch,
-    });
-    return this.guard;
+    return sourceGitGuard(this);
   }
 
   async readClaudeToken({ validateOnly = false } = {}) {
@@ -603,20 +399,5 @@ export class SandcastlePhaseRunner {
   async writeDiagnostic(name, contents) {
     const path = join(this.diagnosticsDirectory, name);
     writePrivate(path, contents);
-  }
-
-  writeSetupDiagnostic(record) {
-    return writeSetupDiagnostic(this, record);
-  }
-}
-
-// The parse error stays as `cause`; the message does not repeat it.
-function parseJson(text, description, where = "") {
-  try {
-    return JSON.parse(text);
-  } catch (cause) {
-    throw new Error(`${description} did not contain valid JSON${where}`, {
-      cause,
-    });
   }
 }
