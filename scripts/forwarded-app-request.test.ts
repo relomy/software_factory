@@ -17,7 +17,8 @@ async function request(
   t: TestContext,
   options: FakeGithubAppOptions = {},
   actor = "relomy",
-  origin = repository
+  origin = repository,
+  operation = "explore"
 ) {
   const f = await writerFixture(t);
   git(
@@ -30,21 +31,23 @@ async function request(
   const app = fakeGithubApp({ installedOn: [repository], ...options });
   const keyFile = await app.writeKey(f.privateDirectory);
   const calls: string[] = [];
+  const label = `agent:${operation}`;
   const run = () =>
     prepareForwardedRequest(
       {
         NUMBER: "5",
         LABEL_EVENT_ID: "41",
         TARGET_REPO: repository,
-        OPERATION: "explore",
+        OPERATION: operation,
         FORWARDED_CHECKOUT: f.repo,
         FORWARDED_APP_KEY_FILE: keyFile,
         FORWARDED_APP_CLIENT_ID: app.clientId,
         FORWARDED_APP_SLUG: app.slug,
         FACTORY_CODEX_HOME: f.root,
       },
-      (args) =>
+      (args, sessionOptions) =>
         openWriterSession(args, {
+          ...sessionOptions,
           fetch: app.fetch,
           gh: async (argv, settings) => {
             assert.ok(app.tokens.includes(settings?.env?.GH_TOKEN ?? ""));
@@ -55,8 +58,13 @@ async function request(
             if (path === endpoint)
               return JSON.stringify({
                 state: "open",
-                labels: [{ name: "agent:explore" }],
+                labels: [{ name: label }],
+                ...(operation === "review" ? { pull_request: {} } : {}),
               });
+            if (path === `repos/${repository}/pulls/5`) {
+              const ref = { repo: { full_name: repository } };
+              return JSON.stringify({ head: ref, base: ref });
+            }
             if (path === `${endpoint}/events`)
               return JSON.stringify([
                 [
@@ -65,12 +73,12 @@ async function request(
                     event: "labeled",
                     created_at: "2026-12-03T00:00:00Z",
                     actor: { login: actor },
-                    label: { name: "agent:explore" },
+                    label: { name: label },
                   },
                 ],
               ]);
             if (
-              path === `${endpoint}/labels/agent:explore` &&
+              path === `${endpoint}/labels/${label}` &&
               argv.includes("DELETE")
             )
               return "";
@@ -84,23 +92,37 @@ async function request(
   return { app, run, calls };
 }
 
-test("DK Results deletes a current owner request using its App credential", async (t) => {
-  const { app, run, calls } = await request(t);
-  assert.equal(await run(), true);
-  assert.deepEqual(calls, [
-    `GET ${endpoint}`,
-    `GET ${endpoint}/events`,
-    "prepare",
-    `GET ${endpoint}`,
-    `GET ${endpoint}/events`,
-    `DELETE ${endpoint}/labels/agent:explore`,
-  ]);
-  assert.deepEqual(app.requests.find(({ method }) => method === "POST")?.body, {
-    repositories: ["dk_results"],
-    permissions: { contents: "read", issues: "write" },
+for (const operation of ["explore", "implement", "review"]) {
+  test(`DK Results consumes a current owner ${operation} request with only Contents read and Issues write`, async (t) => {
+    const { app, run, calls } = await request(
+      t,
+      {},
+      "relomy",
+      repository,
+      operation
+    );
+    assert.equal(await run(), true);
+    const reads = [
+      `GET ${endpoint}`,
+      ...(operation === "review" ? [`GET repos/${repository}/pulls/5`] : []),
+      `GET ${endpoint}/events`,
+    ];
+    assert.deepEqual(calls, [
+      ...reads,
+      "prepare",
+      ...reads,
+      `DELETE ${endpoint}/labels/agent:${operation}`,
+    ]);
+    assert.deepEqual(
+      app.requests.find(({ method }) => method === "POST")?.body,
+      {
+        repositories: ["dk_results"],
+        permissions: { contents: "read", issues: "write" },
+      }
+    );
+    assert.deepEqual(app.violations, []);
   });
-  assert.deepEqual(app.violations, []);
-});
+}
 
 for (const exchangeRepositories of [
   ["relomy/other"],

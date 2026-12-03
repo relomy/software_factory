@@ -193,8 +193,8 @@ export function ensureCommitAvailable(
       stdio: "ignore",
     });
   } catch {
-    access?.assertActive(repositoryPath);
     try {
+      access?.assertActive(repositoryPath);
       execFileSync(
         "git",
         [

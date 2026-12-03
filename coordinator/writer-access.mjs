@@ -53,11 +53,11 @@ const WRITER_FLAGS = {
 // runner options, saved execution configuration, or workflow environment variables. The writer source is a
 // token file or, for unattended execution, the GitHub App (whose API requires an injected `fetch`).
 /** @param {string[]} args
- * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch }} options
+ * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch, forwardedRequest?: boolean }} options
  */
 export async function writerAccess(
   args,
-  { gh, stateDirectory, preflight, fetch }
+  { gh, stateDirectory, preflight, fetch, forwardedRequest }
 ) {
   let unattended = false;
   const flags = {};
@@ -72,7 +72,7 @@ export async function writerAccess(
     } else remaining.push(args[i]);
   }
   preflight?.(remaining);
-  const app = githubAppSettings(flags, args[0], unattended);
+  const app = githubAppSettings(flags, args[0], unattended, forwardedRequest);
   if (app && !fetch)
     throw new Error("The GitHub App writer requires an injected fetch");
   const file = app?.keyFile ?? flags.tokenFile;
@@ -185,7 +185,7 @@ export async function writerAccess(
     const message =
       minted && Date.now() >= minted.expiresAt
         ? safeDetail.replace(
-            /^HTTP status 401(?=; |$)/u,
+            /^(?:HTTP status 401|HTTP credential rejection)(?=; |$)/u,
             "installation token expired"
           )
         : safeDetail;
@@ -193,7 +193,7 @@ export async function writerAccess(
     // it once, then any remaining detail.
     const [lead, ...rest] = message.split("; ");
     const named =
-      /^(?:hook failure|credential rejection|installation token expired|HTTP status \d{3})$/u.test(
+      /^(?:hook failure|(?:HTTP )?credential rejection|installation token expired|HTTP status \d{3})$/u.test(
         lead
       );
     const category = named ? lead : "GitHub access failure";
@@ -212,6 +212,7 @@ export async function writerAccess(
         reject,
         signal: controller.signal,
         env: {
+          LC_ALL: "C", // The closed Git transport reasons are derived from Git's English diagnostics.
           GIT_CONFIG_NOSYSTEM: "1",
           GIT_CONFIG_GLOBAL: "/dev/null",
           GIT_TERMINAL_PROMPT: "0",

@@ -106,11 +106,15 @@ const HTTP_STATUS =
   /(?:\bHTTP\/\d(?:\.\d)?\s+|\berror: RPC failed; HTTP\s+|\bThe requested URL returned error:\s+)(\d{3})\b/u;
 const CREDENTIAL_REJECTION =
   /authentication failed|invalid username or password|remote: Permission to \S+ denied to/iu;
+// After an HTTP authentication challenge, Git can ask for replacement credentials without printing the status.
+const UNATTENDED_HTTP_REJECTION =
+  /^error: unable to read askpass response from '\/usr\/bin\/false'\r?\nfatal: could not read Username for 'https?:\/\/[^'\r\n]+': terminal prompts disabled\r?$/mu;
 
-// A closed reason from a failed push that no hook rejected: `HTTP status <code>`, `credential rejection`, or undefined.
+// A closed status or credential reason from a Git transport failure that no hook rejected.
 export function failureReason(text: string) {
   const status = HTTP_STATUS.exec(text)?.[1];
   if (status) return `HTTP status ${status}`;
+  if (UNATTENDED_HTTP_REJECTION.test(text)) return "HTTP credential rejection";
   if (CREDENTIAL_REJECTION.test(text)) return "credential rejection";
   return undefined;
 }

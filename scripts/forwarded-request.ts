@@ -166,7 +166,10 @@ export async function prepareSourceCheckout(
     );
   } catch (error) {
     const reason = gitFailureReason(error);
-    if (reason === "HTTP status 401" && access.reject)
+    if (
+      access.reject &&
+      (reason === "HTTP status 401" || reason === "HTTP credential rejection")
+    )
       throw access.reject(reason);
     // The underlying error can contain the transport credential.
     // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.
@@ -195,7 +198,7 @@ export async function prepareForwardedRequest(
     FORWARDED_APP_SLUG: slug,
     FACTORY_CODEX_HOME: codexHome,
   }: NodeJS.ProcessEnv,
-  openSession: (args: string[]) => ReturnType<typeof openWriterSession>,
+  openSession: typeof openWriterSession,
   prepare = prepareSourceCheckout
 ) {
   requestLabel(repository, operation);
@@ -204,9 +207,9 @@ export async function prepareForwardedRequest(
       `Set the checkout directory for ${repository} to an absolute path on the runner`
     );
 
-  const app = usesAppWriter(repository, operation);
+  const usesApp = usesAppWriter(repository, operation);
   let writerArgs;
-  if (app) {
+  if (usesApp) {
     if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
       throw new Error(
         `Set the App key file, client ID and slug for ${repository}`
@@ -235,22 +238,28 @@ export async function prepareForwardedRequest(
     gh,
     access,
     app: appSession,
-  } = await openSession([
-    operation === "implement" ? "run" : operation,
-    "--unattended",
-    "--repo",
-    checkout,
-    "--codex-home",
-    codexHome,
-    ...writerArgs,
-  ]);
+  } = await openSession(
+    [
+      operation === "implement" ? "run" : operation,
+      "--unattended",
+      "--repo",
+      checkout,
+      "--codex-home",
+      codexHome,
+      ...writerArgs,
+    ],
+    { forwardedRequest: true }
+  );
   if (!gh || !access)
     throw new Error("Forwarded requests require an unattended writer");
-  if (app && appSession?.repository !== repository)
+  if (usesApp && appSession?.repository !== repository)
     throw new Error(
       `The forwarded token was not minted for exactly ${repository}`
     );
-  if (!app && (await gh(["api", "user", "--jq", ".login"])).trim() !== operator)
+  if (
+    !usesApp &&
+    (await gh(["api", "user", "--jq", ".login"])).trim() !== operator
+  )
     throw new Error(
       "The forwarded writer credential must belong to the repository owner"
     );
@@ -260,7 +269,11 @@ export async function prepareForwardedRequest(
     number: number ?? "",
     eventId: eventId ?? "",
     gh,
-    prepare: () => prepare(repository, checkout, access),
+    prepare: () =>
+      prepare(repository, checkout, {
+        ...access,
+        reject: usesApp ? access.reject : undefined,
+      }),
   });
 }
 

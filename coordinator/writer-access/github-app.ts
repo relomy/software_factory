@@ -12,8 +12,9 @@ const IMPLEMENT_PERMISSIONS = {
   pull_requests: "write",
   issues: "write",
 };
+const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
 const OPERATION_PERMISSIONS: Record<string, Record<string, string>> = {
-  explore: { contents: "read", issues: "write" },
+  explore: REQUEST_PERMISSIONS,
   run: IMPLEMENT_PERMISSIONS,
   review: IMPLEMENT_PERMISSIONS,
 };
@@ -41,7 +42,8 @@ export type Fetch = (
 export function githubAppSettings(
   { tokenFile, keyFile, clientId, slug }: GithubAppFlags,
   command: string | undefined,
-  unattended: boolean
+  unattended: boolean,
+  forwardedRequest = false
 ): GithubAppSettings | undefined {
   if (keyFile === undefined && clientId === undefined && slug === undefined)
     return undefined;
@@ -67,7 +69,12 @@ export function githubAppSettings(
     throw new Error("--writer-app-client-id must be the App's client ID");
   if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(slug))
     throw new Error("--writer-app-slug must be the App's slug");
-  return { keyFile, clientId, slug, permissions };
+  return {
+    keyFile,
+    clientId,
+    slug,
+    permissions: forwardedRequest ? REQUEST_PERMISSIONS : permissions,
+  };
 }
 
 export function parseAppKey(text: string) {

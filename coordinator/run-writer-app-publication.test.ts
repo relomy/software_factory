@@ -62,7 +62,8 @@ if (['push', 'ls-remote', 'fetch'].includes(args[0])) {
   const headerHash = createHash('sha256').update(process.env.GIT_CONFIG_VALUE_2 ?? '').digest('hex');
   appendFileSync(${JSON.stringify(marker)}, JSON.stringify([args[0], headerHash === process.env.FACTORY_TEST_HEADER_HASH]) + '\\n');
   if (args[0] === ${JSON.stringify(expiry ?? "")}) {
-    console.error('fatal: The requested URL returned error: 401');
+    console.error("error: unable to read askpass response from '/usr/bin/false'");
+    console.error("fatal: could not read Username for 'https://github.com': terminal prompts disabled");
     process.exit(128);
   }
   if (args[0] !== 'fetch') {

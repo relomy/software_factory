@@ -5,6 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { openWriterSession } from "./cli.ts";
 import { writerAccess } from "./writer-access.mjs";
 import { appFixture } from "./writer-access-fixtures.ts";
 
@@ -72,6 +73,14 @@ test("the App writer is refused before any access when no fetch is injected", as
     /^Error: The GitHub App writer requires an injected fetch$/u
   );
   assert.deepEqual(f.calls, []);
+});
+
+test("the host entry uses the default fetch when only gh is supplied", async (t) => {
+  const f = await appFixture(t);
+  t.mock.method(globalThis, "fetch", f.app.fetch);
+  const session = await openWriterSession(f.request(), { gh: f.gh });
+  assert.equal(session.app?.repository, "example/fixture");
+  assert.deepEqual(f.app.violations, []);
 });
 
 test("an unreachable App API fails closed without its error text", async (t) => {

@@ -36,23 +36,24 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 
-const productionFetch = globalThis.fetch;
-
 // Host entry points share the production App transport here. The command and writer seams accept injected fetch.
 export function openWriterSession(
   args: string[],
   {
     gh = createGhRunner(),
-    fetch,
+    fetch = globalThis.fetch,
     preflight,
+    forwardedRequest,
   }: Pick<MainDependencies, "gh" | "fetch"> & {
     preflight?: (args: string[]) => void;
-  } = { fetch: productionFetch }
+    forwardedRequest?: boolean;
+  } = {}
 ) {
   return writerAccess(args, {
     gh,
     fetch,
     preflight,
+    forwardedRequest,
     stateDirectory: defaultStateDirectory(),
   });
 }
@@ -222,7 +223,6 @@ if (
 ) {
   main(process.argv.slice(2), {
     reportProcessLifecycle: true,
-    fetch: productionFetch,
   }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
