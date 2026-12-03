@@ -317,7 +317,6 @@
     "typescript-only": 1
   },
   "coordinator/gh.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/gh.test.mjs": {

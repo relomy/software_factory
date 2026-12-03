@@ -17,6 +17,7 @@ import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";
 import { issueLabelOperations } from "./gh/issue-labels.ts";
 import { pullRequestOperations } from "./gh/pull-requests.ts";
+import { createDiscussionReader } from "./gh/discussion.ts";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) =>
@@ -87,8 +88,6 @@ export async function resolveWriterIdentity({
   return { mode: token ? "explicit-credential" : "gh-fallback", login };
 }
 
-const FACTORY_MARKER = "<!-- software-factory-";
-
 export function createGhTracker({
   repo,
   gh = createGhRunner(),
@@ -157,50 +156,7 @@ export function createGhTracker({
     postReviewComment,
     markReady,
   } = pullRequestOperations({ repo, call, json, listComments, postComment });
-  const who = (entry) => entry.user?.login ?? "unknown";
-  const visible = (entry) =>
-    typeof entry.body === "string" &&
-    entry.body.trim() !== "" &&
-    !entry.body.includes(FACTORY_MARKER);
-  // Human discussion for the reviewer: the issue and, once it exists, its pull request.
-  async function readDiscussion({ issue, pullRequest }) {
-    const lines = [];
-    if (issue !== undefined && issue !== null) {
-      const body = await json(["api", `repos/${repo}/issues/${issue}`]);
-      if (body && visible(body))
-        lines.push(`issue #${issue} (${who(body)}): ${body.body.trim()}`);
-      for (const comment of await pages(
-        `repos/${repo}/issues/${issue}/comments`
-      )) {
-        if (visible(comment))
-          lines.push(
-            `issue #${issue} comment (${who(comment)}): ${comment.body.trim()}`
-          );
-      }
-    }
-    if (pullRequest?.number !== undefined) {
-      const n = pullRequest.number;
-      for (const comment of await pages(`repos/${repo}/issues/${n}/comments`)) {
-        if (visible(comment))
-          lines.push(
-            `pull request #${n} comment (${who(comment)}): ${comment.body.trim()}`
-          );
-      }
-      for (const comment of await pages(`repos/${repo}/pulls/${n}/comments`)) {
-        if (visible(comment))
-          lines.push(
-            `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body.trim()}`
-          );
-      }
-      for (const review of await pages(`repos/${repo}/pulls/${n}/reviews`)) {
-        if (visible(review))
-          lines.push(
-            `pull request #${n} review ${review.state} (${who(review)}): ${review.body.trim()}`
-          );
-      }
-    }
-    return lines;
-  }
+  const { readDiscussion } = createDiscussionReader({ repo, json, pages });
   return {
     listComments,
     createComment: async (issue, body) => postComment(issue, body),
