@@ -145,11 +145,16 @@ for (const kind of ["question", "pre-existing"])
             runnerOptions = runnerArgs[0];
             correlation = runnerArgs[5];
             runner = await makePhaseRunner(...runnerArgs);
-            runner.run = async (phase) => {
-              assert.equal(phase, "implementation");
-              return { result: "question", questions: ["Need a decision"] };
+            // The routed runner, with its one model phase scripted: every other member delegates to it.
+            const routed = runner;
+            return {
+              reportsReadiness: routed.reportsReadiness,
+              run: async (phase) => {
+                assert.equal(phase, "implementation");
+                return { result: "question", questions: ["Need a decision"] };
+              },
+              close: (...args) => routed.close(...args),
             };
-            return runner;
           },
         });
       } finally {

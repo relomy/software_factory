@@ -60,8 +60,9 @@ const allowedTargets = Array.from(
 
 // Test-only files, by the repository's naming: tests (`x.test.ts`), fixtures
 // (`x-fixtures.ts`, `x-fixture.mjs`, `cli-fixture-identity.mjs`), fakes
-// (`x-fake.ts`, `x-fakes.ts`), test child processes (`x-child.mjs`), the
-// `fixtures/` and `test-support/` folders, and `coordinator/test-*` helpers
+// (`x-fake.ts`, `x-fakes.ts`), test harnesses (`x-harness.mjs`), test child
+// processes (`x-child.mjs`), the `fixtures/` and `test-support/` folders, and
+// `coordinator/test-*` helpers
 // (`coordinator/test-git-env.mjs`). `scripts/test-*` is the test tooling
 // itself (`scripts/test-inventory.ts`), so it is production code here. So is
 // `coordinator/fixture-runner.mjs`, the second adapter of the phase runner seam
@@ -70,6 +71,7 @@ export const testOnlyPath = [
   `\\.test\\.${sourceExtension}$`,
   `-fixtures?[.-][^/]*$`,
   `-fakes?\\.${sourceExtension}$`,
+  `-harness\\.${sourceExtension}$`,
   `-child\\.${sourceExtension}$`,
   "(?:^|/)(?:fixtures|test-support)/",
   "^coordinator/test-",

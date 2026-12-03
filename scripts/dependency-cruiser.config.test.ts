@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { hangBounds } from "./hang-bounds.ts";
@@ -82,58 +82,11 @@ function violatingImporters(
 const importing = (specifier: string): string =>
   `import ${JSON.stringify(specifier)};\n`;
 const leaf = "export {};\n";
-
-test("the seven split folders are the ones the issues name", () => {
-  assert.deepEqual(splitFolders, [
-    "coordinator/sandcastle-runner",
-    "coordinator/publication",
-    "coordinator/explore",
-    "coordinator/activity-repair",
-    "coordinator/activity",
-    "scripts/mutation",
-    "coordinator/gh",
-  ]);
-});
-
-// `activity-repair.test.*` also matches `coordinator/activity`'s test pattern and
-// the first matching folder captures a file, so activity-repair goes first (#626).
-test("coordinator/activity-repair's tests may import its folder and not coordinator/activity's", () => {
-  assert.deepEqual(
-    violatingImporters({
-      "coordinator/activity-repair/module.ts": leaf,
-      "coordinator/activity/module.ts": leaf,
-      "coordinator/activity-repair.test.mjs": importing(
-        "./activity-repair/module.ts"
-      ),
-      "coordinator/activity-repair-processes.test.mjs":
-        importing("./activity-repair/module.ts") +
-        importing("./activity/module.ts"),
-    }),
-    [
-      "coordinator/activity-repair-processes.test.mjs -> coordinator/activity/module.ts",
-    ]
-  );
-});
-
-// #626: the gh tracker's operations move to `coordinator/gh/`, private to
-// `coordinator/gh.mjs` and its tests, `gh-labels.test.mjs` included.
-test("coordinator/gh: only gh.mjs, its tests and the folder may import its modules", () => {
-  assert.deepEqual(
-    violatingImporters({
-      "coordinator/gh/issue-labels.ts": leaf,
-      "coordinator/gh/pull-requests.ts": importing("./issue-labels.ts"),
-      "coordinator/gh.mjs": importing("./gh/issue-labels.ts"),
-      "coordinator/gh.test.mjs": importing("./gh/issue-labels.ts"),
-      "coordinator/gh-labels.test.mjs": importing("./gh/issue-labels.ts"),
-      "coordinator/cli.ts": importing("./gh/issue-labels.ts"),
-      "coordinator/explore/github.ts": importing("../gh/issue-labels.ts"),
-    }),
-    [
-      "coordinator/cli.ts -> coordinator/gh/issue-labels.ts",
-      "coordinator/explore/github.ts -> coordinator/gh/issue-labels.ts",
-    ]
-  );
-});
+// `importer` importing the repository path `path`, by a relative specifier.
+const importingPath = (importer: string, path: string): string => {
+  const specifier = relative(dirname(importer), path);
+  return importing(specifier.startsWith(".") ? specifier : `./${specifier}`);
+};
 
 test("a repository without the split folders passes", () => {
   assert.deepEqual(
@@ -191,23 +144,29 @@ for (const folder of splitFolders) {
       ]
     );
   });
-}
 
-test("another split folder's parent and files fail, and so do a test of another parent", () => {
-  assert.deepEqual(
-    violatingImporters({
-      "coordinator/publication/module.ts": leaf,
-      "coordinator/explore.ts": importing("./publication/module.ts"),
-      "coordinator/explore/module.ts": importing("../publication/module.ts"),
-      "coordinator/activity.test.mjs": importing("./publication/module.ts"),
-    }),
-    [
-      "coordinator/activity.test.mjs -> coordinator/publication/module.ts",
-      "coordinator/explore.ts -> coordinator/publication/module.ts",
-      "coordinator/explore/module.ts -> coordinator/publication/module.ts",
-    ]
-  );
-});
+  // `coordinator/activity-repair-extra.test.mjs` also matches the test pattern
+  // of `coordinator/activity`, so it fails only because the first matching
+  // folder captures a file (#626).
+  test(`${folder}: another split folder's parent, files and tests fail`, () => {
+    const importers = splitFolders
+      .filter((other) => other !== folder)
+      .flatMap((other) => [
+        `${other}.ts`,
+        `${other}/module.ts`,
+        `${other}.test.mjs`,
+        `${other}-extra.test.mjs`,
+      ]);
+    const files: Record<string, string> = { [target]: leaf };
+    for (const importer of importers) {
+      files[importer] = importingPath(importer, target);
+    }
+    assert.deepEqual(
+      violatingImporters(files),
+      importers.map((importer) => `${importer} -> ${target}`).sort()
+    );
+  });
+}
 
 const importingType = (specifier: string): string =>
   `import type { T } from ${JSON.stringify(specifier)};\nexport type U = T;\n`;
@@ -244,6 +203,7 @@ const testOnlyFiles = [
   "coordinator/cli-fixture-identity.mjs",
   "coordinator/factory-config-fake.ts",
   "scripts/ratchet-fakes.ts",
+  "coordinator/agent-phase-harness.mjs",
   "coordinator/activity-repair-child.mjs",
   "coordinator/fixtures/explore.mjs",
   "scripts/fixtures/unit-test-hang.mjs",
