@@ -5,7 +5,7 @@ import {
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
-import { configureRunner } from "./sandcastle-runner/runner-configuration.ts";
+import { configureRunner } from "./sandcastle-runner/runner-settings.ts";
 import {
   openTaskWorkspace,
   sourceGitGuard,
