@@ -6,24 +6,24 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (credential.ts); it never shells out to
 // `gh` and never reads ambient credentials.
-import { requireWriterCredential } from "./credential.ts";
 import {
   savedCommitCommands,
   unreadableReviewNote,
 } from "./ended-run-text.mjs";
-import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.ts";
+import { fenceFor, neutralizeMarkers } from "./markers.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.mjs";
 import { errorExcerpt } from "./error-output.ts";
 import { appendRunReportSummary } from "./run-report-summary.ts";
+import {
+  REPORT_MARKER_PREFIX,
+  reportMarker,
+  createIssueReporter,
+} from "./report/issue-reporter.ts";
 
-export const REPORT_MARKER_PREFIX = "software-factory-run-report:";
-
-export function reportMarker(taskId, runId) {
-  return `<!-- ${REPORT_MARKER_PREFIX}${taskId}${runId ? `:${runId}` : ""} -->`;
-}
+export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
 function reportRunId(state) {
   if (!state.retryOf) return undefined;
@@ -46,43 +46,6 @@ function reportRunId(state) {
   )
     throw new Error("Retry report requires its run identity");
   return runId;
-}
-
-export function createIssueReporter({
-  credential,
-  client,
-  allowGhFallback = false,
-} = {}) {
-  requireWriterCredential(credential, { allowGhFallback });
-  if (
-    !client ||
-    typeof client.listComments !== "function" ||
-    typeof client.createComment !== "function"
-  ) {
-    throw new Error(
-      "Issue reporting requires an injected tracker client with listComments and createComment"
-    );
-  }
-  return {
-    async publish({ issue, taskId, runId, body }) {
-      const existing = findByMarker(
-        await client.listComments(issue),
-        reportMarker(taskId, runId)
-      );
-      if (existing) {
-        if (existing.body === body)
-          return { status: "already-current", commentId: existing.id };
-        if (typeof client.updateComment !== "function")
-          throw new Error(
-            "Issue reporting requires tracker comment updates to reconcile an existing report"
-          );
-        const updated = await client.updateComment(issue, existing.id, body);
-        return { status: "updated", commentId: updated?.id ?? existing.id };
-      }
-      const created = await client.createComment(issue, body);
-      return { status: "published", commentId: created?.id ?? null };
-    },
-  };
 }
 
 // Publishes at most one report for an ended run; failures are recorded, never thrown.
