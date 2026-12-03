@@ -1,0 +1,134 @@
+// Typed view of the activity-repair fixtures for the `activity-repair*.test.ts` files. The fixtures themselves are
+// untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a test file.
+import {
+  fakeTracker as untypedFakeTracker,
+  operations as untypedOperations,
+  savedState as untypedSavedState,
+} from "./activity-fixtures.mjs";
+import {
+  endedRun as untypedEndedRun,
+  stuckTracker as untypedStuckTracker,
+  withCanonical as untypedWithCanonical,
+} from "./activity-repair-fixtures.mjs";
+import { createProcessDiagnostics as untypedCreateProcessDiagnostics } from "./process-diagnostics.mjs";
+
+type Operation = "read" | "add" | "remove";
+
+/** The request a label operation takes. */
+interface LabelRequest {
+  repo: string;
+  issue: number;
+  signal: AbortSignal;
+  label?: string;
+}
+
+/** One call the fake tracker saw. */
+interface TrackerCall {
+  operation: string;
+  repo?: string;
+  issue?: number;
+  label?: string;
+  signal?: AbortSignal;
+}
+
+/** The fake label tracker: its remote labels, the calls it saw and its label operations. */
+export interface FakeTracker {
+  labels: string[];
+  calls: TrackerCall[];
+  changed?: boolean;
+  readIssueLabels(request: LabelRequest): Promise<string[]>;
+  addIssueLabel(request: LabelRequest): Promise<unknown>;
+  removeIssueLabel(request: LabelRequest): Promise<unknown>;
+}
+
+interface TrackerOptions {
+  labels?: string[];
+  observe?: (operation: Operation) => Promise<void> | void;
+  hooks?: Partial<
+    Record<Operation, (request: unknown, labels: string[]) => unknown>
+  >;
+}
+
+/** A saved diagnostic of one label attempt. */
+interface SavedSync {
+  status?: string;
+  operation?: string;
+  source?: string;
+  attempt?: string;
+}
+
+/** A saved event, as the tests read it. */
+interface SavedEvent {
+  type?: string;
+  attempt?: string;
+  status?: string;
+  acknowledgement?: string;
+}
+
+/** The saved record of an ended engine execution, as the tests read and change it. */
+export interface SavedRepairRecord {
+  taskId: string;
+  status?: string;
+  kind?: string;
+  publicationNeedsAttention?: boolean;
+  sourceAssociation?: { repo: string; issue: number };
+  activity: {
+    attempt?: string;
+    policy?: string;
+    skipReason?: string;
+    sync: SavedSync;
+  };
+  activityHistory: { attempt?: string; sync: SavedSync }[];
+  events: SavedEvent[];
+}
+
+interface EndedRunOptions {
+  id?: string;
+  scenarioName?: string;
+  tracker?: FakeTracker;
+  resumeChecks?: boolean;
+  unfinished?: boolean;
+  canonicalDirectory?: string;
+}
+
+/** The temporary canonical directory, its physical aliases and an unmanaged alternate. */
+interface Canonical {
+  root: string;
+  canonical: string;
+  aliases: string[];
+  alternate: string;
+}
+
+export const fakeTracker = untypedFakeTracker as (
+  options?: TrackerOptions
+) => FakeTracker;
+
+export const operations = untypedOperations as (
+  tracker: FakeTracker
+) => string[];
+
+export const savedState = untypedSavedState as (
+  stateDirectory: string,
+  id: string
+) => Promise<SavedRepairRecord>;
+
+export const stuckTracker = untypedStuckTracker as (
+  labels?: string[]
+) => FakeTracker;
+
+export const endedRun = untypedEndedRun as (
+  state: string,
+  options?: EndedRunOptions
+) => Promise<{ runId: string }>;
+
+// Its inferred `runId` is a UUID, the default it generates; the fixtures name runs `run-<id>-<random>`.
+export const createProcessDiagnostics =
+  untypedCreateProcessDiagnostics as (options: {
+    diagnosticsDirectory: string;
+    taskId: string;
+    runId: string;
+  }) => { record: (event: string) => void };
+
+export const withCanonical = untypedWithCanonical as (
+  body: (fixture: Canonical) => Promise<void>
+) => Promise<void>;

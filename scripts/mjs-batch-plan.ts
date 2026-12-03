@@ -21,7 +21,6 @@ export const OUT_OF_SCOPE = [
   "coordinator/gh.mjs",
   "coordinator/gh.test.mjs",
   "coordinator/activity-repair.mjs",
-  "coordinator/activity-repair.test.mjs",
 ];
 
 // #623 leaves files over 230 lines for a later decision.
