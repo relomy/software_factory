@@ -5,12 +5,7 @@ import {
   ensurePrivateDirectory,
   writePrivate,
 } from "./private-files.mjs";
-import {
-  codex,
-  claudeCode,
-  createWorktree,
-  findCodexSessionOnHost,
-} from "@ai-hero/sandcastle";
+import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import {
   resolveModelSelection,
   assertModelSelection,
@@ -23,8 +18,7 @@ import {
 import { ensureSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
-import { observeCodexTurn, observeSetup } from "./phase-observations.mjs";
-import { unavailablePromptEvidence } from "./prompts.mjs";
+import { observeSetup } from "./phase-observations.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { homedir } from "node:os";
 
@@ -37,18 +31,13 @@ import {
   resolveCommandLineToolsGit,
 } from "./host-git-tool.mjs";
 import {
-  readAgentResult,
-  invalidResultPrompt,
-} from "./agent-result-reading.mjs";
-import {
   existingFiles,
   hostDarwinTempDirectory,
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
 import { reopenRunRepository } from "./run-repository.mjs";
-import { cleanupAgentPhase } from "./sandcastle-runner/agent-phase-cleanup.ts";
+import { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 import {
-  agentTempEnvironment,
   createAgentTempDirectory,
   prepareAgentPhase,
   probeAgentSandbox,
@@ -60,14 +49,6 @@ import {
   runChecksIn,
 } from "./sandcastle-runner/check-execution.ts";
 import {
-  captureLastTurnEvidence,
-  captureTurnEvidence,
-  invalidResultError,
-  rawOutputEvidence,
-  readFailure,
-  resumeFailure,
-} from "./sandcastle-runner/turn-evidence.ts";
-import {
   DISALLOWED_PROVIDER_ENV,
   assertNoApiKeysInSandcastleEnv,
   readClaudeToken,
@@ -76,13 +57,8 @@ import {
 import { closeExecution } from "./execution-cleanup.mjs";
 import { attachModelWork, finishPhase } from "./phase-outcome.mjs";
 
-const PHASE_TIMEOUT_SECONDS = 600;
 // One limit for every setup and check command, so a repo cannot tune it per command.
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
-// The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
-// model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
-const CONTINUATION_PROMPT =
-  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
 
 export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
@@ -607,213 +583,18 @@ export class SandcastlePhaseRunner {
       modelLogging,
       invocationFailure,
     } = await prepareAgentPhase(this, phase, context);
-    let result;
-    // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
-    // phase and `result` is never assigned.
-    let turn;
-    let read;
-    let accepted = false;
-    // The model's parsed result, once the phase has accepted the final turn's output.
-    let output;
-    // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
-    let continuation;
-    // The final turn's evidence record, once captured.
-    let finalEvidence;
-    let agentTempDirectory;
-    try {
-      agentTempDirectory = await this.createAgentTempDirectory();
-      boundary.agentTempDirectory = agentTempDirectory;
-      await this.probeAgentSandbox(agentTempDirectory);
-      boundary.modelInvoked = true;
-      await context.readyForFirstTurn?.();
-      await this.writeDiagnostic(
-        preflightPath.split("/").at(-1),
-        `${JSON.stringify(boundary, null, 2)}\n`
-      );
-      const guard = await this.sourceGitGuard();
-      if (this.nativeExecutionStarted) {
-        writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
-        writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
-      }
-      // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
-      // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
-      result = await guard.around(
-        async () => {
-          const first = (turn = await observeCodexTurn(
-            context.observation,
-            1,
-            async () =>
-              this.sandbox
-                .run({
-                  name: `factory-${phase}`,
-                  // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
-                  agent:
-                    this.modelSelection.provider === "claude"
-                      ? claudeCode(this.model, {
-                          captureSessions: true,
-                          sessionStorage: this.claudeSessionStorage,
-                          permissionMode: "bypassPermissions",
-                          env: {
-                            ...agentTempEnvironment(agentTempDirectory),
-                            CLAUDE_CODE_TMPDIR: agentTempDirectory,
-                            CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
-                            CLAUDE_CODE_OAUTH_TOKEN:
-                              await this.readClaudeToken(),
-                          },
-                        })
-                      : codex(this.model, {
-                          captureSessions: true,
-                          sessionStorage: this.codexSessionStorage,
-                          ...(agentTempDirectory
-                            ? { env: agentTempEnvironment(agentTempDirectory) }
-                            : {}),
-                        }),
-                  promptFile: built.promptFile,
-                  promptArgs: built.arguments,
-                  maxIterations: 1,
-                  // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
-                  idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
-                  completionTimeoutSeconds: 15,
-                  signal: context.signal,
-                  logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
-                })
-                .catch(invocationFailure),
-            this.findCodexSession
-          ));
-          const firstRead = (read = readAgentResult(first.stdout, phase));
-          if (firstRead.kind === "valid" || typeof first.resume !== "function")
-            return first;
-          const firstEvidence = await this.captureTurnEvidence(
-            first,
-            built,
-            context,
-            firstRead
-          );
-          continuation = {
-            kind: firstRead.kind,
-            reason: firstRead.error,
-            firstRead,
-            firstEvidence,
-            resumed: false,
-          };
-          await context.recordContinuation?.({
-            kind: continuation.kind,
-            reason: continuation.reason,
-            evidence: [firstEvidence?.path],
-          });
-          let resumed;
-          try {
-            resumed = await observeCodexTurn(
-              context.observation,
-              2,
-              () =>
-                first
-                  .resume(
-                    firstRead.kind === "invalid"
-                      ? invalidResultPrompt(firstRead)
-                      : CONTINUATION_PROMPT,
-                    {
-                      logging: modelLogging(
-                        continuationLogPath.replace(/\.log$/, ".raw.log")
-                      ),
-                    }
-                  )
-                  .catch(invocationFailure),
-              this.findCodexSession
-            );
-          } catch (error) {
-            // An abort ends the phase as it does in the first turn.
-            if (context.signal?.aborted) throw error;
-            throw resumeFailure(error, firstRead, firstEvidence);
-          }
-          turn = resumed;
-          read = readAgentResult(resumed.stdout, phase);
-          continuation.resumed = true;
-          // Commits made in either turn are the phase's commits.
-          return {
-            ...resumed,
-            commits: [...first.commits, ...resumed.commits],
-          };
-        },
-        { onInformational: context.recordSourceGitNotes }
-      );
-      finalEvidence = await this.captureTurnEvidence(
-        turn,
-        built,
-        context,
-        read
-      );
-      if (continuation)
-        await context.recordContinuation?.({
-          kind: continuation.kind,
-          reason: continuation.reason,
-          evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
-        });
-      // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
-      // names the evidence file that holds the raw output (each turn's, after a continuation).
-      if (read.kind !== "valid") {
-        const evidence = rawOutputEvidence(
-          continuation?.firstEvidence,
-          finalEvidence
-        );
-        // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
-        if (read.kind === "invalid")
-          throw await this.invalidResultError({
-            phase,
-            read,
-            finalEvidence,
-            continuation,
-            commits: result.commits,
-            beforeHead,
-            message: readFailure(read, evidence).message,
-          });
-        throw readFailure(read, evidence);
-      }
-      output = read.output;
-      accepted = true;
-    } catch (error) {
-      if (error?.sourceGitChanges)
-        boundary.sourceGitChanges = error.sourceGitChanges;
-      if (boundary.modelInvoked) {
-        // The guard can reject the phase before its result was accepted; the account is still worth keeping.
-        output ??= read?.output;
-        await attachModelWork(error, phase, output, beforeHead, {
-          readHead: () => this.readHead(),
-        });
-        if (continuation) {
-          // The phase ended inside or after the resumed turn: its evidence is the turn if it returned, else a marker.
-          finalEvidence ??= await this.captureLastTurnEvidence(
-            continuation.resumed ? turn : undefined,
-            built,
-            context,
-            read
-          );
-          await context.recordContinuation?.({
-            kind: continuation.kind,
-            reason: continuation.reason,
-            evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
-          });
-        } else if (!result) {
-          await context.captureEvidence?.({
-            promptEvidence: unavailablePromptEvidence(
-              "the attempt ended abruptly before native prompt evidence could be retained"
-            ),
-          });
-        }
-      }
-      throw error;
-    } finally {
-      await cleanupAgentPhase(this, {
-        agentTempDirectory,
-        boundary,
-        preflightPath,
-        logPath,
-        continuationLogPath,
-        continuation,
-        read,
-        accepted,
-      });
-    }
+    const { result, output } = await runAgentTurns(this, {
+      phase,
+      context,
+      beforeHead,
+      built,
+      boundary,
+      logPath,
+      continuationLogPath,
+      preflightPath,
+      modelLogging,
+      invocationFailure,
+    });
 
     try {
       return await finishPhase(
@@ -832,39 +613,6 @@ export class SandcastlePhaseRunner {
       });
       throw error;
     }
-  }
-
-  // The outcome for a result block that was still invalid after the resume. The head is git's, claimed only when it
-  // moved off the phase's starting head; the commits are the ones the sandbox recorded. Nothing comes from the blocks.
-  async invalidResultError({
-    phase,
-    read,
-    finalEvidence,
-    continuation,
-    commits,
-    beforeHead,
-    message,
-  }) {
-    return await invalidResultError(this, {
-      phase,
-      read,
-      finalEvidence,
-      continuation,
-      commits,
-      beforeHead,
-      message,
-    });
-  }
-
-  // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
-  captureLastTurnEvidence(turn, built, context, read) {
-    return captureLastTurnEvidence(this, turn, built, context, read);
-  }
-
-  // One model turn's returned run, retained as evidence together with the prompt evidence for its session and
-  // what the coordinator read from it (`read`: the kind, the exact error text and every block's raw text).
-  async captureTurnEvidence(turn, built, context, read) {
-    return await captureTurnEvidence(this, turn, built, context, read);
   }
 
   // Task-owned, owner-only agent TMPDIR beneath the writable runtime mount, created like the check temp roots.

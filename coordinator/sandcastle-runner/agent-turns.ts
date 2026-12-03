@@ -1,0 +1,299 @@
+// The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
+// acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.mjs`.
+import { claudeCode, codex } from "@ai-hero/sandcastle";
+import {
+  invalidResultPrompt,
+  readAgentResult,
+} from "../agent-result-reading.mjs";
+import { observeCodexTurn } from "../phase-observations.mjs";
+import { writePrivate } from "../private-files.mjs";
+import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
+import {
+  recordAgentTurnFailure,
+  type Continuation,
+  type FailureContext,
+} from "./agent-phase-failure.ts";
+import {
+  agentTempEnvironment,
+  type prepareAgentPhase,
+} from "./agent-phase-preflight.ts";
+import {
+  captureTurnEvidence,
+  invalidResultError,
+  rawOutputEvidence,
+  readFailure,
+  resumeFailure,
+  type Evidence,
+  type ResultRead,
+  type Turn,
+} from "./turn-evidence.ts";
+
+const PHASE_TIMEOUT_SECONDS = 600;
+// The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
+// model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
+const CONTINUATION_PROMPT =
+  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
+
+// What a model turn returned: its output, the commits it made and, for a provider that can, how to resume it.
+interface ModelTurn extends Turn {
+  stdout: string;
+  commits: unknown[];
+  resume?: (
+    prompt: string,
+    options: { logging: unknown }
+  ) => Promise<ModelTurn>;
+}
+
+// The phase context members the turns read; the coordinator passes more.
+interface TurnsContext extends FailureContext {
+  observation: unknown;
+  signal?: AbortSignal;
+  readyForFirstTurn?: () => Promise<void>;
+  recordSourceGitNotes: (notes: unknown) => void;
+}
+
+// The runner members the turns read, with those of the cleanup and the evidence functions it calls.
+type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
+  Parameters<typeof captureTurnEvidence>[0] &
+  Parameters<typeof invalidResultError>[0] & {
+    sandbox: { run: (options: unknown) => Promise<ModelTurn> };
+    model: string;
+    codexSessionStorage: unknown;
+    nativeExecutionStarted: boolean;
+    sourceGitGuard: () => Promise<{
+      around: <T>(
+        work: () => Promise<T>,
+        options: { onInformational: unknown }
+      ) => Promise<T>;
+    }>;
+    readClaudeToken: () => Promise<string>;
+    createAgentTempDirectory: () => Promise<string>;
+    probeAgentSandbox: (tempDirectory: string) => Promise<void>;
+  };
+
+// `observeCodexTurn` is untyped JavaScript, so its parameters are `any` and it returns `any`.
+type ObserveTurn = (
+  observe: unknown,
+  sequence: number,
+  work: () => Promise<unknown>,
+  findSession: unknown
+) => Promise<ModelTurn>;
+
+// The guarded region of `runAgentPhase`. The runner is read where each member is used, because a subclass can reassign
+// `sandbox` and tests replace the git readers, the diagnostic writer and the guard on the instance.
+export async function runAgentTurns(
+  runner: TurnsRunner,
+  {
+    phase,
+    context,
+    beforeHead,
+    built,
+    boundary,
+    logPath,
+    continuationLogPath,
+    preflightPath,
+    modelLogging,
+    invocationFailure,
+  }: Omit<Awaited<ReturnType<typeof prepareAgentPhase>>, "boundary"> & {
+    phase: string;
+    context: TurnsContext;
+    boundary: Record<string, unknown>;
+  }
+) {
+  let result!: ModelTurn;
+  // The latest model turn and what its output held, read once per turn. Kept even when the guard then rejects the
+  // phase and `result` is never assigned.
+  let turn!: ModelTurn;
+  let read!: ResultRead;
+  let accepted = false;
+  // The model's parsed result, once the phase has accepted the final turn's output.
+  let output: unknown;
+  // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
+  let continuation: Continuation | undefined;
+  // The final turn's evidence record, once captured.
+  let finalEvidence: Evidence | undefined;
+  let agentTempDirectory: string | undefined;
+  try {
+    agentTempDirectory = await runner.createAgentTempDirectory();
+    boundary.agentTempDirectory = agentTempDirectory;
+    await runner.probeAgentSandbox(agentTempDirectory);
+    boundary.modelInvoked = true;
+    await context.readyForFirstTurn?.();
+    await runner.writeDiagnostic(
+      preflightPath.split("/").at(-1)!,
+      `${JSON.stringify(boundary, null, 2)}\n`
+    );
+    const guard = await runner.sourceGitGuard();
+    if (runner.nativeExecutionStarted) {
+      writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
+      writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
+    }
+    // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
+    // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
+    result = await guard.around(
+      async () => {
+        const first = (turn = await (observeCodexTurn as ObserveTurn)(
+          context.observation,
+          1,
+          async () =>
+            runner.sandbox
+              .run({
+                name: `factory-${phase}`,
+                // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
+                agent:
+                  runner.modelSelection.provider === "claude"
+                    ? claudeCode(runner.model, {
+                        captureSessions: true,
+                        sessionStorage: runner.claudeSessionStorage,
+                        permissionMode: "bypassPermissions",
+                        env: {
+                          ...agentTempEnvironment(agentTempDirectory!),
+                          CLAUDE_CODE_TMPDIR: agentTempDirectory!,
+                          CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
+                          CLAUDE_CODE_OAUTH_TOKEN:
+                            await runner.readClaudeToken(),
+                        },
+                      })
+                    : codex(runner.model, {
+                        captureSessions: true,
+                        sessionStorage: runner.codexSessionStorage,
+                        ...(agentTempDirectory
+                          ? { env: agentTempEnvironment(agentTempDirectory) }
+                          : {}),
+                      }),
+                promptFile: built.promptFile,
+                promptArgs: built.arguments,
+                maxIterations: 1,
+                // Per turn: a resumed turn gets the full limit again, so a phase can take about twice as long.
+                idleTimeoutSeconds: PHASE_TIMEOUT_SECONDS,
+                completionTimeoutSeconds: 15,
+                signal: context.signal,
+                logging: modelLogging(logPath.replace(/\.log$/, ".raw.log")),
+              })
+              .catch(invocationFailure),
+          runner.findCodexSession
+        ));
+        const firstRead = (read = readAgentResult(
+          first.stdout,
+          phase
+        ) as ResultRead);
+        if (firstRead.kind === "valid" || typeof first.resume !== "function")
+          return first;
+        const firstEvidence = await captureTurnEvidence(
+          runner,
+          first,
+          built,
+          context,
+          firstRead
+        );
+        continuation = {
+          kind: firstRead.kind,
+          reason: firstRead.error,
+          firstRead,
+          firstEvidence,
+          resumed: false,
+        };
+        await context.recordContinuation?.({
+          kind: continuation.kind,
+          reason: continuation.reason,
+          evidence: [firstEvidence?.path],
+        });
+        let resumed;
+        try {
+          resumed = await (observeCodexTurn as ObserveTurn)(
+            context.observation,
+            2,
+            () =>
+              first.resume!(
+                firstRead.kind === "invalid"
+                  ? invalidResultPrompt(firstRead)
+                  : CONTINUATION_PROMPT,
+                {
+                  logging: modelLogging(
+                    continuationLogPath.replace(/\.log$/, ".raw.log")
+                  ),
+                }
+              ).catch(invocationFailure),
+            runner.findCodexSession
+          );
+        } catch (error) {
+          // An abort ends the phase as it does in the first turn.
+          if (context.signal?.aborted) throw error;
+          throw resumeFailure(error, firstRead, firstEvidence);
+        }
+        turn = resumed;
+        read = readAgentResult(resumed.stdout, phase) as ResultRead;
+        continuation.resumed = true;
+        // Commits made in either turn are the phase's commits.
+        return {
+          ...resumed,
+          commits: [...first.commits, ...resumed.commits],
+        };
+      },
+      { onInformational: context.recordSourceGitNotes }
+    );
+    finalEvidence = await captureTurnEvidence(
+      runner,
+      turn,
+      built,
+      context,
+      read
+    );
+    if (continuation)
+      await context.recordContinuation?.({
+        kind: continuation.kind,
+        reason: continuation.reason,
+        evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
+      });
+    // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
+    // names the evidence file that holds the raw output (each turn's, after a continuation).
+    if (read.kind !== "valid") {
+      const evidence = rawOutputEvidence(
+        continuation?.firstEvidence,
+        finalEvidence
+      );
+      // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
+      if (read.kind === "invalid")
+        throw await invalidResultError(runner, {
+          phase,
+          read,
+          finalEvidence,
+          continuation,
+          commits: result.commits,
+          beforeHead,
+          message: readFailure(read, evidence).message,
+        });
+      throw readFailure(read, evidence);
+    }
+    output = read.output;
+    accepted = true;
+  } catch (error) {
+    await recordAgentTurnFailure(runner, {
+      error,
+      boundary,
+      phase,
+      beforeHead,
+      built,
+      context,
+      result,
+      turn,
+      read,
+      continuation,
+      output,
+      finalEvidence,
+    });
+    throw error;
+  } finally {
+    await cleanupAgentPhase(runner, {
+      agentTempDirectory,
+      boundary,
+      preflightPath,
+      logPath,
+      continuationLogPath,
+      continuation,
+      read,
+      accepted,
+    });
+  }
+  return { result, output };
+}

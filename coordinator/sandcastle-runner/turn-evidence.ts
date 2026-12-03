@@ -16,33 +16,26 @@ interface InvalidResultRunner {
 }
 
 // What a model turn returned: the provider session ids its iterations ran under.
-interface Turn {
+export interface Turn {
   iterations?: Array<{ sessionId?: string }>;
 }
 
 // What the coordinator read from a turn's output, and the evidence record kept for a turn.
-interface ResultRead {
+export interface ResultRead {
   kind: string;
   error: string;
   blocks: string[];
+  output?: unknown;
   cause?: unknown;
 }
 
-interface Evidence {
+export interface Evidence {
+  path?: string;
   absolutePath?: string;
 }
 
-interface EvidenceContext {
-  captureEvidence?: (evidence: unknown) => unknown;
-}
-
-interface LastTurnRunner {
-  captureTurnEvidence: (
-    turn: Turn,
-    built: unknown,
-    context: EvidenceContext,
-    read: ResultRead | undefined
-  ) => Promise<unknown>;
+export interface EvidenceContext {
+  captureEvidence?: (evidence: unknown) => Promise<Evidence | undefined>;
 }
 
 interface TurnEvidenceRunner {
@@ -106,13 +99,13 @@ export async function invalidResultError(
 
 // The evidence for the last turn of a failed phase: its returned run, or the unavailable marker when it has none.
 export function captureLastTurnEvidence(
-  runner: LastTurnRunner,
+  runner: TurnEvidenceRunner,
   turn: Turn | undefined,
   built: unknown,
   context: EvidenceContext,
   read: ResultRead | undefined
 ) {
-  if (turn) return runner.captureTurnEvidence(turn, built, context, read);
+  if (turn) return captureTurnEvidence(runner, turn, built, context, read);
   return context.captureEvidence?.({
     promptEvidence: unavailablePromptEvidence(
       "the resumed turn ended before it returned a result"
