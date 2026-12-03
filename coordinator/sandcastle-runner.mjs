@@ -1,5 +1,4 @@
-import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, dirname } from "node:path";
+import { join, resolve, dirname } from "node:path";
 import {
   appendPrivate,
   ensurePrivateDirectory,
@@ -20,11 +19,9 @@ import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { observeSetup } from "./phase-observations.mjs";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { homedir } from "node:os";
 
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";
-import { hostGitPassthroughStderr } from "./host-git.mjs";
 import {
   createHostGitExecutor,
   ensureLocalBranch,
@@ -35,13 +32,13 @@ import {
   hostDarwinTempDirectory,
   nativeSandboxOptions,
 } from "./native-sandbox-options.mjs";
-import { reopenRunRepository } from "./run-repository.mjs";
 import { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 import {
   createAgentTempDirectory,
   prepareAgentPhase,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
+import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
 import {
   execWithDeadline,
   prepareCheckEnvironment,
@@ -50,9 +47,7 @@ import {
 } from "./sandcastle-runner/check-execution.ts";
 import {
   DISALLOWED_PROVIDER_ENV,
-  assertNoApiKeysInSandcastleEnv,
   readClaudeToken,
-  realpathOrOriginal,
 } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.mjs";
 import { attachModelWork, finishPhase } from "./phase-outcome.mjs";
@@ -273,64 +268,7 @@ export class SandcastlePhaseRunner {
       throw new Error("Execution cleanup has started; start a new run");
     if (this.sandbox) return;
     signal?.throwIfAborted();
-    if (this.runRepository)
-      reopenRunRepository(this.runRepository, {
-        full: false,
-        git: hostGitPassthroughStderr,
-      });
-    if (!(await stat(this.sourceRepositoryPath)).isDirectory())
-      throw new Error("--repo must point to a directory");
-    if (this.codexHome) {
-      const codeHomeStat = await stat(this.codexHome);
-      if (!codeHomeStat.isDirectory())
-        throw new Error("--codex-home must point to a directory");
-      this.codexHome = await realpath(this.codexHome);
-      const personalCodexHome = await realpathOrOriginal(
-        resolve(homedir(), ".codex")
-      );
-      const pathFromPersonalHome = relative(personalCodexHome, this.codexHome);
-      if (
-        pathFromPersonalHome === "" ||
-        (!pathFromPersonalHome.startsWith("..") &&
-          !isAbsolute(pathFromPersonalHome))
-      ) {
-        throw new Error(
-          "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
-        );
-      }
-      const authFile = await lstat(join(this.codexHome, "auth.json"));
-      if (
-        !authFile.isFile() ||
-        authFile.isSymbolicLink() ||
-        (process.getuid && authFile.uid !== process.getuid())
-      ) {
-        throw new Error(
-          "--codex-home must contain the task-owned auth.json file"
-        );
-      }
-      if ((codeHomeStat.mode & 0o077) !== 0 || (authFile.mode & 0o077) !== 0) {
-        throw new Error("--codex-home and auth.json must be owner-only");
-      }
-    }
-    const ambient = DISALLOWED_PROVIDER_ENV.filter((key) => process.env[key]);
-    if (this.modelSelection?.provider === "claude" && ambient.length)
-      throw new Error(
-        `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
-      );
-    await assertNoApiKeysInSandcastleEnv(this.sourceRepositoryPath);
-    if (
-      this.modelSelection?.provider === "claude" &&
-      this.runRepository?.sourcePath
-    )
-      await assertNoApiKeysInSandcastleEnv(this.runRepository.sourcePath);
-    await mkdir(this.diagnosticsDirectory, { recursive: true, mode: 0o700 });
-    await chmod(this.diagnosticsDirectory, 0o700);
-    await mkdir(this.cacheDirectory, { recursive: true, mode: 0o700 });
-    await chmod(this.cacheDirectory, 0o700);
-    await mkdir(this.runtimeDirectory, { recursive: true, mode: 0o700 });
-    await chmod(this.runtimeDirectory, 0o700);
-    if (this.modelSelection?.provider === "claude")
-      ensurePrivateDirectory(this.claudeSessionStorage.hostProjectsDir);
+    await checkHostInputs(this);
     const originalPath = process.env.PATH ?? "";
     const gitToolPath = this.resolveGitTool();
     this.gitToolPath = gitToolPath;
