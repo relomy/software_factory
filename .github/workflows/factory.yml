@@ -63,8 +63,6 @@ jobs:
         inputs.number }}
       TARGET_REPO: ${{ inputs.target_repo }}
       LABEL_EVENT_ID: ${{ inputs.label_event_id }}
-      FORWARDED_CHECKOUT: ${{ inputs.target_repo == 'relomy/dk_results' && vars.FACTORY_RESULTS_CHECKOUT || inputs.target_repo == 'relomy/dk_dashboard' && vars.FACTORY_DASHBOARD_CHECKOUT || '' }}
-      FORWARDED_WRITER_TOKEN_FILE: ${{ inputs.target_repo == 'relomy/dk_results' && vars.FACTORY_RESULTS_WRITER_TOKEN_FILE || inputs.target_repo == 'relomy/dk_dashboard' && vars.FACTORY_DASHBOARD_WRITER_TOKEN_FILE || '' }}
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The workflow gives every coordinator operation a 30-minute deadline;
     # this backstops a stuck job beyond that plus cleanup.
@@ -83,21 +81,22 @@ jobs:
             echo "Number is too long" >&2
             exit 1
           fi
-          case "$TARGET_REPO:$OPERATION" in
-            :*)
+          # Which repositories and operations may be forwarded is decided from
+          # the registry after checkout, in "Resolve the forwarded repository".
+          case "$TARGET_REPO" in
+            '')
               if [ -n "$LABEL_EVENT_ID" ]; then
                 echo "A label event ID requires a forwarded request." >&2
                 exit 1
               fi
               ;;
-            relomy/dk_dashboard:implement | relomy/dk_dashboard:explore | relomy/dk_dashboard:review | relomy/dk_results:explore)
+            *)
               if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] ||
                 [[ -n "$LABEL_EVENT_ID" && ! "$LABEL_EVENT_ID" =~ ^[1-9][0-9]{0,15}$ ]]; then
                 echo "Forwarded requests require workflow dispatch and accept an optional positive label event ID." >&2
                 exit 1
               fi
               ;;
-            *) echo "Unsupported forwarded factory request." >&2; exit 1 ;;
           esac
       - name: Check out main
         # The PR event selects a request only. Always run the workflow and setup from main.
@@ -106,11 +105,24 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
+      - name: Resolve the forwarded repository
+        # Refuses a repository, operation or runner variable the registry
+        # (scripts/forwarded-repos.ts, from main) does not name. It uses only
+        # Node built-ins, so it runs before dependencies. The repository
+        # variables are configuration, not secrets.
+        id: resolved
+        if: inputs.target_repo != ''
+        env:
+          FORWARDED_VARS: ${{ toJSON(vars) }}
+        run: node scripts/forwarded-repos.ts >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: npm run setup
       - name: Prepare the forwarded request
         id: forwarded
         if: inputs.target_repo != ''
+        env:
+          FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
+          FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
         run: |
           export FACTORY_CODEX_HOME="$HOME/.local/share/software-factory/codex-home"
           consumed=$(node scripts/forwarded-request.ts)
@@ -144,6 +156,8 @@ jobs:
         # any of them is a reviewed commit. Inputs reach the shell only through env.
         env:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
+          FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
+          FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
           LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |

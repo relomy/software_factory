@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { forwardedRepos } from "./forwarded-repos.ts";
 import { consumeForwardedRequest } from "./forwarded-request.ts";
 
 const issue = { state: "open", labels: [{ name: "agent:implement" }] };
@@ -103,10 +104,18 @@ test("consumes the existing owner Explore label on DK Results without an event I
   ]);
 });
 
+// Every operation the registry does not list for a registered repository.
+function unregisteredOperations() {
+  return Object.entries(forwardedRepos).flatMap(([repository, entry]) =>
+    ["implement", "explore", "review"]
+      .filter((operation) => !entry.operations.includes(operation))
+      .map((operation) => [repository, operation] as const)
+  );
+}
+
 test("rejects unsupported repository and operation pairs before GitHub access", async () => {
   const requests = [
-    ["relomy/dk_results", "implement"],
-    ["relomy/dk_results", "review"],
+    ...unregisteredOperations(),
     ["relomy/software_factory", "review"],
     ["relomy/dk_dashboard", "abandon"],
     ["elsewhere/dk_results", "explore"],

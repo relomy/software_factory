@@ -3,13 +3,17 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { forwardedRepos } from "./forwarded-repos.ts";
 
 // The "Validate the request" step of factory.yml is the first gate of a
 // forwarded request (docs/ci.md, Forwarded requests). These tests run its shell.
+// Which repositories and operations may be forwarded is the registry's decision
+// (scripts/forwarded-repos.ts), made after checkout.
 const lines = readFileSync(
   fileURLToPath(new URL("../.github/workflows/factory.yml", import.meta.url)),
   "utf8"
 ).split("\n");
+const workflow = lines.join("\n");
 
 function validationScript() {
   const start = lines.findIndex(
@@ -29,7 +33,8 @@ const script = validationScript();
 function accepts(
   repository: string,
   operation: string,
-  event = "workflow_dispatch"
+  event = "workflow_dispatch",
+  labelEventId = ""
 ) {
   return (
     spawnSync("bash", ["-eo", "pipefail", "-c", script], {
@@ -38,36 +43,85 @@ function accepts(
         TARGET_REPO: repository,
         OPERATION: operation,
         NUMBER: "5",
-        LABEL_EVENT_ID: "",
+        LABEL_EVENT_ID: labelEventId,
         GITHUB_EVENT_NAME: event,
       },
     }).status === 0
   );
 }
 
-const forwarded = [
-  ["relomy/dk_dashboard", "implement"],
-  ["relomy/dk_dashboard", "explore"],
-  ["relomy/dk_dashboard", "review"],
-  ["relomy/dk_results", "explore"],
-] as const;
+const forwarded = Object.entries(forwardedRepos).flatMap(
+  ([repository, { operations }]) =>
+    operations.map((operation) => [repository, operation] as const)
+);
 
-test("the workflow admits only the supported forwarded pairs", () => {
-  for (const [repository, operation] of forwarded)
+test("the validation step checks the shape of a forwarded request, not the pair", () => {
+  for (const [repository, operation] of forwarded) {
     assert.ok(accepts(repository, operation), `${repository} ${operation}`);
-  for (const [repository, operation] of [
-    ["relomy/dk_results", "implement"],
-    ["relomy/dk_results", "review"],
-    ["relomy/software_factory", "review"],
-    ["elsewhere/dk_dashboard", "review"],
-    ["relomy/dk_dashboard", "abandon"],
-  ] as const)
-    assert.ok(!accepts(repository, operation), `${repository} ${operation}`);
+    assert.ok(accepts(repository, operation, "workflow_dispatch", "41"));
+    assert.ok(!accepts(repository, operation, "workflow_dispatch", "0"));
+  }
+  assert.ok(!accepts("", "review", "workflow_dispatch", "41"));
+  assert.ok(!accepts("relomy/dk_dashboard", "abandon"));
 });
 
 test("the workflow takes forwarded requests only from workflow dispatch", () => {
   for (const [repository, operation] of forwarded)
     assert.ok(!accepts(repository, operation, "pull_request_target"));
+});
+
+test("the workflow names no forwarded repository or its variables", () => {
+  assert.doesNotMatch(workflow, /relomy\/dk_/u);
+  for (const entry of Object.values(forwardedRepos)) {
+    assert.ok(!workflow.includes(entry.checkoutVariable));
+    assert.ok(!workflow.includes(entry.writerTokenFileVariable));
+  }
+});
+
+test("the registry resolves the forwarded paths from main before they are used", () => {
+  const names = lines
+    .map((line) => /^ {6}- name: (.*)$/u.exec(line)?.[1])
+    .filter((name) => name !== undefined);
+  const resolve = names.indexOf("Resolve the forwarded repository");
+  assert.ok(names.indexOf("Check out main") < resolve);
+  assert.ok(resolve < names.indexOf("Prepare the forwarded request"));
+  assert.ok(resolve < names.indexOf("Run the coordinator"));
+  const resolveStep = workflow
+    .split(/^ {6}- name: Resolve the forwarded repository$/mu)[1]
+    ?.split(/^ {6}- name: /mu)[0];
+  assert.match(resolveStep ?? "", /id: resolved/u);
+  assert.match(resolveStep ?? "", /toJSON\(vars\)/u);
+  assert.match(resolveStep ?? "", /node scripts\/forwarded-repos\.ts >> /u);
+  assert.equal(workflow.match(/toJSON\(vars\)/gu)?.length, 1);
+  assert.equal(
+    workflow.match(/steps\.resolved\.outputs\.checkout/gu)?.length,
+    2
+  );
+  assert.equal(
+    workflow.match(/steps\.resolved\.outputs\.writer_token_file/gu)?.length,
+    2
+  );
+});
+
+test("docs/ci.md lists exactly the registered pairs and variables", () => {
+  const ciDoc = readFileSync(
+    fileURLToPath(new URL("../docs/ci.md", import.meta.url)),
+    "utf8"
+  );
+  const rows = (ciDoc.split("### Forwarded requests")[1] ?? "")
+    .split("### Request labels")[0]
+    ?.split("\n")
+    .map((line) => /^\| `(relomy\/[^`]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => `${match[1]}:${match[2]}`);
+  assert.deepEqual(
+    rows,
+    forwarded.map(([repository, operation]) => `${repository}:${operation}`)
+  );
+  for (const entry of Object.values(forwardedRepos)) {
+    assert.ok(ciDoc.includes(`\`${entry.checkoutVariable}\``));
+    assert.ok(ciDoc.includes(`\`${entry.writerTokenFileVariable}\``));
+  }
 });
 
 test("only the repository owner can start the factory job", () => {
