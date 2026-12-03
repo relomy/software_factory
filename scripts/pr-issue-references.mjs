@@ -2,6 +2,11 @@
 // keyword or an explicit non-closing marker (see issue #235).
 //
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
+//
+// Two modes: with PR_NUMBER it checks the pull request's current body from the
+// API (the `PR issue references` workflow); with `--body-file <path|->` it
+// checks a draft body before `gh pr create`.
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // How far back from a reference to look for its keyword or marker.
@@ -84,29 +89,60 @@ export async function checkIssueReferences(body, isPullRequest) {
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
 }
 
+const USAGE =
+  "Usage: pr-issue-references.mjs [--body-file <path|->]  (no flag: read PR_NUMBER's body from the API)";
+
+// `--body-file <path>` checks a draft body before the pull request exists;
+// `-` reads stdin. Returns undefined without the flag.
+function bodyFileArgument(argv) {
+  if (!argv.length) return undefined;
+  const [flag, path, ...rest] = argv;
+  if (flag !== "--body-file" || !path || rest.length) throw new Error(USAGE);
+  return path;
+}
+
+const readBodyFile = (path) => readFileSync(path === "-" ? 0 : path, "utf8");
+
 export async function main({
+  argv = process.argv.slice(2),
   env = process.env,
   fetchJson = fetch,
+  readFile = readBodyFile,
   error = console.error,
 } = {}) {
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
-  const get = (path) =>
-    fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {
+  const get = (path) => {
+    if (!env.GITHUB_REPOSITORY)
+      throw new Error(
+        "GITHUB_REPOSITORY (owner/name) is needed to look up an unmarked #N."
+      );
+    return fetchJson(`${apiUrl}/repos/${env.GITHUB_REPOSITORY}/${path}`, {
       headers: {
         accept: "application/vnd.github+json",
-        authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        // A draft check may run without a token; a private repository then
+        // answers 404 and the lookup error below says so.
+        ...(env.GITHUB_TOKEN
+          ? { authorization: `Bearer ${env.GITHUB_TOKEN}` }
+          : {}),
       },
     });
+  };
   try {
-    if (!/^\d+$/.test(env.PR_NUMBER ?? ""))
-      throw new Error("PR_NUMBER must be the pull request number.");
-    // The current body, not the event payload, so a re-run sees later edits.
-    const pullResponse = await get(`pulls/${env.PR_NUMBER}`);
-    if (!pullResponse.ok)
-      throw new Error(
-        `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`
-      );
-    const body = (await pullResponse.json()).body ?? "";
+    const bodyFile = bodyFileArgument(argv);
+    let body;
+    if (bodyFile === undefined) {
+      if (!/^\d+$/.test(env.PR_NUMBER ?? ""))
+        throw new Error("PR_NUMBER must be the pull request number.");
+      // The current body, not the event payload, so a re-run sees later edits.
+      const pullResponse = await get(`pulls/${env.PR_NUMBER}`);
+      if (!pullResponse.ok)
+        throw new Error(
+          `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`
+        );
+      body = (await pullResponse.json()).body ?? "";
+    } else {
+      body = readFile(bodyFile);
+    }
     const invalid = await checkIssueReferences(body, async (number) => {
       const response = await get(`issues/${number}`);
       if (!response.ok)
