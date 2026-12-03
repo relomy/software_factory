@@ -150,13 +150,7 @@ async function main() {
     cacheDirectory: join(root, "cache"),
     diagnosticsDirectory: join(root, "diagnostics"),
   });
-  const originalOpen = runner.open.bind(runner);
   let nativeReturn;
-  runner.open = async (...args) => {
-    await originalOpen(...args);
-    if (!nativeReturn && scenario === "explore")
-      nativeReturn = induceMissingFirstResult(runner.sandbox);
-  };
   const evidence = [];
   let failureStage = "runner-setup";
   const summary = {
@@ -195,6 +189,11 @@ async function main() {
     const result = await runner.run("exploration", {
       currentHead: head,
       signal: AbortSignal.timeout(300000),
+      // The runner is ready for the model's first turn: its model sandbox is open and preflighted.
+      readyForFirstTurn: async () => {
+        if (!nativeReturn && scenario === "explore")
+          nativeReturn = induceMissingFirstResult(runner.sandbox);
+      },
       captureEvidence: async (item) => {
         failureStage = "native-or-result-processing";
         if (scenario === "explore" && evidence.length === 0 && nativeReturn?.())
