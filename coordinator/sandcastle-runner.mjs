@@ -1,9 +1,5 @@
 import { join, resolve, dirname } from "node:path";
-import {
-  appendPrivate,
-  ensurePrivateDirectory,
-  writePrivate,
-} from "./private-files.mjs";
+import { writePrivate } from "./private-files.mjs";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import {
   resolveModelSelection,
@@ -38,6 +34,7 @@ import {
   prepareAgentPhase,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
+import { writeSetupDiagnostic } from "./sandcastle-runner/setup-diagnostics.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
 import {
   execWithDeadline,
@@ -609,40 +606,7 @@ export class SandcastlePhaseRunner {
   }
 
   writeSetupDiagnostic(record) {
-    ensurePrivateDirectory(this.diagnosticsDirectory);
-    const runSegment = this.runId ?? "untracked";
-    const prefix = `${this.task.id}-setup-${record.scope}-run-${runSegment}-pid-${process.pid}-attempt-${String(record.attempt).padStart(3, "0")}-command-${String(record.commandIndex).padStart(2, "0")}`;
-    const eventPath = join(this.diagnosticsDirectory, `${prefix}.events.jsonl`);
-    const event = {
-      taskId: this.task.id,
-      runId: this.runId,
-      coordinatorPid: process.pid,
-      ...record,
-    };
-    appendPrivate(eventPath, `${JSON.stringify(event)}\n`);
-    if (record.event !== "finished") return;
-
-    const stdout = `${prefix}.stdout`;
-    const stderr = `${prefix}.stderr`;
-    const metadata = `${prefix}.json`;
-    writePrivate(join(this.diagnosticsDirectory, stdout), record.stdout);
-    if (record.stderrAvailable) {
-      writePrivate(join(this.diagnosticsDirectory, stderr), record.stderr);
-    }
-    writePrivate(
-      join(this.diagnosticsDirectory, metadata),
-      `${JSON.stringify(
-        {
-          ...event,
-          stdout: undefined,
-          stderr: undefined,
-          stdoutDiagnostic: stdout,
-          stderrDiagnostic: record.stderrAvailable ? stderr : "unavailable",
-        },
-        null,
-        2
-      )}\n`
-    );
+    return writeSetupDiagnostic(this, record);
   }
 }
 
