@@ -13,8 +13,8 @@ import {
 } from "../provider-credentials.mjs";
 import { reopenRunRepository } from "../run-repository.mjs";
 
-// The runner members `checkHostInputs` reads (`codexHome` also writes); the runner class satisfies this structurally.
-interface HostInputRunner {
+// What `checkHostInputs` reads: the settings, with the workspace's run repository, source path and codex home.
+interface HostInputs {
   runRepository: { repositoryPath: string; sourcePath?: string } | undefined;
   sourceRepositoryPath: string;
   codexHome: string | undefined;
@@ -25,24 +25,25 @@ interface HostInputRunner {
   claudeSessionStorage: { hostProjectsDir: string };
 }
 
-// Block A of `open`. The runner is read where each member is used, because `codexHome` is replaced by its real path.
-export async function checkHostInputs(runner: HostInputRunner) {
-  if (runner.runRepository)
-    reopenRunRepository(runner.runRepository, {
+// Block A of `open`. Returns the codex home as its real path, which the sandboxes mount and the boundary records.
+export async function checkHostInputs(inputs: HostInputs) {
+  let { codexHome } = inputs;
+  if (inputs.runRepository)
+    reopenRunRepository(inputs.runRepository, {
       full: false,
       git: hostGitPassthroughStderr,
     } as Parameters<typeof reopenRunRepository>[1]);
-  if (!(await stat(runner.sourceRepositoryPath)).isDirectory())
+  if (!(await stat(inputs.sourceRepositoryPath)).isDirectory())
     throw new Error("--repo must point to a directory");
-  if (runner.codexHome) {
-    const codeHomeStat = await stat(runner.codexHome);
+  if (codexHome) {
+    const codeHomeStat = await stat(codexHome);
     if (!codeHomeStat.isDirectory())
       throw new Error("--codex-home must point to a directory");
-    runner.codexHome = await realpath(runner.codexHome);
+    codexHome = await realpath(codexHome);
     const personalCodexHome = await realpathOrOriginal(
       resolve(homedir(), ".codex")
     );
-    const pathFromPersonalHome = relative(personalCodexHome, runner.codexHome);
+    const pathFromPersonalHome = relative(personalCodexHome, codexHome);
     if (
       pathFromPersonalHome === "" ||
       (!pathFromPersonalHome.startsWith("..") &&
@@ -52,7 +53,7 @@ export async function checkHostInputs(runner: HostInputRunner) {
         "Refusing to mount the personal ~/.codex directory; use task-owned Codex auth state"
       );
     }
-    const authFile = await lstat(join(runner.codexHome, "auth.json"));
+    const authFile = await lstat(join(codexHome, "auth.json"));
     if (
       !authFile.isFile() ||
       authFile.isSymbolicLink() ||
@@ -67,22 +68,23 @@ export async function checkHostInputs(runner: HostInputRunner) {
     }
   }
   const ambient = DISALLOWED_PROVIDER_ENV.filter((key) => process.env[key]);
-  if (runner.modelSelection?.provider === "claude" && ambient.length)
+  if (inputs.modelSelection?.provider === "claude" && ambient.length)
     throw new Error(
       `Remove ambient provider credentials/overrides before running: ${ambient.join(", ")}`
     );
-  await assertNoApiKeysInSandcastleEnv(runner.sourceRepositoryPath);
+  await assertNoApiKeysInSandcastleEnv(inputs.sourceRepositoryPath);
   if (
-    runner.modelSelection?.provider === "claude" &&
-    runner.runRepository?.sourcePath
+    inputs.modelSelection?.provider === "claude" &&
+    inputs.runRepository?.sourcePath
   )
-    await assertNoApiKeysInSandcastleEnv(runner.runRepository.sourcePath);
-  await mkdir(runner.diagnosticsDirectory, { recursive: true, mode: 0o700 });
-  await chmod(runner.diagnosticsDirectory, 0o700);
-  await mkdir(runner.cacheDirectory, { recursive: true, mode: 0o700 });
-  await chmod(runner.cacheDirectory, 0o700);
-  await mkdir(runner.runtimeDirectory, { recursive: true, mode: 0o700 });
-  await chmod(runner.runtimeDirectory, 0o700);
-  if (runner.modelSelection?.provider === "claude")
-    ensurePrivateDirectory(runner.claudeSessionStorage.hostProjectsDir);
+    await assertNoApiKeysInSandcastleEnv(inputs.runRepository.sourcePath);
+  await mkdir(inputs.diagnosticsDirectory, { recursive: true, mode: 0o700 });
+  await chmod(inputs.diagnosticsDirectory, 0o700);
+  await mkdir(inputs.cacheDirectory, { recursive: true, mode: 0o700 });
+  await chmod(inputs.cacheDirectory, 0o700);
+  await mkdir(inputs.runtimeDirectory, { recursive: true, mode: 0o700 });
+  await chmod(inputs.runtimeDirectory, 0o700);
+  if (inputs.modelSelection?.provider === "claude")
+    ensurePrivateDirectory(inputs.claudeSessionStorage.hostProjectsDir);
+  return codexHome;
 }

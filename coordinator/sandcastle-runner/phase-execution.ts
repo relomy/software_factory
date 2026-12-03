@@ -6,6 +6,7 @@ import { attachModelWork, finishPhase } from "../phase-outcome.mjs";
 import { prepareAgentPhase } from "./agent-phase-preflight.ts";
 import { runAgentTurns } from "./agent-turns.ts";
 import { runChecks } from "./check-execution.ts";
+import type { WorkspaceRecorders } from "./task-workspace.ts";
 
 type Selection = { provider: string; model: string };
 type Guard = {
@@ -35,10 +36,7 @@ interface RunRunner {
   open: (
     signal: AbortSignal | undefined,
     expectedHead: string | undefined,
-    options: Pick<
-      RunContext,
-      "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
-    >
+    recorders: WorkspaceRecorders
   ) => Promise<void>;
   sourceGitGuard: () => Promise<Guard>;
   runAgentPhase: (phase: string, context: RunContext) => Promise<unknown>;

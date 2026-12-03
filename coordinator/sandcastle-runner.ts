@@ -1,18 +1,16 @@
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { writePrivate } from "./private-files.mjs";
 import {
   createAgentTempDirectory,
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
-import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
 import {
   readRunnerSettings,
   type RunnerSettings,
-  type RunRepository,
 } from "./sandcastle-runner/runner-settings.ts";
 import {
-  openTaskWorkspace,
-  sourceGitGuard,
+  TaskWorkspace,
+  type WorkspaceRecorders,
 } from "./sandcastle-runner/task-workspace.ts";
 import {
   execWithDeadline,
@@ -20,11 +18,8 @@ import {
 } from "./sandcastle-runner/check-execution.ts";
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
-import { closeExecution } from "./execution-cleanup.ts";
-import type { openTaskSandboxes } from "./task-sandboxes.mjs";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
-type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
 type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] & Exec;
 interface Exec {
@@ -35,28 +30,17 @@ export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
-  // The constructor options, validated once (see runner-settings.ts); read through the getters below.
+  // The constructor options, validated once (see runner-settings.ts), and the task workspace, which owns the run
+  // repository, the sandboxes and the close (see task-workspace.ts). The getters below read them.
   #settings: RunnerSettings;
-  // Fields the constructor sets from the settings. `declare` emits nothing: under type stripping a plain typed field
-  // would become an own property (undefined) before the constructor runs. The three adapters stay assignable while
+  #workspace: TaskWorkspace<Sandbox>;
+  // Fields the constructor sets. `declare` emits nothing: under type stripping a plain typed field would become an own
+  // property (undefined) before the constructor runs. The three adapters stay assignable while
   // `browser-review-cli.test.ts` sets them on a runner the CLI built.
   declare createWorktree: RunnerSettings["createWorktree"];
   declare resolveGitTool: RunnerSettings["resolveGitTool"];
   declare sandboxProvider: unknown;
-  declare sourceRepositoryPath: string;
-  declare codexHome: string | undefined;
-  declare runRepository: RunRepository | undefined;
-  declare recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
   declare phaseCounts: Map<string, number>;
-  // Fields the open, close and guard paths assign.
-  declare closing: boolean | undefined;
-  declare closeOutcome: Promise<void> | undefined;
-  declare sandbox: Sandbox | undefined;
-  declare taskSandboxes: Sandboxes | undefined;
-  declare cleanupFailure: unknown;
-  declare guard: ReturnType<typeof sourceGitGuard> | undefined;
-  declare gitToolPath: string;
-  declare nativeExecutionStarted: boolean;
 
   constructor(options: Parameters<typeof readRunnerSettings>[0]) {
     const settings = readRunnerSettings(options);
@@ -64,11 +48,12 @@ export class SandcastlePhaseRunner {
     this.createWorktree = settings.createWorktree;
     this.resolveGitTool = settings.resolveGitTool;
     this.sandboxProvider = settings.sandboxProvider;
-    this.sourceRepositoryPath = settings.sourceRepositoryPath;
-    this.codexHome = settings.codexHome;
-    this.runRepository = settings.runRepository;
-    this.recordTaskWorkspace = settings.recordTaskWorkspace;
     this.phaseCounts = new Map();
+    this.#workspace = new TaskWorkspace(settings, {
+      exec: (command: string) => this.exec(command),
+      writeDiagnostic: (name: string, contents: string) =>
+        this.writeDiagnostic(name, contents),
+    });
   }
 
   get task() {
@@ -104,9 +89,6 @@ export class SandcastlePhaseRunner {
   get runId() {
     return this.#settings.runId;
   }
-  get cacheDirectory() {
-    return this.#settings.cacheDirectory;
-  }
   get codexSessionStorage() {
     return this.#settings.codexSessionStorage;
   }
@@ -116,83 +98,58 @@ export class SandcastlePhaseRunner {
   get claudeSessionStorage() {
     return this.#settings.claudeSessionStorage;
   }
-  get openSourceGitGuard() {
-    return this.#settings.openSourceGitGuard;
+  // The source checkout, or the run repository once adopted.
+  get sourceRepositoryPath() {
+    return this.#workspace.sourcePath;
+  }
+  // The real path once the workspace has opened.
+  get codexHome() {
+    return this.#workspace.codexHome;
+  }
+  get gitToolPath() {
+    return this.#workspace.gitToolPath;
+  }
+  get nativeExecutionStarted() {
+    return this.#workspace.nativeExecutionStarted;
+  }
+  get taskSandboxes() {
+    return this.#workspace.taskSandboxes;
+  }
+  // Assignable: the browser review runner runs its reviewer in a review sandbox put here.
+  get sandbox() {
+    return this.#workspace.sandbox;
+  }
+  set sandbox(sandbox: Sandbox | undefined) {
+    this.#workspace.sandbox = sandbox;
   }
 
   async run(phase: string, context: Parameters<typeof run>[2]) {
     return await run(this, phase, context);
   }
 
-  // `discard` also removes the task worktree and branch that Sandcastle would keep (see `open`).
-  // The engine supplies an independent run's repository with each phase. It becomes the root of everything this
-  // runner does (worktrees, baselines, guards, hooks, mounts) before the first sandbox opens; the source checkout
-  // the CLI named is never a fallback, and a sandbox already opened elsewhere cannot be moved into it.
-  adoptRunRepository({
-    runRepository,
-    recordTaskWorkspace,
-  }: {
-    runRepository?: RunRepository;
-    recordTaskWorkspace?: (path: string) => unknown;
-  }) {
-    if (!runRepository) return;
-    const path = resolve(runRepository.repositoryPath);
-    if (this.sandbox || this.runRepository) {
-      if (this.runRepository?.repositoryPath !== runRepository.repositoryPath)
-        throw new Error(
-          `Phase runner is not rooted in run repository ${path}; refusing to continue in another repository`
-        );
-      return;
-    }
-    this.runRepository = runRepository;
-    this.sourceRepositoryPath = path;
-    this.recordTaskWorkspace ??= recordTaskWorkspace;
+  adoptRunRepository(context: Parameters<TaskWorkspace<Sandbox>["adopt"]>[0]) {
+    this.#workspace.adopt(context);
   }
 
-  async close({ discard = false }: { discard?: boolean } = {}) {
-    // Keep the handle and the original outcome. Native wrappers may make a second
-    // close a no-op even when the first failed. Never reopen after cleanup starts.
-    this.closing = true;
-    this.closeOutcome ??= (async () => {
-      await closeExecution(this.taskSandboxes, { discard });
-      if (this.cleanupFailure) throw this.cleanupFailure;
-      this.sandbox = undefined;
-      this.taskSandboxes = undefined;
-    })();
-    return this.closeOutcome;
+  // `discard` also removes the task worktree and branch that Sandcastle would keep.
+  close(options?: { discard?: boolean }) {
+    return this.#workspace.close(options);
   }
   async open(
     signal?: AbortSignal,
     expectedHead = this.task.input.head,
-    {
-      recordSandboxHooks,
-      recordSandcastleIgnore,
-      observation,
-    }: Partial<
-      Pick<
-        Parameters<typeof run>[2],
-        "recordSandboxHooks" | "recordSandcastleIgnore" | "observation"
-      >
-    > = {}
+    recorders: WorkspaceRecorders = {}
   ) {
-    if (this.closing)
-      throw new Error("Execution cleanup has started; start a new run");
-    if (this.sandbox) return;
-    signal?.throwIfAborted();
-    await checkHostInputs(this);
-    await openTaskWorkspace(this, {
-      settings: this.#settings,
-      signal,
-      expectedHead,
-      recordSandboxHooks,
-      recordSandcastleIgnore,
-      observation,
+    await this.#workspace.open(signal, expectedHead, recorders, {
+      createWorktree: this.createWorktree,
+      resolveGitTool: this.resolveGitTool,
+      sandboxProvider: this.sandboxProvider,
     });
   }
 
   // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
   sourceGitGuard() {
-    return sourceGitGuard(this);
+    return this.#workspace.guard();
   }
 
   async readClaudeToken({
@@ -201,9 +158,9 @@ export class SandcastlePhaseRunner {
     return readClaudeToken({
       claudeTokenFile: this.#settings.claudeTokenFile,
       sourceRepositoryPath: this.sourceRepositoryPath,
-      runRepositorySourcePath: this.runRepository?.sourcePath,
+      runRepositorySourcePath: this.#workspace.runRepository?.sourcePath,
       runtimeDirectory: this.runtimeDirectory,
-      cacheDirectory: this.cacheDirectory,
+      cacheDirectory: this.#settings.cacheDirectory,
       diagnosticsDirectory: this.diagnosticsDirectory,
       validateOnly,
     } as Parameters<typeof readClaudeToken>[0]);
@@ -277,16 +234,12 @@ export class SandcastlePhaseRunner {
     );
   }
 
-  async readHead() {
-    const result = await this.exec("git rev-parse HEAD");
-    return result.stdout.trim();
+  readHead() {
+    return this.#workspace.readHead();
   }
 
-  async readWorkingTreeStatus() {
-    const result = await this.exec(
-      "git status --porcelain --untracked-files=all"
-    );
-    return result.stdout.trim();
+  readWorkingTreeStatus() {
+    return this.#workspace.readWorkingTreeStatus();
   }
 
   async writeDiagnostic(name: string, contents: string) {
