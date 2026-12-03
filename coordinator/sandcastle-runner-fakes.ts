@@ -1,0 +1,288 @@
+// Fakes for the sandcastle runner's own seams, so a test builds a runner with constructor options only and never
+// replaces a member on it: a scratch source repository with a task-owned Codex home, a fake worktree factory
+// (`createWorktreeImpl`) that hands out fake sandboxes, and a fake sandbox that answers the runner's own git,
+// environment and temp-directory commands and records every command it receives.
+import { execFileSync } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { gitChildEnv } from "./git-env.mjs";
+import type { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+
+export type RunnerOptions = ConstructorParameters<
+  typeof SandcastlePhaseRunner
+>[0];
+type CreateWorktreeImpl = NonNullable<RunnerOptions["createWorktreeImpl"]>;
+// What the engine hands a phase; the runner reads only part of it.
+export type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
+
+export interface CommandResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+export interface ExecOptions {
+  onLine?: (line: string) => void;
+}
+// Answers a command the fake does not answer itself; `undefined` falls back to a successful empty result.
+export type Answer = (
+  command: string,
+  options: ExecOptions
+) => CommandResult | Promise<CommandResult> | undefined;
+// The model turn: what `sandbox.run` returns for Sandcastle's run options.
+export type ModelTurn = (options: {
+  // `factory-<phase>`.
+  name: string;
+  agent: { name: string; env?: Record<string, string> };
+  logging: { path: string };
+  promptArgs: Record<string, string>;
+}) => Promise<unknown>;
+
+export interface FakeSandbox {
+  // What `git rev-parse HEAD` and `git status --porcelain --untracked-files=all` answer, read at each command.
+  head: string;
+  status: string;
+  // The provider keys the sandbox environment probe reports as present.
+  providerKeys: string[];
+  // Every command, in order, and the ones the fake did not answer as the runner's own reads.
+  received: string[];
+  commands: string[];
+  closes: number;
+  exec: (command: string, options?: ExecOptions) => Promise<CommandResult>;
+  run: (options: Parameters<ModelTurn>[0]) => Promise<unknown>;
+  close: () => Promise<void>;
+}
+
+const ok = (stdout = ""): CommandResult => ({
+  exitCode: 0,
+  stdout,
+  stderr: "",
+});
+
+export function fakeSandbox({
+  head,
+  answer,
+  run,
+  onClose,
+}: {
+  head: string;
+  answer?: Answer;
+  run?: ModelTurn;
+  // Runs on each close; a throw is the close failing.
+  onClose?: (closes: number) => void | Promise<void>;
+}): FakeSandbox {
+  const sandbox: FakeSandbox = {
+    head,
+    status: "",
+    providerKeys: [],
+    received: [],
+    commands: [],
+    closes: 0,
+    async exec(command, options = {}) {
+      sandbox.received.push(command);
+      if (command === "git rev-parse HEAD") return ok(`${sandbox.head}\n`);
+      if (command === "git status --porcelain --untracked-files=all")
+        return ok(sandbox.status);
+      if (command.startsWith("node -e "))
+        return ok(JSON.stringify(sandbox.providerKeys));
+      // The check temp root is beneath the runtime mount, so a real sandbox creates it on the host.
+      if (/^(?:mkdir -p|chmod 700) '/u.test(command)) {
+        execFileSync("sh", ["-c", command]);
+        return ok();
+      }
+      sandbox.commands.push(command);
+      const answered = await answer?.(command, options);
+      if (answered) return answered;
+      // The agent preflight's heredoc probe reads its file back.
+      return ok(command.includes(" zsh -c ") ? "factory-heredoc-probe\n" : "");
+    },
+    async run(options) {
+      if (!run) throw new Error("no model turn was scripted for this sandbox");
+      return await run(options);
+    },
+    async close() {
+      sandbox.closes += 1;
+      await onClose?.(sandbox.closes);
+    },
+  };
+  return sandbox;
+}
+
+export interface WorktreeCall {
+  cwd: string | undefined;
+  branch: string;
+  baseBranch: string | undefined;
+}
+export interface OpenedSandbox {
+  worktree: number;
+  options: unknown;
+  sandbox: FakeSandbox;
+}
+
+// A worktree factory for `createWorktreeImpl`. Each `createSandbox` gets `sandboxFor(worktree, sequence)`: the index of
+// its worktree (0 is the task worktree) and of the sandbox among all opened (0 is the model sandbox). `events` receives
+// the order of the calls. `worktreePath` is the task worktree's path, when a test needs one.
+export function fakeWorktrees(
+  sandboxFor: (worktree: number, sequence: number) => FakeSandbox,
+  {
+    events = [],
+    worktreePath,
+  }: { events?: string[]; worktreePath?: string } = {}
+) {
+  const created: WorktreeCall[] = [];
+  const opened: OpenedSandbox[] = [];
+  const closed: number[] = [];
+  const createWorktreeImpl: CreateWorktreeImpl = async (options) => {
+    const strategy = options.branchStrategy;
+    created.push({
+      cwd: options.cwd,
+      branch: "branch" in strategy ? strategy.branch : "",
+      baseBranch: "baseBranch" in strategy ? strategy.baseBranch : undefined,
+    });
+    const index = created.length - 1;
+    events.push(`createWorktree ${index}`);
+    return {
+      ...(worktreePath && index === 0 ? { worktreePath } : {}),
+      createSandbox: async ({ sandbox: provided }: { sandbox: unknown }) => {
+        const sandbox = sandboxFor(index, opened.length);
+        opened.push({ worktree: index, options: provided, sandbox });
+        events.push(`createSandbox ${index}`);
+        return sandbox;
+      },
+      close: async () => {
+        closed.push(index);
+      },
+    };
+  };
+  return { created, opened, closed, events, createWorktreeImpl };
+}
+
+// The host's own git, as the fixtures use it: the runner's default resolves the Command Line Tools git.
+export const hostGit = () =>
+  execFileSync("sh", ["-c", "command -v git"], {
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
+
+// seatbelt() refuses to construct off macOS; the fake provider returns the options the sandbox was opened with.
+export const fakeProvider = (options: unknown) => ({
+  provider: "fixture-seatbelt",
+  options,
+});
+
+export interface RunnerRoot {
+  root: string;
+  source: string;
+  codexHome: string;
+  head: string;
+  diagnostics: string;
+  cleanup: () => Promise<void>;
+}
+
+// A scratch source repository with one commit and a task-owned, owner-only Codex home, under one temporary root.
+export async function runnerRoot(): Promise<RunnerRoot> {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "factory-runner-")));
+  const source = createScratchRepo(join(root, "source"));
+  execFileSync(
+    "git",
+    ["-C", source, "commit", "--allow-empty", "-q", "-m", "seed"],
+    {
+      env: gitChildEnv(),
+    }
+  );
+  const head = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
+  const codexHome = join(root, "codex-home");
+  await mkdir(codexHome, { mode: 0o700 });
+  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  return {
+    root,
+    source,
+    codexHome,
+    head,
+    diagnostics: join(root, "diagnostics"),
+    cleanup: () => rm(root, { recursive: true, force: true }),
+  };
+}
+
+export const TASK_ID = "runner-test";
+
+// Constructor options for a runner over `root`, opening its sandboxes through `createWorktreeImpl`.
+export function runnerOptions(
+  root: RunnerRoot,
+  createWorktreeImpl: CreateWorktreeImpl,
+  extra: Partial<RunnerOptions> = {}
+): RunnerOptions {
+  return {
+    task: { id: TASK_ID, request: "Do the task.", input: { head: root.head } },
+    repositoryPath: root.source,
+    branch: "factory/runner-test",
+    model: "gpt-6-luna",
+    codexHome: root.codexHome,
+    checks: ["true"],
+    diagnosticsDirectory: root.diagnostics,
+    cacheDirectory: join(root.root, "cache"),
+    runtimeDirectory: join(root.root, "runtime"),
+    createWorktreeImpl,
+    resolveGitTool: hostGit,
+    sandboxProvider: fakeProvider,
+    ...extra,
+  };
+}
+
+// A phase context with what every phase reads; `extra` adds the rest.
+export function phaseContext<Extra extends object>(
+  head: string,
+  extra: Extra & Partial<PhaseContext>
+): PhaseContext & Extra {
+  return {
+    head,
+    currentHead: head,
+    observation: undefined,
+    recordSourceGitNotes: () => {},
+    ...extra,
+  };
+}
+
+// Every file and directory (with a trailing `/`) under `directory`, sorted, with the coordinator's pid as `PID`.
+export async function diagnosticNames(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  return entries
+    .map((entry) => {
+      const name = relative(directory, join(entry.parentPath, entry.name));
+      return entry.isDirectory() ? `${name}/` : name;
+    })
+    .map((name) => name.replaceAll(`-pid-${process.pid}-`, "-pid-PID-"))
+    .toSorted();
+}
+
+// A value read from JSON, as an object; anything else fails the test.
+export function asRecord(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new Error(`expected a JSON object, got ${JSON.stringify(value)}`);
+  return Object.fromEntries(Object.entries(value));
+}
+
+// A JSON diagnostic file, read as an object.
+export async function readJsonRecord(path: string) {
+  const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
+  return asRecord(parsed);
+}
+
+// A model turn's stdout that carries one result block.
+export const resultBlock = (result: Record<string, unknown>) =>
+  `<factory-result>${JSON.stringify(result)}</factory-result>`;

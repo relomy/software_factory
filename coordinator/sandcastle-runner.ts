@@ -76,6 +76,9 @@ export class SandcastlePhaseRunner {
   };
   declare findCodexSession: (id: string) => Promise<unknown>;
   declare claudeSessionStorage: { hostProjectsDir: string };
+  declare openSourceGitGuard: Parameters<
+    typeof configureRunner
+  >[0]["openSourceGitGuard"];
   // Fields the open, close and guard paths assign.
   declare closing: boolean | undefined;
   declare closeOutcome: Promise<void> | undefined;

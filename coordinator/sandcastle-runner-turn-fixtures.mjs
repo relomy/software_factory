@@ -7,11 +7,9 @@ export async function committedModelHarness(runResult) {
   const committed = "9".repeat(40);
   const harness = await agentPhaseHarness(async (options) => {
     harness.modelHasRun = true;
+    harness.sandbox.head = committed;
     return runResult(options, committed);
   });
-  const startHead = await harness.runner.readHead();
-  harness.runner.readHead = async () =>
-    harness.modelHasRun ? committed : startHead;
   // The engine's reference names the file by an absolute path; the relative path belongs to the state.
   const evidencePath =
     "/state/evidence/check-retention-test/implementation-attempt-001-x.json";
@@ -30,7 +28,6 @@ export async function committedModelHarness(runResult) {
 export async function continuationHarness({ first, resumed }) {
   const committed = "9".repeat(40);
   const calls = [];
-  let moved = false;
   let numbered = 0;
   const turn = (partial) => ({
     commits: [],
@@ -45,19 +42,21 @@ export async function continuationHarness({ first, resumed }) {
       () => false
     );
     return {
-      ...turn(first({ moveHead: () => (moved = true), committed })),
+      ...turn(first({ moveHead, committed })),
       resume: async (prompt, resumeOptions) => {
         calls.push({ kind: "resume", prompt, resumeOptions });
         calls.at(-1).tempDirectoryExists = await stat(tempDirectory).then(
           () => true,
           () => false
         );
-        return turn(resumed({ moveHead: () => (moved = true), committed }));
+        return turn(resumed({ moveHead, committed }));
       },
     };
   });
-  const startHead = await harness.runner.readHead();
-  harness.runner.readHead = async () => (moved ? committed : startHead);
+  // The model's commit moves the task branch head the sandbox reports.
+  const moveHead = () => {
+    harness.sandbox.head = committed;
+  };
   harness.context.captureEvidence = async (item) => {
     harness.evidence.push(item);
     numbered += 1;

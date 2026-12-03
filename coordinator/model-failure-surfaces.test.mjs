@@ -56,21 +56,21 @@ async function withFixture(body) {
   }
 }
 
-// The real runner, its sandbox replaced by `agent`. Everything is bound to the engine's own run repository.
+// The real runner, its sandbox's model replaced by `agent`. The engine's context roots it in the run's own repository,
+// whose task branch head the sandbox reports.
 function failingRunnerFactory(agent, cleanups) {
   return async (options, task, stateDirectory) => {
     const harness = await agentPhaseHarness(agent, {
       task: { ...task, input: { head: "1".repeat(40) } },
+      branch: options.branch,
       modelSelection: options.modelSelection,
       model: options.model,
       diagnosticsDirectory: join(stateDirectory, "diagnostics", task.id),
     });
     cleanups.push(harness.cleanup);
-    delete harness.runner.writeDiagnostic;
-    harness.runner.adoptRunRepository = () => {};
     return {
       run: (phase, context) => {
-        harness.runner.readHead = async () => context.currentHead;
+        harness.sandbox.head = context.currentHead;
         return harness.runner.run(phase, context);
       },
     };

@@ -1,8 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
@@ -75,7 +74,6 @@ async function checksRun(extra) {
       [],
       { setup: ["npm ci"], ...extra }
     );
-    runner.prepareCheckEnvironment = async () => tmpdir();
     const result = await runner.run("checks", {
       currentHead: fixture.head,
       checkAttempt: 1,
@@ -126,9 +124,9 @@ async function reviewRun(extra, { rollout }) {
       iterations: [{ sessionId: "sess-1" }],
     };
   }, extra);
-  rolloutPath = join(harness.runtimeDirectory, "rollout-1-sess-1.jsonl");
-  harness.runner.findCodexSession = async (id) =>
-    id === "sess-1" ? { path: rolloutPath } : undefined;
+  // Sandcastle copies the turn's rollout under the task's Codex home, where the runner looks it up by its session id.
+  await mkdir(join(harness.codexHome, "sessions"), { mode: 0o700 });
+  rolloutPath = join(harness.codexHome, "sessions", "rollout-1-sess-1.jsonl");
   harness.context.observation = (fact) => facts.push(fact);
   try {
     await harness.runner.run("review", harness.context);

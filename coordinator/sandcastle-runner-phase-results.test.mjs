@@ -13,19 +13,20 @@ test("implementation passes summary, choices and blocker through, and a question
     choices: ["chose A"],
     blocker: "needs B",
   };
-  const reply = (result) => async () => ({
-    stdout: `<factory-result>${JSON.stringify(result)}</factory-result>`,
-    commits: [{ sha: edited }],
-    iterations: [{}],
-  });
+  // The model commits `edited`, so the task branch head reads as moved once it has run.
+  const reply = (result) => async () => {
+    harness.sandbox.head = edited;
+    return {
+      stdout: `<factory-result>${JSON.stringify(result)}</factory-result>`,
+      commits: [{ sha: edited }],
+      iterations: [{}],
+    };
+  };
 
   let harness = await agentPhaseHarness(
     reply({ result: "implemented", ...narrative })
   );
   try {
-    const original = harness.runner.readHead;
-    let reads = 0;
-    harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
     assert.deepEqual(
       await harness.runner.run("implementation", harness.context),
       { result: "implemented", head: edited, ...narrative }
@@ -38,9 +39,6 @@ test("implementation passes summary, choices and blocker through, and a question
     reply({ result: "question", questions: ["which?"], ...narrative })
   );
   try {
-    const original = harness.runner.readHead;
-    let reads = 0;
-    harness.runner.readHead = async () => (reads++ === 0 ? original() : edited);
     assert.deepEqual(
       await harness.runner.run("implementation", harness.context),
       {
@@ -56,12 +54,16 @@ test("implementation passes summary, choices and blocker through, and a question
 });
 
 test("a question after uncommitted edits is a blocked result carrying a diff summary, not an error", async () => {
-  const harness = await agentPhaseHarness(async () => ({
-    stdout:
-      '<factory-result>{"result":"question","questions":["Which tree?"],"blocker":"Unsure","summary":"Partial"}</factory-result>',
-    commits: [],
-    iterations: [{}],
-  }));
+  // The model leaves uncommitted edits in the task worktree.
+  const harness = await agentPhaseHarness(async () => {
+    harness.sandbox.status = " M lib/a.py\n?? lib/new.py";
+    return {
+      stdout:
+        '<factory-result>{"result":"question","questions":["Which tree?"],"blocker":"Unsure","summary":"Partial"}</factory-result>',
+      commits: [],
+      iterations: [{}],
+    };
+  });
   const baseProbe = harness.state.probeResult;
   harness.state.probeResult = (command) =>
     command === "git diff --stat HEAD"
@@ -73,9 +75,6 @@ test("a question after uncommitted edits is a blocked result carrying a diff sum
         }
       : baseProbe(command);
   try {
-    let calls = 0;
-    harness.runner.readWorkingTreeStatus = async () =>
-      calls++ === 0 ? "" : " M lib/a.py\n?? lib/new.py";
     const result = await harness.runner.run("implementation", harness.context);
     assert.equal(result.result, "question");
     assert.deepEqual(result.questions, ["Which tree?"]);
@@ -88,14 +87,16 @@ test("a question after uncommitted edits is a blocked result carrying a diff sum
 });
 
 test("a failure after the model committed, other than the source git guard, keeps its summary and the head", async () => {
-  const harness = await committedModelHarness(async (_options, committed) => ({
-    stdout:
-      '<factory-result>{"result":"implemented","summary":"Added the loader."}</factory-result>',
-    commits: [{ sha: committed }],
-    iterations: [{}],
-  }));
-  harness.runner.readWorkingTreeStatus = async () =>
-    harness.modelHasRun ? " M loader.mjs" : "";
+  // The model commits and also leaves an uncommitted edit.
+  const harness = await committedModelHarness(async (_options, committed) => {
+    harness.sandbox.status = " M loader.mjs";
+    return {
+      stdout:
+        '<factory-result>{"result":"implemented","summary":"Added the loader."}</factory-result>',
+      commits: [{ sha: committed }],
+      iterations: [{}],
+    };
+  });
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),

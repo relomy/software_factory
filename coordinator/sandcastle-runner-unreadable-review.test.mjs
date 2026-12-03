@@ -23,9 +23,9 @@ test("a review rejected for uncommitted changes keeps both review fields in the 
   t.after(() => rm(stateDirectory, { recursive: true, force: true }));
   const summary = "Reviewed the loader.";
   const details = "Checked the fallback path.";
-  let modelRan = false;
+  // The reviewer leaves an uncommitted edit in the task worktree.
   const harness = await agentPhaseHarness(async () => {
-    modelRan = true;
+    harness.sandbox.status = " M loader.mjs";
     return {
       stdout: block(JSON.stringify({ result: "reviewed", summary, details })),
       commits: [],
@@ -33,9 +33,7 @@ test("a review rejected for uncommitted changes keeps both review fields in the 
     };
   });
   t.after(harness.cleanup);
-  harness.runner.readWorkingTreeStatus = async () =>
-    modelRan ? " M loader.mjs" : "";
-  const startHead = await harness.runner.readHead();
+  const startHead = harness.head;
   const phaseRunner = {
     async run(phase, context) {
       if (phase === "implementation")
@@ -79,7 +77,7 @@ test("a review whose result is unreadable after the model committed ends needs-h
     commits: [{ sha: committed }],
     iterations: [{}],
   }));
-  const startHead = await harness.runner.readHead();
+  const startHead = harness.head;
   const comments = [];
   const client = {
     listComments: async () => comments,
@@ -151,7 +149,7 @@ test("issue 78's review with no block, resumed with still no block, fails the re
     first: () => ({ stdout: interim }),
     resumed: () => ({ stdout: "Still working on it." }),
   });
-  const startHead = await harness.runner.readHead();
+  const startHead = harness.head;
   const phaseRunner = {
     async run(phase, context) {
       if (phase === "implementation")

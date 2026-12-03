@@ -9,9 +9,29 @@ import {
   resolveModelSelection,
 } from "../model-selection.mjs";
 import { privateGitSetup } from "../private-git-setup.ts";
+import { openSourceGitGuard } from "../source-git-guard.mjs";
 
-// One limit for every setup and check command, so a repo cannot tune it per command.
+// One limit for every setup and check command, so a repo cannot tune it per command. The code that builds the runner
+// may set another with the `commandTimeoutMs` option (the CLI does not; tests do, to time out in milliseconds).
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
+
+// What the runner uses of the guard for the source checkout's git data (see source-git-guard.mjs): the mounts and env
+// its sandboxes get, and the guarded region around a phase.
+interface SourceGitGuard {
+  readOnlyMounts: unknown[];
+  sandboxEnv: Record<string, string>;
+  around: <T>(
+    work: () => Promise<T>,
+    options: { onInformational?: unknown }
+  ) => Promise<T>;
+}
+
+// Opens that guard, once per runner; `git` runs in the source checkout. `openSourceGitGuard` in production; a test with
+// no source checkout to guard passes one that runs the work unguarded.
+type OpenGuard = (options: {
+  git: (args: string[]) => string;
+  taskBranch: string;
+}) => Promise<SourceGitGuard>;
 
 type Selection = { provider: string; model: string } | null;
 // `resolveModelSelection` is untyped JavaScript and the typed lint reads its result as an error type; this is what it
@@ -45,6 +65,7 @@ interface Options {
   cacheDirectory: string | undefined;
   runtimeDirectory: string | undefined;
   deadlineMinutes?: number;
+  commandTimeoutMs?: number;
   exploration?: boolean;
   runRepository?: unknown;
   recordTaskWorkspace?: unknown;
@@ -52,9 +73,10 @@ interface Options {
   resolveGitTool?: typeof resolveCommandLineToolsGit;
   sandboxProvider?: unknown;
   requiresTerminationConfirmation?: (provider: unknown) => boolean;
+  openSourceGitGuard?: OpenGuard;
 }
 
-// The 28 runner fields the constructor writes, and nothing else: the runner class satisfies this structurally.
+// The 29 runner fields the constructor writes, and nothing else: the runner class satisfies this structurally.
 interface Configured {
   task: Options["task"];
   sourceRepositoryPath: string;
@@ -84,6 +106,7 @@ interface Configured {
   codexSessionStorage: { hostSessionsDir: string; sandboxSessionsDir: string };
   findCodexSession: (id: string) => unknown;
   claudeSessionStorage: { hostProjectsDir: string };
+  openSourceGitGuard: OpenGuard;
 }
 
 export function configureRunner(
@@ -106,6 +129,7 @@ export function configureRunner(
     cacheDirectory,
     runtimeDirectory,
     deadlineMinutes = 15,
+    commandTimeoutMs = COMMAND_TIMEOUT_MS,
     exploration = false,
     runRepository,
     recordTaskWorkspace,
@@ -113,6 +137,7 @@ export function configureRunner(
     resolveGitTool = resolveCommandLineToolsGit,
     sandboxProvider = seatbelt,
     requiresTerminationConfirmation = () => false,
+    openSourceGitGuard: openGuard = openSourceGitGuard,
   }: Options
 ) {
   if (typeof task.request !== "string" || task.request.trim().length === 0) {
@@ -187,7 +212,7 @@ export function configureRunner(
   runner.exploration = exploration;
   runner.runRepository = runRepository;
   runner.recordTaskWorkspace = recordTaskWorkspace;
-  runner.commandTimeoutMs = COMMAND_TIMEOUT_MS;
+  runner.commandTimeoutMs = commandTimeoutMs;
   runner.deadlineMinutes = deadlineMinutes;
   runner.diagnosticsDirectory = resolve(diagnosticsDirectory);
   runner.runId = runId;
@@ -211,4 +236,5 @@ export function configureRunner(
     // otherwise redirect the native host copy through a symlink.
     hostProjectsDir: join(runner.diagnosticsDirectory, "claude-sessions"),
   };
+  runner.openSourceGitGuard = openGuard;
 }

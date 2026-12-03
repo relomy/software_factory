@@ -2,10 +2,8 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
-import { stubChecksSandbox } from "./sandcastle-runner-fixtures.mjs";
 
 test("the checks phase is guarded: a check that moves a source branch fails the run with the diff", async () => {
   const harness = await agentPhaseHarness(async () => ({}));
@@ -14,17 +12,18 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
     const head = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
       encoding: "utf8",
     }).trim();
-    harness.runner.prepareCheckEnvironment = async () => tmpdir();
-    stubChecksSandbox(harness.runner);
-    harness.runner.execWithDeadline = async () => {
-      execFileSync("git", ["-C", source, "tag", "planted"]);
-      execFileSync("git", [
-        "-C",
-        source,
-        "update-ref",
-        "refs/remotes/origin/main",
-        head,
-      ]);
+    // The check moves a source branch and leaves an informational ref behind.
+    harness.state.probeResult = (command) => {
+      if (command.endsWith(" npm test")) {
+        execFileSync("git", ["-C", source, "tag", "planted"]);
+        execFileSync("git", [
+          "-C",
+          source,
+          "update-ref",
+          "refs/remotes/origin/main",
+          head,
+        ]);
+      }
       return { exitCode: 0, stdout: "ok", stderr: "" };
     };
     const notes = [];
@@ -125,7 +124,7 @@ test("a guard failure after the model committed keeps the model's summary and th
       "tag",
       "planted",
     ]);
-    harness.modelHasRun = true;
+    harness.sandbox.head = committed;
     return {
       stdout:
         '<factory-result>{"result":"implemented","summary":"Added the loader.","choices":["YAML"]}</factory-result>',
@@ -133,9 +132,6 @@ test("a guard failure after the model committed keeps the model's summary and th
       iterations: [{}],
     };
   });
-  const startHead = await harness.runner.readHead();
-  harness.runner.readHead = async () =>
-    harness.modelHasRun ? committed : startHead;
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),

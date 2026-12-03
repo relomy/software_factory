@@ -52,21 +52,27 @@ export function fillPlaceholders(value, key, prTemplate) {
 // by `reply` (stdout plus the commit it makes). Every other phase is a fixture, so the engine's own
 // validation sees exactly what the real runner returned.
 export async function runWithRealRunner(phaseUnderTest, reply) {
-  let current;
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
   let pending;
-  const harness = await agentPhaseHarness(async () => {
+  const model = async () => {
     const commit = pending.commit ? nextHead() : undefined;
-    if (commit) current = commit;
+    if (commit) setHead(commit);
     return {
       stdout: `<factory-result>${JSON.stringify(pending.result)}</factory-result>`,
       commits: commit ? [{ sha: commit }] : [],
       iterations: [{}],
     };
-  });
-  current = await harness.runner.readHead();
-  harness.runner.readHead = async () => current;
+  };
+  const harness = await agentPhaseHarness(model);
+  // The harness whose runner runs the phase under test; Explore builds its own runner for the task it made.
+  let real = harness;
+  let current = harness.head;
+  // A fixture phase's commit and the model's both move the task branch head the sandbox reports.
+  const setHead = (head) => {
+    current = head;
+    real.sandbox.head = head;
+  };
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-real-runner-"));
   const calls = [];
   const published = new Map();
@@ -98,11 +104,11 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
     async run(phase, context) {
       if (phase === phaseUnderTest) {
         pending = reply(context);
-        return harness.runner.run(phase, context);
+        return real.runner.run(phase, context);
       }
 
       if (phase === "implementation") {
-        current = nextHead();
+        setHead(nextHead());
         return {
           result: "implemented",
           head: current,
@@ -164,8 +170,13 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
               return { id: 1 };
             },
           }),
+          // A runner for the task Explore made, in the same source checkout.
           createPhaseRunner: async (_options, explorationTask) => {
-            harness.runner.task = explorationTask;
+            real = await agentPhaseHarness(model, {
+              task: explorationTask,
+              repositoryPath: repo,
+            });
+            real.sandbox.head = current;
             return phaseRunner;
           },
         }
@@ -184,7 +195,7 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
         id: "real-runner",
         title: "Task",
         request: "Do it.",
-        input: { head: await harness.runner.readHead() },
+        input: { head: current },
       },
       phaseRunner,
       stateDirectory,
@@ -193,6 +204,7 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
     return { state, calls };
   } finally {
     await harness.cleanup();
+    if (real !== harness) await real.cleanup();
     await rm(stateDirectory, { recursive: true, force: true });
   }
 }

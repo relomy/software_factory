@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { fakeSandbox } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -37,7 +38,8 @@ export async function nativeFixture() {
   return { root, source, codexHome, head };
 }
 
-// The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved.
+// The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved. `extra`
+// adds options, and may replace the fixture worktree with its own `createWorktreeImpl`.
 export function nativeRunner(
   fixture,
   createSandbox,
@@ -55,10 +57,12 @@ export function nativeRunner(
     diagnosticsDirectory: join(fixture.root, "diagnostics"),
     cacheDirectory: join(fixture.root, "cache"),
     runtimeDirectory: join(fixture.root, "runtime"),
-    createWorktreeImpl: async (options) => {
-      worktreeOptions.push(options);
-      return { createSandbox, close: async () => {} };
-    },
+    createWorktreeImpl:
+      extra.createWorktreeImpl ??
+      (async (options) => {
+        worktreeOptions.push(options);
+        return { createSandbox, close: async () => {} };
+      }),
     resolveGitTool: () =>
       execFileSync("sh", ["-c", "command -v git"], {
         encoding: "utf8",
@@ -69,49 +73,31 @@ export function nativeRunner(
   });
 }
 
-// A model sandbox whose exec answers the runner's own git/env probes and records everything else.
+// A model sandbox whose exec answers the runner's own git/env probes and records everything else, which succeeds with
+// `setupResult`.
 export function setupSandbox(fixture, { setupResult = {} } = {}) {
-  const commands = [];
-  return {
-    commands,
-    async exec(command) {
-      if (command === "git rev-parse HEAD")
-        return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
-      if (command.startsWith("git status"))
-        return { exitCode: 0, stdout: "", stderr: "" };
-      if (command.startsWith("node -e"))
-        return { exitCode: 0, stdout: "[]", stderr: "" };
-      commands.push(command);
-      return { exitCode: 0, stdout: "", stderr: "", ...setupResult };
-    },
-    async close() {},
-  };
+  return fakeSandbox({
+    head: fixture.head,
+    answer: () => ({ exitCode: 0, stdout: "", stderr: "", ...setupResult }),
+  });
 }
 
 // A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
 export function checksSetupSandbox(testFixture) {
-  const sandbox = {
-    commands: [],
-    setupExit: 0,
-    setupStdout: "",
-    async exec(command) {
-      if (command === "git rev-parse HEAD")
-        return { exitCode: 0, stdout: `${testFixture.head}\n`, stderr: "" };
-      if (command.startsWith("git status"))
-        return { exitCode: 0, stdout: "", stderr: "" };
-      if (command.startsWith("node -e"))
-        return { exitCode: 0, stdout: "[]", stderr: "" };
-      sandbox.commands.push(command);
-      return command === "npm ci"
-        ? {
-            exitCode: sandbox.setupExit,
-            stdout: sandbox.setupStdout,
-            stderr: "",
-          }
-        : { exitCode: 0, stdout: "", stderr: "" };
-    },
-    async close() {},
-  };
+  const sandbox = Object.assign(
+    fakeSandbox({
+      head: testFixture.head,
+      answer: (command) =>
+        command === "npm ci"
+          ? {
+              exitCode: sandbox.setupExit,
+              stdout: sandbox.setupStdout,
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+    }),
+    { setupExit: 0, setupStdout: "" }
+  );
   return sandbox;
 }
 
@@ -122,18 +108,20 @@ export async function setupRunner(
 ) {
   const runner = nativeRunner(testFixture, async () => sandbox, [], {
     setup: ["npm ci"],
+    ...(commandTimeoutMs ? { commandTimeoutMs } : {}),
   });
-  if (commandTimeoutMs) runner.commandTimeoutMs = commandTimeoutMs;
-  // Check temp dirs are a Seatbelt concern with their own tests; the checks phase only needs a writable root.
-  runner.prepareCheckEnvironment = async () => tmpdir();
   await runner.open();
   sandbox.commands.length = 0;
   return runner;
 }
 
 // A real git worktree and a sandbox that really runs commands in it, so what setup leaves behind is real.
-// Like Sandcastle, closing leaves the worktree (and its branch) in place.
-export async function realGitRunner({ setup }) {
+// Like Sandcastle, closing leaves the worktree (and its branch) in place. `beforeWorktree` runs as the worktree is
+// asked for, before it exists.
+export async function realGitRunner({
+  setup,
+  beforeWorktree = async () => {},
+}) {
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
   const sandbox = {
@@ -150,8 +138,8 @@ export async function realGitRunner({ setup }) {
     },
     async close() {},
   };
-  const runner = nativeRunner(testFixture, async () => sandbox, [], { setup });
-  runner.createWorktree = async () => {
+  const createWorktreeImpl = async () => {
+    await beforeWorktree();
     execFileSync(
       "git",
       [
@@ -170,6 +158,10 @@ export async function realGitRunner({ setup }) {
       close: async () => {},
     };
   };
+  const runner = nativeRunner(testFixture, async () => sandbox, [], {
+    setup,
+    createWorktreeImpl,
+  });
   const sourceGit = (...args) =>
     execFileSync("git", ["-C", testFixture.source, ...args], {
       encoding: "utf8",
