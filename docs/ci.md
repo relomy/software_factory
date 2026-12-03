@@ -174,9 +174,12 @@ writer-token file variables; a test fails if this table or the workflow drifts
 from it. After checking out `main`, the "Resolve the forwarded repository" step
 runs it and refuses an unregistered repository or operation, and a missing or
 non-absolute variable, naming the variable, before anything else runs. It reads
-`${{ toJSON(vars) }}`, which holds repository variables (configuration, not
-secrets), and only from the `main` checkout. The "Validate the request" step
-before checkout still checks only the request's shape. If the fetch of the
+`${{ toJSON(vars) }}`, so every repository variable reaches that step's
+environment: repository variables must never hold secrets (paths and modes
+only; keep credentials in files on the runner or in Actions secrets). It runs
+only from the `main` checkout. The "Validate the request" step before checkout
+still checks only the request's shape; refusing an unregistered repository or
+operation now happens after checkout of `main`, not before it. If the fetch of the
 source's `main` fails, the error says the writer token may lack access to the
 repository, without printing the token.
 

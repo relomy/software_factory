@@ -125,7 +125,7 @@ export async function consumeForwardedRequest({
   return true;
 }
 
-async function prepareSourceCheckout(
+export async function prepareSourceCheckout(
   repository: string,
   checkout: string,
   access: { assertActive: (path: string) => void; env: NodeJS.ProcessEnv }

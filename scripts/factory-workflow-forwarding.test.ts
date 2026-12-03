@@ -109,7 +109,8 @@ test("docs/ci.md lists exactly the registered pairs and variables", () => {
     "utf8"
   );
   const rows = (ciDoc.split("### Forwarded requests")[1] ?? "")
-    .split("\n")
+    .split("### Request labels")[0]
+    ?.split("\n")
     .map((line) => /^\| `(relomy\/[^`]+)`\s+\| `(\w+)`\s+\|/u.exec(line))
     .filter((match) => match !== null)
     .map((match) => `${match[1]}:${match[2]}`);

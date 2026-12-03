@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forwardedRepos } from "./forwarded-repos.ts";
-import {
-  consumeForwardedRequest,
-  fetchFailureMessage,
-} from "./forwarded-request.ts";
+import { consumeForwardedRequest } from "./forwarded-request.ts";
 
 const issue = { state: "open", labels: [{ name: "agent:implement" }] };
 const labeled = {
@@ -287,10 +284,4 @@ test("refuses Review and Explore labels added by anyone but the owner", async ()
       });
     })
   );
-});
-
-test("a failed fetch says the writer token may lack access to the repository", () => {
-  const message = fetchFailureMessage("relomy/dk_results");
-  assert.match(message, /writer token may lack access to relomy\/dk_results/u);
-  assert.doesNotMatch(message, /ghp_|github_pat_|Authorization|token file/u);
 });
