@@ -48,5 +48,6 @@ A failing check blocks the commit or CI, so reviewers skip these.
 - Commit subject shape: `scripts/check-commit-subject.sh`. Formatting: `npm run format:check`. Moved paths in docs: `npm run docs:paths`.
 - Test portability, Node APIs for platform-dependent test commands: `scripts/test-portability.mjs`.
 - Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `npm ci --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
-- A split folder's modules are private to its parent file and the parent's tests (#504); no runtime import cycle, no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
+- A split folder's modules are private to its parent file and the parent's tests (#504); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
+- Import cycles: oxlint `import/no-cycle`, from `ts-standard`, through `npm run lint`.
 - The 300-line limit and every `any` value: the ratchet, `scripts/ratchet-cli.ts`. A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).

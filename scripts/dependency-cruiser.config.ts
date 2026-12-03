@@ -3,9 +3,9 @@
 // Each oversized parent keeps its extracted modules in one folder named after
 // it (#504). Only the parent file and the parent's own tests may import from
 // that folder. The folders need not exist: the rule matches nothing until a
-// file appears in one. Three more rules (#625) forbid runtime import cycles,
-// `coordinator/` importing `scripts/` outside the shared test support, and
-// production code importing test-only files.
+// file appears in one. Two more rules (#625) forbid `coordinator/` importing
+// `scripts/` outside the shared test support, and production code importing
+// test-only files. Import cycles are oxlint's `import/no-cycle`, not this check.
 //
 // Repo-local on purpose: this is a pilot, so it stays out of `ts-standard`
 // until the rule has proved itself.
@@ -82,17 +82,6 @@ const config: IConfiguration = {
       to: {
         path: `^(?:${splitFolders.join("|")})/`,
         pathNot: allowedTargets,
-      },
-    },
-    {
-      name: "no-runtime-import-cycle",
-      comment:
-        "Modules that load each other at runtime depend on evaluation order (#625). An `import type` edge is erased by Node's type stripping (docs/TESTING.md, Lint and typecheck), so a cycle through one passes, as with the `import/no-cycle` lint rule there. Move the shared code into a module both import.",
-      severity: "error",
-      from: {},
-      to: {
-        circular: true,
-        viaOnly: { dependencyTypesNot: ["type-only"] },
       },
     },
     {

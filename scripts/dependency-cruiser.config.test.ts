@@ -34,7 +34,7 @@ interface CruiseReport {
 
 // One scratch repository holding `files` (path -> source), cruised the way
 // `npm run boundaries` does. Returns the importers that broke `rule`, as
-// `importer -> imported`; a cycle reports its first edge.
+// `importer -> imported`.
 function violatingImporters(
   files: Record<string, string>,
   rule = "split-folder-is-private-to-its-parent"
@@ -169,38 +169,6 @@ test("another split folder's parent and files fail, and so do a test of another 
 
 const importingType = (specifier: string): string =>
   `import type { T } from ${JSON.stringify(specifier)};\nexport type U = T;\n`;
-
-test("a runtime import cycle fails, in either folder and through three files", () => {
-  assert.deepEqual(
-    violatingImporters(
-      {
-        "coordinator/a.mjs": importing("./b.ts"),
-        "coordinator/b.ts": importing("./a.mjs"),
-        "scripts/c.ts": importing("./d.ts"),
-        "scripts/d.ts": importing("./e.mjs"),
-        "scripts/e.mjs": importing("./c.ts"),
-      },
-      "no-runtime-import-cycle"
-    ),
-    ["coordinator/a.mjs -> coordinator/b.ts", "scripts/c.ts -> scripts/d.ts"]
-  );
-});
-
-test("a cycle through an `import type` edge passes, wherever the edge is", () => {
-  assert.deepEqual(
-    violatingImporters(
-      {
-        "coordinator/a.ts": importingType("./b.ts"),
-        "coordinator/b.ts": importing("./a.ts"),
-        "scripts/c.ts": importing("./d.ts"),
-        "scripts/d.ts": importing("./e.ts"),
-        "scripts/e.ts": importingType("./c.ts"),
-      },
-      "no-runtime-import-cycle"
-    ),
-    []
-  );
-});
 
 test("coordinator may import only the shared test support from scripts", () => {
   assert.deepEqual(
