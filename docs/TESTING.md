@@ -12,6 +12,8 @@ The suite is CPU-bound, about 750 CPU-seconds, with no single slow file (the slo
 
 A test that needs macOS-only tooling uses `testWithSeatbelt` from `coordinator/test-capabilities.ts`. That includes any test that reaches `resolveCommandLineToolsGit` (`/usr/bin/xcrun`), such as publication validation.
 
+The unit runner preloads a `globalThis.fetch` guard via `NODE_OPTIONS` for both test workers and the Node subprocesses they spawn. Fetches to hosts other than `localhost`, `127.0.0.1` and `[::1]` fail with `Unit tests may not reach the network (<host>). Inject a fake fetch.` The guard applies to `fetch` calls. Raw sockets, `node:http`, `node:https` and network access by `git` or `gh` subprocesses are outside its scope.
+
 ## Unit-test time budgets
 
 The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run on the unsandboxed macOS CI host.

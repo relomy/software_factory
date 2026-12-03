@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url)
 );
+const fetchGuard = new URL("./run-unit-tests/fetch-guard.ts", import.meta.url);
 
 // The incident baseline took 71 s (slowest passing test 12.9 s).
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
@@ -73,6 +74,12 @@ export async function runUnitTests(
           ...process.env,
           GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
+          NODE_OPTIONS: [
+            process.env.NODE_OPTIONS,
+            `--import=${fetchGuard.href}`,
+          ]
+            .filter(Boolean)
+            .join(" "),
           TEMP: temporary,
           TMP: temporary,
           TMPDIR: temporary,
