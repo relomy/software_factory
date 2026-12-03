@@ -6,10 +6,6 @@
 //   client.updateComment(issue, id, body) -> { id }
 // The reporter itself only enforces the writer-credential policy (credential.ts); it never shells out to
 // `gh` and never reads ambient credentials.
-import {
-  savedCommitCommands,
-  unreadableReviewNote,
-} from "./ended-run-text.mjs";
 import { fenceFor, neutralizeMarkers } from "./markers.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
@@ -22,6 +18,10 @@ import {
   reportMarker,
   createIssueReporter,
 } from "./report/issue-reporter.ts";
+import {
+  invalidResultLines,
+  unreadableReviewLines,
+} from "./report/unusable-result.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -320,133 +320,6 @@ function renderRunReport(state, marker) {
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
-}
-
-// The phase whose `<factory-result>` block was still invalid after the resume, as the engine recorded it.
-function invalidResultEntry(state) {
-  return [...(state.history ?? [])]
-    .reverse()
-    .find((item) => item.status === "invalid-result");
-}
-
-// A turn's position among all recorded turns, not among those that left evidence.
-function turnLabel(index, total) {
-  if (total <= 1) return "turn";
-  return index === 0 ? "first turn" : "resumed turn";
-}
-
-// The error, every raw block (fenced longer than any backtick run inside it) and the evidence paths of an unusable
-// result. The raw text is evidence for the human only: nothing in it is used. Both are untrusted text in a comment
-// body, so each is marker-neutralized (see `neutralizeMarkers`).
-function rawResultLines({ error, blocks, turns }) {
-  const lines = [`Error: ${neutralizeMarkers(error)}`];
-  blocks.forEach((rawBlock, index) => {
-    const block = neutralizeMarkers(rawBlock);
-    const fence = fenceFor(block);
-    lines.push(
-      "",
-      blocks.length > 1
-        ? `Raw block ${index + 1} of ${blocks.length}:`
-        : "Raw block:",
-      "",
-      fence,
-      block,
-      fence
-    );
-  });
-  lines.push(
-    "",
-    "Evidence (relative to the state directory):",
-    ...turns
-      .map((turn, index) => ({ turn, index }))
-      .filter(({ turn }) => turn.evidence)
-      .map(
-        ({ turn, index }) =>
-          `- ${turnLabel(index, turns.length)}: ${turn.evidence}`
-      ),
-    ""
-  );
-  return lines;
-}
-
-// A review whose result was unreadable and left no reviewer commit: the factory finished its own steps, so the run
-// is `human-review`, but only the structured verdict is missing and the pull request was not marked ready.
-function unreadableReviewLines(state) {
-  return [
-    unreadableReviewNote(state),
-    "",
-    ...rawResultLines(invalidResultEntry(state).invalidResult),
-  ];
-}
-
-// An implementation, correction or review phase whose `<factory-result>` block was still invalid after the resume.
-// The summary, the choices and the head come from elsewhere (git, the checks): never from the damaged text.
-function invalidResultLines(state) {
-  const entry = invalidResultEntry(state);
-  const lines = [
-    `This run stopped because the model's result report was unusable and nothing from it was used. The coordinator did not judge the model's code from it; it kept only what git and its own checks show. The ${entry.phase} phase's <factory-result> block was still invalid after the one resume.`,
-    "",
-    ...rawResultLines(entry.invalidResult),
-  ];
-  const head = entry.modelWork?.head;
-  if (!head) {
-    lines.push(
-      "The model's head did not move, so there is nothing to check or preserve."
-    );
-    return lines;
-  }
-  lines.push(
-    entry.phase === "review"
-      ? `The reviewer left commit ${head} on the local task branch. No final checks ran on it, and nothing was pushed or published.`
-      : entry.checksError
-        ? `The model left commit ${head} on the local task branch. The configured checks could not complete on it (${neutralizeMarkers(entry.checksError)}), so nothing is known about whether it passes. Nothing was pushed or published.`
-        : `The model left commit ${head} on the local task branch. The configured checks ran on it, once, with no correction. Nothing was pushed or published.`
-  );
-  if (entry.commits?.length)
-    lines.push(
-      "",
-      `The ${entry.phase} phase made ${entry.commits.length} ${entry.commits.length === 1 ? "commit" : "commits"}: ${entry.commits.map(({ sha }) => sha).join(", ")}.`
-    );
-  if (entry.phase === "review") lines.push(...reviewEndLines(state));
-  const { repositoryPath, branch, runner } = state.executionConfig ?? {};
-  if (head === state.publication?.commit) {
-    lines.push("", "That commit is already on the remote.");
-  } else if (runner === "sandcastle" && repositoryPath && branch) {
-    // The reviewer's commit sits on the published head, so it goes to the pull request's own branch.
-    const commands = savedCommitCommands(state, {
-      repositoryPath,
-      branch,
-      pushBranch: state.publication?.branch,
-    });
-    lines.push(
-      "",
-      "Keep the commit on a local branch first (the cleanup deletes the task branch):",
-      "",
-      "```",
-      commands.preserve,
-      "```",
-      "",
-      "Then, to publish it, push it deliberately (the coordinator never does):",
-      "",
-      "```",
-      commands.push,
-      "```"
-    );
-  }
-  return lines;
-}
-
-// What a review end that did not complete left on the pull request.
-function reviewEndLines(state) {
-  const { comment } = state.unreadableReview ?? {};
-  if (!state.publication?.pullRequest)
-    return ["No pull request exists, so no comment was posted."];
-  return [
-    "The pull request was left as it was: not edited, not marked ready, and with no usual review comment.",
-    comment?.status === "posted"
-      ? "The raw block was posted on the pull request as a comment."
-      : `The raw block could not be posted on the pull request as a comment (${comment?.error ?? "no comment was written"}).`,
-  ];
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.
