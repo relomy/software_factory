@@ -24,7 +24,7 @@ export const forwardedRepos: Readonly<
     writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
   },
   "relomy/dk_results": {
-    operations: ["explore"],
+    operations: ["implement", "explore", "review"],
     checkoutVariable: "FACTORY_RESULTS_CHECKOUT",
     writerTokenFileVariable: "FACTORY_RESULTS_WRITER_TOKEN_FILE",
   },

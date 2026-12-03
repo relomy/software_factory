@@ -188,7 +188,9 @@ repository, without printing the token.
 | `relomy/dk_dashboard` | `implement` | issue         |
 | `relomy/dk_dashboard` | `explore`   | issue         |
 | `relomy/dk_dashboard` | `review`    | pull request  |
+| `relomy/dk_results`   | `implement` | issue         |
 | `relomy/dk_results`   | `explore`   | issue         |
+| `relomy/dk_results`   | `review`    | pull request  |
 
 The sender calls `workflow_dispatch` with `ref: main` and these string inputs,
 and no others:
@@ -260,7 +262,13 @@ For DK Results, use a separate clean `main` checkout with
 `https://github.com/relomy/dk_results.git` as its sole origin fetch and push URL.
 Set `FACTORY_RESULTS_CHECKOUT` and `FACTORY_RESULTS_WRITER_TOKEN_FILE` in
 Software Factory to the absolute paths of that checkout and the DK Results
-writer token file. Explore needs Contents read and Issues write for DK Results.
+writer token file. Explore needs Contents read and Issues write for DK Results;
+Implement and Review need Contents, Issues and Pull requests read and write, as
+in the table above, with no Workflows permission. The DK Results sender uses the
+same shape as Dashboard's: `issues` for Implement and Explore, and
+`pull_request_target` for Review from a same-repository head. DK Results is
+public, so its sender never checks out pull request code. DK Results has no
+browser target, so its Review runs without the browser.
 Provision the separate Software Factory Actions write credential in the DK
 Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`,
 the [private setup grant](coordinator/private-git-setup.md) for the locked
@@ -268,9 +276,9 @@ the [private setup grant](coordinator/private-git-setup.md) for the locked
 [activity labels](coordinator/issue-activity.md#what-the-label-means) in DK Results.
 
 An existing label generates no event when the forwarder goes live. To request
-Explore on an already labeled issue, the owner can manually dispatch on
-`main` with `operation=explore`, `target_repo=relomy/dk_results` and the
-issue number. The receiver checks that the latest Explore label event came
+an operation on an already labeled issue or pull request, the owner can manually dispatch on
+`main` with the `operation`, `target_repo=relomy/dk_results` and the
+issue or pull request number. The receiver checks that the latest request label event came
 from the owner before it consumes the label. To exercise automatic
 forwarding instead, remove and reapply the label after both workflows and
 credentials are in place.
