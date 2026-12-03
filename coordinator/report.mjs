@@ -17,6 +17,7 @@ import {
   createIssueReporter,
 } from "./report/issue-reporter.ts";
 import { appendStatusExplanation } from "./report/status-explanation.ts";
+import { appendVerifiedFacts } from "./report/verified-facts.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
@@ -150,89 +151,7 @@ function renderRunReport(state, marker) {
       ...state.findings.map((finding) => `- ${finding}`)
     );
 
-  lines.push("", "### Verified facts", "");
-  if (state.writerIdentity)
-    lines.push(`- ${describeWriterIdentity(state.writerIdentity)}`);
-  if (state.startingCommit)
-    lines.push(`- Starting commit: ${state.startingCommit}`);
-  const commits = taskCommits(state);
-  lines.push(...commits.lines);
-  if (state.currentHead && state.currentHead !== state.startingCommit)
-    lines.push(`- Result commit: ${state.currentHead}`);
-  // The branch the model worked on (Sandcastle runs only), at the last commit a phase made; the publication
-  // branch below is a different ref.
-  const taskBranch =
-    state.executionConfig?.runner === "sandcastle"
-      ? state.executionConfig.branch
-      : null;
-  if (taskBranch)
-    lines.push(
-      `- Task branch: ${taskBranch}${commits.head ? ` at ${commits.head}` : ""}`
-    );
-  if (state.sandboxHooks && state.sandboxHooks.outcome !== "unavailable")
-    lines.push(`- ${describeSandboxHooks(state.sandboxHooks)}`);
-  if (
-    state.sandcastleIgnore &&
-    state.sandcastleIgnore.outcome !== "present-incomplete"
-  )
-    lines.push(`- ${describeSandcastleIgnore(state.sandcastleIgnore)}`);
-  for (const { commit, paths } of state.hookBypass?.hookChanges ?? [])
-    lines.push(`- Hook files changed in ${commit}: ${paths.join(", ")}`);
-  const { branch, pullRequest } = state.publication ?? {};
-  if (branch) lines.push(`- Branch: ${branch}`);
-  if (pullRequest)
-    lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
-  const check = state.checkAttempts?.at(-1);
-  if (check) {
-    const previous =
-      check.attempt > 1
-        ? [...(state.checkAttempts ?? [])]
-            .reverse()
-            .find((attempt) => attempt.attempt === check.attempt - 1)
-        : undefined;
-    let attemptNote = "";
-    if (check.attempt !== undefined) {
-      const reviewCommit = state.reviewedHeads?.some(
-        (review) =>
-          review.head === previous?.head &&
-          review.resultHead === check.head &&
-          review.head !== review.resultHead
-      );
-      if (previous?.result === "passed" && previous.head !== check.head) {
-        const reason = reviewCommit
-          ? "re-checked after review commit"
-          : "re-checked";
-        attemptNote = ` (${reason}; attempt ${previous.attempt} passed on ${previous.head})`;
-      } else if (previous?.result === "failed")
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
-      else if (previous)
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
-      else attemptNote = ` (coordinator check attempt ${check.attempt})`;
-    }
-    lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
-    );
-  } else lines.push("- Checks were not run.");
-  // Attribution comes from re-running the checks on the starting commit, never from the model's text.
-  for (const attempt of state.checkAttempts ?? [])
-    for (const {
-      check: checkResult,
-      attribution,
-      reason,
-      evidence,
-    } of attempt.attribution ?? [])
-      lines.push(
-        attribution === "unknown"
-          ? `- Failing check ${checkResult}: unknown at commit ${attempt.head}${unknownReasonText(reason, evidence)}`
-          : `- Failing check ${checkResult}: ${attribution} at commit ${attempt.head} (verified by re-running the checks on the starting commit${attribution === "pre-existing" ? "; not corrected" : ""})`
-      );
-  const review = [...(state.history ?? [])]
-    .reverse()
-    .find((entry) => entry.phase === "review" && entry.status === "completed");
-  if (review)
-    lines.push(
-      `- Review ${review.result.result} commit ${review.result.reviewedHead}`
-    );
+  appendVerifiedFacts(lines, state);
 
   lines.push("", "### Phases recorded", "");
   for (const entry of state.history ?? []) {
@@ -253,76 +172,4 @@ function continuationCause(kind) {
   return kind === "invalid"
     ? "its <factory-result> block could not be used"
     : "its turn had no <factory-result> block";
-}
-
-// What follows a commit of a phase that did not complete, by the phase's recorded status.
-const PHASE_END_NOTES = {
-  failed: " (the phase then failed)",
-  "invalid-result": " (its result report was then unusable)",
-};
-
-const COMMIT_LABELS = {
-  implementation: "Implementation",
-  correction: "Correction",
-  review: "Reviewer",
-};
-
-// Every commit the run's phases made, in order, from the recorded phase results, and the last of them. A reviewer
-// commit is a review result head that differs from the head the review looked at (an unchanged head is recorded
-// for writers-on runs too). A phase that failed after the model committed (the source git guard fires after the
-// model finished) keeps that work as `modelWork`; it is reported as a commit of that phase.
-function taskCommits(state) {
-  const lines = [];
-  let head = state.startingCommit;
-  let last;
-  for (const { phase, status, result, modelWork } of state.history ?? []) {
-    const label = COMMIT_LABELS[phase];
-    const recorded = status === "completed" ? result : modelWork;
-    if (!label || !recorded?.head) continue;
-    if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
-      continue;
-    lines.push(
-      `- ${label} commit: ${recorded.head}${PHASE_END_NOTES[status] ?? ""}`
-    );
-    head = recorded.head;
-    last = recorded.head;
-  }
-  return { lines, head: last };
-}
-
-// Why an `unknown` failure has no baseline, in plain words with the evidence (recorded by check-attribution.mjs).
-// Empty for a state recorded before reasons existed. It never claims the starting commit is red: unknown means no
-// check result on it says anything.
-function unknownReasonText(reason, evidence) {
-  const short = String(evidence?.commit ?? "").slice(0, 7);
-  switch (reason) {
-    case "baseline-setup-failed": {
-      const how =
-        evidence.timedOutAfterMs === undefined
-          ? evidence.exitCode === undefined
-            ? "failed"
-            : `exited ${evidence.exitCode}`
-          : `timed out after ${evidence.timedOutAfterMs}ms`;
-      return `: setup failed on ${short} (\`${evidence.command}\` ${how}), so no check ran on the starting commit`;
-    }
-    case "baseline-error":
-      return `: the re-run on the starting commit ${short} failed to complete (${evidence.message})`;
-    case "baseline-question":
-      return `: the re-run on the starting commit ${short} asked a question instead of finishing`;
-    case "no-baseline":
-      return `: the head is the starting commit ${short}, so there is no baseline to compare with`;
-    default:
-      return "";
-  }
-}
-
-function describeWriterIdentity({ mode, login }) {
-  if (mode === "none")
-    return "Writer identity: none (--no-writers; no GitHub writes were made)";
-  if (mode === "github-app")
-    return `Writer identity: GitHub App installation token (bot login: ${login})`;
-  const gh = login ? `gh login: ${login}` : "gh login not resolved";
-  if (mode === "explicit-credential")
-    return `Writer identity: explicit scoped credential (${gh})`;
-  return `Writer identity: gh fallback (${login ? "current " : ""}${gh})`;
 }

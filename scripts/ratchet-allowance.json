@@ -416,7 +416,6 @@
     "typescript-only": 1
   },
   "coordinator/report.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/resolved-model-observation.ts": {
