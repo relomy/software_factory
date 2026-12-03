@@ -103,15 +103,11 @@ function bodyFileArgument(argv) {
 
 const readBodyFile = (path) => readFileSync(path === "-" ? 0 : path, "utf8");
 
-export async function main({
-  argv = process.argv.slice(2),
-  env = process.env,
-  fetchJson = fetch,
-  readFile = readBodyFile,
-  error = console.error,
-} = {}) {
+// The GitHub REST client for `env`: `get("issues/5")` requests that path of
+// `GITHUB_REPOSITORY`. The hook (`pr-reference-hook.ts`) builds its own.
+export function createApi(env, fetchJson = fetch) {
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
-  const get = (path) => {
+  return (path) => {
     if (!env.GITHUB_REPOSITORY)
       throw new Error(
         "GITHUB_REPOSITORY (owner/name) is needed to look up an unmarked #N."
@@ -127,6 +123,31 @@ export async function main({
       },
     });
   };
+}
+
+// Whether `#number` is a pull request. Throws when the API cannot say.
+export function createIsPullRequest(get) {
+  return async (number) => {
+    const response = await get(`issues/${number}`);
+    if (!response.ok)
+      throw new Error(
+        `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+      );
+    return Boolean((await response.json()).pull_request);
+  };
+}
+
+export const unmarkedReferenceMessage = (number) =>
+  `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`;
+
+export async function main({
+  argv = process.argv.slice(2),
+  env = process.env,
+  fetchJson = fetch,
+  readFile = readBodyFile,
+  error = console.error,
+} = {}) {
+  const get = createApi(env, fetchJson);
   try {
     const bodyFile = bodyFileArgument(argv);
     let body;
@@ -143,19 +164,8 @@ export async function main({
     } else {
       body = readFile(bodyFile);
     }
-    const invalid = await checkIssueReferences(body, async (number) => {
-      const response = await get(`issues/${number}`);
-      if (!response.ok)
-        throw new Error(
-          `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
-        );
-      return Boolean((await response.json()).pull_request);
-    });
-    for (const number of invalid) {
-      error(
-        `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`
-      );
-    }
+    const invalid = await checkIssueReferences(body, createIsPullRequest(get));
+    for (const number of invalid) error(unmarkedReferenceMessage(number));
     return invalid.length ? 1 : 0;
   } catch (failure) {
     error(failure.message);
