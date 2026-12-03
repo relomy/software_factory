@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import type { MainDeps } from "./cli-config-fixtures.ts";
+import { gitChildEnv } from "./git-env.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type RunContext = {
@@ -23,7 +24,11 @@ type SourcePaths = {
 };
 
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 export async function withSource(body: (paths: SourcePaths) => Promise<void>) {
   const root = await realpath(

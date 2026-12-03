@@ -5,10 +5,15 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { initializeRunRepository } from "./run-repository.mjs";
 import { createGitPublisher } from "./publication.ts";
+import { gitChildEnv } from "./git-env.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
 export async function fixture(

@@ -4,10 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { createGitPublisher } from "./publication.ts";
+import { gitChildEnv } from "./git-env.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 export const ref = "refs/heads/factory/issue-8";
 export async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "factory-validation-test-"));
