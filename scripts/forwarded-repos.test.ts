@@ -35,7 +35,7 @@ test("registers exactly the repositories and operations forwarded today", () => 
         writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
       },
       [results]: {
-        operations: ["explore"],
+        operations: ["implement", "explore", "review"],
         checkoutVariable: "FACTORY_RESULTS_CHECKOUT",
         writerTokenFileVariable: "FACTORY_RESULTS_WRITER_TOKEN_FILE",
       },
@@ -48,8 +48,7 @@ test("admits only registered repository and operation pairs", () => {
     for (const operation of entry.operations)
       assert.ok(isForwardedRequest(name, operation), `${name}:${operation}`);
   for (const [repository, operation] of [
-    [results, "implement"],
-    [results, "review"],
+    [results, "abandon"],
     ["relomy/software_factory", "review"],
     ["elsewhere/dk_dashboard", "review"],
     [dashboard, "abandon"],
@@ -80,7 +79,7 @@ test("resolves the checkout and writer token file named by the registry", () => 
 
 test("refuses an unregistered pair before reading any variable", () => {
   assert.throws(
-    () => resolveForwardedRepo(results, "review", allVariables()),
+    () => resolveForwardedRepo(results, "abandon", allVariables()),
     /Unsupported forwarded factory request/u
   );
   assert.throws(
@@ -134,7 +133,7 @@ test("the step prints the resolved paths as step outputs and refuses otherwise",
     "checkout=/runner/results\nwriter_token_file=/runner/results-token\n"
   );
   for (const env of [
-    { TARGET_REPO: results, OPERATION: "review", FORWARDED_VARS: "{}" },
+    { TARGET_REPO: results, OPERATION: "abandon", FORWARDED_VARS: "{}" },
     { TARGET_REPO: dashboard, OPERATION: "review", FORWARDED_VARS: "{}" },
     { TARGET_REPO: dashboard, OPERATION: "review", FORWARDED_VARS: "[" },
   ]) {
