@@ -1,0 +1,48 @@
+name: PR issue references
+
+# Checks `#N` references in the pull request body (docs/ci.md). Separate from
+# ci.yml so a body edit re-runs only this check, in seconds, instead of the
+# whole suite. Draft bodies are checked before opening with
+# `node scripts/pr-issue-references.mjs --body-file <path>` (docs/WORKFLOW.md).
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+# No default token access; the job grants what it reads.
+permissions: {}
+
+concurrency:
+  group: pr-issue-references-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  references:
+    name: Issue references in the pull request body
+    # Always hosted, deliberately not the CI_RUNNER_MODE expression: on the
+    # single Mac runner this check would queue behind the full CI job, which
+    # defeats its purpose. scripts/workflow-runner.test.mjs allowlists this
+    # file; see docs/ci.md, Runner selection.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      # Checkout of the one script. `issues` and `pull-requests` read the body
+      # and look up each referenced issue.
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: scripts/pr-issue-references.mjs
+          sparse-checkout-cone-mode: false
+      - name: Check issue references in the pull request body
+        # Node only (preinstalled on the hosted runner), no dependencies. Reads
+        # the body from the API, not the event payload, so the check sees the
+        # current text.
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-issue-references.mjs

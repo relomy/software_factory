@@ -4,6 +4,7 @@
 
 - Write the title in the commit-subject format from [CODING_STANDARDS.md](../CODING_STANDARDS.md) (squash merges reuse it).
 - Write the body from [pr-template.md](../coordinator/prompts/pr-template.md).
+- Check the draft body before `gh pr create`: save it to a file and run `node scripts/pr-issue-references.mjs --body-file <path>` (needs `GITHUB_REPOSITORY` and `GITHUB_TOKEN`; see [ci.md](ci.md#pr-issue-references)). Every `#N` issue needs `Fixes`, `Closes`, `Resolves`, `Refs` or `Part of`. The `PR issue references` workflow re-runs on every body edit.
 - End at a ready-for-review PR. CI is the gate; the operator merges, only on a green CI check.
 
 ## Reviewing a PR

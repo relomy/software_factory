@@ -2,15 +2,27 @@
 
 ## Automatic CI
 
-The CI workflow checks formatting, Oxlint and repo-relative Markdown paths on pull requests and pushes to `main`. Docs-only pull requests run the full `test` job, including the documentation-path check and issue-reference check.
+The CI workflow checks formatting, Oxlint and repo-relative Markdown paths on pull requests and pushes to `main`. Docs-only pull requests run the full `test` job, including the documentation-path check.
 
-**Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one.
+**Rule: new CI checks are steps in the existing `ci.yml` job, not new jobs.** Hosted runners bill each job rounded up to a minute, so a 10-second job should not cost one. The one exception is the issue-reference check below, which must re-run on its own.
 
-The first step after checkout and `setup-node` in the `test` job checks issue references in the pull request body (`scripts/pr-issue-references.mjs`). It needs only Node, not installed dependencies, so a bad body fails in about a second instead of after the format, lint and test steps. It runs on `pull_request` events (`if: always()`). Because later steps have the default `success()` condition, a failing body check skips the format, lint and test steps; fix the body and re-run the job. It fetches the pull request's current body from the REST API, not from the event payload, so editing the body and re-running the job checks the new text. The job's `permissions` are `contents`, `issues` and `pull-requests`, all `read`: the step reads the body and looks up each referenced issue. It checks `#N` references only; the `GH-N` form is not checked.
+### PR issue references
 
-One accepted gap:
+Workflow: `.github/workflows/pr-issue-references.yml` (`PR issue references`). It checks `#N` references in the pull request body (`scripts/pr-issue-references.mjs`): each needs a closing keyword (`Fixes`, `Closes`, `Resolves`) or a non-closing marker (`Refs`, `Part of`), unless it names a pull request. The `GH-N` form is not checked.
 
-- `ci.yml` has no `edited` trigger, so a body-only edit is checked at the next push or a manual re-run of the job.
+- **Why separate:** editing a body does not re-trigger `ci.yml`, and re-running its job repeats the whole suite on the single Mac runner. The workflow triggers on `pull_request` types `opened`, `edited`, `synchronize` and `reopened`, so a body edit re-runs only this check, in seconds.
+- **Cost:** it needs only Node (preinstalled), a sparse checkout of the one script and no dependencies. It reads the current body from the REST API, not the event payload. The workflow's default token is empty; the job grants `contents`, `issues` and `pull-requests`, all `read` (checkout, the body, and the lookup of each referenced issue).
+- **Runner:** always `ubuntu-latest`, not the `CI_RUNNER_MODE` expression. With `CI_RUNNER_MODE=self-hosted` the check would queue behind the full CI job on the one Mac runner, which defeats it. `scripts/workflow-runner.test.mjs` allowlists this file; any other hard-coded hosted label still fails.
+- **Before opening:** an agent checks its draft body first, so the check does not fail after CI has started:
+
+  ```sh
+  GITHUB_REPOSITORY=relomy/software_factory GITHUB_TOKEN="$(gh auth token)" \
+    node scripts/pr-issue-references.mjs --body-file draft.md
+  ```
+
+  `--body-file -` reads stdin. It exits non-zero and names each unmarked `#N`; a clean body exits 0. Only an unmarked `#N` needs the API (to tell a pull request from an issue), so `GITHUB_REPOSITORY` and `GITHUB_TOKEN` matter only then.
+
+- **Required check:** branch protection is unavailable on this repository's plan, so neither this check nor the `test` job is a required status check; the operator merges only on green checks from both workflows.
 
 CI runs lint, the scripts typecheck (`npm run typecheck`), the split-folder boundary check (`npm run boundaries`), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks. There is no pre-push hook (#437): CI runs the full suite and is the gate for a push to this repository, from the factory or a human, and the operator merges only on a green CI check (decided 2026-11-24; branch protection is unavailable on this repository's plan). Run the tests for what you touched before pushing, and `npm test` when unsure. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies, in a disposable repository, that publication honours a pre-push hook it supplies in the approved tree.
 
@@ -20,7 +32,7 @@ The unit runner, test time budgets, documentation-path check, git hooks, test-in
 
 ## Runner selection
 
-`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`.
+`ci.yml` picks its runner from the repository variable `CI_RUNNER_MODE`. The one exception is `pr-issue-references.yml` (see [PR issue references](#pr-issue-references)).
 
 | `CI_RUNNER_MODE`              | Runner                                                                                     | Seatbelt tests |
 | ----------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
@@ -32,7 +44,7 @@ Fall back to hosted: `gh variable delete CI_RUNNER_MODE`, after [checking hosted
 
 - The Mac runs as the shared `cirunner` account, which is not a security boundary. Run trusted code only.
 - One runner serves every workflow, so CI queues behind other jobs.
-- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.mjs` fails it.
+- Copy `runs-on` from `ci.yml` or use self-hosted labels; a hard-coded `ubuntu-latest` bypasses the switch and `scripts/workflow-runner.test.mjs` fails it, unless the workflow is in the `HOSTED_ONLY` allowlist of that test.
 - A run keeps the runner label it was queued with. After a switch, cancel runs queued before it.
 
 ### Check hosted CI before switching back
