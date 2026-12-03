@@ -10,6 +10,34 @@ import {
   writePrivate,
 } from "../coordinator/private-files.mjs";
 
+// The run a supervisor starts; the JSON config of the command-line entry point.
+export interface SupervisedRun {
+  command: string;
+  args?: string[];
+  cwd: string;
+  logDirectory: string;
+  runId?: string;
+  env?: NodeJS.ProcessEnv;
+  metadata?: Record<string, unknown>;
+}
+
+// The `.exit.json` record, plus the run's metadata fields.
+export interface SupervisorRecord {
+  [field: string]: unknown;
+  runId: string;
+  supervisorPid: number;
+  childPid: number | null;
+  startedAt: string;
+  endedAt: string;
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  forwardedSignal: NodeJS.Signals | null;
+  spawnError: { name: string; message: string; code?: string } | null;
+  stdoutPath: string;
+  stderrPath: string;
+  eventsPath: string;
+}
+
 export function runSupervised({
   command,
   args = [],
@@ -18,7 +46,7 @@ export function runSupervised({
   runId = randomUUID(),
   env = {},
   metadata = {},
-}) {
+}: SupervisedRun) {
   if (!command || !cwd || !logDirectory)
     throw new Error("command, cwd and logDirectory are required");
 
@@ -33,11 +61,14 @@ export function runSupervised({
   const stderrFd = openSync(stderrPath, "a", 0o600);
   const startedAt = new Date().toISOString();
   const supervisorPid = process.pid;
-  let childPid = null;
+  let childPid: number | null = null;
   let terminal = false;
-  let forwardedSignal = null;
+  let forwardedSignal: NodeJS.Signals | null = null;
 
-  const appendEvent = (event, details = {}) => {
+  const appendEvent = (
+    event: string,
+    details: Record<string, unknown> = {}
+  ) => {
     appendPrivate(
       eventsPath,
       `${JSON.stringify({
@@ -65,10 +96,10 @@ export function runSupervised({
     startedAt,
     ...metadata,
   });
-  child.stdout.on("data", (chunk) => writeSync(stdoutFd, chunk));
-  child.stderr.on("data", (chunk) => writeSync(stderrFd, chunk));
+  child.stdout.on("data", (chunk: Buffer) => writeSync(stdoutFd, chunk));
+  child.stderr.on("data", (chunk: Buffer) => writeSync(stderrFd, chunk));
 
-  const forward = (signal) => {
+  const forward = (signal: NodeJS.Signals) => {
     if (terminal || forwardedSignal) return;
     forwardedSignal = signal;
     appendEvent("supervisor-signal", { signal });
@@ -79,11 +110,11 @@ export function runSupervised({
   process.once("SIGINT", onSigint);
   process.once("SIGTERM", onSigterm);
 
-  return new Promise((resolveResult, rejectResult) => {
-    let spawnError;
-    let exitCode = null;
-    let signal = null;
-    child.once("error", (error) => {
+  return new Promise<SupervisorRecord>((resolveResult, rejectResult) => {
+    let spawnError: NodeJS.ErrnoException | undefined;
+    let exitCode: number | null = null;
+    let signal: NodeJS.Signals | null = null;
+    child.once("error", (error: NodeJS.ErrnoException) => {
       terminal = true;
       spawnError = error;
       appendEvent("child-spawn-error", {
@@ -142,12 +173,14 @@ if (
 ) {
   const configPath = process.argv[2];
   if (!configPath) {
-    console.error("Usage: coordinator-supervisor.mjs <config.json>");
+    console.error("Usage: coordinator-supervisor.ts <config.json>");
     process.exitCode = 2;
   } else {
     try {
       const { readFileSync } = await import("node:fs");
-      const config = JSON.parse(readFileSync(configPath, "utf8"));
+      const config = JSON.parse(
+        readFileSync(configPath, "utf8")
+      ) as SupervisedRun;
       const result = await runSupervised(config);
       if (result.spawnError) process.exitCode = 1;
       else if (result.signal) {

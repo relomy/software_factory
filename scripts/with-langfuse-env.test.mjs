@@ -15,10 +15,10 @@ import {
   withDir,
   wrapper,
   writePrivate,
-} from "./with-langfuse-env-fixtures.mjs";
+} from "./with-langfuse-env-fixtures.ts";
 
 // The wrapper's environment handling and process behavior. Line and permission
-// parsing is in with-langfuse-env-file.test.mjs.
+// parsing is in with-langfuse-env-file.test.ts.
 
 test("exports the three keys, enables telemetry and ignores other keys", () =>
   withDir((dir) => {

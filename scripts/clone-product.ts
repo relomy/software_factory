@@ -1,24 +1,26 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { awaitRelease } from "./prepare-handoff.mjs";
+import { awaitRelease } from "./prepare-handoff.ts";
 
-let child;
-let interrupted;
-let escalation;
-function signalGroup(signal) {
+let child: ChildProcess | undefined;
+let interrupted: NodeJS.Signals | undefined;
+let escalation: NodeJS.Timeout | undefined;
+function signalGroup(signal: NodeJS.Signals | 0) {
   if (!child?.pid) return false;
   try {
     process.kill(-child.pid, signal);
     return true;
   } catch (error) {
-    if (error.code === "ESRCH") return false;
-    console.error(`Cannot signal clone process group: ${error.message}`);
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    console.error(
+      `Cannot signal clone process group: ${(error as Error).message}`
+    );
     return true;
   }
 }
-for (const signal of ["SIGINT", "SIGTERM"]) {
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     if (interrupted) return;
     interrupted = signal;
@@ -26,7 +28,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     escalation = setTimeout(() => signalGroup("SIGKILL"), 1000);
   });
 }
-const workspace = dirname(process.argv[3]);
+const workspace = dirname(process.argv[3]!);
 if (
   process.env.PREPARE_HANDOFF &&
   !(await awaitRelease(workspace, () => interrupted))
@@ -36,14 +38,14 @@ if (
 }
 child = spawn(
   "git",
-  ["clone", "--no-checkout", process.argv[2], process.argv[3]],
+  ["clone", "--no-checkout", process.argv[2]!, process.argv[3]!],
   {
     detached: true,
     stdio: "inherit",
   }
 );
 child.on("error", (error) => console.error(error.message));
-const result = await new Promise((resolve) =>
+const result = await new Promise<number | null>((resolve) =>
   child.on("close", (code) => resolve(code))
 );
 signalGroup("SIGKILL");

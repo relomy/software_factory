@@ -11,8 +11,8 @@ import { psAvailable } from "../coordinator/test-capabilities.ts";
 import { hostLimits } from "./run-unit-tests.mjs";
 
 const runner = new URL("./run-unit-tests.mjs", import.meta.url);
-const hang = fixture("unit-test-hang.mjs");
-const failure = fixture("unit-test-failure.mjs");
+const hang = fixture("unit-test-hang.ts");
+const failure = fixture("unit-test-failure.ts");
 const skipWithoutPs = psAvailable() ? false : "sandbox denies /bin/ps";
 
 function fixture(name) {

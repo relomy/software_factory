@@ -7,7 +7,7 @@ import {
   recordEnded,
   recordResolved,
 } from "./activity.ts";
-import { recordKind } from "./execution-run.ts";
+import { recordKind, type ExecutionRecord } from "./execution-run.ts";
 
 const explore = (extra = {}) => ({
   kind: "explore",
@@ -18,8 +18,11 @@ const explore = (extra = {}) => ({
 
 test("an Explore record is told from an engine record by kind alone", () => {
   assert.equal(recordKind(explore()), "explore");
-  assert.equal(recordKind({ status: "running" }), "engine");
-  assert.equal(recordKind({ kind: "other", status: "failed" }), "engine");
+  assert.equal(recordKind({ status: "running" } as ExecutionRecord), "engine");
+  assert.equal(
+    recordKind({ kind: "other", status: "failed" } as ExecutionRecord),
+    "engine"
+  );
 });
 
 test("an engine record has ended exactly at a terminal status", () => {

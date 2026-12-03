@@ -16,9 +16,9 @@ const RUNNER_MODES = [RUNNER_MODE, RUNNER_MODE_WITH_DISPATCH_INPUT];
 const SELF_HOSTED = /^\[\s*self-hosted\b[^\]]*\]$/;
 
 // The `runs-on` value of each job: inline, or a block list joined as `[a, b]`.
-function runsOnValues(workflow) {
+function runsOnValues(workflow: string) {
   const lines = workflow.split("\n");
-  const values = [];
+  const values: string[] = [];
   lines.forEach((line, index) => {
     const match = line.match(/^(\s*)runs-on:[ \t]*(.*?)[ \t]*(?:\s#.*)?$/);
     if (!match) return;
@@ -37,7 +37,7 @@ function runsOnValues(workflow) {
   return values;
 }
 
-function invalidRunsOn(workflow) {
+function invalidRunsOn(workflow: string) {
   return runsOnValues(workflow).filter(
     (value) => !RUNNER_MODES.includes(value) && !SELF_HOSTED.test(value)
   );
@@ -123,8 +123,8 @@ const INVENTORY_RULE =
   'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs". Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
 
 // Job ids: the two-space-indented keys directly under the top-level `jobs:`.
-function jobIds(workflow) {
-  const ids = [];
+function jobIds(workflow: string) {
+  const ids: string[] = [];
   let inJobs = false;
   for (const line of workflow.split("\n")) {
     if (/^jobs:[ \t]*(?:#.*)?$/.test(line)) {
@@ -133,7 +133,7 @@ function jobIds(workflow) {
       inJobs = false;
     } else if (inJobs) {
       const match = line.match(/^ {2}["']?([\w-]+)["']?:/);
-      if (match) ids.push(match[1]);
+      if (match) ids.push(match[1]!);
     }
   }
   return ids;
@@ -141,15 +141,18 @@ function jobIds(workflow) {
 
 // One message per added or removed workflow file or job; empty when the
 // actual inventory (file name -> job ids) equals the expected one.
-function inventoryProblems(actual, expected) {
-  const problems = [];
+function inventoryProblems(
+  actual: Record<string, string[]>,
+  expected: Record<string, string[]>
+) {
+  const problems: string[] = [];
   for (const name of Object.keys(actual)) {
     if (!(name in expected)) {
       problems.push(`added workflow file ${name}`);
       continue;
     }
-    for (const id of actual[name]) {
-      if (!expected[name].includes(id)) {
+    for (const id of actual[name]!) {
+      if (!expected[name]!.includes(id)) {
         problems.push(`added job "${id}" in ${name}`);
       }
     }
@@ -159,8 +162,8 @@ function inventoryProblems(actual, expected) {
       problems.push(`removed workflow file ${name}`);
       continue;
     }
-    for (const id of expected[name]) {
-      if (!actual[name].includes(id)) {
+    for (const id of expected[name]!) {
+      if (!actual[name]!.includes(id)) {
         problems.push(`removed job "${id}" in ${name}`);
       }
     }
@@ -168,7 +171,7 @@ function inventoryProblems(actual, expected) {
   return problems;
 }
 
-function inventoryFailure(problems) {
+function inventoryFailure(problems: string[]) {
   return `${problems.join("; ")}. ${INVENTORY_RULE}`;
 }
 
@@ -206,7 +209,7 @@ test("the workflow and job inventory matches WORKFLOW_INVENTORY (docs/ci.md)", (
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url)
   );
-  const actual = {};
+  const actual: Record<string, string[]> = {};
   for (const name of readdirSync(directory).filter((n) => /\.ya?ml$/.test(n))) {
     actual[name] = jobIds(readFileSync(`${directory}/${name}`, "utf8"));
   }

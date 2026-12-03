@@ -15,7 +15,7 @@ import {
   SECRET,
   withDir,
   writePrivate,
-} from "./with-langfuse-env-fixtures.mjs";
+} from "./with-langfuse-env-fixtures.ts";
 
 // How the env file's lines and permissions are read.
 

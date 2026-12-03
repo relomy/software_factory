@@ -5,7 +5,7 @@ import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // Every ratchet module (`scripts/ratchet.ts`, `scripts/ratchet-*.ts`), so a new one needs no fixture list edit.
-export function ratchetModulePaths(repositoryRoot) {
+export function ratchetModulePaths(repositoryRoot: string) {
   return readdirSync(join(repositoryRoot, "scripts"))
     .filter((name) => /^ratchet(-[a-z-]+)?\.ts$/.test(name))
     .map((name) => `scripts/${name}`);
@@ -18,7 +18,7 @@ export const lintPluginPaths = [
 ];
 
 // What a fixture needs to run lint: the plugins and every ratchet module.
-export function lintFixturePaths(repositoryRoot) {
+export function lintFixturePaths(repositoryRoot: string) {
   return [...lintPluginPaths, ...ratchetModulePaths(repositoryRoot)];
 }
 
@@ -37,7 +37,10 @@ export const hookFixturePaths = [
   "scripts/check-commit-subject.sh",
 ];
 
-export async function copyHookFixtureFiles(repositoryRoot, source) {
+export async function copyHookFixtureFiles(
+  repositoryRoot: string,
+  source: string
+) {
   for (const path of [
     ...hookFixturePaths,
     ...ratchetModulePaths(repositoryRoot),

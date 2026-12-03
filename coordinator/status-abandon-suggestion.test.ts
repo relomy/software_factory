@@ -13,7 +13,7 @@ test("status suggestion can retire a stranded execution without invented evidenc
       path,
       JSON.stringify({ taskId: "task", status: "running" })
     );
-    const run = (args) =>
+    const run = (args: string[]) =>
       spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
@@ -46,7 +46,7 @@ test("printed command survives shell parsing and preserves supplied evidence", a
       { encoding: "utf8" }
     );
     const command = status.stdout
-      .match(/    Abandon: (.*)/)[1]
+      .match(/    Abandon: (.*)/)![1]!
       .replace("<why this execution is stranded>", "work stopped");
     const result = spawnSync(
       "sh",
@@ -97,15 +97,16 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
     for (const [id, state] of Object.entries(records))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await writeFile(join(directory, `${id}.json`), JSON.stringify(state));
-    const run = (args) =>
+    const run = (args: string[]) =>
       spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
     const tasks = JSON.parse(
       run(["status", "--state-dir", directory, "--json"]).stdout
     ).tasks;
-    const get = (id) =>
-      tasks.find((task) => task.taskId === id).suggestedAbandon;
+    const get = (id: string) =>
+      tasks.find((task: { taskId: string }) => task.taskId === id)
+        .suggestedAbandon;
     assert.equal(get("running").args.at(-1), "run-1");
     assert.equal(get("explore").args.at(-1), "explore");
     assert.equal(get("resolved"), undefined);
@@ -147,7 +148,7 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
     await writeFile(statePath, saved);
     await writeFile(evidencePath, "private check output");
     const before = await readdir(directory);
-    const run = (extra) =>
+    const run = (extra: string[]) =>
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, ...extra],
@@ -166,10 +167,9 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
     assert.equal(task.statePath, statePath);
     assert.deepEqual(
       Object.fromEntries(
-        Object.entries(task.prerequisites).map(([name, value]) => [
-          name,
-          value.assessment,
-        ])
+        Object.entries<{ assessment: string }>(task.prerequisites).map(
+          ([name, value]) => [name, value.assessment]
+        )
       ),
       {
         savedState: "present",

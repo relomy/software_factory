@@ -1,4 +1,4 @@
-import { encodeClaudeProjectPath } from "../coordinator/test-claude-project-path.mjs";
+import { encodeClaudeProjectPath } from "../coordinator/test-claude-project-path.ts";
 import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.mjs";

@@ -206,7 +206,7 @@ const testOnlyFiles = [
   "coordinator/agent-phase-harness.mjs",
   "coordinator/activity-repair-child.mjs",
   "coordinator/fixtures/explore.mjs",
-  "scripts/fixtures/unit-test-hang.mjs",
+  "scripts/fixtures/unit-test-hang.ts",
   "scripts/test-support/scratch-git-repo.ts",
   "coordinator/test-git-env.mjs",
 ];

@@ -12,7 +12,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const reporter = fileURLToPath(
-  new URL("./test-summary-reporter.mjs", import.meta.url)
+  new URL("./test-summary-reporter.ts", import.meta.url)
 );
 
 // The incident baseline took 71 s (slowest passing test 12.9 s).

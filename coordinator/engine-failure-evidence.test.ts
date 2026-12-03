@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 
 test("invalid phase verdict preserves returned evidence and records structured failure with unknown usage", async () => {
   const stateDirectory = await mkdtemp(
@@ -20,9 +21,9 @@ test("invalid phase verdict preserves returned evidence and records structured f
       runTask(
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: PhaseContext) {
             if (phase === "implementation") {
-              await context.captureEvidence({
+              await context.captureEvidence!({
                 returnedState: "available",
                 returned: raw,
               });
@@ -131,7 +132,10 @@ test("check errors preserve diagnostic filenames and structured failure metadata
         {
           async run(phase) {
             if (phase === "implementation") return implemented(diagnostic.head);
-            const error = new Error(diagnostic.reason);
+            const error: Error & {
+              diagnostics?: string[];
+              checkDiagnostic?: unknown;
+            } = new Error(diagnostic.reason);
             error.diagnostics = [
               "check-attempt-001-check-01.stdout",
               "check-attempt-001-check-01.error.json",

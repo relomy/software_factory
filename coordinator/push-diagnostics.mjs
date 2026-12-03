@@ -22,7 +22,7 @@ import {
 const execFileAsync = promisify(execFile);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const supervisor = fileURLToPath(
-  new URL("./push-hook-supervisor.mjs", import.meta.url)
+  new URL("./push-hook-supervisor.ts", import.meta.url)
 );
 const unknown = "hook-exit=unknown; hook-signal=unknown";
 

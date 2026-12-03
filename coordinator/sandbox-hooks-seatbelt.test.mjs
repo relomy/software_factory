@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { copyHookFixtureFiles } from "./hook-fixture-source.mjs";
+import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

@@ -13,7 +13,7 @@ const workflow = readFileSync(
 );
 
 // The `run:` script of the coordinator step, with its indentation removed.
-function coordinatorScript(text) {
+function coordinatorScript(text: string) {
   const lines = text.split("\n");
   const start = lines.findIndex(
     (line) => line.trim() === "- name: Run the coordinator"
@@ -23,10 +23,10 @@ function coordinatorScript(text) {
     (line, index) => index > start && line.trim() === "run: |"
   );
   assert.notEqual(runAt, -1, "the coordinator step has no run block");
-  const indent = lines[runAt].match(/^ */)[0].length + 2;
+  const indent = lines[runAt]!.match(/^ */)![0].length + 2;
   const body = [];
   for (const line of lines.slice(runAt + 1)) {
-    if (line.trim() !== "" && line.match(/^ */)[0].length < indent) break;
+    if (line.trim() !== "" && line.match(/^ */)![0].length < indent) break;
     body.push(line.slice(indent));
   }
   return body.join("\n");
@@ -36,7 +36,7 @@ const script = coordinatorScript(workflow);
 
 // Runs the operation's case block from the coordinator script and returns the
 // model variable it sets.
-function modelFor(operation) {
+function modelFor(operation: string) {
   const begin = script.indexOf('case "$OPERATION" in');
   assert.notEqual(begin, -1, "the coordinator script has no operation case");
   const end = script.indexOf("esac", begin) + "esac".length;
@@ -69,11 +69,11 @@ test("the coordinator receives the per-operation model, not a literal", () => {
 
 // The Langfuse env file path is passed to the coordinator step only, the way the
 // writer token file is, and wrapped around the coordinator command only when set.
-function coordinatorCommandPrefixLines(langfuseEnvFile) {
+function coordinatorCommandPrefixLines(langfuseEnvFile: string | undefined) {
   const begin = script.indexOf("langfuse_prefix=()");
   assert.notEqual(begin, -1, "the coordinator script has no langfuse prefix");
   const end = script.indexOf("\nfi", begin) + "\nfi".length;
-  const env = { PATH: process.env.PATH };
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH };
   if (langfuseEnvFile !== undefined) env.LANGFUSE_ENV_FILE = langfuseEnvFile;
   const result = spawnSync(
     "bash",

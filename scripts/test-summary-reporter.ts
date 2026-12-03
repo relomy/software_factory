@@ -5,8 +5,47 @@ import { relative, resolve } from "node:path";
 // `data.file === undefined`; only the run-wide summary is reported here.
 // https://nodejs.org/api/test.html#custom-reporters
 
-export default async function* testSummaryReporter(source) {
-  let totals;
+export interface SummaryCounts {
+  tests: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  todo: number;
+  cancelled: number;
+}
+
+interface FailureError {
+  failureType?: string;
+  message?: string;
+  cause?: { message?: string };
+}
+
+// The part of each Node test event this reporter reads; other events pass through unread.
+export type ReporterEvent =
+  | {
+      type: "test:dequeue";
+      data: { nesting: number; name: string; file?: string };
+    }
+  | {
+      type: "test:complete";
+      data: {
+        nesting: number;
+        name: string;
+        file?: string;
+        todo?: boolean | string;
+        details: { passed: boolean; error?: FailureError };
+      };
+    }
+  | {
+      type: "test:summary";
+      data: { file: string | undefined; counts: SummaryCounts };
+    }
+  | { type: "test:pass"; data: { nesting: number; name?: string } };
+
+export default async function* testSummaryReporter(
+  source: AsyncIterable<ReporterEvent>
+) {
+  let totals: SummaryCounts | undefined;
   for await (const event of source) {
     const { type, data } = event;
     // The parent runner names file wrappers by path. Subtests have their
@@ -43,7 +82,7 @@ export default async function* testSummaryReporter(source) {
   yield formatTotals(totals);
 }
 
-function formatTotals(counts) {
+function formatTotals(counts: SummaryCounts) {
   const parts = [
     `tests ${counts.tests}`,
     `pass ${counts.passed}`,

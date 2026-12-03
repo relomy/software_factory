@@ -16,11 +16,11 @@ const MENTIONS_GIT = /\bgit\b|"git"|gitToolPath/u;
 function sourceFiles() {
   return readdirSync(here)
     .filter((name) => name.endsWith(".mjs"))
-    .filter((name) => name !== "git-env-guard.test.mjs");
+    .filter((name) => name !== "git-env-guard.test.ts");
 }
 
 // Text of a call from its opening parenthesis to the matching close.
-function callText(source, openIndex) {
+function callText(source: string, openIndex: number) {
   let depth = 0;
   for (let i = openIndex; i < source.length; i += 1) {
     if (source[i] === "(") depth += 1;
@@ -32,8 +32,8 @@ function callText(source, openIndex) {
   return source.slice(openIndex);
 }
 
-function gitSpawnCalls(source) {
-  const calls = [];
+function gitSpawnCalls(source: string) {
+  const calls: string[] = [];
   for (const match of source.matchAll(SPAWN_CALL)) {
     // `.exec(` on sandboxes, regexes and `this.exec` wrappers is not a process spawn.
     if (source[match.index - 1] === ".") continue;

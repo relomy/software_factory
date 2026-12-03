@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main, scanMarkdown } from "./docs-paths.mjs";
+import { main, scanMarkdown } from "./docs-paths.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const files = new Set([
@@ -114,7 +114,7 @@ test("main reports missing paths and returns an exit code", () => {
     mkdirSync(join(root, "docs"));
     writeFileSync(join(root, "docs", "real.md"), "");
     execFileSync("git", ["add", "docs/real.md"], { cwd: root });
-    const errors = [];
+    const errors: string[] = [];
     assert.equal(main({ root, error: (message) => errors.push(message) }), 1);
     assert.deepEqual(errors, ["guide.md:1: missing path docs/missing.md"]);
     writeFileSync(join(root, "guide.md"), "`docs/real.md`\n");

@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { runSupervised } from "./coordinator-supervisor.mjs";
+import {
+  runSupervised,
+  type SupervisedRun,
+  type SupervisorRecord,
+} from "./coordinator-supervisor.ts";
 
 test("supervisor captures full child output and the real child exit code", async () => {
   const root = await mkdtemp(join(tmpdir(), "factory-supervisor-fixture-"));
@@ -84,14 +88,14 @@ test("supervisor writes a terminal record when the command cannot be spawned", a
       logDirectory: join(root, "logs"),
       runId: "spawn-error-fixture",
     });
-    const timeout = new Promise((_, reject) =>
+    const timeout = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error("supervisor did not settle")), 1000)
     );
     const record = await Promise.race([run, timeout]);
 
     assert.equal(record.exitCode, null);
     assert.equal(record.signal, null);
-    assert.equal(record.spawnError.code, "ENOENT");
+    assert.equal(record.spawnError!.code, "ENOENT");
     assert.deepEqual(
       JSON.parse(
         await readFile(
@@ -155,7 +159,7 @@ test("supervisor CLI fails when the child could not be spawned", async () => {
   }
 });
 
-async function runSupervisorCli(root, config) {
+async function runSupervisorCli(root: string, config: Partial<SupervisedRun>) {
   const configPath = join(root, "config.json");
   await writeFile(
     configPath,
@@ -164,13 +168,13 @@ async function runSupervisorCli(root, config) {
   return spawnSync(
     process.execPath,
     [
-      fileURLToPath(new URL("./coordinator-supervisor.mjs", import.meta.url)),
+      fileURLToPath(new URL("./coordinator-supervisor.ts", import.meta.url)),
       configPath,
     ],
     { encoding: "utf8" }
   );
 }
 
-function recordPath(record) {
+function recordPath(record: SupervisorRecord) {
   return record.eventsPath.replace(/\.events\.jsonl$/, ".exit.json");
 }
