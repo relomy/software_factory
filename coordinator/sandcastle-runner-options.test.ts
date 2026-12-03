@@ -60,3 +60,51 @@ test("the guard opener is called once per runner with the source's git and the t
     await root.cleanup();
   }
 });
+test("a check runs under the command time limit the runner was built with", async () => {
+  const root = await runnerRoot();
+  try {
+    const sandbox = fakeSandbox({
+      head: root.head,
+      answer: (command) =>
+        command.endsWith(" true") ? new Promise<never>(() => {}) : undefined,
+    });
+    const runner = new SandcastlePhaseRunner(
+      runnerOptions(root, fakeWorktrees(() => sandbox).createWorktreeImpl, {
+        commandTimeoutMs: 5,
+      })
+    );
+    await assert.rejects(
+      runner.run("checks", phaseContext(root.head, { checkAttempt: 1 })),
+      /Deterministic check exceeded its 5-minute limit/
+    );
+  } finally {
+    await root.cleanup();
+  }
+});
+
+test("a setup command runs under the command time limit the runner was built with", async () => {
+  const root = await runnerRoot();
+  try {
+    const sandbox = fakeSandbox({
+      head: root.head,
+      answer: (command) =>
+        command.includes("npm ci") ? new Promise<never>(() => {}) : undefined,
+    });
+    const runner = new SandcastlePhaseRunner(
+      runnerOptions(root, fakeWorktrees(() => sandbox).createWorktreeImpl, {
+        setup: ["npm ci"],
+        commandTimeoutMs: 5,
+      })
+    );
+    // The model sandbox runs setup as it opens, so its setup is the first to time out.
+    await assert.rejects(
+      runner.run("checks", phaseContext(root.head, { checkAttempt: 1 })),
+      (error) =>
+        /^Error: Setup command timed out in the model sandbox after 5ms: npm ci/.test(
+          String(error)
+        )
+    );
+  } finally {
+    await root.cleanup();
+  }
+});

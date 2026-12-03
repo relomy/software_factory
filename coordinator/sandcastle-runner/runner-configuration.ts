@@ -11,7 +11,8 @@ import {
 import { privateGitSetup } from "../private-git-setup.ts";
 import { openSourceGitGuard } from "../source-git-guard.mjs";
 
-// One limit for every setup and check command, so a repo cannot tune it per command.
+// One limit for every setup and check command, so a repo cannot tune it per command. The code that builds the runner
+// may set another with the `commandTimeoutMs` option (the CLI does not; tests do, to time out in milliseconds).
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 
 // What the runner uses of the guard for the source checkout's git data (see source-git-guard.mjs): the mounts and env
@@ -64,6 +65,7 @@ interface Options {
   cacheDirectory: string | undefined;
   runtimeDirectory: string | undefined;
   deadlineMinutes?: number;
+  commandTimeoutMs?: number;
   exploration?: boolean;
   runRepository?: unknown;
   recordTaskWorkspace?: unknown;
@@ -127,6 +129,7 @@ export function configureRunner(
     cacheDirectory,
     runtimeDirectory,
     deadlineMinutes = 15,
+    commandTimeoutMs = COMMAND_TIMEOUT_MS,
     exploration = false,
     runRepository,
     recordTaskWorkspace,
@@ -209,7 +212,7 @@ export function configureRunner(
   runner.exploration = exploration;
   runner.runRepository = runRepository;
   runner.recordTaskWorkspace = recordTaskWorkspace;
-  runner.commandTimeoutMs = COMMAND_TIMEOUT_MS;
+  runner.commandTimeoutMs = commandTimeoutMs;
   runner.deadlineMinutes = deadlineMinutes;
   runner.diagnosticsDirectory = resolve(diagnosticsDirectory);
   runner.runId = runId;
