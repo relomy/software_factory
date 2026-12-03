@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { fakeSandbox } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -69,49 +70,31 @@ export function nativeRunner(
   });
 }
 
-// A model sandbox whose exec answers the runner's own git/env probes and records everything else.
+// A model sandbox whose exec answers the runner's own git/env probes and records everything else, which succeeds with
+// `setupResult`.
 export function setupSandbox(fixture, { setupResult = {} } = {}) {
-  const commands = [];
-  return {
-    commands,
-    async exec(command) {
-      if (command === "git rev-parse HEAD")
-        return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
-      if (command.startsWith("git status"))
-        return { exitCode: 0, stdout: "", stderr: "" };
-      if (command.startsWith("node -e"))
-        return { exitCode: 0, stdout: "[]", stderr: "" };
-      commands.push(command);
-      return { exitCode: 0, stdout: "", stderr: "", ...setupResult };
-    },
-    async close() {},
-  };
+  return fakeSandbox({
+    head: fixture.head,
+    answer: () => ({ exitCode: 0, stdout: "", stderr: "", ...setupResult }),
+  });
 }
 
 // A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
 export function checksSetupSandbox(testFixture) {
-  const sandbox = {
-    commands: [],
-    setupExit: 0,
-    setupStdout: "",
-    async exec(command) {
-      if (command === "git rev-parse HEAD")
-        return { exitCode: 0, stdout: `${testFixture.head}\n`, stderr: "" };
-      if (command.startsWith("git status"))
-        return { exitCode: 0, stdout: "", stderr: "" };
-      if (command.startsWith("node -e"))
-        return { exitCode: 0, stdout: "[]", stderr: "" };
-      sandbox.commands.push(command);
-      return command === "npm ci"
-        ? {
-            exitCode: sandbox.setupExit,
-            stdout: sandbox.setupStdout,
-            stderr: "",
-          }
-        : { exitCode: 0, stdout: "", stderr: "" };
-    },
-    async close() {},
-  };
+  const sandbox = Object.assign(
+    fakeSandbox({
+      head: testFixture.head,
+      answer: (command) =>
+        command === "npm ci"
+          ? {
+              exitCode: sandbox.setupExit,
+              stdout: sandbox.setupStdout,
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+    }),
+    { setupExit: 0, setupStdout: "" }
+  );
   return sandbox;
 }
 
