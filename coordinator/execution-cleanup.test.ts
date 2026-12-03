@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closeExecution, CLEANUP_TIMEOUT_MS } from "./execution-cleanup.mjs";
+import { closeExecution, CLEANUP_TIMEOUT_MS } from "./execution-cleanup.ts";
 
 test("cleanup shares a pending close and preserves rejection across later no-op closes", async () => {
-  let reject;
+  let reject!: (reason: Error) => void;
   let calls = 0;
   const runner = {
     close() {
@@ -26,7 +26,7 @@ test("cleanup shares a pending close and preserves rejection across later no-op 
 
 test("bounded cleanup never treats late close resolution as termination evidence", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  let resolve;
+  let resolve!: (value?: unknown) => void;
   const runner = {
     close: () =>
       new Promise((yes) => {

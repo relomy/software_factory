@@ -3,7 +3,7 @@
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import { resultReadEvidence } from "../agent-result-reading.mjs";
-import { InvalidResultError } from "../invalid-result-error.mjs";
+import { InvalidResultError } from "../invalid-result-error.ts";
 import {
   capturePromptEvidence,
   unavailablePromptEvidence,

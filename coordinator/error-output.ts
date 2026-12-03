@@ -2,11 +2,11 @@
 // record. It is the same bound the check path keeps for command output.
 export const ERROR_EXCERPT_LIMIT = 4000;
 
-export function errorMessageText(error) {
+export function errorMessageText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 // The end of the text: the cause of a failure is usually printed last.
-export function errorExcerpt(value) {
+export function errorExcerpt(value: unknown): string {
   return String(value).slice(-ERROR_EXCERPT_LIMIT);
 }

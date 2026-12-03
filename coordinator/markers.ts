@@ -1,6 +1,9 @@
 // Idempotency by hidden marker: the report, the review comment, and the pull request are each found by
 // the marker embedded in their body before anything is created.
-export function findByMarker(items, marker) {
+export function findByMarker<Item extends { body?: string | null } | null>(
+  items: readonly Item[] | null | undefined,
+  marker: string
+): Item | undefined {
   return (items ?? []).find((item) => item?.body?.includes(marker));
 }
 
@@ -8,13 +11,13 @@ export function findByMarker(items, marker) {
 // that comment for a marker it does not own. Every marker opens with `<!--`, so breaking that opener
 // breaks them all. The replacement cannot itself form a new `<!--`, whatever text surrounds it.
 /** @param {string} text */
-export function neutralizeMarkers(text) {
+export function neutralizeMarkers(text: string): string {
   return text.replaceAll("<!--", "<\\!--");
 }
 
 // A fence one backtick longer than the longest backtick run in the text (and at least three), so the text
 // cannot close it early.
-export function fenceFor(text) {
+export function fenceFor(text: string): string {
   const longest = Math.max(
     0,
     ...(text.match(/`+/gu) ?? []).map((run) => run.length)

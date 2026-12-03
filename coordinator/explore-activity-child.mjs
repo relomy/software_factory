@@ -10,7 +10,7 @@ import { runAbandonCommand } from "./abandon.mjs";
 import { main } from "./cli.ts";
 import { runRepairActivityCommand } from "./activity-repair.mjs";
 import { report } from "./fixtures/explore.mjs";
-import { createFileBarrier } from "./file-barrier.mjs";
+import { createFileBarrier } from "./file-barrier.ts";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;

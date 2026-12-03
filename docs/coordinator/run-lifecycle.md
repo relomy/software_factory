@@ -209,7 +209,7 @@ Missing and invalid turns are continued; a valid turn is not.
 
 ### Ends after the resume
 
-A resumed turn that is still **invalid** makes the runner reject with `InvalidResultError` (`coordinator/invalid-result-error.mjs`). The error carries:
+A resumed turn that is still **invalid** makes the runner reject with `InvalidResultError` (`coordinator/invalid-result-error.ts`). The error carries:
 
 - the phase;
 - each turn's read (kind, exact error text, raw blocks, evidence path);

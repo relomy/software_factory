@@ -12,7 +12,7 @@ import {
   coordinatorIdentity,
   implemented,
   abortedAtFailingChecks,
-} from "./engine-fixtures.mjs";
+} from "./engine-fixtures.ts";
 
 type Record_ = Record<string, unknown>;
 type SavedFile = Record_ & { history: Record_[] };

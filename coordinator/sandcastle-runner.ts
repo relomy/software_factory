@@ -16,7 +16,7 @@ import {
 } from "./sandcastle-runner/check-execution.ts";
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
-import { closeExecution } from "./execution-cleanup.mjs";
+import { closeExecution } from "./execution-cleanup.ts";
 import type { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import type { openTaskSandboxes } from "./task-sandboxes.mjs";
 import type { privateGitSetup } from "./private-git-setup.ts";

@@ -10,11 +10,11 @@ The runner gives every test the same environment on macOS and Linux. `HOME`, `TM
 
 The suite is CPU-bound, about 750 CPU-seconds, with no single slow file (the slowest, `coordinator/unattended.test.mjs`, takes about a tenth of the one-core time). `node --test` defaults to one fewer file at a time than CPUs, which is 1 on the 2-CPU GitHub-hosted `ubuntu-latest` runner and took 515 seconds there. The runner passes `--test-concurrency` explicitly: two files at a time on a host with fewer than four CPUs (293 and 343 seconds hosted), otherwise node's default. Three to eight files at a time were slower on two CPUs (391 to 455 seconds) and produced a timing flake, so more is not better. Do not raise the test or suite timeouts to hide a slow test; profile the files first.
 
-A test that needs macOS-only tooling uses `testWithSeatbelt` from `coordinator/test-capabilities.mjs`. That includes any test that reaches `resolveCommandLineToolsGit` (`/usr/bin/xcrun`), such as publication validation.
+A test that needs macOS-only tooling uses `testWithSeatbelt` from `coordinator/test-capabilities.ts`. That includes any test that reaches `resolveCommandLineToolsGit` (`/usr/bin/xcrun`), such as publication validation.
 
 ## Unit-test time budgets
 
-The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.mjs` and skip when that launch is unavailable. They still run on the unsandboxed macOS CI host.
+The factory also runs `npm test` inside its Seatbelt checks sandbox. macOS does not allow nested Seatbelt sandboxes. Tests that launch a native sandbox use the capability probe in `coordinator/test-capabilities.ts` and skip when that launch is unavailable. They still run on the unsandboxed macOS CI host.
 
 The unit tests assume a busy shared host: the Mac that runs CI also runs agents' `npm test` runs and the factory, and its load average has reached 33 during CI. Spawning `npm` there took 1.2 to 3 s per call against about 0.3 s idle, so a fixed wall-clock bound of a few seconds fails a correct test. Budget policy, owned by `hangBounds` in `scripts/hang-bounds.ts`:
 

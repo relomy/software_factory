@@ -16,7 +16,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { waitForFile } from "./file-barrier.mjs";
+import { waitForFile } from "./file-barrier.ts";
 import { gitChildEnv } from "./git-env.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

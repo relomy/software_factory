@@ -10,7 +10,7 @@ import {
   record,
   start,
   withItem,
-} from "./codex-actions-fixtures.mjs";
+} from "./codex-actions-fixtures.ts";
 
 const read = (records, window = { start, end }) =>
   codexActions(records, window);

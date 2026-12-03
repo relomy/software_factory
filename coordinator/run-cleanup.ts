@@ -1,7 +1,11 @@
 // How a run releases what it acquired, in policy order: close the execution (retaining exclusion when that cannot be
 // confirmed), end the activity label, release the lease, report the terminal observation, then flush the observer within
 // one deadline. `runTask` calls it from its `finally`, so it runs whether the run ended, threw or was aborted.
-import { closeExecution, retainExecutionLease } from "./execution-cleanup.mjs";
+import {
+  closeExecution,
+  retainExecutionLease,
+  type ClosableExecution,
+} from "./execution-cleanup.ts";
 import type { admitActivity } from "./activity.ts";
 import { persist } from "./run-persistence.ts";
 import { terminalObservations } from "./run-outcome.ts";
@@ -11,7 +15,7 @@ import type { RunObserver } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
 interface CleanupScope {
-  phaseRunner: unknown;
+  phaseRunner: ClosableExecution & object;
   lock: { cleanupError?: string };
   state: SavedRun | undefined;
   statePath: string;

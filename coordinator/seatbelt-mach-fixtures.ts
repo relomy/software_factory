@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 /** `false` when the real-Seatbelt tests of the patched Sandcastle option can run, else why not. */

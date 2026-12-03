@@ -1,6 +1,6 @@
 // How a run ends when a model phase's result report is still unusable after the resume: which phases end this way,
 // and the factory `runTask` calls where these closures were defined, after the saved run is loaded.
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
 import { persist } from "./run-persistence.ts";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -77,7 +77,7 @@ export function makeInvalidResultEnding({
   const endOnUnreadableReview = async (error: InvalidResultError) => {
     const reviewerCommit = Boolean(error.head);
     if (reviewerCommit) {
-      state.currentHead = error.head;
+      state.currentHead = error.head!;
       await persist(statePath, state);
     }
     const comment = await postUnparsedReview({

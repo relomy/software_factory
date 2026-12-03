@@ -24,7 +24,7 @@ import {
   createGhRunner,
 } from "./gh.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.mjs";

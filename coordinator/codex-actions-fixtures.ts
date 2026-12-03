@@ -23,17 +23,26 @@ export const output = {
   call_id: call.call_id,
   output: [{ type: "input_text", text: "private-marker" }],
 };
-export const record = (payload, ms, type = "response_item") => ({
+export const record = (
+  payload: Record<string, unknown>,
+  ms: number,
+  type = "response_item"
+) => ({
   timestamp: new Date(Date.parse(start) + ms).toISOString(),
   type,
   payload,
 });
-export const withItem = (changes) => ({
+export const withItem = (changes: Record<string, unknown>) => ({
   ...completed,
   item: { ...completed.item, ...changes },
 });
 // A call, its completion and its output, as one verified command.
-export const exchange = (id, command, at, item = {}) => [
+export const exchange = (
+  id: string,
+  command: string,
+  at: number,
+  item: Record<string, unknown> = {}
+) => [
   record(
     {
       ...call,

@@ -5,7 +5,12 @@ export function runStorageDirectory({
   taskId,
   runId,
   retry = false,
-}) {
+}: {
+  stateDirectory: string;
+  taskId: string;
+  runId?: string;
+  retry?: boolean;
+}): string {
   const name = retry ? `${taskId}-${runId}` : taskId;
   return resolve(stateDirectory, "runtime", name);
 }

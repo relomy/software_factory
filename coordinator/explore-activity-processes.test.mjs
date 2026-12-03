@@ -21,7 +21,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 import { gitChildEnv } from "./git-env.mjs";
-import { waitForFile } from "./file-barrier.mjs";
+import { waitForFile } from "./file-barrier.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)

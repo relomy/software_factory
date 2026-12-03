@@ -5,8 +5,8 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
-import { ERROR_EXCERPT_LIMIT } from "./error-output.mjs";
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
+import { InvalidResultError } from "./invalid-result-error.ts";
 
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...";

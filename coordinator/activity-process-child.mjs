@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
 import { gitChildEnv } from "./git-env.mjs";
-import { createFileBarrier } from "./file-barrier.mjs";
+import { createFileBarrier } from "./file-barrier.ts";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;

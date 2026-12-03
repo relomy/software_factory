@@ -15,7 +15,7 @@ import {
 import { repositorySlug } from "./host-git.mjs";
 import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";
-import { findByMarker } from "./markers.mjs";
+import { findByMarker } from "./markers.ts";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) =>

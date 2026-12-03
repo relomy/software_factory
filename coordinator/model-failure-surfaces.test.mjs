@@ -18,7 +18,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import { main } from "./cli.ts";
-import { ERROR_EXCERPT_LIMIT } from "./error-output.mjs";
+import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.mjs";
 import { retryProblem } from "./retry.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

@@ -12,8 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { psAvailable } from "../coordinator/test-capabilities.mjs";
-import { fakeToken } from "./test-support/fake-token.mjs";
+import { psAvailable } from "../coordinator/test-capabilities.ts";
+import { fakeToken } from "./test-support/fake-token.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const runner = resolve("scripts/task-workspace.mjs");

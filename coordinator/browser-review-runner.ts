@@ -28,7 +28,7 @@ import {
   type BrowserTarget,
 } from "./browser-targets.ts";
 import { locateBrowserTools, type BrowserTools } from "./browser-tools.ts";
-import { errorMessageText } from "./error-output.mjs";
+import { errorMessageText } from "./error-output.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
 const STARTUP_TIMEOUT_MS = 60_000;

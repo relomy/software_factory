@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { InvalidResultError } from "./invalid-result-error.mjs";
-import { findByMarker } from "./markers.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
+import { findByMarker } from "./markers.ts";
 import { reportMarker } from "./report.mjs";
 import { unparsedReviewMarker } from "./publication.ts";
 

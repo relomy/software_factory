@@ -1,7 +1,7 @@
 // Posting the review comments of a run on its pull request: the three factory markers they are deduplicated by, the
 // final-checks notice, the unparsed-review comment (both never throw), and completing the review (lease, edit,
 // comment, mark ready). Private to `coordinator/publication.ts`, which re-exports these.
-import { fenceFor, neutralizeMarkers } from "../markers.mjs";
+import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import {
   publishDraftPullRequest,
   reviewedPullRequestBody,

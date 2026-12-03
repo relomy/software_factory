@@ -1,4 +1,4 @@
-import { neutralizeMarkers } from "./markers.mjs";
+import { neutralizeMarkers } from "./markers.ts";
 
 export function formatReviewSummary(summary: string) {
   return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;

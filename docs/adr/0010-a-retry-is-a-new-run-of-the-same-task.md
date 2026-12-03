@@ -4,7 +4,7 @@ Status: implemented in #289.
 
 ## Context
 
-The task id is deterministic from repository and issue (`issueTaskId` in `coordinator/issue-task.mjs`). One record per task id lives at `<state dir>/<taskId>.json`. The Glossary already says a task can have several runs, but the code stores only one. A same-id start currently collides with the existing state record and run storage directory. The task branch inside a run repository also uses the task id, but does not collide for a brand-new run repository.
+The task id is deterministic from repository and issue (`issueTaskId` in `coordinator/issue-task.ts`). One record per task id lives at `<state dir>/<taskId>.json`. The Glossary already says a task can have several runs, but the code stores only one. A same-id start currently collides with the existing state record and run storage directory. The task branch inside a run repository also uses the task id, but does not collide for a brand-new run repository.
 
 ## Decision
 

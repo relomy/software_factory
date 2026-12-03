@@ -15,8 +15,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { main, makePhaseRunner } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
-import { issueTaskId } from "./issue-task.mjs";
-import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { issueTaskId } from "./issue-task.ts";
+import { runStorageDirectory } from "./run-storage-directory.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>

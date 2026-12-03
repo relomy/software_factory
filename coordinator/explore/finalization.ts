@@ -2,7 +2,7 @@
 // records the retained run head, saves the final outcome with its end fact, then ends the activity label.
 // Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
-import { closeExecution, retainExecutionLease } from "../execution-cleanup.mjs";
+import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { hostGitPassthroughStderr } from "../host-git.mjs";
 import { makeTreePrivate } from "../private-files.mjs";
 import type { ExploreRun } from "./progress.ts";

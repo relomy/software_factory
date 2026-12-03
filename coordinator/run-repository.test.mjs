@@ -19,7 +19,7 @@ import { main } from "./cli.ts";
 import { exploreFixture, report } from "./fixtures/explore.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { reopenRunRepository } from "./run-repository.mjs";
-import { sandboxExecAvailable } from "./test-capabilities.mjs";
+import { sandboxExecAvailable } from "./test-capabilities.ts";
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();

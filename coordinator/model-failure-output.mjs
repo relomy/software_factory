@@ -2,7 +2,7 @@
 // non-blank stderr hides the JSON event stream where Codex reports why a turn failed. The stream arrives through
 // `logging.onAgentStreamEvent`; this keeps a bounded tail of it per turn, so a continuation failure is never
 // blamed on first-turn output, and appends that tail to the failure's message.
-import { errorExcerpt, errorMessageText } from "./error-output.mjs";
+import { errorExcerpt, errorMessageText } from "./error-output.ts";
 
 const EXCERPT_HEADING = "\nModel output excerpt:\n";
 

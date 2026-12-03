@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { testWithSeatbelt as test } from "./test-capabilities.mjs";
+import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { runIndependentAcceptance } from "./independent-acceptance.mjs";
 import { createGitPublisher } from "./publication.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

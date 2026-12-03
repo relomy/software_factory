@@ -2,7 +2,7 @@
 import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
 import { agentPhaseHarness } from "./agent-phase-harness.mjs";
 import {
   committedModelHarness,

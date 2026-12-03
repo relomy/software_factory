@@ -189,9 +189,6 @@
   "coordinator/codex-actions-file.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/codex-actions-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/codex-actions.mjs": {
     "typescript-only": 1
   },
@@ -208,9 +205,6 @@
     "typescript-only": 1
   },
   "coordinator/engine-failure-evidence.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-fixtures.mjs": {
     "typescript-only": 1
   },
   "coordinator/engine-hook-gate.test.mjs": {
@@ -264,15 +258,6 @@
   "coordinator/engine.ts": {
     "quality(no-object-parameters)": 2
   },
-  "coordinator/error-output.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/execution-cleanup.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/execution-cleanup.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/execution-inputs.ts": {
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 3,
@@ -309,19 +294,10 @@
   "coordinator/explore-repair.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/factory-config-fake.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/factory-config.mjs": {
     "typescript-only": 1
   },
   "coordinator/factory-config.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/file-barrier.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/file-barrier.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/final-review.test.mjs": {
@@ -390,20 +366,7 @@
   "coordinator/independent-phases-seatbelt.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/invalid-result-ending.ts": {
-    "typescript(no-unsafe-argument)": 3,
-    "typescript(no-unsafe-assignment)": 3
-  },
-  "coordinator/invalid-result-error.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/invalid-result.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/issue-task.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/issue-task.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/keychain-probe.mjs": {
@@ -415,9 +378,6 @@
   "coordinator/lease.mjs": {
     "typescript-only": 1
   },
-  "coordinator/markers.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/model-failure-output.mjs": {
     "typescript-only": 1
   },
@@ -425,9 +385,6 @@
     "typescript-only": 1
   },
   "coordinator/model-failure-surfaces.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/model-selection-fixtures.mjs": {
     "typescript-only": 1
   },
   "coordinator/model-selection.mjs": {
@@ -620,12 +577,6 @@
   "coordinator/run-repository.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/run-storage-directory.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/run-storage-directory.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/run-task-types.ts": {
     "quality(no-object-parameters)": 2
   },
@@ -775,12 +726,6 @@
   "coordinator/termination-seatbelt-probe.mjs": {
     "typescript-only": 1
   },
-  "coordinator/test-capabilities.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/test-capabilities.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/test-claude-project-path.mjs": {
     "typescript-only": 1
   },
@@ -864,12 +809,6 @@
   "scripts/langfuse-live-smoke.mjs": {
     "typescript-only": 1
   },
-  "scripts/langfuse-smoke-verify.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/langfuse-smoke-verify.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/langfuse-synthetic.mjs": {
     "typescript-only": 1
   },
@@ -922,9 +861,7 @@
     "typescript(no-unsafe-return)": 1
   },
   "scripts/ratchet-typescript.test.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-member-access)": 4
+    "typescript(no-unsafe-member-access)": 2
   },
   "scripts/run-tests.mjs": {
     "typescript-only": 1
@@ -958,9 +895,6 @@
     "typescript-only": 1
   },
   "scripts/test-summary-reporter.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/test-support/fake-token.mjs": {
     "typescript-only": 1
   },
   "scripts/verify-workspace.mjs": {

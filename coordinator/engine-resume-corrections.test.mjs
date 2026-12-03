@@ -9,7 +9,7 @@ import {
   coordinatorIdentity,
   implemented,
   abortedAtFailingChecks,
-} from "./engine-fixtures.mjs";
+} from "./engine-fixtures.ts";
 
 test("checks-only resume applies bounded check corrections before review", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-resume-test-"));

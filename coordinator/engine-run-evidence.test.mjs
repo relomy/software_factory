@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
+import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 test("normal task completion records pinned identities and a passing check attempt", async () => {
   const stateDirectory = await mkdtemp(

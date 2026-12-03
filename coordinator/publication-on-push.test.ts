@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it as nodeTest } from "node:test";
-import { testWithSeatbelt as it } from "./test-capabilities.mjs";
+import { testWithSeatbelt as it } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, git, ref } from "./publication-validation-fixtures.ts";
 

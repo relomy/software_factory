@@ -10,7 +10,7 @@ import {
   checkRunnerResults,
   parseRunnerResult,
 } from "./runner-result-validation.ts";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
+import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 const head = "3".repeat(40);
 
