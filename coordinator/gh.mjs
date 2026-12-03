@@ -15,8 +15,8 @@ import {
 import { repositorySlug } from "./host-git.mjs";
 import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";
-import { findByMarker } from "./markers.ts";
 import { issueLabelOperations } from "./gh/issue-labels.ts";
+import { pullRequestOperations } from "./gh/pull-requests.ts";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) =>
@@ -149,123 +149,14 @@ export function createGhTracker({
 
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
     issueLabelOperations({ repo, token, call });
-  async function findPullRequest({ branch, marker, recovery }) {
-    // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
-    const list = await json([
-      "pr",
-      "list",
-      "--repo",
-      repo,
-      "--head",
-      branch,
-      "--state",
-      "all",
-      "--json",
-      recovery
-        ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
-        : "number,url,isDraft,body,state",
-    ]);
-    if (
-      recovery &&
-      (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
-    )
-      throw new Error(
-        "A conflicting pull request uses the publication branch; inspect it before retrying"
-      );
-    const found = findByMarker(list, marker);
-    return found
-      ? {
-          number: found.number,
-          url: found.url,
-          draft: Boolean(found.isDraft),
-          state: String(found.state ?? "open").toLowerCase(),
-          ...(recovery
-            ? {
-                head: found.headRefOid,
-                baseBranch: found.baseRefName,
-                crossRepository: found.isCrossRepository,
-              }
-            : {}),
-        }
-      : null;
-  }
-  async function getPullRequest({ number }) {
-    const pr = await json([
-      "pr",
-      "view",
-      String(number),
-      "--repo",
-      repo,
-      "--json",
-      "number,url,isDraft,state,headRefName,headRefOid,baseRefName,isCrossRepository,title,body",
-    ]);
-    return {
-      number: pr.number,
-      url: pr.url,
-      draft: Boolean(pr.isDraft),
-      state: String(pr.state).toLowerCase(),
-      branch: pr.headRefName,
-      head: pr.headRefOid,
-      baseBranch: pr.baseRefName,
-      crossRepository: pr.isCrossRepository,
-      title: pr.title,
-      body: pr.body ?? "",
-    };
-  }
-  async function createDraftPullRequest({ branch, base, title, body }) {
-    const out = await call(
-      [
-        "pr",
-        "create",
-        "--repo",
-        repo,
-        "--draft",
-        "--head",
-        branch,
-        "--base",
-        base,
-        "--title",
-        title,
-        "--body-file",
-        "-",
-      ],
-      body
-    );
-    const url = out.trim().split("\n").at(-1);
-    const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
-    if (!Number.isInteger(number))
-      throw new Error(
-        `Could not read the pull request number from gh output: ${url}`
-      );
-    return { number, url, draft: true };
-  }
-  async function updatePullRequest({ pullRequest, body }) {
-    await call(
-      [
-        "pr",
-        "edit",
-        String(pullRequest.number),
-        "--repo",
-        repo,
-        "--body-file",
-        "-",
-      ],
-      body
-    );
-    return pullRequest;
-  }
-  async function postReviewComment({ pullRequest: { number }, marker, body }) {
-    const existing = findByMarker(await listComments(number), marker);
-    const comment = existing ?? (await postComment(number, body));
-    return {
-      id: comment.id,
-      bodyPresent: !existing || existing.body === body,
-    };
-  }
-  async function markReady({ pullRequest }) {
-    await call(["pr", "ready", String(pullRequest.number), "--repo", repo]);
-    return { ...pullRequest, draft: false };
-  }
+  const {
+    findPullRequest,
+    getPullRequest,
+    createDraftPullRequest,
+    updatePullRequest,
+    postReviewComment,
+    markReady,
+  } = pullRequestOperations({ repo, call, json, listComments, postComment });
   const who = (entry) => entry.user?.login ?? "unknown";
   const visible = (entry) =>
     typeof entry.body === "string" &&
