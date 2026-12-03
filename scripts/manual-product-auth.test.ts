@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,8 +13,8 @@ test("product clone sends ephemeral authorization to the repository", async () =
   const repo = join(root, "remote.git");
   createScratchRepo(repo, { bare: true });
   execFileSync("git", ["--git-dir", repo, "update-server-info"]);
-  let authorization;
-  let config;
+  let authorization: string | undefined;
+  let config: string | undefined;
   const server = createServer((request, response) => {
     authorization = request.headers.authorization;
     const workspace = readdirSync(root).find((name) =>
@@ -33,7 +34,7 @@ test("product clone sends ephemeral authorization to the repository", async () =
       return;
     }
     try {
-      const path = new URL(request.url, "http://localhost").pathname;
+      const path = new URL(request.url!, "http://localhost").pathname;
       if (!path.startsWith("/owner/repo.git/") || path.includes(".."))
         throw new Error("invalid path");
       response.end(
@@ -44,7 +45,7 @@ test("product clone sends ephemeral authorization to the repository", async () =
       response.end();
     }
   });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   try {
     const child = spawn(
       "sh",
@@ -53,7 +54,7 @@ test("product clone sends ephemeral authorization to the repository", async () =
         cwd: root,
         env: {
           ...process.env,
-          GITHUB_SERVER_URL: `http://127.0.0.1:${server.address().port}`,
+          GITHUB_SERVER_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
           GITHUB_REPOSITORY: "owner/repo",
           GITHUB_WORKSPACE: process.cwd(),
           RUNNER_TEMP: root,
@@ -68,9 +69,9 @@ test("product clone sends ephemeral authorization to the repository", async () =
       authorization,
       `basic ${Buffer.from("x-access-token:fixture-token").toString("base64")}`
     );
-    assert.match(config, /owner\/repo\.git/);
+    assert.match(config!, /owner\/repo\.git/);
     assert.doesNotMatch(
-      config,
+      config!,
       /fixture-token|extraheader|eC1hY2Nlc3MtdG9rZW4/
     );
   } finally {

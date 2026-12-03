@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { lintFixturePaths } from "../coordinator/hook-fixture-source.mjs";
+import { lintFixturePaths } from "../coordinator/hook-fixture-source.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");

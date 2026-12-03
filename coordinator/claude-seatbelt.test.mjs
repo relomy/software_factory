@@ -1,4 +1,4 @@
-import { encodeClaudeProjectPath } from "./test-claude-project-path.mjs";
+import { encodeClaudeProjectPath } from "./test-claude-project-path.ts";
 // Native Sandcastle/Seatbelt and a fake CLI: no real model, credential or network.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.mjs";

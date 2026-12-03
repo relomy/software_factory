@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { lintFixturePaths } from "../../coordinator/hook-fixture-source.mjs";
+import { lintFixturePaths } from "../../coordinator/hook-fixture-source.ts";
 import { createScratchRepo } from "./scratch-git-repo.ts";
 
 export function ok(result: { status: number | null; stderr: string }) {

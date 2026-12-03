@@ -19,7 +19,7 @@ export default {
     // Same command as `npm run docs:paths`.
     (files: string[]) =>
       files.some((file) => markdown.test(file))
-        ? "node scripts/docs-paths.mjs"
+        ? "node scripts/docs-paths.ts"
         : [],
   ],
 };

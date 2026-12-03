@@ -1,22 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import testSummaryReporter from "./test-summary-reporter.mjs";
+import testSummaryReporter, {
+  type ReporterEvent,
+  type SummaryCounts,
+} from "./test-summary-reporter.ts";
 
-async function* events(list) {
+async function* events(list: ReporterEvent[]) {
   for (const event of list) {
     yield event;
   }
 }
 
-async function collect(list) {
-  const lines = [];
+async function collect(list: ReporterEvent[]) {
+  const lines: string[] = [];
   for await (const chunk of testSummaryReporter(events(list))) {
     lines.push(chunk);
   }
   return lines.join("");
 }
 
-const counts = (overrides) => ({
+const counts = (overrides: Partial<SummaryCounts>): SummaryCounts => ({
   tests: 0,
   passed: 0,
   failed: 0,

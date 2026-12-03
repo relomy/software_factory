@@ -123,5 +123,5 @@ A rule is graduated when the report shows 0 files and no Allowance entry remains
 
 - **Stale-base merges:** when main has moved, update the branch and re-run CI before merging.
 - Check that main is green before labelling the next ticket.
-- Keep fixture lists current in `coordinator/hook-fixture-source.mjs` and the copy list in `scripts/test-portability.test.mjs`.
+- Keep fixture lists current in `coordinator/hook-fixture-source.ts` and the copy list in `scripts/test-portability.test.mjs`.
 - CI needs `fetch-depth: 0`; a shallow clone makes the growth guard fail closed.

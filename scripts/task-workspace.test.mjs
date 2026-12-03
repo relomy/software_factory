@@ -28,7 +28,7 @@ const psTest = (name, fn) =>
 for (const [stage, needle] of [
   [
     "before clone launch",
-    'PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.mjs"',
+    'PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.ts"',
   ],
   [
     "before supervisor launch",
@@ -44,10 +44,10 @@ for (const [stage, needle] of [
     mkdirSync(bin);
     mkdirSync(scripts);
     for (const name of [
-      "clone-product.mjs",
+      "clone-product.ts",
       "task-workspace.mjs",
       "manual-product-ci.sh",
-      "prepare-handoff.mjs",
+      "prepare-handoff.ts",
     ]) {
       copyFileSync(resolve("scripts", name), join(scripts, name));
     }

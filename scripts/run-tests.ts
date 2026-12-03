@@ -12,7 +12,7 @@ mkdirSync(home);
 try {
   const result = spawnSync(
     process.execPath,
-    [process.env.npm_execpath, "run", "test:inner"],
+    [process.env.npm_execpath!, "run", "test:inner"],
     {
       env: {
         ...process.env,

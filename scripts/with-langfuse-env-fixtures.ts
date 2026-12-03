@@ -51,7 +51,7 @@ export const COMPLETE = [
 // Root ignores file modes and ownership, so those checks cannot be exercised.
 export const asRoot = process.getuid?.() === 0;
 
-export function withDir(fn) {
+export function withDir<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "with-langfuse-env-"));
   try {
     return fn(dir);
@@ -62,12 +62,16 @@ export function withDir(fn) {
 
 // The operator's file is private (0600); tests mirror that unless they probe
 // the permission checks.
-export function writePrivate(file, text, mode = 0o600) {
+export function writePrivate(file: string, text: string, mode = 0o600) {
   writeFileSync(file, text);
   chmodSync(file, mode);
 }
 
-export function run(file, childArgs, inherited = {}) {
+export function run(
+  file: string,
+  childArgs: string[],
+  inherited: Record<string, string> = {}
+) {
   const env = { PATH: process.env.PATH, ...inherited };
   return spawnSync(
     process.execPath,
@@ -76,7 +80,10 @@ export function run(file, childArgs, inherited = {}) {
   );
 }
 
-export function assertNoValues(result, ...values) {
+export function assertNoValues(
+  result: { stdout: string; stderr: string },
+  ...values: string[]
+) {
   for (const value of values) {
     assert.ok(!result.stdout.includes(value), "stdout leaked a value");
     assert.ok(!result.stderr.includes(value), "stderr leaked a value");

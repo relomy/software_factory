@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { awaitRelease } from "./prepare-handoff.mjs";
+import { awaitRelease } from "./prepare-handoff.ts";
 
 export async function runWorkspace(
   command,

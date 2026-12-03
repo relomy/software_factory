@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const script = resolve(here, "check-commit-subject.sh");
 const hook = resolve(here, "..", ".husky", "commit-msg");
 
-const check = (subject) =>
+const check = (subject: string) =>
   spawnSync("sh", [script, subject], { encoding: "utf8" });
 
 const good = [
@@ -60,7 +60,7 @@ test("usage error without a subject", () => {
 
 test("husky commit-msg hook checks the first line of the message file", () => {
   const dir = mkdtempSync(join(tmpdir(), "commit-msg-"));
-  const run = (message) => {
+  const run = (message: string) => {
     const file = join(dir, "MSG");
     writeFileSync(file, message);
     chmodSync(file, 0o600);

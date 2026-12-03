@@ -50,9 +50,6 @@
   "coordinator/activity-processes.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-records.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-repair-child.mjs": {
     "typescript-only": 1
   },
@@ -101,9 +98,6 @@
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/check-temp-seatbelt.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/claude-project-path.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/claude-seatbelt.test.mjs": {
@@ -199,8 +193,10 @@
   "coordinator/ended-run-text.mjs": {
     "typescript-only": 1
   },
-  "coordinator/engine-failure-evidence.test.mjs": {
-    "typescript-only": 1
+  "coordinator/engine-failure-evidence.test.ts": {
+    "typescript(no-unsafe-argument)": 4,
+    "typescript(no-unsafe-assignment)": 7,
+    "typescript(no-unsafe-member-access)": 14
   },
   "coordinator/engine-hook-gate.test.mjs": {
     "typescript-only": 1
@@ -314,16 +310,10 @@
   "coordinator/gh.mjs": {
     "typescript-only": 1
   },
-  "coordinator/git-env-guard.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/git-env.mjs": {
     "typescript-only": 1
   },
   "coordinator/git-env.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/hook-fixture-source.mjs": {
     "typescript-only": 1
   },
   "coordinator/hook-gate.mjs": {
@@ -451,9 +441,6 @@
     "typescript-only": 1
   },
   "coordinator/push-diagnostics.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/push-hook-supervisor.mjs": {
     "typescript-only": 1
   },
   "coordinator/readiness-retirement.test.mjs": {
@@ -680,8 +667,12 @@
   "coordinator/source-git-seatbelt.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/status-abandon-suggestion.test.mjs": {
-    "typescript-only": 1
+  "coordinator/status-abandon-suggestion.test.ts": {
+    "typescript(no-unsafe-argument)": 5,
+    "typescript(no-unsafe-assignment)": 8,
+    "typescript(no-unsafe-call)": 7,
+    "typescript(no-unsafe-member-access)": 30,
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/status-inspection.mjs": {
     "typescript-only": 1
@@ -716,9 +707,6 @@
   "coordinator/termination-seatbelt-probe.mjs": {
     "typescript-only": 1
   },
-  "coordinator/test-claude-project-path.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/test-git-env.mjs": {
     "typescript-only": 1
   },
@@ -737,9 +725,6 @@
     "typescript-only": 1
   },
   "coordinator/writer-identity.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/check-commit-subject.test.mjs": {
     "typescript-only": 1
   },
   "scripts/claude-acceptance.mjs": {
@@ -763,34 +748,15 @@
   "scripts/claude-task-acceptance.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/clone-product.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/coordinator-supervisor.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/coordinator-supervisor.test.mjs": {
-    "typescript-only": 1
+  "scripts/coordinator-supervisor.test.ts": {
+    "typescript(no-unsafe-assignment)": 1,
+    "typescript(no-unsafe-member-access)": 3,
+    "typescript(no-unsafe-return)": 4
   },
   "scripts/credential-probe.mjs": {
     "typescript-only": 1
   },
   "scripts/credential-probe.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/docs-paths.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/docs-paths.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/factory-workflow-model.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/fixtures/unit-test-failure.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/fixtures/unit-test-hang.mjs": {
     "typescript-only": 1
   },
   "scripts/independent-acceptance.mjs": {
@@ -800,12 +766,6 @@
     "typescript-only": 1
   },
   "scripts/langfuse-synthetic.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/manual-product-auth.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/manual-product-ci.test.mjs": {
     "typescript-only": 1
   },
   "scripts/mutation-node-preload.mjs": {
@@ -823,16 +783,10 @@
   "scripts/mutation.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/npmrc.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/pr-issue-references.mjs": {
     "typescript-only": 1
   },
   "scripts/pr-issue-references.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/prepare-handoff.mjs": {
     "typescript-only": 1
   },
   "scripts/ratchet-count-cli.test.ts": {
@@ -852,9 +806,6 @@
   },
   "scripts/ratchet-typescript.test.ts": {
     "typescript(no-unsafe-member-access)": 2
-  },
-  "scripts/run-tests.mjs": {
-    "typescript-only": 1
   },
   "scripts/run-unit-tests.mjs": {
     "typescript-only": 1
@@ -881,31 +832,16 @@
   "scripts/test-portability.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/test-summary-reporter.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/test-summary-reporter.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/verify-workspace.mjs": {
     "typescript-only": 1
   },
   "scripts/verify-workspace.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/with-langfuse-env-file.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/with-langfuse-env-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "scripts/with-langfuse-env.mjs": {
     "typescript-only": 1
   },
   "scripts/with-langfuse-env.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/workflow-runner.test.mjs": {
     "typescript-only": 1
   }
 }

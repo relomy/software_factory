@@ -7,10 +7,10 @@ const IGNORE = "<!-- docs-paths: ignore-next-line -->";
 const PLACEHOLDER = /[<{}$…]/;
 const TOP_LEVEL = /^[^/]+\//;
 
-function globPattern(pattern) {
+function globPattern(pattern: string) {
   let source = "";
   for (let index = 0; index < pattern.length; index += 1) {
-    const character = pattern[index];
+    const character = pattern[index]!;
     if (
       character === "*" &&
       pattern[index + 1] === "*" &&
@@ -27,7 +27,7 @@ function globPattern(pattern) {
   return new RegExp(`^${source}$`);
 }
 
-function existsPath(candidate, files) {
+function existsPath(candidate: string, files: Set<string>) {
   const clean = candidate.replace(/^\.\//, "");
   if (clean.includes("*"))
     return [...files].some((file) => globPattern(clean).test(file));
@@ -37,26 +37,32 @@ function existsPath(candidate, files) {
   );
 }
 
-function pathCandidate(raw) {
+function pathCandidate(raw: string) {
   return raw.replace(/^[`'"]+/, "").replace(/[),.;:!?`'"]+$/, "");
 }
 
-export function scanMarkdown(source, text, files) {
-  const tracked = files instanceof Set ? files : new Set(files);
+export interface PathHit {
+  line: number;
+  path: string;
+  context: string;
+}
+
+export function scanMarkdown(source: string, text: string, files: Set<string>) {
+  const tracked = files instanceof Set ? files : new Set<string>(files);
   const topDirectories = new Set(
     [...tracked]
       .filter((file) => file.includes("/"))
       .map((file) => file.split("/")[0])
   );
   const lines = text.split(/\r?\n/);
-  const hits = [];
-  function check(candidate, line, context) {
+  const hits: PathHit[] = [];
+  function check(candidate: string, line: number, context: string) {
     const value = pathCandidate(candidate);
     if (!value || PLACEHOLDER.test(value)) return;
     if (context === "prose" && !TOP_LEVEL.test(value)) return;
     if (context === "link") {
       if (/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(value)) return;
-      const local = normalize(join(dirname(source), value.split(/[?#]/, 1)[0]))
+      const local = normalize(join(dirname(source), value.split(/[?#]/, 1)[0]!))
         .split(sep)
         .join("/");
       if (local.startsWith("../") || local === "..") return;
@@ -71,7 +77,7 @@ export function scanMarkdown(source, text, files) {
       return;
     hits.push({ line, path: value, context });
   }
-  let fence = null;
+  let fence: string | null = null;
   let ignored = false;
   lines.forEach((line, index) => {
     if (ignored) {
@@ -84,14 +90,14 @@ export function scanMarkdown(source, text, files) {
     }
     const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
     if (fenceMatch && !fence) {
-      fence = fenceMatch[1];
+      fence = fenceMatch[1]!;
       return;
     }
     if (
       fenceMatch &&
       fence &&
-      fenceMatch[1][0] === fence[0] &&
-      fenceMatch[1].length >= fence.length &&
+      fenceMatch[1]![0] === fence[0] &&
+      fenceMatch[1]!.length >= fence.length &&
       line.slice(fenceMatch[0].length).trim() === ""
     ) {
       fence = null;
@@ -101,28 +107,34 @@ export function scanMarkdown(source, text, files) {
     let remaining = line;
     remaining = remaining.replace(
       /\[([^\]]*)\]\(([^\s)]*)(?:\s+[^)]*)?\)/g,
-      (whole, _label, target) => {
+      (whole: string, _label: string, target: string) => {
         check(target, index + 1, "link");
         return " ".repeat(whole.length);
       }
     );
     const reference = remaining.match(/^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?/);
     if (reference) {
-      check(reference[1], index + 1, "link");
+      check(reference[1]!, index + 1, "link");
       remaining = "";
     }
-    remaining = remaining.replace(/`+([^`\n]+)`+/g, (whole, span) => {
-      for (const token of span.trim().split(/\s+/))
-        check(token, index + 1, context);
-      return " ".repeat(whole.length);
-    });
+    remaining = remaining.replace(
+      /`+([^`\n]+)`+/g,
+      (whole: string, span: string) => {
+        for (const token of span.trim().split(/\s+/))
+          check(token, index + 1, context);
+        return " ".repeat(whole.length);
+      }
+    );
     for (const match of remaining.matchAll(/(?:^|\s)([^\s`]+)/g))
-      check(match[1], index + 1, context);
+      check(match[1]!, index + 1, context);
   });
   return hits;
 }
 
-export function main({ root = process.cwd(), error = console.error } = {}) {
+export function main({
+  root = process.cwd(),
+  error = console.error,
+}: { root?: string; error?: (message: string) => void } = {}) {
   const files = execFileSync(
     "git",
     ["ls-files", "-z", "--", "*.md", "**/*.md"],

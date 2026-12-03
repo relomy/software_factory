@@ -62,7 +62,7 @@ if [ "${CREDENTIAL_PROBE:-false}" = true ]; then
   export CREDENTIAL_PROBE_MARKER
 fi
 [ "$cancel" -eq 0 ] || exit "$cancel"
-PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.mjs" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "$workspace/product" &
+PREPARE_HANDOFF=1 node "$GITHUB_WORKSPACE/scripts/clone-product.ts" "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" "$workspace/product" &
 clone=$!
 child=$clone
 handoff

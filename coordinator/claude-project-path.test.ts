@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { encodeClaudeProjectPath } from "./test-claude-project-path.mjs";
+import { encodeClaudeProjectPath } from "./test-claude-project-path.ts";
 
 test("fake Claude session paths preserve the 200-character boundary and hash longer normalized paths", () => {
   // Expected vectors checked against the installed Sandcastle 0.14.0 encoder.
