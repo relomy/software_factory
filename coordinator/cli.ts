@@ -36,6 +36,28 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 
+// Host entry points share the production App transport here. The command and writer seams accept injected fetch.
+export function openWriterSession(
+  args: string[],
+  {
+    gh = createGhRunner(),
+    fetch = globalThis.fetch,
+    preflight,
+    forwardedRequest,
+  }: Pick<MainDependencies, "gh" | "fetch"> & {
+    preflight?: (args: string[]) => void;
+    forwardedRequest?: boolean;
+  } = {}
+) {
+  return writerAccess(args, {
+    gh,
+    fetch,
+    preflight,
+    forwardedRequest,
+    stateDirectory: defaultStateDirectory(),
+  });
+}
+
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
 // Workflow fixtures may pin `coordinatorIdentity`; omission retains the engine's real checkout capture.
@@ -55,10 +77,9 @@ export async function main(
   }: MainDependencies = {}
 ) {
   let routedOptions: CliOptions | undefined;
-  const session = await writerAccess(args, {
+  const session = await openWriterSession(args, {
     gh,
     fetch,
-    stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
         return;
@@ -202,7 +223,6 @@ if (
 ) {
   main(process.argv.slice(2), {
     reportProcessLifecycle: true,
-    fetch: globalThis.fetch,
   }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;

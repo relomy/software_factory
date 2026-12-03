@@ -24,6 +24,7 @@ test("an unattended Explore mints a repository-scoped installation token and wri
   );
   // Read once at mint, for a later `commitIdentity`: never parsed back out of the login.
   assert.deepEqual(session.app, {
+    repository: "example/fixture",
     slug: "factory-fixture",
     botId: f.app.botId,
   });
@@ -101,14 +102,12 @@ test("a missing, unreadable, empty, invalid or misplaced App key is refused befo
   assert.deepEqual(f.calls, []);
 });
 
-test("App writer flags outside an unattended Explore, or beside a token file, are refused before any access", async (t) => {
+test("App writer flags on unsupported or attended commands, or beside a token file, are refused before any access", async (t) => {
   const f = await appFixture(t);
   const withoutUnattended = f.request().filter((arg) => arg !== "--unattended");
   const withoutSlug = f.request().slice(0, -2);
   for (const [args, refusal] of [
-    [f.request("run"), /applies only to explore/u],
-    [f.request("review"), /applies only to explore/u],
-    [f.request("repair-activity"), /applies only to explore/u],
+    [f.request("repair-activity"), /applies only to run, explore and review/u],
     [withoutUnattended, /requires --unattended/u],
     [
       f.request().slice(0, 8),

@@ -5,7 +5,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
-import { appendPushRejections, failureReason } from "../push-output.ts";
+import { appendPushRejections, gitFailureReason } from "../push-output.ts";
 import { runObservedPush } from "../push-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -23,7 +23,6 @@ export interface GitResult {
 
 interface GitFailure {
   code?: unknown;
-  stderr?: string;
   reason?: string;
   hookOutputPath?: string;
   prePush?: string;
@@ -108,9 +107,9 @@ export function createGuardedGit({
           }[(error as GitFailure)?.code as string] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
         const reason =
-          transport === "validated-push"
-            ? failureReason((error as GitFailure).stderr ?? "")
-            : (error as GitFailure).reason;
+          args[0] === "push" && transport !== "validated-push"
+            ? (error as GitFailure).reason
+            : gitFailureReason(error);
         const diagnostics = (error as GitFailure).hookOutputPath
           ? `; hook-output=${(error as GitFailure).hookOutputPath}`
           : "";

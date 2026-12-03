@@ -1,6 +1,6 @@
 # 0013: A GitHub App installation token is the factory's writer identity
 
-Status: proposed 2026-12-02 (operator decision on [#614](https://github.com/relomy/software_factory/issues/614)); its open items were settled by the 2026-12-03 spike and the operator's decisions of 2026-12-03 (the spec on [#614](https://github.com/relomy/software_factory/issues/614)), recorded under Open items. Implemented for Explore in [#656](https://github.com/relomy/software_factory/issues/656); implement, review and the forwarded request follow. Supersedes the rejected alternative "A GitHub App writer identity" in [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and amends its "single trusted writer" wording.
+Status: proposed 2026-12-02 (operator decision on [#614](https://github.com/relomy/software_factory/issues/614)); its open items were settled by the 2026-12-03 spike and the operator's decisions of 2026-12-03 (the spec on [#614](https://github.com/relomy/software_factory/issues/614)), recorded under Open items. Implemented for Explore in [#656](https://github.com/relomy/software_factory/issues/656) and for Implement, Review and DK Results forwarded requests in [#657](https://github.com/relomy/software_factory/issues/657). Supersedes the rejected alternative "A GitHub App writer identity" in [ADR 0009](0009-github-requests-operations-coordinator-decides.md) and amends its "single trusted writer" wording.
 
 ## Context
 
@@ -29,7 +29,7 @@ The evidence is in [#614](https://github.com/relomy/software_factory/issues/614)
 - **Attribution.** Pull requests, comments, reviews and activity labels are authored by `<app>[bot]`, so the operator can approve factory pull requests and is notified of factory activity. Commits on those pull requests stay operator-authored by default: the coordinator sets no commit identity, and authorship follows the commit identity, not the push credential (open item 2). A factory pull request is therefore bot-authored while its commits are operator-authored. No code reads the author, and Review admission is by run marker, not author.
 - **Code that breaks and must change** (see the report): the forwarded request's `gh api user` owner check, `resolveWriterIdentity` and its strict-mode `MISSING_LOGIN`, and Explore's attributable-login refusal. Also to change: the saved Explore `{mode, login}` republication match, the `api user` entry in the writer-failure allowlist, report wording, and the glossary's Writer identity modes.
 - **Docs follow with the implementation**, not with this ADR: `writer-identity.md`, `ci.md` (token scoping, owner gate, forwarded provisioning), `GLOSSARY.md`, `architecture.md` pointers.
-- Out of scope: the read-only private-git setup PAT, `dk_results` implement and review, onboarding the two held repositories.
+- Out of scope: the read-only private-git setup PAT, enabling `dk_results` implement and review (done separately in #616), onboarding the two held repositories.
 
 ## Open items
 

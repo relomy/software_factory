@@ -74,7 +74,8 @@ test("the workflow names no forwarded repository or its variables", () => {
   assert.doesNotMatch(workflow, /relomy\/dk_/u);
   for (const entry of Object.values(forwardedRepos)) {
     assert.ok(!workflow.includes(entry.checkoutVariable));
-    assert.ok(!workflow.includes(entry.writerTokenFileVariable));
+    if (entry.writerTokenFileVariable)
+      assert.ok(!workflow.includes(entry.writerTokenFileVariable));
   }
 });
 
@@ -120,7 +121,8 @@ test("docs/ci.md lists exactly the registered pairs and variables", () => {
   );
   for (const entry of Object.values(forwardedRepos)) {
     assert.ok(ciDoc.includes(`\`${entry.checkoutVariable}\``));
-    assert.ok(ciDoc.includes(`\`${entry.writerTokenFileVariable}\``));
+    if (entry.writerTokenFileVariable)
+      assert.ok(ciDoc.includes(`\`${entry.writerTokenFileVariable}\``));
   }
 });
 

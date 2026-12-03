@@ -1,0 +1,151 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "../coordinator/test-git-env.ts";
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { openWriterSession } from "../coordinator/cli.ts";
+import {
+  fakeGithubApp,
+  type FakeGithubAppOptions,
+} from "../coordinator/github-app-fake.ts";
+import { git, writerFixture } from "../coordinator/writer-access-fixtures.ts";
+import { prepareForwardedRequest } from "./forwarded-request.ts";
+
+const repository = "relomy/dk_results";
+const endpoint = `repos/${repository}/issues/5`;
+
+async function request(
+  t: TestContext,
+  options: FakeGithubAppOptions = {},
+  actor = "relomy",
+  origin = repository,
+  operation = "explore"
+) {
+  const f = await writerFixture(t);
+  git(
+    f.repo,
+    "remote",
+    "set-url",
+    "origin",
+    `https://github.com/${origin}.git`
+  );
+  const app = fakeGithubApp({ installedOn: [repository], ...options });
+  const keyFile = await app.writeKey(f.privateDirectory);
+  const calls: string[] = [];
+  const label = `agent:${operation}`;
+  const run = () =>
+    prepareForwardedRequest(
+      {
+        NUMBER: "5",
+        LABEL_EVENT_ID: "41",
+        TARGET_REPO: repository,
+        OPERATION: operation,
+        FORWARDED_CHECKOUT: f.repo,
+        FORWARDED_APP_KEY_FILE: keyFile,
+        FORWARDED_APP_CLIENT_ID: app.clientId,
+        FORWARDED_APP_SLUG: app.slug,
+        FACTORY_CODEX_HOME: f.root,
+      },
+      (args, sessionOptions) =>
+        openWriterSession(args, {
+          ...sessionOptions,
+          fetch: app.fetch,
+          gh: async (argv, settings) => {
+            assert.ok(app.tokens.includes(settings?.env?.GH_TOKEN ?? ""));
+            const [, path] = argv;
+            calls.push(
+              argv.includes("DELETE") ? `DELETE ${path}` : `GET ${path}`
+            );
+            if (path === endpoint)
+              return JSON.stringify({
+                state: "open",
+                labels: [{ name: label }],
+                ...(operation === "review" ? { pull_request: {} } : {}),
+              });
+            if (path === `repos/${repository}/pulls/5`) {
+              const ref = { repo: { full_name: repository } };
+              return JSON.stringify({ head: ref, base: ref });
+            }
+            if (path === `${endpoint}/events`)
+              return JSON.stringify([
+                [
+                  {
+                    id: 41,
+                    event: "labeled",
+                    created_at: "2026-12-03T00:00:00Z",
+                    actor: { login: actor },
+                    label: { name: label },
+                  },
+                ],
+              ]);
+            if (
+              path === `${endpoint}/labels/${label}` &&
+              argv.includes("DELETE")
+            )
+              return "";
+            assert.fail("unexpected forwarded request operation");
+          },
+        }),
+      async () => {
+        calls.push("prepare");
+      }
+    );
+  return { app, run, calls };
+}
+
+for (const operation of ["explore", "implement", "review"]) {
+  test(`DK Results consumes a current owner ${operation} request with only Contents read and Issues write`, async (t) => {
+    const { app, run, calls } = await request(
+      t,
+      {},
+      "relomy",
+      repository,
+      operation
+    );
+    assert.equal(await run(), true);
+    const reads = [
+      `GET ${endpoint}`,
+      ...(operation === "review" ? [`GET repos/${repository}/pulls/5`] : []),
+      `GET ${endpoint}/events`,
+    ];
+    assert.deepEqual(calls, [
+      ...reads,
+      "prepare",
+      ...reads,
+      `DELETE ${endpoint}/labels/agent:${operation}`,
+    ]);
+    assert.deepEqual(
+      app.requests.find(({ method }) => method === "POST")?.body,
+      {
+        repositories: ["dk_results"],
+        permissions: { contents: "read", issues: "write" },
+      }
+    );
+    assert.deepEqual(app.violations, []);
+  });
+}
+
+for (const exchangeRepositories of [
+  ["relomy/other"],
+  [repository, "relomy/other"],
+])
+  test(`DK Results refuses a token for ${exchangeRepositories.join(", ")} before consuming the label`, async (t) => {
+    const { run, calls } = await request(t, { exchangeRepositories });
+    await assert.rejects(
+      run,
+      /token was not minted for exactly relomy\/dk_results/u
+    );
+    assert.deepEqual(calls, []);
+  });
+
+test("DK Results keeps the label when the latest actor is not the owner", async (t) => {
+  const { run, calls } = await request(t, {}, "another-actor");
+  assert.equal(await run(), false);
+  assert.deepEqual(calls, [`GET ${endpoint}`, `GET ${endpoint}/events`]);
+});
+
+test("DK Results rejects a checkout for a different GitHub repository before minting", async (t) => {
+  const { app, run, calls } = await request(t, {}, "relomy", "relomy/other");
+  await assert.rejects(run, /checkout origin must match relomy\/dk_results/u);
+  assert.deepEqual(app.requests, []);
+  assert.deepEqual(calls, []);
+});

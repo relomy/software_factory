@@ -6,9 +6,17 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 
 // Each operation's permission subset, from the table in docs/ci.md; `metadata: read` is implied. Never
-// Administration, Workflows or Actions. Implement and review move to the App in a later change (#614).
+// Administration, Workflows or Actions.
+const IMPLEMENT_PERMISSIONS = {
+  contents: "write",
+  pull_requests: "write",
+  issues: "write",
+};
+const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
 const OPERATION_PERMISSIONS: Record<string, Record<string, string>> = {
-  explore: { contents: "read", issues: "write" },
+  explore: REQUEST_PERMISSIONS,
+  run: IMPLEMENT_PERMISSIONS,
+  review: IMPLEMENT_PERMISSIONS,
 };
 
 export interface GithubAppFlags {
@@ -34,7 +42,8 @@ export type Fetch = (
 export function githubAppSettings(
   { tokenFile, keyFile, clientId, slug }: GithubAppFlags,
   command: string | undefined,
-  unattended: boolean
+  unattended: boolean,
+  forwardedRequest = false
 ): GithubAppSettings | undefined {
   if (keyFile === undefined && clientId === undefined && slug === undefined)
     return undefined;
@@ -53,12 +62,19 @@ export function githubAppSettings(
       ? OPERATION_PERMISSIONS[command]
       : undefined;
   if (!permissions)
-    throw new Error("The GitHub App writer applies only to explore");
+    throw new Error(
+      "The GitHub App writer applies only to run, explore and review"
+    );
   if (!/^[A-Za-z0-9.]+$/u.test(clientId))
     throw new Error("--writer-app-client-id must be the App's client ID");
   if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(slug))
     throw new Error("--writer-app-slug must be the App's slug");
-  return { keyFile, clientId, slug, permissions };
+  return {
+    keyFile,
+    clientId,
+    slug,
+    permissions: forwardedRequest ? REQUEST_PERMISSIONS : permissions,
+  };
 }
 
 export function parseAppKey(text: string) {
@@ -221,6 +237,7 @@ export async function mintInstallationToken({
   return {
     token,
     expiresAt,
+    repository,
     identity: { mode: "github-app", login },
     slug,
     botId,

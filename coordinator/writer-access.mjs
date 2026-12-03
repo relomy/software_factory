@@ -7,7 +7,6 @@ import {
   missingActivityLabelError,
   safeWriterFailureReason,
   safeApiOperation,
-  writerFailureReason,
 } from "./writer-failure.mjs";
 import { isSandboxReadable } from "./writer-access/sandbox-read-roots.ts";
 import {
@@ -52,17 +51,13 @@ const WRITER_FLAGS = {
 
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables. The writer source is a
-// token file or, for an unattended Explore, the GitHub App (the injected `fetch` reaches its API; none, no App).
+// token file or, for unattended execution, the GitHub App (whose API requires an injected `fetch`).
+/** @param {string[]} args
+ * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch, forwardedRequest?: boolean }} options
+ */
 export async function writerAccess(
   args,
-  {
-    gh,
-    stateDirectory,
-    preflight,
-    fetch = /** @type {import("./writer-access/github-app.ts").Fetch | undefined} */ (
-      undefined
-    ),
-  }
+  { gh, stateDirectory, preflight, fetch, forwardedRequest }
 ) {
   let unattended = false;
   const flags = {};
@@ -77,7 +72,7 @@ export async function writerAccess(
     } else remaining.push(args[i]);
   }
   preflight?.(remaining);
-  const app = githubAppSettings(flags, args[0], unattended);
+  const app = githubAppSettings(flags, args[0], unattended, forwardedRequest);
   if (app && !fetch)
     throw new Error("The GitHub App writer requires an injected fetch");
   const file = app?.keyFile ?? flags.tokenFile;
@@ -186,12 +181,19 @@ export async function writerAccess(
   };
   const reject = (detail) => {
     stopped = true;
-    const message = typeof detail === "string" ? detail : "";
+    const safeDetail = typeof detail === "string" ? detail : "";
+    const message =
+      minted && Date.now() >= minted.expiresAt
+        ? safeDetail.replace(
+            /^(?:HTTP status 401|HTTP credential rejection)(?=; |$)/u,
+            "installation token expired"
+          )
+        : safeDetail;
     // A closed reason leads the detail (`hook failure`, `credential rejection`, `HTTP status <code>`). Later calls name
     // it once, then any remaining detail.
     const [lead, ...rest] = message.split("; ");
     const named =
-      /^(?:hook failure|credential rejection|installation token expired|HTTP status \d{3})$/u.test(
+      /^(?:hook failure|(?:HTTP )?credential rejection|installation token expired|HTTP status \d{3})$/u.test(
         lead
       );
     const category = named ? lead : "GitHub access failure";
@@ -210,6 +212,7 @@ export async function writerAccess(
         reject,
         signal: controller.signal,
         env: {
+          LC_ALL: "C", // The closed Git transport reasons are derived from Git's English diagnostics.
           GIT_CONFIG_NOSYSTEM: "1",
           GIT_CONFIG_GLOBAL: "/dev/null",
           GIT_TERMINAL_PROMPT: "0",
@@ -235,8 +238,14 @@ export async function writerAccess(
     access,
     strictIdentity: unattended,
     identity: minted?.identity,
-    // The App's slug and bot user id, for a later `commitIdentity`; undefined for a token file.
-    app: minted ? { slug: minted.slug, botId: minted.botId } : undefined,
+    // The verified scope and bot attribution; undefined for a token file.
+    app: minted
+      ? {
+          repository: minted.repository,
+          slug: minted.slug,
+          botId: minted.botId,
+        }
+      : undefined,
     gh: async (
       commandArgs,
       { operation: label, activityLabel, ...options } = {}
@@ -273,14 +282,7 @@ export async function writerAccess(
             isMissingActivityLabel(error, operation, activityLabel)
           )
             throw missingActivityLabelError();
-          // A GitHub call refused after the installation token's `expires_at`: the run outlived its token.
-          const reason =
-            minted &&
-            Date.now() >= minted.expiresAt &&
-            writerFailureReason(error) === "HTTP status 401"
-              ? "installation token expired"
-              : safeWriterFailureReason(error, operation);
-          throw reject(reason);
+          throw reject(safeWriterFailureReason(error, operation));
         }
         // oxlint-disable-next-line eslint/preserve-caught-error -- The original command error can contain credentials; this boundary deliberately discards it.
         throw new Error("GitHub access with writer token failed");

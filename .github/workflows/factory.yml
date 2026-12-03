@@ -123,6 +123,9 @@ jobs:
         env:
           FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
           FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
+          FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
+          FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}
+          FORWARDED_APP_SLUG: ${{ steps.resolved.outputs.app_slug }}
         run: |
           export FACTORY_CODEX_HOME="$HOME/.local/share/software-factory/codex-home"
           consumed=$(node scripts/forwarded-request.ts)
@@ -158,6 +161,9 @@ jobs:
           WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
           FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
           FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
+          FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
+          FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}
+          FORWARDED_APP_SLUG: ${{ steps.resolved.outputs.app_slug }}
           LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
@@ -170,7 +176,12 @@ jobs:
           repo="$GITHUB_WORKSPACE"
           if [ -n "$TARGET_REPO" ]; then
             repo="$FORWARDED_CHECKOUT"
-            writer_args=(--unattended --writer-token-file "$FORWARDED_WRITER_TOKEN_FILE")
+            if [ -n "$FORWARDED_WRITER_TOKEN_FILE" ]; then
+              writer_args=(--unattended --writer-token-file "$FORWARDED_WRITER_TOKEN_FILE")
+            else
+              writer_args=(--unattended --writer-app-key-file "$FORWARDED_APP_KEY_FILE"
+                --writer-app-client-id "$FORWARDED_APP_CLIENT_ID" --writer-app-slug "$FORWARDED_APP_SLUG")
+            fi
           elif [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
           fi
