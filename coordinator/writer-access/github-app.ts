@@ -1,6 +1,7 @@
 // The GitHub App writer source: on the host, sign a short-lived RS256 App JWT with `node:crypto`, look up the App's
 // installation on the run's one repository, and exchange the JWT for an installation token scoped to that
-// repository and the operation's permissions. Private to `coordinator/writer-access.mjs`.
+// repository and the operation's permissions, then read the App bot's user id. Private to
+// `coordinator/writer-access.mjs`.
 // No token, JWT, key or response text ever enters an error: failures name only a stage and a closed reason.
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 
@@ -97,8 +98,15 @@ interface Exchange {
   repositories?: { full_name?: unknown }[];
 }
 
+interface BotUser {
+  id?: unknown;
+  login?: unknown;
+}
+
 // Mints one installation token for `repository` (`owner/name`). The identity is the App's bot, `<slug>[bot]`: an
 // installation token cannot read `GET /user`, so the login is the configured slug, confirmed by the installation.
+// The bot's user id is read once here, so a later `commitIdentity` (`<id>+<slug>[bot]@users.noreply.github.com`)
+// needs no second round trip.
 export async function mintInstallationToken({
   key,
   settings: { clientId, slug, permissions },
@@ -116,7 +124,11 @@ export async function mintInstallationToken({
   } catch {
     throw appFailure("JWT", repository, "signing failed");
   }
-  async function request<T>(stage: string, path: string, init?: RequestInit) {
+  async function request<T>(
+    stage: string,
+    path: string,
+    { bearer = jwt, ...init }: RequestInit & { bearer?: string } = {}
+  ) {
     let response;
     try {
       response = await fetch(`https://api.github.com${path}`, {
@@ -125,7 +137,7 @@ export async function mintInstallationToken({
         signal: AbortSignal.timeout(30_000),
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${jwt}`,
+          Authorization: `Bearer ${bearer}`,
           "User-Agent": "software-factory",
           "X-GitHub-Api-Version": "2022-11-28",
         },
@@ -191,9 +203,26 @@ export async function mintInstallationToken({
       repository,
       `the token was not minted for exactly ${repository}`
     );
+  const login = `${slug}[bot]`;
+  // A public profile read with the new installation token; the App JWT reaches only `/app` endpoints.
+  const bot = await request<BotUser | null>(
+    "bot lookup",
+    `/users/${encodeURIComponent(login)}`,
+    { bearer: token }
+  );
+  const botId = bot?.id;
+  if (
+    bot?.login !== login ||
+    typeof botId !== "number" ||
+    !Number.isSafeInteger(botId) ||
+    botId <= 0
+  )
+    throw appFailure("bot lookup", repository, "malformed response");
   return {
     token,
     expiresAt,
-    identity: { mode: "github-app", login: `${slug}[bot]` },
+    identity: { mode: "github-app", login },
+    slug,
+    botId,
   };
 }

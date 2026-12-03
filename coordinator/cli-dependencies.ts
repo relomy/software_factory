@@ -21,7 +21,7 @@ export interface MainDependencies {
   reportProcessLifecycle?: boolean;
   observeProcess?: typeof observeStatusProcess;
   coordinatorIdentity?: unknown;
-  /** The GitHub App API transport of the App writer source; the global `fetch` by default. */
+  /** The GitHub App API transport of the App writer source; only the production entry passes the global `fetch`. */
   fetch?: typeof fetch;
 }
 

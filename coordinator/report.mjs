@@ -316,14 +316,13 @@ function unknownReasonText(reason, evidence) {
   }
 }
 
-function describeWriterIdentity(identity) {
-  if (identity.mode === "none")
+function describeWriterIdentity({ mode, login }) {
+  if (mode === "none")
     return "Writer identity: none (--no-writers; no GitHub writes were made)";
-  const login = identity.login
-    ? `current gh login: ${identity.login}`
-    : "gh login not resolved";
-  if (identity.mode === "explicit-credential") {
-    return `Writer identity: explicit scoped credential (${identity.login ? `gh login: ${identity.login}` : login})`;
-  }
-  return `Writer identity: gh fallback (${login})`;
+  if (mode === "github-app")
+    return `Writer identity: GitHub App installation token (bot login: ${login})`;
+  const gh = login ? `gh login: ${login}` : "gh login not resolved";
+  if (mode === "explicit-credential")
+    return `Writer identity: explicit scoped credential (${gh})`;
+  return `Writer identity: gh fallback (${login ? "current " : ""}${gh})`;
 }

@@ -1,5 +1,6 @@
 // The GitHub App writer source behind `writerAccess`, over a fake GitHub App API (`github-app-fake.ts`): the token
-// it mints and where that token goes, the identity it establishes, and the failures that stop before GitHub access.
+// it mints and where that token goes, the identity it establishes, and the refusals before any GitHub access.
+// Its fail-closed GitHub failures are in `writer-access-github-app-failures.test.ts`.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
@@ -7,59 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import type { TestContext } from "node:test";
-import { writerAccess } from "./writer-access.mjs";
-import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
-import { writerFixture } from "./writer-access-fixtures.ts";
-
-interface GhCall {
-  args: string[];
-  env?: Record<string, string>;
-}
-
-async function appFixture(
-  t: TestContext,
-  options: FakeGithubAppOptions = { installedOn: ["example/fixture"] }
-) {
-  const f = await writerFixture(t);
-  const app = fakeGithubApp(options);
-  const keyFile = await app.writeKey(f.privateDirectory);
-  const calls: GhCall[] = [];
-  const gh = async (
-    args: string[],
-    { env }: { env?: Record<string, string> } = {}
-  ) => {
-    calls.push({ args, env });
-    return "[]";
-  };
-  const appArgs = (key = keyFile) => [
-    "--unattended",
-    "--writer-app-key-file",
-    key,
-    "--writer-app-client-id",
-    app.clientId,
-    "--writer-app-slug",
-    app.slug,
-  ];
-  const request = (command = "explore", key = keyFile) => [
-    command,
-    "--repo",
-    f.repo,
-    "--issue",
-    "1",
-    "--state-dir",
-    f.state,
-    ...appArgs(key),
-  ];
-  const access = (args = request()) =>
-    writerAccess(args, {
-      gh,
-      stateDirectory: f.state,
-      preflight: undefined,
-      fetch: app.fetch,
-    });
-  return { ...f, app, keyFile, calls, gh, request, access };
-}
+import { appFixture } from "./writer-access-fixtures.ts";
 
 test("an unattended Explore mints a repository-scoped installation token and writes with it as the App's bot", async (t) => {
   const f = await appFixture(t);
@@ -70,8 +19,14 @@ test("an unattended Explore mints a repository-scoped installation token and wri
     [
       "GET /repos/example/fixture/installation",
       "POST /app/installations/4242/access_tokens",
+      "GET /users/factory-fixture[bot]",
     ]
   );
+  // Read once at mint, for a later `commitIdentity`: never parsed back out of the login.
+  assert.deepEqual(session.app, {
+    slug: "factory-fixture",
+    botId: f.app.botId,
+  });
   assert.deepEqual(f.app.requests[1]!.body, {
     repositories: ["fixture"],
     permissions: { contents: "read", issues: "write" },
@@ -156,6 +111,10 @@ test("App writer flags outside an unattended Explore, or beside a token file, ar
     [f.request("repair-activity"), /applies only to explore/u],
     [withoutUnattended, /requires --unattended/u],
     [
+      f.request().slice(0, 8),
+      /^Error: --unattended requires --writer-token-file, or --writer-app-key-file, --writer-app-client-id and --writer-app-slug$/u,
+    ],
+    [
       withoutSlug,
       /requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug/u,
     ],
@@ -182,104 +141,6 @@ test("App writer flags outside an unattended Explore, or beside a token file, ar
   assert.deepEqual(f.app.requests, []);
   assert.deepEqual(f.calls, []);
 });
-
-for (const [name, options, refusal] of [
-  [
-    "a missing installation (404)",
-    { installedOn: [] },
-    /installation lookup failed for example\/fixture: the App is not installed on example\/fixture/u,
-  ],
-  [
-    "a failed installation lookup",
-    { installedOn: ["example/fixture"], installationStatus: 500 },
-    /installation lookup failed for example\/fixture: HTTP status 500/u,
-  ],
-  [
-    "an installation of another App",
-    { installedOn: ["example/fixture"], installationSlug: "other-app" },
-    /installation lookup failed for example\/fixture: the installed App is not --writer-app-slug/u,
-  ],
-  [
-    "a refused token exchange",
-    { installedOn: ["example/fixture"], exchangeStatus: 422 },
-    /token exchange failed for example\/fixture: HTTP status 422/u,
-  ],
-  [
-    "a token minted for more repositories",
-    {
-      installedOn: ["example/fixture"],
-      exchangeRepositories: ["example/fixture", "example/other"],
-    },
-    /token exchange failed for example\/fixture: the token was not minted for exactly example\/fixture/u,
-  ],
-  [
-    "a token minted for another repository",
-    {
-      installedOn: ["example/fixture"],
-      exchangeRepositories: ["example/other"],
-    },
-    /the token was not minted for exactly example\/fixture/u,
-  ],
-] as const)
-  test(`${name} fails closed with no GitHub write and no other writer identity`, async (t) => {
-    const f = await appFixture(t, options);
-    await assert.rejects(f.access(), (error: Error) => {
-      assert.match(error.message, refusal);
-      assert.match(error.message, /no other writer identity is tried$/u);
-      for (const secret of [...f.app.jwts, ...f.app.tokens])
-        assert.ok(!error.message.includes(secret));
-      return true;
-    });
-    assert.deepEqual(f.app.violations, []);
-    assert.deepEqual(f.calls, []);
-  });
-
-test("an unreachable App API fails closed without its error text", async (t) => {
-  const f = await appFixture(t);
-  await assert.rejects(
-    writerAccess(f.request(), {
-      gh: f.gh,
-      stateDirectory: f.state,
-      preflight: undefined,
-      fetch: () =>
-        Promise.reject(new Error("getaddrinfo ENOTFOUND secret-detail")),
-    }),
-    /^Error: GitHub App writer installation lookup failed for example\/fixture: request failed; no other writer identity is tried$/u
-  );
-  assert.deepEqual(f.calls, []);
-});
-
-const unauthorized = () =>
-  Promise.reject(Object.assign(new Error("HTTP 401"), { status: 401 }));
-
-for (const [name, expiresAt, reason] of [
-  [
-    "after",
-    new Date(Date.now() - 1000).toISOString(),
-    "installation token expired",
-  ],
-  ["before", undefined, "HTTP status 401"],
-] as const)
-  test(`a GitHub 401 ${name} the token's expires_at reports ${reason} and stops later access`, async (t) => {
-    const f = await appFixture(t, {
-      installedOn: ["example/fixture"],
-      expiresAt,
-    });
-    const session = await writerAccess(f.request(), {
-      gh: unauthorized,
-      stateDirectory: f.state,
-      preflight: undefined,
-      fetch: f.app.fetch,
-    });
-    await assert.rejects(
-      session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`GitHub access failed \\(${reason}\\)`, "u")
-    );
-    await assert.rejects(
-      session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`stopped after ${reason}$`, "u")
-    );
-  });
 
 test("each writer process mints its own token, so a resumed run never reuses an earlier one", async (t) => {
   const f = await appFixture(t);

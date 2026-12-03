@@ -26,7 +26,9 @@ export async function resolveWriterIdentity({
   credential,
   strictIdentity = false,
   gh = createGhRunner(),
-  identity = undefined,
+  identity = /** @type {{ mode: string, login: string | null } | undefined} */ (
+    undefined
+  ),
 } = {}) {
   if (identity) return identity;
   const token = credentialToken(credential);

@@ -53,7 +53,7 @@ test("the coordinator's writer environment sets no commit author or committer id
   );
 });
 
-test("the GitHub App writer sets no commit identity: pushed commits keep the operator's author and committer", async (t) => {
+test("the GitHub App writer sets no commit identity: a commit under its git environment keeps the checkout's author and committer", async (t) => {
   const f = await writerFixture(t);
   const app = fakeGithubApp({ installedOn: ["example/fixture"] });
   const session = await writerAccess(

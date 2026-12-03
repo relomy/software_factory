@@ -156,7 +156,7 @@ for (const folder of splitFolders) {
         [`${parentDirectory}/stranger.ts`]: importing(targetFromParent),
         [`${parentDirectory}/${name}-helper.mjs`]: importing(targetFromParent),
       }),
-      // The cruiser reports importers in path order.
+      // `violatingImporters` sorts its result, so the expected list is sorted too.
       [
         `${parentDirectory}/${name}-helper.mjs -> ${target}`,
         `${parentDirectory}/stranger.mjs -> ${target}`,

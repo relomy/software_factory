@@ -200,7 +200,10 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2), { reportProcessLifecycle: true }).then(
+  main(process.argv.slice(2), {
+    reportProcessLifecycle: true,
+    fetch: globalThis.fetch,
+  }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
     },

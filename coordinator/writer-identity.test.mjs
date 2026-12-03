@@ -105,6 +105,20 @@ test("report states explicit credential and unresolved login without leaking a t
   assert.doesNotMatch(buildRunReport(base), /Writer identity/);
 });
 
+test("report names a GitHub App writer by its bot login, not as a gh login", () => {
+  const report = buildRunReport({
+    taskId: "x",
+    status: "human-review",
+    history: [],
+    writerIdentity: { mode: "github-app", login: "factory-fixture[bot]" },
+  });
+  assert.match(
+    report,
+    /Writer identity: GitHub App installation token \(bot login: factory-fixture\[bot\]\)/
+  );
+  assert.doesNotMatch(report, /gh login|gh fallback/);
+});
+
 test("fail-closed stays the default; fallback must be explicitly allowed", () => {
   assert.throws(
     () => createIssueReporter({ client: client() }),

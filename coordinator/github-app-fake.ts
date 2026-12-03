@@ -2,7 +2,8 @@
 // (RS256 signature against the test key pair's public key; `iat` 60 s back, `exp` at most 10 minutes after `iat`,
 // `iss` the client ID) and records what it could not verify in `violations`, answers the installation lookup for
 // the repositories the App is installed on, and exchanges the JWT for a stateless-format installation token
-// (`ghs_<appid>_<JWT-like>`, with `.` and `-`) and its `expires_at`.
+// (`ghs_<appid>_<JWT-like>`, with `.` and `-`) and its `expires_at`. The bot user lookup must carry a minted token,
+// not a JWT.
 import { generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,6 +21,8 @@ export interface FakeGithubAppOptions {
   exchangeRepositories?: readonly string[];
   /** The `expires_at` of every minted token (default one hour ahead). */
   expiresAt?: string;
+  /** A failing status for every bot user lookup. */
+  botStatus?: number;
 }
 
 export interface FakeAppRequest {
@@ -34,6 +37,7 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
   const clientId = "Iv23fixtureclient";
   const slug = "factory-fixture";
   const appId = 777;
+  const botId = 990777;
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
   });
@@ -93,13 +97,23 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
       typeof init?.body === "string"
         ? (JSON.parse(init.body) as FakeAppRequest["body"])
         : undefined;
-    requests.push({ method, path: url.pathname, ...(body ? { body } : {}) });
+    const path = decodeURIComponent(url.pathname);
+    requests.push({ method, path, ...(body ? { body } : {}) });
     if (url.origin !== "https://api.github.com")
       violations.push(`origin ${url.origin}`);
     const authorization = new Headers(init?.headers).get("authorization");
-    const jwt = authorization?.replace(/^Bearer /u, "") ?? "";
-    jwts.push(jwt);
-    verifyJwt(jwt);
+    const bearer = authorization?.replace(/^Bearer /u, "") ?? "";
+    const user = /^\/users\/([^/]+)$/u.exec(path);
+    if (method === "GET" && user) {
+      if (!tokens.includes(bearer)) violations.push("bot lookup credential");
+      if (options.botStatus)
+        return respond(options.botStatus, { message: "Failure" });
+      if (user[1] !== `${slug}[bot]`)
+        return respond(404, { message: "Not Found" });
+      return respond(200, { login: user[1], id: botId, type: "Bot" });
+    }
+    jwts.push(bearer);
+    verifyJwt(bearer);
     const lookup = /^\/repos\/([^/]+)\/([^/]+)\/installation$/u.exec(
       url.pathname
     );
@@ -148,6 +162,7 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
     clientId,
     slug,
     login: `${slug}[bot]`,
+    botId,
     keyPem,
     requests,
     violations,

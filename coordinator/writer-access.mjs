@@ -52,10 +52,17 @@ const WRITER_FLAGS = {
 
 // Consume host authentication flags before command parsing. Neither the path nor the token belongs in
 // runner options, saved execution configuration, or workflow environment variables. The writer source is a
-// token file or, for an unattended Explore, the GitHub App (`fetch` reaches its API).
+// token file or, for an unattended Explore, the GitHub App (the injected `fetch` reaches its API; none, no App).
 export async function writerAccess(
   args,
-  { gh, stateDirectory, preflight, fetch = globalThis.fetch }
+  {
+    gh,
+    stateDirectory,
+    preflight,
+    fetch = /** @type {import("./writer-access/github-app.ts").Fetch | undefined} */ (
+      undefined
+    ),
+  }
 ) {
   let unattended = false;
   const flags = {};
@@ -71,6 +78,8 @@ export async function writerAccess(
   }
   preflight?.(remaining);
   const app = githubAppSettings(flags, args[0], unattended);
+  if (app && !fetch)
+    throw new Error("The GitHub App writer requires an injected fetch");
   const file = app?.keyFile ?? flags.tokenFile;
   const fileLabel = app ? "Writer App key" : "Writer token";
   if (!unattended && !file) return { args: remaining };
@@ -79,7 +88,9 @@ export async function writerAccess(
       "Writer credential flags apply only to run, review, explore and repair-activity"
     );
   if (unattended && !file)
-    throw new Error("--unattended requires --writer-token-file");
+    throw new Error(
+      "--unattended requires --writer-token-file, or --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+    );
   if (app && !args.includes("--repo"))
     throw new Error("The GitHub App writer requires --repo");
   for (const flag of [
@@ -224,6 +235,8 @@ export async function writerAccess(
     access,
     strictIdentity: unattended,
     identity: minted?.identity,
+    // The App's slug and bot user id, for a later `commitIdentity`; undefined for a token file.
+    app: minted ? { slug: minted.slug, botId: minted.botId } : undefined,
     gh: async (
       commandArgs,
       { operation: label, activityLabel, ...options } = {}
