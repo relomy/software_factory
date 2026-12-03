@@ -83,15 +83,36 @@ const importing = (specifier: string): string =>
   `import ${JSON.stringify(specifier)};\n`;
 const leaf = "export {};\n";
 
-test("the six split folders are the ones the issues name", () => {
+test("the seven split folders are the ones the issues name", () => {
   assert.deepEqual(splitFolders, [
     "coordinator/sandcastle-runner",
     "coordinator/publication",
     "coordinator/explore",
+    "coordinator/activity-repair",
     "coordinator/activity",
     "scripts/mutation",
     "coordinator/gh",
   ]);
+});
+
+// `activity-repair.test.*` also matches `coordinator/activity`'s test pattern and
+// the first matching folder captures a file, so activity-repair goes first (#626).
+test("coordinator/activity-repair's tests may import its folder and not coordinator/activity's", () => {
+  assert.deepEqual(
+    violatingImporters({
+      "coordinator/activity-repair/module.ts": leaf,
+      "coordinator/activity/module.ts": leaf,
+      "coordinator/activity-repair.test.mjs": importing(
+        "./activity-repair/module.ts"
+      ),
+      "coordinator/activity-repair-processes.test.mjs":
+        importing("./activity-repair/module.ts") +
+        importing("./activity/module.ts"),
+    }),
+    [
+      "coordinator/activity-repair-processes.test.mjs -> coordinator/activity/module.ts",
+    ]
+  );
 });
 
 // #626: the gh tracker's operations move to `coordinator/gh/`, private to

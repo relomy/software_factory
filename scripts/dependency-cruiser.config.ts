@@ -18,6 +18,9 @@ export const splitFolders = [
   "coordinator/sandcastle-runner",
   "coordinator/publication",
   "coordinator/explore",
+  // Before `coordinator/activity`, whose test pattern also matches
+  // `activity-repair.test.*`: the first folder that matches captures a file.
+  "coordinator/activity-repair",
   "coordinator/activity",
   "scripts/mutation",
   "coordinator/gh",
