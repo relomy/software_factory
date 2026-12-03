@@ -98,6 +98,25 @@ test("a repository without the split folders passes", () => {
   );
 });
 
+// #626: report's modules move to `coordinator/report/`. `report-fixtures.ts`
+// is not a test, and `run-report-summary.ts` is not the parent.
+test("coordinator/report: only report.mjs, its tests and the folder may import its modules", () => {
+  const module = "./report/issue-reporter.ts";
+  assert.deepEqual(
+    violatingImporters({
+      "coordinator/report/issue-reporter.ts": leaf,
+      "coordinator/report.mjs": importing(module),
+      "coordinator/report-sections.test.mjs": importing(module),
+      "coordinator/report-fixtures.ts": importing(module),
+      "coordinator/run-report-summary.ts": importing(module),
+    }),
+    [
+      "coordinator/report-fixtures.ts -> coordinator/report/issue-reporter.ts",
+      "coordinator/run-report-summary.ts -> coordinator/report/issue-reporter.ts",
+    ]
+  );
+});
+
 for (const folder of splitFolders) {
   const name = basename(folder);
   const parentDirectory = dirname(folder);
