@@ -20,7 +20,7 @@ import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
 import type { privateGitSetup } from "../private-git-setup.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
 import type { configureRunner } from "./runner-settings.ts";
-import { writeSetupDiagnostic } from "./setup-diagnostics.ts";
+import { writeSetupDiagnostic } from "./diagnostics.ts";
 
 // `openTaskSandboxes` is untyped JavaScript, so its parameter type reads as `never`: the fields come from here.
 type RunnerFields = Parameters<typeof configureRunner>[0];
