@@ -30,10 +30,14 @@ import {
   type Agent,
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
+import { gitChildEnv } from "./git-env.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 const PR_TEXT = {
   prTitle: "feat: add the feature",
@@ -232,6 +236,7 @@ async function runCoordinator(
           resolveGitTool: () =>
             execFileSync("sh", ["-c", "command -v git"], {
               encoding: "utf8",
+              env: gitChildEnv(),
             }).trim(),
           sandboxProvider: (options: SandboxOptions) => options,
           createWorktree: fakeWorktrees(paths.root, (options, worktree) => {
