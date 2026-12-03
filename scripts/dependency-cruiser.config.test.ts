@@ -244,6 +244,7 @@ const testOnlyFiles = [
   "coordinator/cli-fixture-identity.mjs",
   "coordinator/factory-config-fake.ts",
   "scripts/ratchet-fakes.ts",
+  "coordinator/agent-phase-harness.mjs",
   "coordinator/activity-repair-child.mjs",
   "coordinator/fixtures/explore.mjs",
   "scripts/fixtures/unit-test-hang.mjs",
