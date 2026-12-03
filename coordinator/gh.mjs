@@ -13,12 +13,11 @@ import {
 } from "./publication.ts";
 import { repositorySlug } from "./host-git.mjs";
 import { credentialToken } from "./credential.ts";
-import { issueLabelOperations } from "./gh/issue-labels.ts";
-import { pullRequestOperations } from "./gh/pull-requests.ts";
-import { createDiscussionReader } from "./gh/discussion.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
+import { createGhTracker } from "./gh/tracker.ts";
 
 export { createGhRunner };
+export { createGhTracker };
 
 // Returns { mode: "explicit-credential" | "gh-fallback", login: string | null }. Never contains the token.
 export async function resolveWriterIdentity({
@@ -43,92 +42,6 @@ export async function resolveWriterIdentity({
     login = null;
   }
   return { mode: token ? "explicit-credential" : "gh-fallback", login };
-}
-
-export function createGhTracker({
-  repo,
-  gh = createGhRunner(),
-  credential,
-} = {}) {
-  if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
-  const token = credentialToken(credential);
-  const env = token ? { GH_TOKEN: token } : undefined;
-  const call = (args, input, signal, operation, activityLabel) =>
-    gh(args, {
-      ...(env ? { env } : {}),
-      ...(input !== undefined ? { input } : {}),
-      ...(signal ? { signal } : {}),
-      ...(operation ? { operation, activityLabel } : {}),
-    });
-  const json = async (args) => JSON.parse((await call(args)) || "null");
-  const pages = async (path) => {
-    const data = await json(["api", path, "--paginate", "--slurp"]);
-    return (data ?? []).flat();
-  };
-
-  const listComments = async (issue) =>
-    pages(`repos/${repo}/issues/${issue}/comments`);
-
-  async function postComment(issue, body) {
-    const created = JSON.parse(
-      (await call(
-        [
-          "api",
-          "--method",
-          "POST",
-          `repos/${repo}/issues/${issue}/comments`,
-          "--input",
-          "-",
-        ],
-        JSON.stringify({ body })
-      )) || "null"
-    );
-    return { id: created?.id ?? null };
-  }
-
-  async function updateComment(issue, id, body) {
-    const updated = JSON.parse(
-      (await call(
-        [
-          "api",
-          "--method",
-          "PATCH",
-          `repos/${repo}/issues/comments/${id}`,
-          "--input",
-          "-",
-        ],
-        JSON.stringify({ body })
-      )) || "null"
-    );
-    return { id: updated?.id ?? id };
-  }
-
-  const { readIssueLabels, addIssueLabel, removeIssueLabel } =
-    issueLabelOperations({ repo, token, call });
-  const {
-    findPullRequest,
-    getPullRequest,
-    createDraftPullRequest,
-    updatePullRequest,
-    postReviewComment,
-    markReady,
-  } = pullRequestOperations({ repo, call, json, listComments, postComment });
-  const { readDiscussion } = createDiscussionReader({ repo, json, pages });
-  return {
-    listComments,
-    createComment: async (issue, body) => postComment(issue, body),
-    updateComment: async (issue, id, body) => updateComment(issue, id, body),
-    readIssueLabels,
-    addIssueLabel,
-    removeIssueLabel,
-    findPullRequest,
-    getPullRequest,
-    createDraftPullRequest,
-    updatePullRequest,
-    postReviewComment,
-    markReady,
-    readDiscussion,
-  };
 }
 
 // Resolves identity once and builds every production writer for a `--implement-from-main` run.

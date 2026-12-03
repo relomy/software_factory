@@ -11,7 +11,7 @@ import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs"
 export interface FixtureGithub {
   identity: { mode: string; login: string | null };
   getIssue: (issue: number) => Promise<unknown>;
-  listComments: () => Promise<unknown[]>;
+  listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
 }
 
