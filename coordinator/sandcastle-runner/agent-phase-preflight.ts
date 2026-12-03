@@ -43,11 +43,11 @@ interface PreflightRunner {
   diagnosticsDirectory: string;
   sourceRepositoryPath: string;
   gitToolPath: string;
-  runId: string;
+  runId: string | undefined;
   model: string;
   modelSelection: { provider: string };
   branch: string;
-  codexHome: string;
+  codexHome: string | undefined;
   deadlineMinutes: number;
   writeDiagnostic: (name: string, contents: string) => Promise<void>;
   nativeFailure: (

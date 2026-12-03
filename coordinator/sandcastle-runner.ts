@@ -5,7 +5,11 @@ import {
   probeAgentSandbox,
 } from "./sandcastle-runner/agent-phase-preflight.ts";
 import { checkHostInputs } from "./sandcastle-runner/host-input-checks.ts";
-import { configureRunner } from "./sandcastle-runner/runner-settings.ts";
+import {
+  readRunnerSettings,
+  type RunnerSettings,
+  type RunRepository,
+} from "./sandcastle-runner/runner-settings.ts";
 import {
   openTaskWorkspace,
   sourceGitGuard,
@@ -17,68 +21,33 @@ import {
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
 import { readClaudeToken } from "./provider-credentials.mjs";
 import { closeExecution } from "./execution-cleanup.ts";
-import type { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
 import type { openTaskSandboxes } from "./task-sandboxes.mjs";
-import type { privateGitSetup } from "./private-git-setup.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
-type Selection = { provider: string; model: string } | null;
-type Task = { id: string; request: unknown; input: { head: string } };
 type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
 type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] & Exec;
 interface Exec {
   exec: (command: string) => Promise<{ exitCode: number; stdout: string }>;
 }
-// The run repository the engine hands a phase; `adoptRunRepository` stores it.
-interface RunRepository {
-  repositoryPath: string;
-  sourcePath?: string;
-  sourceCommonDirectory?: string;
-}
 
 export class SandcastlePhaseRunner {
   // This runner calls `context.readyForFirstTurn` once its own pre-work (workspace, API-key preflight, sandbox probe)
   // has passed and before the first turn, so the coordinator accepts an execution only then.
   reportsReadiness = true;
-  // Fields `configureRunner` assigns. `declare` emits nothing: under type stripping a plain typed field would become
-  // an own property (undefined) before the constructor runs.
-  declare task: Task;
-  declare sourceRepositoryPath: string;
-  declare runtimeDirectory: string;
-  declare createWorktree: Parameters<
-    typeof configureRunner
-  >[0]["createWorktree"];
-  declare resolveGitTool: typeof resolveCommandLineToolsGit;
+  // The constructor options, validated once (see runner-settings.ts); read through the getters below.
+  #settings: RunnerSettings;
+  // Fields the constructor sets from the settings. `declare` emits nothing: under type stripping a plain typed field
+  // would become an own property (undefined) before the constructor runs. The three adapters stay assignable while
+  // `browser-review-cli.test.ts` sets them on a runner the CLI built.
+  declare createWorktree: RunnerSettings["createWorktree"];
+  declare resolveGitTool: RunnerSettings["resolveGitTool"];
   declare sandboxProvider: unknown;
-  declare requiresTerminationConfirmation: (provider: unknown) => boolean;
-  declare branch: string;
-  declare modelSelection: Selection & object;
-  declare model: string;
-  declare codexHome: string;
-  declare claudeTokenFile: string | undefined;
-  declare checks: string[];
-  declare setup: string[];
-  declare writerToken: string | undefined;
-  declare createSetupPreparer: typeof privateGitSetup;
-  declare exploration: boolean;
+  declare sourceRepositoryPath: string;
+  declare codexHome: string | undefined;
   declare runRepository: RunRepository | undefined;
-  declare recordTaskWorkspace: ((path: string) => unknown) | undefined;
-  declare commandTimeoutMs: number;
-  declare deadlineMinutes: number;
-  declare diagnosticsDirectory: string;
-  declare runId: string;
-  declare cacheDirectory: string;
+  declare recordTaskWorkspace: RunnerSettings["recordTaskWorkspace"];
   declare phaseCounts: Map<string, number>;
-  declare codexSessionStorage: {
-    hostSessionsDir: string;
-    sandboxSessionsDir: string;
-  };
-  declare findCodexSession: (id: string) => Promise<unknown>;
-  declare claudeSessionStorage: { hostProjectsDir: string };
-  declare openSourceGitGuard: Parameters<
-    typeof configureRunner
-  >[0]["openSourceGitGuard"];
   // Fields the open, close and guard paths assign.
   declare closing: boolean | undefined;
   declare closeOutcome: Promise<void> | undefined;
@@ -89,8 +58,66 @@ export class SandcastlePhaseRunner {
   declare gitToolPath: string;
   declare nativeExecutionStarted: boolean;
 
-  constructor(options: Parameters<typeof configureRunner>[1]) {
-    configureRunner(this, options);
+  constructor(options: Parameters<typeof readRunnerSettings>[0]) {
+    const settings = readRunnerSettings(options);
+    this.#settings = settings;
+    this.createWorktree = settings.createWorktree;
+    this.resolveGitTool = settings.resolveGitTool;
+    this.sandboxProvider = settings.sandboxProvider;
+    this.sourceRepositoryPath = settings.sourceRepositoryPath;
+    this.codexHome = settings.codexHome;
+    this.runRepository = settings.runRepository;
+    this.recordTaskWorkspace = settings.recordTaskWorkspace;
+    this.phaseCounts = new Map();
+  }
+
+  get task() {
+    return this.#settings.task;
+  }
+  get runtimeDirectory() {
+    return this.#settings.runtimeDirectory;
+  }
+  get branch() {
+    return this.#settings.branch;
+  }
+  get modelSelection() {
+    return this.#settings.modelSelection;
+  }
+  get model() {
+    return this.#settings.model;
+  }
+  get checks() {
+    return this.#settings.checks;
+  }
+  get exploration() {
+    return this.#settings.exploration;
+  }
+  get commandTimeoutMs() {
+    return this.#settings.commandTimeoutMs;
+  }
+  get deadlineMinutes() {
+    return this.#settings.deadlineMinutes;
+  }
+  get diagnosticsDirectory() {
+    return this.#settings.diagnosticsDirectory;
+  }
+  get runId() {
+    return this.#settings.runId;
+  }
+  get cacheDirectory() {
+    return this.#settings.cacheDirectory;
+  }
+  get codexSessionStorage() {
+    return this.#settings.codexSessionStorage;
+  }
+  get findCodexSession() {
+    return this.#settings.findCodexSession;
+  }
+  get claudeSessionStorage() {
+    return this.#settings.claudeSessionStorage;
+  }
+  get openSourceGitGuard() {
+    return this.#settings.openSourceGitGuard;
   }
 
   async run(phase: string, context: Parameters<typeof run>[2]) {
@@ -154,6 +181,7 @@ export class SandcastlePhaseRunner {
     signal?.throwIfAborted();
     await checkHostInputs(this);
     await openTaskWorkspace(this, {
+      settings: this.#settings,
       signal,
       expectedHead,
       recordSandboxHooks,
@@ -171,7 +199,7 @@ export class SandcastlePhaseRunner {
     validateOnly = false,
   }: { validateOnly?: boolean } = {}) {
     return readClaudeToken({
-      claudeTokenFile: this.claudeTokenFile,
+      claudeTokenFile: this.#settings.claudeTokenFile,
       sourceRepositoryPath: this.sourceRepositoryPath,
       runRepositorySourcePath: this.runRepository?.sourcePath,
       runtimeDirectory: this.runtimeDirectory,

@@ -17,13 +17,12 @@ import {
   provisionSandboxHooks,
 } from "../sandbox-hooks.mjs";
 import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
-import type { privateGitSetup } from "../private-git-setup.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";
-import type { configureRunner } from "./runner-settings.ts";
+import type { RunnerSettings } from "./runner-settings.ts";
 import { writeSetupDiagnostic } from "./diagnostics.ts";
 
 // `openTaskSandboxes` is untyped JavaScript, so its parameter type reads as `never`: the fields come from here.
-type RunnerFields = Parameters<typeof configureRunner>[0];
+type RunnerFields = RunnerSettings;
 type SetupRecord = Parameters<typeof writeSetupDiagnostic>[1];
 type Guard = ReturnType<RunnerFields["openSourceGitGuard"]>;
 type Discard = { worktreePath: string; branch: string };
@@ -31,6 +30,7 @@ type Discard = { worktreePath: string; branch: string };
 type PathList = (directory: string, names: string[]) => Promise<never[]>;
 type Outcome = ((outcome: unknown) => unknown) | undefined;
 interface Options {
+  settings: RunnerSettings;
   signal: AbortSignal | undefined;
   expectedHead: string;
   recordSandboxHooks: Outcome;
@@ -56,14 +56,10 @@ type Runner = HooksRunner &
     runRepository?: { sourcePath?: string; sourceCommonDirectory?: string };
     resolveGitTool: () => string;
     sourceGitGuard: () => Guard;
-    requiresTerminationConfirmation: (provider: unknown) => boolean;
     nativeExecutionStarted: boolean;
     taskSandboxes: Awaited<ReturnType<typeof openTaskSandboxes>> | undefined;
     sandbox: unknown;
-    setup: string[];
-    createSetupPreparer: typeof privateGitSetup;
     runtimeDirectory: string;
-    writerToken: string | undefined;
     commandTimeoutMs: number;
     cleanupFailure: unknown;
     codexHome: string | undefined;
@@ -76,6 +72,7 @@ type Runner = HooksRunner &
 
 export async function openTaskWorkspace(runner: Runner, options: Options) {
   const {
+    settings,
     signal,
     expectedHead,
     recordSandboxHooks,
@@ -106,7 +103,7 @@ export async function openTaskWorkspace(runner: Runner, options: Options) {
     )[0];
     runner.nativeExecutionStarted =
       runner.sandboxProvider === seatbelt ||
-      runner.requiresTerminationConfirmation(runner.sandboxProvider);
+      settings.requiresTerminationConfirmation(runner.sandboxProvider);
     runner.taskSandboxes = await openTaskSandboxes({
       createWorktree: runner.createWorktree,
       worktree: {
@@ -115,13 +112,13 @@ export async function openTaskWorkspace(runner: Runner, options: Options) {
         baseBranch: expectedHead,
       },
       sandboxProvider: runner.sandboxProvider,
-      setupCommands: runner.setup as never[],
-      prepareSetup: runner.createSetupPreparer({
+      setupCommands: settings.setup as never[],
+      prepareSetup: settings.createSetupPreparer({
         sourcePath:
           runner.runRepository?.sourcePath ?? runner.sourceRepositoryPath,
         directory: `${runner.runtimeDirectory}-setup-inputs`,
         executeGit: createHostGitExecutor(gitToolPath),
-        writerToken: runner.writerToken,
+        writerToken: settings.writerToken,
       }),
       setupTimeoutMs: runner.commandTimeoutMs,
       recordSetup: (record: SetupRecord) =>
@@ -176,7 +173,7 @@ export async function openTaskWorkspace(runner: Runner, options: Options) {
       throw new Error(
         `The run repository's task workspace has uncommitted or untracked work, which is retained untouched:\n${dirty}`
       );
-    if (dirty && runner.setup.length > 0) {
+    if (dirty && settings.setup.length > 0) {
       // Setup output must be ignored before a new run can use this repository.
       discardOnClose = true;
       throw new Error(

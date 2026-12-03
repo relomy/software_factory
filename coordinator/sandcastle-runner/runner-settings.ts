@@ -1,5 +1,5 @@
-// What the runner's constructor does: validate the options in order, then wire the runner's fields from them. Private
-// to `coordinator/sandcastle-runner.ts`.
+// The runner's settings: the constructor options validated once, in order, and resolved into one immutable value.
+// Private to `coordinator/sandcastle-runner.ts`.
 import { join, resolve } from "node:path";
 import { createWorktree, findCodexSessionOnHost } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
@@ -17,7 +17,7 @@ const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 
 // What the runner uses of the guard for the source checkout's git data (see source-git-guard.mjs): the mounts and env
 // its sandboxes get, and the guarded region around a phase.
-interface SourceGitGuard {
+export interface SourceGitGuard {
   readOnlyMounts: unknown[];
   sandboxEnv: Record<string, string>;
   around: <T>(
@@ -47,7 +47,7 @@ type CreateWorktree = (
 ) => Promise<unknown>;
 
 // What the coordinator passes to the runner; the members without `?` are validated below.
-interface Options {
+export interface Options {
   task: { id: string; request?: unknown; input?: { head: string } };
   repositoryPath: string | undefined;
   branch: string | undefined;
@@ -76,9 +76,10 @@ interface Options {
   openSourceGitGuard?: OpenGuard;
 }
 
-// The 29 runner fields the constructor writes, and nothing else: the runner class satisfies this structurally.
-interface Configured {
-  task: Options["task"];
+// The settings value, read-only. `sourceRepositoryPath` and `codexHome` are as the options gave them, resolved: the task
+// workspace adopts a run repository in place of the first and replaces the second by its real path when it opens.
+export type RunnerSettings = Readonly<{
+  task: { id: string; request: string; input: { head: string } };
   sourceRepositoryPath: string;
   runtimeDirectory: string;
   createWorktree: CreateWorktree;
@@ -86,60 +87,64 @@ interface Configured {
   sandboxProvider: unknown;
   requiresTerminationConfirmation: (provider: unknown) => boolean;
   branch: string;
-  modelSelection: Selection;
-  model: string | undefined;
+  // Null, and `model` undefined, for a checks-only runner: `run` asserts the selection before an agent phase reads it.
+  modelSelection: { provider: string; model: string };
+  model: string;
   codexHome: string | undefined;
   claudeTokenFile: string | undefined;
   checks: string[];
-  setup: unknown[];
+  setup: string[];
   writerToken: string | undefined;
   createSetupPreparer: typeof privateGitSetup;
   exploration: boolean;
-  runRepository: unknown;
-  recordTaskWorkspace: unknown;
+  runRepository: RunRepository | undefined;
+  recordTaskWorkspace: ((path: string) => unknown) | undefined;
   commandTimeoutMs: number;
   deadlineMinutes: number;
   diagnosticsDirectory: string;
   runId: string | undefined;
   cacheDirectory: string;
-  phaseCounts: Map<string, number>;
   codexSessionStorage: { hostSessionsDir: string; sandboxSessionsDir: string };
-  findCodexSession: (id: string) => unknown;
+  findCodexSession: (id: string) => Promise<unknown>;
   claudeSessionStorage: { hostProjectsDir: string };
   openSourceGitGuard: OpenGuard;
+}>;
+
+// The run repository the engine hands a phase, or the constructor option that names it.
+export interface RunRepository {
+  repositoryPath: string;
+  sourcePath?: string;
+  sourceCommonDirectory?: string;
 }
 
-export function configureRunner(
-  runner: Configured,
-  {
-    task,
-    repositoryPath,
-    branch,
-    model,
-    modelSelection,
-    checksOnly = false,
-    codexHome,
-    claudeTokenFile,
-    checks,
-    setup = [],
-    writerToken,
-    createSetupPreparer = privateGitSetup,
-    diagnosticsDirectory,
-    runId,
-    cacheDirectory,
-    runtimeDirectory,
-    deadlineMinutes = 15,
-    commandTimeoutMs = COMMAND_TIMEOUT_MS,
-    exploration = false,
-    runRepository,
-    recordTaskWorkspace,
-    createWorktreeImpl = createWorktree,
-    resolveGitTool = resolveCommandLineToolsGit,
-    sandboxProvider = seatbelt,
-    requiresTerminationConfirmation = () => false,
-    openSourceGitGuard: openGuard = openSourceGitGuard,
-  }: Options
-) {
+export function readRunnerSettings({
+  task,
+  repositoryPath,
+  branch,
+  model,
+  modelSelection,
+  checksOnly = false,
+  codexHome,
+  claudeTokenFile,
+  checks,
+  setup = [],
+  writerToken,
+  createSetupPreparer = privateGitSetup,
+  diagnosticsDirectory,
+  runId,
+  cacheDirectory,
+  runtimeDirectory,
+  deadlineMinutes = 15,
+  commandTimeoutMs = COMMAND_TIMEOUT_MS,
+  exploration = false,
+  runRepository,
+  recordTaskWorkspace,
+  createWorktreeImpl = createWorktree,
+  resolveGitTool = resolveCommandLineToolsGit,
+  sandboxProvider = seatbelt,
+  requiresTerminationConfirmation = () => false,
+  openSourceGitGuard: openGuard = openSourceGitGuard,
+}: Options) {
   if (typeof task.request !== "string" || task.request.trim().length === 0) {
     throw new Error("Sandcastle execution requires a non-empty task.request");
   }
@@ -182,15 +187,10 @@ export function configureRunner(
     throw new Error("Branch must be a safe, explicit Git branch name");
   }
 
-  runner.task = task;
-  runner.sourceRepositoryPath = resolve(repositoryPath);
-  runner.runtimeDirectory = resolve(runtimeDirectory);
-  runner.createWorktree = createWorktreeImpl;
-  runner.resolveGitTool = resolveGitTool;
-  runner.sandboxProvider = sandboxProvider;
-  runner.requiresTerminationConfirmation = requiresTerminationConfirmation;
-  runner.branch = branch;
-  runner.modelSelection = checksOnly
+  // Resolved in the order the runner's fields were once assigned, so a failing resolution throws as it did.
+  const sourceRepositoryPath = resolve(repositoryPath);
+  const runtime = resolve(runtimeDirectory);
+  const selection = checksOnly
     ? null
     : modelSelection === undefined
       ? (resolveModelSelection as ResolveSelection)({
@@ -198,43 +198,54 @@ export function configureRunner(
           model,
         })
       : (modelSelection as Selection);
-  if (runner.modelSelection) assertModelSelection(runner.modelSelection);
-  runner.model = runner.modelSelection?.model;
-  runner.codexHome =
-    checksOnly || runner.modelSelection?.provider === "claude"
+  if (selection) assertModelSelection(selection);
+  const resolvedCodexHome =
+    checksOnly || selection?.provider === "claude"
       ? undefined
       : resolve(codexHome!);
-  runner.claudeTokenFile = checksOnly ? undefined : claudeTokenFile;
-  runner.checks = checks;
-  runner.setup = setup;
-  runner.writerToken = writerToken;
-  runner.createSetupPreparer = createSetupPreparer;
-  runner.exploration = exploration;
-  runner.runRepository = runRepository;
-  runner.recordTaskWorkspace = recordTaskWorkspace;
-  runner.commandTimeoutMs = commandTimeoutMs;
-  runner.deadlineMinutes = deadlineMinutes;
-  runner.diagnosticsDirectory = resolve(diagnosticsDirectory);
-  runner.runId = runId;
-  runner.cacheDirectory = resolve(cacheDirectory);
-  runner.phaseCounts = new Map();
+  const diagnostics = resolve(diagnosticsDirectory);
+  const cache = resolve(cacheDirectory);
   // Sandcastle resumes from the mounted task sessions directory.
-  runner.codexSessionStorage = {
-    hostSessionsDir: join(
-      runner.codexHome ?? runner.runtimeDirectory,
-      "sessions"
-    ),
-    sandboxSessionsDir: join(
-      runner.codexHome ?? runner.runtimeDirectory,
-      "sessions"
-    ),
+  const sessions = join(resolvedCodexHome ?? runtime, "sessions");
+  const codexSessionStorage = {
+    hostSessionsDir: sessions,
+    sandboxSessionsDir: sessions,
   };
-  runner.findCodexSession = (id: string) =>
-    findCodexSessionOnHost(id, runner.codexSessionStorage.hostSessionsDir);
-  runner.claudeSessionStorage = {
-    // Host capture must not be beneath a model-writable mount: a model could
-    // otherwise redirect the native host copy through a symlink.
-    hostProjectsDir: join(runner.diagnosticsDirectory, "claude-sessions"),
-  };
-  runner.openSourceGitGuard = openGuard;
+  return Object.freeze({
+    // Validated above (`request`); the other members are as the caller built them.
+    task: task as RunnerSettings["task"],
+    sourceRepositoryPath,
+    runtimeDirectory: runtime,
+    createWorktree: createWorktreeImpl,
+    resolveGitTool,
+    sandboxProvider,
+    requiresTerminationConfirmation,
+    branch,
+    modelSelection: selection as RunnerSettings["modelSelection"],
+    model: selection?.model as string,
+    codexHome: resolvedCodexHome,
+    claudeTokenFile: checksOnly ? undefined : claudeTokenFile,
+    checks,
+    setup: setup as string[],
+    writerToken,
+    createSetupPreparer,
+    exploration,
+    runRepository: runRepository as RunRepository | undefined,
+    recordTaskWorkspace:
+      recordTaskWorkspace as RunnerSettings["recordTaskWorkspace"],
+    commandTimeoutMs,
+    deadlineMinutes,
+    diagnosticsDirectory: diagnostics,
+    runId,
+    cacheDirectory: cache,
+    codexSessionStorage,
+    findCodexSession: (id: string) =>
+      findCodexSessionOnHost(id, codexSessionStorage.hostSessionsDir),
+    claudeSessionStorage: {
+      // Host capture must not be beneath a model-writable mount: a model could
+      // otherwise redirect the native host copy through a symlink.
+      hostProjectsDir: join(diagnostics, "claude-sessions"),
+    },
+    openSourceGitGuard: openGuard,
+  });
 }
