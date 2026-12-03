@@ -67,11 +67,6 @@
     "typescript-only": 1
   },
   "coordinator/activity-repair.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/activity-repair.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/activity-review-pr.test.mjs": {
