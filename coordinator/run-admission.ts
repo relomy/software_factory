@@ -11,7 +11,7 @@ import {
   needsCurrentTask,
   routeImplementRequest,
 } from "./implement-routing.mjs";
-import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
+import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
 import {
@@ -53,9 +53,10 @@ export type Admission = Omit<RunAdmission, "task"> &
   );
 
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
-// Three non-null assertions and one narrowing assertion, each a link the types cannot express across separate values (a
-// runtime guard would be new behaviour): `resolvedRepository!` (`--recover-publication` and `--route-saved-state` both
-// require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage), `recoveryTaskId!` (a
+// Four non-null assertions and one narrowing assertion, each a link the types cannot express across separate values (a
+// runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
+// both require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage; the issue fetch
+// runs only under `--issue`), `recoveryTaskId!` (a
 // saved publication exists only when `recoveryTaskId` read it), `options.task!` (a run with no prebuilt `request` and no
 // `--issue` has `--task`: validateRunOptions refuses it otherwise), and the "run" task's head (present, except under
 // `--recover-publication`; see `Admission`).
@@ -102,7 +103,7 @@ export async function admitRun(
   const fetchIssueTask = () =>
     taskFromIssue(
       {
-        repo: resolvedRepository,
+        repo: resolvedRepository!,
         issue: options.issue,
         noWriters: options.noWriters,
       },

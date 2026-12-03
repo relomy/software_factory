@@ -1,7 +1,7 @@
 // Whether Chromium starts in a sandbox, found out before the model runs: launch, render, screenshot, close. The
 // deadline is the host's own, outside native exec; the caller closes the sandbox, which kills what a hung probe left.
 import type { BrowserTools } from "./browser-tools.ts";
-import { errorMessageText } from "./error-output.mjs";
+import { errorMessageText } from "./error-output.ts";
 
 const READY = "FACTORY_BROWSER_READY";
 const ERROR_LINE_LIMIT = 600;

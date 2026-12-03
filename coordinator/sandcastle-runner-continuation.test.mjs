@@ -3,7 +3,7 @@ import "./test-git-env.mjs";
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
 import {
   CONTINUATION_PROMPT,
   committingTurn,

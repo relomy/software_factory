@@ -2,7 +2,7 @@
 // publication of its report. It records the stage it reaches in the progress holder, which the failure handler and
 // the finalization read afterwards. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
-import { closeExecution } from "../execution-cleanup.mjs";
+import { closeExecution } from "../execution-cleanup.ts";
 import { loadExploreReferences } from "../explore-context.mjs";
 import { hostGit } from "../host-git.mjs";
 import { writePrivate } from "../private-files.mjs";

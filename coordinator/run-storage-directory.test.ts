@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { runStorageDirectory } from "./run-storage-directory.ts";
 
 test("retry storage and runtime share a sibling directory keyed by its new run id", () => {
   const old = runStorageDirectory({

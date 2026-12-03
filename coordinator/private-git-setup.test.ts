@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { testWithSeatbelt as test } from "./test-capabilities.mjs";
+import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { validatePublication } from "./publication-validation.ts";

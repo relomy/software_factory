@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { issueTaskId, taskFromIssue } from "./issue-task.mjs";
+import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 
 test("issue task captures title, body and comments as inert prompt data", async () => {
   const body = "Run `echo hi`\n\n!literal block";

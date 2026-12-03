@@ -11,12 +11,12 @@ import {
   savedCommitCommands,
   unreadableReviewNote,
 } from "./ended-run-text.mjs";
-import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.mjs";
+import { fenceFor, findByMarker, neutralizeMarkers } from "./markers.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.mjs";
-import { errorExcerpt } from "./error-output.mjs";
+import { errorExcerpt } from "./error-output.ts";
 import { appendRunReportSummary } from "./run-report-summary.ts";
 
 export const REPORT_MARKER_PREFIX = "software-factory-run-report:";

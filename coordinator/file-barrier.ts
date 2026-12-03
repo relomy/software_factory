@@ -8,13 +8,14 @@ import { join } from "node:path";
 export const BARRIER_TIMEOUT_MS = 60_000;
 const POLL_MS = 10;
 
-const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
+const pause = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
 
 /** Resolves when `path` exists; rejects after `timeoutMs`. */
 export async function waitForFile(
-  path,
-  { timeoutMs = BARRIER_TIMEOUT_MS } = {}
-) {
+  path: string,
+  { timeoutMs = BARRIER_TIMEOUT_MS }: { timeoutMs?: number } = {}
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
@@ -34,13 +35,21 @@ export async function waitForFile(
  * The child side: `barrier(point)` does nothing unless `point` is in `points`; otherwise it writes
  * `<name>.<point>.reached` and waits for `<name>.<point>.release`.
  */
+export interface FileBarrierOptions {
+  // The directory both processes share.
+  shared: string;
+  name: string;
+  points: ReadonlySet<string>;
+  timeoutMs?: number;
+}
+
 export function createFileBarrier({
   shared,
   name,
   points,
   timeoutMs = BARRIER_TIMEOUT_MS,
-}) {
-  return async function barrier(point) {
+}: FileBarrierOptions): (point: string) => Promise<void> {
+  return async function barrier(point: string): Promise<void> {
     if (!points.has(point)) return;
     writeFileSync(
       join(shared, `${name}.${point}.reached`),

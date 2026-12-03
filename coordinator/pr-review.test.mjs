@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { selectedTask } from "./model-selection-fixtures.mjs";
+import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.mjs";
 import { buildPhasePrompt } from "./prompts.mjs";

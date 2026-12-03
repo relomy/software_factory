@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { psAvailable } from "../coordinator/test-capabilities.mjs";
+import { psAvailable } from "../coordinator/test-capabilities.ts";
 
 import { hostLimits } from "./run-unit-tests.mjs";
 

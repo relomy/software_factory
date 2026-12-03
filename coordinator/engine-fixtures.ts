@@ -11,7 +11,10 @@ export const coordinatorIdentity = {
   dirty: false,
   dirtyDigest: null,
 };
-export const implemented = (head, extra = {}) => ({
+export const implemented = (
+  head: string,
+  extra: Record<string, unknown> = {}
+) => ({
   result: "implemented",
   head,
   prTitle: "feat: update behavior",
@@ -26,7 +29,7 @@ export function abortedAtFailingChecks() {
   const controller = new AbortController();
   return {
     signal: controller.signal,
-    failingChecks: (result) => {
+    failingChecks: <Result>(result: Result): Result => {
       controller.abort();
       return result;
     },

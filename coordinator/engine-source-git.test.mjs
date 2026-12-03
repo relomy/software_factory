@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
 import { buildRunReport } from "./report.mjs";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
+import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 const implementedHead = "3".repeat(40);
 const correctedHead = "4".repeat(40);

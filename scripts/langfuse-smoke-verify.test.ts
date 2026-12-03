@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { verifySmokeTrace } from "./langfuse-smoke-verify.mjs";
+import { verifySmokeTrace } from "./langfuse-smoke-verify.ts";
 
-const meta = (values) => values;
-const observations = () => [
+// An observation as the fixtures build it: every field the cases edit is present.
+interface FixtureObservation {
+  id: string;
+  name: string;
+  parentObservationId?: string;
+  metadata: Record<string, string>;
+}
+type Change = (list: FixtureObservation[]) => FixtureObservation[];
+
+const meta = (values: Record<string, string>) => values;
+const observations = (): FixtureObservation[] => [
   { id: "run", name: "factory.run", metadata: meta({ outcome: "completed" }) },
   {
     id: "attempt",
@@ -68,21 +77,21 @@ for (const [name, change] of [
   [
     "an action that is not the recognized check",
     (list) => {
-      list.find(({ id }) => id === "action").metadata.action = "unknown";
+      list.find(({ id }) => id === "action")!.metadata.action = "unknown";
       return list;
     },
   ],
   [
     "an action whose outcome is not completed",
     (list) => {
-      list.find(({ id }) => id === "action").metadata.outcome = "failed";
+      list.find(({ id }) => id === "action")!.metadata.outcome = "failed";
       return list;
     },
   ],
   [
     "an action outside its turn",
     (list) => {
-      list.find(({ id }) => id === "action").parentObservationId = "attempt";
+      list.find(({ id }) => id === "action")!.parentObservationId = "attempt";
       return list;
     },
   ],
@@ -90,12 +99,12 @@ for (const [name, change] of [
   [
     "a check on another scope",
     (list) => {
-      list.find(({ id }) => id === "check").metadata.scope = "baseline";
+      list.find(({ id }) => id === "check")!.metadata.scope = "baseline";
       return list;
     },
   ],
   ["a missing root", (list) => list.filter(({ id }) => id !== "run")],
-])
+] satisfies [string, Change][])
   test(`${name} fails the smoke`, () => {
     assert.equal(verifySmokeTrace(change(observations())).ok, false);
   });

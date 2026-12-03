@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { selectedTask } from "./model-selection-fixtures.mjs";
+import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
 import { buildRunReport } from "./report.mjs";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
+import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 for (const provider of ["codex", "claude"])
   test(`${provider}: implementation, check correction, review correction and final review retain one saved requested alias`, async () => {

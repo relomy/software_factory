@@ -19,7 +19,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.ts";
-import { waitForFile } from "./file-barrier.mjs";
+import { waitForFile } from "./file-barrier.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)

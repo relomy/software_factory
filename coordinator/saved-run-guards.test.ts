@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { makeCheckCorrection } from "./check-correction.ts";
-import { InvalidResultError } from "./invalid-result-error.mjs";
+import { InvalidResultError } from "./invalid-result-error.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";

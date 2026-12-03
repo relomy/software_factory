@@ -12,8 +12,8 @@ import { join, resolve } from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { probeLaunch } from "./credential-probe.mjs";
-import { fakeToken } from "./test-support/fake-token.mjs";
-import { psAvailable } from "../coordinator/test-capabilities.mjs";
+import { fakeToken } from "./test-support/fake-token.ts";
+import { psAvailable } from "../coordinator/test-capabilities.ts";
 
 // These tests read real process state with /bin/ps. Under a Seatbelt profile
 // that denies it, the probe cannot tell a leak from an unreadable process, so

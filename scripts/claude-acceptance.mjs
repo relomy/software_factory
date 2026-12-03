@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
-import { closeExecution } from "../coordinator/execution-cleanup.mjs";
+import { closeExecution } from "../coordinator/execution-cleanup.ts";
 import { gitChildEnv } from "../coordinator/git-env.mjs";
 
 export function induceMissingFirstResult(sandbox) {

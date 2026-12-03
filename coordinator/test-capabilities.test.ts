@@ -5,7 +5,7 @@ import {
   psUnavailable,
   sandboxExecAvailable,
   sandboxExecUnavailable,
-} from "./test-capabilities.mjs";
+} from "./test-capabilities.ts";
 
 const deniedSandbox = {
   status: 1,
@@ -45,7 +45,11 @@ test("capability classification recognizes only the specific sandbox denials", (
 });
 
 test("capability probes preserve success and surface unrelated failures", () => {
-  const success = (command) => ({ status: 0, stdout: command, stderr: "" });
+  const success = (command: string) => ({
+    status: 0,
+    stdout: command,
+    stderr: "",
+  });
   assert.equal(
     sandboxExecAvailable((command) => success(command)),
     true

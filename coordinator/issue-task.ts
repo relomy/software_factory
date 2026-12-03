@@ -1,14 +1,28 @@
 import { createHash } from "node:crypto";
 
+// The fields of `gh issue view --json title,body,comments,url` the task reads.
+interface CapturedIssue {
+  title: string;
+  body?: string | null;
+  comments?: (string | { body?: string | null })[] | null;
+  url?: string;
+}
+
 export async function taskFromIssue(
-  { repo, issue, noWriters = false },
-  { fetchIssue }
+  {
+    repo,
+    issue,
+    noWriters = false,
+  }: { repo: string; issue: number | undefined; noWriters?: boolean },
+  {
+    fetchIssue,
+  }: { fetchIssue?: (repo: string, issue: number) => Promise<unknown> }
 ) {
   if (!fetchIssue) throw new Error("An issue fetch adapter is required");
   const number = Number(issue);
   if (!Number.isSafeInteger(number) || number < 1)
     throw new Error("Issue number must be positive");
-  const captured = await fetchIssue(repo, number);
+  const captured = (await fetchIssue(repo, number)) as CapturedIssue;
   // GitHub numbers issues and pull requests in one sequence; `run --issue` implements an issue, so a pull
   // request number is refused before any state, writer or runner exists.
   if (isPullRequest(captured))
@@ -29,7 +43,11 @@ export async function taskFromIssue(
   };
 }
 
-export function issueTaskId(repo, issue, { noWriters = false } = {}) {
+export function issueTaskId(
+  repo: string,
+  issue: number | undefined,
+  { noWriters = false }: { noWriters?: boolean } = {}
+): string {
   const number = Number(issue);
   const normalized =
     `github-${repo.toLowerCase().replace(/[^a-z0-9-]/g, "-")}-issue-${number}${noWriters ? "-dry" : ""}`.replace(
@@ -46,7 +64,7 @@ export function issueTaskId(repo, issue, { noWriters = false } = {}) {
 }
 
 // `gh issue view` also resolves a pull request number; its URL names the kind.
-function isPullRequest(captured) {
+function isPullRequest(captured: CapturedIssue | null | undefined): boolean {
   return /^https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/u.test(
     captured?.url ?? ""
   );

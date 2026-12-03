@@ -3,15 +3,27 @@
 // uncertainty, not evidence of exit. Cache the outcome: a later no-op close cannot
 // turn a failure (or an in-flight timeout) into successful cleanup.
 export const CLEANUP_TIMEOUT_MS = 30_000;
-const outcomes = new WeakMap();
+// The options a runner's `close` receives.
+export interface CloseOptions {
+  discard?: boolean;
+}
 
-export function closeExecution(runner, options) {
+export interface ClosableExecution {
+  close?(options?: CloseOptions): unknown;
+}
+
+const outcomes = new WeakMap<ClosableExecution, Promise<void>>();
+
+export function closeExecution(
+  runner: (ClosableExecution & object) | null | undefined,
+  options?: CloseOptions
+): Promise<void> {
   if (!runner) return Promise.resolve();
   if (!outcomes.has(runner)) {
     outcomes.set(
       runner,
       (async () => {
-        let timer;
+        let timer: NodeJS.Timeout | undefined;
         try {
           await Promise.race([
             Promise.resolve().then(() => runner.close?.(options)),
@@ -33,9 +45,12 @@ export function closeExecution(runner, options) {
       })()
     );
   }
-  return outcomes.get(runner);
+  return outcomes.get(runner)!;
 }
 
-export function retainExecutionLease(lock, error) {
+export function retainExecutionLease(
+  lock: { cleanupError?: string },
+  error: unknown
+): void {
   lock.cleanupError = `${error instanceof Error ? error.message : String(error)}. Lease retained: verify the previous execution and all its children stopped before manually removing active-task.lock; keep work and evidence.`;
 }

@@ -3,7 +3,7 @@
 // `coordinator/explore.ts`.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { closeExecution, retainExecutionLease } from "../execution-cleanup.mjs";
+import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { validateExploreTarget } from "./github.ts";
 import type { ExploreOutput, ExploreRun } from "./progress.ts";

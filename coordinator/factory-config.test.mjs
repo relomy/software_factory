@@ -11,7 +11,7 @@ import {
   gitFileReader,
   loadFactoryConfig,
 } from "./factory-config.mjs";
-import { memoryFileReader } from "./factory-config-fake.mjs";
+import { memoryFileReader } from "./factory-config-fake.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";

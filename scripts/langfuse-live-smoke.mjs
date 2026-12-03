@@ -3,7 +3,7 @@ import {
   createLangfuseObserver,
   traceIdForRun,
 } from "../coordinator/observation.mjs";
-import { verifySmokeTrace } from "./langfuse-smoke-verify.mjs";
+import { verifySmokeTrace } from "./langfuse-smoke-verify.ts";
 
 // Live smoke for #348. Not part of `npm test`: it needs the host Langfuse variables and the network.
 // It sends one synthetic Codex-shaped run, then finds it again by Run ID through the Observations v2 API,

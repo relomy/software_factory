@@ -3,7 +3,7 @@
 //   loadFactoryConfig({ commit }, { readFileAtCommit }) -> { setup: string[], checks: string[] }
 //
 // `readFileAtCommit({ commit, path })` resolves to the file's text, or undefined when the commit has no such
-// file. Adapters: `gitFileReader` (git, host-side) and `memoryFileReader` (factory-config-fake.mjs).
+// file. Adapters: `gitFileReader` (git, host-side) and `memoryFileReader` (factory-config-fake.ts).
 // Every problem throws one error type whose message names the file, the short commit and the field.
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.mjs";

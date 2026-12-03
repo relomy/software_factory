@@ -3,9 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { selectedTask } from "./model-selection-fixtures.mjs";
+import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { task, coordinatorIdentity, implemented } from "./engine-fixtures.mjs";
+import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 test("--no-writers: a reviewer commit leads to final checks on the new head, passing ends human-review with not-published report", async () => {
   const stateDirectory = await mkdtemp(

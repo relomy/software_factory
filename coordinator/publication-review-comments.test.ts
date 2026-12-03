@@ -8,7 +8,7 @@ import {
   runMarker,
   unparsedReviewMarker,
 } from "./publication.ts";
-import { findByMarker, neutralizeMarkers } from "./markers.mjs";
+import { findByMarker, neutralizeMarkers } from "./markers.ts";
 import { reportMarker } from "./report.mjs";
 
 type Call = [string, { body: string }];

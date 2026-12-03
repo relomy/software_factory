@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
 import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
 import { runTask } from "./engine.ts";
-import { errorExcerpt, errorMessageText } from "./error-output.mjs";
+import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import {
   readSavedState,
   resolveRepositoryPath,
@@ -30,7 +30,7 @@ import {
   reconcileRunRepository,
   reopenRunRepository,
 } from "./run-repository.mjs";
-import { runStorageDirectory } from "./run-storage-directory.mjs";
+import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 // One non-null assertion, a link the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`).

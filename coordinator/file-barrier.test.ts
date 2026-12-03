@@ -3,9 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createFileBarrier, waitForFile } from "./file-barrier.mjs";
+import { createFileBarrier, waitForFile } from "./file-barrier.ts";
 
-async function withShared(body) {
+async function withShared(body: (shared: string) => Promise<void>) {
   const shared = await mkdtemp(join(tmpdir(), "factory-file-barrier-"));
   try {
     await body(shared);

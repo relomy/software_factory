@@ -2,13 +2,21 @@
 import assert from "node:assert/strict";
 import { runTask } from "./engine.ts";
 
-export async function selectedTask(provider, task, runner, directory, options) {
+type RunTaskArguments = Parameters<typeof runTask>;
+
+export async function selectedTask(
+  provider: string,
+  task: RunTaskArguments[0],
+  runner: RunTaskArguments[1],
+  directory: RunTaskArguments[2],
+  options?: RunTaskArguments[3]
+) {
   const modelSelection = { provider, model: "explicit-alias" };
   return runTask(
     task,
     {
       ...runner,
-      async run(phase, context) {
+      async run(phase: string, context: { modelSelection?: unknown }) {
         if (phase !== "checks")
           assert.deepEqual(context.modelSelection, modelSelection);
         return runner.run(phase, context);

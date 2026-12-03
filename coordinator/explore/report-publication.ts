@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "../engine.ts";
-import { retainExecutionLease } from "../execution-cleanup.mjs";
+import { retainExecutionLease } from "../execution-cleanup.ts";
 import { acquireLease, releaseLease } from "../lease.mjs";
 import { resolveModelSelection } from "../model-selection.mjs";
 import { writePrivate } from "../private-files.mjs";

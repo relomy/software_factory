@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { readCodexActions } from "./codex-actions.mjs";
-import { end, exchange, start } from "./codex-actions-fixtures.mjs";
+import { end, exchange, start } from "./codex-actions-fixtures.ts";
 
 async function withRollout(t, lines) {
   const directory = await mkdtemp(join(tmpdir(), "factory-rollout-"));
