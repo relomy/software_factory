@@ -8,6 +8,7 @@ import {
   resolveWriterIdentity,
   WRITER_TOKEN_ENV,
 } from "../gh.mjs";
+import type { normalizeCreatedTracker } from "../activity.ts";
 
 interface GhCallOptions {
   operation?: string;
@@ -18,6 +19,11 @@ interface GhCallOptions {
 
 type TrackerOptions = Parameters<typeof createGhTracker>[0];
 type IdentityOptions = Parameters<typeof resolveWriterIdentity>[0];
+// The activity seam's `WriterIdentity` (`{ mode, login }`), reached through `activity.ts`, which is at its line limit
+// and does not re-export the type.
+type WriterIdentity = NonNullable<
+  NonNullable<Parameters<typeof normalizeCreatedTracker>[0]>["identity"]
+>;
 
 type Gh = (args: string[], options?: GhCallOptions) => Promise<string>;
 
@@ -66,12 +72,15 @@ export async function createExploreGithub({
   gh = createGhRunner(),
   signal,
   strictIdentity = false,
+  identity: established,
 }: {
   repo: string;
   env?: Record<string, string | undefined>;
   gh?: Gh;
   signal?: AbortSignal;
   strictIdentity?: boolean;
+  /** An identity the writer source established itself (the GitHub App's `<slug>[bot]`); no login lookup. */
+  identity?: WriterIdentity;
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   // A caller-supplied signal (a label synchronization's own budget) wins over the investigation's.
@@ -86,6 +95,11 @@ export async function createExploreGithub({
     credential,
     gh: boundedGh,
     strictIdentity,
+    // Built from typed fields, so the cast (for the untyped `credential`) passes only the saved `{mode, login}`.
+    identity: established && {
+      mode: established.mode,
+      login: established.login ?? null,
+    },
   } as IdentityOptions);
   // A transient lookup failure must not leave a successfully posted report
   // unattributed. Resolve before rendering so saved and posted bodies agree.

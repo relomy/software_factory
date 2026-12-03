@@ -116,7 +116,7 @@ export async function publishExploreRun(
         `<!-- software-factory-explore:${state.runId} -->\n`
       ) ||
       state.report.length > 60_000 ||
-      !["explicit-credential", "gh-fallback"].includes(
+      !["explicit-credential", "gh-fallback", "github-app"].includes(
         state.writerIdentity?.mode
       ) ||
       ![
@@ -175,7 +175,7 @@ export async function publishExploreRun(
               github.identity?.login !== state.writerIdentity.login)
           )
             throw new Error(
-              "Explore publication writer identity changed; restore the saved writer identity before retrying"
+              `Explore publication writer identity changed (saved ${state.writerIdentity.mode} ${state.writerIdentity.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`
             );
           if (!existing) {
             validateExploreTarget(

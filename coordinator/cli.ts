@@ -4,7 +4,6 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writerAccess } from "./writer-access.mjs";
-import { writeRequestSummary } from "./actions-summary.mjs";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -27,28 +26,15 @@ import { runStorageDirectory } from "./run-storage-directory.ts";
 import {
   parseOptions,
   validateRouteFlagUsage,
-  validateRunOptions,
   type CliOptions,
 } from "./cli-options.ts";
-import type {
-  MainDependencies,
-  MainRunDependencies,
-  RunDependencies,
-} from "./cli-dependencies.ts";
+import type { MainDependencies } from "./cli-dependencies.ts";
+import type { PhaseCorrelation } from "./execution-inputs.ts";
 import {
-  resolveExecutionInputs,
-  type PhaseCorrelation,
-} from "./execution-inputs.ts";
-import {
-  createRunWriters,
   prepareReview,
-  resolveReviewPullRequest,
   writeReviewRefusalSummary,
 } from "./review-admission.ts";
-import { admitRun } from "./run-admission.ts";
-import { executeAdmittedRun } from "./run-execution.ts";
-
-type Prepared = Awaited<ReturnType<typeof prepareReview>>;
+import { runWithOptions } from "./cli/run-path.ts";
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -65,11 +51,13 @@ export async function main(
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
+    fetch,
   }: MainDependencies = {}
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await writerAccess(args, {
     gh,
+    fetch,
     stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
@@ -102,6 +90,8 @@ export async function main(
           gh: session.gh,
           strictIdentity: session.strictIdentity,
           access: hostAccess,
+          // A writer source that establishes its own identity (the GitHub App's bot); no login lookup.
+          identity: session.identity,
         });
     createWriters = bind(createWriters);
     createActivityTracker = bind(createActivityTracker);
@@ -162,84 +152,6 @@ export async function main(
   );
 }
 
-async function runWithOptions(
-  options: CliOptions,
-  request: Prepared["request"] | undefined,
-  dependencies: MainRunDependencies
-) {
-  const summarizeInActions =
-    (options.issue !== undefined || options.reviewPullRequest !== undefined) &&
-    process.env.FACTORY_ACTIONS_SUMMARY === "1" &&
-    process.env.GITHUB_ACTIONS === "true" &&
-    Boolean(process.env.GITHUB_STEP_SUMMARY);
-  let requestSummary: unknown;
-  try {
-    return await executeRun(options, request, {
-      ...dependencies,
-      summarizeInActions,
-      setRequestSummary: (facts: unknown) => {
-        requestSummary = facts;
-      },
-    });
-  } catch (error) {
-    if (!(error instanceof ReviewRefusal)) throw error;
-    console.error(error.message);
-    if (summarizeInActions) await writeReviewRefusalSummary(error);
-    return 4;
-  } finally {
-    if (summarizeInActions && requestSummary)
-      await writeRequestSummary(requestSummary);
-  }
-}
-
-// The run path shared by `run` and `review`. `request` supplies review's pre-built task and writers.
-async function executeRun(
-  options: CliOptions,
-  request: Prepared["request"] | undefined,
-  { createWriters, fetchIssue, ...execution }: RunDependencies
-) {
-  const { hostAccess } = execution;
-  validateRunOptions(options, { hasRequest: Boolean(request) });
-  const admitted = await admitRun(options, request, {
-    fetchIssue,
-    ...execution,
-  });
-  const { stateDirectory } = admitted;
-
-  const { commands, savedExecution } = await resolveExecutionInputs({
-    ...admitted,
-    options,
-    hostAccess,
-  });
-
-  const writers = await createRunWriters({
-    options,
-    request,
-    task: admitted.task,
-    stateDirectory,
-    createWriters,
-  });
-  const resolved = await resolveReviewPullRequest({
-    options,
-    request,
-    task: admitted.task,
-    commands,
-    writers,
-    stateDirectory,
-    hostAccess,
-  });
-  return executeAdmittedRun(
-    { ...admitted, task: resolved.task },
-    {
-      options,
-      commands: resolved.commands,
-      savedExecution,
-      writers,
-      reviewPullRequest: resolved.reviewPullRequest,
-    },
-    execution
-  );
-}
 const commandUsage = (usage: string) =>
   usage.replace("Usage: node coordinator/cli.ts ", "");
 
@@ -288,7 +200,10 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main(process.argv.slice(2), { reportProcessLifecycle: true }).then(
+  main(process.argv.slice(2), {
+    reportProcessLifecycle: true,
+    fetch: globalThis.fetch,
+  }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;
     },

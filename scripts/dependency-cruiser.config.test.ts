@@ -156,11 +156,12 @@ for (const folder of splitFolders) {
         [`${parentDirectory}/stranger.ts`]: importing(targetFromParent),
         [`${parentDirectory}/${name}-helper.mjs`]: importing(targetFromParent),
       }),
+      // `violatingImporters` sorts its result, so the expected list is sorted too.
       [
         `${parentDirectory}/${name}-helper.mjs -> ${target}`,
         `${parentDirectory}/stranger.mjs -> ${target}`,
         `${parentDirectory}/stranger.ts -> ${target}`,
-      ]
+      ].sort()
     );
   });
 

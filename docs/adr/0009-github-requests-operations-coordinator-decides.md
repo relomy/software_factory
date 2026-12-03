@@ -28,7 +28,7 @@ The operator wants to request factory work from GitHub (a phone), first by manua
 
 - A request refused because work is already running or unresolved must be re-requested after the operator resolves it at the host.
 - Outages longer than GitHub's queue limit require manual re-requests. Add automated reconciliation only if this becomes a real inconvenience.
-- Workflow code from the default branch runs with the operator account's full access; this rests on the single trusted writer.
+- Workflow code from the default branch runs with the operator account's full access; this rests on the single trusted writer, which since [ADR 0013](0013-github-app-installation-token-as-the-writer-identity.md) means a single trusted operator and App key.
 - Unattended label-triggered writes require [#1](https://github.com/relomy/software_factory/issues/1): they fail closed without the designated writer credential.
 
 ## Superseding decision (#236)
