@@ -114,7 +114,7 @@ For a block the proof is statement by statement, and a difference fails with or 
 
 ### Converting a leaf `.mjs` to `.ts`
 
-A batch of whole-file renames (a leaf, then the leaves that import only converted or untyped files) is its own PR, never part of a feature ([CODING_STANDARDS.md](../CODING_STANDARDS.md)). Steps:
+A batch of whole-file renames (a leaf, then the leaves that import only converted or untyped files) is its own PR, never part of a feature ([CODING_STANDARDS.md](../CODING_STANDARDS.md)). `node scripts/mjs-batch-plan.ts` plans the batches (#623): it lists the remaining tracked `.mjs` files in dependency layers (layer 0 imports no `.mjs` outside its unit), with line counts, each module paired with its own test file, and the units held back by an excluded file or an import cycle. Steps:
 
 1. `git mv` each module and its own test file (`<name>.test.mjs` to `<name>.test.ts`) in the same PR. Change nothing else yet.
 2. Rewrite every importer, `.mjs` and `.ts`, plus docs that name the path (`git grep -nE '<name>(\.test)?\.mjs'`). A `.mjs` may import a `.ts` file: Node strips the types.
