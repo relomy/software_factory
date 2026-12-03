@@ -15,7 +15,9 @@ import {
 import { repositorySlug } from "./host-git.mjs";
 import { withoutLangfuseEnv } from "./git-env.mjs";
 import { credentialToken } from "./credential.ts";
-import { findByMarker } from "./markers.ts";
+import { issueLabelOperations } from "./gh/issue-labels.ts";
+import { pullRequestOperations } from "./gh/pull-requests.ts";
+import { createDiscussionReader } from "./gh/discussion.ts";
 
 export function createGhRunner({ command = "gh", env = {} } = {}) {
   return (args, options = {}) =>
@@ -86,8 +88,6 @@ export async function resolveWriterIdentity({
   return { mode: token ? "explicit-credential" : "gh-fallback", login };
 }
 
-const FACTORY_MARKER = "<!-- software-factory-";
-
 export function createGhTracker({
   repo,
   gh = createGhRunner(),
@@ -146,294 +146,31 @@ export function createGhTracker({
     return { id: updated?.id ?? id };
   }
 
-  const who = (entry) => entry.user?.login ?? "unknown";
-  const visible = (entry) =>
-    typeof entry.body === "string" &&
-    entry.body.trim() !== "" &&
-    !entry.body.includes(FACTORY_MARKER);
-
-  // Issue activity labels: complete observation and one named label added or removed, nothing else. GitHub
-  // documents POST .../labels as adding to the existing labels (PUT is the replacing form, never used here) but
-  // does not say a missing label is refused, so the label's existence is checked first and it is never created.
-  const labelCall = async (
-    repoName,
-    args,
-    input,
-    signal,
-    operation,
-    activityLabel
-  ) => {
-    // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
-    if (String(repoName).toLowerCase() !== repo.toLowerCase())
-      throw new Error(`This tracker writes to ${repo}, not ${repoName}`);
-    try {
-      return await call(args, input, signal, operation, activityLabel);
-    } catch (error) {
-      // gh stderr must never carry the credential into a diagnostic.
-      if (token && error instanceof Error && error.message.includes(token))
-        error.message = error.message.replaceAll(token, "[redacted]");
-      throw error;
-    }
-  };
-
+  const { readIssueLabels, addIssueLabel, removeIssueLabel } =
+    issueLabelOperations({ repo, token, call });
+  const {
+    findPullRequest,
+    getPullRequest,
+    createDraftPullRequest,
+    updatePullRequest,
+    postReviewComment,
+    markReady,
+  } = pullRequestOperations({ repo, call, json, listComments, postComment });
+  const { readDiscussion } = createDiscussionReader({ repo, json, pages });
   return {
     listComments,
     createComment: async (issue, body) => postComment(issue, body),
     updateComment: async (issue, id, body) => updateComment(issue, id, body),
-
-    async readIssueLabels({ repo: repoName, issue, signal }) {
-      const out = await labelCall(
-        repoName,
-        [
-          "api",
-          `repos/${repo}/issues/${issue}/labels?per_page=100`,
-          "--paginate",
-          "--slurp",
-        ],
-        undefined,
-        signal
-      );
-      const pagesOfLabels = JSON.parse(out || "null");
-      const labels = Array.isArray(pagesOfLabels) ? pagesOfLabels.flat() : null;
-      if (!labels || labels.some((label) => typeof label?.name !== "string"))
-        throw new Error("GitHub returned an incomplete label list");
-      return labels.map((label) => label.name);
-    },
-
-    async addIssueLabel({ repo: repoName, issue, label, signal }) {
-      try {
-        await labelCall(
-          repoName,
-          ["api", `repos/${repo}/labels/${encodeURIComponent(label)}`],
-          undefined,
-          signal,
-          "activity label existence read",
-          label
-        );
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the label failure summary without retaining raw transport fields or nested causes.
-        throw new Error(
-          error?.status === 404
-            ? `Repository label ${label} could not be found or accessed; it is not created. If missing, create it with gh label create ${label} (${error.message})`
-            : `Repository label ${label} cannot be read; it is not created (${error.message})`
-        );
-      }
-      try {
-        await labelCall(
-          repoName,
-          [
-            "api",
-            "--method",
-            "POST",
-            `repos/${repo}/issues/${issue}/labels`,
-            "--input",
-            "-",
-          ],
-          JSON.stringify({ labels: [label] }),
-          signal,
-          "activity label add",
-          label
-        );
-      } catch (error) {
-        if (signal?.aborted || error?.status !== 404) throw error;
-        // oxlint-disable-next-line eslint/preserve-caught-error -- Keep the label setup guidance without retaining raw transport fields or causes.
-        throw new Error(
-          `Repository label ${label} could not be added; if missing, create it with gh label create ${label} (${error.message})`
-        );
-      }
-    },
-
-    async removeIssueLabel({ repo: repoName, issue, label, signal }) {
-      try {
-        await labelCall(
-          repoName,
-          [
-            "api",
-            "--method",
-            "DELETE",
-            `repos/${repo}/issues/${issue}/labels/${encodeURIComponent(label)}`,
-          ],
-          undefined,
-          signal,
-          "activity label remove",
-          label
-        );
-      } catch (error) {
-        if (signal?.aborted || error?.status !== 404) throw error;
-        // oxlint-disable-next-line eslint/preserve-caught-error -- Preserve the failure summary without retaining raw transport fields or causes.
-        throw new Error(
-          `Repository label ${label} could not be removed; it may not be on the issue or may not exist (${error.message})`
-        );
-      }
-    },
-
-    async findPullRequest({ branch, marker, recovery }) {
-      // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
-      const list = await json([
-        "pr",
-        "list",
-        "--repo",
-        repo,
-        "--head",
-        branch,
-        "--state",
-        "all",
-        "--json",
-        recovery
-          ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
-          : "number,url,isDraft,body,state",
-      ]);
-      if (
-        recovery &&
-        (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
-      )
-        throw new Error(
-          "A conflicting pull request uses the publication branch; inspect it before retrying"
-        );
-      const found = findByMarker(list, marker);
-      return found
-        ? {
-            number: found.number,
-            url: found.url,
-            draft: Boolean(found.isDraft),
-            state: String(found.state ?? "open").toLowerCase(),
-            ...(recovery
-              ? {
-                  head: found.headRefOid,
-                  baseBranch: found.baseRefName,
-                  crossRepository: found.isCrossRepository,
-                }
-              : {}),
-          }
-        : null;
-    },
-
-    async getPullRequest({ number }) {
-      const pr = await json([
-        "pr",
-        "view",
-        String(number),
-        "--repo",
-        repo,
-        "--json",
-        "number,url,isDraft,state,headRefName,headRefOid,baseRefName,isCrossRepository,title,body",
-      ]);
-      return {
-        number: pr.number,
-        url: pr.url,
-        draft: Boolean(pr.isDraft),
-        state: String(pr.state).toLowerCase(),
-        branch: pr.headRefName,
-        head: pr.headRefOid,
-        baseBranch: pr.baseRefName,
-        crossRepository: pr.isCrossRepository,
-        title: pr.title,
-        body: pr.body ?? "",
-      };
-    },
-
-    async createDraftPullRequest({ branch, base, title, body }) {
-      const out = await call(
-        [
-          "pr",
-          "create",
-          "--repo",
-          repo,
-          "--draft",
-          "--head",
-          branch,
-          "--base",
-          base,
-          "--title",
-          title,
-          "--body-file",
-          "-",
-        ],
-        body
-      );
-      const url = out.trim().split("\n").at(-1);
-      const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
-      if (!Number.isInteger(number))
-        throw new Error(
-          `Could not read the pull request number from gh output: ${url}`
-        );
-      return { number, url, draft: true };
-    },
-
-    async updatePullRequest({ pullRequest, body }) {
-      await call(
-        [
-          "pr",
-          "edit",
-          String(pullRequest.number),
-          "--repo",
-          repo,
-          "--body-file",
-          "-",
-        ],
-        body
-      );
-      return pullRequest;
-    },
-
-    async postReviewComment({ pullRequest: { number }, marker, body }) {
-      const existing = findByMarker(await listComments(number), marker);
-      const comment = existing ?? (await postComment(number, body));
-      return {
-        id: comment.id,
-        bodyPresent: !existing || existing.body === body,
-      };
-    },
-
-    async markReady({ pullRequest }) {
-      await call(["pr", "ready", String(pullRequest.number), "--repo", repo]);
-      return { ...pullRequest, draft: false };
-    },
-
-    // Human discussion for the reviewer: the issue and, once it exists, its pull request.
-    async readDiscussion({ issue, pullRequest }) {
-      const lines = [];
-      if (issue !== undefined && issue !== null) {
-        const body = await json(["api", `repos/${repo}/issues/${issue}`]);
-        if (body && visible(body))
-          lines.push(`issue #${issue} (${who(body)}): ${body.body.trim()}`);
-        for (const comment of await pages(
-          `repos/${repo}/issues/${issue}/comments`
-        )) {
-          if (visible(comment))
-            lines.push(
-              `issue #${issue} comment (${who(comment)}): ${comment.body.trim()}`
-            );
-        }
-      }
-      if (pullRequest?.number !== undefined) {
-        const n = pullRequest.number;
-        for (const comment of await pages(
-          `repos/${repo}/issues/${n}/comments`
-        )) {
-          if (visible(comment))
-            lines.push(
-              `pull request #${n} comment (${who(comment)}): ${comment.body.trim()}`
-            );
-        }
-        for (const comment of await pages(
-          `repos/${repo}/pulls/${n}/comments`
-        )) {
-          if (visible(comment))
-            lines.push(
-              `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body.trim()}`
-            );
-        }
-        for (const review of await pages(`repos/${repo}/pulls/${n}/reviews`)) {
-          if (visible(review))
-            lines.push(
-              `pull request #${n} review ${review.state} (${who(review)}): ${review.body.trim()}`
-            );
-        }
-      }
-      return lines;
-    },
+    readIssueLabels,
+    addIssueLabel,
+    removeIssueLabel,
+    findPullRequest,
+    getPullRequest,
+    createDraftPullRequest,
+    updatePullRequest,
+    postReviewComment,
+    markReady,
+    readDiscussion,
   };
 }
 

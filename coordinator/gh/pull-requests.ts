@@ -1,0 +1,228 @@
+// The gh tracker's pull requests: find one by its marker, read, create as a draft, edit its body, post its review
+// comment once, and mark it ready. Private to `coordinator/gh.mjs`.
+import { findByMarker } from "../markers.ts";
+import type { GhCall } from "./issue-labels.ts";
+
+/** `gh` with JSON output: resolves with the parsed stdout, unvalidated; `T` is the shape the caller reads. */
+export type GhJson = <T>(args: string[]) => Promise<T>;
+
+/** An issue or pull request comment, as far as it is read here (unvalidated JSON). */
+interface GhComment {
+  id: number;
+  body?: string | null;
+}
+
+/** What the pull request operations are built over: the tracker's repository, its gh calls and comments. */
+interface PullRequestDependencies {
+  repo: string;
+  call: GhCall;
+  json: GhJson;
+  listComments: (issue: number) => Promise<GhComment[]>;
+  postComment: (issue: number, body: string) => Promise<{ id: number | null }>;
+}
+
+/** One entry of `gh pr list --json`, with the recovery fields when they were asked for. */
+interface GhPullRequestEntry {
+  number: number;
+  url: string;
+  isDraft?: boolean;
+  body?: string | null;
+  state?: string;
+  headRefOid?: string;
+  baseRefName?: string;
+  isCrossRepository?: boolean;
+}
+
+/** `gh pr view --json` with the fields `getPullRequest` names. */
+interface GhPullRequestView {
+  number: number;
+  url: string;
+  isDraft: boolean;
+  state: string;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName: string;
+  isCrossRepository: boolean;
+  title: string;
+  body?: string | null;
+}
+
+/** A pull request the caller already holds: only its number is read. */
+interface PullRequestReference {
+  number: number;
+}
+
+export function pullRequestOperations({
+  repo,
+  call,
+  json,
+  listComments,
+  postComment,
+}: PullRequestDependencies) {
+  async function findPullRequest({
+    branch,
+    marker,
+    recovery,
+  }: {
+    branch: string;
+    marker: string;
+    recovery?: boolean;
+  }) {
+    // All states: a closed or merged pull request must be found so the caller never creates a duplicate.
+    const list = await json<GhPullRequestEntry[]>([
+      "pr",
+      "list",
+      "--repo",
+      repo,
+      "--head",
+      branch,
+      "--state",
+      "all",
+      "--json",
+      recovery
+        ? "number,url,isDraft,body,state,headRefOid,baseRefName,isCrossRepository"
+        : "number,url,isDraft,body,state",
+    ]);
+    if (
+      recovery &&
+      (list.length > 1 || (list.length === 1 && !findByMarker(list, marker)))
+    )
+      throw new Error(
+        "A conflicting pull request uses the publication branch; inspect it before retrying"
+      );
+    const found = findByMarker(list, marker);
+    return found
+      ? {
+          number: found.number,
+          url: found.url,
+          draft: Boolean(found.isDraft),
+          state: String(found.state ?? "open").toLowerCase(),
+          ...(recovery
+            ? {
+                head: found.headRefOid,
+                baseBranch: found.baseRefName,
+                crossRepository: found.isCrossRepository,
+              }
+            : {}),
+        }
+      : null;
+  }
+
+  async function getPullRequest({ number }: PullRequestReference) {
+    const pr = await json<GhPullRequestView>([
+      "pr",
+      "view",
+      String(number),
+      "--repo",
+      repo,
+      "--json",
+      "number,url,isDraft,state,headRefName,headRefOid,baseRefName,isCrossRepository,title,body",
+    ]);
+    return {
+      number: pr.number,
+      url: pr.url,
+      draft: Boolean(pr.isDraft),
+      state: String(pr.state).toLowerCase(),
+      branch: pr.headRefName,
+      head: pr.headRefOid,
+      baseBranch: pr.baseRefName,
+      crossRepository: pr.isCrossRepository,
+      title: pr.title,
+      body: pr.body ?? "",
+    };
+  }
+
+  async function createDraftPullRequest({
+    branch,
+    base,
+    title,
+    body,
+  }: {
+    branch: string;
+    base: string;
+    title: string;
+    body: string;
+  }) {
+    const out = await call(
+      [
+        "pr",
+        "create",
+        "--repo",
+        repo,
+        "--draft",
+        "--head",
+        branch,
+        "--base",
+        base,
+        "--title",
+        title,
+        "--body-file",
+        "-",
+      ],
+      body
+    );
+    const url = out.trim().split("\n").at(-1)!;
+    const number = Number(url.match(/\/pull\/(\d+)/)?.[1]);
+    if (!Number.isInteger(number))
+      throw new Error(
+        `Could not read the pull request number from gh output: ${url}`
+      );
+    return { number, url, draft: true };
+  }
+
+  async function updatePullRequest<PullRequest extends PullRequestReference>({
+    pullRequest,
+    body,
+  }: {
+    pullRequest: PullRequest;
+    body: string;
+  }) {
+    await call(
+      [
+        "pr",
+        "edit",
+        String(pullRequest.number),
+        "--repo",
+        repo,
+        "--body-file",
+        "-",
+      ],
+      body
+    );
+    return pullRequest;
+  }
+
+  async function postReviewComment({
+    pullRequest: { number },
+    marker,
+    body,
+  }: {
+    pullRequest: PullRequestReference;
+    marker: string;
+    body: string;
+  }) {
+    const existing = findByMarker(await listComments(number), marker);
+    const comment = existing ?? (await postComment(number, body));
+    return {
+      id: comment.id,
+      bodyPresent: !existing || existing.body === body,
+    };
+  }
+
+  async function markReady<PullRequest extends PullRequestReference>({
+    pullRequest,
+  }: {
+    pullRequest: PullRequest;
+  }) {
+    await call(["pr", "ready", String(pullRequest.number), "--repo", repo]);
+    return { ...pullRequest, draft: false };
+  }
+  return {
+    findPullRequest,
+    getPullRequest,
+    createDraftPullRequest,
+    updatePullRequest,
+    postReviewComment,
+    markReady,
+  };
+}
