@@ -1,0 +1,207 @@
+// How the report words a needs-human end by its reason, a continuation of the model's turn, and an implementation
+// whose result block stayed invalid: the raw block, the evidence, the head, the checks and the preserve commands.
+// Pure `buildRunReport` calls on recorded states.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildRunReport } from "./report.mjs";
+import { invalidResultState } from "./report-fixtures.ts";
+
+test("the report words a needs-human end by its reason kind", () => {
+  const base = { taskId: "kind-task", status: "needs-human", events: [] };
+  const question = buildRunReport({
+    ...base,
+    reasonKind: "question",
+    questions: ["Which format?"],
+  });
+  assert.match(question, /stopped on a product question/);
+  assert.match(question, /Which format\?/);
+
+  const invalidText = buildRunReport({
+    ...base,
+    reasonKind: "invalid-pr-text",
+    reason: "Review commit changed the pull request but omitted prBody",
+  });
+  assert.doesNotMatch(invalidText, /product question/i);
+  assert.match(
+    invalidText,
+    /the pull request body it returned was missing or unusable/
+  );
+  assert.doesNotMatch(invalidText, /title/i);
+  assert.match(invalidText, /omitted prBody/);
+  assert.match(invalidText, /Nothing was published for that commit/);
+
+  const bypass = buildRunReport({
+    ...base,
+    reasonKind: "correction-exhausted",
+    hookBypass: { detected: true, evidence: ["3333: commit-msg rejects"] },
+  });
+  assert.match(bypass, /contract violation: a hook bypass was detected/);
+  assert.doesNotMatch(bypass, /product question/i);
+});
+
+test("a continuation line says what the model's turn lacked and quotes the actual error text", () => {
+  const phases = (continuation: unknown) => ({
+    taskId: "report-task",
+    status: "failed",
+    error: "boom",
+    history: [{ phase: "review", status: "failed", continuation }],
+  });
+  const missing = buildRunReport(
+    phases({
+      kind: "missing",
+      reason: "Agent output contained no <factory-result> block",
+      evidence: [],
+    })
+  );
+  assert.match(
+    missing,
+    /\n {2}- The model was resumed once after its turn had no <factory-result> block \(Agent output contained no <factory-result> block\)\./
+  );
+  const reason =
+    "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)";
+  const invalid = buildRunReport(
+    phases({ kind: "invalid", reason, evidence: [] })
+  );
+  assert.match(
+    invalid,
+    new RegExp(
+      `\\n {2}- The model was resumed once after its <factory-result> block could not be used \\(${reason.replaceAll(/[()]/g, "\\$&")}\\)\\.`
+    )
+  );
+  assert.doesNotMatch(invalid, /no <factory-result> block|no readable result/);
+});
+
+test("an implementation invalid-result report says the result report was unusable and keeps the raw block, evidence, head, checks and commands", () => {
+  const head = "3".repeat(40);
+  const { raw, error, ...state } = invalidResultState({ head });
+  const body = buildRunReport(state);
+  assert.doesNotMatch(body, /product question/i);
+  assert.match(
+    body,
+    /the model's result report was unusable and nothing from it was used/i
+  );
+  assert.match(body, /did not judge the model's code/i);
+  assert.ok(body.includes(`Error: ${error}`));
+  // The raw block sits in a fence longer than any backtick run inside it, and appears nowhere else.
+  assert.ok(body.includes(`\n\`\`\`\`\n${raw}\n\`\`\`\`\n`));
+  assert.equal(body.split("Trusted?").length, 2);
+  assert.match(body, /### Summary\n\nNo summary is available/);
+  assert.match(
+    body,
+    /evidence\/invalid-task\/implementation-attempt-001-1\.json/
+  );
+  assert.match(
+    body,
+    /evidence\/invalid-task\/implementation-attempt-001-2\.json/
+  );
+  assert.match(
+    body,
+    new RegExp(
+      `- Implementation commit: ${head} \\(its result report was then unusable\\)`
+    )
+  );
+  assert.match(body, new RegExp(`- Checks passed for commit ${head}`));
+  assert.match(
+    body,
+    new RegExp(
+      `git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+    )
+  );
+  assert.match(
+    body,
+    new RegExp(
+      `git -C '/work/repo' push origin '${head}:refs/heads/factory/issue-37'`
+    )
+  );
+  assert.match(body, /Nothing was pushed or published/);
+});
+
+test("an invalid-result report with no head move says there is nothing to check or preserve", () => {
+  const { raw, error: _error, ...state } = invalidResultState();
+  const body = buildRunReport(state);
+  assert.match(body, /nothing to check or preserve/i);
+  assert.doesNotMatch(body, /branch .*-saved-|push origin/);
+  assert.doesNotMatch(body, /Checks passed/);
+  assert.ok(body.includes(raw));
+});
+
+test("an invalid-result report for a head the remote already holds prints neither command", () => {
+  const head = "3".repeat(40);
+  const {
+    raw: _raw,
+    error: _error,
+    ...state
+  } = invalidResultState({
+    head,
+    published: true,
+  });
+  const body = buildRunReport(state);
+  assert.doesNotMatch(body, /-saved-|push origin/);
+  assert.match(body, /already on the remote/);
+});
+
+test("a failed phase still marks its commit as followed by the failed phase", () => {
+  const body = buildRunReport({
+    taskId: "t",
+    status: "failed",
+    error: "boom",
+    history: [
+      {
+        phase: "implementation",
+        status: "failed",
+        modelWork: { head: "8".repeat(40) },
+      },
+    ],
+  });
+  assert.match(
+    body,
+    new RegExp(
+      `- Implementation commit: ${"8".repeat(40)} \\(the phase then failed\\)`
+    )
+  );
+});
+
+test("an invalid-result report whose checks could not complete says so and keeps the preserve and push commands", () => {
+  const head = "3".repeat(40);
+  const { raw: _raw, error: _error, ...state } = invalidResultState({ head });
+  state.checkAttempts = [
+    { attempt: 1, head, result: "error", error: "checks sandbox crashed" },
+  ];
+  state.history[0]!.checksError = "checks sandbox crashed";
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    /The configured checks could not complete on it \(checks sandbox crashed\)/
+  );
+  assert.doesNotMatch(body, /The configured checks ran on it, once/);
+  assert.match(
+    body,
+    new RegExp(`branch 'factory/issue-37-saved-3333333' '${head}'`)
+  );
+  assert.match(
+    body,
+    new RegExp(`push origin '${head}:refs/heads/factory/issue-37'`)
+  );
+});
+
+test("an invalid-result report lists every commit the phase made, in order", () => {
+  const head = "3".repeat(40);
+  const first = "2".repeat(40);
+  const { raw: _raw, error: _error, ...state } = invalidResultState({ head });
+  state.history[0]!.commits = [{ sha: first }, { sha: head }];
+  const body = buildRunReport(state);
+  assert.match(
+    body,
+    new RegExp(`The implementation phase made 2 commits: ${first}, ${head}\\.`)
+  );
+  const single = invalidResultState({ head });
+  single.history[0]!.commits = [{ sha: head }];
+  const { raw: _singleRaw, error: _singleError, ...singleState } = single;
+  assert.match(
+    buildRunReport(singleState),
+    new RegExp(`The implementation phase made 1 commit: ${head}\\.`)
+  );
+  const unrecorded = invalidResultState({ head });
+  const { raw: _r, error: _e, ...unrecordedState } = unrecorded;
+  assert.doesNotMatch(buildRunReport(unrecordedState), /phase made \d+ commit/);
+});
