@@ -13,10 +13,6 @@ const RUNNER_MODE =
 const RUNNER_MODE_WITH_DISPATCH_INPUT =
   '${{ fromJSON((inputs.runner || vars.CI_RUNNER_MODE) == \'self-hosted\' && \'["self-hosted","macOS","ARM64","software-factory-ci"]\' || \'["ubuntu-latest"]\') }}';
 const RUNNER_MODES = [RUNNER_MODE, RUNNER_MODE_WITH_DISPATCH_INPUT];
-// Workflows that run on `ubuntu-latest` on purpose: a check that must finish in
-// seconds cannot queue behind the full CI job on the single Mac runner.
-const HOSTED_ONLY = new Set(["pr-issue-references.yml"]);
-const HOSTED_LABEL = /^(?:ubuntu-latest|\[\s*ubuntu-latest\s*\])$/;
 const SELF_HOSTED = /^\[\s*self-hosted\b[^\]]*\]$/;
 
 // The `runs-on` value of each job: inline, or a block list joined as `[a, b]`.
@@ -41,12 +37,9 @@ function runsOnValues(workflow) {
   return values;
 }
 
-function invalidRunsOn(workflow, { hostedOnly = false } = {}) {
+function invalidRunsOn(workflow) {
   return runsOnValues(workflow).filter(
-    (value) =>
-      !RUNNER_MODES.includes(value) &&
-      !SELF_HOSTED.test(value) &&
-      !(hostedOnly && HOSTED_LABEL.test(value))
+    (value) => !RUNNER_MODES.includes(value) && !SELF_HOSTED.test(value)
   );
 }
 
@@ -100,26 +93,6 @@ test("accepts only the exact CI_RUNNER_MODE expression and self-hosted label arr
   assert.deepEqual(invalidRunsOn(`runs-on: ${looseInput}`), [looseInput]);
 });
 
-test("an allowlisted hosted-only workflow may use ubuntu-latest and nothing looser", () => {
-  const options = { hostedOnly: true };
-  assert.deepEqual(invalidRunsOn("runs-on: ubuntu-latest\n", options), []);
-  assert.deepEqual(invalidRunsOn("runs-on: [ubuntu-latest]\n", options), []);
-  assert.deepEqual(invalidRunsOn("runs-on: ubuntu-22.04\n", options), [
-    "ubuntu-22.04",
-  ]);
-  assert.deepEqual(invalidRunsOn("runs-on: ubuntu-latest\n"), [
-    "ubuntu-latest",
-  ]);
-});
-
-test("the hosted-only allowlist names existing workflows", () => {
-  const directory = fileURLToPath(
-    new URL("../.github/workflows", import.meta.url)
-  );
-  const files = new Set(readdirSync(directory));
-  for (const name of HOSTED_ONLY) assert.ok(files.has(name), name);
-});
-
 test("every workflow job selects its runner through CI_RUNNER_MODE or self-hosted labels", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url)
@@ -129,7 +102,7 @@ test("every workflow job selects its runner through CI_RUNNER_MODE or self-hoste
   for (const name of files) {
     const workflow = readFileSync(`${directory}/${name}`, "utf8");
     assert.deepEqual(
-      invalidRunsOn(workflow, { hostedOnly: HOSTED_ONLY.has(name) }),
+      invalidRunsOn(workflow),
       [],
       `${name}: copy runs-on from ci.yml or use self-hosted labels (docs/ci.md)`
     );
