@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, stat, writeFile } from "node:fs/promises";
@@ -8,7 +8,7 @@ import test from "node:test";
 import {
   continuationHarness,
   IMPLEMENTED,
-} from "./sandcastle-runner-turn-fixtures.mjs";
+} from "./sandcastle-runner-turn-fixtures.ts";
 
 test("a source repository change made during the resumed turn fails the phase like one made in the first", async () => {
   const harness = await continuationHarness({

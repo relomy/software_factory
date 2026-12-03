@@ -1,11 +1,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 const cli = new URL("./cli.ts", import.meta.url).pathname;
-const run = (...args) =>
+const run = (...args: string[]) =>
   spawnSync(
     process.execPath,
     [

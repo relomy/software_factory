@@ -6,7 +6,7 @@ import {
   appendPrivate,
   ensurePrivateDirectory,
   writePrivate,
-} from "../private-files.mjs";
+} from "../private-files.ts";
 
 // What the setup runner reports for one command; the runner writes it out whole.
 interface SetupRecord {

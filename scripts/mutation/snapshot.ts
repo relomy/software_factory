@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { gitChildEnv } from "../../coordinator/git-env.mjs";
+import { gitChildEnv } from "../../coordinator/git-env.ts";
 
 export interface SnapshotEntry {
   mode: string;
@@ -62,9 +62,9 @@ function entries(root: string, revision?: string) {
 
 // Test machinery that only runs inside test runs; named explicitly, not globbed.
 const mutationRunnerFiles = new Set([
-  "scripts/mutation-node-runner.mjs",
-  "scripts/mutation-node-preload.mjs",
-  "scripts/mutation-node-reporter.mjs",
+  "scripts/mutation-node-runner.ts",
+  "scripts/mutation-node-preload.ts",
+  "scripts/mutation-node-reporter.ts",
 ]);
 
 export function eligible(path: string) {

@@ -2,7 +2,7 @@
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
 import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
 import {
   chmod,
@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

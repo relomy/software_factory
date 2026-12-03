@@ -199,16 +199,16 @@ test("coordinator may import only the shared test support from scripts", () => {
 const testOnlyFiles = [
   "coordinator/engine.test.ts",
   "coordinator/engine-fixtures.ts",
-  "coordinator/activity-process-fixture.mjs",
-  "coordinator/cli-fixture-identity.mjs",
+  "coordinator/activity-process-fixture.ts",
+  "coordinator/cli-fixture-identity.ts",
   "coordinator/factory-config-fake.ts",
   "scripts/ratchet-fakes.ts",
-  "coordinator/agent-phase-harness.mjs",
+  "coordinator/agent-phase-harness.ts",
   "coordinator/activity-repair-child.mjs",
   "coordinator/fixtures/explore.mjs",
   "scripts/fixtures/unit-test-hang.ts",
   "scripts/test-support/scratch-git-repo.ts",
-  "coordinator/test-git-env.mjs",
+  "coordinator/test-git-env.ts",
 ];
 
 test("production code fails on each kind of test-only file, test-only files pass", () => {

@@ -1,5 +1,5 @@
 import { closeExecution } from "./execution-cleanup.ts";
-import { runSetupCommand } from "./sandbox-setup.mjs";
+import { runSetupCommand } from "./sandbox-setup.ts";
 
 // One task worktree, with Sandcastle sandboxes on it: `model` for every model phase and git/status read, a checks
 // sandbox per checks attempt (`withChecks`) for deterministic check commands, and a review sandbox for a review that

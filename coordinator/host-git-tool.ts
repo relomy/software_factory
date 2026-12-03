@@ -1,19 +1,23 @@
 // Host Git tool resolution, task-branch pinning and repository snapshots. Each takes its Git tool path as a parameter.
 import { execFile, execFileSync } from "node:child_process";
+import type { ExecFileOptions } from "node:child_process";
 import { promisify } from "node:util";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 
 const execFileAsync = promisify(execFile);
 
-export function createHostGitExecutor(gitToolPath) {
-  return async (args, options) =>
+export function createHostGitExecutor(gitToolPath: string) {
+  return async (args: string[], options?: ExecFileOptions) =>
     (
       await execFileAsync(gitToolPath, args, { ...options, encoding: "utf8" })
     ).stdout.toString();
 }
 
-export async function captureRepositorySnapshot(repositoryPath, gitToolPath) {
-  const git = (args) =>
+export async function captureRepositorySnapshot(
+  repositoryPath: string,
+  gitToolPath: string
+) {
+  const git = (args: string[]) =>
     execFileSync(gitToolPath, args, {
       cwd: repositoryPath,
       encoding: "utf8",
@@ -47,10 +51,10 @@ export function resolveCommandLineToolsGit(execute = execFileSync) {
 }
 
 export function ensureLocalBranch(
-  gitToolPath,
-  repositoryPath,
-  branch,
-  startPoint = `refs/remotes/origin/${branch}`
+  gitToolPath: string,
+  repositoryPath: string,
+  branch: string,
+  startPoint: string = `refs/remotes/origin/${branch}`
 ) {
   const localRefs = execFileSync(
     gitToolPath,

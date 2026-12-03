@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { gitChildEnv } from "../coordinator/git-env.mjs";
+import { gitChildEnv } from "../coordinator/git-env.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 // Pushing runs no repository hook (#437): CI is the gate. Husky still generates a pre-push shim on every

@@ -2,7 +2,7 @@
 // settings and with prompts disabled, rejecting with gh's exit code and the HTTP status gh printed. Private to
 // `coordinator/gh.mjs`.
 import { spawn } from "node:child_process";
-import { withoutLangfuseEnv } from "../git-env.mjs";
+import { withoutLangfuseEnv } from "../git-env.ts";
 
 /** The command to run (`gh` by default) and the environment every call adds. */
 interface GhRunnerSettings {

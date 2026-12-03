@@ -1,7 +1,7 @@
 // Time budgets for tests that must fail an assertion when the code under test
 // hangs, yet must not fail when the shared CI host is merely slow.
 //
-// A mutation run (Stryker via scripts/mutation-node-runner.mjs, which sets
+// A mutation run (Stryker via scripts/mutation-node-runner.ts, which sets
 // MUTATION_COVERAGE_DIRECTORY) can create a mutant that hangs the subject. Its
 // hang must fail an assertion before Stryker's own timeout, which is never
 // credited as a kill, so a mutation run keeps tight bounds and a latch: after

@@ -1,7 +1,7 @@
 // Real Chromium under real Seatbelt: it starts only with the rendezvous rule, and the failure without it surfaces as
 // the primary error. Skipped without macOS, the patched Sandcastle and the provisioned browser tooling.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { grantBrowser } from "./browser-grant.ts";

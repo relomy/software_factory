@@ -2,11 +2,18 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { fakeSandbox } from "./sandcastle-runner-fakes.ts";
-import { task } from "./sandcastle-runner-fixtures.mjs";
+import type {
+  CommandResult,
+  FakeSandbox,
+  RunnerOptions,
+} from "./sandcastle-runner-fakes.ts";
+import { task } from "./sandcastle-runner-fixtures.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+
+export type NativeFixture = Awaited<ReturnType<typeof nativeFixture>>;
 
 export async function nativeFixture() {
   const root = await mkdtemp(join(tmpdir(), "factory-native-"));
@@ -41,10 +48,10 @@ export async function nativeFixture() {
 // The fixture worktree hands out sandboxes built by `createSandbox`; Sandcastle's own worktree is not involved. `extra`
 // adds options, and may replace the fixture worktree with its own `createWorktreeImpl`.
 export function nativeRunner(
-  fixture,
-  createSandbox,
-  worktreeOptions = [],
-  extra = {}
+  fixture: NativeFixture,
+  createSandbox: () => Promise<unknown>,
+  worktreeOptions: unknown[] = [],
+  extra: Partial<RunnerOptions> = {}
 ) {
   return new SandcastlePhaseRunner({
     ...extra,
@@ -69,13 +76,19 @@ export function nativeRunner(
         env: gitChildEnv(),
       }).trim(),
     // seatbelt() refuses to construct off macOS; fixtures record the options instead.
-    sandboxProvider: (options) => ({ provider: "fixture-seatbelt", options }),
+    sandboxProvider: (options: unknown) => ({
+      provider: "fixture-seatbelt",
+      options,
+    }),
   });
 }
 
 // A model sandbox whose exec answers the runner's own git/env probes and records everything else, which succeeds with
 // `setupResult`.
-export function setupSandbox(fixture, { setupResult = {} } = {}) {
+export function setupSandbox(
+  fixture: { head: string },
+  { setupResult = {} }: { setupResult?: Partial<CommandResult> } = {}
+) {
   return fakeSandbox({
     head: fixture.head,
     answer: () => ({ exitCode: 0, stdout: "", stderr: "", ...setupResult }),
@@ -83,28 +96,29 @@ export function setupSandbox(fixture, { setupResult = {} } = {}) {
 }
 
 // A sandbox whose setup command result can change between attempts, to show setup re-running on each attempt.
-export function checksSetupSandbox(testFixture) {
-  const sandbox = Object.assign(
-    fakeSandbox({
-      head: testFixture.head,
-      answer: (command) =>
-        command === "npm ci"
-          ? {
-              exitCode: sandbox.setupExit,
-              stdout: sandbox.setupStdout,
-              stderr: "",
-            }
-          : { exitCode: 0, stdout: "", stderr: "" },
-    }),
-    { setupExit: 0, setupStdout: "" }
-  );
+export function checksSetupSandbox(testFixture: { head: string }) {
+  const sandbox: FakeSandbox & { setupExit: number; setupStdout: string } =
+    Object.assign(
+      fakeSandbox({
+        head: testFixture.head,
+        answer: (command: string) =>
+          command === "npm ci"
+            ? {
+                exitCode: sandbox.setupExit,
+                stdout: sandbox.setupStdout,
+                stderr: "",
+              }
+            : { exitCode: 0, stdout: "", stderr: "" },
+      }),
+      { setupExit: 0, setupStdout: "" }
+    );
   return sandbox;
 }
 
 export async function setupRunner(
-  testFixture,
-  sandbox,
-  { commandTimeoutMs } = {}
+  testFixture: NativeFixture,
+  sandbox: FakeSandbox,
+  { commandTimeoutMs }: { commandTimeoutMs?: number } = {}
 ) {
   const runner = nativeRunner(testFixture, async () => sandbox, [], {
     setup: ["npm ci"],
@@ -121,11 +135,14 @@ export async function setupRunner(
 export async function realGitRunner({
   setup,
   beforeWorktree = async () => {},
+}: {
+  setup: string[];
+  beforeWorktree?: () => Promise<void>;
 }) {
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
   const sandbox = {
-    async exec(command) {
+    async exec(command: string) {
       const result = spawnSync("sh", ["-c", command], {
         cwd: worktreePath,
         encoding: "utf8",
@@ -162,7 +179,7 @@ export async function realGitRunner({
     setup,
     createWorktreeImpl,
   });
-  const sourceGit = (...args) =>
+  const sourceGit = (...args: string[]) =>
     execFileSync("git", ["-C", testFixture.source, ...args], {
       encoding: "utf8",
       env: gitChildEnv(),
@@ -171,8 +188,10 @@ export async function realGitRunner({
 }
 
 // The source's hooks directory is generated and ignored, as husky's is: only the host run of husky created it.
-export async function sourceWithGeneratedHooks(testFixture) {
-  const sourceGit = (...args) =>
+export async function sourceWithGeneratedHooks(testFixture: {
+  source: string;
+}) {
+  const sourceGit = (...args: string[]) =>
     execFileSync("git", ["-C", testFixture.source, ...args], {
       encoding: "utf8",
       env: gitChildEnv(),

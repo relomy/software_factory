@@ -5,8 +5,8 @@ import { mkdir, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { sandcastleRunner } from "./browser-review-runner.ts";
 import type { BrowserTools } from "./browser-tools.ts";
-import { gitChildEnv } from "./git-env.mjs";
-import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
+import { gitChildEnv } from "./git-env.ts";
+import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 export const DASHBOARD_ORIGIN = "https://github.com/relomy/dk_dashboard.git";
 

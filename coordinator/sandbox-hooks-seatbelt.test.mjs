@@ -3,7 +3,7 @@
 // The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, oxlint, the commit subject
 // check); the sandbox's setup is `npm ci`, which needs the network and the npm cache.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
-import { resolveCommandLineToolsGit } from "./host-git-tool.mjs";
+import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 

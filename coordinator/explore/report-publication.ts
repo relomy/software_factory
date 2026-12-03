@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "../engine.ts";
 import { retainExecutionLease } from "../execution-cleanup.ts";
-import { acquireLease, releaseLease } from "../lease.mjs";
-import { resolveModelSelection } from "../model-selection.mjs";
-import { writePrivate } from "../private-files.mjs";
+import { acquireLease, releaseLease } from "../lease.ts";
+import { resolveModelSelection } from "../model-selection.ts";
+import { writePrivate } from "../private-files.ts";
 import { validateExploreTarget } from "./github.ts";
 
 interface PublicationOptions {
@@ -76,7 +76,7 @@ export async function publishExploreRun(
   const directory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
-  const lease = await acquireLease(directory, options.runId);
+  const lease = await acquireLease(directory, options.runId!);
   const statePath = join(directory, `${options.runId}.json`);
   let state: SavedExploreRun;
   const save = () =>
@@ -234,6 +234,6 @@ export async function publishExploreRun(
   } finally {
     clearTimeout(timer);
     if (abort) controller.signal.removeEventListener("abort", abort);
-    await releaseLease(lease, options.runId);
+    await releaseLease(lease, options.runId!);
   }
 }

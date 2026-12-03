@@ -1,7 +1,7 @@
 // The screenshots a browser review leaves behind. The reviewer, and any code of the head it runs, can write
 // anything into the screenshot directory, so the host keeps only what it has checked.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

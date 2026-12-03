@@ -1,9 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+// Only the coverage this preload reads.
+interface StrykerGlobal {
+  __stryker__: { mutantCoverage?: { static?: unknown } };
+}
+
 // Stryker's instrumentation records hits in this namespace. Only native test
 // workers record coverage; spawned application processes are not test files.
-globalThis["__stryker__"] = {};
+(globalThis as typeof globalThis & StrykerGlobal)["__stryker__"] = {};
 if (process.env.MUTATION_COVERAGE_DIRECTORY && process.env.NODE_TEST_CONTEXT) {
   const destination = join(
     process.env.MUTATION_COVERAGE_DIRECTORY,
@@ -14,7 +19,9 @@ if (process.env.MUTATION_COVERAGE_DIRECTORY && process.env.NODE_TEST_CONTEXT) {
       destination,
       JSON.stringify({
         file: process.argv[1],
-        coverage: globalThis["__stryker__"].mutantCoverage?.static ?? {},
+        coverage:
+          (globalThis as typeof globalThis & StrykerGlobal)["__stryker__"]
+            .mutantCoverage?.static ?? {},
       })
     );
   });
@@ -28,7 +35,8 @@ if (Number.isInteger(runnerPid) && runnerPid > 0) {
     try {
       process.kill(runnerPid, 0);
     } catch (error) {
-      if (error.code === "ESRCH") process.kill(process.pid, "SIGKILL");
+      if ((error as NodeJS.ErrnoException).code === "ESRCH")
+        process.kill(process.pid, "SIGKILL");
     }
   }, 500).unref();
 }

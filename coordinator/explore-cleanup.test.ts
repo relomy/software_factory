@@ -1,11 +1,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
-import { acquireLease } from "./lease.mjs";
+import { acquireLease } from "./lease.ts";
 
 test("uncertain Explore cleanup blocks publication and another acquisition", async (t) => {
   const f = await exploreFixture(t);
@@ -22,7 +22,7 @@ test("uncertain Explore cleanup blocks publication and another acquisition", asy
   const state = await f.saved();
   assert.match(state.cleanupError, /children may still run/);
   await assert.rejects(
-    acquireLease(f.args.at(-1), "next"),
+    acquireLease(f.args.at(-1)!, "next"),
     /single-active-task lease/
   );
   await assert.rejects(

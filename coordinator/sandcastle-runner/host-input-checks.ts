@@ -4,8 +4,8 @@
 import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { hostGitPassthroughStderr } from "../host-git.mjs";
-import { ensurePrivateDirectory } from "../private-files.mjs";
+import { hostGitPassthroughStderr } from "../host-git.ts";
+import { ensurePrivateDirectory } from "../private-files.ts";
 import {
   DISALLOWED_PROVIDER_ENV,
   assertNoApiKeysInSandcastleEnv,

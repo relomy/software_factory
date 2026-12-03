@@ -2,7 +2,7 @@
 // output, give a new task worktree the repository's hooks, and remove a throwaway worktree with its branch. Private to
 // `coordinator/sandcastle-runner.ts`; only the task workspace calls it.
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "../git-env.mjs";
+import { gitChildEnv } from "../git-env.ts";
 import {
   describeSandboxHooks,
   provisionSandboxHooks,

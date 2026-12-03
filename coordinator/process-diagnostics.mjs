@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { appendPrivate } from "./private-files.mjs";
+import { appendPrivate } from "./private-files.ts";
 
 export function createProcessDiagnostics({
   diagnosticsDirectory,

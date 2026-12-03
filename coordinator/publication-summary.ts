@@ -1,5 +1,5 @@
 // The Actions summary facts for a stopped or finished publication: where it stopped, whether its commit is recoverable, and what to do next.
-import { hostGit } from "./host-git.mjs";
+import { hostGit } from "./host-git.ts";
 import {
   publicationIntent,
   publicationRecoveryProblem,

@@ -73,8 +73,8 @@ Excluded targets:
 
 - Test and spec files, TypeScript declarations, `test`, `tests`, `__tests__`, fixtures and
   `test-support`: test machinery must remain an independent detector.
-- `scripts/mutation-node-runner.mjs`, `scripts/mutation-node-preload.mjs` and
-  `scripts/mutation-node-reporter.mjs`: the Stryker test-runner plugin. They run only
+- `scripts/mutation-node-runner.ts`, `scripts/mutation-node-preload.ts` and
+  `scripts/mutation-node-reporter.ts`: the Stryker test-runner plugin. They run only
   inside test runs, as test machinery, and are excluded by exact path (no glob).
   `scripts/mutation.ts` itself remains a target, and so does its split folder
   `scripts/mutation/` (`scripts/mutation/snapshot.ts`, `scripts/mutation/report.ts` and
@@ -99,11 +99,11 @@ mutants.
 
 Stryker core and API are pinned to `10.1.1`. Stryker's TAP adapter was rejected:
 its preload intercepts the synthetic SIGTERM used by an existing CLI test and
-hangs the baseline. `scripts/mutation-node-runner.mjs` is a small Stryker test
+hangs the baseline. `scripts/mutation-node-runner.ts` is a small Stryker test
 runner plugin over Node's native test runner instead. It runs every test file in
 its own `node --test` process, reads actual pass/fail summaries through
-`scripts/mutation-node-reporter.mjs`, and records coverage per **test file** from
-the instrumented baseline (`scripts/mutation-node-preload.mjs`; only native test
+`scripts/mutation-node-reporter.ts`, and records coverage per **test file** from
+the instrumented baseline (`scripts/mutation-node-preload.ts`; only native test
 workers record, so no signal handlers are installed). Each mutant is evaluated by
 the covering test files only, fastest first, stopping at the first failing file.
 Each native run is its own process group; disposing the runner kills the whole

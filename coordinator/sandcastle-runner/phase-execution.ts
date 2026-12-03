@@ -1,7 +1,7 @@
 // How a phase runs: the engine's entry (`run`), which validates the phase, opens the workspace and sends the checks and
 // the agent phases on their way, and the frame of an agent phase around its preflight, its turns and the phase
 // outcome. Private to `coordinator/sandcastle-runner.ts`.
-import { assertModelSelection } from "../model-selection.mjs";
+import { assertModelSelection } from "../model-selection.ts";
 import { attachModelWork, finishPhase } from "../phase-outcome.mjs";
 import { prepareAgentPhase } from "./agent-phase-preflight.ts";
 import { runAgentTurns } from "./agent-turns.ts";

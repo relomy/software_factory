@@ -1,9 +1,9 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { agentPhaseHarness } from "./agent-phase-harness.mjs";
+import { agentPhaseHarness } from "./agent-phase-harness.ts";
 
 test("the checks phase is guarded: a check that moves a source branch fails the run with the diff", async () => {
   const harness = await agentPhaseHarness(async () => ({}));

@@ -12,7 +12,7 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import { main } from "./cli.ts";
-import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { buildRunReport } from "./report.mjs";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";

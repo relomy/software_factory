@@ -4,7 +4,7 @@
 // (ENOTEMPTY). Callers still own the directory and its removal.
 import { execFileSync } from "node:child_process";
 // A hook can export GIT_DIR and friends; `git init` would then create the repository there.
-import { gitChildEnv } from "../../coordinator/git-env.mjs";
+import { gitChildEnv } from "../../coordinator/git-env.ts";
 
 export type ScratchRepoOptions = {
   // A bare repository, for use as a remote or push target.

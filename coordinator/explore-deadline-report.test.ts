@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
-import { acquireLease } from "./lease.mjs";
+import { acquireLease } from "./lease.ts";
 
 test("deadline abort rejection and unconfirmed close cannot publish a report or release exclusion", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -34,7 +34,7 @@ test("deadline abort rejection and unconfirmed close cannot publish a report or 
   assert.equal(f.published.length, 0);
   assert.equal((await f.saved()).terminationReason, "deadline");
   await assert.rejects(
-    acquireLease(f.args.at(-1), "next"),
+    acquireLease(f.args.at(-1)!, "next"),
     /single-active-task lease/
   );
 });

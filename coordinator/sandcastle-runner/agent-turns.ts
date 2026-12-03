@@ -4,9 +4,9 @@ import { claudeCode, codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
   readAgentResult,
-} from "../agent-result-reading.mjs";
+} from "../agent-result-reading.ts";
 import { observeCodexTurn } from "../phase-observations.mjs";
-import { writePrivate } from "../private-files.mjs";
+import { writePrivate } from "../private-files.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   recordAgentTurnFailure,

@@ -1,7 +1,7 @@
 // Every execution phase of a new run executes in the run's independent repository: deterministic runner and CLI
 // wiring over real temporary Git repositories and fixture sandboxes (no Seatbelt, no model).
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {

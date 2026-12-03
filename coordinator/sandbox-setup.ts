@@ -2,6 +2,43 @@ import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
 
 const OUTPUT_TAIL_LIMIT = 4000;
 
+// What a failed setup command records; `setupFinding` builds the finding text from it.
+export interface SetupFailure {
+  command: string;
+  exitCode: number | null;
+  timedOut?: boolean;
+  timeoutMs?: number;
+  output: string;
+  hint?: string;
+}
+
+// One setup diagnostic: `started`, then `finished` with the outcome.
+export interface SetupDiagnostic {
+  event: string;
+  scope: string;
+  attempt: number;
+  commandIndex: number;
+  command: string;
+  workingDirectory: string;
+  startedAt: string;
+  finishedAt?: string;
+  durationMs?: number;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  failureReason?: string;
+  stdout?: string;
+  stderr?: string;
+  stderrAvailable?: boolean;
+}
+
+// The part of a Sandcastle sandbox a setup command runs in.
+interface SetupSandbox {
+  exec(
+    command: string,
+    options: { onLine: (line: string) => void }
+  ): Promise<{ exitCode: number; stdout?: string; stderr?: string }>;
+}
+
 // A setup command that did not succeed. `setupFailure` is what callers read to attribute the failure: the engine
 // ends a run whose setup fails in the model sandbox, and the runner turns one in a checks or baseline sandbox into
 // a `setup` finding. `output` is the stdout/stderr tail, or for a timeout the stdout lines printed before it
@@ -15,8 +52,8 @@ function setupFailed({
   timeoutMs,
   output,
   hint,
-}) {
-  const error = new Error(
+}: SetupFailure & { scope: string }) {
+  const error: Error & { setupFailure?: SetupFailure } = new Error(
     timedOut
       ? `Setup command timed out in the ${scope} sandbox after ${timeoutMs}ms: ${command}`
       : `Setup command failed in the ${scope} sandbox (exit code ${exitCode}): ${command}`
@@ -35,8 +72,8 @@ function setupFailed({
 // The one place the finding text for a failed setup is built. Named `setup` (checks are `check-NN`), with the
 // failing command and its outcome, followed by a safe hint or the output when requested.
 export function setupFinding(
-  { command, exitCode, timedOut, timeoutMs, output, hint },
-  { withOutput = true } = {}
+  { command, exitCode, timedOut, timeoutMs, output, hint }: SetupFailure,
+  { withOutput = true }: { withOutput?: boolean } = {}
 ) {
   const headline = timedOut
     ? `setup timed out${timeoutMs === undefined ? "" : ` after ${timeoutMs}ms`}: ${command}`
@@ -49,26 +86,38 @@ export function setupFinding(
 
 // Runs one setup command to success, failing on a non-zero exit, on the time limit, or when the run aborts.
 export async function runSetupCommand(
-  sandbox,
-  command,
+  sandbox: SetupSandbox,
+  command: string,
   {
     scope,
     attempt,
     commandIndex,
     workingDirectory,
     gitConfig,
-    preparedGitOrigins = /** @type {string[]} */ ([]),
+    preparedGitOrigins = [],
     setupTimeoutMs,
     signal,
     recordSetup,
+  }: {
+    scope: string;
+    attempt: number;
+    commandIndex: number;
+    workingDirectory: string;
+    gitConfig?: string;
+    preparedGitOrigins?: string[];
+    setupTimeoutMs: number;
+    signal?: AbortSignal;
+    recordSetup?: (record: SetupDiagnostic) => unknown;
   }
 ) {
-  let timer;
-  let onAbort;
+  let timer: NodeJS.Timeout | undefined;
+  // The promise executor below assigns it before anything reads it.
+  let onAbort!: () => void;
   let partial = "";
-  let captured;
+  let captured:
+    { exitCode: number; stdout: string; stderr: string } | undefined;
   let timedOut = false;
-  let failureReason;
+  let failureReason: string | undefined;
   let diagnosticErrorReported = false;
   const startedAt = new Date().toISOString();
   const startedClock = performance.now();
@@ -80,7 +129,7 @@ export async function runSetupCommand(
     workingDirectory,
     startedAt,
   };
-  const recordDiagnostic = async (record) => {
+  const recordDiagnostic = async (record: SetupDiagnostic) => {
     try {
       await recordSetup?.(record);
     } catch (error) {
@@ -93,7 +142,7 @@ export async function runSetupCommand(
     }
   };
   await recordDiagnostic({ event: "started", ...common });
-  const stop = new Promise((_, reject) => {
+  const stop = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
       reject(
@@ -107,7 +156,7 @@ export async function runSetupCommand(
         })
       );
     }, setupTimeoutMs);
-    onAbort = () => reject(signal.reason ?? new Error("Run aborted"));
+    onAbort = () => reject(signal!.reason ?? new Error("Run aborted"));
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
   });
@@ -116,7 +165,7 @@ export async function runSetupCommand(
       ? `(export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='${gitConfig.replaceAll("'", "'\\''")}';\n${command}\n)`
       : command;
     const running = sandbox.exec(setupCommand, {
-      onLine: (line) => {
+      onLine: (line: string) => {
         partial = `${partial}${partial ? "\n" : ""}${line}`.slice(
           -OUTPUT_TAIL_LIMIT
         );

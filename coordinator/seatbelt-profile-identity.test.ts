@@ -2,7 +2,7 @@
 // from a copy of the installed module, checks that copy against the published file, and builds both profiles. It
 // needs no Seatbelt, so it runs wherever the patch is applied.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

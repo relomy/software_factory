@@ -14,7 +14,7 @@ export const REPOSITORY_ENV_VARS = Object.freeze([
 
 // A copy of `env` without Langfuse settings, for children that must not
 // inherit the telemetry keys.
-export function withoutLangfuseEnv(env = process.env) {
+export function withoutLangfuseEnv(env: NodeJS.ProcessEnv = process.env) {
   const childEnv = { ...env };
   for (const name of Object.keys(childEnv))
     if (name.startsWith("LANGFUSE_")) delete childEnv[name];
@@ -22,7 +22,7 @@ export function withoutLangfuseEnv(env = process.env) {
 }
 
 // Environment for a git child process, without inherited repository locators.
-export function gitChildEnv(env = process.env) {
+export function gitChildEnv(env: NodeJS.ProcessEnv = process.env) {
   const childEnv = withoutLangfuseEnv(env);
   for (const name of REPOSITORY_ENV_VARS) delete childEnv[name];
   return childEnv;

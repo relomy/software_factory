@@ -1,12 +1,19 @@
 // Resolved-model observation: reads the attributable native session to report which model actually ran.
 import { readFile } from "node:fs/promises";
 
+// The fields of a native session record that can name the model.
+interface SessionRecord {
+  type?: string;
+  message?: { model?: unknown };
+  payload?: { model?: unknown };
+}
+
 // Only native turn-context records in the attributable session describe execution identity.
 // A cumulative session can contain several models; never choose one from ambiguous history.
 export async function observeResolvedModel(
-  modelSelection,
-  turn,
-  promptEvidence
+  modelSelection: { provider: string },
+  turn: { iterations?: Array<{ sessionId?: string }> },
+  promptEvidence: { form?: string; sessionPath?: string; sessionId?: string }
 ) {
   const unknown = { status: "unknown", model: null, provenance: null };
   try {
@@ -15,7 +22,9 @@ export async function observeResolvedModel(
     );
     if (sessions.size !== 1 || promptEvidence.form !== "native-session")
       return unknown;
-    const records = (await readFile(promptEvidence.sessionPath, "utf8"))
+    const records: SessionRecord[] = (
+      await readFile(promptEvidence.sessionPath!, "utf8")
+    )
       .split("\n")
       .filter((line) => line.trim())
       .map((line) => JSON.parse(line));

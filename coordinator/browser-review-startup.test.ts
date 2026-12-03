@@ -1,6 +1,6 @@
 // What the reviewer is told about the browser, and what happens when it cannot start or the run is cut short.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { join, relative } from "node:path";

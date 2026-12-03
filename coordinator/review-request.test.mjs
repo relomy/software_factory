@@ -2,7 +2,7 @@
 // its saved publication facts, never from pull request text. Fixture tests at the CLI entry with injected writers and
 // phase runner over temporary Git repositories; HOME points at the fixture so the canonical directory is the fixture's.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";

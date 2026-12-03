@@ -1,6 +1,6 @@
 // What `runTask` settles before it takes the lease: the run modes it refuses to combine, and the execution config the run
 // records. Called once by `runTask` where these statements were written.
-import { resolveModelSelection } from "./model-selection.mjs";
+import { resolveModelSelection } from "./model-selection.ts";
 import type { ExecutionConfig } from "./execution-inputs.ts";
 
 export interface RunModeOptions {

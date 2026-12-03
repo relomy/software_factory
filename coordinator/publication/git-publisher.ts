@@ -4,7 +4,7 @@
 
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { hostGit } from "../host-git.mjs";
+import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import {
   assertPublicationDestination,

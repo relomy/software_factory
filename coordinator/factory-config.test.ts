@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,13 +10,13 @@ import {
   FactoryConfigError,
   gitFileReader,
   loadFactoryConfig,
-} from "./factory-config.mjs";
+} from "./factory-config.ts";
 import { memoryFileReader } from "./factory-config-fake.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
 
-function load(contents) {
+function load(contents?: string) {
   return loadFactoryConfig(
     { commit },
     {
@@ -45,7 +45,7 @@ test("a config with setup keeps both lists in order", async () => {
   );
 });
 
-const rejected = [
+const rejected: [string, string | undefined, RegExp][] = [
   ["not JSON", "{nope", /not valid JSON/],
   ["a JSON array", "[]", /must be a JSON object/],
   ["JSON null", "null", /must be a JSON object/],
@@ -87,10 +87,10 @@ for (const [name, contents, problem] of rejected) {
   });
 }
 
-const git = (cwd, ...args) =>
+const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
-async function withRepository(body) {
+async function withRepository(body: (repository: string) => Promise<void>) {
   const repository = await mkdtemp(join(tmpdir(), "factory-config-repo-"));
   try {
     createScratchRepo(repository);

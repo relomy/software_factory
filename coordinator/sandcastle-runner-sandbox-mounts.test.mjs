@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, realpath, rm, stat } from "node:fs/promises";
@@ -9,7 +9,7 @@ import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
 import {
   nativeFixture,
   nativeRunner,
-} from "./sandcastle-runner-native-fixtures.mjs";
+} from "./sandcastle-runner-native-fixtures.ts";
 
 test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
   const options = nativeSandboxOptions({

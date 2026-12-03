@@ -1,7 +1,7 @@
 // C3, C4 and C5 (#637): how the runner opens its task workspace, roots itself in a run repository and closes, driven
 // through its constructor options, `run` and `close` with fake sandboxes.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";

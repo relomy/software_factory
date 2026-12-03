@@ -3,8 +3,8 @@
 // Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
 import { closeExecution, retainExecutionLease } from "../execution-cleanup.ts";
-import { hostGitPassthroughStderr } from "../host-git.mjs";
-import { makeTreePrivate } from "../private-files.mjs";
+import { hostGitPassthroughStderr } from "../host-git.ts";
+import { makeTreePrivate } from "../private-files.ts";
 import type { ExploreRun } from "./progress.ts";
 
 type FinalizationRun = Pick<

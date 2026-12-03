@@ -2,7 +2,7 @@
 // identifies the execution that just ended: the same id recorded for it in the saved state and in its lifecycle
 // diagnostics, never a lookup through mutable status.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { coordinatorIdentity } from "./cli-fixture-identity.mjs";
+import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { describeEndedRun } from "./cli-output.mjs";
 import { withExploreFixture } from "./explore-activity-fixtures.mjs";
 import { runExploreCommand } from "./explore.ts";

@@ -3,7 +3,7 @@ import { createHash, type Hash } from "node:crypto";
 import { lstat, readFile, readdir, readlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 
 export async function captureCoordinatorIdentity() {
   const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");

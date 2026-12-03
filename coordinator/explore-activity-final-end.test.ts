@@ -2,12 +2,12 @@
 // repositories with an injected GitHub seam, fake label tracker and scripted phase runner. Never a model, GitHub or
 // the real home directory.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { acquireLease, releaseLease } from "./lease.mjs";
+import { acquireLease, releaseLease } from "./lease.ts";
 import { runExploreCommand } from "./explore.ts";
 import { exploreFinalEnded } from "./activity.ts";
 import { EXPLORE_SOURCE, LABEL } from "./explore-activity-fixtures.mjs";

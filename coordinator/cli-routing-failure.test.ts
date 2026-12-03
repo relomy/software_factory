@@ -1,5 +1,5 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -32,7 +32,7 @@ for (const [kind, diagnostic, code] of [
   ["parse", /JSON/u, "unavailable-record"],
   ["issue", /private-issue-diagnostic/u, "routing-input-unavailable"],
   ["main", /Cannot resolve main to a commit/u, "routing-input-unavailable"],
-])
+] as const)
   test(`routed CLI preserves the ${kind} error and writes one closed summary`, async (t) => {
     const root = await mkdtemp(join(tmpdir(), "factory-routing-failure-"));
     t.after(() => rm(root, { recursive: true, force: true }));

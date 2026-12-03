@@ -1,12 +1,12 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { nativeFixture } from "./sandcastle-runner-native-fixtures.mjs";
+import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 test(
   "setup and model commands receive the operator setting and exclude ambient GitHub credentials",

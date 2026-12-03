@@ -2,7 +2,7 @@
 // timing sleep as proof): repair against execution, against publication, a killed accepted execution with a
 // stranded lease, and old ended A against crashed B. No live model, GitHub or the real home directory.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {

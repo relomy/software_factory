@@ -4,15 +4,15 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
-import { gitFileReader, loadFactoryConfig } from "./factory-config.mjs";
+import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
 import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
-import { gitChildEnv } from "./git-env.mjs";
+import { gitChildEnv } from "./git-env.ts";
 import {
   assertModelSelection,
   resolveModelSelection,
-} from "./model-selection.mjs";
+} from "./model-selection.ts";
 
 export interface ExecutionConfig {
   runner?: string;

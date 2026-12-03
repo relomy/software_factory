@@ -23,7 +23,7 @@ test("native runner stops a mutant at the first failing covering test file", asy
   writeFileSync(join(root, "scripts/a.test.ts"), body(alive));
   writeFileSync(join(root, "scripts/b.test.mjs"), body(alive));
   writeFileSync(join(root, "scripts/c.test.mjs"), body("assert.ok(true);"));
-  const { NativeNodeRunner } = await import("./mutation-node-runner.mjs");
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
   let spawned = 0;
   const runner = new NativeNodeRunner({
     root,
@@ -95,7 +95,7 @@ test(
   { timeout: 30_000 },
   async (t) => {
     const { root, pidFile } = sleepingFixture(t);
-    const { NativeNodeRunner } = await import("./mutation-node-runner.mjs");
+    const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
     const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
     await runner.init();
     const running = runner.dryRun();
@@ -118,7 +118,7 @@ test(
   async (t) => {
     const { root, pidFile } = sleepingFixture(t);
     const host = join(root, "host.mjs");
-    const runnerUrl = new URL("./mutation-node-runner.mjs", import.meta.url)
+    const runnerUrl = new URL("./mutation-node-runner.ts", import.meta.url)
       .href;
     writeFileSync(
       host,

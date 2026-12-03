@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import fs, { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
-import { hostGit } from "./host-git.mjs";
+import { hostGit } from "./host-git.ts";
 import {
   isMissingActivityLabel,
   missingActivityLabelError,

@@ -2,7 +2,7 @@
 // publish`, so its format is fixed. Private to `coordinator/explore.ts`.
 import { join } from "node:path";
 import { lstatSync } from "node:fs";
-import { writePrivate } from "../private-files.mjs";
+import { writePrivate } from "../private-files.ts";
 import { exploreContextReport } from "../explore-context.mjs";
 
 const EXPLORE_SECTIONS = {

@@ -3,7 +3,7 @@
 // Private to `coordinator/sandcastle-runner.ts`.
 import { chmod, mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { captureRepositorySnapshot } from "../host-git-tool.mjs";
+import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import {
   createModelFailureCapture,
   retainModelFailure,

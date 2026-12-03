@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { LABEL, exists, withFixture } from "./activity-process-fixture.mjs";
+import { LABEL, exists, withFixture } from "./activity-process-fixture.ts";
 
 for (const point of [
   "accepted",

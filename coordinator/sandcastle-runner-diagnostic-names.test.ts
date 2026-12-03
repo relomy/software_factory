@@ -1,7 +1,7 @@
 // C1 and C7 (#637): the names of the diagnostic files a run leaves, and how an agent phase numbers its attempts in them,
 // driven through the runner's constructor options, `run` and fake sandboxes.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";

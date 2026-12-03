@@ -5,8 +5,8 @@ import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { closeExecution } from "../execution-cleanup.ts";
-import { gitChildEnv } from "../git-env.mjs";
-import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.mjs";
+import { gitChildEnv } from "../git-env.ts";
+import { createHostGitExecutor, ensureLocalBranch } from "../host-git-tool.ts";
 import {
   existingFiles,
   hostDarwinTempDirectory,

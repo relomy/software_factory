@@ -4,8 +4,8 @@
 import { join } from "node:path";
 import { closeExecution } from "../execution-cleanup.ts";
 import { loadExploreReferences } from "../explore-context.mjs";
-import { hostGit } from "../host-git.mjs";
-import { writePrivate } from "../private-files.mjs";
+import { hostGit } from "../host-git.ts";
+import { writePrivate } from "../private-files.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.mjs";
 import { validateExploreTarget } from "./github.ts";

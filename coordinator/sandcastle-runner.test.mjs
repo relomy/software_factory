@@ -1,14 +1,14 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
-import "./test-git-env.mjs";
+import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ensureLocalBranch } from "./host-git-tool.mjs";
+import { ensureLocalBranch } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { runnerWith, task } from "./sandcastle-runner-fixtures.mjs";
+import { runnerWith, task } from "./sandcastle-runner-fixtures.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("missing runner arguments describe provider-specific authentication", () => {
