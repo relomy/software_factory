@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
+import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { SeedOptions } from "./run-start.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
@@ -58,9 +59,9 @@ export interface Writers {
 
 // The engine's request to initialize a run repository: `runTask` hands this to its `initializeRunRepository` option.
 export interface RunRepositoryStart {
-  startingCommit: string | undefined;
+  startingCommit: string;
   taskId: string;
-  record: unknown;
+  record: (metadata: RunRepositoryMetadata) => Promise<void>;
 }
 
 // What `executeAdmittedRun` takes besides the admitted run: the options, and what execution inputs, writers and review

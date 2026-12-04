@@ -88,6 +88,7 @@ export async function savedState(stateDirectory, id) {
 }
 
 // What must not differ between an activity run and its control: the outcome, work and phase record.
+/** @returns {Record<string, unknown>} */
 export function outcomeOf(state) {
   return {
     status: state.status,

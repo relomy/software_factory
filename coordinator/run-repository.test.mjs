@@ -18,7 +18,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, report } from "./fixtures/explore.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { reopenRunRepository } from "./run-repository.mjs";
+import { reopenRunRepository } from "./run-repository.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 
 const git = (cwd, ...args) =>

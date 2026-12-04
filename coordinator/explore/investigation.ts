@@ -7,7 +7,7 @@ import { loadExploreReferences } from "../explore-context.mjs";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
 import { resultShapeError } from "../result-shape.ts";
-import { initializeRunRepository } from "../run-repository.mjs";
+import { initializeRunRepository } from "../run-repository.ts";
 import { validateExploreTarget } from "./github.ts";
 import type {
   ExploreComment,

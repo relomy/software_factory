@@ -8,28 +8,12 @@
   "coordinator/actions-summary.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-abandonment.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/activity-admission.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/activity-cli.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/activity-entry-paths.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/activity-entry-processes.test.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 2
-  },
-  "coordinator/activity-failures.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
   },
   "coordinator/activity-fixtures.mjs": {
     "typescript-only": 1
@@ -49,22 +33,10 @@
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/agent-result-reading.ts": {
     "typescript(no-unsafe-assignment)": 1
   },
   "coordinator/check-attribution.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/check-attribution.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/check-correction.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/check-correction.ts": {
@@ -236,15 +208,7 @@
   "coordinator/explore-activity-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-activity-processes.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/explore-context.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/explore-context.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/explore-evidence.test.mjs": {
@@ -323,10 +287,6 @@
   "coordinator/observation.mjs": {
     "typescript-only": 1
   },
-  "coordinator/observation.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/phase-execution-types.ts": {
     "quality(no-object-parameters)": 1
   },
@@ -345,10 +305,6 @@
   "coordinator/phase-outcome.mjs": {
     "typescript-only": 1
   },
-  "coordinator/pr-review.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/process-diagnostics.mjs": {
     "typescript-only": 1
   },
@@ -358,16 +314,8 @@
   "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
-  "coordinator/prompts.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/provider-credentials.mjs": {
     "typescript-only": 1
-  },
-  "coordinator/publication-summary.test.ts": {
-    "typescript(no-unsafe-argument)": 8,
-    "typescript(no-unsafe-assignment)": 3
   },
   "coordinator/push-diagnostics.mjs": {
     "typescript-only": 1
@@ -419,10 +367,6 @@
   "coordinator/review-request.mjs": {
     "typescript-only": 1
   },
-  "coordinator/review-request.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/run-admission.ts": {
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 12,
@@ -437,7 +381,7 @@
     "typescript(no-unsafe-assignment)": 10,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 9,
-    "typescript(no-unsafe-return)": 2
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/run-flow-types.ts": {
     "quality(no-object-parameters)": 2
@@ -456,18 +400,10 @@
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-member-access)": 3
   },
-  "coordinator/run-repository-phases.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/run-repository-reconcile.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/run-repository-verification.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/run-repository.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/run-repository.test.mjs": {
@@ -483,10 +419,6 @@
     "typescript-only": 1
   },
   "coordinator/sandbox-hooks.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandbox-hooks.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/sandcastle-ignore.mjs": {
@@ -561,10 +493,6 @@
   "coordinator/saved-run-resume.ts": {
     "typescript(no-unsafe-assignment)": 2
   },
-  "coordinator/setup-seatbelt.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/source-git-guard.mjs": {
     "typescript-only": 1
   },
@@ -611,14 +539,6 @@
   "coordinator/task-sandboxes.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/unattended.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/unreadable-review.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/writer-access.mjs": {
     "typescript-only": 1
   },
@@ -632,18 +552,6 @@
     "typescript-only": 1
   },
   "scripts/claude-acceptance.test.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/claude-failure-acceptance.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "scripts/claude-failure-acceptance.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "scripts/claude-task-acceptance.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "scripts/claude-task-acceptance.test.mjs": {
@@ -710,10 +618,6 @@
     "typescript-only": 1
   },
   "scripts/task-workspace.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/task-workspace.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "scripts/test-inventory-reporter.test.ts": {

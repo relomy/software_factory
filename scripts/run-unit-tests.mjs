@@ -20,8 +20,9 @@ const fetchGuard = new URL("./run-unit-tests/fetch-guard.ts", import.meta.url);
 // File barriers can legitimately wait 60 s, so leave room for setup and cleanup.
 //
 // The suite is CPU-bound (about 750 CPU-seconds, mostly spawned node and git
-// processes), with no single slow file: the slowest, unattended.test.mjs, is
-// about a tenth of it. A GitHub-hosted ubuntu-latest runner has 2 CPUs
+// processes), with no single slow file: the slowest when measured, the
+// unattended writer tests (now coordinator/unattended-*.test.ts), was about a
+// tenth of it. A GitHub-hosted ubuntu-latest runner has 2 CPUs
 // and finished in 293-343 s with 2 files at a time (515 s serially, 391-455 s
 // with 3-8, which only adds contention and one timing flake). So hosts with
 // fewer than 4 CPUs get a longer suite ceiling and at least 2 files at a time.

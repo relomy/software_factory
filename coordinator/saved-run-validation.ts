@@ -106,6 +106,24 @@ function runRepositoryRecord(value: unknown, at: string) {
   });
 }
 
+// A recorded run repository as `reopenRunRepository` and `reconcileRunRepository` read it: the saved record, and the
+// starting commit, task ref and task workspace they pass to Git and resolve as paths.
+function recordedRunRepositoryRecord(value: unknown, at: string) {
+  const repository = runRepositoryRecord(value, at);
+  return open(repository, {
+    repositoryPath: repository.repositoryPath,
+    status: repository.status,
+    currentHead: repository.currentHead,
+    startingCommit: text(repository.startingCommit, `${at}.startingCommit`),
+    taskRef: text(repository.taskRef, `${at}.taskRef`),
+    ...(repository.taskWorkspace === undefined
+      ? {}
+      : {
+          taskWorkspace: text(repository.taskWorkspace, `${at}.taskWorkspace`),
+        }),
+  });
+}
+
 function hookBypassRecord(value: unknown, at: string) {
   const bypass = fields(value, at);
   return open(bypass, { detected: flag(bypass.detected, `${at}.detected`) });
@@ -183,6 +201,11 @@ export type SavedRun = ReturnType<typeof savedRunRecord>;
 /** The run repository record of a saved run, as `parseRunRepository` checks it. */
 export type SavedRunRepository = ReturnType<typeof runRepositoryRecord>;
 
+/** A recorded run repository as `parseRecordedRunRepository` checks it for reopening. */
+export type RecordedRunRepository = ReturnType<
+  typeof recordedRunRepositoryRecord
+>;
+
 /**
  * Checks a record against the shape the engine reads and returns it typed, refusing one that does not match. A
  * `loaded` record is one read from the saved-run file; a `new` one is the engine's own start of a run, built through
@@ -205,10 +228,10 @@ export function parseSavedRun(
   }
 }
 
-/** Checks the run repository metadata the engine is about to record, with the shape a saved run is loaded against. */
-export function parseRunRepository(metadata: unknown): SavedRunRepository {
+// Runs a run repository parser, reporting a shape failure as invalid metadata whose storage is retained.
+function checkedRunRepository<T>(parse: () => T): T {
   try {
-    return runRepositoryRecord(metadata, "runRepository");
+    return parse();
   } catch (error) {
     if (!(error instanceof ShapeError)) throw error;
     throw new Error(
@@ -216,4 +239,23 @@ export function parseRunRepository(metadata: unknown): SavedRunRepository {
       { cause: error }
     );
   }
+}
+
+/** Checks the run repository metadata the engine is about to record, with the shape a saved run is loaded against. */
+export function parseRunRepository(metadata: unknown): SavedRunRepository {
+  return checkedRunRepository(() =>
+    runRepositoryRecord(metadata, "runRepository")
+  );
+}
+
+/**
+ * Checks recorded run repository metadata before it is reopened: the saved-run shape, and the starting commit, task
+ * ref and task workspace the reopen reads. Loading a saved run does not require these; reopening it does.
+ */
+export function parseRecordedRunRepository(
+  metadata: unknown
+): RecordedRunRepository {
+  return checkedRunRepository(() =>
+    recordedRunRepositoryRecord(metadata, "runRepository")
+  );
 }
