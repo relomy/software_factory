@@ -11,6 +11,7 @@ import { runExploreCommand } from "../../coordinator/explore.ts";
 import { SandcastlePhaseRunner } from "../../coordinator/sandcastle-runner.ts";
 import { initializeRunRepository } from "../../coordinator/run-repository.ts";
 import { hostGit } from "../../coordinator/host-git.ts";
+import { fields } from "../../coordinator/shape-parsers.ts";
 import {
   CLEANUP_MS,
   DEADLINE_MS,
@@ -19,7 +20,6 @@ import {
   errorKind,
   observeWorktrees,
   verifyFailure,
-  type ClassifiedError,
   type StreamEvent,
 } from "./native-probes.ts";
 import type {
@@ -28,7 +28,6 @@ import type {
   FailureResult,
   FailureScenario,
   RunnerOptions,
-  SavedFailureState,
   SignalledContext,
 } from "./scenario-types.ts";
 
@@ -265,17 +264,17 @@ export async function runFailureScenario({
       }
     }
   } catch (error) {
-    result.error = errorKind(error as ClassifiedError);
+    result.error = errorKind(error);
   } finally {
     clearTimeout(timer);
   }
   const files = (await readdir(stateDirectory)).filter((name) =>
     name.endsWith(".json")
   );
-  assert.equal(files.length, 1);
-  const state = (JSON.parse as (text: string) => SavedFailureState)(
-    await readFile(join(stateDirectory, files[0]!), "utf8")
-  );
+  const [file] = files;
+  assert.ok(files.length === 1 && file !== undefined);
+  const saved = await readFile(join(stateDirectory, file), "utf8");
+  const state = fields(JSON.parse(saved), "saved state");
   try {
     const lease = await acquireLease(stateDirectory, "acceptance-next");
     await releaseLease(lease, "acceptance-next");

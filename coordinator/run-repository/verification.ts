@@ -8,6 +8,7 @@ import {
   existsSync,
 } from "node:fs";
 import { join, resolve, relative, isAbsolute } from "node:path";
+import { ShapeError, fields, text, type Fields } from "../shape-parsers.ts";
 
 // Runs git in `cwd` and returns its trimmed stdout; a non-zero exit throws.
 export type RunRepositoryGit = (cwd: string, ...args: string[]) => string;
@@ -29,8 +30,39 @@ export type RunRepositoryMetadata = {
   taskWorkspace?: string;
 };
 
-// The ownership file as written by `initializeRunRepository`, read back without trusting its shape.
-type OwnerRecord = Partial<Record<string, unknown>>;
+// Recorded metadata as `reopenRunRepository` reads it: the fields it uses as paths, refs and commits are strings, and
+// every other field is compared with the ownership file as it is.
+export type RecordedRunRepository = Fields & {
+  repositoryPath: string;
+  startingCommit: string;
+  currentHead: string;
+  taskRef: string;
+  taskWorkspace?: string;
+};
+
+// Refuses recorded metadata whose path, ref or commit fields are not strings, naming the field.
+export function assertRecordedRunRepository(
+  value: unknown
+): asserts value is RecordedRunRepository {
+  try {
+    const record = fields(value, "runRepository");
+    for (const key of [
+      "repositoryPath",
+      "startingCommit",
+      "currentHead",
+      "taskRef",
+    ] as const)
+      text(record[key], `runRepository.${key}`);
+    if (record.taskWorkspace !== undefined)
+      text(record.taskWorkspace, "runRepository.taskWorkspace");
+  } catch (error) {
+    if (!(error instanceof ShapeError)) throw error;
+    throw new Error(
+      `Run repository metadata is not valid: ${error.message}; storage retained`,
+      { cause: error }
+    );
+  }
+}
 
 export interface VerificationOptions {
   full: boolean;
@@ -39,7 +71,7 @@ export interface VerificationOptions {
 }
 
 export function verifyRunRepository(
-  metadata: RunRepositoryMetadata,
+  metadata: RecordedRunRepository,
   git: RunRepositoryGit,
   fail: (reason: string) => never,
   { full, retainedRef, restoreTaskRef }: VerificationOptions
@@ -52,8 +84,9 @@ export function verifyRunRepository(
     resolve(path, git(path, "rev-parse", "--git-common-dir"))
   );
   if (common !== join(path, ".git")) fail("common metadata is not run-owned");
-  const owner = (JSON.parse as (text: string) => OwnerRecord)(
-    readFileSync(join(common, "factory-owner.json"), "utf8")
+  const owner = fields(
+    JSON.parse(readFileSync(join(common, "factory-owner.json"), "utf8")),
+    "factory-owner.json"
   );
   for (const key of [
     "version",
@@ -143,7 +176,7 @@ function hasRef(path: string, ref: string, git: RunRepositoryGit) {
     git(path, "show-ref", "--verify", "--quiet", ref);
     return true;
   } catch (error) {
-    if ((error as { status?: unknown }).status !== 1) throw error;
+    if (exitStatus(error) !== 1) throw error;
     return false;
   }
 }
@@ -152,9 +185,16 @@ function symbolicRef(path: string, ref: string, git: RunRepositoryGit) {
   try {
     return git(path, "symbolic-ref", "--quiet", "--no-recurse", ref);
   } catch (error) {
-    if ((error as { status?: unknown }).status !== 1) throw error;
+    if (exitStatus(error) !== 1) throw error;
     return undefined;
   }
+}
+
+// The exit status a failed git call carries, or `undefined` for any other error.
+function exitStatus(error: unknown) {
+  return typeof error === "object" && error !== null && "status" in error
+    ? error.status
+    : undefined;
 }
 
 export function containsPath(parent: string, child: string) {

@@ -11,10 +11,7 @@ import {
   assertNoApiKeysInSandcastleEnv,
   realpathOrOriginal,
 } from "../provider-credentials.mjs";
-import {
-  reopenRunRepository,
-  type RunRepositoryMetadata,
-} from "../run-repository.ts";
+import { reopenRunRepository } from "../run-repository.ts";
 
 // What `checkHostInputs` reads: the settings, with the workspace's run repository, source path and codex home.
 interface HostInputs {
@@ -32,7 +29,7 @@ interface HostInputs {
 export async function checkHostInputs(inputs: HostInputs) {
   let { codexHome } = inputs;
   if (inputs.runRepository)
-    reopenRunRepository(inputs.runRepository as RunRepositoryMetadata, {
+    reopenRunRepository(inputs.runRepository, {
       full: false,
       git: hostGitPassthroughStderr,
     });

@@ -14,6 +14,7 @@ import {
   type ProviderOptions,
   type WorktreeOptions,
 } from "./run-repository-phases-fixture.ts";
+import { fields } from "./shape-parsers.ts";
 
 test("checks, baselines and guards root in the run repository and grant the original source nothing", () =>
   withFixture(async (fixture) => {
@@ -38,12 +39,12 @@ test("checks, baselines and guards root in the run repository and grant the orig
     };
 
     const checks = await runner.run("checks", context);
-    assert.equal((checks as { result?: unknown }).result, "passed");
+    assert.equal(fields(checks, "checks result").result, "passed");
     const baseline = await runner.run("checks", {
       ...context,
       baseline: true,
     });
-    assert.equal((baseline as { result?: unknown }).result, "passed");
+    assert.equal(fields(baseline, "baseline result").result, "passed");
     await runner.close();
 
     // The task worktree and the baseline worktree both come from the run repository.
@@ -107,7 +108,7 @@ test("a setup or open failure keeps the run repository and its worktree, never r
       }),
       /started at/
     );
-    assert.equal(worktrees[0]!.cwd, metadata.repositoryPath);
+    assert.equal(worktrees[0]?.cwd, metadata.repositoryPath);
     assert.equal(recorded.length, 1);
     assert.deepEqual(closes, [], "the run's worktree is retained");
     assert.equal(

@@ -72,6 +72,3 @@ export interface FailureResult extends Omit<FailureEvidence, "state"> {
   };
   cleanupProof?: string;
 }
-
-// The saved run or Explore record, as the verdict reads it.
-export type SavedFailureState = FailureEvidence["state"];

@@ -40,12 +40,9 @@ export {
 };
 
 async function main() {
-  const [scenario, model, token, normalize] = process.argv.slice(2) as [
-    string,
-    ...string[],
-  ];
+  const [scenario, model, token, normalize] = process.argv.slice(2);
   assert.ok(
-    SCENARIOS.includes(scenario),
+    scenario !== undefined && SCENARIOS.includes(scenario),
     `Usage: node scripts/claude-failure-acceptance.ts <${SCENARIOS.join("|")}> <model> /absolute/private/token-file`
   );
   if (!SUPPORTED.includes(scenario)) {
@@ -63,7 +60,8 @@ async function main() {
   }
   assert.ok(
     model &&
-      token?.startsWith("/") &&
+      token !== undefined &&
+      token.startsWith("/") &&
       (process.argv.length === 5 ||
         (process.argv.length === 6 && normalize === "--normalize-token")),
     "Explicit model and absolute private token file required"
@@ -77,7 +75,7 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid!()
+      info.uid === process.getuid?.()
   );
   const root = await mkdtemp(join(parent, "failure-"));
   await writeFile(
@@ -123,14 +121,14 @@ async function main() {
         nativeCreateWorktree: createWorktree,
       });
     const result = normalize
-      ? await withNormalizedToken(token!, run)
-      : await run(token!);
+      ? await withNormalizedToken(token, run)
+      : await run(token);
     console.log(JSON.stringify({ ...result, privateEvidence: root }, null, 2));
     process.exitCode = result.accepted ? 0 : 2;
   } catch (error) {
     await writeFile(
       join(root, "harness-error.txt"),
-      error instanceof Error ? error.stack! : String(error),
+      error instanceof Error ? (error.stack ?? String(error)) : String(error),
       { mode: 0o600 }
     );
     console.log(

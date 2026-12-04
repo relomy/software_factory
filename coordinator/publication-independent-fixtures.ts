@@ -38,7 +38,7 @@ export async function fixture(
   git(source, "commit", "-q", "-m", "one");
   git(source, "remote", "add", "origin", remote);
   const startingCommit = git(source, "rev-parse", "HEAD");
-  const runRepository = (await initializeRunRepository({
+  const runRepository = await initializeRunRepository({
     sourcePath: source,
     startingCommit,
     runId: "run-1",
@@ -47,7 +47,7 @@ export async function fixture(
     directory: join(root, "runtime"),
     git,
     record: async () => {},
-  })) as { repositoryPath: string; sourcePath: string };
+  });
   const repo = runRepository.repositoryPath;
   git(repo, "config", "user.email", "factory@example.invalid");
   git(repo, "config", "user.name", "Factory Test");

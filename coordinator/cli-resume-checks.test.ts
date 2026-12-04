@@ -211,6 +211,7 @@ test("--resume-checks on a saved independent run reopens its recorded repository
       repositoryPath: join(environment.root, "missing-run-repository"),
       currentHead: saved.currentHead,
       startingCommit: head,
+      taskRef: `refs/heads/factory/${saved.taskId}`,
     };
     await writeFile(statePath, JSON.stringify(saved));
     const before = await readFile(statePath, "utf8");

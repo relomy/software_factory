@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { gitChildEnv } from "../../coordinator/git-env.ts";
+import type { Fields } from "../../coordinator/shape-parsers.ts";
 
 // A stream event as the observation reads it: Sandcastle's public `AgentStreamEvent`, or anything else a runner emits.
 export interface StreamEvent {
@@ -62,19 +63,11 @@ export interface ClassifiedError {
   name?: unknown;
 }
 
-// The facts the verdict reads: the scenario's harness result with the saved run's state.
+// The facts the verdict reads: the scenario's harness result with the saved run's state, a JSON object read from
+// disk whose fields the verdict compares.
 export interface FailureEvidence {
   scenario: string;
-  state: {
-    status?: unknown;
-    failedPhase?: unknown;
-    error?: unknown;
-    terminationReason?: unknown;
-    finalEndedAt?: unknown;
-    cleanupError?: unknown;
-    sourceGitChanges?: unknown;
-    publication?: { status?: unknown };
-  };
+  state: Fields;
   witness: { level?: string } | null | undefined;
   triggered: boolean;
   close: string;
@@ -109,7 +102,7 @@ export async function withNormalizedToken<T>(
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid!()
+      info.uid === process.getuid?.()
   );
   const directory = await mkdtemp(join(parent, "auth-"));
   const token = join(directory, "token");
@@ -126,15 +119,18 @@ export async function withNormalizedToken<T>(
   }
 }
 
-// No exception messages from providers are emitted to the terminal.
-export function errorKind(error: ClassifiedError | null | undefined) {
-  if (error?.code === "ENOENT" && error?.syscall === "realpath")
+// No exception messages from providers are emitted to the terminal. Anything thrown is accepted; a value that is not
+// an object has none of the fields read, so it is unclassified.
+export function errorKind(error: unknown) {
+  const failure: ClassifiedError =
+    typeof error === "object" && error !== null ? error : {};
+  if (failure.code === "ENOENT" && failure.syscall === "realpath")
     return "required-private-file-missing";
-  if (error?.message === INTERRUPT) return "witness-interruption";
-  if (error?.message === "Explore exceeded its overall deadline")
+  if (failure.message === INTERRUPT) return "witness-interruption";
+  if (failure.message === "Explore exceeded its overall deadline")
     return "explore-deadline";
-  if (error?.name === "AbortError" || error?.name === "TimeoutError")
-    return error.name;
+  if (failure.name === "AbortError" || failure.name === "TimeoutError")
+    return failure.name;
   return "unclassified-private-error";
 }
 
@@ -158,13 +154,17 @@ export function observeWorktrees<Args extends unknown[]>(
         // retaining the complete production template and its argument binding.
         let prompt: { promptFile?: string } = {};
         if (trustedProbe) {
+          assert.ok(
+            callOptions.promptFile,
+            "Explore's trusted probe needs the production prompt file"
+          );
           const promptFile = join(
             trustedProbe.directory,
             `trusted-probe-${randomUUID()}.md`
           );
           writeFileSync(
             promptFile,
-            `${trustedProbe.preamble}\n\n${readFileSync(callOptions.promptFile!, "utf8")}`,
+            `${trustedProbe.preamble}\n\n${readFileSync(callOptions.promptFile, "utf8")}`,
             { mode: 0o600, flag: "wx" }
           );
           prompt = { promptFile };
@@ -205,8 +205,8 @@ export function verifyFailure({
     close === "returned" &&
     lease === "released" &&
     calls.length === 1 &&
-    !state?.cleanupError &&
-    !state?.sourceGitChanges;
+    !state.cleanupError &&
+    !state.sourceGitChanges;
   if (!common) return false;
   if (scenario === "engine-interruption")
     return (
@@ -221,9 +221,18 @@ export function verifyFailure({
     calls[0] === "exploration" &&
     state.terminationReason === "deadline" &&
     Boolean(state.finalEndedAt) &&
-    state.publication!.status === "published" &&
+    publicationStatus(state.publication) === "published" &&
     publicationAttempts === 1
   );
+}
+
+// The saved publication's status; a run without a publication object has none.
+function publicationStatus(publication: unknown) {
+  return typeof publication === "object" &&
+    publication !== null &&
+    "status" in publication
+    ? publication.status
+    : undefined;
 }
 
 export async function createSource(root: string) {

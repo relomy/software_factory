@@ -7,6 +7,7 @@ import {
   DEADLINE_MS,
   CLEANUP_MS,
 } from "./claude-failure-acceptance.ts";
+import { fields, text } from "../coordinator/shape-parsers.ts";
 import { fixture } from "./claude-failure-acceptance-fixture.ts";
 
 test("Sandcastle public toolCall stream triggers cancellation before the execution bound", async (t) => {
@@ -15,7 +16,7 @@ test("Sandcastle public toolCall stream triggers cancellation before the executi
   const running = runFailureScenario({ ...f, scenario: "engine-interruption" });
   await f.started;
   // Keep a broken observer bounded; expiry must never become acceptance evidence.
-  if (!f.signal()!.aborted) t.mock.timers.tick(DEADLINE_MS);
+  if (!f.signal()?.aborted) t.mock.timers.tick(DEADLINE_MS);
   const result = await running;
   assert.equal(result.accepted, true);
   assert.equal(result.witness?.level, "native-bash-request");
@@ -35,13 +36,12 @@ test("engine abort follows Bash witness, persists failed implementation, closes 
   assert.equal(result.publicationAttempts, 0);
   assert.equal(f.closeCalls(), 1);
   assert.equal((await f.state()).status, "failed");
-  assert.match(result.cleanupProof!, /descendants.*unproven/u);
-  assert.equal(
-    (JSON.parse as (text: string) => { accepted: boolean })(
-      await readFile(join(f.root, "harness.json"), "utf8")
-    ).accepted,
-    true
+  assert.match(
+    text(result.cleanupProof, "cleanupProof"),
+    /descendants.*unproven/u
   );
+  const harness = await readFile(join(f.root, "harness.json"), "utf8");
+  assert.equal(fields(JSON.parse(harness), "harness.json").accepted, true);
 });
 
 test("Explore uses production deadline only after witnessed active native call and fake publication after cleanup", async (t) => {
@@ -59,7 +59,7 @@ test("Explore uses production deadline only after witnessed active native call a
   const state = await f.state();
   assert.equal(state.terminationReason, "deadline");
   assert.ok(state.finalEndedAt);
-  assert.match(state.report!, /No usable partial report/u);
+  assert.match(text(state.report, "report"), /No usable partial report/u);
 });
 
 for (const scenario of ["engine-interruption", "explore-deadline"]) {
@@ -100,7 +100,8 @@ test("hung engine cleanup times out with sticky lease instead of accepting a lat
   assert.equal(result.accepted, false);
   assert.equal(result.close, "pending");
   assert.equal(result.lease, "retained");
-  assert.match((await f.state()).cleanupError!, /cleanup exceeded/u);
+  const { cleanupError } = await f.state();
+  assert.match(text(cleanupError, "cleanupError"), /cleanup exceeded/u);
 });
 
 test("a real Explore deadline without a model witness remains rejected", async (t) => {
@@ -110,7 +111,7 @@ test("a real Explore deadline without a model witness remains rejected", async (
   await f.started;
   t.mock.timers.tick(60_000);
   const result = await running;
-  assert.equal(result.state!.terminationReason, "deadline");
+  assert.equal(result.state?.terminationReason, "deadline");
   assert.equal(result.witness, null);
   assert.equal(result.triggered, false);
   assert.equal(result.accepted, false);
@@ -138,7 +139,7 @@ test("Explore rejects a matching native event delivered after its deadline abort
   await f.started;
   t.mock.timers.tick(60_000);
   const result = await running;
-  assert.equal(result.state!.terminationReason, "deadline");
+  assert.equal(result.state?.terminationReason, "deadline");
   assert.equal(result.witness, null);
   assert.equal(result.triggered, false);
   assert.equal(result.accepted, false);

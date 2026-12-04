@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { fields, type Fields } from "../coordinator/shape-parsers.ts";
 import {
   describeCleanup,
   executeTask,
@@ -39,16 +40,19 @@ interface TaskSummary {
   leasePresent?: boolean;
 }
 
-// A line of a native Claude session, as the shell witness reads it.
-interface SessionEntry {
-  message?: { content?: SessionPart[] | string };
-}
-interface SessionPart {
-  type?: string;
-  name?: string;
-  id?: string;
-  is_error?: boolean;
-  tool_use_id?: string;
+// The content parts of a line of a native Claude session, as the shell witness reads them. A line must be a JSON
+// object; a message without an array of content has no parts.
+function sessionParts(line: string): Fields[] {
+  const message: unknown = fields(JSON.parse(line), "session line").message;
+  const content: unknown =
+    typeof message === "object" && message !== null && "content" in message
+      ? message.content
+      : undefined;
+  return Array.isArray(content)
+    ? content.filter(
+        (part): part is Fields => typeof part === "object" && part !== null
+      )
+    : [];
 }
 
 async function main() {
@@ -66,7 +70,7 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid!()
+      info.uid === process.getuid?.()
   );
   const root = await mkdtemp(join(parent, "task-"));
   const source = join(root, "source");
@@ -126,11 +130,12 @@ async function main() {
     summary.status = state.status;
     summary.correctionCycles = state.correctionCycles;
     verifyTask(state, wrapped.calls);
+    assert.ok(state.runRepository, "the run recorded its run repository");
     const correctedFile = execFileSync(
       "git",
       [
         "-C",
-        state.runRepository!.repositoryPath,
+        state.runRepository.repositoryPath,
         "show",
         `${state.currentHead}:correction.txt`,
       ],
@@ -151,27 +156,24 @@ async function main() {
         item.promptEvidence.sessionId && item.promptEvidence.sessionPath
       );
       assert.deepEqual(item.modelSelection, selection);
-      const session = item
-        .session!.split("\n")
+      assert.ok(
+        typeof item.session === "string",
+        `${phase} requires its session transcript`
+      );
+      const parts = item.session
+        .split("\n")
         .filter(Boolean)
-        .map((line) => (JSON.parse as (text: string) => SessionEntry)(line));
-      const toolIds = session
-        .flatMap((entry) =>
-          Array.isArray(entry.message?.content) ? entry.message.content : []
-        )
+        .flatMap(sessionParts);
+      const toolIds = parts
         .filter((part) => part.type === "tool_use" && part.name === "Bash")
         .map((part) => part.id);
       if (
-        session
-          .flatMap((entry) =>
-            Array.isArray(entry.message?.content) ? entry.message.content : []
-          )
-          .some(
-            (part) =>
-              part.type === "tool_result" &&
-              !part.is_error &&
-              toolIds.includes(part.tool_use_id)
-          )
+        parts.some(
+          (part) =>
+            part.type === "tool_result" &&
+            !part.is_error &&
+            toolIds.includes(part.tool_use_id)
+        )
       )
         shellWitness = true;
     }
@@ -190,14 +192,12 @@ async function main() {
   } catch (error) {
     summary.failure =
       "Run or validation failed; inspect private state and diagnostics.";
-    summary.errorType = (error as Error | undefined)?.name;
+    const failure = error instanceof Error ? error : undefined;
+    summary.errorType = failure?.name;
     await writeFile(
       join(root, "validation-error.json"),
       JSON.stringify(
-        {
-          name: (error as Error | undefined)?.name,
-          message: (error as Error | undefined)?.message,
-        },
+        { name: failure?.name, message: failure?.message },
         null,
         2
       ),

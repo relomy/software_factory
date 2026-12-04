@@ -37,7 +37,8 @@ test("normalized credential remains private and readable through awaited cleanup
     }),
     /fixture cleanup ended/u
   );
-  await assert.rejects(readFile(copy!), { code: "ENOENT" });
+  assert.ok(copy, "the action received its credential copy");
+  await assert.rejects(readFile(copy), { code: "ENOENT" });
   assert.equal(await readFile(source, "utf8"), "fixture- credential\n");
 });
 
@@ -78,7 +79,7 @@ test("native worktree observation forwards actual sandbox run, logging, close an
     }),
     returned
   );
-  await actual.close!();
+  await actual.close?.();
   assert.equal(closed, true);
   assert.deepEqual(observed, [event]);
   assert.deepEqual(original, [event]);
@@ -99,9 +100,10 @@ test("Explore probe comes from trusted harness preamble while preserving the pro
       createSandbox: async () => ({
         async run(options: SandboxRunOptions) {
           called = true;
+          assert.ok(options.promptFile, "the probe passes a prompt file");
           assert.notEqual(options.promptFile, promptFile);
           assert.equal(
-            await readFile(options.promptFile!, "utf8"),
+            await readFile(options.promptFile, "utf8"),
             `${preamble}\n\n${original}`
           );
           assert.equal(options.promptArgs, promptArgs);
@@ -132,7 +134,8 @@ test("CLI credential lifetime encloses production orchestration and runner clean
   });
   assert.equal(result.accepted, true);
   assert.equal(result.close, "returned");
-  await assert.rejects(readFile(copy!), { code: "ENOENT" });
+  assert.ok(copy, "the action received its credential copy");
+  await assert.rejects(readFile(copy), { code: "ENOENT" });
 });
 
 test("verification rejects timer-only, wrong phase, unconfirmed close and unsupported classification", () => {

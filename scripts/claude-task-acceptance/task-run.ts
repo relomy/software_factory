@@ -12,6 +12,7 @@ import type {
   PhaseContext,
 } from "../../coordinator/run-task-types.ts";
 import type { ExecutionConfig } from "../../coordinator/execution-inputs.ts";
+import { fields } from "../../coordinator/shape-parsers.ts";
 
 // The turn evidence the native runner captures, as the acceptance reads it.
 export interface TurnEvidence {
@@ -20,7 +21,8 @@ export interface TurnEvidence {
   modelSelection?: unknown;
 }
 
-// A phase result as the acceptance reads it. The runner's result type is `unknown`: the engine checks it.
+// A phase result as the acceptance reads it. The runner's result type is `unknown`; the wrapper checks it is an
+// object, and the engine checks the rest.
 export interface PhaseOutcome {
   result?: unknown;
 }
@@ -62,16 +64,19 @@ export function induceCheckFailure(runner: NativeRunner) {
     calls,
     evidence,
     async run(phase: string, context: AcceptanceContext) {
-      const actual = (await runner.run(phase, {
-        ...context,
-        captureEvidence: async (item) => {
-          const session = item.promptEvidence?.sessionPath
-            ? await readFile(item.promptEvidence.sessionPath, "utf8")
-            : null;
-          evidence.push({ phase, ...item, session });
-          return context.captureEvidence(item);
-        },
-      })) as PhaseOutcome;
+      const actual: PhaseOutcome = fields(
+        await runner.run(phase, {
+          ...context,
+          captureEvidence: async (item) => {
+            const session = item.promptEvidence?.sessionPath
+              ? await readFile(item.promptEvidence.sessionPath, "utf8")
+              : null;
+            evidence.push({ phase, ...item, session });
+            return context.captureEvidence(item);
+          },
+        }),
+        "phase result"
+      );
       calls.push({ phase, head: context.head ?? context.currentHead, actual });
       if (phase === "checks" && !induced && actual.result === "passed") {
         induced = true;
@@ -99,11 +104,11 @@ export function verifyTask(
     calls.map((x) => x.phase),
     ["implementation", "checks", "checks", "correction", "checks", "review"]
   );
-  assert.equal(calls[1]!.actual.result, "passed");
-  assert.equal(calls[2]!.actual.result, "passed");
-  assert.equal(calls[4]!.actual.result, "passed");
+  assert.equal(calls[1]?.actual.result, "passed");
+  assert.equal(calls[2]?.actual.result, "passed");
+  assert.equal(calls[4]?.actual.result, "passed");
   assert.equal(
-    state.checkAttempts[0]!.attribution![0]!.attribution,
+    state.checkAttempts[0]?.attribution?.[0]?.attribution,
     "introduced"
   );
 }

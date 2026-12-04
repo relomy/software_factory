@@ -1,5 +1,6 @@
 // The fixture of the run repository phase tests: a scratch source checkout with a task-owned Codex home, its run
 // repository, a runner built on the source checkout, and a fixture sandbox (no Seatbelt, no model).
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -105,7 +106,8 @@ export async function runRepositoryFor({
       metadata = { ...recorded };
     },
   });
-  return metadata!;
+  assert.ok(metadata, "the run repository was recorded");
+  return metadata;
 }
 
 // The CLI hands the runner the source checkout; the engine's context moves it into the run repository.

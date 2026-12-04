@@ -11,6 +11,7 @@ import {
   type SignalledContext,
   type StreamEvent,
 } from "./claude-failure-acceptance.ts";
+import { fields, type Fields } from "../coordinator/shape-parsers.ts";
 
 interface FixtureSwitches {
   failClose?: boolean;
@@ -29,13 +30,11 @@ type ScenarioRunnerOptions = RunnerOptions & {
   repositoryPath: string;
 };
 
-// The saved run or Explore record, as the tests read it.
-export interface SavedScenarioState {
-  status?: string;
-  cleanupError?: string;
-  terminationReason?: string;
-  finalEndedAt?: string;
-  report?: string;
+// The scenario's witness nonce, which every scenario request carries.
+function witnessNonce(request: string) {
+  const [nonce] = request.match(/failure-witness-[a-f0-9-]+/u) ?? [];
+  assert.ok(nonce, "the request carries a witness nonce");
+  return nonce;
 }
 
 export async function fixture(
@@ -98,16 +97,14 @@ export async function fixture(
       emit({
         type: "toolCall",
         name: "Bash",
-        formattedArgs: options.task.request.match(
-          /failure-witness-[a-f0-9-]+/u
-        )![0],
+        formattedArgs: witnessNonce(options.task.request),
       });
       emit({ type: "toolCall", name: "Bash", formattedArgs: {} });
       assert.equal(signal.aborted, false);
       const witnessEvent = {
         type: "toolCall",
         name: "Bash",
-        formattedArgs: `printf '${options.task.request.match(/failure-witness-[a-f0-9-]+/u)![0]}'; sleep 180`,
+        formattedArgs: `printf '${witnessNonce(options.task.request)}'; sleep 180`,
       };
       if (lateWitness)
         signal.addEventListener("abort", () => emit(witnessEvent), {
@@ -137,13 +134,14 @@ export async function fixture(
     closed,
     closeCalls: () => closeCalls,
     signal: () => executionSignal,
-    async state() {
+    // The saved run or Explore record, a JSON object whose fields the tests read.
+    async state(): Promise<Fields> {
       const name = (await readdir(join(root, "state"))).find((candidateName) =>
         candidateName.endsWith(".json")
       );
-      return (JSON.parse as (text: string) => SavedScenarioState)(
-        await readFile(join(root, "state", name!), "utf8")
-      );
+      assert.ok(name, "the run saved its state");
+      const saved = await readFile(join(root, "state", name), "utf8");
+      return fields(JSON.parse(saved), "saved state");
     },
   };
 }

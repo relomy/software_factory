@@ -10,16 +10,7 @@ import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { git, withFixture } from "./run-repository-phases-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
-
-// What the test reads of the saved run.
-interface SavedPhaseRoots {
-  runRepository: {
-    sourcePath: string;
-    startingCommit: string;
-    currentHead: string;
-  };
-  hookBypass: { detected: boolean };
-}
+import { fields } from "./shape-parsers.ts";
 
 test("a new implementation run creates its repository before the runner sees it and hooks read it", () =>
   withFixture(async (fixture) => {
@@ -35,9 +26,14 @@ test("a new implementation run creates its repository before the runner sees it 
         return {
           async run(phase: string, context: PhaseContext) {
             seen.push([phase, context.runRepository?.repositoryPath]);
-            const repository = context.runRepository!.repositoryPath;
+            assert.ok(
+              context.runRepository,
+              "every phase has a run repository"
+            );
+            const repository = context.runRepository.repositoryPath;
             if (phase === "implementation") {
-              git(repository, "checkout", "-q", options.branch!);
+              assert.ok(options.branch, "a run has a branch");
+              git(repository, "checkout", "-q", options.branch);
               git(repository, "commit", "-q", "--allow-empty", "-m", "feat: x");
               head = git(repository, "rev-parse", "HEAD");
               return { result: "implemented", head };
@@ -86,17 +82,21 @@ test("a new implementation run creates its repository before the runner sees it 
       seen,
       ["implementation", "checks", "review"].map((phase) => [phase, repository])
     );
-    const saved = (JSON.parse as (text: string) => SavedPhaseRoots)(
-      await readFile(join(fixture.stateDirectory, "phase-roots.json"), "utf8")
+    const saved = fields(
+      JSON.parse(
+        await readFile(join(fixture.stateDirectory, "phase-roots.json"), "utf8")
+      ),
+      "saved run"
     );
-    assert.equal(saved.runRepository.sourcePath, fixture.source);
-    assert.equal(saved.runRepository.startingCommit, fixture.head);
-    assert.equal(saved.runRepository.currentHead, head);
+    const runRepository = fields(saved.runRepository, "runRepository");
+    assert.equal(runRepository.sourcePath, fixture.source);
+    assert.equal(runRepository.startingCommit, fixture.head);
+    assert.equal(runRepository.currentHead, head);
     // The source never saw the model's commit, and the hook gate verified the range where it lives.
     assert.throws(() =>
       git(fixture.source, "cat-file", "-e", `${head}^{commit}`)
     );
-    assert.equal(saved.hookBypass.detected, false);
+    assert.equal(fields(saved.hookBypass, "hookBypass").detected, false);
   }));
 
 async function writeTask(root: string) {
