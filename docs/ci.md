@@ -221,6 +221,15 @@ A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
 job. The central queue and the normal coordinator lease are shared with other
 factory requests.
 
+When a receiver GitHub call fails, the "Prepare the forwarded request" error
+names the call (`api user`, `read issue`, `read pull request`, `read label
+events` or `delete label`, or the App stage `installation lookup`, `token
+exchange` or `bot lookup`), its HTTP status and GitHub's request ID
+(`x-github-request-id`) when GitHub returned one, for example `HTTP status 403;
+gh read pull request; request-id=<id>`. Quote the request ID to GitHub Support
+to find the request. No token, header or response body is printed, and no
+further GitHub call is made.
+
 A Dashboard sender for `review` uses `pull_request_target` with the `labeled`
 type, so the workflow and its secret come from the default branch. It checks out
 nothing, needs no `GITHUB_TOKEN` permissions, forwards only when the sender is
