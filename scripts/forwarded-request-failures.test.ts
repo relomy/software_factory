@@ -16,7 +16,6 @@ import {
 } from "../coordinator/writer-access-fixtures.ts";
 import { usesAppWriter } from "./forwarded-repos.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
-import { git } from "./test-support/scratch-git-repo.ts";
 
 // Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
 const fakeGh = `
@@ -83,14 +82,7 @@ async function failingRequest(
         FORWARDED_APP_SLUG: app.slug,
       }
     : { FORWARDED_WRITER_TOKEN_FILE: f.tokenFile };
-  if (usesApp)
-    git(
-      f.repo,
-      "remote",
-      "set-url",
-      "origin",
-      `https://github.com/${repository}.git`
-    );
+  // A first request: the receiver creates the checkout under this home.
   const run = () =>
     prepareForwardedRequest(
       {
@@ -98,7 +90,7 @@ async function failingRequest(
         LABEL_EVENT_ID: "41",
         TARGET_REPO: repository,
         OPERATION: operation,
-        FORWARDED_CHECKOUT: f.repo,
+        HOME: join(f.root, "home"),
         FACTORY_CODEX_HOME: f.root,
         ...writer,
       },

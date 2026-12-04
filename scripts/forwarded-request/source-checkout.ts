@@ -2,7 +2,15 @@
 // to GitHub's `main` with the writer credential and holding a valid factory config. Private to
 // `scripts/forwarded-request.ts`.
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import {
   gitFileReader,
   loadFactoryConfig,
@@ -13,6 +21,30 @@ import { gitFailureReason } from "../../coordinator/push-output.ts";
 
 export function fetchFailureMessage(repository: string) {
   return `Could not fetch forwarded source main with the factory writer credential; the writer token may lack access to ${repository}`;
+}
+
+// Creates the repository's checkout at `checkout` if nothing is there: an empty `main` whose only remote is the
+// canonical origin. No network and no credential; `prepareSourceCheckout` then fills it with the writer's fetch.
+// It is built in a sibling directory and renamed into place, so a failure leaves no half-made checkout behind.
+export function createMissingCheckout(repository: string, checkout: string) {
+  if (existsSync(checkout)) return;
+  const parent = dirname(checkout);
+  mkdirSync(parent, { recursive: true });
+  const building = mkdtempSync(join(parent, `.${basename(checkout)}-`));
+  try {
+    hostGit(building, "init", "-q", "-b", "main");
+    hostGit(
+      building,
+      "remote",
+      "add",
+      "origin",
+      `https://github.com/${repository}.git`
+    );
+    renameSync(building, checkout);
+  } catch (error) {
+    rmSync(building, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export async function prepareSourceCheckout(

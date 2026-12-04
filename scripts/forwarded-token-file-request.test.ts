@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.ts";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openWriterSession } from "../coordinator/cli.ts";
 import {
@@ -16,16 +17,20 @@ const label = "agent:implement";
 async function request(t: TestContext, login = "relomy") {
   const f = await writerFixture(t);
   const calls: string[][] = [];
-  const run = (tokenFile: string | undefined = f.tokenFile) =>
+  const run = (
+    tokenFile: string | undefined = f.tokenFile,
+    overrides: NodeJS.ProcessEnv = {}
+  ) =>
     prepareForwardedRequest(
       {
         NUMBER: "5",
         LABEL_EVENT_ID: "41",
         TARGET_REPO: repository,
         OPERATION: "implement",
-        FORWARDED_CHECKOUT: f.repo,
+        HOME: join(f.root, "home"),
         FORWARDED_WRITER_TOKEN_FILE: tokenFile,
         FACTORY_CODEX_HOME: f.root,
+        ...overrides,
       },
       (args, sessionOptions) => {
         assert.deepEqual(args.slice(-2), ["--writer-token-file", f.tokenFile]);
@@ -79,6 +84,17 @@ for (const [kind, path] of [
       run(path),
       /Set the writer token file.*absolute path/u
     );
+    assert.deepEqual(calls, []);
+  });
+
+for (const [overrides, message] of [
+  [{ HOME: undefined }, /home directory must be an absolute path/u],
+  [{ HOME: "relative/home" }, /home directory must be an absolute path/u],
+  [{ FACTORY_CODEX_HOME: undefined }, /Set the Codex home directory/u],
+] as const)
+  test(`Dashboard refuses ${Object.keys(overrides).join()}=${String(Object.values(overrides)[0])} before opening a session`, async (t) => {
+    const { calls, run } = await request(t);
+    await assert.rejects(run(undefined, overrides), message);
     assert.deepEqual(calls, []);
   });
 

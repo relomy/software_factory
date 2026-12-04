@@ -169,8 +169,8 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 Another repository forwards a request label by calling the Factory dispatch
 workflow. The receiver accepts only these pairs, and each uses the label
 `agent:<operation>`. The registry `scripts/forwarded-repos.ts` is the single
-list of repositories, their operations and the names of their checkout and
-legacy writer-token file variables. Entries without a token-file variable use
+list of repositories, their operations and the names of their legacy
+writer-token file variables. Entries without a token-file variable use
 the App. A test fails if this table or the workflow drifts from the registry.
 After checking out `main`, the "Resolve the forwarded repository" step
 runs it and refuses an unregistered repository or operation, missing writer
@@ -184,6 +184,19 @@ still checks only the request's shape; refusing an unregistered repository or
 operation now happens after checkout of `main`, not before it. If the fetch of the
 source's `main` fails, the error says the writer token may lack access to the
 repository, without printing the token.
+
+Each forwarded repository has one source checkout on the runner, at the standard
+path `~/.local/share/software-factory/checkouts/<owner>/<repo>`, derived from the
+runner's home directory and the repository name. There is no variable for it,
+and nothing to provision by hand. On the first request the receiver creates it
+as an empty `main` whose only remote is the canonical origin
+`https://github.com/<owner>/<repo>.git`, with no network call and no credential.
+The writer's fetch then fills it and fast-forwards `main`, as on every later
+request. A later request refuses a checkout that is not clean, not on `main`, or
+whose origin fetch or push URL is anything but the canonical one. Runs still copy
+from this checkout into their own run repository. Checkouts made by hand before
+the standard path existed are no longer read; they and the repository variables
+that named them can be deleted.
 
 | `target_repo`         | `operation` | Label goes on |
 | --------------------- | ----------- | ------------- |
@@ -215,7 +228,7 @@ a fork or deleted head repository is refused. It checks all of this again
 immediately before consuming the label. A request that fails these checks starts
 nothing and keeps its label; the job succeeds and its summary says so. The
 receiver reads no saved state and never checks out pull request code: it only
-fast-forwards the dedicated checkout's `main`. The coordinator applies its own
+fast-forwards the standard checkout's `main`. The coordinator applies its own
 [Review eligibility rules](../coordinator/README.md#review-a-factory-pull-request).
 A forwarded Review is a workflow dispatch, so a coordinator refusal fails the
 job. The central queue and the normal coordinator lease are shared with other
@@ -232,11 +245,9 @@ further GitHub call is made.
 
 The Dashboard sender is the [forwarder](#forwarder).
 
-On the runner, provision a dedicated clean checkout of Dashboard on local
-`main` with `https://github.com/relomy/dk_dashboard.git` as its sole origin
-fetch and push URL. Set `FACTORY_DASHBOARD_CHECKOUT` in Software Factory to its
-absolute path. The workflow fetches and fast-forwards it before consuming the
-label. Configure the runner with Dashboard's Node toolchain.
+The receiver creates Dashboard's standard checkout on its first request and
+fetches and fast-forwards it before consuming the label. Configure the runner
+with Dashboard's Node toolchain.
 
 Provision a Dashboard-scoped owner credential using the existing
 [unattended writer rules](coordinator/writer-identity.md), set
@@ -266,10 +277,7 @@ If preparation fails, fix the reported problem and reapply the label. If the
 coordinator refuses the run after the label is consumed, inspect its Actions
 summary before requesting the work again.
 
-For DK Results, use a separate clean `main` checkout with
-`https://github.com/relomy/dk_results.git` as its sole origin fetch and push URL.
-Set `FACTORY_RESULTS_CHECKOUT` in Software Factory to the absolute checkout path.
-Install `relomy-factory` on DK Results and set the Software Factory repository
+DK Results uses its own standard checkout, created the same way. Install `relomy-factory` on DK Results and set the Software Factory repository
 variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
 to the App's client ID, slug and absolute private key path on the runner.
 The receiver mints a token scoped to DK Results to fetch main, check the request
