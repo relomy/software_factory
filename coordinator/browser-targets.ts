@@ -1,5 +1,5 @@
 // Which reviews get browser validation: a host-side allowlist keyed by GitHub slug. It is coordinator code, and
-// nothing is read from the repository under review, so a head cannot grant itself the browser (ADR 0012).
+// nothing is read from the repository under review, so a head cannot grant itself the browser (ADR 0014).
 import { repositorySlug } from "./host-git.ts";
 
 export interface BrowserTarget {

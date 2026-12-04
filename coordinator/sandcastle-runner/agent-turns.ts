@@ -1,12 +1,13 @@
 // The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
 // acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.ts`.
-import { claudeCode, codex } from "@ai-hero/sandcastle";
+import { codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
   readAgentResult,
 } from "../agent-result-reading.ts";
 import { observeCodexTurn } from "../phase-observations.mjs";
 import { writePrivate } from "../private-files.ts";
+import { factoryClaudeAgent } from "./claude-agent.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
   recordAgentTurnFailure,
@@ -142,18 +143,12 @@ export async function runAgentTurns(
                 // Sandcastle exports agent-provider env ahead of the agent command, overriding Seatbelt's default TMPDIR.
                 agent:
                   runner.modelSelection.provider === "claude"
-                    ? claudeCode(runner.model, {
-                        captureSessions: true,
-                        sessionStorage: runner.claudeSessionStorage,
-                        permissionMode: "bypassPermissions",
-                        env: {
-                          ...agentTempEnvironment(agentTempDirectory!),
-                          CLAUDE_CODE_TMPDIR: agentTempDirectory!,
-                          CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
-                          CLAUDE_CODE_OAUTH_TOKEN:
-                            (await runner.readClaudeToken())!,
-                        },
-                      })
+                    ? factoryClaudeAgent(
+                        runner.model,
+                        runner.claudeSessionStorage,
+                        agentTempDirectory!,
+                        (await runner.readClaudeToken())!
+                      )
                     : codex(runner.model, {
                         captureSessions: true,
                         sessionStorage: runner.codexSessionStorage,
