@@ -134,7 +134,7 @@ Visible skips follow the same table (the fixture runner, an alternate state dire
 
 An unmanaged investigation of the same issue (`--state-dir` elsewhere) may overlap a managed one and outlive the canonical label's removal; the label is a statement about managed executions only. Late HTTP effects cannot be fenced: a delayed add or remove can land after a newer request, so a stale label is possible until a fresh synchronization or an explicit [repair](#repair) (`repair-activity --task-id explore-<uuid>`). A crashed investigation (no `finalEndedAt`) stays unresolved: it blocks managed admission and is refused by repair until you inspect and stop its work and explicitly retire it with `abandon`.
 
-Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are the `explore-activity-*.test.ts` files (lifecycle), `explore-repair.test.mjs` and `explore-activity-processes.test.mjs` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
+Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are the `explore-activity-*.test.ts` files (lifecycle), `explore-repair.test.mjs` and `explore-activity-processes.test.ts` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
 
 ### Legacy Explore records
 
