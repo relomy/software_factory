@@ -235,8 +235,7 @@ export const loadConfig = async (repositoryPath: string, commit: string) => ({
 });
 
 // Mutates `options` (modelSelection, model); returning an immutable result instead is design debt.
-// `kind` is `admitRun`'s in-memory discriminant (from `--review-pr`): a "run" task has its head, a "review" task does not
-// until `resolveReviewPullRequest` reads the pull request.
+// Ordinary runs have a head; reviews and publication recovery may not. Recovery uses saved commands.
 export async function resolveExecutionInputs({
   kind,
   options,
