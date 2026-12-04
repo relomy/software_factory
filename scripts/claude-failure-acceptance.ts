@@ -17,6 +17,14 @@ import {
 } from "./claude-failure-acceptance/native-probes.ts";
 import { runFailureScenario } from "./claude-failure-acceptance/scenario.ts";
 
+export type {
+  SandboxRunOptions,
+  StreamEvent,
+} from "./claude-failure-acceptance/native-probes.ts";
+export type {
+  RunnerOptions,
+  SignalledContext,
+} from "./claude-failure-acceptance/scenario-types.ts";
 export {
   errorKind,
   observeWorktrees,

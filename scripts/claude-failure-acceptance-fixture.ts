@@ -5,12 +5,12 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { createSource } from "./claude-failure-acceptance.ts";
-import type { StreamEvent } from "./claude-failure-acceptance/native-probes.ts";
-import type {
-  RunnerOptions,
-  SignalledContext,
-} from "./claude-failure-acceptance/scenario-types.ts";
+import {
+  createSource,
+  type RunnerOptions,
+  type SignalledContext,
+  type StreamEvent,
+} from "./claude-failure-acceptance.ts";
 
 interface FixtureSwitches {
   failClose?: boolean;
