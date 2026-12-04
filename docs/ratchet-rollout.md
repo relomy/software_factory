@@ -37,8 +37,10 @@ Merge the split PR, then label the next ticket. Keep one split open at a time.
 ## Count rules
 
 A rule whose violations carry a per-file count (a measure) is a count rule.
-`eslint(max-lines)` is the first: it counts lines the way Oxlint does, with
-blank and comment lines counted, and exempts files of 300 lines or fewer.
+`eslint(max-lines)` was the first: it counts lines the way Oxlint does, with
+blank and comment lines counted. It graduated on 2026-12-04: no Allowance entry
+remains, and the 300-line limit (`max-lines: 300` in `.oxlintrc.json`) is an
+ordinary lint error. The mechanism below still applies to other count rules.
 `scripts/ratchet-count-rules.ts` defines each count rule's measure and limit;
 the limit must equal the rule's setting in `.oxlintrc.json`, and a test checks
 that.
