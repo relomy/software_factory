@@ -7,27 +7,30 @@
 import type { Fetch, Gh, Piece } from "../onboard.ts";
 import { readDispatchToken, setDispatchSecret } from "./dispatch-token.ts";
 import { api } from "./gh-api.ts";
+import { appSettings } from "./installation.ts";
 
 export interface RefreshedRepository {
   repository: string;
-  /** False for a Served repository whose forwarder is not the template: its secret is left alone. */
+  /** Whether the repository has a forwarder: false for a Served one without, whose secret is left alone. */
   onboarded: boolean;
-  /** The dispatch secret, fixed or blocked; or, not onboarded, the forwarder piece with its fix hint. */
+  /** The dispatch secret, fixed or blocked; not onboarded, the forwarder piece with its fix hint; or, when the
+   * assessment could not decide whether the repository is served, the piece it was blocked on. */
   piece: Piece;
 }
 
 export interface RefreshReport {
   mode: "refresh-secrets";
-  /** The Served repositories, in the order listed. Every other repository is left out. */
+  /** The Served repositories and those the assessment was blocked on, in the order listed. Every other repository is
+   * left out. */
   repositories: RefreshedRepository[];
-  /** Why the refresh stopped before the remaining repositories: an unusable token file or App installation lookup. */
+  /** Why the refresh stopped before any repository: an unusable token file or App settings. */
   stopped?: Piece;
 }
 
 type Assess = (
   repository: string,
   deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
-) => Promise<{ pieces: Piece[] }>;
+) => Promise<{ pieces: Piece[]; forwarder?: { exists: boolean } }>;
 
 async function ownRepositories(gh: Gh) {
   const pages = await api<{ full_name: string; archived: boolean }[][]>(
@@ -51,33 +54,44 @@ export async function refreshAll(
   // Missing, unsafe or empty: explained, and nothing listed or written.
   const token = await readDispatchToken(deps.dispatchTokenFile);
   if (!("value" in token)) return { mode, repositories, stopped: token };
+  // No App settings or key: no repository can be found served. Any other failure is one repository's.
+  const settings = await appSettings(deps.gh);
+  if ("piece" in settings) return { mode, repositories, stopped: settings };
   for (const repository of await ownRepositories(deps.gh)) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One repository at a time, in the order listed.
-    const { pieces } = await assess(repository, deps);
-    const piece = (name: Piece["piece"]) =>
-      pieces.find((candidate) => candidate.piece === name);
-    const installation = piece("app-installation");
-    // The App settings or the lookup failed, so whether any repository is served is unknown.
-    if (installation?.status === "blocked")
-      return { mode, repositories, stopped: installation };
-    const forwarder = piece("forwarder-workflow");
-    // The App not installed, or no valid `.factory.json`: not served.
-    if (!forwarder) continue;
-    repositories.push(
-      forwarder.status === "present"
-        ? {
-            repository,
-            onboarded: true,
-            // oxlint-disable-next-line eslint/no-await-in-loop -- Writes run in the order listed.
-            piece: await setDispatchSecret(repository, {
-              gh: deps.gh,
-              token: token.value,
-            }),
-          }
-        : { repository, onboarded: false, piece: forwarder }
-    );
+    const refreshed = await refreshOne(repository, deps, assess, token.value);
+    if (refreshed) repositories.push(refreshed);
   }
   return { mode, repositories };
+}
+
+// One repository's line of the report, or undefined when it is not served.
+async function refreshOne(
+  repository: string,
+  deps: Parameters<Assess>[1],
+  assess: Assess,
+  token: string
+): Promise<RefreshedRepository | undefined> {
+  const { pieces, forwarder } = await assess(repository, deps);
+  const piece = pieces.find(({ piece: name }) => name === "forwarder-workflow");
+  // The forwarder file, matching the template or not, dispatches with the secret: re-set it, and keep the forwarder's
+  // fix hint when it differs.
+  if (piece && forwarder?.exists) {
+    const secret = await setDispatchSecret(repository, { gh: deps.gh, token });
+    const hint = secret.hint ?? piece.hint;
+    return {
+      repository,
+      onboarded: true,
+      piece: { ...secret, ...(hint ? { hint } : {}) },
+    };
+  }
+  if (piece) return { repository, onboarded: false, piece };
+  // Stopped on a blocked read or lookup, so whether the repository is served is unknown.
+  const last = pieces.at(-1);
+  if (last?.status === "blocked")
+    return { repository, onboarded: false, piece: last };
+  // The App not installed, or no valid `.factory.json`: not served.
+  return undefined;
 }
 
 // Whether the refresh succeeded: nothing blocked. A Served repository that is not onboarded is reported, not a failure.

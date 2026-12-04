@@ -56,8 +56,9 @@ export async function assessForwarder(
   repository: string,
   commit: string,
   gh: Gh
-): Promise<{ piece: Piece; state?: ForwarderState }> {
+): Promise<{ piece: Piece; exists: boolean; state?: ForwarderState }> {
   const current = await forwarderAt(repository, commit, gh);
+  const exists = current !== undefined;
   if (current?.text === (await template()))
     return {
       piece: {
@@ -65,16 +66,19 @@ export async function assessForwarder(
         status: "present",
         detail: `${FORWARDER_PATH} matches the template`,
       },
+      exists,
     };
   const pull = await openPull(repository, gh);
   if (pull)
     return {
+      exists,
       piece: missing(
         `${FORWARDER_PATH} is not on the default branch; onboarding pull request #${pull.number} is open`,
         `Review and merge ${pull.html_url}`
       ),
     };
   return {
+    exists,
     piece: missing(
       current
         ? `${FORWARDER_PATH} differs from the template`

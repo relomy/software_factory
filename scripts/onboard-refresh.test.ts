@@ -122,23 +122,6 @@ test("--refresh-secrets reports a refused secret as blocked and refreshes the ot
   assert.ok(!JSON.stringify(report).includes(token));
 });
 
-test("--refresh-secrets stops when the App installation lookup is blocked, since no repository is known served", async (t) => {
-  const fixture = await servedAccount(
-    t,
-    { "relomy/alpha": {}, "relomy/bravo": {} },
-    { installationStatus: 500 }
-  );
-  await writeDispatchToken(fixture.dispatchTokenFile);
-
-  const report = await refreshSecrets(fixture);
-
-  assert.equal(report.stopped?.piece, "app-installation");
-  assert.equal(report.stopped?.status, "blocked");
-  assert.deepEqual(report.repositories, []);
-  assert.deepEqual(secretSets(fixture), []);
-  assert.ok(!refreshPasses(report));
-});
-
 async function cli(
   fixture: Awaited<ReturnType<typeof account>>,
   args: string[]

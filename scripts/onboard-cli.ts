@@ -36,7 +36,10 @@ function format({ repository, mode, pieces, stopped }: Report) {
 function formatRefresh({ repositories, stopped }: RefreshReport) {
   const lines = ["Onboarding refresh-secrets for the Served repositories"];
   for (const { repository, onboarded, piece } of repositories) {
-    const status = onboarded ? piece.status.padEnd(8) : "not onboarded";
+    const status =
+      onboarded || piece.status === "blocked"
+        ? piece.status.padEnd(8)
+        : "not onboarded";
     lines.push(`${status} ${repository}: ${piece.detail}`);
     if (piece.hint) lines.push(`         fix: ${piece.hint}`);
   }

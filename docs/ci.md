@@ -360,7 +360,8 @@ repository has each onboarding piece: the `relomy-factory` installation, a valid
 `FACTORY_DISPATCH_TOKEN` secret (by name; GitHub never returns its value) and a
 forwarder identical to the template. Each
 piece is present, missing or blocked, with a fix hint. A missing installation or
-`.factory.json` stops the check before anything else is read. The command reads
+`.factory.json` stops the check before anything else is read, and so does a
+read that fails, which blocks the piece it was for. The command reads
 the App settings from the `FACTORY_APP_*` variables above with the operator's
 `gh`, looks up the installation through the writer's App token minting, and
 exits non-zero when anything is missing or blocked. `--json` prints the report as
@@ -416,14 +417,18 @@ The command lists the operator's own non-archived repositories with the
 operator's `gh` and assesses each as the check above does, to find the served
 ones: the App installed and a valid `.factory.json` on the default branch.
 Every App installation token is scoped to one repository, so the App does not
-list its installation's repositories. On each served repository whose
-forwarder matches the template, the operator's `gh` re-sets
-`FACTORY_DISPATCH_TOKEN` from the token file, the value on stdin. A served
-repository whose forwarder is missing or differs is listed as not onboarded,
-with the fix hint, and its secret is left alone; every other repository is left
-out of the report. A missing or group- or world-readable token file stops the
-command with an explanation before any repository is listed, and a failing App
-installation lookup stops it where it fails. The command exits
+list its installation's repositories. On each served repository that has a
+forwarder file, the operator's `gh` re-sets `FACTORY_DISPATCH_TOKEN` from the
+token file, the value on stdin; a forwarder that differs from the template
+still dispatches with the secret, so it is re-set too, and the forwarder's fix
+hint is kept. A served repository without a forwarder is listed as not
+onboarded, with the fix hint, and its secret is left alone; an empty repository
+has no `.factory.json`, so it is not served, and every other unserved
+repository is left out of the report. A missing or group- or world-readable
+token file, or App settings or an App key that cannot be read, stops the
+command with an explanation before any repository is listed. Any other failure
+is one repository's: a failing installation lookup or read is listed as blocked
+on that repository, and the command goes on with the rest. The command exits
 non-zero when anything is blocked; `--json` prints the report as JSON.
 
 ### Request labels

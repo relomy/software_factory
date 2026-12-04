@@ -43,6 +43,8 @@ export interface Served extends ForwarderOptions {
   secrets?: string[];
   /** gh calls (a substring of the joined arguments) that fail as GitHub refusing them. */
   fail?: string[];
+  /** No commit yet: GitHub answers the default branch's head with 409. */
+  empty?: boolean;
   /** The repository's Actions policies, as `actionsPolicy` makes them; none by default. */
   policies?: ActionsPolicy[];
 }
@@ -52,6 +54,8 @@ export interface AccountRepository extends Omit<Served, "app"> {
   /** Whether the App is installed on it; true by default. */
   installed?: boolean;
   archived?: boolean;
+  /** A failing status for the App's installation lookup on this repository alone. */
+  lookupStatus?: number;
 }
 
 // One repository's gh handlers. Secrets are listed by name only: GitHub never returns a secret's value. The labels
@@ -73,7 +77,10 @@ function repositoryHandlers(name: string, options: Served) {
   };
   const forwarder = forwarderState(name, options, refuse);
   const handlers = {
-    [`repos/${name}/commits/HEAD`]: { sha: HEAD },
+    [`repos/${name}/commits/HEAD`]: (args: string[]) => {
+      if (options.empty) return httpError(409, "Git Repository is empty.");
+      return refuse(args) ? httpError(502, "Server Error") : { sha: HEAD };
+    },
     [`repos/${name}/git/trees/${HEAD}`]: {
       tree:
         config === undefined
@@ -84,9 +91,10 @@ function repositoryHandlers(name: string, options: Served) {
       encoding: "base64",
       content: Buffer.from(config ?? "").toString("base64"),
     },
-    [`repos/${name}/labels`]: () => [
-      [...labels].map((label) => ({ name: label })),
-    ],
+    [`repos/${name}/labels`]: (args: string[]) =>
+      refuse(args)
+        ? httpError(502, "Server Error")
+        : [[...labels].map((label) => ({ name: label }))],
     [`repos/${name}/actions/secrets`]: () => [
       {
         total_count: secrets.size,
@@ -156,7 +164,16 @@ export async function servedAccount(
   const forwarders = Object.fromEntries(
     names.map((name, index) => [name, each[index]?.forwarder])
   );
-  return { app, gh, fetch: app.fetch, dispatchTokenFile, keyFile, forwarders };
+  // The App fake fails every lookup or none; a repository's `lookupStatus` fails its own.
+  const fetch: typeof app.fetch = async (input, init) => {
+    const lookup = /^https:\/\/api\.github\.com\/repos\/(.+)\/installation$/u;
+    const name = lookup.exec(String(input))?.[1] ?? "";
+    const status = repositories[name]?.lookupStatus;
+    if (status)
+      return new Response(JSON.stringify({ message: "Failure" }), { status });
+    return app.fetch(input, init);
+  };
+  return { app, gh, fetch, dispatchTokenFile, keyFile, forwarders };
 }
 
 // One repository, `repository`, fully onboarded by default.

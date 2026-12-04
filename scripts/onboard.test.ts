@@ -177,3 +177,34 @@ test("check reports an open onboarding pull request instead of the forwarder fix
   );
   assertNoWrites(fixture);
 });
+
+test("check reports a failing read as blocked on its piece and stops, with zero writes", async (t) => {
+  const fixture = await served(t, { fail: ["/labels"] });
+
+  const report = await onboard(repository, "check", fixture);
+
+  assert.equal(report.stopped, true);
+  assert.deepEqual(
+    report.pieces.map(({ piece, status }) => ({ piece, status })),
+    [
+      { piece: "app-installation", status: "present" },
+      { piece: "factory-config", status: "present" },
+      { piece: "request-labels", status: "blocked" },
+    ]
+  );
+  assert.match(report.pieces[2]?.detail ?? "", /HTTP 502/u);
+  assert.match(report.pieces[2]?.hint ?? "", /run the command again/u);
+  assertNoWrites(fixture);
+});
+
+test("check reports an empty repository's .factory.json missing and stops", async (t) => {
+  const fixture = await served(t, { empty: true });
+
+  const report = await onboard(repository, "check", fixture);
+
+  assert.equal(report.stopped, true);
+  assert.equal(report.pieces[1]?.piece, "factory-config");
+  assert.equal(report.pieces[1]?.status, "missing");
+  assert.match(report.pieces[1]?.detail ?? "", /empty/u);
+  assert.match(report.pieces[1]?.hint ?? "", /target-repos\.md/u);
+});

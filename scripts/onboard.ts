@@ -74,10 +74,22 @@ async function factoryConfig(
   repository: string,
   gh: Gh
 ): Promise<{ piece: Piece; sha: string }> {
-  const { sha } = await api<{ sha: string }>(
-    gh,
-    `repos/${repository}/commits/HEAD`
-  );
+  const hint = `Write a valid .factory.json on ${repository}'s default branch: ${TARGET_REPOS_DOC}`;
+  let sha: string;
+  try {
+    ({ sha } = await api<{ sha: string }>(
+      gh,
+      `repos/${repository}/commits/HEAD`
+    ));
+  } catch (error) {
+    // GitHub's answer for a repository with no commit, so no `.factory.json` either.
+    if ((error as { status?: unknown }).status !== 409) throw error;
+    const detail = `${repository} is empty: its default branch has no commit`;
+    return {
+      piece: { piece: "factory-config", status: "missing", detail, hint },
+      sha: "",
+    };
+  }
   const readFileAtCommit: ReadFileAtCommit = async ({ commit, path }) => {
     const { tree } = await api<{
       tree: { path: string; type: string; sha: string }[];
@@ -102,7 +114,7 @@ async function factoryConfig(
         piece: "factory-config",
         status: "missing",
         detail: error.message,
-        hint: `Write a valid .factory.json on ${repository}'s default branch: ${TARGET_REPOS_DOC}`,
+        hint,
       },
       sha,
     };
@@ -171,7 +183,8 @@ async function dispatchSecret(
 }
 
 // The one assessment of what is missing, shared by every mode. A precondition (the App installation, then
-// `.factory.json`) that is not present stops it before anything else is read, and so before any write.
+// `.factory.json`) that is not present stops it before anything else is read, and so before any write. A read that
+// fails blocks the piece it was for and stops it too: nothing is fixed from half a picture.
 async function assess(
   repository: string,
   {
@@ -183,21 +196,35 @@ async function assess(
   const installation = await appInstallation(repository, { gh, fetch });
   const { mint, app } = installation;
   const pieces: Piece[] = [installation.piece];
-  if (installation.piece.status !== "present" || !app)
-    return { pieces, stopped: true, mint, labels: [] };
-  const config = await factoryConfig(repository, gh);
-  pieces.push(config.piece);
-  if (config.piece.status !== "present")
-    return { pieces, stopped: true, mint, labels: [] };
-  const labels = await missingLabels(repository, gh);
-  const forwarder = await assessForwarder(repository, config.sha, gh);
-  pieces.push(
-    requestLabels(repository, labels),
-    await dispatchSecret(repository, { gh, dispatchTokenFile }),
-    forwarder.piece,
-    await assessActionsPolicy(repository, app, gh)
-  );
-  return { pieces, stopped: false, mint, labels, forwarder: forwarder.state };
+  const stop = { pieces, stopped: true as const };
+  if (installation.piece.status !== "present" || !app || !mint) return stop;
+  let reading: PieceName = "factory-config";
+  try {
+    const config = await factoryConfig(repository, gh);
+    pieces.push(config.piece);
+    if (config.piece.status !== "present") return stop;
+    reading = "request-labels";
+    const labels = await missingLabels(repository, gh);
+    pieces.push(requestLabels(repository, labels));
+    reading = "dispatch-secret";
+    pieces.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));
+    reading = "forwarder-workflow";
+    const forwarder = await assessForwarder(repository, config.sha, gh);
+    pieces.push(
+      forwarder.piece,
+      await assessActionsPolicy(repository, app, gh)
+    );
+    return { pieces, stopped: false as const, mint, labels, forwarder };
+  } catch (error) {
+    // gh's errors name the call and GitHub's answer, never a credential.
+    pieces.push({
+      piece: reading,
+      status: "blocked",
+      detail: `could not be read: ${(error as Error).message}`,
+      hint: "Fix the cause, then run the command again",
+    });
+    return stop;
+  }
 }
 
 // Re-sets the dispatch secret on every Served repository with a forwarder, from the shared dispatch token file.
@@ -214,11 +241,11 @@ export async function onboard(
   mode: OnboardMode,
   deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
 ): Promise<Report> {
-  const { pieces, stopped, mint, labels, forwarder } = await assess(
-    repository,
-    deps
-  );
-  if (mode === "check" || stopped) return { repository, mode, pieces, stopped };
+  const assessed = await assess(repository, deps);
+  const { pieces, stopped } = assessed;
+  if (mode === "check" || assessed.stopped)
+    return { repository, mode, pieces, stopped };
+  const { mint, labels, forwarder } = assessed;
   return {
     repository,
     mode,
@@ -227,7 +254,7 @@ export async function onboard(
       mint,
       labels,
       dispatchTokenFile: deps.dispatchTokenFile,
-      ...(forwarder ? { forwarder } : {}),
+      ...(forwarder.state ? { forwarder: forwarder.state } : {}),
     }),
     stopped,
   };
