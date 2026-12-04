@@ -146,49 +146,62 @@ function writerArgs(env: NodeJS.ProcessEnv) {
   return stdout.trimEnd().split("\n");
 }
 
-test("the workflow selects the App for a forwarded repository resolved without a token file", () => {
-  assert.deepEqual(
-    writerArgs({
-      TARGET_REPO: "relomy/dk_results",
-      FORWARDED_CHECKOUT: "/results",
-      FORWARDED_APP_KEY_FILE: "/private key.pem",
-      FORWARDED_APP_CLIENT_ID: "Iv23fixtureclient",
-      FORWARDED_APP_SLUG: "fixture-app",
-    }),
-    [
-      "/results",
-      "--unattended",
-      "--writer-app-key-file",
-      "/private key.pem",
-      "--writer-app-client-id",
-      "Iv23fixtureclient",
-      "--writer-app-slug",
-      "fixture-app",
-    ]
-  );
-  for (const output of ["app_key_file", "app_client_id", "app_slug"])
-    assert.equal(workflow.split(`steps.resolved.outputs.${output}`).length, 3);
+const app = {
+  APP_KEY_FILE: "/private key.pem",
+  APP_CLIENT_ID: "Iv23fixtureclient",
+  APP_SLUG: "fixture-app",
+};
+const appArgs = [
+  "--unattended",
+  "--writer-app-key-file",
+  "/private key.pem",
+  "--writer-app-client-id",
+  "Iv23fixtureclient",
+  "--writer-app-slug",
+  "fixture-app",
+];
+
+test("every forwarded repository's request runs unattended as the App", () => {
+  for (const [repository, checkout] of [
+    ["relomy/dk_dashboard", "/dashboard"],
+    ["relomy/dk_results", "/results"],
+  ])
+    assert.deepEqual(
+      writerArgs({
+        ...app,
+        TARGET_REPO: repository,
+        FORWARDED_CHECKOUT: checkout,
+        GITHUB_EVENT_NAME: "workflow_dispatch",
+      }),
+      [checkout, ...appArgs]
+    );
 });
 
-test("Dashboard and local requests keep their existing workflow credential selection", () => {
+test("Software Factory's own label requests run unattended as the App", () => {
+  for (const event of ["issues", "pull_request_target"])
+    assert.deepEqual(writerArgs({ ...app, GITHUB_EVENT_NAME: event }), [
+      "/local",
+      ...appArgs,
+    ]);
+});
+
+test("a local manual dispatch keeps attended writer selection", () => {
   assert.deepEqual(
-    writerArgs({
-      TARGET_REPO: "relomy/dk_dashboard",
-      FORWARDED_CHECKOUT: "/dashboard",
-      FORWARDED_WRITER_TOKEN_FILE: "/dashboard-token",
-    }),
-    ["/dashboard", "--unattended", "--writer-token-file", "/dashboard-token"]
+    writerArgs({ ...app, GITHUB_EVENT_NAME: "workflow_dispatch" }),
+    ["/local"]
   );
-  assert.deepEqual(
-    writerArgs({
-      GITHUB_EVENT_NAME: "issues",
-      WRITER_TOKEN_FILE: "/local-token",
-    }),
-    ["/local", "--unattended", "--writer-token-file", "/local-token"]
-  );
-  assert.deepEqual(writerArgs({ GITHUB_EVENT_NAME: "workflow_dispatch" }), [
-    "/local",
-  ]);
+});
+
+test("the coordinator step takes the App configuration from the repository variables and no writer token file", () => {
+  for (const name of ["KEY_FILE", "CLIENT_ID", "SLUG"])
+    assert.match(
+      workflow,
+      new RegExp(
+        `\\n {10}APP_${name}: \\$\\{\\{ vars\\.FACTORY_APP_${name} \\}\\}\\n`,
+        "u"
+      )
+    );
+  assert.doesNotMatch(workflow, /TOKEN_FILE|token_file|--writer-token-file/u);
 });
 
 test("only label-triggered Review turns eligibility refusal into job success", () => {

@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { isForwardedRequest, usesAppWriter } from "./forwarded-repos.ts";
+import { isForwardedRequest } from "./forwarded-repos.ts";
 import {
   fetchFailureMessage,
   prepareSourceCheckout,
@@ -139,7 +139,6 @@ export async function prepareForwardedRequest(
     TARGET_REPO: repository = "",
     OPERATION: operation = "",
     FORWARDED_CHECKOUT: checkout,
-    FORWARDED_WRITER_TOKEN_FILE: tokenFile,
     FORWARDED_APP_KEY_FILE: keyFile,
     FORWARDED_APP_CLIENT_ID: clientId,
     FORWARDED_APP_SLUG: slug,
@@ -154,33 +153,15 @@ export async function prepareForwardedRequest(
       `Set the checkout directory for ${repository} to an absolute path on the runner`
     );
 
-  const usesApp = usesAppWriter(repository, operation);
-  let writerArgs;
-  if (usesApp) {
-    if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
-      throw new Error(
-        `Set the App key file, client ID and slug for ${repository}`
-      );
-    if (
-      hostGit(checkout, "remote", "get-url", "origin") !==
-      `https://github.com/${repository}.git`
-    )
-      throw new Error(`The forwarded checkout origin must match ${repository}`);
-    writerArgs = [
-      "--writer-app-key-file",
-      keyFile,
-      "--writer-app-client-id",
-      clientId,
-      "--writer-app-slug",
-      slug,
-    ];
-  } else {
-    if (!tokenFile || !isAbsolute(tokenFile))
-      throw new Error(
-        `Set the writer token file for ${repository} to an absolute path on the runner`
-      );
-    writerArgs = ["--writer-token-file", tokenFile];
-  }
+  if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
+    throw new Error(
+      `Set the App key file, client ID and slug for ${repository}`
+    );
+  if (
+    hostGit(checkout, "remote", "get-url", "origin") !==
+    `https://github.com/${repository}.git`
+  )
+    throw new Error(`The forwarded checkout origin must match ${repository}`);
   const {
     gh,
     access,
@@ -193,22 +174,20 @@ export async function prepareForwardedRequest(
       checkout,
       "--codex-home",
       codexHome,
-      ...writerArgs,
+      "--writer-app-key-file",
+      keyFile,
+      "--writer-app-client-id",
+      clientId,
+      "--writer-app-slug",
+      slug,
     ],
     { forwardedRequest: true }
   );
   if (!gh || !access)
     throw new Error("Forwarded requests require an unattended writer");
-  if (usesApp && appSession?.repository !== repository)
+  if (appSession?.repository !== repository)
     throw new Error(
       `The forwarded token was not minted for exactly ${repository}`
-    );
-  if (
-    !usesApp &&
-    (await gh(["api", "user", "--jq", ".login"])).trim() !== operator
-  )
-    throw new Error(
-      "The forwarded writer credential must belong to the repository owner"
     );
   return consumeForwardedRequest({
     repository,
@@ -216,11 +195,7 @@ export async function prepareForwardedRequest(
     number: number ?? "",
     eventId: eventId ?? "",
     gh,
-    prepare: () =>
-      prepare(repository, checkout, {
-        ...access,
-        reject: usesApp ? access.reject : undefined,
-      }),
+    prepare: () => prepare(repository, checkout, access),
   });
 }
 

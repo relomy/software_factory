@@ -122,7 +122,6 @@ jobs:
         if: inputs.target_repo != ''
         env:
           FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
-          FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
           FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
           FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}
           FORWARDED_APP_SLUG: ${{ steps.resolved.outputs.app_slug }}
@@ -158,12 +157,12 @@ jobs:
         # operation in the case below (review uses the stronger model). Changing
         # any of them is a reviewed commit. Inputs reach the shell only through env.
         env:
-          WRITER_TOKEN_FILE: ${{ vars.FACTORY_WRITER_TOKEN_FILE }}
+          # The App's key file path, client ID and slug: configuration, not
+          # credentials. The key stays in its private file on the runner.
+          APP_KEY_FILE: ${{ vars.FACTORY_APP_KEY_FILE }}
+          APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
           FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
-          FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
-          FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
-          FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}
-          FORWARDED_APP_SLUG: ${{ steps.resolved.outputs.app_slug }}
           LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
@@ -176,14 +175,12 @@ jobs:
           repo="$GITHUB_WORKSPACE"
           if [ -n "$TARGET_REPO" ]; then
             repo="$FORWARDED_CHECKOUT"
-            if [ -n "$FORWARDED_WRITER_TOKEN_FILE" ]; then
-              writer_args=(--unattended --writer-token-file "$FORWARDED_WRITER_TOKEN_FILE")
-            else
-              writer_args=(--unattended --writer-app-key-file "$FORWARDED_APP_KEY_FILE"
-                --writer-app-client-id "$FORWARDED_APP_CLIENT_ID" --writer-app-slug "$FORWARDED_APP_SLUG")
-            fi
-          elif [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
-            writer_args=(--unattended --writer-token-file "$WRITER_TOKEN_FILE")
+          fi
+          # Label requests and forwarded requests write as the App; a local
+          # manual dispatch keeps attended writer selection.
+          if [ -n "$TARGET_REPO" ] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            writer_args=(--unattended --writer-app-key-file "$APP_KEY_FILE"
+              --writer-app-client-id "$APP_CLIENT_ID" --writer-app-slug "$APP_SLUG")
           fi
           if [ "$OPERATION" = implement ]; then
             writer_args+=(--route-saved-state)

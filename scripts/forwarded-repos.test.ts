@@ -14,7 +14,6 @@ const results = "relomy/dk_results";
 function allVariables() {
   return {
     FACTORY_DASHBOARD_CHECKOUT: "/runner/dashboard",
-    FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/dashboard-token",
     FACTORY_RESULTS_CHECKOUT: "/runner/results",
     FACTORY_APP_KEY_FILE: "/runner/private/key.pem",
     FACTORY_APP_CLIENT_ID: "fixture-app-id",
@@ -34,7 +33,6 @@ test("registers exactly the repositories and operations forwarded today", () => 
       [dashboard]: {
         operations: ["implement", "explore", "review"],
         checkoutVariable: "FACTORY_DASHBOARD_CHECKOUT",
-        writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
       },
       [results]: {
         operations: ["implement", "explore", "review"],
@@ -63,21 +61,6 @@ test("admits only registered repository and operation pairs", () => {
     );
 });
 
-test("resolves the checkout and writer token file named by the registry", () => {
-  assert.deepEqual(
-    resolveForwardedRepo(dashboard, "review", {
-      FACTORY_DASHBOARD_CHECKOUT: "/runner/dashboard",
-      FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/dashboard-token",
-      FACTORY_RESULTS_CHECKOUT: "/runner/results",
-      FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/results-token",
-    }),
-    {
-      checkout: "/runner/dashboard",
-      writerTokenFile: "/runner/dashboard-token",
-    }
-  );
-});
-
 test("refuses an unregistered pair before reading any variable", () => {
   assert.throws(
     () => resolveForwardedRepo(results, "abandon", allVariables()),
@@ -89,32 +72,47 @@ test("refuses an unregistered pair before reading any variable", () => {
   );
 });
 
-test("DK Results resolves App configuration for every forwarded operation", () => {
-  for (const operation of ["implement", "explore", "review"]) {
-    assert.deepEqual(resolveForwardedRepo(results, operation, allVariables()), {
-      checkout: "/runner/results",
-      appKeyFile: "/runner/private/key.pem",
-      appClientId: "fixture-app-id",
-      appSlug: "fixture-app",
-    });
-  }
+test("every registered repository resolves its checkout and the App configuration for every operation", () => {
+  for (const [repository, checkout] of [
+    [dashboard, "/runner/dashboard"],
+    [results, "/runner/results"],
+  ] as const)
+    for (const operation of ["implement", "explore", "review"])
+      assert.deepEqual(
+        resolveForwardedRepo(repository, operation, allVariables()),
+        {
+          checkout,
+          appKeyFile: "/runner/private/key.pem",
+          appClientId: "fixture-app-id",
+          appSlug: "fixture-app",
+        }
+      );
 });
 
-test("DK Results refuses absent or malformed App configuration even with a legacy writer file", () => {
+test("the registry names no writer token file variable for any repository", () => {
+  for (const entry of Object.values(forwardedRepos))
+    assert.deepEqual(Object.keys(entry).sort(), [
+      "checkoutVariable",
+      "operations",
+    ]);
+});
+
+test("a repository refuses absent or malformed App configuration even with a retired writer file", () => {
   for (const [name, value] of [
     ["FACTORY_APP_KEY_FILE", "relative.pem"],
     ["FACTORY_APP_CLIENT_ID", ""],
     ["FACTORY_APP_SLUG", "fixture\nother=value"],
   ] as const) {
-    assert.throws(
-      () =>
-        resolveForwardedRepo(results, "explore", {
-          ...allVariables(),
-          FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/retired-token",
-          [name]: value,
-        }),
-      new RegExp(name, "u")
-    );
+    for (const repository of [dashboard, results])
+      assert.throws(
+        () =>
+          resolveForwardedRepo(repository, "explore", {
+            ...allVariables(),
+            FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/retired-token",
+            [name]: value,
+          }),
+        new RegExp(name, "u")
+      );
   }
 });
 
@@ -123,8 +121,6 @@ test("names the missing or relative variable instead of returning an empty path"
     ["FACTORY_DASHBOARD_CHECKOUT", undefined],
     ["FACTORY_DASHBOARD_CHECKOUT", ""],
     ["FACTORY_DASHBOARD_CHECKOUT", "relative/path"],
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", undefined],
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", "token"],
     ["FACTORY_DASHBOARD_CHECKOUT", "/runner/a\nb"],
   ] as const) {
     const variables: Record<string, string | undefined> = allVariables();

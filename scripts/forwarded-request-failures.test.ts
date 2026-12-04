@@ -10,11 +10,7 @@ import test, { type TestContext } from "node:test";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { createGhRunner } from "../coordinator/gh.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
-import {
-  SYNTHETIC_WRITER_TOKEN,
-  writerFixture,
-} from "../coordinator/writer-access-fixtures.ts";
-import { usesAppWriter } from "./forwarded-repos.ts";
+import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
 import { git } from "./test-support/scratch-git-repo.ts";
 
@@ -26,7 +22,6 @@ const issue = \`repos/\${repository}/issues/5\`;
 const ref = { repo: { full_name: repository } };
 const labeled = { id: 41, event: "labeled", created_at: "2026-12-04T00:00:00Z", actor: { login: "relomy" }, label: { name: label } };
 const routes = {
-  "api user": ["user", "relomy\\n"],
   "read issue": [issue, JSON.stringify({ state: "open", labels: [{ name: label }], ...(label === "agent:review" ? { pull_request: {} } : {}) })],
   "read pull request": [\`repos/\${repository}/pulls/5\`, JSON.stringify({ head: ref, base: ref })],
   "read label events": [\`\${issue}/events\`, JSON.stringify([[labeled]])],
@@ -75,22 +70,14 @@ async function failingRequest(
     },
   });
   const app = fakeGithubApp({ installedOn: [repository] });
-  const usesApp = usesAppWriter(repository, operation);
-  const writer = usesApp
-    ? {
-        FORWARDED_APP_KEY_FILE: await app.writeKey(f.privateDirectory),
-        FORWARDED_APP_CLIENT_ID: app.clientId,
-        FORWARDED_APP_SLUG: app.slug,
-      }
-    : { FORWARDED_WRITER_TOKEN_FILE: f.tokenFile };
-  if (usesApp)
-    git(
-      f.repo,
-      "remote",
-      "set-url",
-      "origin",
-      `https://github.com/${repository}.git`
-    );
+  const keyFile = await app.writeKey(f.privateDirectory);
+  git(
+    f.repo,
+    "remote",
+    "set-url",
+    "origin",
+    `https://github.com/${repository}.git`
+  );
   const run = () =>
     prepareForwardedRequest(
       {
@@ -100,7 +87,9 @@ async function failingRequest(
         OPERATION: operation,
         FORWARDED_CHECKOUT: f.repo,
         FACTORY_CODEX_HOME: f.root,
-        ...writer,
+        FORWARDED_APP_KEY_FILE: keyFile,
+        FORWARDED_APP_CLIENT_ID: app.clientId,
+        FORWARDED_APP_SLUG: app.slug,
       },
       (args, sessionOptions) =>
         openWriterSession(args, { ...sessionOptions, fetch: app.fetch, gh }),
@@ -108,7 +97,7 @@ async function failingRequest(
     );
   return {
     run,
-    secrets: () => [SYNTHETIC_WRITER_TOKEN, ...app.tokens, ...app.jwts],
+    secrets: () => [app.keyPem, ...app.tokens, ...app.jwts],
   };
 }
 
@@ -120,19 +109,19 @@ const paths: {
   failures: string[];
 }[] = [
   {
-    name: "Implement with a token file",
+    name: "Dashboard Implement",
     repository: "relomy/dk_dashboard",
     operation: "implement",
-    failures: ["api user", ...receiverCalls],
+    failures: receiverCalls,
   },
   {
-    name: "Implement with the App",
+    name: "DK Results Implement",
     repository: "relomy/dk_results",
     operation: "implement",
     failures: receiverCalls,
   },
   {
-    name: "Review with the App",
+    name: "DK Results Review",
     repository: "relomy/dk_results",
     operation: "review",
     failures: ["read pull request", ...receiverCalls],
