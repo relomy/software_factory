@@ -11,6 +11,7 @@ import {
 import type { PhaseContext } from "./run-task-types.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import { gitChildEnv } from "./git-env.ts";
 
 type RunnerOptions = ConstructorParameters<typeof SandcastlePhaseRunner>[0];
 export type WorktreeOptions = Parameters<
@@ -56,6 +57,7 @@ export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, {
     cwd,
     encoding: "utf8",
+    env: gitChildEnv(),
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 
@@ -137,7 +139,10 @@ export function sourceRunner(
       };
     },
     resolveGitTool: () =>
-      execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(),
+      execFileSync("sh", ["-c", "command -v git"], {
+        encoding: "utf8",
+        env: gitChildEnv(),
+      }).trim(),
     sandboxProvider: (options: ProviderOptions) => {
       providers.push(options);
       return { provider: "fixture-seatbelt", options };
