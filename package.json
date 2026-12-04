@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "prepare": "husky",
-    "setup": "npm ci && npm ci --prefix coordinator",
+    "setup": "npm ci && pnpm --dir coordinator install --frozen-lockfile",
     "format": "prettier --ignore-unknown --write .",
     "format:check": "prettier --ignore-unknown --check .",
     "lint": "node scripts/ratchet-cli.ts",

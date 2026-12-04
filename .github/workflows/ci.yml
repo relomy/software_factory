@@ -50,9 +50,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            coordinator/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Check issue references in the pull request body
         # First, so a bad body fails in about a second instead of after the
         # full run. Needs only node, not installed dependencies. Later steps
@@ -69,9 +67,13 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check formatting of the whole tree
         run: npm run format:check
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # The pin lives in the coordinator project: one place to bump.
+          package_json_file: coordinator/package.json
       - name: Install coordinator dependencies
         # Type-aware lint resolves imports from the coordinator package.
-        run: npm ci --prefix coordinator --ignore-scripts --no-audit --no-fund
+        run: pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
       - name: Lint the whole tree
         env:
           RATCHET_COMPARISON: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}

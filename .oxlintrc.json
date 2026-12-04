@@ -57,6 +57,6 @@
     "coordinator/diagnostics/**",
     "spikes/**",
     "package-lock.json",
-    "coordinator/package-lock.json"
+    "coordinator/pnpm-lock.yaml"
   ]
 }

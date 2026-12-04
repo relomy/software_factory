@@ -172,8 +172,12 @@ test(
       packages: { "": { name: "x" } },
     });
     mkdirSync(join(root, "coordinator"));
-    for (const base of [".", "coordinator"]) {
-      writeFileSync(join(root, base, "package-lock.json"), lock);
+    const pnpmLock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
+    for (const [base, lockfile, content] of [
+      [".", "package-lock.json", lock],
+      ["coordinator", "pnpm-lock.yaml", pnpmLock],
+    ]) {
+      writeFileSync(join(root, base, lockfile), content);
       writeFileSync(
         join(root, base, "package.json"),
         JSON.stringify({

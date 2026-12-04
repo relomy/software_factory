@@ -16,10 +16,16 @@ const NPM: ProjectInstall = {
   args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"],
 };
 
+const PNPM: ProjectInstall = {
+  lockfile: "pnpm-lock.yaml",
+  command: "pnpm",
+  args: ["install", "--frozen-lockfile", "--ignore-scripts"],
+};
+
 // Keyed by project directory relative to the repository root.
 const PROJECTS: Record<string, ProjectInstall> = {
   ".": NPM,
-  coordinator: NPM,
+  coordinator: PNPM,
 };
 
 // True when the directory's package.json lists anything to install.
