@@ -76,6 +76,7 @@ function createdCheckout(t: TestContext) {
       GIT_CONFIG_KEY_0: `url.${upstream}.insteadOf`,
       GIT_CONFIG_VALUE_0: `https://github.com/${repository}.git`,
     },
+    reject: () => assert.fail("a local upstream is not a credential rejection"),
   };
   const prepare = () => prepareSourceCheckout(repository, checkout, access);
   return { upstream, checkout, activeChecks, prepare };
@@ -162,6 +163,8 @@ test("preparing the source checkout throws the access message when the fetch fai
       prepareSourceCheckout(repository, fixture.root, {
         assertActive: () => undefined,
         env,
+        reject: () =>
+          assert.fail("a missing path is not a credential rejection"),
       }),
       (error: Error) => error.message === fetchFailureMessage(repository)
     );

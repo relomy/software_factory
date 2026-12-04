@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import type { ActivityRecord } from "./activity-record-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
 // Supported resumes of a manual task at the CLI seam: a fresh correlated attempt, the saved source association,

@@ -14,7 +14,6 @@ const results = "relomy/dk_results";
 
 function allVariables() {
   return {
-    FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/dashboard-token",
     FACTORY_APP_KEY_FILE: "/runner/private/key.pem",
     FACTORY_APP_CLIENT_ID: "fixture-app-id",
     FACTORY_APP_SLUG: "fixture-app",
@@ -32,7 +31,6 @@ test("registers exactly the repositories and operations forwarded today", () => 
     {
       [dashboard]: {
         operations: ["implement", "explore", "review"],
-        writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
       },
       [results]: {
         operations: ["implement", "explore", "review"],
@@ -69,18 +67,6 @@ test("admits only registered repository and operation pairs", () => {
     );
 });
 
-test("resolves the writer token file named by the registry", () => {
-  assert.deepEqual(
-    resolveForwardedRepo(dashboard, "review", {
-      FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/dashboard-token",
-      FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/results-token",
-    }),
-    {
-      writerTokenFile: "/runner/dashboard-token",
-    }
-  );
-});
-
 test("refuses an unregistered pair before reading any variable", () => {
   assert.throws(
     () => resolveForwardedRepo(results, "abandon", allVariables()),
@@ -92,40 +78,48 @@ test("refuses an unregistered pair before reading any variable", () => {
   );
 });
 
-test("DK Results resolves App configuration for every forwarded operation", () => {
-  for (const operation of ["implement", "explore", "review"]) {
-    assert.deepEqual(resolveForwardedRepo(results, operation, allVariables()), {
-      appKeyFile: "/runner/private/key.pem",
-      appClientId: "fixture-app-id",
-      appSlug: "fixture-app",
-    });
-  }
+test("every registered repository resolves the App configuration for every operation", () => {
+  for (const repository of [dashboard, results])
+    for (const operation of ["implement", "explore", "review"])
+      assert.deepEqual(
+        resolveForwardedRepo(repository, operation, allVariables()),
+        {
+          appKeyFile: "/runner/private/key.pem",
+          appClientId: "fixture-app-id",
+          appSlug: "fixture-app",
+        }
+      );
 });
 
-test("DK Results refuses absent or malformed App configuration even with a legacy writer file", () => {
+test("the registry names no writer token file or checkout variable for any repository", () => {
+  for (const entry of Object.values(forwardedRepos))
+    assert.deepEqual(Object.keys(entry).sort(), ["operations"]);
+});
+
+test("a repository refuses absent or malformed App configuration", () => {
   for (const [name, value] of [
     ["FACTORY_APP_KEY_FILE", "relative.pem"],
     ["FACTORY_APP_CLIENT_ID", ""],
     ["FACTORY_APP_SLUG", "fixture\nother=value"],
   ] as const) {
-    assert.throws(
-      () =>
-        resolveForwardedRepo(results, "explore", {
-          ...allVariables(),
-          FACTORY_RESULTS_WRITER_TOKEN_FILE: "/runner/retired-token",
-          [name]: value,
-        }),
-      new RegExp(name, "u")
-    );
+    for (const repository of [dashboard, results])
+      assert.throws(
+        () =>
+          resolveForwardedRepo(repository, "explore", {
+            ...allVariables(),
+            [name]: value,
+          }),
+        new RegExp(name, "u")
+      );
   }
 });
 
 test("names the missing or relative variable instead of returning an empty path", () => {
   for (const [name, value] of [
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", undefined],
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", ""],
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", "relative/path"],
-    ["FACTORY_DASHBOARD_WRITER_TOKEN_FILE", "/runner/a\nb"],
+    ["FACTORY_APP_KEY_FILE", undefined],
+    ["FACTORY_APP_KEY_FILE", ""],
+    ["FACTORY_APP_KEY_FILE", "relative/path"],
+    ["FACTORY_APP_KEY_FILE", "/runner/a\nb"],
   ] as const) {
     const variables: Record<string, string | undefined> = allVariables();
     variables[name] = value;

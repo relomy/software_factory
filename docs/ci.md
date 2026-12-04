@@ -154,8 +154,8 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 - **Inputs:** `operation` (`implement`, `explore` or `review`) and `number` (a positive integer, validated in shell before anything else): the issue number, or for `review` the pull request number. There are no provider, model or runner inputs.
 - **What it runs:** `node coordinator/cli.ts run --issue N`, `explore --issue N` or `review --pr N` against a checkout of `main` with `--runner sandcastle`, Codex, the persistent `--codex-home` (`~/.local/share/software-factory/codex-home`) and a model chosen per operation: `gpt-6.1-terra` for `review`, `gpt-6-luna` for `implement` and `explore`. Provider, runner and auth are constants in the workflow; the model is the only per-operation choice, in the workflow's `case`. The coordinator step decides success or failure. The job summary uses bounded outcome facts and recovery instructions. Detailed diagnostics remain in the coordinator log.
 - **Runner and account:** the self-hosted runner `software-factory-mac-mini` (labels `self-hosted, macOS, ARM64, software-factory`), which runs as the operator account and already holds the factory's model auth and canonical state directory. Never the credential-free `software-factory-ci` runner, never GitHub-hosted runners. The job runs only on `refs/heads/main` and only for the repository owner.
-- **Trust:** workflow code on the default branch runs with the operator account's full access. This rests on the single trusted writer. Reassess it if the repository gains another writer.
-- **Token scoping:** the local label consumption step gets the Actions token through `GH_TOKEN`. It uses the job's `issues: write` and `pull-requests: write` permissions for issue and pull request requests. The checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Local manual dispatch uses attended writer selection. Software Factory's own label requests use `--unattended --writer-token-file` until ticket D. Set the repository variable `FACTORY_WRITER_TOKEN_FILE` to the absolute path of the private credential file already provisioned on the runner. Missing or invalid credentials cause refusal. These local label runs record `explicit-credential`. See the [writer identity rule](coordinator/writer-identity.md).
+- **Trust:** workflow code on the default branch runs with the operator account's full access. This rests on a single trusted operator and key ([ADR 0013](adr/0013-github-app-installation-token-as-the-writer-identity.md)): only the operator dispatches and applies request labels, and only the operator's App key mints the writer's tokens. Reassess it if the repository gains another operator or key.
+- **Token scoping:** the local label consumption step gets the Actions token through `GH_TOKEN`. It uses the job's `issues: write` and `pull-requests: write` permissions for issue and pull request requests. The checkout uses `persist-credentials: false` and the coordinator receives no Actions token. Local manual dispatch uses attended writer selection. Software Factory's own label requests run unattended as the GitHub App: the coordinator step passes the repository variables `FACTORY_APP_KEY_FILE`, `FACTORY_APP_CLIENT_ID` and `FACTORY_APP_SLUG` (the key's absolute path on the runner and the App's public identifiers), and the coordinator mints a token scoped to Software Factory. Install `relomy-factory` on Software Factory. Missing or invalid configuration causes refusal. These label runs record `github-app`. See the [writer identity rule](coordinator/writer-identity.md).
 - **Telemetry (optional):** the repository variable `FACTORY_LANGFUSE_ENV_FILE`, read by the "Run the coordinator" step only, names a private key file. With it unset nothing changes. The file, its modes and the loader are described in [Langfuse observations](coordinator/observations.md#factory-requests).
 - **Review:** `review --pr N` is a thin request for the existing PR review path ([README](../coordinator/README.md#review-a-factory-pull-request)). The workflow reads no saved state; the coordinator verifies any factory marker against its saved publication before taking the lease. A repeated Review is a new review, not a refusal.
 - **Queueing:** `concurrency: { group: factory, queue: max }` queues requests first-in-first-out instead of replacing a pending one (up to 100 pending runs). The coordinator's lease still decides whether a run may start. Do not add `cancel-in-progress`; it is invalid with `queue: max`.
@@ -169,9 +169,8 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 Another repository forwards a request label by calling the Factory dispatch
 workflow. The receiver accepts only these pairs, and each uses the label
 `agent:<operation>`. The registry `scripts/forwarded-repos.ts` is the single
-list of repositories, their operations and the names of their legacy
-writer-token file variables. Entries without a token-file variable use
-the App. A test fails if this table or the workflow drifts from the registry.
+list of repositories and their operations. Every registered repository uses the
+App writer. A test fails if this table or the workflow drifts from the registry.
 After checking out `main`, the "Resolve the forwarded repository" step
 runs it and refuses an unregistered repository or operation, missing writer
 configuration or a non-absolute path, naming the missing or invalid variable.
@@ -219,9 +218,8 @@ and no others:
 
 The dispatching actor must be the owner of Software Factory, and the latest
 addition or removal of the request label must be an addition by `relomy`.
-For DK Results, the receiver verifies that the App exchange returned a token
-for exactly the source repository and uses that token to consume the label.
-Dashboard's legacy writer token still belongs to `relomy`. The receiver
+The receiver verifies that the App exchange returned a token for exactly the
+source repository and uses that token to consume the label. The receiver
 confirms the target is open and is the kind in the table. For `review` it also
 requires GitHub to report `target_repo` as both the head and base repository, so
 a fork or deleted head repository is refused. It checks all of this again
@@ -235,8 +233,8 @@ job. The central queue and the normal coordinator lease are shared with other
 factory requests.
 
 When a receiver GitHub call fails, the "Prepare the forwarded request" error
-names the call (`api user`, `read issue`, `read pull request`, `read label
-events` or `delete label`, or the App stage `installation lookup`, `token
+names the call (`read issue`, `read pull request`, `read label events` or
+`delete label`, or the App stage `installation lookup`, `token
 exchange` or `bot lookup`), its HTTP status and GitHub's request ID
 (`x-github-request-id`) when GitHub returned one, for example `HTTP status 403;
 gh read pull request; request-id=<id>`. Quote the request ID to GitHub Support
@@ -249,12 +247,12 @@ The receiver creates Dashboard's standard checkout on its first request and
 fetches and fast-forwards it before consuming the label. Configure the runner
 with Dashboard's Node toolchain.
 
-Provision a Dashboard-scoped owner credential using the existing
-[unattended writer rules](coordinator/writer-identity.md), set
-`FACTORY_DASHBOARD_WRITER_TOKEN_FILE` in Software Factory to the absolute path
-of that file, and keep the file outside both checkouts. One writer token serves
-all three Dashboard operations, so it needs Contents, Issues and Pull requests
-read and write on Dashboard only. The App requests permissions per operation:
+Install `relomy-factory` on Dashboard. Its forwarded requests use the same App
+configuration as DK Results, below, under the
+[unattended writer rules](coordinator/writer-identity.md). Add
+`relomy-factory[bot]` to the allowed actors of each source repository's
+Actions policy for its forwarding workflow, so an App-written activity label
+leaves a skipped dispatch run. The App requests permissions per operation:
 
 | Operation   | What needs write access                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -262,12 +260,11 @@ read and write on Dashboard only. The App requests permissions per operation:
 | `explore`   | Issues: labels and the report. It needs only Contents read                                                                                                               |
 | `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body and ready state. Issues: activity labels on an associated source issue |
 
-It has no Workflows permission, so GitHub rejects a pushed fix that edits
-Dashboard's workflow files. The Dashboard workflow uses a separate fine-grained
+The App has no Workflows permission, so GitHub rejects a pushed fix that edits
+a source repository's workflow files. The Dashboard workflow uses a separate fine-grained
 owner credential with Actions write access to Software Factory. GitHub grants
 that permission at the repository level, including the original manual dispatch
-route. Keep it in a Dashboard Actions secret. The writer credential stays on the
-runner.
+route. Keep it in a Dashboard Actions secret. The App key stays on the runner.
 
 A Dashboard Review can use the browser. Provision it once on the runner
 ([browser validation](coordinator/browser-validation.md#provisioning));
@@ -442,15 +439,15 @@ publication recovery, retry, or refusal. Publication recovery keeps its exact
 commit guard; an eligible ended run retries from current `main` after archiving
 its record. Retry eligibility, the three-run cap and the no-new-input refusal
 are described in [run lifecycle](coordinator/run-lifecycle.md#retry). The
-Actions summary gives the refusal code and next action. Label repair is a
-manual command. Requests that expire in the queue keep their label. To
+Actions summary gives the refusal code and next action. The operator removes a
+stale activity label by hand in GitHub. Requests that expire in the queue keep their label. To
 re-request, remove the label if present and add it again.
 
 Queued jobs use current label presence. Reapplying a label while the first job is still queued collapses into that job. If an earlier job already consumed the label, a still-queued event can consume the reapplied label, and the event for the reapplication then finds it absent.
 
 ### Cancellation
 
-Prefer letting the coordinator's deadline end a run. Cancelling from Actions may stop the coordinator before its cleanup finishes: the runner escalates signals within seconds, while the native close can take up to 30 seconds. A cancelled run can leave a stale lease, a `running` record and the `agent:in-progress` label on the issue. Recover locally with the operations in [coordinator/README.md](../coordinator/README.md): `status` to find the record, inspect it, clear the lease if its owner is gone, `abandon` to retire the record, then `repair-activity` to remove the label. Each of those is a deliberate operator action; the workflow never does them.
+Prefer letting the coordinator's deadline end a run. Cancelling from Actions may stop the coordinator before its cleanup finishes: the runner escalates signals within seconds, while the native close can take up to 30 seconds. A cancelled run can leave a stale lease, a `running` record and the `agent:in-progress` label on the issue. Recover locally with the operations in [coordinator/README.md](../coordinator/README.md): `status` to find the record, inspect it, clear the lease if its owner is gone, `abandon` to retire the record, then remove the stale label in GitHub. Each of those is a deliberate operator action; the workflow never does them.
 
 ## Changed production mutation run (manual)
 

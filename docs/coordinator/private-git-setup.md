@@ -23,7 +23,7 @@ The coordinator uses the token only for a host fetch from the approved HTTPS ups
 
 Each successful preparation records the verified SHA in a temporary bare repository. The sandbox mounts the prepared repositories and their Git config read-only, outside the shared writable uv cache. The existing setup command receives the generated Git config for that invocation and uv continues to read the unchanged lockfile.
 
-Independent publication validation prepares fresh inputs from the approved commit in its own temporary validation directory. The setup command and configured pre-push hook run in the validation sandbox. The coordinator removes the temporary inputs during cleanup after validation, including on failure. Model, checks and baseline inputs are likewise removed after sandbox close, including when setup fails. The coordinator checks that the setup token differs from the active writer token, including a writer token supplied through a file. Both credentials stay on the host.
+Independent publication validation prepares fresh inputs from the approved commit in its own temporary validation directory. The setup command and configured pre-push hook run in the validation sandbox. The coordinator removes the temporary inputs during cleanup after validation, including on failure. Model, checks and baseline inputs are likewise removed after sandbox close, including when setup fails. The coordinator checks that the setup token differs from the active writer token, including an unattended GitHub App installation token. Both credentials stay on the host.
 
 ## Rotate or restore
 

@@ -28,3 +28,7 @@ An operator cannot see from a source issue whether a factory execution is in pro
 ## Superseding decision 2026-11-16 (#168)
 
 The evidence reference is optional. When supplied it is preserved in the abandonment event; when omitted it is absent. The reason, stopped-work attestation, digest and applicable run ID remain required.
+
+## Superseding decision 2026-12-04 (#660)
+
+Supersedes **Label repair is separate and explicit**. The `repair-activity` command is deleted. Repair is now manual: after `status` shows the execution ended, or after `abandon`, the operator removes the stale `agent:in-progress` label (and corrects `agent:needs-attention`) in GitHub. The reason is that the label never gates anything: the decision above says it never restricts execution, admission reads saved records rather than labels, and no other code read repair's bookkeeping, so a dedicated command only reconciled a label by hand-equivalent means. Deleting it also removed the last consumer of the writer token-file path, which the GitHub App writer (ADR 0013) does not serve. Admission refusal, local abandonment and best-effort activity are unchanged. Records saved before this change may still carry `activity-repair` events and `source: "repair"` diagnostics; nothing reads them.

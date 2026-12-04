@@ -165,9 +165,8 @@ for (const folder of splitFolders) {
     );
   });
 
-  // `coordinator/activity-repair-extra.test.mjs` also matches the test pattern
-  // of `coordinator/activity`, so it fails only because the first matching
-  // folder captures a file (#626).
+  // An `<other>-extra.test.mjs` file is a test of another folder's parent,
+  // never of this one (#626).
   test(`${folder}: another split folder's parent, files and tests fail`, () => {
     const importers = splitFolders
       .filter((other) => other !== folder)
@@ -224,7 +223,7 @@ const testOnlyFiles = [
   "coordinator/factory-config-fake.ts",
   "scripts/ratchet-fakes.ts",
   "coordinator/agent-phase-harness.ts",
-  "coordinator/activity-repair-child.mjs",
+  "coordinator/explore-activity-child.mjs",
   "coordinator/fixtures/explore.mjs",
   "scripts/fixtures/unit-test-hang.ts",
   "scripts/test-support/scratch-git-repo.ts",

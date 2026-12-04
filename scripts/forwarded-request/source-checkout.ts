@@ -53,7 +53,7 @@ export async function prepareSourceCheckout(
   access: {
     assertActive: (path: string) => void;
     env: NodeJS.ProcessEnv;
-    reject?: (reason: string) => Error;
+    reject: (reason: string) => Error;
   }
 ) {
   const origin = `https://github.com/${repository}.git`;
@@ -89,10 +89,7 @@ export async function prepareSourceCheckout(
     );
   } catch (error) {
     const reason = gitFailureReason(error);
-    if (
-      access.reject &&
-      (reason === "HTTP status 401" || reason === "HTTP credential rejection")
-    )
+    if (reason === "HTTP status 401" || reason === "HTTP credential rejection")
       throw access.reject(reason);
     // The underlying error can contain the transport credential.
     // oxlint-disable-next-line eslint/preserve-caught-error -- Do not retain credential-bearing errors.

@@ -13,13 +13,11 @@ export const forwardedRepos: Readonly<
     string,
     {
       readonly operations: readonly string[];
-      readonly writerTokenFileVariable?: string;
     }
   >
 > = {
   "relomy/dk_dashboard": {
     operations: ["implement", "explore", "review"],
-    writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
   },
   "relomy/dk_results": {
     operations: ["implement", "explore", "review"],
@@ -43,11 +41,6 @@ function registeredRepo(repository: string, operation: string) {
 
 export function isForwardedRequest(repository: string, operation: string) {
   return registeredRepo(repository, operation) !== undefined;
-}
-
-export function usesAppWriter(repository: string, operation: string) {
-  const entry = registeredRepo(repository, operation);
-  return entry !== undefined && entry.writerTokenFileVariable === undefined;
 }
 
 export function resolveForwardedRepo(
@@ -75,8 +68,6 @@ export function resolveForwardedRepo(
       throw new Error(`Set the repository variable ${name} for ${repository}`);
     return value;
   }
-  if (entry.writerTokenFileVariable)
-    return { writerTokenFile: absolutePath(entry.writerTokenFileVariable) };
   return {
     appKeyFile: absolutePath("FACTORY_APP_KEY_FILE"),
     appClientId: publicIdentifier("FACTORY_APP_CLIENT_ID"),
@@ -104,15 +95,12 @@ function main({
     operation,
     variables as Record<string, string | undefined>
   );
-  const lines = [`checkout=${standardCheckoutPath(repository, home)}`];
-  if (config.writerTokenFile)
-    lines.push(`writer_token_file=${config.writerTokenFile}`);
-  else
-    lines.push(
-      `app_key_file=${config.appKeyFile}`,
-      `app_client_id=${config.appClientId}`,
-      `app_slug=${config.appSlug}`
-    );
+  const lines = [
+    `checkout=${standardCheckoutPath(repository, home)}`,
+    `app_key_file=${config.appKeyFile}`,
+    `app_client_id=${config.appClientId}`,
+    `app_slug=${config.appSlug}`,
+  ];
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 

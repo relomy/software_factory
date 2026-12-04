@@ -60,7 +60,6 @@ export interface ExploreProcessFixture {
     options?: { barriers?: string[]; stateDir?: string }
   ) => Started;
   publish: (name: string, runId: string, issue?: number) => Started;
-  repair: (name: string, taskId: string) => Started;
   abandon: (name: string, taskId: string) => Promise<Started>;
   engine: (name: string, issue: number) => Started;
   labels: () => Promise<string[]>;
@@ -187,8 +186,6 @@ export async function withFixture(
         ],
         []
       );
-    const repair: ExploreProcessFixture["repair"] = (name, taskId) =>
-      spawnChild(exploreChild, name, ["repair", "--task-id", taskId], []);
     // The operator's explicit local abandonment, naming the digest `status` would show and the Explore run id.
     const abandon: ExploreProcessFixture["abandon"] = async (name, taskId) => {
       const raw = await readFile(join(canonical, `${taskId}.json`), "utf8");
@@ -226,7 +223,6 @@ export async function withFixture(
         alias,
         explore,
         publish,
-        repair,
         abandon,
         engine,
         labels: async () =>

@@ -1,5 +1,6 @@
-// Shared fixtures for the explicit activity-repair tests: a canonical state directory (with physical aliases) and
-// engine executions that end safely while leaving a stale label behind. Not a test file; it holds no assertions.
+// Shared fixtures for the abandonment tests: a canonical state directory (with physical aliases), an engine execution
+// stranded by a crash with its label left behind, and the operator's explicit local abandonment of a saved record.
+// Not a test file; it holds no assertions.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import {
@@ -16,19 +17,19 @@ import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.ts";
 import { runTask } from "./engine.ts";
-import { createProcessDiagnostics } from "./process-diagnostics.mjs";
 import {
   SOURCE,
   coordinatorIdentity,
   fakeTracker,
-  scenario,
   taskNamed,
 } from "./activity-fixtures.mjs";
 
 export const LABEL = "agent:in-progress";
 
 export async function withCanonical(body) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "factory-repair-")));
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "factory-abandonment-"))
+  );
   try {
     const home = join(root, "home");
     const canonical = join(
@@ -59,8 +60,8 @@ export async function withCanonical(body) {
   }
 }
 
-// A tracker whose `remove` fails, so an ended execution leaves its label behind (the stale-label case).
-export const stuckTracker = (labels = ["bug"]) =>
+// A tracker whose `remove` fails, so an execution leaves its label behind (the stale-label case).
+const stuckTracker = (labels = ["bug"]) =>
   fakeTracker({
     labels,
     hooks: {
@@ -69,47 +70,6 @@ export const stuckTracker = (labels = ["bug"]) =>
       },
     },
   });
-
-/**
- * Runs one engine execution to a saved terminal outcome in `state`, with activity enabled and its removal
- * failing. Like the CLI it links a diagnostics run, and (unless `unfinished`) records the run's end.
- */
-export async function endedRun(
-  state,
-  {
-    id = "task-a",
-    scenarioName = "human-review",
-    source = SOURCE,
-    tracker = stuckTracker(),
-    resumeChecks = false,
-    unfinished = false,
-    canonicalDirectory = state,
-  } = {}
-) {
-  const runId = `run-${id}-${Math.random().toString(16).slice(2)}`;
-  const result = await runTask(taskNamed(id), scenario(scenarioName), state, {
-    coordinatorIdentity,
-    diagnosticsRunId: runId,
-    resumeChecks,
-    activity: {
-      source,
-      createTracker: () => tracker,
-      canonicalDirectory,
-      warn: () => {},
-    },
-  });
-  if (!unfinished) recordRunEnd(state, id, runId);
-  return { result, tracker, runId };
-}
-
-// Records the run's end through the production diagnostics writer, never a hand-written copy of its format.
-export function recordRunEnd(state, id, runId) {
-  createProcessDiagnostics({
-    diagnosticsDirectory: join(state, "diagnostics", id),
-    taskId: id,
-    runId,
-  }).record("run-ended");
-}
 
 /**
  * Leaves an engine execution exactly as a crash would strand it: the record as saved while its first phase

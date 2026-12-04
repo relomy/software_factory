@@ -8,7 +8,7 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 
 - It describes managed executions in this account's canonical state directory only. It is not global factory status.
 - **Canonical-only.** "Managed" means the run's state directory is the canonical one (the default, `~/.local/share/software-factory/coordinator/`) by physical identity. An absolute path, relative path, parent traversal (`..`) or ancestor symlink that reaches the same directory is the same directory and shares its lease. A genuinely different `--state-dir` is unmanaged.
-- **Presence may be stale.** A crash, an unreachable GitHub or a lost response leaves the label in place until a later fresh attempt or repair.
+- **Presence may be stale.** A crash, an unreachable GitHub or a lost response leaves the label in place until a later fresh attempt, or until the operator removes it by hand ([manual label repair](#manual-label-repair)).
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
@@ -25,8 +25,8 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
   gh label create agent:needs-attention --repo owner/name
   ```
 
-  If another writer failure stops access, run the task-specific
-  `repair-activity` command manually to reconcile the latest attempt.
+  If another writer failure stops access, correct the labels by hand in GitHub
+  after `status` shows the execution ended ([manual label repair](#manual-label-repair)).
 
 ## Direct invocation
 
@@ -37,7 +37,7 @@ node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcas
 
 The normalized source repository and issue (`sourceAssociation` in run state) come only from `--issue`; task names, titles, text, report destinations and pull request numbers never supply it. It is saved independently of where reports go, so a different report destination does not change which issue is labeled.
 
-Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
+Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): the GitHub App unattended; attended, `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
 
 The GitHub operations are: list the issue's labels (all pages), check that the repository label exists, add the named label (`POST .../issues/{n}/labels` with `{"labels":["agent:in-progress"]}`, which appends) and remove the named label (`DELETE .../issues/{n}/labels/agent%3Ain-progress`). The token needs Issues (or Pull requests) write access to the repository. A 404 on the repository-label existence read is reported with its `gh label create` command and does not close unattended GitHub access. A 404 on add includes setup guidance; a 404 on remove may mean the label is absent from the issue. Other GitHub failures keep their existing behavior.
 
@@ -77,7 +77,7 @@ The source association is the one normalized `{ repo, issue }` (repository lower
 | `run --task ... --review-pr` | the same two inputs; the PR number is never the association                                                                                                                                             |
 | any `run --task`             | `--source-issue <number>` (in the `--repo` checkout's repository) or `--source-issue <owner>/<name>#<number>`; when both it and `input.sourceIssue` are given they must agree. Not valid with `--issue` |
 
-Plain `run --task` runs have no report writers, so their label transport is built only when an eligible run actually needs it, with the same credential rule as the writers (`FACTORY_WRITER_TOKEN`, otherwise the operator's `gh` login, recorded as `writerIdentity`). A skipped run never looks up a credential.
+Plain `run --task` runs have no report writers, so their label transport is built only when an eligible run actually needs it, with the same credential rule as the writers (recorded as `writerIdentity`). A skipped run never looks up a credential.
 
 ### Supported resumes
 
@@ -93,7 +93,7 @@ One shared function (`synchronizeActivity` in `coordinator/activity/synchronisat
 - If the "pending" bookkeeping cannot be saved, nothing is changed. If the acknowledgement cannot be saved, the record is never left claiming `confirmed`.
 - Every failure here (construction, credential or identity, read, write, verify, timeout, bookkeeping) is contained. It prints a warning but never changes the run's status, work, report, publication or exit code.
 
-**Delayed effects cannot be fenced.** Neither cancellation nor the lease can stop a request GitHub has already accepted; a delayed add or remove can land after a newer request, and no final read proves it has settled. The guarantee is best-effort projection; stale labels are acceptable until a later fresh attempt or an explicit [repair](#repair).
+**Delayed effects cannot be fenced.** Neither cancellation nor the lease can stop a request GitHub has already accepted; a delayed add or remove can land after a newer request, and no final read proves it has settled. The guarantee is best-effort projection; stale labels are acceptable until a later fresh attempt or a [manual removal](#manual-label-repair).
 
 ## Admission and unresolved work
 
@@ -101,20 +101,19 @@ Before a managed run is accepted it inspects the recognized top-level records of
 
 - a saved `running` engine record, associated or a legacy one with no source association;
 - an unreadable or corrupt record, an execution record whose identity does not match its file name, or an unrecognized status (legacy `publication-*` and `answer-*` side files, including `answer-lineage-*`, never block even when unreadable or corrupt; an execution-shaped record with a borrowed identity is still refused, and a saved readiness parent or answer-child execution counts like any other);
-- an Explore record without trustworthy final-end evidence (a saved `terminationReason` and a `finalEndedAt` timestamp, or, for a record saved before this feature, the [legacy evidence](#legacy-explore-records) below) and without an explicit [operator abandonment](#repair-after-abandonment).
+- an Explore record without trustworthy final-end evidence (a saved `terminationReason` and a `finalEndedAt` timestamp, or, for a record saved before this feature, the [legacy evidence](#legacy-explore-records) below) and without an explicit [operator abandonment](#abandonment-evidence).
 
-A missing lock and a manually cleared stale lock are not proof that descendants or cleanup stopped, so neither resolves a record. Admission does accept a saved terminal engine outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`, including a running record that `abandon` saved as `failed`) as resolved, even though a saved outcome is not proof that its descendants stopped: otherwise every earlier run in the directory would block all new work. Only repair demands more (recorded process end, or an acknowledgement) before it changes a label. An Explore record is resolved only by its final-end evidence, and an explicit operator abandonment also resolves one when its saved evidence is trustworthy (see [Repair after abandonment](#repair-after-abandonment)); abandoning one record changes no other, and every other unresolved record keeps blocking. The run's own record is left to the existing resume guards. Unmanaged runs are never inspected or blocked. The same admission applies to manual, PR-review and resumed execution; a resume's own record is left to its existing guards while other unresolved records still block.
+A missing lock and a manually cleared stale lock are not proof that descendants or cleanup stopped, so neither resolves a record. Admission does accept a saved terminal engine outcome (`failed`, `checks-failed`, `needs-human`, `human-review`, `triage`, `readiness-complete`, including a running record that `abandon` saved as `failed`) as resolved, even though a saved outcome is not proof that its descendants stopped: otherwise every earlier run in the directory would block all new work. An Explore record is resolved only by its final-end evidence, and an explicit operator abandonment also resolves one when its saved evidence is trustworthy (see [Abandonment evidence](#abandonment-evidence)); abandoning one record changes no other, and every other unresolved record keeps blocking. The run's own record is left to the existing resume guards. Unmanaged runs are never inspected or blocked. The same admission applies to manual, PR-review and resumed execution; a resume's own record is left to its existing guards while other unresolved records still block.
 
 ### Resolving a refusal, and exit codes
 
-An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; a stale label is removed afterwards by a separate [`repair-activity`](#repair).
+An unresolved record is resolved in one of two ways: a supported recovery that ends it safely (`--resume-checks`), or an explicit local `abandon` after you have inspected and stopped its work ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). `explore publish` is publication-only and never resolves one. Neither route touches a label; remove a stale label afterwards by hand ([manual label repair](#manual-label-repair)).
 
 Exit codes, stated once. A managed run or Explore refused at admission throws before saving anything or running a phase, so it exits 1 like any thrown error (the other codes keep the [table in the coordinator README](../../coordinator/README.md#exit-codes)).
 
-| Command           | 0                                | 1                                                               | 2           |
-| ----------------- | -------------------------------- | --------------------------------------------------------------- | ----------- |
-| `repair-activity` | label `confirmed` or `unchanged` | a refusal, or the transport `failed` or `unknown`               | usage error |
-| `abandon`         | the abandonment was saved        | the record was refused or the save failed (prior record intact) | usage error |
+| Command   | 0                         | 1                                                               | 2           |
+| --------- | ------------------------- | --------------------------------------------------------------- | ----------- |
+| `abandon` | the abandonment was saved | the record was refused or the save failed (prior record intact) | usage error |
 
 An admission refusal exiting 1 is intended and permanent. Other documents point here rather than restating these codes.
 
@@ -132,9 +131,9 @@ This release has no automatic abandonment, saved-state editing, registry, second
 
 Visible skips follow the same table (the fixture runner, an alternate state directory, an unverifiable scope), print on stderr and are saved; the investigation and publication proceed exactly as without activity. Explore has no `--no-writers` and this feature adds none. A label failure of any kind (construction, credential, read, write, verify, timeout, bookkeeping) prints a bounded warning and never changes the investigation outcome, exit code, report, publication, retained evidence or cleanup errors.
 
-An unmanaged investigation of the same issue (`--state-dir` elsewhere) may overlap a managed one and outlive the canonical label's removal; the label is a statement about managed executions only. Late HTTP effects cannot be fenced: a delayed add or remove can land after a newer request, so a stale label is possible until a fresh synchronization or an explicit [repair](#repair) (`repair-activity --task-id explore-<uuid>`). A crashed investigation (no `finalEndedAt`) stays unresolved: it blocks managed admission and is refused by repair until you inspect and stop its work and explicitly retire it with `abandon`.
+An unmanaged investigation of the same issue (`--state-dir` elsewhere) may overlap a managed one and outlive the canonical label's removal; the label is a statement about managed executions only. Late HTTP effects cannot be fenced: a delayed add or remove can land after a newer request, so a stale label is possible until a fresh synchronization or a [manual removal](#manual-label-repair). A crashed investigation (no `finalEndedAt`) stays unresolved: it blocks managed admission until you inspect and stop its work and explicitly retire it with `abandon`.
 
-Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are the `explore-activity-*.test.ts` files (lifecycle), `explore-repair.test.mjs` and `explore-activity-processes.test.ts` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
+Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are the `explore-activity-*.test.ts` files (lifecycle), `explore-abandonment.test.mjs` and `explore-activity-processes.test.ts` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
 
 ### Legacy Explore records
 
@@ -143,9 +142,9 @@ An Explore record saved before this feature has no `finalEndedAt` and no activit
 - a `terminationReason` other than `normal` and `deadline` (`interrupted`, `execution-failure`, `context-loading-failure`, `repository-initialization-failure`), or
 - `normal` with a top-level `error` (a failed publication).
 
-A clean `normal` or `deadline` legacy record cannot be told apart from a crash after the early checkpoint (a later `explore publish` can even mark it published), and a record with no termination is unresolved, so none of them is accepted. An operator abandonment (`operator-abandoned`, `endedAt`) is never cleanup evidence. A legacy record carries no source association, so repair does not apply to it either.
+A clean `normal` or `deadline` legacy record cannot be told apart from a crash after the early checkpoint (a later `explore publish` can even mark it published), and a record with no termination is unresolved, so none of them is accepted. An operator abandonment (`operator-abandoned`, `endedAt`) is never cleanup evidence.
 
-**One-time cleanup after this change merges.** If managed admission is refused naming an Explore record, run `status`, inspect the record and its run, stop any work it left, and `abandon` that record ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Admission treats an abandoned Explore record with trustworthy abandonment evidence as resolved, so this cleanup unblocks managed admission at once. It stays a deliberate, audited decision per record (it never edits a record by hand); do it once per legacy record that the rule above does not accept. A legacy record carries no source association, so abandoning it never authorizes a label repair.
+**One-time cleanup after this change merges.** If managed admission is refused naming an Explore record, run `status`, inspect the record and its run, stop any work it left, and `abandon` that record ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Admission treats an abandoned Explore record with trustworthy abandonment evidence as resolved, so this cleanup unblocks managed admission at once. It stays a deliberate, audited decision per record (it never edits a record by hand); do it once per legacy record that the rule above does not accept.
 
 ## Stranded lock
 
@@ -154,35 +153,25 @@ These steps are separate; none of them proves a process stopped.
 1. **Inspect.** `active-task.lock` names the task id and pid. Check the process and its descendants (for example sandbox children) yourself.
 2. **Clear safely.** Only when nothing it started is still running, remove the stale lock by hand.
 3. **Recover or retire.** A supported resume continues recoverable work under its existing guards; otherwise retire the record with the local `abandon` command ([coordinator/README.md](../../coordinator/README.md#abandoning-a-stranded-execution)), which never touches labels. Until every other record in the canonical directory is resolved, managed admission is refused as above.
-4. **Repair separately.** After either route, a stale label is removed only by a fresh, explicit `repair-activity` request ([below](#repair-after-abandonment)).
+4. **Remove the label separately.** After either route, remove a stale label by hand in GitHub ([below](#manual-label-repair)).
 
-## Repair
+## Manual label repair
 
-`node coordinator/cli.ts repair-activity --task-id <id>` is the explicit way to remove a stale label from safely ended or explicitly abandoned engine or Explore work (how-to: [coordinator/README.md](../../coordinator/README.md#repairing-a-stale-activity-label)). It is canonical-only, shares the existing lease (taken once, never cleared or taken over) and the same `synchronizeActivity` observe/delta/verify function, and decides only from current local records and current remote labels.
+There is no repair command ([ADR 0007](../adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-04-660)): the label never gates execution, so the operator corrects a stale one by hand. After `node coordinator/cli.ts status` shows the execution ended (a saved terminal engine outcome, or an Explore record with `finalEndedAt`), or after you `abandon` it, remove the stale `agent:in-progress` label from its source issue in GitHub, and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label to correct.
 
-- **Eligible:** a saved terminal engine outcome, or an Explore record with current final-end evidence (`finalEndedAt`) or trustworthy [operator-abandonment evidence](#repair-after-abandonment), with a valid normalized source association, `activity.policy: "enabled"`, a current attempt that correlates with the saved `activity-attempt-started` event and diagnostic, and no unresolved other record in the directory. An engine outcome also needs recorded evidence that the process ended, or the operator's attested abandonment; without either an operator acknowledgement is required and saved. Explore's `finalEndedAt` is saved only after cleanup, so it needs no acknowledgement.
-- **Refused:** running or unrecognized records, Explore records with neither final-end evidence nor trustworthy abandonment evidence, legacy Explore records (they carry no source association), records whose abandonment evidence is present but corrupt, ambiguous or about another execution, unassociated legacy records, skipped activity, corrupt or ambiguous identity, an alternate or unverifiable state directory, and a record that changed during the repair.
-- **Old A cannot clear newer B.** While B holds the lease repair fails promptly. After B crashes and its lease is cleared by hand, B's saved `running` record still blocks the removal until a supported recovery or an explicit abandonment ends it. A later attempt of the same task replaces the earlier one: only the current attempt counts, and earlier attempts stay in `activityHistory`.
-- **Bounded bookkeeping only.** The latest `activity.sync` (`source: "repair"`) and one `activity-repair` event per finished attempt. If the "pending" checkpoint cannot be saved nothing is changed; if the confirmation cannot be saved the status is `unknown` and the record is not left claiming `confirmed`. Lifecycle facts, outcomes, reports and retained work are never changed.
-- **No fencing.** Repair neither stops nor waits for requests already accepted by GitHub, so it cannot promise exactly-once effects, bounded staleness or that a final read proves settlement. A delayed old request can re-add the label after a repair; run it again after effects settle.
+- **One label per issue.** One `agent:in-progress` label per issue means removing it for one execution also removes it for any other managed execution on the same issue, so first check with `status` that no other execution of that issue is running.
+- **No fencing.** A request GitHub has already accepted can still land after your edit: a delayed old add can re-add the label. Check the label again once effects settle.
+- **Old records.** Records saved before this change may carry `activity-repair` events and `activity.sync` diagnostics with `source: "repair"`. Nothing reads them, and they are not migrated.
 
-- **Writer identity.** The label transport uses the run's credential rule (`FACTORY_WRITER_TOKEN`, otherwise the operator's `gh` login). Repair does **not** require the current credential mode or login to match the identity saved with the execution, since a token may have changed since; the identity repair actually ran under is recorded as `writerIdentity` in the repair's `activity.sync` diagnostic and `activity-repair` event, and the execution's saved `writerIdentity` is never rewritten. (Publishing a saved Explore report keeps its own, separate identity rule.)
+### Abandonment evidence
 
-Repair neither abandons, resumes, clears leases, terminates descendants nor publishes. Supported recovery (`--resume-checks`) may be used first under its existing guards, and after it ends safely repair needs no abandonment. Saved state is never edited by hand as part of this procedure.
-
-### Repair after abandonment
-
-Crash resolution that supported recovery cannot or should not provide ends in an explicit local `abandon` ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)); repair of the stale label is then a **separate, later** request. The order is: crash after accepted persistence leaves a running record, the label and a stranded lease; repair and other managed work refuse it; you inspect and stop the work; you clear the stale lease by hand only when quiescent; the unresolved record keeps refusing both repair and unrelated managed admission; you `abandon` it; then you request `repair-activity`. Abandonment itself never reads, adds or removes a label.
-
-Repair accepts an abandoned record only when its saved evidence is trustworthy for that very execution and attempt, validated afresh under the lease and again before every retry:
+Crash resolution that supported recovery cannot or should not provide ends in an explicit local `abandon` ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Abandonment itself never reads, adds or removes a label. Managed admission accepts an abandoned Explore record as resolved only when its saved evidence is trustworthy for that very execution and attempt:
 
 - exactly one `operator-abandoned` event, saved after the latest `activity-attempt-started` event, naming this task, its kind (engine or Explore) and its recorded run, with a reason, a readable decision time and the stopped-work attestation; any evidence reference supplied must be nonempty;
 - a recorded end: a terminal engine status (a running record is saved as `failed` by `abandon`), or an Explore `terminationReason` with an end time (`endedAt`, the operator's decision time; never rewritten into `finalEndedAt`);
-- the usual source association, enabled policy and attempt correlation; a failed abandonment save is never authority because only a saved event counts.
+- a failed abandonment save is never authority, because only a saved event counts.
 
-Missing, corrupt or ambiguous evidence, a legacy record without a trustworthy source association, or another unresolved record in the directory is a refusal, never an inference. The operator's attestation stands in for the process-end record an engine's repair otherwise needs, so no `--acknowledge-uncertainty` is required; the repair event records `basis: "operator-abandonment"`. It does not prove processes or cleanup stopped, and label absence afterwards is not proof that no work remains. Old abandoned A cannot remove activity for newer B: while B holds the lease repair fails promptly; after B crashes and its lease is cleared by hand, B's saved running record still blocks A's repair until B is supportedly recovered or abandoned in its own right. An abandoned execution is never resumed (both resume paths and `classifyRecovery` refuse it), and direct new work takes a new task id. A retained Explore report can still be published with `explore publish`, which stays publication-only and preserves the abandonment and its audit facts.
-
-Lost acknowledgements, failed fresh loads and failed prerequisite saves stay bounded and explicit (`failed`/`unknown`). A delayed old add or remove can still land after a newer attempt or a repair; accept temporary drift and run `repair-activity` again after effects settle. No cancellation, lease, final read or fixed delay fences HTTP effects, and one `agent:in-progress` label per issue means a removal for one execution is also a removal for any other managed execution on the same issue, which is why every other unresolved record must be resolved first.
+Missing, corrupt or ambiguous evidence is a refusal, never an inference. Abandonment does not prove processes or cleanup stopped, and label absence afterwards is not proof that no work remains. An abandoned execution is never resumed (both resume paths and `classifyRecovery` refuse it), and direct new work takes a new task id. A retained Explore report can still be published with `explore publish`, which stays publication-only and preserves the abandonment and its audit facts.
 
 Old readiness side files are inert and are neither migrated nor deleted. Saved readiness parents remain readable, but cannot be resumed or continued.
 

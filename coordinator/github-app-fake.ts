@@ -25,6 +25,9 @@ export interface FakeGithubAppOptions {
   botStatus?: number;
   /** GitHub's `x-github-request-id` on every response; none by default. */
   requestId?: string;
+  /** The token every exchange returns, for tests whose stand-in transports must know it in advance; by default each
+   * exchange mints a fresh stateless-format token. */
+  token?: string;
 }
 
 export interface FakeAppRequest {
@@ -144,7 +147,9 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
     ) {
       if (options.exchangeStatus)
         return respond(options.exchangeStatus, { message: "Failure" });
-      const token = `ghs_${appId}_${randomBytes(18).toString("base64url")}-a.${randomBytes(30).toString("base64url")}-b.${randomBytes(24).toString("base64url")}`;
+      const token =
+        options.token ??
+        `ghs_${appId}_${randomBytes(18).toString("base64url")}-a.${randomBytes(30).toString("base64url")}-b.${randomBytes(24).toString("base64url")}`;
       tokens.push(token);
       const repositories =
         options.exchangeRepositories ??

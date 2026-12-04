@@ -15,14 +15,15 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
 
-test("unattended records explicit identity and blocks report calls after a discussion rejection", () =>
-  fixture(async ({ args, state }) => {
+test("unattended records the App's bot identity and blocks report calls after a discussion rejection", () =>
+  fixture(async ({ args, state, fetch, app, file }) => {
     const calls = [];
     const output: unknown[] = [];
     const original = console.log;
     console.log = (line: unknown) => output.push(line);
     try {
       const code = await main(args, {
+        fetch,
         gh: async (argv, options) => {
           assert.ok(options?.env);
           assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
@@ -33,17 +34,14 @@ test("unattended records explicit identity and blocks report calls after a discu
               body: "Work",
               comments: [],
             });
-          if (argv[1] === "user") return "fixture-writer";
           throw new Error("rejected");
         },
         createPhaseRunner: async (options) => {
           assert.ok(
             !JSON.stringify(options).includes("synthetic-writer-canary")
           );
-          assert.equal(
-            "writerTokenFile" in options ? options.writerTokenFile : undefined,
-            undefined
-          );
+          // Neither the token nor the App key path reaches runner options.
+          assert.ok(!JSON.stringify(options).includes(file));
           return {
             async run() {
               throw new Error("stop before publication");
@@ -62,10 +60,11 @@ test("unattended records explicit identity and blocks report calls after a discu
         typeof saved === "object" && saved !== null && "writerIdentity" in saved
       );
       assert.deepEqual(saved.writerIdentity, {
-        mode: "explicit-credential",
-        login: "fixture-writer",
+        mode: "github-app",
+        login: app.login,
       });
-      assert.equal(calls.length, 3); // report comment-list rejected; no POST or cleanup GitHub calls
+      assert.deepEqual(app.violations, []);
+      assert.equal(calls.length, 2); // report comment-list rejected; no login lookup, POST or cleanup GitHub calls
       assert.ok(!JSON.stringify(saved).includes("synthetic-writer-canary"));
       assert.ok(!output.join("").includes("synthetic-writer-canary"));
     } finally {
@@ -77,10 +76,11 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
   "discussion" | "labels" | "PR" | "report"
 )[])
   test(`a rejected ${operation} blocks every subsequent transport including push`, () =>
-    fixture(async ({ args }) => {
+    fixture(async ({ args, fetch }) => {
       let calls = 0;
       await assert.rejects(
         main(args, {
+          fetch,
           gh: async (argv, options) => {
             calls++;
             assert.ok(options?.env);
@@ -91,7 +91,6 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
                 body: "Work",
                 comments: [],
               });
-            if (argv[1] === "user") return "fixture-writer";
             throw new Error("rejected");
           },
           createWriters: async (options) => {
@@ -139,28 +138,11 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
         }),
         /verified stop/
       );
-      assert.equal(calls, 3);
+      assert.equal(calls, 2);
     }));
 
-test("unattended treats a blank writer login as rejection without retry", () =>
-  fixture(async ({ args }) => {
-    let calls = 0;
-    await assert.rejects(
-      main(args, {
-        gh: async (argv) => {
-          calls++;
-          return argv[0] === "issue"
-            ? JSON.stringify({ title: "Fixture", body: "Work", comments: [] })
-            : "";
-        },
-      }),
-      /GitHub access failed/
-    );
-    assert.equal(calls, 2);
-  }));
-
-test("an unattended question records and reports only the designated writer despite ambient credentials", () =>
-  fixture(async ({ args, state }) => {
+test("an unattended question records and reports only the App writer despite ambient credentials", () =>
+  fixture(async ({ args, state, fetch, app }) => {
     const previous = process.env.FACTORY_WRITER_TOKEN;
     const log = console.log;
     const output: unknown[] = [];
@@ -168,6 +150,7 @@ test("an unattended question records and reports only the designated writer desp
     console.log = (line: unknown) => output.push(line);
     try {
       const code = await main(args, {
+        fetch,
         gh: async (argv, options) => {
           assert.ok(options?.env);
           assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
@@ -177,7 +160,6 @@ test("an unattended question records and reports only the designated writer desp
               body: "Work",
               comments: [],
             });
-          if (argv[1] === "user") return "fixture-writer";
           if (argv.includes("POST")) {
             assert.ok(options.input !== undefined);
             const posted: unknown = JSON.parse(options.input);
@@ -187,7 +169,7 @@ test("an unattended question records and reports only the designated writer desp
                 "body" in posted &&
                 typeof posted.body === "string"
             );
-            assert.match(posted.body, /explicit-credential/);
+            assert.match(posted.body, /github-app/);
             return JSON.stringify({ id: 1 });
           }
           return "[[]]";
@@ -209,8 +191,8 @@ test("an unattended question records and reports only the designated writer desp
         typeof saved === "object" && saved !== null && "writerIdentity" in saved
       );
       assert.deepEqual(saved.writerIdentity, {
-        mode: "explicit-credential",
-        login: "fixture-writer",
+        mode: "github-app",
+        login: app.login,
       });
       assert.ok(!output.join("").includes("synthetic-writer-canary"));
     } finally {
@@ -221,7 +203,7 @@ test("an unattended question records and reports only the designated writer desp
   }));
 
 test(
-  "writer file and credential are inaccessible in real agent, checks and baseline sandboxes",
+  "the App key file and writer credential are inaccessible in real agent, checks and baseline sandboxes",
   {
     skip: process.platform !== "darwin" || !sandboxExecAvailable(),
     timeout: 60000,

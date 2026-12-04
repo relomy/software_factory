@@ -74,9 +74,9 @@ test("the workflow takes forwarded requests only from workflow dispatch", () => 
 
 test("the workflow names no forwarded repository or its variables", () => {
   assert.doesNotMatch(workflow, /relomy\/dk_/u);
-  for (const entry of Object.values(forwardedRepos))
-    if (entry.writerTokenFileVariable)
-      assert.ok(!workflow.includes(entry.writerTokenFileVariable));
+  // Neither a per-repository checkout variable nor a writer token file is left to name.
+  assert.doesNotMatch(workflow, /FACTORY_\w+_(?:CHECKOUT|WRITER_TOKEN_FILE)/u);
+  assert.doesNotMatch(workflow, /writer-token-file|writer_token_file/u);
 });
 
 test("the registry resolves the forwarded paths from main before they are used", () => {
@@ -106,10 +106,12 @@ test("the registry resolves the forwarded paths from main before they are used",
     coordinatorStep ?? "",
     /FORWARDED_CHECKOUT: \$\{\{ steps\.resolved\.outputs\.checkout \}\}/u
   );
-  assert.equal(
-    workflow.match(/steps\.resolved\.outputs\.writer_token_file/gu)?.length,
-    2
-  );
+  for (const output of ["app_key_file", "app_client_id", "app_slug"])
+    assert.equal(
+      workflow.match(new RegExp(`steps\\.resolved\\.outputs\\.${output}`, "gu"))
+        ?.length,
+      1
+    );
 });
 
 test("docs/ci.md lists exactly the registered pairs and variables", () => {
@@ -127,9 +129,6 @@ test("docs/ci.md lists exactly the registered pairs and variables", () => {
     rows,
     forwarded.map(([repository, operation]) => `${repository}:${operation}`)
   );
-  for (const entry of Object.values(forwardedRepos))
-    if (entry.writerTokenFileVariable)
-      assert.ok(ciDoc.includes(`\`${entry.writerTokenFileVariable}\``));
   assert.ok(
     ciDoc.includes("`~/.local/share/software-factory/checkouts/<owner>/<repo>`")
   );

@@ -41,7 +41,6 @@ const OPERATION_PERMISSIONS: Record<string, OperationPermissions> = {
 };
 
 export interface GithubAppFlags {
-  tokenFile?: string;
   keyFile?: string;
   clientId?: string;
   slug?: string;
@@ -61,7 +60,7 @@ export type Fetch = (
 
 // The App flags of one writer request, validated before any file or GitHub access; undefined without them.
 export function githubAppSettings(
-  { tokenFile, keyFile, clientId, slug }: GithubAppFlags,
+  { keyFile, clientId, slug }: GithubAppFlags,
   command: string | undefined,
   unattended: boolean,
   forwardedRequest = false
@@ -71,10 +70,6 @@ export function githubAppSettings(
   if (!keyFile || !clientId || !slug)
     throw new Error(
       "The GitHub App writer requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
-    );
-  if (tokenFile)
-    throw new Error(
-      "Choose one writer source: --writer-token-file or the GitHub App writer"
     );
   if (!unattended)
     throw new Error("The GitHub App writer requires --unattended");

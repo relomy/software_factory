@@ -21,10 +21,11 @@ for (const [operation, termination, category, exit] of [
   ],
 ] satisfies [string, string, string, number | string][])
   test(`unattended git ${operation} ${category} retains safe failure metadata and stops later access`, () =>
-    fixture(async ({ args, root, repo, state }) => {
+    fixture(async ({ fetch, args, root, repo, state }) => {
       let calls = 0;
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           calls++;
           return "fixture";
@@ -80,7 +81,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           );
           return true;
         });
-        await assert.rejects(session.gh(["api", "user"]), /stopped/);
+        await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(invoke(), /stopped/);
         assert.equal(calls, 0);
         assert.equal(await readFile(marker, "utf8"), "called\n");
@@ -91,7 +92,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 
 for (const status of [401, 302])
   test(`real HTTP ${status} never invokes an inherited helper or retries`, () =>
-    fixture(async ({ args, root, repo, state }) => {
+    fixture(async ({ fetch, args, root, repo, state }) => {
       const requests: (string | undefined)[] = [];
       const server = createServer((request, response) => {
         requests.push(request.headers.authorization);
@@ -142,6 +143,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         const session = await unattendedWriterAccess(args, {
           gh: async () => "fixture",
           stateDirectory: state,
+          fetch,
         });
         process.env.PATH = `${bin}:${previous.PATH}`;
         process.env.GIT_CONFIG_PARAMETERS = `'credential.helper=${helper}'`;
@@ -160,7 +162,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
             ),
         ]);
         await assert.rejects(readFile(marker), { code: "ENOENT" });
-        await assert.rejects(session.gh(["api", "user"]), /stopped/);
+        await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),
           /stopped/
