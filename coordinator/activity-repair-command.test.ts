@@ -10,19 +10,59 @@ import {
 } from "./activity-repair.mjs";
 import { createActivityTracker } from "./gh.mjs";
 import { main } from "./cli.ts";
-import { fakeTracker } from "./activity-fixtures.mjs";
+import { LABEL } from "./activity-repair-fixtures.mjs";
 import {
-  LABEL,
   endedRun,
+  fakeTracker,
   stuckTracker,
   withCanonical,
-} from "./activity-repair-fixtures.mjs";
+} from "./activity-repair-typed-fixtures.ts";
 
-async function capture(work) {
-  const lines = { out: [], err: [] };
+/** What a command printed and the exit code it returned. */
+interface Captured {
+  out: string[];
+  err: string[];
+  code?: number;
+}
+
+/** The JSON summary `repair-activity` prints, as far as the tests read it. */
+interface RepairSummary {
+  status: string;
+  taskId: string;
+  source: unknown;
+  note: string;
+}
+
+/** The writer identities of a saved record and of its repair diagnostics. */
+interface SavedIdentities {
+  writerIdentity?: unknown;
+  activity: { sync: { writerIdentity?: unknown } };
+  events: { type?: string; writerIdentity?: unknown }[];
+}
+
+/** A `gh` call the fake runner saw. */
+interface GhCall {
+  args: string[];
+  env: Record<string, string> | undefined;
+}
+
+/** What `repairActivity`, and so the command, takes besides the arguments. */
+type RepairDependencies = Parameters<typeof repairActivity>[0];
+type ParseSummary = (text: string) => RepairSummary;
+type ParseSaved = (text: string) => SavedIdentities;
+// A writer identity case: its name, the environment, the login `gh` reports and the identity recorded.
+type IdentityCase = [
+  name: string,
+  env: Record<string, string>,
+  login: string,
+  expected: { mode: string; login: string | null },
+];
+
+async function capture(work: () => Promise<number>) {
+  const lines: Captured = { out: [], err: [] };
   const { log, error } = console;
-  console.log = (...parts) => lines.out.push(parts.join(" "));
-  console.error = (...parts) => lines.err.push(parts.join(" "));
+  console.log = (...parts: unknown[]) => lines.out.push(parts.join(" "));
+  console.error = (...parts: unknown[]) => lines.err.push(parts.join(" "));
   try {
     lines.code = await work();
   } finally {
@@ -32,7 +72,11 @@ async function capture(work) {
   return lines;
 }
 
-const command = (canonical, args, dependencies = {}) =>
+const command = (
+  canonical: string,
+  args: string[],
+  dependencies: Partial<RepairDependencies> = {}
+) =>
   capture(() =>
     runRepairActivityCommand(args, {
       canonicalDirectory: canonical,
@@ -51,7 +95,7 @@ test("a confirmed repair prints a bounded summary and exits 0; refusal and failu
       { createTracker }
     );
     assert.equal(ok.code, 0, ok.err.join("\n"));
-    const summary = JSON.parse(ok.out.join("\n"));
+    const summary = (JSON.parse as ParseSummary)(ok.out.join("\n"));
     assert.equal(summary.status, "confirmed");
     assert.equal(summary.taskId, "task-a");
     assert.deepEqual(summary.source, { repo: "o/r", issue: 7 });
@@ -79,7 +123,10 @@ test("a confirmed repair prints a bounded summary and exits 0; refusal and failu
       createTracker: () => failing,
     });
     assert.equal(failed.code, 1);
-    assert.equal(JSON.parse(failed.out.join("\n")).status, "failed");
+    assert.equal(
+      (JSON.parse as ParseSummary)(failed.out.join("\n")).status,
+      "failed"
+    );
 
     for (const bad of [
       [],
@@ -101,8 +148,8 @@ test("the CLI routes `repair-activity` to the command without a model, runner or
 });
 
 const gh =
-  (calls, { login = "operator" } = {}) =>
-  async (args, options = {}) => {
+  (calls: GhCall[], { login = "operator" }: { login?: string } = {}) =>
+  async (args: string[], options: { env?: Record<string, string> } = {}) => {
     calls.push({ args, env: options.env });
     if (args[0] === "api" && args[1] === "user") return `${login}\n`;
     if (args[1]?.includes("/labels?per_page"))
@@ -113,7 +160,7 @@ const gh =
 const SAVED = { mode: "gh-fallback", login: "operator" };
 
 test("the shared production tracker uses the writer token host-side only and reports the repair-time identity", async () => {
-  const calls = [];
+  const calls: GhCall[] = [];
   const token = "ghp_VERY_SECRET";
   const { tracker, identity } = await createActivityTracker({
     repo: "o/r",
@@ -129,13 +176,13 @@ test("the shared production tracker uses the writer token host-side only and rep
     assert.equal(JSON.stringify(call.args).includes(token), false);
     assert.equal(call.env?.GH_TOKEN, token);
   }
-  assert.deepEqual(calls.at(-1).args.slice(0, 3), [
+  assert.deepEqual(calls.at(-1)!.args.slice(0, 3), [
     "api",
     "--method",
     "DELETE",
   ]);
   assert.match(
-    calls.at(-1).args[3],
+    calls.at(-1)!.args[3]!,
     /repos\/o\/r\/issues\/7\/labels\/agent%3Ain-progress/
   );
 });
@@ -154,9 +201,9 @@ for (const [name, env, login, expected] of [
     { mode: "gh-fallback", login: "someone-else" },
   ],
   ["an unresolvable login", {}, "", { mode: "gh-fallback", login: null }],
-]) {
+] satisfies IdentityCase[]) {
   test(`the shared production tracker no longer requires the saved writer identity: ${name} is recorded, not refused`, async () => {
-    const calls = [];
+    const calls: GhCall[] = [];
     const { tracker, identity } = await createActivityTracker({
       repo: "o/r",
       env,
@@ -171,7 +218,7 @@ for (const [name, env, login, expected] of [
 test("repair under a different writer identity succeeds and records the repair-time identity in its diagnostics, leaving the saved identity", () =>
   withCanonical(async ({ canonical }) => {
     await endedRun(canonical, { tracker: stuckTracker([LABEL]) });
-    const before = JSON.parse(
+    const before = (JSON.parse as ParseSaved)(
       await readFile(join(canonical, "task-a.json"), "utf8")
     );
     const repairIdentity = { mode: "explicit-credential", login: "bot" };
@@ -187,12 +234,12 @@ test("repair under a different writer identity succeeds and records the repair-t
       },
     });
     assert.equal(outcome.status, "confirmed");
-    const after = JSON.parse(
+    const after = (JSON.parse as ParseSaved)(
       await readFile(join(canonical, "task-a.json"), "utf8")
     );
     assert.deepEqual(after.writerIdentity, before.writerIdentity);
     assert.deepEqual(after.activity.sync.writerIdentity, repairIdentity);
-    const event = after.events.at(-1);
+    const event = after.events.at(-1)!;
     assert.equal(event.type, "activity-repair");
     assert.deepEqual(event.writerIdentity, repairIdentity);
   }));
@@ -206,7 +253,7 @@ test("a repair with a plain tracker records no identity", () =>
       taskId: "task-a",
       createTracker: () => fakeTracker({ labels: [LABEL] }),
     });
-    const after = JSON.parse(
+    const after = (JSON.parse as ParseSaved)(
       await readFile(join(canonical, "task-a.json"), "utf8")
     );
     assert.equal(after.activity.sync.writerIdentity, undefined);

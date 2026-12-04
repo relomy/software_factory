@@ -51,14 +51,7 @@
   "coordinator/activity-repair-child.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-repair-command.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-repair-fixtures.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/activity-repair-processes.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/activity-repair.mjs": {
@@ -288,9 +281,6 @@
   "coordinator/fixtures/explore.mjs": {
     "typescript-only": 1
   },
-  "coordinator/gh-labels.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/gh.mjs": {
     "typescript-only": 1
   },
@@ -409,11 +399,8 @@
   "coordinator/reason-kind.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/report-marker.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/report-sections.test.mjs": {
-    "typescript-only": 1
+  "coordinator/report-marker.test.ts": {
+    "typescript(no-unsafe-member-access)": 4
   },
   "coordinator/report.mjs": {
     "typescript-only": 1

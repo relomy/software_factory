@@ -5,7 +5,7 @@ import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 
-// `createGhRunner` is untyped (its promise is `Promise<any>`); what it resolves with is the command's stdout.
+// A `gh` command runner, as `createGhRunner` builds it: it resolves with the command's stdout.
 export type Gh = (
   ...args: Parameters<ReturnType<typeof createGhRunner>>
 ) => Promise<string>;

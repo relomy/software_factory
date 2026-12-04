@@ -1,6 +1,54 @@
+// The ended-run report's sections for an unusable result and an unreadable review, and the issue reporter's
+// construction and fresh publish.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport, createIssueReporter } from "./report.mjs";
+
+/** A recorded turn of an unusable result: its error and, when it left one, its evidence path. */
+interface Turn {
+  kind: string;
+  error: string;
+  evidence: string | undefined;
+}
+
+/** The outcome of the comment that carries an unreadable review's raw block. */
+interface ReviewComment {
+  status: string;
+  error?: string;
+  commentId?: number;
+}
+
+/** The pull request publication of a run, as these tests record it. */
+interface Publication {
+  branch: string;
+  commit: string;
+  pullRequest: { number: number; draft: boolean };
+}
+
+/** The saved needs-human run `invalidResultState` builds; tests add a review, a publication and a head. */
+interface InvalidResultRun {
+  taskId: string;
+  status: string;
+  reasonKind: string;
+  reason: string;
+  startingCommit: string;
+  currentHead: string;
+  checkAttempts: never[];
+  history: {
+    phase: string;
+    status: string;
+    error: string;
+    invalidResult: {
+      kind: string;
+      error: string;
+      blocks: string[];
+      turns: Turn[];
+    };
+    modelWork?: { head: string };
+  }[];
+  unreadableReview?: { error: string; comment?: ReviewComment };
+  publication?: Publication;
+}
 
 const START = "1".repeat(40);
 const HEAD = "3".repeat(40);
@@ -12,7 +60,11 @@ function invalidResultState({
   turns,
   blocks = ["raw"],
   phase = "implementation",
-}) {
+}: {
+  turns: Turn[];
+  blocks?: string[];
+  phase?: string;
+}): InvalidResultRun {
   return {
     taskId: "raw-task",
     status: "needs-human",
@@ -32,8 +84,12 @@ function invalidResultState({
   };
 }
 
-const turn = (evidence) => ({ kind: "invalid", error: "bad", evidence });
-const evidenceLines = (body) =>
+const turn = (evidence: string | undefined): Turn => ({
+  kind: "invalid",
+  error: "bad",
+  evidence,
+});
+const evidenceLines = (body: string) =>
   body
     .split("\n")
     .filter((line) => line.startsWith("- ") && line.includes("evidence/"));
@@ -86,11 +142,15 @@ test("a single raw block is labelled plainly and several are numbered", () => {
 test("the issue reporter requires both listComments and createComment at construction", () => {
   const credential = "tok";
   assert.throws(
-    () => createIssueReporter({ credential, client: { createComment } }),
+    () =>
+      // @ts-expect-error TS2741: a client without listComments, on purpose
+      createIssueReporter({ credential, client: { createComment } }),
     /listComments and createComment/
   );
   assert.throws(
-    () => createIssueReporter({ credential, client: { listComments } }),
+    () =>
+      // @ts-expect-error TS2741: a client without createComment, on purpose
+      createIssueReporter({ credential, client: { listComments } }),
     /listComments and createComment/
   );
 });
@@ -116,17 +176,17 @@ test("a fresh publish returns its comment id, or null when the tracker returns n
   });
 });
 
-const pullRequestPublication = {
+const pullRequestPublication: Publication = {
   branch: "factory/raw-task",
   commit: START,
   pullRequest: { number: 7, draft: true },
 };
 
 // A review whose result block stayed invalid after the reviewer left a commit, with the comment outcome given.
-function reviewState({ comment }) {
+function reviewState({ comment }: { comment?: ReviewComment }) {
   const state = invalidResultState({ turns: [], phase: "review" });
   state.currentHead = HEAD;
-  state.history[0].modelWork = { head: HEAD };
+  state.history[0]!.modelWork = { head: HEAD };
   state.unreadableReview = { error: "bad", ...(comment ? { comment } : {}) };
   state.publication = pullRequestPublication;
   return state;
@@ -161,76 +221,8 @@ test("a posted review comment is reported as posted", () => {
 test("an implementation invalid result with a pull request has no review-only lines", () => {
   const state = invalidResultState({ turns: [] });
   state.currentHead = HEAD;
-  state.history[0].modelWork = { head: HEAD };
+  state.history[0]!.modelWork = { head: HEAD };
   state.publication = pullRequestPublication;
   const body = buildRunReport(state);
   assert.doesNotMatch(body, /left as it was|could not be posted|was posted/);
-});
-
-// A checks-failed run whose last attempt attributes each failing check as given.
-function checksState(attribution, baselineChecks = { commit: START }) {
-  return {
-    taskId: "red-task",
-    status: "checks-failed",
-    startingCommit: START,
-    currentHead: HEAD,
-    checkAttempts: [{ head: HEAD, result: "failed", attribution }],
-    baselineChecks,
-    history: [],
-  };
-}
-const pre = (check) => ({ check, attribution: "pre-existing" });
-
-test("mixed pre-existing and new failures are not reported as main already red", () => {
-  const body = buildRunReport(
-    checksState([pre("lint"), { check: "test", attribution: "new" }])
-  );
-  assert.doesNotMatch(body, /Main is already red/);
-  assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
-  assert.match(body, /- Failing check test: new at commit 3{40}/);
-});
-
-test("pre-existing and unknown failures are not reported as main already red", () => {
-  const unknown = {
-    check: "test",
-    attribution: "unknown",
-    reason: "no-baseline",
-    evidence: { commit: START },
-  };
-  const body = buildRunReport(checksState([pre("lint"), unknown]));
-  assert.doesNotMatch(body, /Main is already red/);
-  assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
-  assert.match(body, /- Failing check test: unknown at commit 3{40}/);
-});
-
-test("all pre-existing failures report main already red with unique check names and the starting commit", () => {
-  const body = buildRunReport(
-    checksState([pre("lint"), pre("lint"), pre("test")])
-  );
-  assert.ok(
-    body.includes(
-      `Main is already red: lint, test fails on the starting commit ${START}, so these failures are not caused by this run.`
-    )
-  );
-  assert.match(
-    body,
-    /Failing on the starting commit:\n- lint\n- lint\n- test\n/
-  );
-  assert.match(body, /No changes were published\. Fix main, then re-run\./);
-});
-
-test("baseline findings, when recorded, name the failures on the starting commit", () => {
-  const body = buildRunReport(
-    checksState([pre("lint")], { commit: START, findings: ["lint: rule x"] })
-  );
-  assert.match(body, /Failing on the starting commit:\n- lint: rule x\n/);
-  assert.doesNotMatch(body, /\n- lint\n/);
-});
-
-test("a published run on a red main is told only to fix main", () => {
-  const state = checksState([pre("lint")]);
-  state.publication = { branch: "factory/red-task" };
-  const body = buildRunReport(state);
-  assert.match(body, /^Fix main, then re-run\.$/m);
-  assert.doesNotMatch(body, /No changes were published/);
 });
