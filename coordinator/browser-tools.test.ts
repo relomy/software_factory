@@ -18,15 +18,20 @@ async function withRoot(body: (root: string) => Promise<void>) {
   }
 }
 
-// Stands in for `npm ci` and `playwright install`: records each command and leaves what the real one would.
+// Stands in for `pnpm install` and `playwright install`: records each command and leaves what the real one would.
 function fakeInstaller({ failDownload = false } = {}) {
-  const commands: { command: string; browsersPath: string | undefined }[] = [];
+  const commands: {
+    command: string;
+    browsersPath: string | undefined;
+    staged: string[];
+  }[] = [];
   const run: Installer = async (file, args, { cwd, env }) => {
     commands.push({
       command: [file, ...args].join(" "),
       browsersPath: env.PLAYWRIGHT_BROWSERS_PATH,
+      staged: (await readdir(cwd)).sort(),
     });
-    if (file === "npm") {
+    if (file === "pnpm") {
       await mkdir(join(cwd, "node_modules/playwright"), { recursive: true });
       await writeFile(join(cwd, "node_modules/playwright/index.mjs"), "");
       return;
@@ -58,7 +63,7 @@ test("provisioning installs the pinned Playwright and its headless Chromium once
     assert.deepEqual(
       installer.commands.map((entry) => entry.command),
       [
-        "npm ci --ignore-scripts --no-audit --no-fund",
+        "pnpm install --frozen-lockfile --ignore-scripts",
         `${process.execPath} node_modules/playwright/cli.js install --only-shell chromium`,
       ]
     );
@@ -75,6 +80,30 @@ test("provisioning installs the pinned Playwright and its headless Chromium once
     });
     assert.deepEqual(locateBrowserTools(root), first);
     assert.deepEqual(await readdir(root), ["playwright-1.65.1"]);
+  }));
+
+test("the pnpm lockfile, not an npm one, is staged beside the manifest for the install", () =>
+  withRoot(async (root) => {
+    const installer = fakeInstaller();
+    await provisionBrowserTools(root, installer.run);
+    assert.deepEqual(installer.commands[0]!.staged, [
+      "package.json",
+      "pnpm-lock.yaml",
+    ]);
+  }));
+
+test("a directory provisioned earlier with npm is still accepted", () =>
+  withRoot(async (root) => {
+    const directory = join(root, "playwright-1.65.1");
+    await mkdir(join(directory, "node_modules/playwright"), {
+      recursive: true,
+    });
+    await mkdir(join(directory, "browsers/chromium_headless_shell"), {
+      recursive: true,
+    });
+    await writeFile(join(directory, "package-lock.json"), "{}");
+    await writeFile(join(directory, "node_modules/playwright/index.mjs"), "");
+    assert.equal(locateBrowserTools(root).directory, directory);
   }));
 
 test("a failed download publishes nothing, so a later run installs from the start", () =>

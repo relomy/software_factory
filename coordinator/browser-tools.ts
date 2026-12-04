@@ -79,7 +79,7 @@ export async function provisionBrowserTools(
   const staging = await mkdtemp(join(root, ".staging-"));
   try {
     await Promise.all(
-      ["package.json", "package-lock.json"].map((name) =>
+      ["package.json", "pnpm-lock.yaml"].map((name) =>
         copyFile(join(MANIFEST_DIRECTORY, name), join(staging, name))
       )
     );
@@ -87,7 +87,7 @@ export async function provisionBrowserTools(
       ...process.env,
       PLAYWRIGHT_BROWSERS_PATH: join(staging, "browsers"),
     };
-    await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    await run("pnpm", ["install", "--frozen-lockfile", "--ignore-scripts"], {
       cwd: staging,
       env,
     });
