@@ -8,7 +8,8 @@ import {
   existsSync,
 } from "node:fs";
 import { join, resolve, relative, isAbsolute } from "node:path";
-import { ShapeError, fields, text, type Fields } from "../shape-parsers.ts";
+import { fields } from "../shape-parsers.ts";
+import type { RecordedRunRepository } from "../saved-run-validation.ts";
 
 // Runs git in `cwd` and returns its trimmed stdout; a non-zero exit throws.
 export type RunRepositoryGit = (cwd: string, ...args: string[]) => string;
@@ -29,40 +30,6 @@ export type RunRepositoryMetadata = {
   hookPreparation?: unknown;
   taskWorkspace?: string;
 };
-
-// Recorded metadata as `reopenRunRepository` reads it: the fields it uses as paths, refs and commits are strings, and
-// every other field is compared with the ownership file as it is.
-export type RecordedRunRepository = Fields & {
-  repositoryPath: string;
-  startingCommit: string;
-  currentHead: string;
-  taskRef: string;
-  taskWorkspace?: string;
-};
-
-// Refuses recorded metadata whose path, ref or commit fields are not strings, naming the field.
-export function assertRecordedRunRepository(
-  value: unknown
-): asserts value is RecordedRunRepository {
-  try {
-    const record = fields(value, "runRepository");
-    for (const key of [
-      "repositoryPath",
-      "startingCommit",
-      "currentHead",
-      "taskRef",
-    ] as const)
-      text(record[key], `runRepository.${key}`);
-    if (record.taskWorkspace !== undefined)
-      text(record.taskWorkspace, "runRepository.taskWorkspace");
-  } catch (error) {
-    if (!(error instanceof ShapeError)) throw error;
-    throw new Error(
-      `Run repository metadata is not valid: ${error.message}; storage retained`,
-      { cause: error }
-    );
-  }
-}
 
 export interface VerificationOptions {
   full: boolean;

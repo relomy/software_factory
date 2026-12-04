@@ -5,12 +5,14 @@ import { ensurePrivateDirectory, writePrivate } from "./private-files.ts";
 import { resolveHooksDirectory } from "./hook-gate.mjs";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import {
-  assertRecordedRunRepository,
   verifyRunRepository,
-  type RecordedRunRepository,
   type RunRepositoryGit,
   type RunRepositoryMetadata,
 } from "./run-repository/verification.ts";
+import {
+  parseRecordedRunRepository,
+  type RecordedRunRepository,
+} from "./saved-run-validation.ts";
 
 export { containsPath } from "./run-repository/verification.ts";
 export type { RecordedRunRepository, RunRepositoryGit, RunRepositoryMetadata };
@@ -144,19 +146,19 @@ export async function initializeRunRepository({
     );
   metadata.status = "initialized";
   await record(metadata);
-  // The reopen returns this same object, checked; returning it keeps the full metadata type.
+  // The reopen checks the storage and returns a checked copy; this returns the recorded object, with its full type.
   reopenRunRepository(metadata, { git });
   return metadata;
 }
 
 // `full: false` is the per-phase check: ownership, object-storage independence and head agreement, without the
 // whole-repository `git fsck` that initialization and recovery run (the default). The metadata comes from a saved
-// record, so its path, ref and commit fields are checked first.
+// record, so its path, ref and commit fields are checked first; the result is the checked copy.
 export function reopenRunRepository(
-  metadata: unknown,
+  recorded: unknown,
   { git, full = true, retainedRef, restoreTaskRef = false }: ReopenOptions
 ): RecordedRunRepository {
-  assertRecordedRunRepository(metadata);
+  const metadata = parseRecordedRunRepository(recorded);
   // `reason` is `string | undefined` only because the type of `split("\n")[0]` below is; it always has an element.
   const fail = (reason: string | undefined): never => {
     throw new Error(
@@ -186,10 +188,10 @@ export function reopenRunRepository(
 // model's commit was made but the run's state was not saved. That is accepted only when the actual head descends
 // from the recorded one and the workspace sits on it; anything else is an inconsistency, reported and retained.
 export function reconcileRunRepository(
-  metadata: unknown,
+  recorded: unknown,
   { git }: { git: RunRepositoryGit }
-) {
-  assertRecordedRunRepository(metadata);
+): RecordedRunRepository {
+  const metadata = parseRecordedRunRepository(recorded);
   let actual;
   try {
     actual = git(metadata.repositoryPath, "rev-parse", metadata.taskRef);
