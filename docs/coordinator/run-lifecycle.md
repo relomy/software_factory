@@ -272,9 +272,9 @@ After every agent phase, the captured sessions tree (`<codex-home>/sessions`, wh
 
 Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 
-- Writers use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is never passed on the command line; it serves as `GH_TOKEN` for `gh` and as a git auth header for push.
-- Without it, writers fall back to the operator's current `gh` login and ambient git credentials.
-- The identity actually used (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
+- Unattended writers use the GitHub App installation token the run minted; attended writers use the scoped credential in the `FACTORY_WRITER_TOKEN` environment variable when set. It is never passed on the command line; it serves as `GH_TOKEN` for `gh` and as a git auth header for push.
+- Attended without it, writers fall back to the operator's current `gh` login and ambient git credentials.
+- The identity actually used (`github-app`, `explicit-credential` or `gh-fallback`, plus the App's `<slug>[bot]` or the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
 - With `--no-writers` the identity is recorded as `{ mode: "none" }` and no GitHub writes are made.
 - With `--no-writers` the report is stored in the state (`report.status: "not-published"`, with `report.body`) and printed after the JSON summary.
 - The adapters live in `coordinator/gh.ts` and its folder `coordinator/gh/` (the command runner in `command-runner.ts`, the tracker in `tracker.ts`) and take an injected command runner. Tests use a fake `gh` and never touch GitHub.
@@ -458,4 +458,4 @@ Inspect and stop the coordinator, its descendants and sandbox work, then copy th
 - The lease serializes all tasks sharing one state directory.
 - A crash leaves `active-task.lock` in place deliberately, so another process cannot silently duplicate work.
 - Clearing a stale lease: [coordinator/README.md](../../coordinator/README.md#state-directory-and-lease).
-- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work). `repair-activity` takes the same lease once and only removes a stale label of a safely ended execution: [issue-activity.md](issue-activity.md#repair).
+- The lease is held through runner close and the final activity-label synchronization, and released in a `finally`. A managed run is refused while the canonical directory holds unresolved records: [issue-activity.md](issue-activity.md#admission-and-unresolved-work). A stale label is removed by hand after the execution ends: [issue-activity.md](issue-activity.md#manual-label-repair).
