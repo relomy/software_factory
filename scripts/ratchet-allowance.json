@@ -54,10 +54,6 @@
   "coordinator/activity-repair-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-repair-processes.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/activity-repair.mjs": {
     "typescript-only": 1
   },
