@@ -303,7 +303,19 @@ from the owner before it consumes the label. To exercise automatic
 forwarding instead, remove and reapply the label after both workflows and
 credentials are in place.
 
-#### Onboarding check
+#### Onboarding
+
+`npm run onboard -- <owner/repo>` fixes what is missing among the request labels
+and the dispatch secret, after the same assessment as the check below, and marks
+each piece it changed as fixed. The App installation token creates each missing
+`agent:*` request label; it never renames or deletes a label. The operator's `gh`
+sets `FACTORY_DISPATCH_TOKEN` from the shared
+[dispatch token file](#dispatch-token), passing the value on stdin, never in
+argv, and never printing it. A missing or group- or world-readable token file
+blocks the secret with an explanation; nothing is written to it. A second run
+changes nothing and reports every piece present. The preconditions are the
+check's: a missing installation or `.factory.json` stops the command before any
+write. The command exits non-zero when anything is blocked or still missing.
 
 `npm run onboard -- <owner/repo> --check` reports, read-only, whether a source
 repository has each onboarding piece: the `relomy-factory` installation, a valid
@@ -315,6 +327,36 @@ the App settings from the `FACTORY_APP_*` variables above with the operator's
 `gh`, looks up the installation through the writer's App token minting, and
 exits non-zero when anything is missing or blocked. `--json` prints the report as
 JSON for scripts.
+
+#### Dispatch token
+
+Every source repository's `FACTORY_DISPATCH_TOKEN` holds the same value: one
+fine-grained owner token whose only access is Actions write on
+`relomy/software_factory`, so per-repository tokens would have identical scope
+(ADR 0013 keeps this secret an owner token). It lives in
+`~/.config/software-factory/dispatch-token` with mode 0600.
+
+To create it, open
+<https://github.com/settings/personal-access-tokens/new>, choose resource owner
+`relomy`, repository access "Only select repositories" with
+`relomy/software_factory`, and repository permission Actions: read and write.
+Pick an expiry. Generate the token, then save it without echoing it to the
+terminal or shell history, for example:
+
+```sh
+mkdir -p ~/.config/software-factory
+install -m 600 /dev/null ~/.config/software-factory/dispatch-token
+pbpaste > ~/.config/software-factory/dispatch-token
+```
+
+To renew it before it expires, regenerate the token on its settings page
+(<https://github.com/settings/personal-access-tokens>) and overwrite the file
+the same way; the mode stays 0600. Then re-set the secret on each onboarded
+repository, because `npm run onboard` sets the secret only where it is missing:
+
+```sh
+gh secret set FACTORY_DISPATCH_TOKEN --repo <owner/repo> < ~/.config/software-factory/dispatch-token
+```
 
 ### Request labels
 

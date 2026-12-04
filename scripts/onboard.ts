@@ -3,8 +3,9 @@
 //   onboard(repository, mode, { gh, fetch }) -> Report
 //
 // `gh` is the operator's gh runner (the real runner or `fakeGh`) and `fetch` the GitHub App API transport (the real
-// fetch or `fakeGithubApp`). One assessment of what is missing feeds every mode; `check` writes nothing. The App
-// settings are the Software Factory repository variables the factory workflow uses, read with the operator's gh.
+// fetch or `fakeGithubApp`). One assessment of what is missing feeds every mode; `check` writes nothing, and `fix`
+// writes each missing piece it can (`scripts/onboard/fix.ts`). The App settings are the Software Factory repository
+// variables the factory workflow uses, read with the operator's gh.
 import { readFile } from "node:fs/promises";
 import {
   FactoryConfigError,
@@ -16,8 +17,9 @@ import {
   mintInstallationToken,
   parseAppKey,
 } from "../coordinator/writer-access.mjs";
+import { fixPieces } from "./onboard/fix.ts";
 
-export type OnboardMode = "check";
+export type OnboardMode = "check" | "fix";
 export type PieceName =
   "app-installation" | "factory-config" | "request-labels" | "dispatch-secret";
 export type PieceStatus = "present" | "missing" | "fixed" | "blocked";
@@ -39,8 +41,14 @@ export interface Report {
   stopped: boolean;
 }
 
-export type Gh = (args: string[]) => Promise<string>;
+/** A gh runner: `env` adds to the operator's environment (an App token as `GH_TOKEN`), `input` is stdin. */
+export type Gh = (
+  args: string[],
+  options?: { env?: Record<string, string>; input?: string }
+) => Promise<string>;
 export type Fetch = Parameters<typeof mintInstallationToken>[0]["fetch"];
+/** Mints an App installation token for the repository with these permissions. */
+export type Mint = (permissions: Record<string, string>) => Promise<string>;
 
 const FACTORY_REPOSITORY = "relomy/software_factory";
 const TARGET_REPOS_DOC = `https://github.com/${FACTORY_REPOSITORY}/blob/main/docs/coordinator/target-repos.md`;
@@ -61,7 +69,7 @@ async function api<T>(gh: Gh, path: string, ...flags: string[]) {
 async function appInstallation(
   repository: string,
   { gh, fetch }: { gh: Gh; fetch: Fetch }
-): Promise<Piece> {
+): Promise<{ piece: Piece; mint: Mint }> {
   const variables = JSON.parse(
     await gh([
       "variable",
@@ -75,20 +83,32 @@ async function appInstallation(
   const variable = (name: string) =>
     variables.find((entry) => entry.name === name)?.value ?? "";
   const slug = variable("FACTORY_APP_SLUG");
+  const keyFile = variable("FACTORY_APP_KEY_FILE");
+  const mint: Mint = async (permissions) =>
+    (
+      await mintInstallationToken({
+        key: parseAppKey(await readFile(keyFile, "utf8")),
+        settings: {
+          keyFile,
+          clientId: variable("FACTORY_APP_CLIENT_ID"),
+          slug,
+          permissions,
+        },
+        repository,
+        fetch,
+      })
+    ).token;
+  return { piece: await installationPiece(repository, slug, mint), mint };
+}
+
+async function installationPiece(
+  repository: string,
+  slug: string,
+  mint: Mint
+): Promise<Piece> {
   try {
-    const keyFile = variable("FACTORY_APP_KEY_FILE");
     // The narrowest permission: the token is never used, only the lookup it requires.
-    await mintInstallationToken({
-      key: parseAppKey(await readFile(keyFile, "utf8")),
-      settings: {
-        keyFile,
-        clientId: variable("FACTORY_APP_CLIENT_ID"),
-        slug,
-        permissions: { metadata: "read" },
-      },
-      repository,
-      fetch,
-    });
+    await mint({ metadata: "read" });
   } catch (error) {
     // The minting module's errors name a stage and a closed reason, never a token or key.
     const detail = (error as Error).message;
@@ -151,7 +171,7 @@ async function factoryConfig(repository: string, gh: Gh): Promise<Piece> {
   };
 }
 
-async function requestLabels(repository: string, gh: Gh): Promise<Piece> {
+async function missingLabels(repository: string, gh: Gh) {
   const pages = await api<{ name: string }[][]>(
     gh,
     `repos/${repository}/labels`,
@@ -159,7 +179,10 @@ async function requestLabels(repository: string, gh: Gh): Promise<Piece> {
     "--slurp"
   );
   const names = new Set(pages.flat().map(({ name }) => name));
-  const missing = REQUEST_LABELS.filter((label) => !names.has(label));
+  return REQUEST_LABELS.filter((label) => !names.has(label));
+}
+
+function requestLabels(repository: string, missing: string[]): Piece {
   if (!missing.length)
     return {
       piece: "request-labels",
@@ -170,7 +193,7 @@ async function requestLabels(repository: string, gh: Gh): Promise<Piece> {
     piece: "request-labels",
     status: "missing",
     detail: `missing ${missing.join(", ")}`,
-    hint: `Create each missing label: gh label create <name> --repo ${repository}`,
+    hint: `Run npm run onboard -- ${repository} to create them, or create each: gh label create <name> --repo ${repository}`,
   };
 }
 
@@ -204,21 +227,20 @@ async function assess(
   repository: string,
   { gh, fetch }: { gh: Gh; fetch: Fetch }
 ) {
-  const pieces: Piece[] = [];
-  for (const precondition of [
-    () => appInstallation(repository, { gh, fetch }),
-    () => factoryConfig(repository, gh),
-  ]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Each precondition gates the next.
-    const piece = await precondition();
-    pieces.push(piece);
-    if (piece.status !== "present") return { pieces, stopped: true };
-  }
+  const installation = await appInstallation(repository, { gh, fetch });
+  const { mint } = installation;
+  const pieces: Piece[] = [installation.piece];
+  if (installation.piece.status !== "present")
+    return { pieces, stopped: true, mint, labels: [] };
+  pieces.push(await factoryConfig(repository, gh));
+  if (pieces[1]?.status !== "present")
+    return { pieces, stopped: true, mint, labels: [] };
+  const labels = await missingLabels(repository, gh);
   pieces.push(
-    await requestLabels(repository, gh),
+    requestLabels(repository, labels),
     await dispatchSecret(repository, gh)
   );
-  return { pieces, stopped: false };
+  return { pieces, stopped: false, mint, labels };
 }
 
 export async function onboard(
@@ -226,13 +248,21 @@ export async function onboard(
   mode: OnboardMode,
   deps: { gh: Gh; fetch: Fetch }
 ): Promise<Report> {
-  return { repository, mode, ...(await assess(repository, deps)) };
+  const { pieces, stopped, mint, labels } = await assess(repository, deps);
+  if (mode === "check" || stopped) return { repository, mode, pieces, stopped };
+  return {
+    repository,
+    mode,
+    pieces: await fixPieces(repository, pieces, {
+      gh: deps.gh,
+      mint,
+      labels,
+    }),
+    stopped,
+  };
 }
 
-// Whether the command succeeded: nothing blocked, and in `check` nothing missing.
-export function reportPasses({ mode, pieces }: Report) {
-  return pieces.every(
-    ({ status }) =>
-      status !== "blocked" && (mode !== "check" || status !== "missing")
-  );
+// Whether the command succeeded: every piece present, or fixed.
+export function reportPasses({ pieces }: Report) {
+  return pieces.every(({ status }) => ["present", "fixed"].includes(status));
 }

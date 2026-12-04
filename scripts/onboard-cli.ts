@@ -1,5 +1,6 @@
-// `npm run onboard -- <owner/repo> --check [--json]`: prints the onboarding report (`scripts/onboard.ts`) and
-// sets the exit code: 0 when every piece is present, 1 when any is missing or blocked, 2 for a usage error.
+// `npm run onboard -- <owner/repo> [--check] [--json]`: fixes what is missing (or, with `--check`, only reports it),
+// prints the onboarding report (`scripts/onboard.ts`) and sets the exit code: 0 when every piece is present or fixed,
+// 1 when any is missing or blocked, 2 for a usage error.
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createGhRunner } from "../coordinator/gh.ts";
@@ -11,7 +12,7 @@ import {
   type Report,
 } from "./onboard.ts";
 
-const USAGE = "Usage: npm run onboard -- <owner/repo> --check [--json]\n";
+const USAGE = "Usage: npm run onboard -- <owner/repo> [--check] [--json]\n";
 
 function format({ repository, mode, pieces, stopped }: Report) {
   const lines = [`Onboarding ${mode} for ${repository}`];
@@ -36,13 +37,16 @@ export async function runOnboardCli(
     !repository ||
     !/^[\w.-]+\/[\w.-]+$/u.test(repository) ||
     extra.length ||
-    !flags.includes("--check") ||
     flags.some((flag) => !["--check", "--json"].includes(flag))
   ) {
     write(USAGE);
     return 2;
   }
-  const report = await onboard(repository, "check", { gh, fetch });
+  const report = await onboard(
+    repository,
+    flags.includes("--check") ? "check" : "fix",
+    { gh, fetch }
+  );
   write(
     flags.includes("--json")
       ? `${JSON.stringify(report, undefined, 2)}\n`
@@ -65,7 +69,7 @@ if (
     })
     .catch((error: unknown) => {
       console.error(
-        error instanceof Error ? error.message : "Onboarding check failed"
+        error instanceof Error ? error.message : "Onboarding failed"
       );
       process.exitCode = 1;
     });

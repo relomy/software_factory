@@ -1,16 +1,25 @@
-// `npm run onboard -- <owner/repo> --check`: prints the report and sets the exit code, over the gh fake and the
+// `npm run onboard -- <owner/repo> [--check]`: prints the report and sets the exit code, over the gh fake and the
 // GitHub App fake.
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { runOnboardCli } from "./onboard-cli.ts";
-import { assertNoWrites, repository, served } from "./onboard-fixture.ts";
+import {
+  assertNoWrites,
+  repository,
+  served,
+  writeDispatchToken,
+} from "./onboard-fixture.ts";
 
 async function cli(
   t: TestContext,
   args: string[],
-  options: Parameters<typeof served>[1] = {}
+  options: Parameters<typeof served>[1] = {},
+  dispatchToken = false
 ) {
   const fixture = await served(t, options);
+  const token = dispatchToken
+    ? await writeDispatchToken(fixture.home)
+    : undefined;
   let output = "";
   const code = await runOnboardCli(args, {
     gh: fixture.gh,
@@ -19,7 +28,7 @@ async function cli(
       output += text;
     },
   });
-  return { ...fixture, code, output };
+  return { ...fixture, code, output, token };
 }
 
 test("--check exits zero and prints every piece present for an onboarded repository", async (t) => {
@@ -93,10 +102,44 @@ test("no secret value reaches the output or a gh argument", async (t) => {
   }
 });
 
+test("without --check it fixes what is missing, prints it fixed and exits zero", async (t) => {
+  for (const args of [[repository], [repository, "--json"]]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each run has its own fakes.
+    const run = await cli(t, args, { labels: [], secrets: [] }, true);
+
+    assert.equal(run.code, 0);
+    assert.match(run.output, /fixed/u);
+    assert.ok(
+      run.token && !run.output.includes(run.token),
+      "no dispatch token in output"
+    );
+    if (args.length === 1) {
+      assert.match(run.output, /Onboarding fix for relomy\/served/u);
+      assert.match(run.output, /fixed\s+request-labels/u);
+      assert.match(run.output, /fixed\s+dispatch-secret/u);
+    }
+  }
+});
+
+test("without --check it exits non-zero when a piece is blocked", async (t) => {
+  const run = await cli(t, [repository, "--json"], { secrets: [] });
+
+  assert.equal(run.code, 1);
+  const report = JSON.parse(run.output) as {
+    mode: string;
+    pieces: { piece: string; status: string }[];
+  };
+  assert.equal(report.mode, "fix");
+  assert.equal(
+    report.pieces.find(({ piece }) => piece === "dispatch-secret")?.status,
+    "blocked"
+  );
+});
+
 for (const args of [
   [],
   ["not-a-repository", "--check"],
-  [repository],
+  [repository, "--fix"],
   [repository, "--check", "--fix"],
 ]) {
   test(`refuses ${JSON.stringify(args)} before any GitHub call`, async (t) => {
@@ -105,7 +148,7 @@ for (const args of [
     assert.equal(run.code, 2);
     assert.match(
       run.output,
-      /Usage: npm run onboard -- <owner\/repo> --check/u
+      /Usage: npm run onboard -- <owner\/repo> \[--check\] \[--json\]/u
     );
     assert.deepEqual(run.gh.calls, []);
     assert.deepEqual(run.app.requests, []);
