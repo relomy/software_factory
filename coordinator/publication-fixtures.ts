@@ -26,7 +26,8 @@ interface ReadyRequest {
 
 export type Call = [string, TrackerRequest];
 
-// What the publication tests read of the saved run `runTask` returns, which the engine types as `{}`.
+// What the publication tests read of the saved run `runTask` returns. `SavedRun` leaves `blocker`, `questions`,
+// `prTitle` and the pull request's number unchecked, so the tests name them here.
 export interface RunView {
   status?: string;
   blocker?: string;
@@ -37,7 +38,7 @@ export interface RunView {
   publication?: {
     branch?: string;
     commit?: string;
-    pullRequest?: { number?: number };
+    pullRequest?: { number?: number } | null;
   };
 }
 

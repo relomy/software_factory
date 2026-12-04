@@ -65,12 +65,13 @@ export function resolveMainTip({ repositoryPath }: { repositoryPath: string }) {
   }
 }
 
+// Returns the saved run once it has ended; a run that fails throws instead.
 export async function runTask(
   task: RunTaskInput,
   phaseRunner: PhaseRunner,
   stateDirectory = defaultStateDirectory(),
   options: RunTaskOptions = {}
-) {
+): Promise<SavedRun> {
   const {
     signal,
     startFromMain,

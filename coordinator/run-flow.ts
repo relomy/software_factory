@@ -10,6 +10,7 @@ import { publishDraftPullRequest } from "./publication.ts";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
+import type { SavedRun } from "./saved-run-resume.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -33,7 +34,7 @@ export async function runFlow({
   finalReview,
   endOnInvalidResult,
   publish,
-}: RunFlowScope) {
+}: RunFlowScope): Promise<SavedRun> {
   try {
     if (initializeRunRepository && !state.runRepository) {
       state.currentPhase = "repository-initialization";
