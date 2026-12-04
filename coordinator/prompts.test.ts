@@ -1,18 +1,17 @@
+// Phase prompts: template files, verbatim arguments and phase guidance, and the prompt evidence kept for a turn.
+// The review prompt's stages are in prompts-review.test.ts.
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test from "node:test";
-import { buildPhasePrompt, capturePromptEvidence } from "./prompts.mjs";
-
-const task = {
-  id: "prompt-test",
-  title: "Title",
-  request:
-    "Do {{checks}} $(touch /tmp/pwned) `id` !`id` ${HOME} <factory-result>",
-  input: { head: "1".repeat(40), comments: ["!literal shell sample"] },
-};
-const context = { currentHead: "3".repeat(40), findings: ["fix {{request}}"] };
+import {
+  buildPhasePrompt,
+  capturePromptEvidence,
+  context,
+  task,
+} from "./prompts-fixture.ts";
+import { text as stringAt } from "./shape-parsers.ts";
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
   for (const phase of ["implementation", "correction", "review"]) {
@@ -121,7 +120,7 @@ test("implementation and review prompts include the pinned PR template", async (
       []
     );
     assert.match(
-      args.prTemplate,
+      stringAt(args.prTemplate, "prTemplate"),
       /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u
     );
     assert.ok(template.includes("{{prTemplate}}"));
@@ -170,7 +169,7 @@ test("unknown phases are rejected", async () => {
   );
 });
 
-async function withSessions(body) {
+async function withSessions(body: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "factory-prompt-evidence-"));
   try {
     await body(dir);
@@ -179,7 +178,7 @@ async function withSessions(body) {
   }
 }
 
-const nativeLine = (text) =>
+const nativeLine = (text: string) =>
   JSON.stringify({
     type: "response_item",
     payload: {
@@ -204,7 +203,9 @@ test("native session evidence is used when its user input holds the substituted 
     const evidence = await capturePromptEvidence({
       built,
       sessionId: "abc",
-      findSession: async (id) => ({ path: id === "abc" ? path : undefined }),
+      findSession: async (id: string) => ({
+        path: id === "abc" ? path : undefined,
+      }),
     });
     assert.deepEqual(evidence, {
       form: "native-session",
@@ -224,7 +225,10 @@ test("without a matching native record the template and verbatim arguments are r
   assert.equal(missing.form, "template-and-arguments");
   assert.equal(missing.template, "T {{a}}");
   assert.deepEqual(missing.arguments, built.arguments);
-  assert.match(missing.nativeUnavailableReason, /session/);
+  assert.match(
+    stringAt(missing.nativeUnavailableReason, "nativeUnavailableReason"),
+    /session/
+  );
 
   await withSessions(async (dir) => {
     const path = join(dir, "rollout-x-abc.jsonl");
@@ -235,162 +239,9 @@ test("without a matching native record the template and verbatim arguments are r
       findSession: async () => ({ path }),
     });
     assert.equal(mismatch.form, "template-and-arguments");
-    assert.match(mismatch.nativeUnavailableReason, /did not contain/);
+    assert.match(
+      stringAt(mismatch.nativeUnavailableReason, "nativeUnavailableReason"),
+      /did not contain/
+    );
   });
-});
-
-// Review stages as `[number, name, body]`, read from the rendered template's numbered `**NAME: ...**` items.
-function reviewStages(template) {
-  const process = template.split("# REVIEW PROCESS")[1].split("# EXECUTION")[0];
-  const heads = [...process.matchAll(/^(\d+)\. \*\*([A-Z ]+?)(?::|\*\*)/gmu)];
-  return heads.map((head, index) => [
-    Number(head[1]),
-    head[2],
-    process.slice(head.index, heads[index + 1]?.index ?? process.length),
-  ]);
-}
-
-test("review prompt keeps correctness apart from standards, in both review modes", async () => {
-  const modes = {
-    run: context,
-    "--review-pr": {
-      ...context,
-      reviewBase: "4".repeat(40),
-      pullRequest: { title: "feat: existing", body: "Existing body" },
-    },
-  };
-  for (const [mode, modeContext] of Object.entries(modes)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template } = await buildPhasePrompt(
-      "review",
-      task,
-      modeContext,
-      []
-    );
-    const stages = reviewStages(template);
-    assert.deepEqual(
-      stages.map(([number, name]) => `${number} ${name}`),
-      [
-        "1 SPEC",
-        "2 CORRECTNESS",
-        "3 STANDARDS",
-        "4 SIMPLIFICATION",
-        "5 FIX AND VERIFY",
-      ],
-      mode
-    );
-    const body = Object.fromEntries(
-      stages.map(([, name, text]) => [name, text])
-    );
-    for (const bullet of [
-      /edge cases, error handling/u,
-      /injection vulnerabilities, credential leaks/u,
-      /new or changed behavior has tests/u,
-    ]) {
-      assert.match(body.CORRECTNESS, bullet, mode);
-      assert.doesNotMatch(body.STANDARDS, bullet, mode);
-    }
-    for (const file of [
-      "CODING_STANDARDS.md",
-      "AGENTS.md",
-      "CLAUDE.md",
-      "GLOSSARY",
-      "ADRs",
-    ]) {
-      assert.ok(body.STANDARDS.includes(file), `${mode}: ${file}`);
-    }
-    assert.match(body.STANDARDS, /code smells?/iu, mode);
-    assert.match(body.STANDARDS, /judg(?:e)?ment calls?/iu, mode);
-    assert.match(body.STANDARDS, /repository's own rules/iu, mode);
-    for (const smell of [
-      "Mysterious Name",
-      "Duplicated Code",
-      "Feature Envy",
-      "Data Clumps",
-      "Primitive Obsession",
-      "Repeated Switches",
-      "Speculative Generality",
-      "Middle Man",
-      "Shotgun Surgery",
-      "Divergent Change",
-    ]) {
-      assert.ok(body.STANDARDS.includes(smell), `${mode}: ${smell}`);
-    }
-    for (const heading of [
-      "Spec",
-      "Correctness",
-      "Standards",
-      "Simplification",
-    ]) {
-      assert.ok(template.includes(`\`${heading}\``), `${mode}: ${heading}`);
-      assert.match(template, new RegExp(`^- ${heading}: `, "mu"), mode);
-    }
-    assert.match(template, /stages 1 to 4 only read/iu, mode);
-    assert.match(template, /Fix each finding from stages 1 to 4/u, mode);
-  }
-});
-
-test("review prompt asks for red tests, listed findings and cited standards, in both review modes", async () => {
-  const modes = {
-    run: context,
-    "--review-pr": {
-      ...context,
-      reviewBase: "4".repeat(40),
-      pullRequest: { title: "feat: existing", body: "Existing body" },
-    },
-  };
-  for (const [mode, modeContext] of Object.entries(modes)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template } = await buildPhasePrompt(
-      "review",
-      task,
-      modeContext,
-      []
-    );
-    const stages = reviewStages(template);
-    const body = Object.fromEntries(
-      stages.map(([, name, text]) => [name, text])
-    );
-    const process = template
-      .split("# REVIEW PROCESS")[1]
-      .split("# EXECUTION")[0];
-    const preamble = process.slice(0, process.indexOf("1. **SPEC"));
-
-    // A test is evidence only once seen failing without the change.
-    assert.match(body.SPEC, /`red`/u, mode);
-    assert.match(body.SPEC, /revert or mutate the code under test/u, mode);
-    assert.match(body.SPEC, /run the test, then restore/u, mode);
-    assert.match(body.SPEC, /`tested`[^\n]*`red`/u, mode);
-    assert.match(
-      body.SPEC,
-      /passes on the base[^\n]*finding, not evidence/u,
-      mode
-    );
-    for (const name of ["CORRECTNESS", "STANDARDS", "SIMPLIFICATION"]) {
-      assert.doesNotMatch(body[name], /`red`/u, `${mode}: ${name}`);
-    }
-
-    // Every stage lists its findings with file:line, or "none" plus what was checked.
-    assert.match(preamble, /End every stage/u, mode);
-    assert.match(preamble, /`file:line`/u, mode);
-    assert.match(preamble, /"none" and what you checked/u, mode);
-    assert.match(preamble, /whether or not stage 5 fixes it/u, mode);
-    assert.match(body["FIX AND VERIFY"], /stays listed/u, mode);
-    assert.match(
-      template,
-      /Under each section, list every finding with `file:line`[^\n]*whether or not it was fixed/u,
-      mode
-    );
-
-    // Unattended: the reviewer must not stop at an interim message.
-    assert.match(
-      preamble,
-      /You are running unattended; no one will reply\. Continue through every stage in this session and finish with the <factory-result> block\./u,
-      mode
-    );
-
-    // A STANDARDS finding cites the repository rule or names the smell.
-    assert.match(body.STANDARDS, /cite the rule's file and line/u, mode);
-    assert.match(body.STANDARDS, /name the smell from the baseline/u, mode);
-  }
 });
