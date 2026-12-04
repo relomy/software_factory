@@ -41,25 +41,22 @@ export interface RunAdmission {
   stateDirectory: string;
 }
 
-// `kind` is an in-memory discriminant, never persisted: derived from `--review-pr`, it says whether the task has its
-// head yet. A PR-head review has none until `resolveReviewPullRequest` reads the pull request; any other run has it
-// (`loadTask` and `startingCommit` supply it). The exception is `--recover-publication`, whose `head` is the saved
-// record's `inputIdentity?.head` and can be undefined; `resolveExecutionInputs` never reads it there, because its
-// `resumeChecks || resumePublication` branch comes first.
+// `kind` is an in-memory discriminant, never persisted: it says whether this task is an ordinary run, a PR-head review,
+// or publication recovery. Reviews and publication recovery can lack a head; recovery resumes saved checks and does not
+// read the task head in `resolveExecutionInputs`.
 export type Admission = Omit<RunAdmission, "task"> &
   (
     | { kind: "run"; task: AdmittedTask & { input: { head: string } } }
+    | { kind: "publication-recovery"; task: AdmittedTask }
     | { kind: "review"; task: AdmittedTask }
   );
 
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
-// Four non-null assertions and one narrowing assertion, each a link the types cannot express across separate values (a
+// Three non-null assertions, each a link the types cannot express across separate values (a
 // runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
 // both require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage; the issue fetch
-// runs only under `--issue`), `recoveryTaskId!` (a
-// saved publication exists only when `recoveryTaskId` read it), `options.task!` (a run with no prebuilt `request` and no
-// `--issue` has `--task`: validateRunOptions refuses it otherwise), and the "run" task's head (present, except under
-// `--recover-publication`; see `Admission`).
+// runs only under `--issue`), and `options.task!` (a run with no prebuilt `request` and no `--issue` has `--task`:
+// validateRunOptions refuses it otherwise).
 export async function admitRun(
   options: RunOptions,
   request: { task: AdmittedTask } | undefined,
@@ -174,7 +171,7 @@ export async function admitRun(
     ? request.task
     : savedPublication
       ? {
-          id: recoveryTaskId!,
+          id: savedPublication.taskId,
           title: savedPublication.inputIdentity?.title,
           request: savedPublication.inputIdentity?.request,
           input: {
@@ -219,10 +216,17 @@ export async function admitRun(
   };
   if (options.reviewPullRequest !== undefined)
     return { ...admission, kind: "review", task };
-  // The narrowing assertion named above.
+  if (resumePublication)
+    return { ...admission, kind: "publication-recovery", task };
+  if (task.input.head === undefined)
+    throw new Error("Run admission requires a task head");
+  const headedTask = {
+    ...task,
+    input: { ...task.input, head: task.input.head },
+  };
   return {
     ...admission,
     kind: "run",
-    task: task as AdmittedTask & { input: { head: string } },
+    task: headedTask,
   };
 }
