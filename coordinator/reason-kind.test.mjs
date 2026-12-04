@@ -7,7 +7,8 @@ import { runTask } from "./engine.ts";
 
 // One assertion per `finish(..., "needs-human")` call in the engine: the ended state carries the reason
 // kind. Calls that need a published pull request (final checks, reviewer question, invalid PR text) are
-// asserted in final-review.test.mjs next to their existing scenarios.
+// asserted in final-review-checks.test.ts, final-review.test.ts and final-review-pr-text.test.ts next to their
+// existing scenarios.
 
 const task = {
   id: "pilot-task",
