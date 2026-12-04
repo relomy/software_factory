@@ -256,6 +256,9 @@ export async function writerAccess(
           ...options,
           env: {
             ...options.env,
+            // Unattended, gh logs each API request and response to stderr (its token redacted). This boundary
+            // discards that text; the runner keeps only GitHub's request ID from it, for the failure reason.
+            ...(unattended ? { GH_DEBUG: "api" } : {}),
             GH_TOKEN: token,
             GITHUB_TOKEN: "",
             GH_ENTERPRISE_TOKEN: "",

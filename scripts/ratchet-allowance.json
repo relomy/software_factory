@@ -1,13 +1,5 @@
 {
-  "coordinator/abandon-processes.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/abandon.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/abandon.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/actions-summary.mjs": {
@@ -260,10 +252,6 @@
   "coordinator/factory-config.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
-  },
-  "coordinator/final-review.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
   },
   "coordinator/fixture-runner.mjs": {
     "typescript-only": 1

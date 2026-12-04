@@ -2,8 +2,10 @@
 // installation on the run's one repository, and exchange the JWT for an installation token scoped to that
 // repository and the operation's permissions, then read the App bot's user id. Private to
 // `coordinator/writer-access.mjs`.
-// No token, JWT, key or response text ever enters an error: failures name only a stage and a closed reason.
+// No token, JWT, key or response text ever enters an error: failures name only a stage, a closed reason and GitHub's
+// request ID.
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
+import { githubRequestId } from "../github-request-id.ts";
 
 // Each operation's permission subset, from the table in docs/ci.md; `metadata: read` is implied. Never
 // Administration, Workflows or Actions.
@@ -36,7 +38,7 @@ export interface GithubAppSettings {
 export type Fetch = (
   input: string,
   init: RequestInit
-) => Promise<Pick<Response, "ok" | "status" | "json">>;
+) => Promise<Pick<Response, "ok" | "status" | "json" | "headers">>;
 
 // The App flags of one writer request, validated before any file or GitHub access; undefined without them.
 export function githubAppSettings(
@@ -161,14 +163,22 @@ export async function mintInstallationToken({
     } catch {
       throw appFailure(stage, repository, "request failed");
     }
+    const requestId = githubRequestId(
+      response.headers.get("x-github-request-id")
+    );
+    const id = requestId ? `; request-id=${requestId}` : "";
     if (response.status === 404 && stage === "installation lookup")
       throw appFailure(
         stage,
         repository,
-        `the App is not installed on ${repository}`
+        `the App is not installed on ${repository}${id}`
       );
     if (!response.ok)
-      throw appFailure(stage, repository, `HTTP status ${response.status}`);
+      throw appFailure(
+        stage,
+        repository,
+        `HTTP status ${response.status}${id}`
+      );
     try {
       return (await response.json()) as T;
     } catch {
