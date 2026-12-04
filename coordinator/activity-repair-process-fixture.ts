@@ -21,6 +21,7 @@ import { contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.ts";
 import type { ExecutionRecord } from "./execution-run.ts";
 import { waitForFile } from "./file-barrier.ts";
+import { gitChildEnv } from "./git-env.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 /** How a child process ended and what it printed. */
@@ -96,6 +97,7 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, {
     cwd,
     encoding: "utf8",
+    env: gitChildEnv(),
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 
@@ -141,6 +143,7 @@ export async function withFixture(
       args,
       { barriers = [], env = {} } = {}
     ) => {
+      const activityStart = git(source, "rev-parse", "main");
       const proc = spawn(process.execPath, [script, ...args], {
         env: {
           ...process.env,
@@ -149,7 +152,7 @@ export async function withFixture(
           ACTIVITY_NAME: name,
           ACTIVITY_BARRIERS: barriers.join(","),
           ACTIVITY_SOURCE: source,
-          ACTIVITY_START: git(source, "rev-parse", "main"),
+          ACTIVITY_START: activityStart,
           ...env,
         },
         stdio: ["ignore", "pipe", "pipe"],
