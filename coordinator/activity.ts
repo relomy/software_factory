@@ -217,17 +217,18 @@ export async function admitActivity({
       budgetMs,
     });
     if (outcome.status === "failed" || outcome.status === "unknown") {
-      const operation = want === "present" ? "add" : "removal";
-      const detail = outcome.detail ? `: ${outcome.detail}` : "";
-      // The labels never gate execution (ADR 0007), so correcting them is a manual edit in GitHub.
-      const correction =
-        want === "present" ? `add the ${label}` : `remove the stale ${label}`;
+      // Labels never gate execution (ADR 0007): fix them by hand; a clear at admission depends on the final outcome.
+      const atAdmission = label === ATTENTION_LABEL && !ended;
+      const operation = `${want === "present" ? "add" : "removal"}${atAdmission ? " at admission" : ""}`;
+      const correction = atAdmission
+        ? `keep the ${label} label in GitHub only if the final saved outcome needs attention, and remove it otherwise`
+        : `${want === "present" ? "add the" : "remove the stale"} ${label} label in GitHub`;
       const repair =
-        ended || label === ATTENTION_LABEL
-          ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction} label in GitHub`
+        ended || atAdmission
+          ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction}`
           : "";
       warn(
-        `Activity label ${label} ${operation} ${outcome.status}${detail}; execution is unaffected${repair}`
+        `Activity label ${label} ${operation} ${outcome.status}${outcome.detail ? `: ${outcome.detail}` : ""}; execution is unaffected${repair}`
       );
     }
     return outcome;

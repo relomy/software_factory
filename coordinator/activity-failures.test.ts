@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { outcomeOf } from "./activity-fixtures.mjs";
+import { outcomeOf, scenario } from "./activity-fixtures.mjs";
 import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";
@@ -244,4 +244,40 @@ test("a failed removal tells the operator to remove the stale label in GitHub, w
       /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u
     );
     assert.doesNotMatch(warning, /coordinator\/cli\.ts|--unattended|--writer/u);
+  }));
+
+test("a failed attention clear at admission defers the correction to the final outcome, which can need the label", () =>
+  withDirectories(async ({ state }) => {
+    const attention = "agent:needs-attention";
+    const tracker = fakeTracker({
+      labels: ["bug", attention],
+      hooks: {
+        remove: (call, labels) => {
+          const { label } = labelChange(call);
+          if (label === attention) throw new Error("remove refused");
+          labels.splice(labels.indexOf(label), 1);
+        },
+      },
+    });
+    const { activity, warnings } = request(state, tracker, {
+      clearAttention: true,
+    });
+    const result = await runWith(state, { activity }, scenario("needs-human"));
+    assert.equal(result.status, "needs-human");
+    // The final outcome needs attention and its label is in place.
+    assert.deepEqual(tracker.labels, ["bug", attention]);
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.attentionSync?.operation, "add");
+    assert.match(
+      String(saved.activity?.attentionSync?.status),
+      /^(confirmed|unchanged)$/u
+    );
+    // The only warning is the admission one, and it gives no unconditional removal.
+    assert.equal(warnings.length, 1);
+    const warning = warnings.join("\n");
+    assert.match(
+      warning,
+      /^Activity label agent:needs-attention removal at admission failed: .*; execution is unaffected; after `status` shows the execution ended \(or after `abandon`\), keep the agent:needs-attention label in GitHub only if the final saved outcome needs attention, and remove it otherwise$/u
+    );
+    assert.doesNotMatch(warning, /remove the stale/u);
   }));
