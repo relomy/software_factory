@@ -303,6 +303,19 @@ from the owner before it consumes the label. To exercise automatic
 forwarding instead, remove and reapply the label after both workflows and
 credentials are in place.
 
+#### Onboarding check
+
+`npm run onboard -- <owner/repo> --check` reports, read-only, whether a source
+repository has each onboarding piece: the `relomy-factory` installation, a valid
+`.factory.json` on its default branch, the five `agent:*` request labels and the
+`FACTORY_DISPATCH_TOKEN` secret (by name; GitHub never returns its value). Each
+piece is present, missing or blocked, with a fix hint. A missing installation or
+`.factory.json` stops the check before anything else is read. The command reads
+the App settings from the `FACTORY_APP_*` variables above with the operator's
+`gh`, looks up the installation through the writer's App token minting, and
+exits non-zero when anything is missing or blocked. `--json` prints the report as
+JSON for scripts.
+
 ### Request labels
 
 Apply `agent:implement` or `agent:explore` to an issue to request Implement or Explore. The workflow checks the request label because the operator and the writer credential can share an actor. Coordinator writes to `agent:in-progress` never match these requests.

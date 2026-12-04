@@ -10,12 +10,15 @@ import {
 } from "./writer-failure.mjs";
 import { isSandboxReadable } from "./writer-access/sandbox-read-roots.ts";
 import {
+  APP_NOT_INSTALLED,
   githubAppSettings,
   mintInstallationToken,
   parseAppKey,
 } from "./writer-access/github-app.ts";
 
 export { isSandboxReadable };
+// The onboarding command's read-only installation lookup (`scripts/onboard.ts`) mints through the same code.
+export { APP_NOT_INSTALLED, mintInstallationToken, parseAppKey };
 
 function assertGitAuth(repositoryPath) {
   // GIT_CONFIG redirects `git config` itself, hiding the transport repository's config.

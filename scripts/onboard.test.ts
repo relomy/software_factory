@@ -1,0 +1,119 @@
+// The onboarding command's read-only `--check` report, driven over the gh fake and the GitHub App fake.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { assertNoWrites, repository, served } from "./onboard-fixture.ts";
+import { onboard } from "./onboard.ts";
+
+test("check reports every piece of an onboarded repository present, with zero writes", async (t) => {
+  const fixture = await served(t);
+
+  const report = await onboard(repository, "check", fixture);
+
+  assert.deepEqual(
+    report.pieces.map(({ piece, status }) => ({ piece, status })),
+    [
+      { piece: "app-installation", status: "present" },
+      { piece: "factory-config", status: "present" },
+      { piece: "request-labels", status: "present" },
+      { piece: "dispatch-secret", status: "present" },
+    ]
+  );
+  assert.equal(report.stopped, false);
+  assert.deepEqual(fixture.app.violations, []);
+  assertNoWrites(fixture);
+});
+
+test("check stops at a missing App installation and gives the App's install-settings URL", async (t) => {
+  const fixture = await served(t, { app: { installedOn: ["relomy/other"] } });
+
+  const report = await onboard(repository, "check", fixture);
+
+  assert.equal(report.stopped, true);
+  assert.equal(report.pieces.length, 1);
+  const [installation] = report.pieces;
+  assert.equal(installation?.piece, "app-installation");
+  assert.equal(installation?.status, "missing");
+  assert.match(
+    installation?.hint ?? "",
+    /https:\/\/github\.com\/apps\/factory-fixture\/installations\/new/u
+  );
+  assert.ok(
+    !fixture.gh.calls.some(({ args }) => args.join(" ").includes(repository)),
+    "no read of the repository after the precondition failed"
+  );
+  assertNoWrites(fixture);
+});
+
+test("check reports a failing installation lookup as blocked and stops", async (t) => {
+  const fixture = await served(t, {
+    app: { installedOn: [repository], installationStatus: 500 },
+  });
+
+  const report = await onboard(repository, "check", fixture);
+
+  assert.equal(report.stopped, true);
+  assert.deepEqual(
+    report.pieces.map(({ piece, status }) => ({ piece, status })),
+    [{ piece: "app-installation", status: "blocked" }]
+  );
+  assert.match(report.pieces[0]?.detail ?? "", /HTTP status 500/u);
+});
+
+for (const { name, config, problem } of [
+  { name: "missing", config: undefined, problem: /file is missing/u },
+  {
+    name: "invalid",
+    config: JSON.stringify({ setup: ["npm ci"] }),
+    problem: /"checks" must be a non-empty array/u,
+  },
+]) {
+  test(`check stops at a ${name} .factory.json with the problem and a pointer to the target-repos doc`, async (t) => {
+    const fixture = await served(t, { config });
+
+    const report = await onboard(repository, "check", fixture);
+
+    assert.equal(report.stopped, true);
+    assert.deepEqual(
+      report.pieces.map(({ piece, status }) => ({ piece, status })),
+      [
+        { piece: "app-installation", status: "present" },
+        { piece: "factory-config", status: "missing" },
+      ]
+    );
+    const [, config_] = report.pieces;
+    assert.match(config_?.detail ?? "", /\.factory\.json at c0ffee1/u);
+    assert.match(config_?.detail ?? "", problem);
+    assert.match(config_?.hint ?? "", /docs\/coordinator\/target-repos\.md/u);
+    assert.ok(
+      !fixture.gh.calls.some(({ args }) =>
+        /\/labels|\/actions\//u.test(args.join(" "))
+      ),
+      "nothing else is read after the precondition failed"
+    );
+    assertNoWrites(fixture);
+  });
+}
+
+test("check reports missing request labels and a missing dispatch secret with fix hints", async (t) => {
+  const fixture = await served(t, {
+    labels: ["bug", "agent:implement", "agent:review"],
+    secrets: ["OTHER_SECRET"],
+  });
+
+  const { pieces, stopped } = await onboard(repository, "check", fixture);
+
+  const [labels, secret] = pieces.slice(2);
+  assert.equal(stopped, false);
+  assert.equal(labels?.status, "missing");
+  assert.match(
+    labels?.detail ?? "",
+    /agent:explore, agent:in-progress, agent:needs-attention/u
+  );
+  assert.match(labels?.hint ?? "", /gh label create .* --repo relomy\/served/u);
+  assert.equal(secret?.status, "missing");
+  assert.match(
+    secret?.hint ?? "",
+    /gh secret set FACTORY_DISPATCH_TOKEN --repo relomy\/served/u
+  );
+  assertNoWrites(fixture);
+});
