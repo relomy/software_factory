@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitChildEnv } from "./git-env.ts";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -11,11 +12,10 @@ export const run = (cwd: string, ...args: string[]) =>
   execFileSync(
     "git",
     ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
+    { encoding: "utf8", env: gitChildEnv() }
   ).trim();
 export const git = (cwd: string, ...args: string[]) => run(cwd, ...args);
 
-// A source repository (`.gitignore` as given, plus tracked `files`) and a task worktree on a branch of it.
 // `provisionSandboxHooks` is untyped JavaScript whose outcomes do not share their fields; the tests read each
 // field as `unknown`.
 export type HooksOutcome = Record<string, unknown>;
@@ -25,6 +25,8 @@ interface FixtureOptions {
   files?: Record<string, string>;
   hooksPath?: string;
 }
+
+// A source repository (`.gitignore` as given, plus tracked `files`) and a task worktree on a branch of it.
 
 export async function fixture({
   ignore = "",

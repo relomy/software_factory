@@ -91,7 +91,9 @@ export const setupFailed = (setupFailure: Record<string, unknown>) => ({
 
 export const unknownFailure = (checks: AttributedChecks) => {
   assert.equal(checks.failures.length, 1);
-  const { attribution, reason, evidence } = checks.failures[0]!;
+  const failure = checks.failures[0];
+  assert.ok(failure);
+  const { attribution, reason, evidence } = failure;
   assert.equal(attribution, "unknown");
   return { reason, evidence };
 };

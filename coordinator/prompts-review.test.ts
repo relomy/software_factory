@@ -7,14 +7,19 @@ import { buildPhasePrompt, context, task } from "./prompts-fixture.ts";
 // Review stages as `[number, name, body]`, read from the rendered template's numbered `**NAME: ...**` items.
 function reviewStages(template: string): [number, string, string][] {
   const process = template
-    .split("# REVIEW PROCESS")[1]!
-    .split("# EXECUTION")[0]!;
+    .split("# REVIEW PROCESS")[1]
+    ?.split("# EXECUTION")[0];
+  assert.ok(process !== undefined, "the review process section");
   const heads = [...process.matchAll(/^(\d+)\. \*\*([A-Z ]+?)(?::|\*\*)/gmu)];
-  return heads.map((head, index) => [
-    Number(head[1]),
-    head[2]!,
-    process.slice(head.index, heads[index + 1]?.index ?? process.length),
-  ]);
+  return heads.map((head, index) => {
+    const name = head[2];
+    assert.ok(name !== undefined, "a stage name");
+    return [
+      Number(head[1]),
+      name,
+      process.slice(head.index, heads[index + 1]?.index ?? process.length),
+    ];
+  });
 }
 
 // The text of each stage by name. Every stage the tests read must be there: a missing one fails here, where the
