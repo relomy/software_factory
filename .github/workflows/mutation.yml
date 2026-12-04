@@ -50,6 +50,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # The snapshot's coordinator project installs with pnpm.
+          package_json_file: coordinator/package.json
       - name: Install mutation runner
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Assess the pinned selection

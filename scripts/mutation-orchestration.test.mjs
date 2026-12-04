@@ -172,8 +172,12 @@ test(
       packages: { "": { name: "x" } },
     });
     mkdirSync(join(root, "coordinator"));
-    for (const base of [".", "coordinator"]) {
-      writeFileSync(join(root, base, "package-lock.json"), lock);
+    const pnpmLock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
+    for (const [base, lockfile, content] of [
+      [".", "package-lock.json", lock],
+      ["coordinator", "pnpm-lock.yaml", pnpmLock],
+    ]) {
+      writeFileSync(join(root, base, lockfile), content);
       writeFileSync(
         join(root, base, "package.json"),
         JSON.stringify({
@@ -193,6 +197,28 @@ test(
     assert.match(result.message, /Clean test baseline failed/);
     assert.equal(existsSync(join(output, "install.log")), true);
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
+  }
+);
+
+test(
+  "a snapshot project without its lockfile fails naming the lockfile",
+  quick,
+  async (t) => {
+    const { root, git } = repository(t);
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "x", devDependencies: { left: "1.0.0" } })
+    );
+    writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
+    git("add", ".");
+    const result = await runMutation({
+      root,
+      selection: selectSnapshot(root, { mode: "staged" }),
+      output: join(directory(t), "report"),
+    });
+    assert.equal(result.status, "error");
+    assert.match(result.message, /package-lock\.json/);
+    assert.doesNotMatch(result.message, /Clean test baseline/);
   }
 );
 

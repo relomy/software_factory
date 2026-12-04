@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { projectInstall } from "./project-install.ts";
 
 // Ambient repository variables (for example from a git hook) would point git at
 // the wrong repository.
@@ -96,9 +97,10 @@ function provideDependencies(
   baseRoot: string,
   dir: string
 ): void {
-  const baseLock = lockAtBase(repo, commit, dir);
+  const { lockfile, command, args } = projectInstall(dir);
+  const baseLock = lockAtBase(repo, commit, dir, lockfile);
   if (baseLock === undefined) return;
-  const headLockPath = join(repo, dir, "package-lock.json");
+  const headLockPath = join(repo, dir, lockfile);
   const headLock = existsSync(headLockPath)
     ? readFileSync(headLockPath, "utf8")
     : undefined;
@@ -108,8 +110,7 @@ function provideDependencies(
       symlinkSync(modules, join(baseRoot, dir, "node_modules"));
     return;
   }
-  // Scripts stay off: husky's `prepare` would write hooksPath into the shared git config.
-  execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+  execFileSync(command, args, {
     cwd: join(baseRoot, dir),
     env: cleanEnv(),
     stdio: ["ignore", "ignore", "pipe"],
@@ -119,9 +120,10 @@ function provideDependencies(
 function lockAtBase(
   repo: string,
   commit: string,
-  dir: string
+  dir: string,
+  lockfile: string
 ): string | undefined {
-  const path = dir === "." ? "package-lock.json" : `${dir}/package-lock.json`;
+  const path = dir === "." ? lockfile : `${dir}/${lockfile}`;
   try {
     return git(repo, ["show", `${commit}:${path}`]);
   } catch {

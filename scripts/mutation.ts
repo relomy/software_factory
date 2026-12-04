@@ -12,6 +12,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { declaresDependencies, projectInstall } from "./project-install.ts";
 import {
   existingAncestor,
   exportSnapshot,
@@ -126,20 +127,29 @@ export async function runMutation({
       snapshot
     );
     // Install serially to avoid two npm processes competing with the test suite.
-    for (const directory of [snapshot, join(snapshot, "coordinator")]) {
-      if (existsSync(join(directory, "package-lock.json"))) {
-        // oxlint-disable-next-line no-await-in-loop -- bounded installs run serially to limit resource contention.
-        await command(
-          "npm",
-          ["ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-          directory,
-          remaining(),
-          join(
-            output,
-            directory === snapshot ? "install.log" : "coordinator-install.log"
-          )
-        );
+    for (const project of [".", "coordinator"]) {
+      const directory = join(snapshot, project);
+      const install = projectInstall(project);
+      if (!existsSync(join(directory, install.lockfile))) {
+        // A project with nothing to install needs no lockfile; one that
+        // declares dependencies would otherwise fail later as a bad baseline.
+        if (declaresDependencies(directory))
+          throw new Error(
+            `Snapshot project "${project}" declares dependencies but has no ${install.lockfile}`
+          );
+        continue;
       }
+      // oxlint-disable-next-line no-await-in-loop -- bounded installs run serially to limit resource contention.
+      await command(
+        install.command,
+        install.args,
+        directory,
+        remaining(),
+        join(
+          output,
+          project === "." ? "install.log" : "coordinator-install.log"
+        )
+      );
     }
     const outcomes = join(output, "baseline.json");
     const baselineStart = Date.now();
