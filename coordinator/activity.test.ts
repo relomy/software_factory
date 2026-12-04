@@ -18,7 +18,7 @@ import {
   taskNamed,
 } from "./activity-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";
 import type { ActivityRecord } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";

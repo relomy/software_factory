@@ -65,7 +65,6 @@ export interface ActivityRequest {
   warn?: (message: string) => void;
   budgetMs?: number;
   bookkeeping?: (diagnostic: SavedDiagnostic, save: () => unknown) => unknown;
-  unattended?: boolean;
   clearAttention?: boolean;
 }
 
@@ -220,12 +219,12 @@ export async function admitActivity({
     if (outcome.status === "failed" || outcome.status === "unknown") {
       const operation = want === "present" ? "add" : "removal";
       const detail = outcome.detail ? `: ${outcome.detail}` : "";
-      const credential = activity.unattended
-        ? ' --unattended --writer-token-file "$FACTORY_WRITER_TOKEN_FILE"'
-        : "";
+      // The labels never gate execution (ADR 0007), so correcting them is a manual edit in GitHub.
+      const correction =
+        want === "present" ? `add the ${label}` : `remove the stale ${label}`;
       const repair =
         ended || label === ATTENTION_LABEL
-          ? `; after the execution ends, run node coordinator/cli.ts repair-activity --task-id ${taskId}${credential}`
+          ? `; after \`status\` shows the execution ended (or after \`abandon\`), ${correction} label in GitHub`
           : "";
       warn(
         `Activity label ${label} ${operation} ${outcome.status}${detail}; execution is unaffected${repair}`

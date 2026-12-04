@@ -5,7 +5,7 @@ import {
   writeRequestSummary,
 } from "./actions-summary.mjs";
 
-test("the Actions summary contains repair instructions even after the writer stops", async () => {
+test("the Actions summary tells the operator to remove stale labels in GitHub even after the writer stops", async () => {
   const path = "summary.md";
   let summary;
   await writePublicationSummary({
@@ -27,7 +27,6 @@ test("the Actions summary contains repair instructions even after the writer sto
     recoverability: "available",
     next: "Resolve the blocker, then reapply agent:implement.",
     env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: path },
-    unattended: true,
     append: async (destination, content) => {
       assert.equal(destination, path);
       summary = content;
@@ -38,8 +37,9 @@ test("the Actions summary contains repair instructions even after the writer sto
   assert.match(summary, /Exact commit recoverability: available/);
   assert.match(
     summary,
-    /repair-activity --task-id github-owner-repo-issue-29 --unattended --writer-token-file/
+    /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/
   );
+  assert.doesNotMatch(summary, /repair-activity|--unattended|--writer|```/);
   assert.doesNotMatch(
     summary,
     /sensitive content|secret credential|private\/host/

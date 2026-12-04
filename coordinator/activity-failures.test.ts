@@ -5,10 +5,10 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { outcomeOf } from "./activity-fixtures.mjs";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";
-import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
+import type { FakeTracker } from "./activity-typed-fixtures.ts";
 import type { ActivityRequest } from "./activity.ts";
 // Ancillary activity failures never change a run: each failure boundary against a control run, failed
 // checkpoints, lost acknowledgements and the one observation-based retry. Shared fixture: `activity-failure-fixture.ts`.
@@ -225,4 +225,23 @@ test("a retry stops when current local facts can no longer be observed safely", 
     const { activity } = request(state, tracker);
     await runWith(state, { activity });
     assert.equal(adds, 1);
+  }));
+
+test("a failed removal tells the operator to remove the stale label in GitHub, with no command or credential", () =>
+  withDirectories(async ({ state }) => {
+    const tracker = fakeTracker({
+      hooks: {
+        remove: () => {
+          throw new Error("remove refused");
+        },
+      },
+    });
+    const { activity, warnings } = request(state, tracker);
+    await runWith(state, { activity });
+    const warning = warnings.join("\n");
+    assert.match(
+      warning,
+      /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u
+    );
+    assert.doesNotMatch(warning, /repair-activity|--unattended|--writer/u);
   }));

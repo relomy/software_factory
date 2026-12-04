@@ -78,9 +78,9 @@ export async function writerAccess(
   const file = app?.keyFile ?? flags.tokenFile;
   const fileLabel = app ? "Writer App key" : "Writer token";
   if (!unattended && !file) return { args: remaining };
-  if (!["run", "review", "explore", "repair-activity"].includes(args[0]))
+  if (!["run", "review", "explore"].includes(args[0]))
     throw new Error(
-      "Writer credential flags apply only to run, review, explore and repair-activity"
+      "Writer credential flags apply only to run, review and explore"
     );
   if (unattended && !file)
     throw new Error(

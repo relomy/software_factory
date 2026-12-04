@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { SOURCE } from "./activity-fixtures.mjs";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";
 // Which runs the engine manages: alternate and aliased state directories, skips, runs without a request, and
 // supported resumes with their source association. Shared fixture: `activity-run-fixture.ts`.

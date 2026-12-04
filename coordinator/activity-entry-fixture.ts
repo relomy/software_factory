@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
+import type { FakeTracker } from "./activity-typed-fixtures.ts";
 import { parseRecord } from "./activity-record-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import {

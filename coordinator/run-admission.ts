@@ -4,7 +4,7 @@ import { writePublicationSummary } from "./actions-summary.mjs";
 import { issueNeedsAttention } from "./activity.ts";
 import type { RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.ts";
-import { readSavedState, type HostAccess } from "./execution-inputs.ts";
+import { readSavedState } from "./execution-inputs.ts";
 import { executionRun } from "./execution-run.ts";
 import { repositorySlug } from "./host-git.ts";
 import {
@@ -64,12 +64,10 @@ export async function admitRun(
     fetchIssue,
     setRequestSummary,
     summarizeInActions,
-    hostAccess,
   }: {
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
-    hostAccess?: HostAccess;
   }
 ): Promise<Admission> {
   // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
@@ -153,7 +151,6 @@ export async function admitRun(
             issueNeedsAttention(savedPublication) ||
             publicationNeedsOperator(savedPublication),
           next: "Inspect the saved run and restore retained storage if needed before requesting recovery again.",
-          unattended: Boolean(hostAccess),
         });
       throw new Error(problem);
     }
