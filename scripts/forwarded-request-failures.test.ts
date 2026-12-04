@@ -1,0 +1,172 @@
+// A receiver GitHub call that fails names its operation, its HTTP status and GitHub's request ID, and no token.
+// The fake GitHub is a `gh` executable behind the real runner and writer session: it fails the chosen call with gh's
+// own wording and, under `GH_DEBUG=api`, gh's API debug log, which carries the request ID and the token's echo.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "../coordinator/test-git-env.ts";
+import assert from "node:assert/strict";
+import { chmod, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { openWriterSession } from "../coordinator/cli.ts";
+import { createGhRunner } from "../coordinator/gh.ts";
+import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
+import {
+  SYNTHETIC_WRITER_TOKEN,
+  git,
+  writerFixture,
+} from "../coordinator/writer-access-fixtures.ts";
+import { usesAppWriter } from "./forwarded-repos.ts";
+import { prepareForwardedRequest } from "./forwarded-request.ts";
+
+// Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
+const fakeGh = `
+const [command, path = "", ...rest] = process.argv.slice(2);
+const { FAKE_REPOSITORY: repository, FAKE_LABEL: label, FAKE_FAIL_AT: failAt, FAKE_REQUEST_ID: requestId } = process.env;
+const issue = \`repos/\${repository}/issues/5\`;
+const ref = { repo: { full_name: repository } };
+const labeled = { id: 41, event: "labeled", created_at: "2026-12-04T00:00:00Z", actor: { login: "relomy" }, label: { name: label } };
+const routes = {
+  "api user": ["user", "relomy\\n"],
+  "read issue": [issue, JSON.stringify({ state: "open", labels: [{ name: label }], ...(label === "agent:review" ? { pull_request: {} } : {}) })],
+  "read pull request": [\`repos/\${repository}/pulls/5\`, JSON.stringify({ head: ref, base: ref })],
+  "read label events": [\`\${issue}/events\`, JSON.stringify([[labeled]])],
+  "delete label": [\`\${issue}/labels/\${label}\`, ""],
+};
+const [operation, [, body]] = Object.entries(routes).find(([, [route]]) => route === path) ?? ["unexpected", [, ""]];
+if (command !== "api" || operation === "unexpected" || (operation === "delete label") !== rest.includes("DELETE")) {
+  process.stderr.write("unexpected call");
+  process.exit(2);
+}
+if (operation !== failAt) {
+  process.stdout.write(body);
+  process.exit(0);
+}
+if (process.env.GH_DEBUG === "api")
+  process.stderr.write(\`> GET /\${path} HTTP/1.1\\n> Authorization: token \${process.env.GH_TOKEN}\\n\\n< HTTP/1.1 403 Forbidden\\n\${requestId ? \`< X-Github-Request-Id: \${requestId}\\n\` : ""}\\n{"message":"Resource not accessible by integration"}\\n\\n\`);
+process.stderr.write("gh: Resource not accessible by integration (HTTP 403)\\n");
+process.exit(1);
+`;
+
+async function failingRequest(
+  t: TestContext,
+  {
+    repository,
+    operation,
+    failAt,
+    requestId,
+  }: {
+    repository: string;
+    operation: string;
+    failAt: string;
+    requestId?: string;
+  }
+) {
+  const f = await writerFixture(t);
+  const script = join(f.root, "gh");
+  await writeFile(script, `#!${process.execPath}\n${fakeGh}`);
+  await chmod(script, 0o700);
+  const gh = createGhRunner({
+    command: script,
+    env: {
+      FAKE_REPOSITORY: repository,
+      FAKE_LABEL: `agent:${operation}`,
+      FAKE_FAIL_AT: failAt,
+      FAKE_REQUEST_ID: requestId ?? "",
+    },
+  });
+  const app = fakeGithubApp({ installedOn: [repository] });
+  const usesApp = usesAppWriter(repository, operation);
+  const writer = usesApp
+    ? {
+        FORWARDED_APP_KEY_FILE: await app.writeKey(f.privateDirectory),
+        FORWARDED_APP_CLIENT_ID: app.clientId,
+        FORWARDED_APP_SLUG: app.slug,
+      }
+    : { FORWARDED_WRITER_TOKEN_FILE: f.tokenFile };
+  if (usesApp)
+    git(
+      f.repo,
+      "remote",
+      "set-url",
+      "origin",
+      `https://github.com/${repository}.git`
+    );
+  const run = () =>
+    prepareForwardedRequest(
+      {
+        NUMBER: "5",
+        LABEL_EVENT_ID: "41",
+        TARGET_REPO: repository,
+        OPERATION: operation,
+        FORWARDED_CHECKOUT: f.repo,
+        FACTORY_CODEX_HOME: f.root,
+        ...writer,
+      },
+      (args, sessionOptions) =>
+        openWriterSession(args, { ...sessionOptions, fetch: app.fetch, gh }),
+      async () => {}
+    );
+  return {
+    run,
+    secrets: () => [SYNTHETIC_WRITER_TOKEN, ...app.tokens, ...app.jwts],
+  };
+}
+
+const receiverCalls = ["read issue", "read label events", "delete label"];
+const paths: {
+  name: string;
+  repository: string;
+  operation: string;
+  failures: string[];
+}[] = [
+  {
+    name: "Implement with a token file",
+    repository: "relomy/dk_dashboard",
+    operation: "implement",
+    failures: ["api user", ...receiverCalls],
+  },
+  {
+    name: "Implement with the App",
+    repository: "relomy/dk_results",
+    operation: "implement",
+    failures: receiverCalls,
+  },
+  {
+    name: "Review with the App",
+    repository: "relomy/dk_results",
+    operation: "review",
+    failures: ["read pull request", ...receiverCalls],
+  },
+];
+for (const { name: path, repository, operation, failures } of paths)
+  for (const failAt of failures)
+    test(`${path}: a failed ${failAt} names the operation, status and request ID, and no token`, async (t) => {
+      const requestId = "C0DE:1A2B3C:4D5E6F:7A8B9C:6571A2B3";
+      const { run, secrets } = await failingRequest(t, {
+        repository,
+        operation,
+        failAt,
+        requestId,
+      });
+      await assert.rejects(run, (error: Error) => {
+        assert.equal(
+          error.message,
+          `Unattended GitHub access failed (HTTP status 403; gh ${failAt}; request-id=${requestId}); no further GitHub calls permitted`
+        );
+        for (const secret of secrets())
+          assert.ok(!`${error.stack}${JSON.stringify(error)}`.includes(secret));
+        return true;
+      });
+    });
+
+test("a failed receiver call without a GitHub request ID names its operation and status only", async (t) => {
+  const { run } = await failingRequest(t, {
+    repository: "relomy/dk_results",
+    operation: "review",
+    failAt: "read pull request",
+  });
+  await assert.rejects(
+    run,
+    /^Error: Unattended GitHub access failed \(HTTP status 403; gh read pull request\); no further GitHub calls permitted$/u
+  );
+});

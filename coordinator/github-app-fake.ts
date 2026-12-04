@@ -23,6 +23,8 @@ export interface FakeGithubAppOptions {
   expiresAt?: string;
   /** A failing status for every bot user lookup. */
   botStatus?: number;
+  /** GitHub's `x-github-request-id` on every response; none by default. */
+  requestId?: string;
 }
 
 export interface FakeAppRequest {
@@ -53,7 +55,12 @@ export function fakeGithubApp(options: FakeGithubAppOptions = {}) {
   const respond = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(options.requestId === undefined
+          ? {}
+          : { "x-github-request-id": options.requestId }),
+      },
     });
 
   function verifyJwt(jwt: string) {

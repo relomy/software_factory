@@ -27,6 +27,7 @@ export const splitFolders = [
   "coordinator/report",
   "coordinator/writer-access",
   "coordinator/cli",
+  "scripts/forwarded-request",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads
