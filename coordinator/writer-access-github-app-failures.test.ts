@@ -12,13 +12,17 @@ import { appFixture } from "./writer-access-fixtures.ts";
 for (const [name, options, refusal] of [
   [
     "a missing installation (404)",
-    { installedOn: [] },
-    /installation lookup failed for example\/fixture: the App is not installed on example\/fixture/u,
+    { installedOn: [], requestId: "0A1B:2C3E" },
+    /installation lookup failed for example\/fixture: the App is not installed on example\/fixture; request-id=0A1B:2C3E;/u,
   ],
   [
     "a failed installation lookup",
-    { installedOn: ["example/fixture"], installationStatus: 500 },
-    /installation lookup failed for example\/fixture: HTTP status 500/u,
+    {
+      installedOn: ["example/fixture"],
+      installationStatus: 500,
+      requestId: "0A1B:2C3D",
+    },
+    /installation lookup failed for example\/fixture: HTTP status 500; request-id=0A1B:2C3D;/u,
   ],
   [
     "an installation of another App",
@@ -27,8 +31,12 @@ for (const [name, options, refusal] of [
   ],
   [
     "a refused token exchange",
-    { installedOn: ["example/fixture"], exchangeStatus: 422 },
-    /token exchange failed for example\/fixture: HTTP status 422/u,
+    {
+      installedOn: ["example/fixture"],
+      exchangeStatus: 422,
+      requestId: "0A1B:2C3F",
+    },
+    /token exchange failed for example\/fixture: HTTP status 422; request-id=0A1B:2C3F;/u,
   ],
   [
     "a token minted for more repositories",
@@ -48,8 +56,26 @@ for (const [name, options, refusal] of [
   ],
   [
     "a failed bot user lookup",
+    {
+      installedOn: ["example/fixture"],
+      botStatus: 404,
+      requestId: "0A1B:2C40",
+    },
+    /bot lookup failed for example\/fixture: HTTP status 404; request-id=0A1B:2C40;/u,
+  ],
+  [
+    "a failed bot user lookup with no request ID",
     { installedOn: ["example/fixture"], botStatus: 404 },
-    /bot lookup failed for example\/fixture: HTTP status 404/u,
+    /bot lookup failed for example\/fixture: HTTP status 404; no other/u,
+  ],
+  [
+    "a failed bot user lookup with a malformed request ID",
+    {
+      installedOn: ["example/fixture"],
+      botStatus: 404,
+      requestId: "synthetic secret",
+    },
+    /bot lookup failed for example\/fixture: HTTP status 404; no other/u,
   ],
 ] as const)
   test(`${name} fails closed with no GitHub write and no other writer identity`, async (t) => {
@@ -122,10 +148,10 @@ for (const [name, expiresAt, reason] of [
     });
     await assert.rejects(
       session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`GitHub access failed \\(${reason}\\)`, "u")
+      new RegExp(`GitHub access failed \\(${reason}; gh api request\\)`, "u")
     );
     await assert.rejects(
       session.gh!(["api", "repos/example/fixture/issues/1"]),
-      new RegExp(`stopped after ${reason}$`, "u")
+      new RegExp(`stopped after ${reason}: gh api request$`, "u")
     );
   });

@@ -19,7 +19,11 @@ function requestLabel(repository: string, operation: string) {
   return `agent:${operation}`;
 }
 
-type RunGh = (args: string[]) => Promise<string>;
+// `operation` names the call in a failure, from the writer session's fixed list (`coordinator/writer-failure.mjs`).
+type RunGh = (
+  args: string[],
+  options?: { operation: string }
+) => Promise<string>;
 
 interface Issue {
   state: string;
@@ -68,14 +72,18 @@ export async function consumeForwardedRequest({
   // consumed. The coordinator applies its own same-repository rule again.
   async function isSameRepositoryPullRequest() {
     const pull = JSON.parse(
-      await gh(["api", `repos/${repository}/pulls/${number}`])
+      await gh(["api", `repos/${repository}/pulls/${number}`], {
+        operation: "read pull request",
+      })
     ) as PullRequest;
     return [pull.head, pull.base].every(
       ({ repo }) => repo?.full_name === repository
     );
   }
   async function currentRequestId() {
-    const issue = JSON.parse(await gh(["api", issueEndpoint])) as Issue;
+    const issue = JSON.parse(
+      await gh(["api", issueEndpoint], { operation: "read issue" })
+    ) as Issue;
     if (
       issue.state !== "open" ||
       Boolean(issue.pull_request) !== (operation === "review") ||
@@ -86,7 +94,9 @@ export async function consumeForwardedRequest({
       return undefined;
 
     const pages = JSON.parse(
-      await gh(["api", `${issueEndpoint}/events`, "--paginate", "--slurp"])
+      await gh(["api", `${issueEndpoint}/events`, "--paginate", "--slurp"], {
+        operation: "read label events",
+      })
     ) as IssueEvent[][];
     const event = pages
       .flat()
@@ -116,7 +126,9 @@ export async function consumeForwardedRequest({
   if (!currentId || (eventId && currentId !== eventId)) return false;
   await prepare();
   if ((await currentRequestId()) !== currentId) return false;
-  await gh(["api", `${issueEndpoint}/labels/${label}`, "--method", "DELETE"]);
+  await gh(["api", `${issueEndpoint}/labels/${label}`, "--method", "DELETE"], {
+    operation: "delete label",
+  });
   return true;
 }
 
