@@ -21,7 +21,7 @@ Split a file past the 300-line limit along seams, and name each new file for its
 - **Private module**: lives in a folder named for its parent (`coordinator/publication/review-comments.ts` beside `coordinator/publication.ts`) and is imported only by that parent and its tests. Its depth is judged with the parent's interface, so it may be small. <!-- docs-paths: ignore-next-line -->
 - Flag a split that changes the parent's exports.
 - Flag a public module whose functions take the parent's state as several parameters; make it private or leave the code in place.
-- Prefer one deep typed file over 300 lines, within its allowance, to several shallow modules.
+- Prefer one deep typed file within the 300-line limit to several shallow modules.
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
 - A pure move adds `--no-advisory`, so any advisory fails it. A typed extraction adds `--strip-types` and may end `PASS (N advisory)`: the PR body justifies each advisory, and a reviewer reads every `erased non-null assertion` and `erased satisfies` line.
@@ -51,4 +51,4 @@ A failing check blocks the commit or CI, so reviewers skip these.
 - Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `npm ci --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
 - A split folder's modules are private to its parent file and the parent's tests (#504); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
 - Import cycles: oxlint `import/no-cycle`, from `ts-standard`, through `npm run lint`.
-- The 300-line limit and every `any` value: the ratchet, `scripts/ratchet-cli.ts`. A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).
+- Every `any` value: the ratchet, `scripts/ratchet-cli.ts`. The 300-line limit is an ordinary lint error (graduated 2026-12-04). A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).
