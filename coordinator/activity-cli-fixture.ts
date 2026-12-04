@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
+import { gitChildEnv } from "./git-env.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { RunOptions } from "./cli-options.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
@@ -39,6 +40,7 @@ export const git = (cwd: string, ...args: string[]) =>
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    env: gitChildEnv(),
   }).trim();
 
 export async function withFixture(

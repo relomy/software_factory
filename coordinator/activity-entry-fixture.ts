@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
+import { gitChildEnv } from "./git-env.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { PhaseRunner } from "./run-task-types.ts";
 import type {
@@ -71,6 +72,7 @@ export const git = (cwd: string, ...args: string[]) =>
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    env: gitChildEnv(),
   }).trim();
 
 export async function withFixture(
