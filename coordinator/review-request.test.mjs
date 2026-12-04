@@ -20,7 +20,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { createImplementationWriters } from "./gh.mjs";
+import { createImplementationWriters } from "./gh.ts";
 import { runMarker } from "./publication.ts";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

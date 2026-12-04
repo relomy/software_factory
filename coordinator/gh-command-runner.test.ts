@@ -5,7 +5,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createGhRunner } from "./gh.mjs";
+import { createGhRunner } from "./gh.ts";
 
 /** A rejected gh call, as far as these tests read it. */
 interface GhFailure {

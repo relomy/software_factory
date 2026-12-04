@@ -1,5 +1,5 @@
 // The gh tracker's discussion reader: the human discussion the reviewer reads, from the issue and, once it exists,
-// its pull request, without the factory's own marked comments. Private to `coordinator/gh.mjs`.
+// its pull request, without the factory's own marked comments. Private to `coordinator/gh.ts`.
 import type { GhJson } from "./pull-requests.ts";
 
 const FACTORY_MARKER = "<!-- software-factory-";
@@ -23,7 +23,7 @@ interface DiscussionDependencies {
 }
 
 /** The issue and the pull request whose discussion is read; either may be absent. */
-interface DiscussionRequest {
+export interface DiscussionRequest {
   issue?: number | null;
   pullRequest?: { number?: number } | null;
 }

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { createGhTracker } from "./gh.mjs";
+import { createGhTracker } from "./gh.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import {

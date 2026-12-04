@@ -22,7 +22,7 @@ import {
   createGhTracker,
   createImplementationWriters,
   createGhRunner,
-} from "./gh.mjs";
+} from "./gh.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { writerAccess } from "./writer-access.mjs";

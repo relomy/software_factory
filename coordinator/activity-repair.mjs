@@ -4,7 +4,7 @@
 // records, observes the current labels and removes the coordinator-owned label only when everything agrees the
 // work ended. It never reruns execution, and it never abandons, resumes, publishes or rewrites an outcome. A
 // delayed HTTP effect cannot be fenced: a later fresh repair converges once outstanding effects settle.
-import { createActivityTracker } from "./gh.mjs";
+import { createActivityTracker } from "./gh.ts";
 import { repairActivity } from "./activity-repair/label-repair.ts";
 
 export { repairActivity };

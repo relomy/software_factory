@@ -8,7 +8,7 @@ import {
   repairActivity,
   runRepairActivityCommand,
 } from "./activity-repair.mjs";
-import { createActivityTracker } from "./gh.mjs";
+import { createActivityTracker } from "./gh.ts";
 import { main } from "./cli.ts";
 import { LABEL } from "./activity-repair-fixtures.mjs";
 import {

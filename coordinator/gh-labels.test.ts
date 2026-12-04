@@ -3,7 +3,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inspect } from "node:util";
-import { createGhTracker } from "./gh.mjs";
+import { createGhTracker } from "./gh.ts";
 import type { GhRunOptions } from "./gh/command-runner.ts";
 
 /** A recorded call: its arguments and the options the tracker passed. */

@@ -1,5 +1,5 @@
 // The gh tracker's pull requests: find one by its marker, read, create as a draft, edit its body, post its review
-// comment once, and mark it ready. Private to `coordinator/gh.mjs`.
+// comment once, and mark it ready. Private to `coordinator/gh.ts`.
 import { findByMarker } from "../markers.ts";
 import type { GhCall } from "./issue-labels.ts";
 

@@ -1,6 +1,6 @@
 // The injectable dependencies of `main` and of the run path it hands them to. Types only: the defaults stay in `cli.ts`.
 import type { createExploreGithub } from "./explore.ts";
-import type { createActivityTracker, createGhRunner } from "./gh.mjs";
+import type { createActivityTracker, createGhRunner } from "./gh.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";

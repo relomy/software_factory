@@ -1,6 +1,6 @@
 // The gh command runner: one `gh` child process per call, with the caller's environment minus the Langfuse
 // settings and with prompts disabled, rejecting with gh's exit code and the HTTP status gh printed. Private to
-// `coordinator/gh.mjs`.
+// `coordinator/gh.ts`.
 import { spawn } from "node:child_process";
 import { withoutLangfuseEnv } from "../git-env.ts";
 

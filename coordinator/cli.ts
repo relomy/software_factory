@@ -20,7 +20,7 @@ import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,
   createImplementationWriters,
-} from "./gh.mjs";
+} from "./gh.ts";
 import { REVIEW_USAGE, ReviewRefusal } from "./review-request.mjs";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import {

@@ -281,9 +281,6 @@
   "coordinator/fixtures/explore.mjs": {
     "typescript-only": 1
   },
-  "coordinator/gh.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/hook-gate.mjs": {
     "typescript-only": 1
   },
