@@ -39,10 +39,6 @@
   "coordinator/check-attribution.mjs": {
     "typescript-only": 1
   },
-  "coordinator/check-attribution.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/check-correction.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
@@ -338,10 +334,6 @@
   "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
-  "coordinator/prompts.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/provider-credentials.mjs": {
     "typescript-only": 1
   },
@@ -463,10 +455,6 @@
     "typescript-only": 1
   },
   "coordinator/sandbox-hooks.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandbox-hooks.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/sandcastle-ignore.mjs": {
@@ -686,10 +674,6 @@
     "typescript-only": 1
   },
   "scripts/task-workspace.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/task-workspace.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "scripts/test-inventory-reporter.test.ts": {
