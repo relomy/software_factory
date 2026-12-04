@@ -43,15 +43,15 @@ function assertGitAuth(repositoryPath) {
 
 const WRITER_FLAGS = {
   __proto__: null,
-  "--writer-token-file": "tokenFile",
   "--writer-app-key-file": "keyFile",
   "--writer-app-client-id": "clientId",
   "--writer-app-slug": "slug",
 };
 
-// Consume host authentication flags before command parsing. Neither the path nor the token belongs in
-// runner options, saved execution configuration, or workflow environment variables. The writer source is a
-// token file or, for unattended execution, the GitHub App (whose API requires an injected `fetch`).
+// Consume host authentication flags before command parsing. Neither the key path nor the token belongs in
+// runner options, saved execution configuration, or workflow environment variables. Unattended execution writes as
+// the GitHub App (whose API requires an injected `fetch`); attended execution takes no writer flags and keeps
+// `FACTORY_WRITER_TOKEN` or the operator's `gh` login.
 /** @param {string[]} args
  * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch, forwardedRequest?: boolean }} options
  */
@@ -75,18 +75,17 @@ export async function writerAccess(
   const app = githubAppSettings(flags, args[0], unattended, forwardedRequest);
   if (app && !fetch)
     throw new Error("The GitHub App writer requires an injected fetch");
-  const file = app?.keyFile ?? flags.tokenFile;
-  const fileLabel = app ? "Writer App key" : "Writer token";
-  if (!unattended && !file) return { args: remaining };
-  if (!["run", "review", "explore", "repair-activity"].includes(args[0]))
+  if (!unattended) return { args: remaining };
+  if (!["run", "review", "explore"].includes(args[0]))
     throw new Error(
-      "Writer credential flags apply only to run, review, explore and repair-activity"
+      "Writer credential flags apply only to run, review and explore"
     );
-  if (unattended && !file)
+  if (!app)
     throw new Error(
-      "--unattended requires --writer-token-file, or --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
     );
-  if (app && !args.includes("--repo"))
+  const file = app.keyFile;
+  if (!args.includes("--repo"))
     throw new Error("The GitHub App writer requires --repo");
   for (const flag of [
     "--repo",
@@ -105,7 +104,7 @@ export async function writerAccess(
     !(info.mode & 0o077) && (!process.getuid || info.uid === process.getuid());
   if (!entry.isFile() || entry.isSymbolicLink() || !privateOwned(parent))
     throw new Error(
-      `${fileLabel} file and parent must be owner-only and operator-owned; no symlinks`
+      "Writer App key file and parent must be owner-only and operator-owned; no symlinks"
     );
   const value = (flag) => args[args.indexOf(flag) + 1];
   if (
@@ -117,7 +116,7 @@ export async function writerAccess(
     ])
   )
     throw new Error(
-      `${fileLabel} must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots`
+      "Writer App key must be outside repositories, temporary directories and sandbox/evidence storage or sandbox read roots"
     );
   const handle = await open(
     file,
@@ -128,39 +127,27 @@ export async function writerAccess(
     const info = await handle.stat();
     if (!info.isFile() || !privateOwned(info) || !(info.mode & 0o400))
       throw new Error(
-        `${fileLabel} file must be readable, owner-only and operator-owned`
+        "Writer App key file must be readable, owner-only and operator-owned"
       );
     text = await handle.readFile("utf8");
   } finally {
     await handle.close();
   }
-  const key = app ? parseAppKey(text) : undefined;
-  const fileToken = app ? undefined : text.trim();
-  if (fileToken !== undefined && (!fileToken || /\s|\0/u.test(fileToken)))
-    throw new Error("Writer token file must contain one nonblank token");
-  if (unattended && args.includes("--repo")) {
-    assertGitAuth(resolve(value("--repo")));
-    const url = hostGit(
-      resolve(value("--repo")),
-      "remote",
-      "get-url",
-      "origin"
+  const key = parseAppKey(text);
+  assertGitAuth(resolve(value("--repo")));
+  const url = hostGit(resolve(value("--repo")), "remote", "get-url", "origin");
+  if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url.trim()))
+    throw new Error(
+      "Unattended access requires an HTTPS github.com origin without embedded credentials"
     );
-    if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url.trim()))
-      throw new Error(
-        "Unattended access requires an HTTPS github.com origin without embedded credentials"
-      );
-  }
   // Minted once per process: a resumed or retried run is a new process and mints its own token.
-  const minted =
-    app &&
-    (await mintInstallationToken({
-      key,
-      settings: app,
-      repository: repositorySlug(resolve(value("--repo"))),
-      fetch,
-    }));
-  const token = minted ? minted.token : fileToken;
+  const minted = await mintInstallationToken({
+    key,
+    settings: app,
+    repository: repositorySlug(resolve(value("--repo"))),
+    fetch,
+  });
+  const { token } = minted;
   let stopped = false;
   let rejection;
   const controller = new AbortController();
@@ -183,7 +170,7 @@ export async function writerAccess(
     stopped = true;
     const safeDetail = typeof detail === "string" ? detail : "";
     const message =
-      minted && Date.now() >= minted.expiresAt
+      Date.now() >= minted.expiresAt
         ? safeDetail.replace(
             /^(?:HTTP status 401|HTTP credential rejection)(?=; |$)/u,
             "installation token expired"
@@ -206,89 +193,72 @@ export async function writerAccess(
     return error;
   };
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-  const access = unattended
-    ? {
-        assertActive,
-        reject,
-        signal: controller.signal,
-        env: {
-          LC_ALL: "C", // The closed Git transport reasons are derived from Git's English diagnostics.
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_CONFIG_GLOBAL: "/dev/null",
-          GIT_TERMINAL_PROMPT: "0",
-          GIT_ASKPASS: "/usr/bin/false",
-          // Git applies this legacy command-scope string after GIT_CONFIG_COUNT.
-          // It must not re-enable helpers or replace our credential/configuration.
-          GIT_CONFIG_PARAMETERS: "",
-          GIT_CONFIG_COUNT: "4",
-          GIT_CONFIG_KEY_0: "credential.helper",
-          GIT_CONFIG_VALUE_0: "",
-          GIT_CONFIG_KEY_1: "http.extraHeader",
-          GIT_CONFIG_VALUE_1: "",
-          GIT_CONFIG_KEY_2: "http.https://github.com/.extraHeader",
-          GIT_CONFIG_VALUE_2: `Authorization: Basic ${basic}`,
-          GIT_CONFIG_KEY_3: "http.followRedirects",
-          GIT_CONFIG_VALUE_3: "false",
-        },
-      }
-    : undefined;
+  const access = {
+    assertActive,
+    reject,
+    signal: controller.signal,
+    env: {
+      LC_ALL: "C", // The closed Git transport reasons are derived from Git's English diagnostics.
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_ASKPASS: "/usr/bin/false",
+      // Git applies this legacy command-scope string after GIT_CONFIG_COUNT.
+      // It must not re-enable helpers or replace our credential/configuration.
+      GIT_CONFIG_PARAMETERS: "",
+      GIT_CONFIG_COUNT: "4",
+      GIT_CONFIG_KEY_0: "credential.helper",
+      GIT_CONFIG_VALUE_0: "",
+      GIT_CONFIG_KEY_1: "http.extraHeader",
+      GIT_CONFIG_VALUE_1: "",
+      GIT_CONFIG_KEY_2: "http.https://github.com/.extraHeader",
+      GIT_CONFIG_VALUE_2: `Authorization: Basic ${basic}`,
+      GIT_CONFIG_KEY_3: "http.followRedirects",
+      GIT_CONFIG_VALUE_3: "false",
+    },
+  };
   return {
     args: remaining,
     env: { FACTORY_WRITER_TOKEN: token },
     access,
-    strictIdentity: unattended,
-    identity: minted?.identity,
-    // The verified scope and bot attribution; undefined for a token file.
-    app: minted
-      ? {
-          repository: minted.repository,
-          slug: minted.slug,
-          botId: minted.botId,
-        }
-      : undefined,
+    strictIdentity: true,
+    identity: minted.identity,
+    // The verified scope and bot attribution.
+    app: {
+      repository: minted.repository,
+      slug: minted.slug,
+      botId: minted.botId,
+    },
     gh: async (
       commandArgs,
       { operation: label, activityLabel, ...options } = {}
     ) => {
-      if (unattended) assertActive();
+      assertActive();
       try {
         const result = await gh(commandArgs, {
           ...options,
           env: {
             ...options.env,
-            // Unattended, gh logs each API request and response to stderr (its token redacted). This boundary
-            // discards that text; the runner keeps only GitHub's request ID from it, for the failure reason.
-            ...(unattended ? { GH_DEBUG: "api" } : {}),
+            // gh logs each API request and response to stderr (its token redacted). This boundary discards that
+            // text; the runner keeps only GitHub's request ID from it, for the failure reason.
+            GH_DEBUG: "api",
             GH_TOKEN: token,
             GITHUB_TOKEN: "",
             GH_ENTERPRISE_TOKEN: "",
             GITHUB_ENTERPRISE_TOKEN: "",
           },
         });
-        if (
-          unattended &&
-          commandArgs[0] === "api" &&
-          commandArgs[1] === "user" &&
-          !result.trim()
-        )
-          throw Object.assign(new Error("Missing writer login"), {
-            code: "MISSING_LOGIN",
-          });
         return result;
       } catch (error) {
-        if (unattended) {
-          // Only allowlisted metadata crosses this boundary: no raw error, output,
-          // endpoint, argument, credential or path is retained, even as a cause.
-          const operation = safeApiOperation(commandArgs, label);
-          if (
-            !options.signal?.aborted &&
-            isMissingActivityLabel(error, operation, activityLabel)
-          )
-            throw missingActivityLabelError();
-          throw reject(safeWriterFailureReason(error, operation));
-        }
-        // oxlint-disable-next-line eslint/preserve-caught-error -- The original command error can contain credentials; this boundary deliberately discards it.
-        throw new Error("GitHub access with writer token failed");
+        // Only allowlisted metadata crosses this boundary: no raw error, output,
+        // endpoint, argument, credential or path is retained, even as a cause.
+        const operation = safeApiOperation(commandArgs, label);
+        if (
+          !options.signal?.aborted &&
+          isMissingActivityLabel(error, operation, activityLabel)
+        )
+          throw missingActivityLabelError();
+        throw reject(safeWriterFailureReason(error, operation));
       }
     },
   };

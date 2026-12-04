@@ -32,6 +32,8 @@ test("preparing the source checkout throws the access message when the fetch fai
       prepareSourceCheckout(repository, fixture.root, {
         assertActive: () => undefined,
         env,
+        reject: () =>
+          assert.fail("a missing path is not a credential rejection"),
       }),
       (error: Error) => error.message === fetchFailureMessage(repository)
     );

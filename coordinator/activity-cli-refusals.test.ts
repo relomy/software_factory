@@ -7,7 +7,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { parseRecord, runSummary } from "./activity-record-fixtures.ts";
 // Direct issue runs the CLI keeps away from labels or refuses: the fixture runner, a pull request number and a
 // duplicate run of an existing record. Shared fixture: `activity-cli-fixture.ts`.

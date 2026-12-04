@@ -35,7 +35,7 @@ for (const scenario of [
   "husky",
 ])
   test(`legacy unattended push distinguishes ${scenario} without raw diagnostics`, () =>
-    fixture(async ({ args, root, repo, state }) => {
+    fixture(async ({ fetch, args, root, repo, state }) => {
       const hooks = join(repo, ".hooks");
       const reached = join(root, "hook-reached");
       const remote = join(root, "remote.git");
@@ -96,6 +96,7 @@ process.exit(${scenario === "hook-failure" ? 7 : 0});
       let ghCalls = 0;
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           ghCalls++;
           return "fixture";
@@ -242,7 +243,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
             // The retained tail is hook output; a push that failed without a hook failure leaves none.
             await assert.rejects(readFile(tailFile), { code: "ENOENT" });
           await assert.rejects(
-            session.gh(["api", "user"]),
+            session.gh(["pr", "view"]),
             {
               "hook-failure": /stopped after hook failure/,
               "hook-signal": /stopped after hook failure/,

@@ -58,13 +58,11 @@ export function issueActivity({
   writers,
   sourceIssue: source,
   createActivityTracker,
-  unattended,
 }: {
   options: CliOptions;
   writers: { tracker?: unknown } | undefined;
   sourceIssue: SourceIssue | undefined;
   createActivityTracker: (target: SourceIssue) => unknown;
-  unattended: boolean;
 }) {
   const skipReason = options.noWriters
     ? "no-writers"
@@ -76,7 +74,6 @@ export function issueActivity({
     ...(source ? { source } : {}),
     ...(options.issue !== undefined ? { clearAttention: true } : {}),
     ...(skipReason ? { skipReason } : {}),
-    unattended,
     // One transport serves the add and the removal; a failed construction is never cached.
     createTracker: async (effective?: ActivityTrackerRequest) => {
       built ??= Promise.resolve(

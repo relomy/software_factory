@@ -1,8 +1,8 @@
 // Test-only fixtures for the writer seam: a source checkout with an HTTPS github.com origin under the test
-// temporary directory, and an owner-only private directory under the isolated home for writer credential files.
-// The writer guard refuses credential files under temporary directories, so the private directory is in the home.
+// temporary directory, and an owner-only private directory under the isolated home for the App key file.
+// The writer guard refuses key files under temporary directories, so the private directory is in the home.
 // `appFixture` adds a GitHub App key and a fake App API (`github-app-fake.ts`) to that checkout.
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -12,8 +12,6 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
-
-export const SYNTHETIC_WRITER_TOKEN = "synthetic-writer-canary";
 
 // An owner-only private directory (mkdtemp creates it 0700) under the isolated home, removed after the test.
 export async function privateDirectory(t: TestContext) {
@@ -37,14 +35,11 @@ export async function writerFixture(t: TestContext) {
     "https://github.com/example/fixture.git"
   );
   git(repo, "commit", "--allow-empty", "-qm", "seed");
-  const tokenFile = join(directory, "writer");
-  await writeFile(tokenFile, `${SYNTHETIC_WRITER_TOKEN}\n`, { mode: 0o600 });
   return {
     root,
     repo,
     state: join(root, "state"),
     privateDirectory: directory,
-    tokenFile,
   };
 }
 

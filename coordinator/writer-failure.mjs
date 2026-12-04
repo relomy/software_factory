@@ -44,7 +44,6 @@ export function safeWriterFailureReason(error, operation) {
       EACCES: "unavailable",
       ETIMEDOUT: "timeout",
       ABORT_ERR: "aborted",
-      MISSING_LOGIN: "missing-login",
     }[error?.code] ?? (exit !== "unknown" ? "process-exit" : "command-failure");
   const reason = writerFailureReason(error);
   if (reason === undefined)
@@ -61,9 +60,6 @@ const COMMAND_OPERATIONS = [
   "pr create",
   "pr edit",
   "pr ready",
-  // The token-file source's login lookup and the forwarded owner check. The GitHub App source never calls it: its
-  // login is established when the token is minted, and an installation token cannot read `GET /user`.
-  "api user",
 ];
 
 export function safeApiOperation(commandArgs, label) {

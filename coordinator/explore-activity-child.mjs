@@ -1,6 +1,7 @@
-// A real coordinator process for the two-process Explore activity tests: the production `explore`,
-// `explore publish` and `repair-activity` commands with injected fixture seams (a file-backed fake label tracker and
-// issue discussion, a scripted phase runner) and deterministic file barriers. Modes: `explore`, `publish`, `repair`, `abandon` (the production local `abandon`, which never touches a label).
+// A real coordinator process for the two-process Explore activity tests: the production `explore` and
+// `explore publish` commands with injected fixture seams (a file-backed fake label tracker and issue discussion, a
+// scripted phase runner) and deterministic file barriers. Modes: `explore`, `publish`, `abandon` (the production local
+// `abandon`, which never touches a label).
 // Barrier points: accepted (investigation running), early-save (after the normal checkpoint and before
 // publication), runner-close, final-save (after the final-end save) and final-sync (before the label removal).
 // Not a test.
@@ -8,7 +9,6 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
 import { main } from "./cli.ts";
-import { runRepairActivityCommand } from "./activity-repair.ts";
 import { report } from "./fixtures/explore.mjs";
 import { createFileBarrier } from "./file-barrier.ts";
 
@@ -91,14 +91,12 @@ const [mode, ...args] = process.argv.slice(2);
 const command =
   mode === "abandon"
     ? runAbandonCommand(args)
-    : mode === "repair"
-      ? runRepairActivityCommand(args, { createTracker: () => tracker })
-      : main(
-          mode === "publish"
-            ? ["explore", "publish", ...args]
-            : ["explore", ...args],
-          deps
-        );
+    : main(
+        mode === "publish"
+          ? ["explore", "publish", ...args]
+          : ["explore", ...args],
+        deps
+      );
 command.then(
   (code) => {
     process.exitCode = code;

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { text } from "./shape-parsers.ts";
 // The source issue of a manual task at the CLI seam: validation, --source-issue, alternate and aliased state
 // directories, the fixture runner and status. Shared fixture: `activity-entry-fixture.ts`.

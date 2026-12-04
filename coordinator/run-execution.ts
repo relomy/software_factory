@@ -213,7 +213,6 @@ export async function executeAdmittedRun(
         writers,
         sourceIssue,
         createActivityTracker,
-        unattended: Boolean(hostAccess),
       }),
     });
   } catch (error) {
@@ -246,7 +245,6 @@ export async function executeAdmittedRun(
           stoppedAt: "run admission",
           recoverability: retainedPublicationCommit(savedPublication),
           next: "Inspect the coordinator log and saved run on the factory host before submitting another request.",
-          unattended: Boolean(hostAccess),
         });
       throw error;
     }
@@ -282,7 +280,6 @@ export async function executeAdmittedRun(
       taskId: task.id,
       state,
       ...publicationSummary(state),
-      unattended: Boolean(hostAccess),
     });
   const exitCode = runError
     ? exitCodeForStatus(state.status) || 1

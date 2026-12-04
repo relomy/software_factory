@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createImplementationWriters } from "./gh.ts";
+import { fakeGithubApp } from "./github-app-fake.ts";
 import {
   reviewRecords,
   runCli,
@@ -159,16 +160,20 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
         `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
         { mode: 0o700 }
       );
-      // writerAccess refuses a token under a temporary directory, so it lives in the operator's real home.
+      // writerAccess refuses an App key under a temporary directory, so it lives in the operator's real home.
       const tokenDirectory = await mkdtemp(
-        join(operatorHome, ".factory-review-token-test-")
+        join(operatorHome, ".factory-review-key-test-")
       );
-      const tokenFile = join(tokenDirectory, "token");
-      await writeFile(tokenFile, "synthetic-writer-canary\n", { mode: 0o600 });
+      const app = fakeGithubApp({
+        installedOn: ["o/r"],
+        token: "synthetic-writer-canary",
+      });
+      const keyFile = await app.writeKey(tokenDirectory);
       let writers:
         Awaited<ReturnType<typeof createImplementationWriters>> | undefined;
       const unattended = {
         ...deps,
+        fetch: app.fetch,
         gh: async () => "fixture-writer",
         // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
         createWriters: async (options: Parameters<CreateWriters>[0]) => {
@@ -180,7 +185,12 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
       process.env.PATH = `${bin}:${previous}`;
       try {
         const out = await runCli(
-          args("--unattended", "--writer-token-file", tokenFile),
+          args(
+            "--unattended",
+            ...["--writer-app-key-file", keyFile],
+            ...["--writer-app-client-id", app.clientId],
+            ...["--writer-app-slug", app.slug]
+          ),
           unattended
         );
         assert.equal(out.thrown, undefined);

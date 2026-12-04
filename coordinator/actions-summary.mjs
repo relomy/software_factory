@@ -10,7 +10,6 @@ export async function writePublicationSummary({
   stoppedAt,
   recoverability = "could not be determined",
   next,
-  unattended,
   needsAttention = issueNeedsAttention(state),
   env = process.env,
   append = appendFile,
@@ -33,16 +32,15 @@ export async function writePublicationSummary({
     `Next action: ${next}`,
   ];
   if (repair && typeof taskId === "string" && TASK_ID.test(taskId)) {
-    const credential = unattended
-      ? ' --unattended --writer-token-file "$FACTORY_WRITER_TOKEN_FILE"'
-      : "";
+    // The labels never gate execution (ADR 0007), so correcting them is a manual edit in GitHub.
+    const attentionLabel = needsAttention
+      ? " and add `agent:needs-attention`"
+      : attention
+        ? " and any stale `agent:needs-attention` label"
+        : "";
     lines.push(
       "",
-      "After confirming the execution stopped, reconcile the issue labels manually on the factory host:",
-      "",
-      "```sh",
-      `node coordinator/cli.ts repair-activity --task-id ${taskId}${credential}`,
-      "```"
+      `After \`status\` shows execution \`${taskId}\` ended (or after \`abandon\`), remove its stale \`agent:in-progress\` label in GitHub${attentionLabel}.`
     );
   }
   await append(env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n\n`).catch(() =>

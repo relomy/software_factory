@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ABANDON_USAGE } from "./abandon.mjs";
-import { REPAIR_USAGE } from "./activity-repair.ts";
 import { main } from "./cli.ts";
 
 const commandUsage = (usage) =>
@@ -69,7 +68,14 @@ test("saved-state routing usage failures happen before reading state or writer f
     // Invalid option combinations must fail before writer access or saved-state reads.
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep usage checks serial and isolated.
     await assert.rejects(
-      main(["run", ...args, "--writer-token-file", "/missing/token"]),
+      main([
+        "run",
+        ...args,
+        "--unattended",
+        ...["--writer-app-key-file", "/missing/key.pem"],
+        ...["--writer-app-client-id", "Iv23fixtureclient"],
+        ...["--writer-app-slug", "factory-fixture"],
+      ]),
       /--route-saved-state requires/u
     );
   }
@@ -105,5 +111,4 @@ test("the top-level usage carries each command's full usage, including --expecte
   );
   const message = String(error?.message);
   assert.ok(message.includes(commandUsage(ABANDON_USAGE)), message);
-  assert.ok(message.includes(commandUsage(REPAIR_USAGE)), message);
 });

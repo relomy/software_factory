@@ -5,7 +5,7 @@ import { chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { outcomeOf, scenario } from "./activity-fixtures.mjs";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
 import type { ActivityRecord } from "./activity-record-fixtures.ts";
 import type { PhaseContext } from "./run-task-types.ts";

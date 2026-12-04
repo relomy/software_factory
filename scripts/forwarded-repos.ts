@@ -14,14 +14,12 @@ export const forwardedRepos: Readonly<
     {
       readonly operations: readonly string[];
       readonly checkoutVariable: string;
-      readonly writerTokenFileVariable?: string;
     }
   >
 > = {
   "relomy/dk_dashboard": {
     operations: ["implement", "explore", "review"],
     checkoutVariable: "FACTORY_DASHBOARD_CHECKOUT",
-    writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
   },
   "relomy/dk_results": {
     operations: ["implement", "explore", "review"],
@@ -38,11 +36,6 @@ function registeredRepo(repository: string, operation: string) {
 
 export function isForwardedRequest(repository: string, operation: string) {
   return registeredRepo(repository, operation) !== undefined;
-}
-
-export function usesAppWriter(repository: string, operation: string) {
-  const entry = registeredRepo(repository, operation);
-  return entry !== undefined && entry.writerTokenFileVariable === undefined;
 }
 
 export function resolveForwardedRepo(
@@ -70,14 +63,8 @@ export function resolveForwardedRepo(
       throw new Error(`Set the repository variable ${name} for ${repository}`);
     return value;
   }
-  const checkout = absolutePath(entry.checkoutVariable);
-  if (entry.writerTokenFileVariable)
-    return {
-      checkout,
-      writerTokenFile: absolutePath(entry.writerTokenFileVariable),
-    };
   return {
-    checkout,
+    checkout: absolutePath(entry.checkoutVariable),
     appKeyFile: absolutePath("FACTORY_APP_KEY_FILE"),
     appClientId: publicIdentifier("FACTORY_APP_CLIENT_ID"),
     appSlug: publicIdentifier("FACTORY_APP_SLUG"),
@@ -103,15 +90,12 @@ function main({
     operation,
     variables as Record<string, string | undefined>
   );
-  const lines = [`checkout=${config.checkout}`];
-  if (config.writerTokenFile)
-    lines.push(`writer_token_file=${config.writerTokenFile}`);
-  else
-    lines.push(
-      `app_key_file=${config.appKeyFile}`,
-      `app_client_id=${config.appClientId}`,
-      `app_slug=${config.appSlug}`
-    );
+  const lines = [
+    `checkout=${config.checkout}`,
+    `app_key_file=${config.appKeyFile}`,
+    `app_client_id=${config.appClientId}`,
+    `app_slug=${config.appSlug}`,
+  ];
   process.stdout.write(`${lines.join("\n")}\n`);
 }
 

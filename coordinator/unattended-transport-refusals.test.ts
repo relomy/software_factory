@@ -15,10 +15,11 @@ import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("legacy unattended publication refuses multiple push destinations before transport", () =>
-  fixture(async ({ args, root, repo, state }) => {
+  fixture(async ({ fetch, args, root, repo, state }) => {
     const session = await unattendedWriterAccess(args, {
       gh: async () => "fixture",
       stateDirectory: state,
+      fetch,
     });
     git(
       repo,
@@ -67,7 +68,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         /GitHub access failed/
       );
       await assert.rejects(readFile(marker), { code: "ENOENT" });
-      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+      await assert.rejects(session.gh(["pr", "view"]), /stopped/);
     } finally {
       process.env.PATH = previous;
     }
@@ -75,10 +76,11 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 
 for (const transport of ["fetch", "ls-remote", "push"])
   test(`URL-specific ambient authorization cannot reach git ${transport} in a legacy repository`, () =>
-    fixture(async ({ args, repo, root, state }) => {
+    fixture(async ({ fetch, args, repo, root, state }) => {
       const session = await unattendedWriterAccess(args, {
         gh: async () => "fixture",
         stateDirectory: state,
+        fetch,
       });
       git(
         repo,
@@ -156,7 +158,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
 
 for (const transport of ["ls-remote", "push"])
   test(`rejected git ${transport} uses the designated credential and stops subsequent GitHub calls`, () =>
-    fixture(async ({ args, root, repo }) => {
+    fixture(async ({ fetch, args, root, repo }) => {
       const bin = join(root, "bin");
       await mkdir(bin);
       const marker = join(root, "git-rejection");
@@ -185,15 +187,15 @@ process.exit(result.status ?? 1);
         let calls = 0;
         await assert.rejects(
           main(args, {
+            fetch,
             gh: async (argv) => {
               calls++;
-              return argv[0] === "issue"
-                ? JSON.stringify({
-                    title: "Fixture",
-                    body: "Work",
-                    comments: [],
-                  })
-                : "fixture-writer";
+              assert.equal(argv[0], "issue");
+              return JSON.stringify({
+                title: "Fixture",
+                body: "Work",
+                comments: [],
+              });
             },
             createWriters: async (options) => {
               const writers = await createImplementationWriters(options);
@@ -219,7 +221,7 @@ process.exit(result.status ?? 1);
                 writers.tracker.createComment(1, "later report"),
                 /stopped/
               );
-              assert.equal(calls, 2);
+              assert.equal(calls, 1);
               throw new Error("verified git stop");
             },
           }),

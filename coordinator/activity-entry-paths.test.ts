@@ -7,10 +7,10 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import test from "node:test";
 import { outcomeOf } from "./activity-fixtures.mjs";
-import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { runSummary } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";
-import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
+import type { FakeTracker } from "./activity-typed-fixtures.ts";
 // Issue activity through the engine entry paths at the CLI seam: a manual task file with input.sourceIssue, a
 // runner that reports readiness, failures before the first turn, and ancillary failures against a control run.
 // Shared fixture: `activity-entry-fixture.ts`. Never a model, GitHub or the real home directory.
