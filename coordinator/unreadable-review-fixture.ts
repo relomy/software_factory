@@ -11,7 +11,7 @@ import { InvalidResultError } from "./invalid-result-error.ts";
 import { findByMarker } from "./markers.ts";
 import { reportMarker } from "./report.mjs";
 import type { RunTaskOptions } from "./run-task-types.ts";
-import type { SavedRun } from "./saved-run-validation.ts";
+import { parseSavedRun, type SavedRun } from "./saved-run-validation.ts";
 
 /** A review comment the fake tracker keeps. */
 interface FakeComment {
@@ -204,9 +204,12 @@ export async function run(
       (state): Settled => ({ state }),
       (error: unknown): Settled => ({ error })
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
-    ) as SavedRun;
+    const saved = parseSavedRun(
+      JSON.parse(
+        await readFile(join(stateDirectory, "pilot-task.json"), "utf8")
+      ),
+      { taskId: "pilot-task", origin: "loaded" }
+    );
     return { ...settled, saved, phases, checked, fake };
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });

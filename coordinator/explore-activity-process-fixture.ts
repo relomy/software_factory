@@ -1,9 +1,10 @@
 // Shared fixture of the two-process Explore activity tests: a source checkout, a fixture HOME whose canonical directory
 // is the fixture's (and an alias of it through a symlinked HOME), a file-backed fake label tracker and real Explore and
 // engine coordinator child processes paused by deterministic file barriers. No live model, GitHub or sleeps. Not a
-// test file; `git`, `exists` and `LABEL` are the two-process activity fixture's.
+// test file. Its `git`, and the tests' `exists` and `LABEL`, are the two-process activity fixture's.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
@@ -21,7 +22,7 @@ import { join } from "node:path";
 import { contentDigest } from "./abandon.mjs";
 import { git } from "./activity-process-fixture.ts";
 import { waitForFile } from "./file-barrier.ts";
-import type { Fields } from "./shape-parsers.ts";
+import { fields, list, text, type Fields } from "./shape-parsers.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 /** How a child process ended and what it printed. */
@@ -63,6 +64,17 @@ export interface ExploreProcessFixture {
   labels: () => Promise<string[]>;
   calls: () => Promise<string[]>;
   exploreRecord: (directory?: string) => Promise<ExploreRecord>;
+}
+
+// A saved Explore record's text, checked as far as the tests read it.
+function parseExploreRecord(raw: string): ExploreRecord {
+  const record = fields(JSON.parse(raw), "the Explore record");
+  return {
+    taskId: text(record.taskId, "taskId"),
+    finalEndedAt: record.finalEndedAt,
+    terminationReason: record.terminationReason,
+    events: list(record.events, "events", fields),
+  };
 }
 
 const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)
@@ -216,9 +228,11 @@ export async function withFixture(
         abandon,
         engine,
         labels: async () =>
-          JSON.parse(
-            await readFile(join(shared, "labels.json"), "utf8")
-          ) as string[],
+          list(
+            JSON.parse(await readFile(join(shared, "labels.json"), "utf8")),
+            "labels",
+            text
+          ),
         calls: async () =>
           (await readFile(join(shared, "calls.log"), "utf8").catch(() => ""))
             .split("\n")
@@ -227,9 +241,11 @@ export async function withFixture(
           const names = (await readdir(directory)).filter((item) =>
             /^explore-.*\.json$/u.test(item)
           );
-          return JSON.parse(
-            await readFile(join(directory, names[0]!), "utf8")
-          ) as ExploreRecord;
+          const [name] = names;
+          assert.ok(name, `no Explore record in ${directory}`);
+          return parseExploreRecord(
+            await readFile(join(directory, name), "utf8")
+          );
         },
       });
     } finally {
