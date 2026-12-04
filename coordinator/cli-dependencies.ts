@@ -1,6 +1,7 @@
 // The injectable dependencies of `main` and of the run path it hands them to. Types only: the defaults stay in `cli.ts`.
 import type { createExploreGithub } from "./explore.ts";
-import type { createActivityTracker, createGhRunner } from "./gh.ts";
+import type { createGhRunner } from "./gh.ts";
+import type { normalizeCreatedTracker } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
@@ -11,11 +12,18 @@ export type Gh = (
 ) => Promise<string>;
 export type FetchIssue = (repo: string, issue: number) => Promise<unknown>;
 
+// What a label tracker factory hands back: a bare tracker, or `{ tracker, identity }`.
+type MadeTracker = Parameters<typeof normalizeCreatedTracker>[0];
+
 export interface MainDependencies {
   createWriters?: CreateWriters;
   createPhaseRunner?: ExecutionDeps["createPhaseRunner"];
   createExploreGithub?: typeof createExploreGithub;
-  createActivityTracker?: typeof createActivityTracker;
+  /** Builds the label transport for a source issue: a bare tracker, or `{ tracker, identity }`. */
+  createActivityTracker?: (target: {
+    repo: string;
+    issue?: number;
+  }) => MadeTracker | Promise<MadeTracker>;
   gh?: Gh;
   fetchIssue?: FetchIssue;
   reportProcessLifecycle?: boolean;

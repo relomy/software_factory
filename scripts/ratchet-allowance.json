@@ -8,28 +8,12 @@
   "coordinator/actions-summary.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-abandonment.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/activity-admission.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/activity-cli.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/activity-entry-paths.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/activity-entry-processes.test.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 2
-  },
-  "coordinator/activity-failures.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
   },
   "coordinator/activity-fixtures.mjs": {
     "typescript-only": 1
@@ -47,10 +31,6 @@
     "typescript-only": 1
   },
   "coordinator/activity-review-pr.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/activity.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/agent-result-reading.ts": {

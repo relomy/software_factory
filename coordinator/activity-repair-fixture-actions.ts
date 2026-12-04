@@ -1,5 +1,6 @@
-// The actions the `activity-repair*.test.ts` files share: run a repair of `task-a` in a canonical directory, check
-// that a path exists and rewrite a saved record. Not a test file.
+// The actions the `activity-repair*.test.ts` and `activity-abandonment*.test.ts` files share: run a repair of `task-a`
+// in a canonical directory, check that a path exists, rewrite a saved record and find its operator abandonment. Not a
+// test file.
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { repairActivity } from "./activity-repair.ts";
@@ -43,3 +44,7 @@ export const mutate = async (
     typeof replaced === "string" ? replaced : JSON.stringify(replaced ?? state)
   );
 };
+
+export const abandonEvent = <Event extends { type?: unknown }>(state: {
+  events: Event[];
+}) => state.events.find((event) => event.type === "operator-abandoned");
