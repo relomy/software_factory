@@ -51,9 +51,6 @@
   "coordinator/activity-repair-child.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-repair-command.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-repair-fixtures.mjs": {
     "typescript-only": 1
   },
