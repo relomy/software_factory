@@ -1,5 +1,8 @@
 // Checks that every `#N` issue reference in a pull request body uses a closing
-// keyword or an explicit non-closing marker (see issue #235).
+// keyword (Fixes/Closes/Resolves) or an explicit non-closing marker
+// (Refs/Part of/Blocked by) (see issue #235). Each marker takes one reference,
+// except the documented `Blocked by: #1, #2` line, which takes a
+// comma-separated list.
 //
 // Known limitation: only `#N` references are checked. The `GH-N` form is not.
 //
@@ -62,8 +65,17 @@ function maskCode(body) {
   return maskIndentedCode(withoutBlocks).replace(/`+[^`\n]*`+/g, blank);
 }
 
-const MARKER =
-  /(?:(?<![A-Za-z0-9])(?:fix(?:es|ed)?|close[sd]?|resolve[sd]?|refs|part\s+of))[*_]*:?[*_]*\s*$/i;
+const CLOSING_KEYWORD = String.raw`fix(?:es|ed)?|close[sd]?|resolve[sd]?`;
+const NON_CLOSING_MARKER = String.raw`refs|part\s+of|blocked\s+by`;
+const MARKER = new RegExp(
+  String.raw`(?<![A-Za-z0-9])(?:${CLOSING_KEYWORD}|${NON_CLOSING_MARKER})[*_]*:?[*_]*\s*$`,
+  "i"
+);
+// The documented `Blocked by: #1, #2` line: a reference later in its
+// comma-separated list counts as marked. Other markers take one reference each,
+// since GitHub closes only the first issue of `Fixes #1, #2`.
+const BLOCKED_BY_LIST =
+  /(?<![A-Za-z0-9])blocked[ \t]+by[*_]*:?[*_]*[ \t]*(?:#\d+[ \t]*,[ \t]*)+$/i;
 
 export function parseIssueReferences(body) {
   const text = maskCode(body);
@@ -74,7 +86,14 @@ export function parseIssueReferences(body) {
       Math.max(0, match.index - MARKER_WINDOW),
       match.index
     );
-    references.push({ number: Number(match[1]), marked: MARKER.test(prefix) });
+    const line = text.slice(
+      text.lastIndexOf("\n", match.index) + 1,
+      match.index
+    );
+    references.push({
+      number: Number(match[1]),
+      marked: MARKER.test(prefix) || BLOCKED_BY_LIST.test(line),
+    });
   }
   return references;
 }
@@ -138,7 +157,7 @@ export function createIsPullRequest(get) {
 }
 
 export const unmarkedReferenceMessage = (number) =>
-  `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of).`;
+  `#${number} must use a closing keyword (Fixes/Closes/Resolves) or an explicit non-closing marker (Refs/Part of/Blocked by).`;
 
 export async function main({
   argv = process.argv.slice(2),
