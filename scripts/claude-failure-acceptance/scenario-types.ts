@@ -39,10 +39,11 @@ export interface FailureScenario {
   head: string;
   model?: string;
   token?: string;
-  createRunner?: (
+  // A method, so a test's runner that reads the options this scenario always sets fits.
+  createRunner?(
     options: RunnerOptions,
     emit: (event: StreamEvent) => void
-  ) => ScenarioRunner;
+  ): ScenarioRunner;
   nativeCreateWorktree?: (
     ...args: Parameters<NonNullable<RunnerOptions["createWorktreeImpl"]>>
   ) => Promise<ObservedWorktree>;

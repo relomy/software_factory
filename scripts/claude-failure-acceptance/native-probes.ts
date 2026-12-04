@@ -21,12 +21,21 @@ export interface StreamEvent {
   readonly type?: unknown;
   readonly name?: unknown;
   readonly formattedArgs?: unknown;
+  readonly [field: string]: unknown;
 }
 
-// What `sandbox.run` is called with, as far as the observation reads and rewrites it.
+// What `sandbox.run` is called with, as far as the observation and its tests read it.
 export interface SandboxRunOptions {
   promptFile?: string;
-  logging?: { onAgentStreamEvent?: (event: StreamEvent) => void };
+  promptArgs?: unknown;
+  signal?: AbortSignal;
+  agent?: unknown;
+  // A method, so Sandcastle's callback, which reads only its own events, fits.
+  logging?: {
+    type?: string;
+    path?: string;
+    onAgentStreamEvent?(event: StreamEvent): void;
+  };
 }
 
 // The Sandcastle worktree and sandbox the observation wraps. A method's parameters are compared both ways, so

@@ -634,13 +634,6 @@
   "scripts/claude-acceptance.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/claude-failure-acceptance.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/claude-failure-acceptance.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "scripts/claude-task-acceptance.test.mjs": {
     "typescript-only": 1
   },
