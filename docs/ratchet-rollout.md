@@ -41,7 +41,9 @@ A rule whose violations carry a per-file count (a measure) is a count rule.
 blank and comment lines counted, and exempts files of 300 lines or fewer.
 `scripts/ratchet-count-rules.ts` defines each count rule's measure and limit;
 the limit must equal the rule's setting in `.oxlintrc.json`, and a test checks
-that.
+that. The max-lines rule graduated on its burn-down (#679) and now has no
+Allowance entries, so it acts as an ordinary lint error; the count machinery
+stays for other count rules, such as #678's.
 
 The Allowance entry for a count rule stays `1`. It stores no number: it exempts
 the file only while its count does not grow past the count of the same file at
