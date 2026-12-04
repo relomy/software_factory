@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forwardedRepos } from "./forwarded-repos.ts";
 import { consumeForwardedRequest } from "./forwarded-request.ts";
 
 const issue = { state: "open", labels: [{ name: "agent:implement" }] };
@@ -104,22 +103,26 @@ test("consumes the existing owner Explore label on DK Results without an event I
   ]);
 });
 
-// Every operation the registry does not list for a registered repository.
-function unregisteredOperations() {
-  return Object.entries(forwardedRepos).flatMap(([repository, entry]) =>
-    ["implement", "explore", "review"]
-      .filter((operation) => !entry.operations.includes(operation))
-      .map((operation) => [repository, operation] as const)
+// Any well-formed repository may ask: whether it is served is the App mint's and `.factory.json`'s decision.
+test("consumes a request from a repository no list names", async () => {
+  const { calls, run } = request({ repository: "elsewhere/project" });
+  assert.equal(await run(), true);
+  assert.equal(
+    calls.at(-1),
+    "repos/elsewhere/project/issues/5/labels/agent:implement"
   );
-}
+});
 
-test("rejects unsupported repository and operation pairs before GitHub access", async () => {
+test("rejects unknown operations and malformed repositories before GitHub access", async () => {
   const requests = [
-    ...unregisteredOperations(),
-    ["relomy/software_factory", "review"],
     ["relomy/dk_dashboard", "abandon"],
-    ["elsewhere/dk_results", "explore"],
-    ["elsewhere/dk_dashboard", "review"],
+    ["relomy/dk_results", ""],
+    ["relomy/dk_results", "constructor"],
+    ["", "explore"],
+    ["relomy", "explore"],
+    ["relomy/dk_results/issues", "explore"],
+    ["relomy/..", "review"],
+    ["../relomy", "review"],
   ] as const;
   await Promise.all(
     requests.map(async ([repository, operation]) => {

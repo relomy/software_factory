@@ -14,9 +14,22 @@ import {
   createMissingCheckout,
   fetchFailureMessage,
   prepareSourceCheckout,
+  standardCheckoutPath,
 } from "./forwarded-request.ts";
 import { fixtureRepo } from "./test-inventory-fixture.ts";
 import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
+
+test("the standard checkout path is the home directory plus owner/repo", () => {
+  assert.equal(
+    standardCheckoutPath("relomy/dk_results", "/Users/operator"),
+    "/Users/operator/.local/share/software-factory/checkouts/relomy/dk_results"
+  );
+  for (const home of [undefined, "", "relative/home", "/Users/a\nb"])
+    assert.throws(
+      () => standardCheckoutPath("relomy/dk_results", home),
+      /home directory/u
+    );
+});
 
 function scratchDirectory(t: TestContext) {
   const root = realpathSync(

@@ -1,21 +1,35 @@
-import { realpathSync } from "node:fs";
+// The receiver of a forwarded request. Any served repository may forward any operation: one the factory's GitHub
+// App is installed on whose default branch holds a valid `.factory.json` (ADR 0015). There is no list of
+// repositories; the writer session's App mint and the source checkout's config read decide, before any GitHub
+// write. The request itself must name a well-formed `owner/repo` and one of the three operations.
+import { appendFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { isForwardedRequest, standardCheckoutPath } from "./forwarded-repos.ts";
+import { APP_NOT_INSTALLED } from "../coordinator/writer-access.mjs";
 import {
   createMissingCheckout,
   fetchFailureMessage,
   prepareSourceCheckout,
+  standardCheckoutPath,
 } from "./forwarded-request/source-checkout.ts";
 
-export { createMissingCheckout, fetchFailureMessage, prepareSourceCheckout };
+export {
+  createMissingCheckout,
+  fetchFailureMessage,
+  prepareSourceCheckout,
+  standardCheckoutPath,
+};
 
 const operator = "relomy";
+const OPERATIONS = new Set(["implement", "explore", "review"]);
+// GitHub's owner and repository name rules; the name also places the standard checkout, so `.` and `..` are refused.
+const REPOSITORY =
+  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/u;
 
 function requestLabel(repository: string, operation: string) {
-  if (!isForwardedRequest(repository, operation))
+  if (!OPERATIONS.has(operation) || !REPOSITORY.test(repository))
     throw new Error("Unsupported forwarded factory request");
   return `agent:${operation}`;
 }
@@ -164,27 +178,35 @@ export async function prepareForwardedRequest(
     `https://github.com/${repository}.git`
   )
     throw new Error(`The forwarded checkout origin must match ${repository}`);
-  const {
-    gh,
-    access,
-    app: appSession,
-  } = await openSession(
-    [
-      operation === "implement" ? "run" : operation,
-      "--unattended",
-      "--repo",
-      checkout,
-      "--codex-home",
-      codexHome,
-      "--writer-app-key-file",
-      keyFile,
-      "--writer-app-client-id",
-      clientId,
-      "--writer-app-slug",
-      slug,
-    ],
-    { forwardedRequest: true }
-  );
+  let session;
+  try {
+    session = await openSession(
+      [
+        operation === "implement" ? "run" : operation,
+        "--unattended",
+        "--repo",
+        checkout,
+        "--codex-home",
+        codexHome,
+        "--writer-app-key-file",
+        keyFile,
+        "--writer-app-client-id",
+        clientId,
+        "--writer-app-slug",
+        slug,
+      ],
+      { forwardedRequest: true }
+    );
+  } catch (error) {
+    // Half of the served-repository gate (ADR 0015): the writer's App mint fails closed where the App is not
+    // installed, before any GitHub call of the request.
+    if ((error as { code?: unknown }).code === APP_NOT_INSTALLED)
+      throw new Error(`${slug} is not installed on ${repository}`, {
+        cause: error,
+      });
+    throw error;
+  }
+  const { gh, access, app: appSession } = session;
   if (!gh || !access)
     throw new Error("Forwarded requests require an unattended writer");
   if (appSession?.repository !== repository)
@@ -201,20 +223,50 @@ export async function prepareForwardedRequest(
   });
 }
 
+// The workflow's "Prepare the forwarded request" step. It writes `consumed` and the standard `checkout` to the step
+// outputs for the coordinator step. A request that is not current is noted in the step summary; a refused one puts
+// its reason there on one line and is returned, so the step and the run fail. Returns undefined otherwise.
+export async function runForwardedRequestStep(
+  env: NodeJS.ProcessEnv,
+  openSession: typeof openWriterSession,
+  prepare = prepareSourceCheckout
+) {
+  const { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = env;
+  const note = (line: string) => {
+    if (summary) appendFileSync(summary, `${line}\n`);
+  };
+  try {
+    // Without outputs the coordinator would not run after the label is consumed.
+    if (!output)
+      throw new Error("Run the receiver as a workflow step: set GITHUB_OUTPUT");
+    const consumed = await prepareForwardedRequest(env, openSession, prepare);
+    const checkout = standardCheckoutPath(env.TARGET_REPO ?? "", env.HOME);
+    appendFileSync(output, `consumed=${consumed}\ncheckout=${checkout}\n`);
+    if (!consumed)
+      note(
+        "The forwarded label request is not current or not eligible. No run started."
+      );
+    return undefined;
+  } catch (error) {
+    const reason = (
+      error instanceof Error
+        ? error.message
+        : "Forwarded request preparation failed"
+    )
+      .replace(/\s+/gu, " ")
+      .trim();
+    note(`The forwarded request was refused: ${reason}`);
+    return reason;
+  }
+}
+
 if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  prepareForwardedRequest(process.env, openWriterSession)
-    .then((consumed) => {
-      process.stdout.write(consumed ? "true\n" : "false\n");
-    })
-    .catch((error) => {
-      console.error(
-        error instanceof Error
-          ? error.message
-          : "Forwarded request preparation failed"
-      );
-      process.exitCode = 1;
-    });
+  runForwardedRequestStep(process.env, openWriterSession).then((refusal) => {
+    if (refusal === undefined) return;
+    console.error(refusal);
+    process.exitCode = 1;
+  });
 }

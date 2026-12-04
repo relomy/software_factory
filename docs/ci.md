@@ -167,24 +167,32 @@ gh workflow run factory.yml --repo relomy/software_factory --ref main -f operati
 ### Forwarded requests
 
 Another repository forwards a request label by calling the Factory dispatch
-workflow. The receiver accepts only these pairs, and each uses the label
-`agent:<operation>`. The registry `scripts/forwarded-repos.ts` is the single
-list of repositories and their operations. Every registered repository uses the
-App writer. A test fails if this table or the workflow drifts from the registry.
-After checking out `main`, the "Resolve the forwarded repository" step
-runs it and refuses an unregistered repository or operation, missing writer
-configuration or a non-absolute path, naming the missing or invalid variable.
-It reads `${{ toJSON(vars) }}`, so every repository variable reaches that step's
-environment. Use repository variables for public configuration such as paths,
-modes and App identifiers. Keep credentials in files on the runner or in
-Actions secrets. It runs
-only from the `main` checkout. The "Validate the request" step before checkout
-still checks only the request's shape; refusing an unregistered repository or
-operation now happens after checkout of `main`, not before it. If the fetch of the
-source's `main` fails, the error says the writer token may lack access to the
-repository, without printing the token.
+workflow. Every served repository may forward every operation: `implement` and
+`explore` with the label on an issue, `review` with the label on a pull request,
+each as `agent:<operation>`. A served repository is one the `relomy-factory`
+App is installed on whose default branch holds a valid `.factory.json`
+([ADR 0015](adr/0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
+There is no list of repositories or operations: a repository opts in by
+installing the App and committing `.factory.json`, and opts out by removing its
+`.factory.json`.
 
-Each forwarded repository has one source checkout on the runner, at the standard
+The "Validate the request" step before checkout checks only the request's
+shape. After checking out `main`, the "Prepare the forwarded request" step
+(`scripts/forwarded-request.ts`) refuses a `target_repo` that is not a
+well-formed `<owner>/<repo>` or an unknown operation. It takes the App settings
+from the `FACTORY_APP_*` repository variables, as the coordinator step does.
+Whether the repository is served is decided by checks the receiver already
+makes, both before any GitHub write: the writer's App token mint fails where
+the App is not installed, and the fetched default branch's `.factory.json` is
+read and validated. A refused request fails the step and the run, with a
+one-line reason in the step summary, for example
+`relomy-factory is not installed on relomy/x` or
+`relomy/x has no valid .factory.json at <sha>: file is missing`. It posts no
+comment and changes no label; GitHub's failed-run email is the notification. If
+the fetch of the source's `main` fails, the error says the writer token may lack
+access to the repository, without printing the token.
+
+Each served repository has one source checkout on the runner, at the standard
 path `~/.local/share/software-factory/checkouts/<owner>/<repo>`, derived from the
 runner's home directory and the repository name. There is no variable for it,
 and nothing to provision by hand. On the first request the receiver creates it
@@ -195,24 +203,16 @@ request. A later request refuses a checkout that is not clean, not on `main`, or
 whose origin fetch or push URL is anything but the canonical one. Runs still copy
 from this checkout into their own run repository. Checkouts made by hand before
 the standard path existed are no longer read; they and the repository variables
-that named them can be deleted.
-
-| `target_repo`         | `operation` | Label goes on |
-| --------------------- | ----------- | ------------- |
-| `relomy/dk_dashboard` | `implement` | issue         |
-| `relomy/dk_dashboard` | `explore`   | issue         |
-| `relomy/dk_dashboard` | `review`    | pull request  |
-| `relomy/dk_results`   | `implement` | issue         |
-| `relomy/dk_results`   | `explore`   | issue         |
-| `relomy/dk_results`   | `review`    | pull request  |
+that named them can be deleted. The step outputs the checkout's path to the
+coordinator step.
 
 The sender calls `workflow_dispatch` with `ref: main` and these string inputs,
 and no others:
 
 | Input            | Required | Value                                                                                                       |
 | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `target_repo`    | yes      | The source repository, from the table                                                                       |
-| `operation`      | yes      | The operation, from the table                                                                               |
+| `target_repo`    | yes      | The served repository, `<owner>/<repo>`                                                                     |
+| `operation`      | yes      | `implement`, `explore` or `review`                                                                          |
 | `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                 |
 | `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label |
 
@@ -220,7 +220,8 @@ The dispatching actor must be the owner of Software Factory, and the latest
 addition or removal of the request label must be an addition by `relomy`.
 The receiver verifies that the App exchange returned a token for exactly the
 source repository and uses that token to consume the label. The receiver
-confirms the target is open and is the kind in the table. For `review` it also
+confirms the target is open and is the kind its operation takes: an issue for
+`implement` and `explore`, a pull request for `review`. For `review` it also
 requires GitHub to report `target_repo` as both the head and base repository, so
 a fork or deleted head repository is refused. It checks all of this again
 immediately before consuming the label. A request that fails these checks starts
@@ -283,8 +284,8 @@ the token has Contents read and Issues write. For Review, whose label is on a
 pull request, it also has Pull requests write, which removing a pull request's
 label requires. The App's installation already grants that permission. The
 coordinator mints a fresh token scoped to DK Results with the operation's
-permissions in the table. A missing installation or invalid configuration refuses the forwarded
-request before the label is consumed.
+permissions in the table. A missing installation or `.factory.json` refuses the forwarded
+request before any GitHub write, as above.
 The DK Results sender is the [forwarder](#forwarder). DK Results has no
 browser target, so its Review runs without the browser.
 Provision the separate Software Factory Actions write credential in the DK

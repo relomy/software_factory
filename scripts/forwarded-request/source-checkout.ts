@@ -10,8 +10,9 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import {
+  FactoryConfigError,
   gitFileReader,
   loadFactoryConfig,
 } from "../../coordinator/factory-config.ts";
@@ -21,6 +22,14 @@ import { gitFailureReason } from "../../coordinator/push-output.ts";
 
 export function fetchFailureMessage(repository: string) {
   return `Could not fetch forwarded source main with the factory writer credential; the writer token may lack access to ${repository}`;
+}
+
+// Where a served repository's source checkout lives on the runner: one per repository, derived from the home
+// directory and `owner/repo`. The receiver creates it on the first request.
+export function standardCheckoutPath(repository: string, home?: string) {
+  if (!home || !isAbsolute(home) || /[\r\n]/u.test(home))
+    throw new Error("The runner's home directory must be an absolute path");
+  return join(home, ".local/share/software-factory/checkouts", repository);
 }
 
 // Creates the repository's checkout at `checkout` if nothing is there: an empty `main` whose only remote is the
@@ -99,8 +108,17 @@ export async function prepareSourceCheckout(
   const commit = hostGit(checkout, "rev-parse", "refs/heads/main");
   if (commit !== hostGit(checkout, "rev-parse", "refs/remotes/origin/main"))
     throw new Error("Forwarded source local main differs from origin/main");
-  await loadFactoryConfig(
-    { commit },
-    { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) }
-  );
+  // Half of the served-repository gate (ADR 0015): a repository without a valid config is not served.
+  try {
+    await loadFactoryConfig(
+      { commit },
+      { readFileAtCommit: gitFileReader({ repositoryPath: checkout }) }
+    );
+  } catch (error) {
+    if (!(error instanceof FactoryConfigError)) throw error;
+    // The config error names `.factory.json`, the short commit and the problem.
+    throw new Error(`${repository} has no valid ${error.message}`, {
+      cause: error,
+    });
+  }
 }

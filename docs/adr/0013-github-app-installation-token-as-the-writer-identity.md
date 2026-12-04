@@ -4,7 +4,7 @@ Status: proposed 2026-12-02 (operator decision on [#614](https://github.com/relo
 
 ## Context
 
-[ADR 0009](0009-github-requests-operations-coordinator-decides.md) rejected an App writer identity as "not worth operating for one person; a fine-grained token suffices". That held while the factory wrote to one repository. The factory now forwards requests for several repositories (the registry `scripts/forwarded-repos.ts`, [#613](https://github.com/relomy/software_factory/pull/613)), each with its own fine-grained PAT owned by `relomy`, so every onboarding mints, scopes, rotates and records another PAT. Onboarding `relomy/nba_sheet` and `relomy/mystop_notifier` is on hold for this reason. Factory writes (pushes, pull requests, comments, activity labels) are also indistinguishable from the operator's own.
+[ADR 0009](0009-github-requests-operations-coordinator-decides.md) rejected an App writer identity as "not worth operating for one person; a fine-grained token suffices". That held while the factory wrote to one repository. The factory now forwards requests for several repositories (the registry `scripts/forwarded-repos.ts`, [#613](https://github.com/relomy/software_factory/pull/613)), each with its own fine-grained PAT owned by `relomy`, so every onboarding mints, scopes, rotates and records another PAT. Onboarding `relomy/nba_sheet` and `relomy/mystop_notifier` is on hold for this reason. Factory writes (pushes, pull requests, comments, activity labels) are also indistinguishable from the operator's own. <!-- docs-paths: ignore-next-line -->
 
 The evidence is in [#614](https://github.com/relomy/software_factory/issues/614) and its report (`github-app-identity-2026-12-02.md` in the software_factory wiki attachments). The writer rules live in [writer-identity.md](../coordinator/writer-identity.md).
 
@@ -47,3 +47,7 @@ The 2026-12-03 spike (a throwaway App on `relomy/dk_results`, evidence in `app-s
 ## Superseding decision 2026-12-04 (#660)
 
 Supersedes the interim part of open item 7. The migration finished. `--writer-token-file` and the writer token-file source are removed, so the App installation token is the only writer source. `FACTORY_DISPATCH_TOKEN` and the read-only setup PAT are unchanged.
+
+## Superseding note 2026-12-04 (#719)
+
+The forwarded-repo registry named in Context is deleted. A repository the App is installed on whose default branch holds a valid `.factory.json` is served, with every operation ([ADR 0015](0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
