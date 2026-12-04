@@ -23,7 +23,10 @@ import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const repositoryRoot = join(import.meta.dirname, "..");
 
@@ -42,13 +45,6 @@ function skipReason() {
     return "Seatbelt or Command Line Tools Git unavailable";
   }
 }
-
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
-  ).trim();
 
 // A source holding this repository's hook files, with husky run on the host as the operator does.
 async function sourceWithHuskyOnHost(root) {

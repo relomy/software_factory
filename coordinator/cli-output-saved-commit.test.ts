@@ -10,7 +10,10 @@ import {
   describeEndedRun as describeEndedRunInferred,
   sandcastleWorktree,
 } from "./cli-output.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -58,32 +61,25 @@ async function savedCommitFixture({ published }: { published: boolean }) {
   const repository = join(root, "repo");
   const remote = join(root, "remote.git");
   const branch = "factory/issue-39";
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        repository,
-        "-c",
-        "user.name=T",
-        "-c",
-        "user.email=t@e.invalid",
-      ].concat(args),
-      { encoding: "utf8" }
-    ).trim();
   createScratchRepo(repository);
   createScratchRepo(remote, { bare: true });
-  git("remote", "add", "origin", remote);
-  git("commit", "-q", "--allow-empty", "-m", "seed");
-  git("checkout", "-q", "-b", branch);
-  git("commit", "-q", "--allow-empty", "-m", "implementation");
-  const publishedHead = git("rev-parse", "HEAD");
-  git("commit", "-q", "--allow-empty", "-m", "reviewer");
-  const saved = git("rev-parse", "HEAD");
+  git(repository, "remote", "add", "origin", remote);
+  git(repository, "commit", "-q", "--allow-empty", "-m", "seed");
+  git(repository, "checkout", "-q", "-b", branch);
+  git(repository, "commit", "-q", "--allow-empty", "-m", "implementation");
+  const publishedHead = git(repository, "rev-parse", "HEAD");
+  git(repository, "commit", "-q", "--allow-empty", "-m", "reviewer");
+  const saved = git(repository, "rev-parse", "HEAD");
   // The task branch lives in its own worktree in a real run; the source checkout is on main.
-  git("checkout", "-q", "main");
+  git(repository, "checkout", "-q", "main");
   if (published)
-    git("push", "-q", "origin", `${publishedHead}:refs/heads/${branch}`);
+    git(
+      repository,
+      "push",
+      "-q",
+      "origin",
+      `${publishedHead}:refs/heads/${branch}`
+    );
   const state = {
     ...failedState,
     failedPhase: "review",
@@ -104,7 +100,7 @@ async function savedCommitFixture({ published }: { published: boolean }) {
   });
   return {
     root,
-    git,
+    repository,
     remote,
     branch,
     saved,
@@ -134,7 +130,7 @@ test("a failed run whose phase committed prints a local-only command, listed bef
         .status,
       0
     );
-    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
+    assert.equal(git(f.repository, "rev-parse", f.savedBranch), f.saved);
     // No remote write: the pull request branch is where the run published it.
     assert.equal(remoteBefore, f.publishedHead);
     assert.equal(
@@ -145,8 +141,8 @@ test("a failed run whose phase committed prints a local-only command, listed bef
     );
     // The saved commit survives the cleanup on the local saved branch.
     assert.equal(spawnSync("sh", ["-c", summary.cleanupCommand!]).status, 0);
-    assert.equal(f.git("branch", "--list", f.branch), "");
-    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
+    assert.equal(git(f.repository, "branch", "--list", f.branch), "");
+    assert.equal(git(f.repository, "rev-parse", f.savedBranch), f.saved);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -161,8 +157,8 @@ test("with no published branch the preserve command keeps the saved commit on a 
       0
     );
     assert.equal(spawnSync("sh", ["-c", f.summary.cleanupCommand!]).status, 0);
-    assert.equal(f.git("branch", "--list", f.branch), "");
-    assert.equal(f.git("rev-parse", f.savedBranch), f.saved);
+    assert.equal(git(f.repository, "branch", "--list", f.branch), "");
+    assert.equal(git(f.repository, "rev-parse", f.savedBranch), f.saved);
     assert.equal(/push/.test(f.summary.preserveCommand!), false);
   } finally {
     await rm(f.root, { recursive: true, force: true });

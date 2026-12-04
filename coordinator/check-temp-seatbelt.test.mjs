@@ -18,7 +18,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // GitHub macOS runners ship Git via Xcode, not Command Line Tools, so the runner's default resolver throws there.
 function commandLineToolsGitAvailable() {
@@ -51,13 +54,6 @@ function seatbeltAvailable() {
     return false;
   }
 }
-
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
-  ).trim();
 
 // A python child that clears its environment and runs from "/" like capture_workflow's provider command.
 const scrubbedChild = (code) =>

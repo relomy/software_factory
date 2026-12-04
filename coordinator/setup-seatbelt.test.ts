@@ -20,10 +20,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { git, skipReason, withRunner } from "./setup-seatbelt-fixture.ts";
+import { skipReason, withRunner } from "./setup-seatbelt-fixture.ts";
 import { fields, type Fields } from "./shape-parsers.ts";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 test(
   "the agent zsh heredoc probe writes and reads back content under Seatbelt",

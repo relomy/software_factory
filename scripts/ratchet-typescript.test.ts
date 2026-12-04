@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
@@ -13,7 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { lintFixturePaths } from "../coordinator/hook-fixture-source.ts";
-import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git as gitIn,
+} from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
 const allowance = "scripts/ratchet-allowance.json";
@@ -22,18 +25,7 @@ const rule = "typescript-only";
 function fixture(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "ratchet-typescript-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        ...args,
-      ],
-      { cwd, encoding: "utf8" }
-    ).trim();
+  const git = (...args: string[]) => gitIn(cwd, ...args);
   const write = (path: string, content: string) =>
     writeFileSync(join(cwd, path), content);
   mkdirSync(join(cwd, "scripts"));
