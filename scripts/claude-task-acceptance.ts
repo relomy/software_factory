@@ -22,6 +22,35 @@ export {
   verifyTask,
 };
 
+// The summary printed and kept in harness.json.
+interface TaskSummary {
+  accepted: boolean;
+  requestedModel: { provider: string; model: string };
+  deadlineMs: number;
+  cleanupBoundMs: number;
+  publication: string;
+  status?: string;
+  correctionCycles?: number;
+  resolvedModels?: unknown[];
+  cleanup?: string;
+  failure?: string;
+  errorType?: string;
+  phases?: { phase: string; result: unknown }[];
+  leasePresent?: boolean;
+}
+
+// A line of a native Claude session, as the shell witness reads it.
+interface SessionEntry {
+  message?: { content?: SessionPart[] | string };
+}
+interface SessionPart {
+  type?: string;
+  name?: string;
+  id?: string;
+  is_error?: boolean;
+  tool_use_id?: string;
+}
+
 async function main() {
   const [token] = process.argv.slice(2);
   if (!token || process.argv.length !== 3 || !token.startsWith("/"))
@@ -37,12 +66,12 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid()
+      info.uid === process.getuid!()
   );
   const root = await mkdtemp(join(parent, "task-"));
   const source = join(root, "source");
   await mkdir(source);
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync(
       "git",
       [
@@ -76,14 +105,14 @@ async function main() {
   const selection = config.runner.modelSelection;
   const runner = new SandcastlePhaseRunner(config.runner);
   const wrapped = induceCheckFailure(runner);
-  let summary = {
+  let summary: TaskSummary = {
     accepted: false,
     requestedModel: selection,
     deadlineMs: 240000,
     cleanupBoundMs: 30000,
     publication: "disabled; source has no remote",
   };
-  let outcome;
+  let outcome: Awaited<ReturnType<typeof executeTask>> | undefined;
   try {
     const state = await executeTask({
       task,
@@ -101,7 +130,7 @@ async function main() {
       "git",
       [
         "-C",
-        state.runRepository.repositoryPath,
+        state.runRepository!.repositoryPath,
         "show",
         `${state.currentHead}:correction.txt`,
       ],
@@ -122,10 +151,10 @@ async function main() {
         item.promptEvidence.sessionId && item.promptEvidence.sessionPath
       );
       assert.deepEqual(item.modelSelection, selection);
-      const session = item.session
-        .split("\n")
+      const session = item
+        .session!.split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line));
+        .map((line) => (JSON.parse as (text: string) => SessionEntry)(line));
       const toolIds = session
         .flatMap((entry) =>
           Array.isArray(entry.message?.content) ? entry.message.content : []
@@ -161,10 +190,17 @@ async function main() {
   } catch (error) {
     summary.failure =
       "Run or validation failed; inspect private state and diagnostics.";
-    summary.errorType = error?.name;
+    summary.errorType = (error as Error | undefined)?.name;
     await writeFile(
       join(root, "validation-error.json"),
-      JSON.stringify({ name: error?.name, message: error?.message }, null, 2),
+      JSON.stringify(
+        {
+          name: (error as Error | undefined)?.name,
+          message: (error as Error | undefined)?.message,
+        },
+        null,
+        2
+      ),
       { mode: 0o600 }
     );
     process.exitCode = 1;
@@ -184,7 +220,7 @@ async function main() {
       join(root, "state", "active-task.lock")
     ).then(
       () => true,
-      (error) => {
+      (error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return false;
         throw error;
       }

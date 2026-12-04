@@ -25,7 +25,7 @@ import {
   taskConfiguration,
   verifyTask,
   describeCleanup,
-} from "./claude-task-acceptance.mjs";
+} from "./claude-task-acceptance.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 test("cleanup evidence distinguishes a returned outcome from an exception", () => {
