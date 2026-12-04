@@ -11,6 +11,7 @@ import { createGhRunner } from "./gh.ts";
 interface GhFailure {
   status?: number;
   exitCode?: number;
+  requestId?: string;
   message: string;
 }
 
@@ -98,6 +99,54 @@ test("real runner exposes a bounded HTTP status without changing the failure mes
         assert.equal(error.exitCode, 1);
         return true;
       }
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// gh's API debug log (`GH_DEBUG=api`) on stderr: one block per request, `< ` before each response header.
+const response = (requestId?: string) =>
+  `> GET /repos/o/r/issues/1/events HTTP/1.1\n> Authorization: token ████\n\n< HTTP/1.1 403 Forbidden\n${requestId ? `< X-Github-Request-Id: ${requestId}\n` : ""}\n{"message":"Forbidden"}\n\n`;
+
+test("real runner exposes GitHub's request ID of the failed request from gh's API debug log", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "fake-gh-request-id-"));
+  try {
+    const cases: { name: string; log: string; expected?: string }[] = [
+      {
+        name: "one",
+        log: response("0A1B:2C3D:4E5F"),
+        expected: "0A1B:2C3D:4E5F",
+      },
+      {
+        name: "last-page",
+        log: response("0A1B:0001") + response("0A1B:0002"),
+        expected: "0A1B:0002",
+      },
+      { name: "earlier-page-only", log: response("0A1B:0001") + response() },
+      { name: "malformed", log: response("synthetic secret") },
+      { name: "no-debug-log", log: "" },
+    ];
+    await Promise.all(
+      cases.map(async ({ name, log, expected }) => {
+        const failing = join(dir, name);
+        const stderr = `${log}gh: Forbidden (HTTP 403)\n`;
+        await writeFile(
+          failing,
+          `#!${process.execPath}\nprocess.stderr.write(${JSON.stringify(stderr)});\nprocess.exitCode = 1;\n`
+        );
+        await chmod(failing, 0o755);
+        await assert.rejects(
+          createGhRunner({ command: failing })(["api"]),
+          (error: GhFailure) => {
+            assert.equal(error.status, 403);
+            if (expected === undefined)
+              assert.equal(Object.hasOwn(error, "requestId"), false);
+            else assert.equal(error.requestId, expected);
+            return true;
+          }
+        );
+      })
     );
   } finally {
     await rm(dir, { recursive: true, force: true });

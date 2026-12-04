@@ -1,3 +1,5 @@
+import { githubRequestId } from "./github-request-id.ts";
+
 const ACTIVITY_LABEL_OPERATIONS = [
   "activity label existence read",
   "activity label add",
@@ -9,6 +11,11 @@ const API_OPERATION_LABELS = [
   "explore issue read",
   "explore reference read",
   ...ACTIVITY_LABEL_OPERATIONS,
+  // The forwarded-request receiver's calls (`scripts/forwarded-request.ts`).
+  "read issue",
+  "read pull request",
+  "read label events",
+  "delete label",
 ];
 export function isMissingActivityLabel(error, operation, label) {
   return (
@@ -39,10 +46,12 @@ export function safeWriterFailureReason(error, operation) {
       ABORT_ERR: "aborted",
       MISSING_LOGIN: "missing-login",
     }[error?.code] ?? (exit !== "unknown" ? "process-exit" : "command-failure");
-  return (
-    writerFailureReason(error) ??
-    `gh ${operation}; category=${category}; exit=${exit}`
-  );
+  const reason = writerFailureReason(error);
+  if (reason === undefined)
+    return `gh ${operation}; category=${category}; exit=${exit}`;
+  // A closed reason leads; the operation and GitHub's request ID, when the runner read a well-formed one, follow.
+  const requestId = githubRequestId(error?.requestId);
+  return `${reason}; gh ${operation}${requestId ? `; request-id=${requestId}` : ""}`;
 }
 // The only `gh <command> <subcommand>` pairs a failure may name; any other command is reported as `command`.
 const COMMAND_OPERATIONS = [

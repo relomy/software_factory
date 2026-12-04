@@ -1,8 +1,20 @@
 // The gh command runner: one `gh` child process per call, with the caller's environment minus the Langfuse
-// settings and with prompts disabled, rejecting with gh's exit code and the HTTP status gh printed. Private to
-// `coordinator/gh.ts`.
+// settings and with prompts disabled, rejecting with gh's exit code, the HTTP status gh printed and, when the caller
+// set `GH_DEBUG=api`, GitHub's request ID from gh's API debug log. Private to `coordinator/gh.ts`.
 import { spawn } from "node:child_process";
 import { withoutLangfuseEnv } from "../git-env.ts";
+import { githubRequestId } from "../github-request-id.ts";
+
+// gh's API debug log on stderr holds one block per response, `< HTTP/...` and then its `< ` headers up to a blank
+// line. A paginated call logs every page, so the failed response is the last block.
+function lastResponseRequestId(stderr: string) {
+  const start = stderr.lastIndexOf("< HTTP/");
+  if (start === -1) return undefined;
+  const headers = stderr.slice(start).split("\n\n", 1)[0];
+  return githubRequestId(
+    /^< X-Github-Request-Id: *(\S+)\s*$/imu.exec(headers ?? "")?.[1]
+  );
+}
 
 /** The command to run (`gh` by default) and the environment every call adds. */
 interface GhRunnerSettings {
@@ -60,12 +72,14 @@ export function createGhRunner({
           const message = `gh ${args[0] ?? ""} failed (exit ${code}): ${stderr.trim()}`;
           const parsedStatus = /\(HTTP (\d{3})\)\s*$/u.exec(message)?.[1];
           const status = Number(parsedStatus);
+          const requestId = lastResponseRequestId(stderr);
           reject(
             Object.assign(new Error(message), {
               exitCode: code,
               ...(Number.isInteger(status) && status >= 100 && status <= 599
                 ? { status }
                 : {}),
+              ...(requestId ? { requestId } : {}),
             })
           );
         }

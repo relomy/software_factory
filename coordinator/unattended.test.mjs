@@ -193,12 +193,12 @@ for (const [name, stderr, wording] of [
   [
     "a missing resource",
     "gh: Not Found (HTTP 404)",
-    /stopped after HTTP status 404$/,
+    /stopped after HTTP status 404: gh api user$/,
   ],
   [
     "a rejected token",
     "gh: Bad credentials (HTTP 401)",
-    /stopped after HTTP status 401$/,
+    /stopped after HTTP status 401: gh api user$/,
   ],
 ])
   test(`unattended stop names ${name} as the later-call reason`, () =>
