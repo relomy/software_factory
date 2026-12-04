@@ -9,6 +9,7 @@ import { gitChildEnv } from "../coordinator/git-env.ts";
 import { fields, type Fields } from "../coordinator/shape-parsers.ts";
 import {
   describeCleanup,
+  errorFields,
   executeTask,
   induceCheckFailure,
   taskConfiguration,
@@ -17,6 +18,7 @@ import {
 
 export {
   describeCleanup,
+  errorFields,
   executeTask,
   induceCheckFailure,
   taskConfiguration,
@@ -35,7 +37,7 @@ interface TaskSummary {
   resolvedModels?: unknown[];
   cleanup?: string;
   failure?: string;
-  errorType?: string;
+  errorType?: unknown;
   phases?: { phase: string; result: unknown }[];
   leasePresent?: boolean;
 }
@@ -192,15 +194,11 @@ async function main() {
   } catch (error) {
     summary.failure =
       "Run or validation failed; inspect private state and diagnostics.";
-    const failure = error instanceof Error ? error : undefined;
-    summary.errorType = failure?.name;
+    const failure = errorFields(error);
+    summary.errorType = failure.name;
     await writeFile(
       join(root, "validation-error.json"),
-      JSON.stringify(
-        { name: failure?.name, message: failure?.message },
-        null,
-        2
-      ),
+      JSON.stringify({ name: failure.name, message: failure.message }, null, 2),
       { mode: 0o600 }
     );
     process.exitCode = 1;

@@ -113,6 +113,19 @@ export function verifyTask(
   );
 }
 
+// The name and message `validation-error.json` records: read from any thrown object, `Error` or not; a thrown value
+// that is not an object has neither.
+export function errorFields(error: unknown): {
+  name?: unknown;
+  message?: unknown;
+} {
+  if (typeof error !== "object" || error === null) return {};
+  return {
+    name: "name" in error ? error.name : undefined,
+    message: "message" in error ? error.message : undefined,
+  };
+}
+
 export function describeCleanup(
   outcome: ({ cleanupError?: unknown } & object) | undefined
 ) {
