@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,10 +9,10 @@ import {
   initializeRunRepository,
   reopenRunRepository,
 } from "./run-repository.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 async function sourceWith(t, files = {}) {
   const root = await mkdtemp(join(tmpdir(), "factory-run-repo-verify-"));

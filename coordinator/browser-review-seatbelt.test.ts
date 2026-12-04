@@ -32,6 +32,7 @@ import {
   MACH_PROBE,
   parseMachResults,
 } from "./seatbelt-mach-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const RENDEZVOUS = `check_in:org.chromium.Chromium.MachPortRendezvousServer.${process.pid}`;
 const UNRELATED = [
@@ -61,10 +62,8 @@ async function dashboardRun(origin: string, setup: string[]) {
     dashboardCheckout()!,
     source,
   ]);
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", source, ...args], { encoding: "utf8" }).trim();
-  git("remote", "set-url", "origin", origin);
-  const head = git("rev-parse", "HEAD");
+  git(source, "remote", "set-url", "origin", origin);
+  const head = git(source, "rev-parse", "HEAD");
   const bin = join(root, "bin");
   const codexHome = join(root, "codex-home");
   await mkdir(bin);

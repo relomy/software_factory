@@ -1,20 +1,13 @@
 // The sandbox-hooks tests' source repository and task worktree, and the generated hooks they copy. Shared by
 // sandbox-hooks.test.ts and sandbox-hooks-unavailable.test.ts, which import test-git-env.ts first.
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.ts";
 import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-export const run = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8", env: gitChildEnv() }
-  ).trim();
-export const git = (cwd: string, ...args: string[]) => run(cwd, ...args);
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // `provisionSandboxHooks` is untyped JavaScript whose outcomes do not share their fields; the tests read each
 // field as `unknown`.
@@ -43,11 +36,11 @@ export async function fixture({
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await writeFile(join(source, path), contents, { mode: 0o755 });
   }
-  run(source, "add", ".");
-  run(source, "commit", "--quiet", "-m", "seed");
-  if (hooksPath) run(source, "config", "core.hooksPath", hooksPath);
+  git(source, "add", ".");
+  git(source, "commit", "--quiet", "-m", "seed");
+  if (hooksPath) git(source, "config", "core.hooksPath", hooksPath);
   const worktree = join(root, "worktree");
-  run(source, "worktree", "add", "--quiet", "-b", "task", worktree);
+  git(source, "worktree", "add", "--quiet", "-b", "task", worktree);
   return {
     root,
     source,

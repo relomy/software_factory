@@ -1,15 +1,16 @@
 // Shared fixture of the direct issue activity tests (`activity-cli*.test.ts`): a source checkout under a
 // temporary home, the CLI run with captured output, and an injected phase runner. Not a test file.
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
-import { gitChildEnv } from "./git-env.ts";
 import { text } from "./shape-parsers.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { RunOptions } from "./cli-options.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 export const LABEL = "agent:in-progress";
 
@@ -35,14 +36,6 @@ interface RunnerContext {
   runRepository: { repositoryPath: string };
   currentHead?: string;
 }
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    env: gitChildEnv(),
-  }).trim();
 
 export async function withFixture(
   body: (fixture: CliFixture) => Promise<void>

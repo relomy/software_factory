@@ -1,8 +1,6 @@
 // Shared fixture of the PR-head review tests: a checkout on the pull request's branch with a moved-on target, the
 // pull request the run reviews, a fake tracker, and a review run through the real prompt. Not a test file.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +8,10 @@ import { runTask } from "./engine.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import { createGitPublisher, runMarker } from "./publication.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 
@@ -56,12 +57,6 @@ export const coordinatorIdentity = {
   dirty: false,
   dirtyDigest: null,
 };
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 export const task = {
   id: "review-pr-7",
   title: "Review it",

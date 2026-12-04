@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   readFile,
   writeFile,
@@ -20,9 +19,7 @@ import { exploreFixture, report } from "./fixtures/explore.mjs";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { reopenRunRepository } from "./run-repository.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("Explore executes from durable independent storage pinned before source movement", async (t) => {
   const f = await exploreFixture(t);

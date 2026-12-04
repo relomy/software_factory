@@ -3,7 +3,6 @@ import { encodeClaudeProjectPath } from "./test-claude-project-path.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -19,22 +18,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    [
-      "-C",
-      cwd,
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      ...args,
-    ],
-    { encoding: "utf8" }
-  ).trim();
 const output = {
   result: "complete",
   experiments: [],

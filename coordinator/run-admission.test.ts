@@ -3,8 +3,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { parseOptions, validateRunOptions } from "./cli-options.ts";
-import { git, withSource } from "./cli-independent-task-fixtures.ts";
+import { withSource } from "./cli-independent-task-fixtures.ts";
 import { admitRun } from "./run-admission.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const dependencies = {
   fetchIssue: async () => ({ title: "Fixture", body: "Work", comments: [] }),

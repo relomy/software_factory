@@ -5,9 +5,10 @@ import { mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
-import { fixture, git, ref } from "./publication-validation-fixtures.ts";
+import { fixture, ref } from "./publication-validation-fixtures.ts";
 import { OUTPUT_LIMIT } from "./push-output.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 async function publication(t: Parameters<typeof fixture>[0]) {
   const f = await fixture(t);

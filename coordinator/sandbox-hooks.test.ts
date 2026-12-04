@@ -7,13 +7,9 @@ import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
-import {
-  fixture,
-  generatedHooks,
-  git,
-  shims,
-} from "./sandbox-hooks-fixture.ts";
+import { fixture, generatedHooks, shims } from "./sandbox-hooks-fixture.ts";
 import { text } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("copied: a generated, ignored hooks directory missing from the worktree is copied from the source, with modes, and no config is written", async () => {
   const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });

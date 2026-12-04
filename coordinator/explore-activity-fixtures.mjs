@@ -3,7 +3,6 @@
 // Not a test file; it holds no assertions.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
-import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -17,21 +16,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
-import { gitChildEnv } from "./git-env.ts";
 import { fakeTracker } from "./activity-fixtures.mjs";
 import { report } from "./fixtures/explore.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 export const LABEL = "agent:in-progress";
 export const EXPLORE_SOURCE = { repo: "owner/project", issue: 9 };
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 
 // The canonical directory is derived from the home directory, so the fixture points HOME at a temporary root.
 export async function withExploreFixture(body) {

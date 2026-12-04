@@ -12,7 +12,6 @@ import {
   commit,
   environment,
   fakeTracker,
-  git,
   options,
   prText,
   reviewPrText,
@@ -21,6 +20,7 @@ import {
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { editAt } from "./final-review-calls-fixture.ts";
 import { fields, text } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("a reviewer commit without updated PR text ends blocked before publishing it", () =>
   environment(async ({ remote, work, stateDirectory }) => {

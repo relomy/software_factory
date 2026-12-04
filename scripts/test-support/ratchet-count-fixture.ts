@@ -1,7 +1,7 @@
 // Shared by the count-check CLI tests: a real repository whose base commit
 // lists `big.ts` and which the ratchet-cli front end runs in.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { lintFixturePaths } from "../../coordinator/hook-fixture-source.ts";
-import { createScratchRepo } from "./scratch-git-repo.ts";
+import { createScratchRepo, git as gitIn } from "./scratch-git-repo.ts";
 
 export function ok(result: { status: number | null; stderr: string }) {
   assert.equal(result.status, 0, result.stderr);
@@ -43,18 +43,7 @@ export const grew = (from: number, to: number, file = "big.ts") =>
 export function fixture(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "ratchet-count-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        ...args,
-      ],
-      { cwd, encoding: "utf8" }
-    ).trim();
+  const git = (...args: string[]) => gitIn(cwd, ...args);
   const write = (path: string, content: string) =>
     writeFileSync(join(cwd, path), content);
   mkdirSync(join(cwd, "scripts"));

@@ -17,7 +17,6 @@ import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
 import {
   checksFailed,
   dependencies,
-  git,
   readJson,
   runCli,
   runners,
@@ -28,6 +27,7 @@ import type {
   EntryFixture,
   TransportRequest,
 } from "./activity-entry-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 /** How a pre-work failure is staged: a change to the checkout, or a phase runner that fails. */
 interface PreWorkScript {

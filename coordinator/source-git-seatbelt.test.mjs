@@ -18,7 +18,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 function skipReason() {
   if (process.platform !== "darwin") return "Seatbelt unavailable";
@@ -38,13 +41,6 @@ function skipReason() {
   }
   return false;
 }
-
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
-  ).trim();
 
 async function withOpenRunner(body) {
   const root = await realpath(

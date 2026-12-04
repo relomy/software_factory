@@ -18,12 +18,11 @@ import { provisionSandboxHooks } from "./sandbox-hooks.mjs";
 import {
   fixture,
   generatedHooks,
-  git,
   type HooksOutcome,
-  run,
   shims,
 } from "./sandbox-hooks-fixture.ts";
 import { text } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("unavailable: a hooks path whose generated directory was never created in the source (husky never ran on the host)", async () => {
   const f = await fixture({ ignore: ".husky/_\n", hooksPath: ".husky/_" });
@@ -98,7 +97,7 @@ test("unavailable: a hooks directory outside the source checkout is not copied",
     await writeFile(join(outside, "pre-commit"), "#!/bin/sh\n", {
       mode: 0o755,
     });
-    run(f.source, "config", "core.hooksPath", outside);
+    git(f.source, "config", "core.hooksPath", outside);
     const outcome = await f.provision();
     assert.equal(outcome.outcome, "unavailable");
     assert.match(text(outcome.reason, "reason"), /outside the source checkout/);

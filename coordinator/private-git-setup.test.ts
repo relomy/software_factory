@@ -14,21 +14,21 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { validatePublication } from "./publication-validation.ts";
 import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 import { writerAccess } from "./writer-access.mjs";
-
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
   const root = await mkdtemp(join(homedir(), ".factory-private-git-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, "repo");
   const grantsDirectory = join(root, "grants");
   createScratchRepo(source);
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   git(source, "remote", "add", "origin", "git@github.com:Fixture/Consumer.git");
   git(source, "commit", "--allow-empty", "-qm", "dependency pin");
   const pin = git(source, "rev-parse", "HEAD");

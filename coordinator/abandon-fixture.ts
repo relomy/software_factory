@@ -3,15 +3,16 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.mjs";
 import { savedRecord } from "./abandon-record-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** The run repository metadata the stranded runs record. */
 interface RunMetadata {
@@ -49,13 +50,6 @@ export const task = {
   input: {},
 };
 const editedHead = "4".repeat(40);
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 
 export async function withEnvironment(
   body: (environment: Environment) => Promise<void>

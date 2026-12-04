@@ -11,10 +11,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** The runner a test drives, over the scratch repository `source` at its commit `head`. */
 interface RunnerFixture {
@@ -41,13 +43,6 @@ export function skipReason() {
   }
   return false;
 }
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8", env: gitChildEnv() }
-  ).trim();
 
 // Setup output must be gitignored, as a real repo's `node_modules` or `.venv` is.
 export async function withRunner(

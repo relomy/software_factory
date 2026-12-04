@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTask } from "./engine.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 export const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -19,13 +20,6 @@ export const task = {
   input: {},
 };
 export const editedHead = "4".repeat(40);
-
-export const git = (cwd, ...args) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 
 export async function withEnvironment(body) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-run-repo-"));

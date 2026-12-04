@@ -15,7 +15,7 @@ const fixtureIdentity = [
   "user.email=test@example.invalid",
 ];
 
-function git(cwd: string, args: string[], options = {}) {
+function gitWithFixtureIdentity(cwd: string, args: string[], options = {}) {
   return execFileSync("git", [...fixtureIdentity, ...args], {
     cwd,
     encoding: "utf8",
@@ -26,8 +26,13 @@ function git(cwd: string, args: string[], options = {}) {
 
 function repositoryState(gitDir: string) {
   return {
-    refs: git(gitDir, ["--git-dir", gitDir, "for-each-ref"]),
-    head: git(gitDir, ["--git-dir", gitDir, "symbolic-ref", "HEAD"]),
+    refs: gitWithFixtureIdentity(gitDir, ["--git-dir", gitDir, "for-each-ref"]),
+    head: gitWithFixtureIdentity(gitDir, [
+      "--git-dir",
+      gitDir,
+      "symbolic-ref",
+      "HEAD",
+    ]),
   };
 }
 
@@ -43,11 +48,23 @@ test("git children ignore inherited repository env pointing at a decoy repositor
     const repository = join(root, "repository");
     const decoy = join(root, "decoy");
     createScratchRepo(repository);
-    git(repository, ["commit", "-q", "--allow-empty", "-m", "real"]);
+    gitWithFixtureIdentity(repository, [
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "real",
+    ]);
     createScratchRepo(decoy);
-    git(decoy, ["commit", "-q", "--allow-empty", "-m", "decoy"]);
+    gitWithFixtureIdentity(decoy, [
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "decoy",
+    ]);
 
-    const head = git(repository, ["rev-parse", "HEAD"]);
+    const head = gitWithFixtureIdentity(repository, ["rev-parse", "HEAD"]);
     const decoyGitDir = join(decoy, ".git");
     const decoyIndex = join(decoyGitDir, "index");
     const decoyBefore = repositoryState(decoyGitDir);
@@ -59,7 +76,10 @@ test("git children ignore inherited repository env pointing at a decoy repositor
     ensureLocalBranch("git", repository, "factory/env-check", head);
 
     assert.equal(
-      git(repository, ["rev-parse", "refs/heads/factory/env-check"]),
+      gitWithFixtureIdentity(repository, [
+        "rev-parse",
+        "refs/heads/factory/env-check",
+      ]),
       head
     );
     assert.deepEqual(repositoryState(decoyGitDir), decoyBefore);

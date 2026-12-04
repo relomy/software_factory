@@ -11,7 +11,10 @@ import {
 } from "./run-repository.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import { gitChildEnv } from "./git-env.ts";
 
 type RunnerOptions = ConstructorParameters<typeof SandcastlePhaseRunner>[0];
@@ -53,14 +56,6 @@ interface RunnerRecords {
   sandbox: FixtureSandbox;
   closes: string[];
 }
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 
 export async function withFixture(
   body: (fixture: PhaseFixture) => Promise<void>

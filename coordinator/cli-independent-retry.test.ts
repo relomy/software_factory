@@ -3,11 +3,14 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
-import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
+import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { createGitPublisher } from "./publication.ts";
 import { createIssueReporter } from "./report.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 test("an Implement request retries a rejected push and reconciles lost responses at the retained commit", () =>
   withSource(async ({ source, stateDir, root }) => {

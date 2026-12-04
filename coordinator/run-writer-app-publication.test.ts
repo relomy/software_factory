@@ -8,7 +8,8 @@ import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { prBody } from "./publication-fixtures.ts";
-import { appFixture, git } from "./writer-access-fixtures.ts";
+import { appFixture } from "./writer-access-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const origin = "https://github.com/example/fixture.git";
 const pullUrl = "https://github.com/example/fixture/pull/7";

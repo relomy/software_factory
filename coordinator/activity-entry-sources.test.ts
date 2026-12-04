@@ -13,12 +13,12 @@ import { text } from "./shape-parsers.ts";
 // directories, the fixture runner and status. Shared fixture: `activity-entry-fixture.ts`.
 import {
   dependencies,
-  git,
   readJson,
   runCli,
   withFixture,
 } from "./activity-entry-fixture.ts";
 import type { TransportRequest } from "./activity-entry-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the missing-hooks error names the fix and the source checkout", () =>
   withFixture(async (fixture) => {

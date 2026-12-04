@@ -8,7 +8,8 @@ import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { prBody } from "./publication-fixtures.ts";
-import { appFixture, git } from "./writer-access-fixtures.ts";
+import { appFixture } from "./writer-access-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const repository = "example/fixture";
 const permissions = {

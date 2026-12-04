@@ -16,13 +16,13 @@ import {
   coordinatorIdentity,
   environment,
   fakeTracker,
-  git,
   prBody,
   reviewable,
   runner,
   task,
 } from "./publication-fixtures.ts";
 import type { Call, RunView, TrackerRequest } from "./publication-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type CreateRequest = { base: string; body: string };
 type ProductionArgs = Parameters<typeof createProductionPublication>[0];

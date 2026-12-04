@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
-import { fixture, git, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("legacy unattended publication refuses multiple push destinations before transport", () =>
   fixture(async ({ args, root, repo, state }) => {

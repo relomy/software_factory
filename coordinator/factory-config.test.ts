@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +11,10 @@ import {
   loadFactoryConfig,
 } from "./factory-config.ts";
 import { memoryFileReader } from "./factory-config-fake.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const commit = "0123456789abcdef0123456789abcdef01234567";
 
@@ -86,9 +88,6 @@ for (const [name, contents, problem] of rejected) {
     });
   });
 }
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 async function withRepository(body: (repository: string) => Promise<void>) {
   const repository = await mkdtemp(join(tmpdir(), "factory-config-repo-"));

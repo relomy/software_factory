@@ -5,11 +5,10 @@
 // fake answers the runner's own git, environment and temp-directory commands from `sandbox.head`, `sandbox.status`
 // and `sandbox.providerKeys` (the provider keys the environment probe finds); every other command is recorded
 // in `execCommands` and answered by `state.probeResult`.
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitChildEnv } from "./git-env.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   fakeProvider,
@@ -31,9 +30,6 @@ export interface HarnessContext {
   recordContinuation?: (record: unknown) => Promise<unknown>;
 }
 
-const git = (...args: string[]) =>
-  execFileSync("git", args, { encoding: "utf8", env: gitChildEnv() }).trim();
-
 const task = {
   id: "check-retention-test",
   request: "Run the configured check.",
@@ -47,9 +43,8 @@ export async function agentPhaseHarness(
   const repositoryPath = await mkdtemp(
     join(tmpdir(), "factory-evidence-test-")
   );
-  git("init", "--quiet", "--initial-branch=main", repositoryPath);
+  git(repositoryPath, "init", "--quiet", "--initial-branch=main");
   git(
-    "-C",
     repositoryPath,
     "-c",
     "user.name=Test",
@@ -60,7 +55,7 @@ export async function agentPhaseHarness(
     "-m",
     "seed"
   );
-  const head = git("-C", repositoryPath, "rev-parse", "HEAD");
+  const head = git(repositoryPath, "rev-parse", "HEAD");
   const runtimeDirectory = await mkdtemp(
     join(tmpdir(), "factory-runtime-test-")
   );

@@ -10,7 +10,8 @@ import test from "node:test";
 import { gitChildEnv } from "./git-env.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import { writerAccess } from "./writer-access.mjs";
-import { git, writerFixture } from "./writer-access-fixtures.ts";
+import { writerFixture } from "./writer-access-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const IDENTITY_VARIABLE = /^(?:GIT_AUTHOR_|GIT_COMMITTER_|EMAIL$)/u;
 const IDENTITY_CONFIG = /^(?:user|author|committer)\./iu;

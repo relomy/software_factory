@@ -19,7 +19,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 function commandLineToolsGitAvailable() {
   try {
@@ -51,13 +54,6 @@ function skipReason() {
     return "Command Line Tools Git unavailable (xcrun resolves Git elsewhere, e.g. Xcode)";
   return false;
 }
-
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
-  ).trim();
 
 // `codex exec` ends its first turn without a result block, after writing its session under $CODEX_HOME. `codex exec
 // resume <id>` must find that session there, then commits and reports.

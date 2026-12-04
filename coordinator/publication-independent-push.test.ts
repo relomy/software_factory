@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { publishDraftPullRequest } from "./publication.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-import { fixture, git, ref } from "./publication-independent-fixtures.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
+import { fixture, ref } from "./publication-independent-fixtures.ts";
 
 test("initial publication force-replaces the remote branch and updates lease against the expected head", async (t) => {
   const f = await fixture(t);

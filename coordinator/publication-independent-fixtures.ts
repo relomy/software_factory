@@ -1,19 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { initializeRunRepository } from "./run-repository.ts";
 import { createGitPublisher } from "./publication.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // A source checkout whose origin is a disposable bare remote, and an independent run repository cloned from it.
 export async function fixture(

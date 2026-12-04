@@ -11,7 +11,6 @@ import {
   coordinatorIdentity,
   environment,
   fakeTracker,
-  git,
   options,
   prText,
   reviewPrText,
@@ -21,6 +20,7 @@ import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { fields } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // A runner whose implementation passes, whose reviewer commits, and whose final checks never pass.
 function persistentFinalFailure(work: string, implemented: string) {

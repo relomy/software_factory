@@ -9,7 +9,8 @@ import {
   createGitPublisher,
   createProductionPublication,
 } from "./publication.ts";
-import { fixture, git, ref } from "./publication-validation-fixtures.ts";
+import { fixture, ref } from "./publication-validation-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("publication uses the approved checkout without loading its Sandcastle environment", async (t) => {
   const f = await fixture(t);

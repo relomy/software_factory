@@ -19,7 +19,7 @@ import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 function repository(t) {
   const root = mkdtempSync(join(tmpdir(), "mutation-fixture-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (...args) =>
+  const gitUntrimmed = (...args) =>
     execFileSync("git", args, {
       cwd: root,
       env: gitChildEnv(),
@@ -28,9 +28,9 @@ function repository(t) {
   createScratchRepo(root);
   mkdirSync(join(root, "scripts"));
   writeFileSync(join(root, "scripts/value.mjs"), "export const value = 1;\n");
-  git("add", ".");
-  git("commit", "-qm", "fixture");
-  return { root, git };
+  gitUntrimmed("add", ".");
+  gitUntrimmed("commit", "-qm", "fixture");
+  return { root, git: gitUntrimmed };
 }
 
 test("snapshot rejects symlinks and reports cannot write into the source through aliases", async (t) => {

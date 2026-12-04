@@ -15,12 +15,12 @@ import {
   coordinatorIdentity,
   environment,
   fakeTracker,
-  git,
   prText,
   pullRequest,
   task,
 } from "./pr-review-fixture.ts";
 import type { ReviewComment, ReviewContext } from "./pr-review-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 for (const provider of ["codex", "claude"])
   test(`${provider}: a factory PR-head run starts from the pull request's current head and goes through the review sequence`, () =>

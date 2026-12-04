@@ -2,7 +2,7 @@
 // test temporary directory, a writer token file under the isolated home, and husky's generated pre-push
 // dispatcher. Not a test file.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.ts";
 import {
   mkdtemp,
@@ -15,14 +15,10 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { writerAccess } from "./writer-access.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** What each unattended test body receives: the checkout, the token file and the `run --unattended` arguments. */
 export interface UnattendedFixture {

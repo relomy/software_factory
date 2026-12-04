@@ -1,7 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +14,10 @@ import {
 } from "./cli-output.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -197,27 +200,14 @@ async function cleanupFixture({
   const root = await mkdtemp(join(tmpdir(), "factory-cleanup-"));
   const repository = join(root, "repo");
   const branch = "factory/issue-1-x";
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      [
-        "-C",
-        repository,
-        "-c",
-        "user.name=T",
-        "-c",
-        "user.email=t@e.invalid",
-      ].concat(args),
-      { encoding: "utf8" }
-    );
   createScratchRepo(repository);
-  git("commit", "-q", "--allow-empty", "-m", "seed");
+  git(repository, "commit", "-q", "--allow-empty", "-m", "seed");
   const { path } = sandcastleWorktree(repository, branch);
-  git("worktree", "add", "-q", "-b", branch, path);
+  git(repository, "worktree", "add", "-q", "-b", branch, path);
   if (removeWorktreeFirst) {
     await rm(path, { recursive: true, force: true });
     // Git forgets the missing worktree on any prune, so cover the unregistered state too.
-    if (removeWorktreeFirst === "pruned") git("worktree", "prune");
+    if (removeWorktreeFirst === "pruned") git(repository, "worktree", "prune");
   }
   // The operator runs the command printed for the worktree state at that moment.
   const run = () =>
@@ -226,8 +216,8 @@ async function cleanupFixture({
       ["-c", sandcastleWorktree(repository, branch).cleanupCommand],
       { encoding: "utf8" }
     );
-  const branches = () => git("branch", "--list", branch).trim();
-  return { root, run, branches, path, git };
+  const branches = () => git(repository, "branch", "--list", branch);
+  return { root, run, branches, path };
 }
 
 for (const state of ["directory removed", "pruned"]) {

@@ -12,11 +12,11 @@ import { createGhRunner } from "../coordinator/gh.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
 import {
   SYNTHETIC_WRITER_TOKEN,
-  git,
   writerFixture,
 } from "../coordinator/writer-access-fixtures.ts";
 import { usesAppWriter } from "./forwarded-repos.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
+import { git } from "./test-support/scratch-git-repo.ts";
 
 // Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
 const fakeGh = `

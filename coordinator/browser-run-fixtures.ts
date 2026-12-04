@@ -31,13 +31,10 @@ import {
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", ["-C", cwd, ...args], {
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const PR_TEXT = {
   prTitle: "feat: add the feature",

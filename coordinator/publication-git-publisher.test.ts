@@ -7,9 +7,9 @@ import {
   commitChange,
   environment,
   fakeTracker,
-  git,
   reviewable,
 } from "./publication-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("initial publication force-replaces a stale remote branch; later updates use an expected-SHA lease", () =>
   environment(async ({ remote, work }) => {

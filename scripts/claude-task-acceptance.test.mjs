@@ -2,7 +2,6 @@ import { encodeClaudeProjectPath } from "../coordinator/test-claude-project-path
 import assert from "node:assert/strict";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.ts";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 import {
   access,
@@ -26,7 +25,7 @@ import {
   verifyTask,
   describeCleanup,
 } from "./claude-task-acceptance.ts";
-import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
+import { createScratchRepo, git } from "./test-support/scratch-git-repo.ts";
 
 test("cleanup evidence distinguishes a returned outcome from an exception", () => {
   assert.equal(describeCleanup(undefined), "engine close outcome unobserved");
@@ -61,8 +60,6 @@ for (const mode of [
       await mkdir(root, { mode: 0o700 });
       assert.ok(root.length > 200);
       let runner;
-      const git = (cwd, ...args) =>
-        execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
       try {
         const source = join(root, "source");
         createScratchRepo(source);
