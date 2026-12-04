@@ -12,17 +12,20 @@ import {
   scenario,
   taskNamed,
 } from "./activity-fixtures.mjs";
-import { LABEL } from "./activity-repair-fixtures.mjs";
 import {
+  LABEL,
   abandonSaved,
   crashedRun,
+} from "./activity-repair-fixtures.mjs";
+import {
   endedRun,
   fakeTracker,
   operations,
-  savedState,
   stuckTracker,
   withCanonical,
 } from "./activity-repair-typed-fixtures.ts";
+import { savedRecord } from "./activity-record-fixtures.ts";
+import { fields } from "./shape-parsers.ts";
 // After an operator abandonment: other unresolved records and leases, resumes and new work, drift, failed saves
 // and re-validation during the repair. Shared actions: `activity-repair-fixture-actions.ts`.
 import {
@@ -34,7 +37,8 @@ import {
 test("another unresolved record still blocks the repair of an abandoned one, and abandoning one record preserves the others", () =>
   withCanonical(async ({ canonical }) => {
     // Two crashes can only coexist as saved files: the second would have been refused admission live.
-    const { saved } = await crashedRun(canonical, { id: "task-b" });
+    const crashed = await crashedRun(canonical, { id: "task-b" });
+    const saved = fields(crashed.saved, "the crashed record");
     await writeFile(
       join(canonical, "task-a.json"),
       JSON.stringify({ ...saved, taskId: "task-a" })
@@ -132,7 +136,7 @@ test("an abandoned execution is never resumed: both resume paths refuse, and new
     assert.equal(result.status, "human-review");
     assert.equal(tracker.labels.includes(LABEL), false);
     assert.equal(
-      (await savedState(canonical, "task-a")).events.at(-1)?.type,
+      (await savedRecord(canonical, "task-a")).events.at(-1)?.type,
       "operator-abandoned"
     );
   }));
@@ -151,7 +155,7 @@ test("a supported resume of a non-abandoned execution remains a valid alternativ
     const tracker = fakeTracker({ labels: [LABEL] });
     const outcome = await repair(canonical, { tracker });
     assert.equal(outcome.status, "confirmed");
-    const saved = await savedState(canonical, "task-a");
+    const saved = await savedRecord(canonical, "task-a");
     assert.equal(abandonEvent(saved), undefined);
     assert.equal(saved.events.at(-1)?.basis, undefined);
   }));
@@ -168,7 +172,7 @@ test("a delayed old effect drifts the label after an abandonment repair; a later
     const second = await repair(canonical, { tracker });
     assert.equal(second.status, "confirmed");
     assert.deepEqual(labels, ["bug"]);
-    const saved = await savedState(canonical, "task-a");
+    const saved = await savedRecord(canonical, "task-a");
     assert.equal(
       saved.events.filter((event) => event.type === "activity-repair").length,
       2

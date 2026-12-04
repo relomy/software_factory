@@ -18,12 +18,10 @@ import {
   taskNamed,
 } from "./activity-fixtures.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-import {
-  fakeTracker,
-  operations,
-  savedState,
-} from "./activity-repair-typed-fixtures.ts";
-import type { SavedRepairRecord } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { savedRecord } from "./activity-record-fixtures.ts";
+import type { ActivityRecord } from "./activity-record-fixtures.ts";
+import { text } from "./shape-parsers.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 // Activity labels through the engine: the label lifecycle, each saved outcome against a control run, attention,
 // and labels that are already correct. Shared fixture: `activity-run-fixture.ts`.
@@ -36,9 +34,9 @@ import {
 
 /** What the tracker observer saw saved when a label effect began. */
 interface Seen {
-  status?: string;
+  status?: unknown;
   association?: unknown;
-  activity: SavedRepairRecord["activity"];
+  activity: ActivityRecord["activity"];
 }
 
 test("accepted execution is saved with its source association before the label is added, and ends from the saved terminal outcome before removal", () =>
@@ -48,7 +46,7 @@ test("accepted execution is saved with its source association before the label i
       labels: ["bug", "triage"],
       observe: async (operation) => {
         if (operation === "add" || operation === "remove") {
-          const saved = await savedState(state, "activity-task");
+          const saved = await savedRecord(state, "activity-task");
           seen[operation] = {
             status: saved.status,
             association: saved.sourceAssociation,
@@ -69,21 +67,24 @@ test("accepted execution is saved with its source association before the label i
       "remove",
       "read",
     ]);
-    assert.ok(seen.add?.activity.attempt && seen.remove);
+    assert.ok(seen.add?.activity?.attempt && seen.remove);
     assert.equal(seen.add.status, "running");
     assert.deepEqual(seen.add.association, SOURCE);
-    assert.equal(seen.add.activity.policy, "enabled");
-    assert.equal(seen.add.activity.label, LABEL);
-    assert.match(seen.add.activity.attempt, /^[0-9a-f-]{36}$/u);
-    assert.equal(seen.add.activity.sync.status, "pending");
+    assert.equal(seen.add.activity?.policy, "enabled");
+    assert.equal(seen.add.activity?.label, LABEL);
+    assert.match(
+      text(seen.add.activity.attempt, "attempt"),
+      /^[0-9a-f-]{36}$/u
+    );
+    assert.equal(seen.add.activity?.sync?.status, "pending");
     assert.equal(seen.remove.status, "human-review");
-    assert.equal(seen.remove.activity.attempt, seen.add.activity.attempt);
+    assert.equal(seen.remove.activity?.attempt, seen.add.activity?.attempt);
     // Unrelated labels survive both effects; only the named label moved.
     assert.deepEqual(tracker.labels, ["bug", "triage"]);
-    const saved = await savedState(state, "activity-task");
-    assert.equal(saved.activity.sync.status, "confirmed");
-    assert.equal(saved.activity.sync.operation, "remove");
-    assert.equal(saved.activity.sync.attempt, saved.activity.attempt);
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.sync?.status, "confirmed");
+    assert.equal(saved.activity?.sync?.operation, "remove");
+    assert.equal(saved.activity?.sync?.attempt, saved.activity?.attempt);
     assert.equal(
       tracker.calls.every((call) => call.repo === "o/r" && call.issue === 7),
       true
@@ -103,11 +104,11 @@ for (const name of [
       const { result } = await run(name, state, { activity });
       const control = await run(name, join(root, "control"), {});
 
-      const saved = await savedState(state, "activity-task");
+      const saved = await savedRecord(state, "activity-task");
       assert.equal(saved.status, expectedStatus[name]);
       assert.equal(tracker.labels.includes(LABEL), false);
       assert.equal(operations(tracker).includes("remove"), true);
-      const controlSaved = await savedState(
+      const controlSaved = await savedRecord(
         join(root, "control"),
         "activity-task"
       );
@@ -189,13 +190,13 @@ test("a missing attention label warns and leaves unattended GitHub access availa
         createTracker: () => createGhTracker({ repo: "o/r", gh: session.gh }),
       });
       const runner = scenario("needs-human");
-      let startDetail: string | undefined;
+      let startDetail: unknown;
       const result = await runTask(
         taskNamed("activity-task"),
         {
           async run(phase, context) {
-            const saved = await savedState(state, "activity-task");
-            startDetail = saved.activity.sync.detail;
+            const saved = await savedRecord(state, "activity-task");
+            startDetail = saved.activity?.sync?.detail;
             return runner.run(phase, context);
           },
         },
@@ -205,13 +206,13 @@ test("a missing attention label warns and leaves unattended GitHub access availa
       assert.equal(result.status, "needs-human");
       assert.ok(startDetail !== undefined);
       assert.match(
-        startDetail,
+        text(startDetail, "detail"),
         /agent:in-progress.*gh label create agent:in-progress/u
       );
-      const saved = await savedState(state, "activity-task");
-      assert.ok(saved.activity.attentionSync?.detail !== undefined);
+      const saved = await savedRecord(state, "activity-task");
+      assert.ok(saved.activity?.attentionSync?.detail !== undefined);
       assert.match(
-        saved.activity.attentionSync.detail,
+        text(saved.activity?.attentionSync?.detail, "detail"),
         /agent:needs-attention.*gh label create agent:needs-attention/u
       );
       assert.match(
@@ -232,8 +233,8 @@ test("a label that is already present needs no add, and one already absent at th
     const { activity } = activityFor(state, present);
     await run("human-review", state, { activity });
     assert.deepEqual(operations(present), ["read", "read", "remove", "read"]);
-    const saved = await savedState(state, "activity-task");
-    assert.equal(saved.activity.sync.operation, "remove");
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.sync?.operation, "remove");
 
     // A human removed the label while the run was working: nothing is left to remove.
     const absent = fakeTracker({ labels: ["bug"] });
@@ -252,6 +253,6 @@ test("a label that is already present needs no add, and one already absent at th
       activity: other.activity,
     });
     assert.deepEqual(operations(absent), ["read", "add", "read", "read"]);
-    const savedAbsent = await savedState(join(root, "other"), "absent-task");
-    assert.equal(savedAbsent.activity.sync.status, "unchanged");
+    const savedAbsent = await savedRecord(join(root, "other"), "absent-task");
+    assert.equal(savedAbsent.activity?.sync?.status, "unchanged");
   }));

@@ -7,11 +7,9 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import test from "node:test";
 import { outcomeOf } from "./activity-fixtures.mjs";
-import {
-  fakeTracker,
-  operations,
-  parseSaved,
-} from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { runSummary } from "./activity-record-fixtures.ts";
+import { text } from "./shape-parsers.ts";
 import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
 // Issue activity through the engine entry paths at the CLI seam: a manual task file with input.sourceIssue, a
 // runner that reports readiness, failures before the first turn, and ancillary failures against a control run.
@@ -25,8 +23,8 @@ import {
   runners,
   withFixture,
 } from "./activity-entry-fixture.ts";
+import type { MainDependencies } from "./cli-dependencies.ts";
 import type {
-  EntryDependencies,
   EntryFixture,
   TransportRequest,
 } from "./activity-entry-fixture.ts";
@@ -57,14 +55,14 @@ test("a manual task with input.sourceIssue saves its association before the labe
     // One transport serves the add and the removal.
     assert.deepEqual(built, [{ repo: "o/r", issue: 7 }]);
     const saved = await readJson(fixture.statePath());
-    assert.equal(saved.activity.policy, "enabled");
-    assert.equal(saved.activity.sync.status, "confirmed");
+    assert.equal(saved.activity?.policy, "enabled");
+    assert.equal(saved.activity?.sync?.status, "confirmed");
     // The lazily built transport's identity is recorded, as for report writers.
     assert.deepEqual(saved.writerIdentity, {
       mode: "gh-fallback",
       login: "operator",
     });
-    assert.equal(parseSaved(out.out[0]).activity.policy, "enabled");
+    assert.equal(runSummary(out.out[0]).activity?.policy, "enabled");
   }));
 
 test("a manual task without a source issue runs normally with a visible skip and builds no transport", () =>
@@ -82,7 +80,7 @@ test("a manual task without a source issue runs normally with a visible skip and
       assert.match(out.err.join("\n"), /skipped \(missing-association/);
       const saved = await readJson(fixture.statePath());
       assert.equal(saved.sourceAssociation, undefined);
-      assert.equal(saved.activity.skipReason, "missing-association");
+      assert.equal(saved.activity?.skipReason, "missing-association");
     },
     { sourceIssue: null }
   ));
@@ -167,7 +165,7 @@ for (const [name, message, script] of ENGINE_PRE_WORK_FAILURES) {
       const saved = await readJson(fixture.statePath());
       assert.equal(saved.status, "failed");
       assert.ok(saved.error !== undefined);
-      assert.match(saved.error, message);
+      assert.match(text(saved.error, "error"), message);
       assert.equal(saved.activity, undefined);
     }));
 }
@@ -187,7 +185,7 @@ test("a runner creation failure adds and removes no label", () =>
   }));
 
 // Ancillary failures never change what an entry path does: each run is compared with its control.
-const failures: Record<string, (tracker: FakeTracker) => EntryDependencies> = {
+const failures: Record<string, (tracker: FakeTracker) => MainDependencies> = {
   "transport construction": (tracker) => ({
     ...dependencies({ tracker }),
     createActivityTracker: async () => {
@@ -222,13 +220,11 @@ const failures: Record<string, (tracker: FakeTracker) => EntryDependencies> = {
 for (const [name, build] of Object.entries(failures)) {
   test(`${name} failure leaves a manual run and its resume equal to the control`, () =>
     withFixture(async (fixture) => {
-      const summary = async (extra: string[], deps: EntryDependencies) => {
+      const summary = async (extra: string[], deps: MainDependencies) => {
         const out = await runCli(fixture.args(...extra), deps);
         const saved = await readJson(fixture.statePath());
         // The writer identity is itself ancillary here: it exists only when the transport was built.
-        const { writerIdentity: _identity, ...outcome } = outcomeOf(
-          saved
-        ) as Record<string, unknown>;
+        const { writerIdentity: _identity, ...outcome } = outcomeOf(saved);
         return {
           code: out.code,
           outcome,

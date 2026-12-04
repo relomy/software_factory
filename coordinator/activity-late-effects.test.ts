@@ -5,12 +5,9 @@ import { chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { outcomeOf, scenario } from "./activity-fixtures.mjs";
-import {
-  fakeTracker,
-  operations,
-  savedState,
-} from "./activity-repair-typed-fixtures.ts";
-import type { SavedRepairRecord } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
+import type { ActivityRecord } from "./activity-record-fixtures.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { asRecord } from "./sandcastle-runner-fakes.ts";
 // Activity effects that arrive late or against a changed record: the budget, delayed completions, failed terminal
@@ -31,7 +28,7 @@ test("the budget cancels the transport through its signal and records an unknown
     const tracker = fakeTracker({
       hooks: {
         add: (call) => {
-          seen = call.signal;
+          seen = labelChange(call).signal;
           return never();
         },
       },
@@ -58,7 +55,7 @@ test("a delayed local completion never mutates the saved record after the run", 
       hooks: {
         add: async (call, labels) => {
           await late;
-          labels.push(call.label);
+          labels.push(labelChange(call).label);
         },
       },
     });
@@ -91,7 +88,7 @@ test("no removal follows when the authoritative terminal save failed", () =>
     assert.notEqual(result.error, undefined);
     assert.equal(operations(tracker).includes("remove"), false);
     assert.equal(tracker.labels.includes(LABEL), true);
-    assert.equal((await savedState(state, "activity-task")).status, "running");
+    assert.equal((await savedRecord(state, "activity-task")).status, "running");
   }));
 
 test("a runner close failure is preserved, and the label still ends from the saved outcome", () =>
@@ -110,8 +107,8 @@ test("a runner close failure is preserved, and the label still ends from the sav
     assert.match(String(controlResult.error), /close exploded/);
     assert.equal(tracker.labels.includes(LABEL), false);
     assert.deepEqual(
-      outcomeOf(await savedState(state, "activity-task")),
-      outcomeOf(await savedState(join(root, "control"), "activity-task"))
+      outcomeOf(await savedRecord(state, "activity-task")),
+      outcomeOf(await savedRecord(join(root, "control"), "activity-task"))
     );
   }));
 
@@ -148,7 +145,7 @@ test("a tracker built in time has its writer identity saved with the first recor
     const tracker = fakeTracker({
       observe: async (operation) => {
         if (operation === "add")
-          atAdd = (await savedState(state, "activity-task")).writerIdentity;
+          atAdd = (await savedRecord(state, "activity-task")).writerIdentity;
       },
     });
     const { activity } = request(state, tracker, {
@@ -157,7 +154,7 @@ test("a tracker built in time has its writer identity saved with the first recor
     await runWith(state, { activity });
     assert.deepEqual(atAdd, identity);
     assert.deepEqual(
-      (await savedState(state, "activity-task")).writerIdentity,
+      (await savedRecord(state, "activity-task")).writerIdentity,
       identity
     );
   }));
@@ -173,8 +170,8 @@ test("a diagnostic whose save failed is never left in memory where the terminal 
     const result = await runWith(state, { activity });
     assert.equal(result.status, "human-review");
     assert.equal(operations(tracker).includes("add"), false);
-    const saved = await savedState(state, "activity-task");
-    assert.equal(saved.activity.sync, undefined);
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.sync, undefined);
     assert.equal(JSON.stringify(saved).includes('"pending"'), false);
   }));
 
@@ -182,10 +179,10 @@ test("a diagnostic whose save failed is never left in memory where the terminal 
 // removal needs an ended one.
 const rewriteSaved = async (
   state: string,
-  change: (saved: SavedRepairRecord) => void
+  change: (saved: ActivityRecord) => void
 ) => {
   const { writeFile } = await import("node:fs/promises");
-  const saved = await savedState(state, "activity-task");
+  const saved = await savedRecord(state, "activity-task");
   change(saved);
   await writeFile(join(state, "activity-task.json"), JSON.stringify(saved));
 };

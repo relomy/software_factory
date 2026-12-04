@@ -1,14 +1,11 @@
-// Typed view of the activity and activity-repair fixtures for the `activity*.test.ts` files. The fixtures themselves
-// are untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a test file.
-import assert from "node:assert/strict";
+// Typed view of the activity-repair fixtures for the `activity-repair*.test.ts` files. The fixtures themselves are
+// untyped JavaScript whose results are `any`; this gives the tests the shapes they read. Not a test file.
 import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,
   savedState as untypedSavedState,
 } from "./activity-fixtures.mjs";
 import {
-  abandonSaved as untypedAbandonSaved,
-  crashedRun as untypedCrashedRun,
   endedRun as untypedEndedRun,
   stuckTracker as untypedStuckTracker,
   withCanonical as untypedWithCanonical,
@@ -23,11 +20,6 @@ interface LabelRequest {
   issue: number;
   signal: AbortSignal;
   label?: string;
-}
-
-/** The request an add or a removal takes. */
-interface LabelChange extends LabelRequest {
-  label: string;
 }
 
 /** One call the fake tracker saw. */
@@ -52,11 +44,9 @@ export interface FakeTracker {
 interface TrackerOptions {
   labels?: string[];
   observe?: (operation: Operation) => Promise<void> | void;
-  hooks?: {
-    read?: (request: LabelRequest, labels: string[]) => unknown;
-    add?: (request: LabelChange, labels: string[]) => unknown;
-    remove?: (request: LabelChange, labels: string[]) => unknown;
-  };
+  hooks?: Partial<
+    Record<Operation, (request: unknown, labels: string[]) => unknown>
+  >;
 }
 
 /** A saved diagnostic of one label attempt. */
@@ -65,7 +55,6 @@ interface SavedSync {
   operation?: string;
   source?: string;
   attempt?: string;
-  detail?: string;
 }
 
 /** A saved event, as the tests read it. */
@@ -74,41 +63,23 @@ interface SavedEvent {
   attempt?: string;
   status?: string;
   acknowledgement?: string;
-  basis?: string;
-  at?: string;
-  reason?: string;
-  execution?: { taskId?: string; kind?: string; runId?: string };
-  attestation?: { stoppedWorkAttested?: boolean; evidence?: string };
 }
 
-/** The saved record of an engine execution, as the tests read and change it. */
+/** The saved record of an ended engine execution, as the tests read and change it. */
 export interface SavedRepairRecord {
   taskId: string;
   status?: string;
-  error?: string;
-  finishedAt?: string;
-  failedPhase?: string;
-  writerIdentity?: { mode: string; login: string | null };
-  report?: { status?: string };
   kind?: string;
   publicationNeedsAttention?: boolean;
   sourceAssociation?: { repo: string; issue: number };
   activity: {
-    label?: string;
     attempt?: string;
     policy?: string;
     skipReason?: string;
     sync: SavedSync;
-    attentionSync?: SavedSync;
   };
   activityHistory: { attempt?: string; sync: SavedSync }[];
   events: SavedEvent[];
-}
-
-interface CrashedRunOptions {
-  id?: string;
-  tracker?: FakeTracker;
-  canonicalDirectory?: string;
 }
 
 interface EndedRunOptions {
@@ -141,12 +112,6 @@ export const savedState = untypedSavedState as (
   id: string
 ) => Promise<SavedRepairRecord>;
 
-// A run record printed or saved as JSON text (the CLI prints the saved run as its summary), read like `savedState`.
-export function parseSaved(text: string | undefined) {
-  assert.ok(text !== undefined, "no JSON text to parse");
-  return JSON.parse(text) as SavedRepairRecord;
-}
-
 export const stuckTracker = untypedStuckTracker as (
   labels?: string[]
 ) => FakeTracker;
@@ -155,16 +120,6 @@ export const endedRun = untypedEndedRun as (
   state: string,
   options?: EndedRunOptions
 ) => Promise<{ runId: string }>;
-
-export const crashedRun = untypedCrashedRun as (
-  state: string,
-  options?: CrashedRunOptions
-) => Promise<{ tracker: FakeTracker; runId: string; saved: SavedRepairRecord }>;
-
-export const abandonSaved = untypedAbandonSaved as (
-  state: string,
-  id: string
-) => Promise<{ event: SavedEvent }>;
 
 // Its inferred `runId` is a UUID, the default it generates; the fixtures name runs `run-<id>-<random>`.
 export const createProcessDiagnostics =

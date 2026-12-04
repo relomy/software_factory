@@ -14,11 +14,8 @@ import { join } from "node:path";
 import { main } from "./cli.ts";
 import { gitChildEnv } from "./git-env.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import type { PhaseRunner } from "./run-task-types.ts";
-import type {
-  FakeTracker,
-  SavedRepairRecord,
-} from "./activity-repair-typed-fixtures.ts";
+import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
+import { parseRecord } from "./activity-record-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -48,14 +45,7 @@ export interface EntryLines {
 /** The repository and issue a label transport is built for. */
 export interface TransportRequest {
   repo: string;
-  issue: number;
-}
-
-/** The dependencies a test injects into `main`: a phase runner, which may be returned synchronously, and fakes. */
-export interface EntryDependencies {
-  createPhaseRunner?: () => PhaseRunner | Promise<PhaseRunner>;
-  createActivityTracker?: (request: TransportRequest) => Promise<unknown>;
-  createWriters?: () => Promise<never>;
+  issue?: number;
 }
 
 /** The part of a phase context these runners and their handlers read. */
@@ -63,9 +53,6 @@ interface EntryContext {
   currentHead?: string;
   readyForFirstTurn: () => Promise<void>;
 }
-
-/** A saved run record, or the manual task file, as the entry tests read them. */
-type EntryRecord = SavedRepairRecord & { input?: { sourceIssue?: unknown } };
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, {
@@ -149,16 +136,13 @@ export async function withFixture(
   }
 }
 
-export async function runCli(args: string[], deps: EntryDependencies) {
+export async function runCli(args: string[], deps: MainDependencies) {
   const lines: EntryLines = { out: [], err: [] };
   const { log, error } = console;
   console.log = (...parts) => lines.out.push(parts.join(" "));
   console.error = (...parts) => lines.err.push(parts.join(" "));
   try {
-    lines.code = await main(args, {
-      coordinatorIdentity,
-      ...deps,
-    } as MainDependencies);
+    lines.code = await main(args, { coordinatorIdentity, ...deps });
   } catch (caught) {
     lines.thrown = caught;
   } finally {
@@ -177,7 +161,7 @@ export function runners(
   const phases: string[] = [];
   return {
     phases,
-    createPhaseRunner: () => ({
+    createPhaseRunner: async () => ({
       ...(reportsReadiness ? { reportsReadiness: true } : {}),
       async run(phase: string, context: EntryContext) {
         phases.push(phase);
@@ -218,7 +202,7 @@ export function dependencies({
 }
 
 export const readJson = async (path: string) =>
-  JSON.parse(await readFile(path, "utf8")) as EntryRecord;
+  parseRecord(await readFile(path, "utf8"));
 
 export const checksFailed = () =>
   runners({ checks: () => ({ result: "failed", findings: ["red"] }) });

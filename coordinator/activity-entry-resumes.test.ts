@@ -8,7 +8,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
-import type { SavedRepairRecord } from "./activity-repair-typed-fixtures.ts";
+import type { ActivityRecord } from "./activity-record-fixtures.ts";
+import { fields } from "./shape-parsers.ts";
 // Supported resumes of a manual task at the CLI seam: a fresh correlated attempt, the saved source association,
 // legacy records and unresolved executions. Shared fixture: `activity-entry-fixture.ts`.
 import {
@@ -32,14 +33,14 @@ test("--resume-checks of a checks-failed run starts a fresh correlated attempt t
     assert.notEqual(first.code, 0);
     const before = await readJson(fixture.statePath());
     assert.equal(before.status, "checks-failed");
-    assert.equal(before.activity.sync.status, "confirmed");
+    assert.equal(before.activity?.sync?.status, "confirmed");
     assert.deepEqual(tracker.labels, ["bug"]);
 
     const seen: {
       add?: {
-        status?: string;
-        attempt?: string;
-        sync?: SavedRepairRecord["activity"]["sync"];
+        status?: unknown;
+        attempt?: unknown;
+        sync?: NonNullable<ActivityRecord["activity"]>["sync"];
         history?: number;
       };
     } = {};
@@ -50,8 +51,8 @@ test("--resume-checks of a checks-failed run starts a fresh correlated attempt t
         const saved = await readJson(fixture.statePath());
         seen.add = {
           status: saved.status,
-          attempt: saved.activity.attempt,
-          sync: saved.activity.sync,
+          attempt: saved.activity?.attempt,
+          sync: saved.activity?.sync,
           history: saved.activityHistory?.length,
         };
       },
@@ -62,16 +63,16 @@ test("--resume-checks of a checks-failed run starts a fresh correlated attempt t
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     const after = await readJson(fixture.statePath());
-    assert.notEqual(after.activity.attempt, before.activity.attempt);
+    assert.notEqual(after.activity?.attempt, before.activity?.attempt);
     assert.ok(seen.add);
     assert.equal(seen.add.status, "running");
-    assert.equal(seen.add.attempt, after.activity.attempt);
+    assert.equal(seen.add.attempt, after.activity?.attempt);
     // The earlier attempt's end and latest sync evidence is history, never current.
     assert.equal(seen.add.sync?.status === "confirmed", false);
     assert.equal(seen.add.history, 1);
-    assert.equal(after.activityHistory[0]?.attempt, before.activity.attempt);
-    assert.equal(after.activityHistory[0]?.sync.status, "confirmed");
-    assert.equal(after.activity.sync.status, "confirmed");
+    assert.equal(after.activityHistory?.[0]?.attempt, before.activity?.attempt);
+    assert.equal(after.activityHistory?.[0]?.sync?.status, "confirmed");
+    assert.equal(after.activity?.sync?.status, "confirmed");
     assert.deepEqual(operations(resumedTracker), [
       "read",
       "add",
@@ -128,9 +129,11 @@ test("a resume that supplies no association inherits the saved one: the label is
     });
 
     // The resume's task file and flags name no association at all.
-    const task = await readJson(fixture.taskPath);
-    assert.ok(task.input);
-    delete task.input.sourceIssue;
+    const task = fields(
+      JSON.parse(await readFile(fixture.taskPath, "utf8")),
+      "the task"
+    );
+    delete fields(task.input, "input").sourceIssue;
     await writeFile(fixture.taskPath, JSON.stringify(task));
     const tracker = fakeTracker();
     const built: TransportRequest[] = [];
@@ -142,9 +145,9 @@ test("a resume that supplies no association inherits the saved one: the label is
     assert.doesNotMatch(out.err.join("\n"), /skipped/);
     const saved = await readJson(fixture.statePath());
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
-    assert.equal(saved.activity.policy, "enabled");
-    assert.equal(saved.activity.skipReason, undefined);
-    assert.equal(saved.activityHistory.length, 1);
+    assert.equal(saved.activity?.policy, "enabled");
+    assert.equal(saved.activity?.skipReason, undefined);
+    assert.equal(saved.activityHistory?.length, 1);
     assert.equal(operations(tracker).includes("add"), true);
     assert.equal(operations(tracker).includes("remove"), true);
     // The transport is built for the saved association's repository and issue.
@@ -189,7 +192,7 @@ test("a legacy record without an association takes a validated explicit one on r
       assert.equal(out.code, 0, out.err.join("\n"));
       const saved = await readJson(fixture.statePath());
       assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
-      assert.equal(saved.activity.policy, "enabled");
+      assert.equal(saved.activity?.policy, "enabled");
       assert.equal(operations(tracker).includes("add"), true);
     },
     { sourceIssue: null }
@@ -216,8 +219,8 @@ test("a resume in an alternate directory works with a visible skip, its own leas
     assert.deepEqual(built, []);
     assert.deepEqual(tracker.calls, []);
     const saved = await readJson(fixture.statePath(fixture.alternate));
-    assert.equal(saved.activity.skipReason, "alternate-state-directory");
-    assert.equal(saved.activityHistory.length, 1);
+    assert.equal(saved.activity?.skipReason, "alternate-state-directory");
+    assert.equal(saved.activityHistory?.length, 1);
     assert.equal(saved.status, "human-review");
   }));
 

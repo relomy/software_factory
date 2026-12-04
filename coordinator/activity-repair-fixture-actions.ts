@@ -45,5 +45,6 @@ export const mutate = async (
   );
 };
 
-export const abandonEvent = (state: SavedRepairRecord) =>
-  state.events.find((event) => event.type === "operator-abandoned");
+export const abandonEvent = <Event extends { type?: unknown }>(state: {
+  events: Event[];
+}) => state.events.find((event) => event.type === "operator-abandoned");

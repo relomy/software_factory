@@ -8,6 +8,7 @@ import { mkdir, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { text } from "./shape-parsers.ts";
 // The source issue of a manual task at the CLI seam: validation, --source-issue, alternate and aliased state
 // directories, the fixture runner and status. Shared fixture: `activity-entry-fixture.ts`.
 import {
@@ -24,10 +25,8 @@ test("the missing-hooks error names the fix and the source checkout", () =>
     git(fixture.source, "config", "core.hooksPath", ".husky/_");
     await runCli(fixture.args(), dependencies({ tracker: fakeTracker() }));
     const saved = await readJson(fixture.statePath());
-    assert.ok(
-      saved.error?.includes(`npm run setup\` in ${fixture.source}`),
-      saved.error
-    );
+    const error = text(saved.error, "error");
+    assert.ok(error.includes(`npm run setup\` in ${fixture.source}`), error);
   }));
 
 test("a legacy content pin is refused as an invalid source issue", () =>
@@ -117,7 +116,7 @@ test("an alternate state directory runs a manual task with a printed and saved s
     assert.match(out.err.join("\n"), /skipped \(alternate-state-directory/);
     const saved = await readJson(fixture.statePath(fixture.alternate));
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
-    assert.equal(saved.activity.skipReason, "alternate-state-directory");
+    assert.equal(saved.activity?.skipReason, "alternate-state-directory");
   }));
 
 test("the fixture runner keeps its isolation: the association is saved and no transport is built", () =>
@@ -131,7 +130,7 @@ test("the fixture runner keeps its isolation: the association is saved and no tr
     assert.notEqual(out.code, undefined);
     assert.deepEqual(built, []);
     const saved = await readJson(fixture.statePath(fixture.alternate));
-    assert.equal(saved.activity.skipReason, "fixture");
+    assert.equal(saved.activity?.skipReason, "fixture");
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 7 });
   }));
 
@@ -168,6 +167,6 @@ test("a physical alias of the canonical directory stays managed for a manual tas
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     const saved = await readJson(fixture.statePath());
-    assert.equal(saved.activity.policy, "enabled");
+    assert.equal(saved.activity?.policy, "enabled");
     assert.equal(operations(tracker).includes("add"), true);
   }));

@@ -7,11 +7,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import {
-  fakeTracker,
-  operations,
-  parseSaved,
-} from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { parseRecord, runSummary } from "./activity-record-fixtures.ts";
 // Direct issue runs the CLI keeps away from labels or refuses: the fixture runner, a pull request number and a
 // duplicate run of an existing record. Shared fixture: `activity-cli-fixture.ts`.
 import {
@@ -41,10 +38,10 @@ test("the fixture runner skips labels visibly without using the tracker", () =>
     );
     assert.notEqual(out.code, undefined);
     assert.deepEqual(tracker.calls, []);
-    const saved = parseSaved(
+    const saved = parseRecord(
       await readFile(join(fixture.canonical, "github-o-r-issue-7.json"), "utf8")
     );
-    assert.equal(saved.activity.skipReason, "fixture");
+    assert.equal(saved.activity?.skipReason, "fixture");
     assert.equal(operations(tracker).length, 0);
     assert.equal(LABEL, "agent:in-progress");
   }));
@@ -98,7 +95,7 @@ test("a duplicate issue run refused for an existing record prints no ended-run s
     };
     const first = await runCli(args, deps);
     assert.equal(first.code, 0);
-    assert.equal(parseSaved(first.out[0]).status, "human-review");
+    assert.equal(runSummary(first.out[0]).status, "human-review");
     const recordPath = join(fixture.canonical, "github-o-r-issue-7-dry.json");
     const before = await readFile(recordPath);
 

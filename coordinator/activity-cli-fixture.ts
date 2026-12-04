@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { text } from "./shape-parsers.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { RunOptions } from "./cli-options.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
@@ -94,7 +95,7 @@ export function phaseRunnerFactory(seen: string[] = []) {
       seen.push(phase);
       const repository = context.runRepository.repositoryPath;
       if (phase === "implementation") {
-        git(repository, "checkout", "-q", options.branch!);
+        git(repository, "checkout", "-q", text(options.branch, "branch"));
         git(repository, "commit", "-q", "--allow-empty", "-m", "feat: x");
         return {
           result: "implemented",

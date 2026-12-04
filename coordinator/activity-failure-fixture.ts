@@ -7,7 +7,7 @@ import type { ActivityRequest } from "./activity.ts";
 import { runTask } from "./engine.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
 import type { RunOutcome } from "./activity-run-fixture.ts";
-import { savedState } from "./activity-repair-typed-fixtures.ts";
+import { savedRecord } from "./activity-record-fixtures.ts";
 import {
   SOURCE,
   coordinatorIdentity,
@@ -65,5 +65,5 @@ export async function runWith(
 export async function control(root: string) {
   const directory = join(root, "control");
   await runWith(directory, {});
-  return outcomeOf(await savedState(directory, "activity-task"));
+  return outcomeOf(await savedRecord(directory, "activity-task"));
 }

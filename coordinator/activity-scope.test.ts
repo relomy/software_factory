@@ -6,11 +6,8 @@ import { join, relative } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { SOURCE } from "./activity-fixtures.mjs";
-import {
-  fakeTracker,
-  operations,
-  savedState,
-} from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { savedRecord } from "./activity-record-fixtures.ts";
 // Which runs the engine manages: alternate and aliased state directories, skips, runs without a request, and
 // supported resumes with their source association. Shared fixture: `activity-run-fixture.ts`.
 import {
@@ -33,10 +30,10 @@ test("alternate state directories execute and publish normally with a printed an
     const { result } = await run("human-review", state, { activity });
     assert.equal(result.status, "human-review");
     assert.deepEqual(tracker.calls, []);
-    const saved = await savedState(state, "activity-task");
+    const saved = await savedRecord(state, "activity-task");
     assert.deepEqual(saved.sourceAssociation, SOURCE);
-    assert.equal(saved.activity.policy, "skipped");
-    assert.equal(saved.activity.skipReason, "alternate-state-directory");
+    assert.equal(saved.activity?.policy, "skipped");
+    assert.equal(saved.activity?.skipReason, "alternate-state-directory");
     assert.match(
       warnings.join("\n"),
       /agent:in-progress.*skipped.*alternate/su
@@ -78,8 +75,8 @@ test("default, absolute, relative, parent-traversal and ancestor-symlink aliases
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await run("human-review", stateDirectory, { activity });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      const saved = await savedState(real, "activity-task");
-      assert.equal(saved.activity.policy, "enabled", name);
+      const saved = await savedRecord(real, "activity-task");
+      assert.equal(saved.activity?.policy, "enabled", name);
       assert.equal(operations(tracker).includes("add"), true, name);
     }
     // The shared directory lease: an alias cannot take the lease an alias holds.
@@ -104,8 +101,8 @@ test("an identity-inspection failure warns and skips instead of guessing or fail
       const { result } = await run("human-review", state, { activity });
       assert.equal(result.status, "human-review");
       assert.deepEqual(tracker.calls, []);
-      const saved = await savedState(state, "activity-task");
-      assert.equal(saved.activity.skipReason, "scope-unverifiable");
+      const saved = await savedRecord(state, "activity-task");
+      assert.equal(saved.activity?.skipReason, "scope-unverifiable");
       assert.match(warnings.join("\n"), /could not be verified/);
     } finally {
       await chmod(locked, 0o700);
@@ -134,9 +131,9 @@ for (const [name, skipReason] of [
       });
       assert.equal(result.status, "human-review");
       assert.equal(lookups, 0);
-      const saved = await savedState(state, "activity-task");
-      assert.equal(saved.activity.policy, "skipped");
-      assert.equal(saved.activity.skipReason, skipReason);
+      const saved = await savedRecord(state, "activity-task");
+      assert.equal(saved.activity?.policy, "skipped");
+      assert.equal(saved.activity?.skipReason, skipReason);
       assert.equal(
         saved.sourceAssociation,
         name === "missing association" ? undefined : saved.sourceAssociation
@@ -149,7 +146,7 @@ test("a run without any activity request is unchanged and saves no activity fiel
   withDirectories(async ({ state }) => {
     const { result } = await run("human-review", state);
     assert.equal(result.status, "human-review");
-    const saved = await savedState(state, "activity-task");
+    const saved = await savedRecord(state, "activity-task");
     assert.equal(saved.activity, undefined);
     assert.equal(saved.sourceAssociation, undefined);
   }));
@@ -160,22 +157,22 @@ test("a supported resume gets a fresh correlated attempt and keeps earlier activ
     const { activity } = activityFor(state, tracker);
     const first = await run("checks-failed", state, { activity });
     assert.equal(first.result.status, "checks-failed");
-    const firstSaved = await savedState(state, "activity-task");
-    const firstAttempt = firstSaved.activity.attempt;
+    const firstSaved = await savedRecord(state, "activity-task");
+    const firstAttempt = firstSaved.activity?.attempt;
 
     const resumed = await run("human-review", state, {
       activity,
       resumeChecks: true,
     });
     assert.equal(resumed.result.status, "human-review");
-    const saved = await savedState(state, "activity-task");
-    assert.notEqual(saved.activity.attempt, firstAttempt);
-    assert.equal(saved.activity.sync.attempt, saved.activity.attempt);
+    const saved = await savedRecord(state, "activity-task");
+    assert.notEqual(saved.activity?.attempt, firstAttempt);
+    assert.equal(saved.activity?.sync?.attempt, saved.activity?.attempt);
     assert.deepEqual(
-      saved.activityHistory.map((entry) => entry.attempt),
+      saved.activityHistory?.map((entry) => entry.attempt),
       [firstAttempt]
     );
-    assert.equal(saved.activityHistory[0]?.sync.operation, "remove");
+    assert.equal(saved.activityHistory?.[0]?.sync?.operation, "remove");
     assert.equal(
       saved.events.filter((event) => event.type === "activity-attempt-started")
         .length,
@@ -194,7 +191,7 @@ test("the saved writer identity stays in state and a skipped run's output identi
     const { activity } = activityFor(state, tracker);
     const writerIdentity = { mode: "gh-fallback", login: "operator" };
     await run("human-review", state, { activity, writerIdentity });
-    const saved = await savedState(state, "activity-task");
+    const saved = await savedRecord(state, "activity-task");
     assert.deepEqual(saved.writerIdentity, writerIdentity);
   }));
 

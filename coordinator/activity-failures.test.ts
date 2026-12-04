@@ -5,11 +5,9 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { outcomeOf } from "./activity-fixtures.mjs";
-import {
-  fakeTracker,
-  operations,
-  savedState,
-} from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker, operations } from "./activity-repair-typed-fixtures.ts";
+import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
+import { text } from "./shape-parsers.ts";
 import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
 import type { ActivityRequest } from "./activity.ts";
 // Ancillary activity failures never change a run: each failure boundary against a control run, failed
@@ -109,10 +107,13 @@ for (const [name, build] of Object.entries(boundaries)) {
       const { activity, warnings } = request(state, tracker, extra);
       const result = await runWith(state, { activity });
       assert.equal(result.error, undefined);
-      const saved = await savedState(state, "activity-task");
+      const saved = await savedRecord(state, "activity-task");
       assert.deepEqual(outcomeOf(saved), await control(root));
       assert.equal(JSON.stringify(saved).includes("Error:"), false);
-      assert.equal((saved.activity.sync?.detail ?? "").length <= 301, true);
+      assert.equal(
+        text(saved.activity?.sync?.detail ?? "", "detail").length <= 301,
+        true
+      );
       assert.notEqual(warnings.length, 0);
     }));
 }
@@ -141,8 +142,8 @@ test("a failed prerequisite checkpoint skips the mutation, and a failed acknowle
     await runWith(state, { activity: unacknowledged.activity });
     // The add happened and the acknowledgement failed to save: the record never says confirmed.
     assert.equal(operations(second).includes("add"), true);
-    const saved = await savedState(state, "activity-task");
-    assert.equal(saved.activity.sync.status, "pending");
+    const saved = await savedRecord(state, "activity-task");
+    assert.equal(saved.activity?.sync?.status, "pending");
     assert.equal(JSON.stringify(saved).includes('"confirmed"'), false);
   }));
 
@@ -151,7 +152,7 @@ test("a lost acknowledgement after a successful effect is settled by observation
     const tracker = fakeTracker({
       hooks: {
         add: (call, labels) => {
-          labels.push(call.label);
+          labels.push(labelChange(call).label);
           throw new Error("connection reset after the request was accepted");
         },
       },
@@ -173,7 +174,7 @@ test("one observation-based retry reloads local and remote facts, preserves conc
           adds += 1;
           // The first effect is lost; a human adds a label at the same time.
           if (adds === 1) labels.push("human-added");
-          else labels.push(call.label);
+          else labels.push(labelChange(call).label);
         },
       },
     });
@@ -197,7 +198,7 @@ test("one observation-based retry reloads local and remote facts, preserves conc
     // Never a third attempt.
     assert.equal(operations(stubborn).filter((op) => op === "add").length, 2);
     assert.equal(
-      (await savedState(state, "activity-task")).activity.sync.status,
+      (await savedRecord(state, "activity-task")).activity?.sync?.status,
       "unchanged"
     );
   }));
@@ -210,7 +211,8 @@ test("a retry stops when current local facts can no longer be observed safely", 
         add: async () => {
           adds += 1;
           // The saved record changes underneath (another attempt owns it): the retry must not mutate.
-          const saved = await savedState(state, "activity-task");
+          const saved = await savedRecord(state, "activity-task");
+          assert.ok(saved.activity);
           saved.activity.attempt = "someone-else";
           const { writeFile } = await import("node:fs/promises");
           await writeFile(

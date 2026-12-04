@@ -5,18 +5,21 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { LABEL } from "./activity-repair-fixtures.mjs";
 import {
+  LABEL,
   abandonSaved,
   crashedRun,
+} from "./activity-repair-fixtures.mjs";
+import {
   endedRun,
   fakeTracker,
   operations,
-  savedState,
   stuckTracker,
   withCanonical,
 } from "./activity-repair-typed-fixtures.ts";
+import { savedRecord } from "./activity-record-fixtures.ts";
 import type { SavedRepairRecord } from "./activity-repair-typed-fixtures.ts";
+import { fields } from "./shape-parsers.ts";
 // Activity repair after an explicit operator abandonment of an engine execution, at the coordinator command seam:
 // the repair it allows and the abandonment evidence and records it refuses. Real engine executions, the production
 // `abandon` and `repair-activity` code, temporary directories and an injected label tracker. Never a model, GitHub
@@ -48,7 +51,7 @@ test("crash, stranded lease, unresolved refusal, explicit abandonment, then a se
     assert.equal(abandoned.event.execution?.runId, runId);
     assert.equal(early.calls.length, 0);
     assert.equal(remote.labels.includes(LABEL), true);
-    const before = await savedState(canonical, "task-a");
+    const before = await savedRecord(canonical, "task-a");
     assert.equal(before.status, "failed");
 
     // A fresh repair, separately requested, converges from current facts and needs no acknowledgement.
@@ -58,18 +61,13 @@ test("crash, stranded lease, unresolved refusal, explicit abandonment, then a se
     assert.deepEqual(tracker.labels, ["bug", "later-added"]);
     assert.deepEqual(operations(tracker), ["read", "remove", "read"]);
 
-    const after = await savedState(canonical, "task-a");
+    const after = await savedRecord(canonical, "task-a");
     // Lifecycle, outcome and audit facts stay; only bounded activity bookkeeping is added.
-    for (const key of [
-      "status",
-      "error",
-      "finishedAt",
-      "failedPhase",
-    ] satisfies (keyof SavedRepairRecord)[])
+    for (const key of ["status", "error", "finishedAt", "failedPhase"])
       assert.deepEqual(after[key], before[key], key);
     assert.deepEqual(abandonEvent(after), abandonEvent(before));
-    assert.equal(after.activity.sync.source, "repair");
-    assert.equal(after.activity.sync.status, "confirmed");
+    assert.equal(after.activity?.sync?.source, "repair");
+    assert.equal(after.activity?.sync?.status, "confirmed");
     const event = after.events.at(-1);
     assert.ok(event);
     assert.equal(event.type, "activity-repair");
@@ -103,16 +101,19 @@ test("an already ended record that was also abandoned is repairable without an a
     const tracker = fakeTracker({ labels: [LABEL] });
     const outcome = await repair(canonical, { tracker });
     assert.equal(outcome.status, "confirmed");
-    const saved = await savedState(canonical, "task-a");
+    const saved = await savedRecord(canonical, "task-a");
     assert.equal(saved.status, "human-review");
     assert.equal(saved.events.at(-1)?.basis, "operator-abandonment");
   }));
 
 // The record's operator abandonment, which each refusal below changes in place; the record must have one.
 function abandonment(state: SavedRepairRecord) {
-  const event = abandonEvent(state);
-  assert.ok(event?.execution && event.attestation);
-  return { event, execution: event.execution, attestation: event.attestation };
+  const event = fields(abandonEvent(state), "the abandonment");
+  return {
+    event,
+    execution: fields(event.execution, "execution"),
+    attestation: fields(event.attestation, "attestation"),
+  };
 }
 
 const evidenceRefusals: Record<string, [(state: SavedRepairRecord) => void]> = {
