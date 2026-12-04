@@ -42,10 +42,14 @@ test("a changed coordinator pnpm lockfile gets its own pnpm install at base", (t
     ...app("one"),
   });
   const install = (): void => {
-    execFileSync("pnpm", ["install", "--ignore-scripts"], {
-      cwd: join(f.root, "coordinator"),
-      stdio: "pipe",
-    });
+    execFileSync(
+      "pnpm",
+      ["install", "--ignore-scripts", "--no-frozen-lockfile"],
+      {
+        cwd: join(f.root, "coordinator"),
+        stdio: "pipe",
+      }
+    );
   };
   install();
   f.run("git", ["add", "-f", "coordinator/pnpm-lock.yaml"]);

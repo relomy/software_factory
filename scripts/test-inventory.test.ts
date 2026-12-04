@@ -160,7 +160,8 @@ test("a changed lockfile gets its own install at base; an unchanged one is share
     ...dep("two", "two"),
     ...app("one"),
   });
-  const install = ["install", "--ignore-scripts"];
+  // CI=true makes pnpm default to a frozen lockfile; this fixture regenerates one.
+  const install = ["install", "--ignore-scripts", "--no-frozen-lockfile"];
   f.run("pnpm", install);
   f.run("git", ["add", "-f", "pnpm-lock.yaml"]);
   f.run("git", ["commit", "-m", "lock"]);
