@@ -21,7 +21,7 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "test@example.invalid",
 };
 
-function git(cwd, ...args) {
+function gitWithHookEnv(cwd, ...args) {
   return execFileSync("git", args, {
     cwd,
     env: gitEnv,
@@ -35,9 +35,9 @@ async function withRepo(body) {
   try {
     createScratchRepo(root);
     await writeFile(join(root, "README.md"), "base\n");
-    git(root, "add", ".");
-    git(root, "commit", "-q", "-m", "base");
-    await body(root, git(root, "rev-parse", "HEAD"));
+    gitWithHookEnv(root, "add", ".");
+    gitWithHookEnv(root, "commit", "-q", "-m", "base");
+    await body(root, gitWithHookEnv(root, "rev-parse", "HEAD"));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -55,9 +55,9 @@ const subjectHook =
 
 async function commitFile(root, file, message, extra = []) {
   await writeFile(join(root, file), `${file}\n`);
-  git(root, "add", file);
-  git(root, "commit", "-q", ...extra, "-m", message);
-  return git(root, "rev-parse", "HEAD");
+  gitWithHookEnv(root, "add", file);
+  gitWithHookEnv(root, "commit", "-q", ...extra, "-m", message);
+  return gitWithHookEnv(root, "rev-parse", "HEAD");
 }
 
 test("a repository without hooks has no bypass", async () => {
@@ -170,10 +170,10 @@ async function withTrackedHooks(body) {
       `#!/bin/sh\n${subjectHook}\n`
     );
     await chmod(join(root, ".githooks", "commit-msg"), 0o755);
-    git(root, "config", "core.hooksPath", ".githooks");
-    git(root, "add", ".");
-    git(root, "commit", "-q", "-m", "feat: tracked hooks");
-    await body(root, git(root, "rev-parse", "HEAD"));
+    gitWithHookEnv(root, "config", "core.hooksPath", ".githooks");
+    gitWithHookEnv(root, "add", ".");
+    gitWithHookEnv(root, "commit", "-q", "-m", "feat: tracked hooks");
+    await body(root, gitWithHookEnv(root, "rev-parse", "HEAD"));
   });
 }
 
@@ -183,9 +183,9 @@ test("a model commit that edits a tracked hook is flagged, and the gate still ru
       join(root, ".githooks", "commit-msg"),
       "#!/bin/sh\nexit 0\n"
     );
-    git(root, "add", ".githooks");
-    git(root, "commit", "-q", "-m", "oops weakened hook");
-    const head = git(root, "rev-parse", "HEAD");
+    gitWithHookEnv(root, "add", ".githooks");
+    gitWithHookEnv(root, "commit", "-q", "-m", "oops weakened hook");
+    const head = gitWithHookEnv(root, "rev-parse", "HEAD");
     const result = await checkCommitHooks({ repositoryPath: root, base, head });
     assert.equal(result.detected, true);
     assert.match(result.evidence[0], /subject must start with feat:/);

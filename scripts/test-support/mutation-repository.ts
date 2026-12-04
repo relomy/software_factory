@@ -14,7 +14,7 @@ export function directory(t: TestContext, prefix = "mutation-orchestration-") {
 
 export function repository(t: TestContext) {
   const root = directory(t);
-  const git = (...args: string[]) =>
+  const gitUntrimmed = (...args: string[]) =>
     execFileSync("git", args, {
       cwd: root,
       env: gitChildEnv(),
@@ -23,9 +23,9 @@ export function repository(t: TestContext) {
   createScratchRepo(root);
   mkdirSync(join(root, "scripts"));
   writeFileSync(join(root, "scripts/value.mjs"), "export const value = 1;\n");
-  git("add", ".");
-  git("commit", "-qm", "fixture");
-  return { root, git };
+  gitUntrimmed("add", ".");
+  gitUntrimmed("commit", "-qm", "fixture");
+  return { root, git: gitUntrimmed };
 }
 
 export function pathsRepository(t: TestContext) {

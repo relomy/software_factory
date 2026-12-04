@@ -1,31 +1,26 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { appendFile, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { openSourceGitGuard } from "./source-git-guard.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-const run = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
-  ).trim();
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 // A throwaway source repo on `main` with a second commit available, and the guard watching it for `factory/t`.
 async function withGuard(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "source-guard-")));
   try {
     const repo = createScratchRepo(join(root, "app"));
-    run(repo, "commit", "--quiet", "--allow-empty", "-m", "one");
-    run(repo, "commit", "--quiet", "--allow-empty", "-m", "two");
-    run(repo, "branch", "factory/t", "main");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "one");
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", "two");
+    git(repo, "branch", "factory/t", "main");
     const guard = await openSourceGitGuard({
-      git: (args) => run(repo, ...args),
+      git: (args) => git(repo, ...args),
       taskBranch: "factory/t",
     });
     await body({ repo, guard });
@@ -46,7 +41,7 @@ const changesDuring = async (guard, change) => {
 test("moving the task branch and leaving everything else alone is not a change", async () => {
   await withGuard(async ({ repo, guard }) => {
     const changes = await changesDuring(guard, async () =>
-      run(repo, "update-ref", "refs/heads/factory/t", "main~1")
+      git(repo, "update-ref", "refs/heads/factory/t", "main~1")
     );
     assert.deepEqual(changes, []);
   });
@@ -60,10 +55,10 @@ test("around returns the guarded work's value when nothing else changed", async 
 
 test("a forced move of another branch is reported with both ids", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const old = run(repo, "rev-parse", "main");
-    const target = run(repo, "rev-parse", "main~1");
+    const old = git(repo, "rev-parse", "main");
+    const target = git(repo, "rev-parse", "main~1");
     const changes = await changesDuring(guard, async () =>
-      run(repo, "update-ref", "refs/heads/main", target)
+      git(repo, "update-ref", "refs/heads/main", target)
     );
     assert.deepEqual(changes, [`refs/heads/main: ${old} -> ${target}`]);
   });
@@ -71,11 +66,11 @@ test("a forced move of another branch is reported with both ids", async () => {
 
 test("created and deleted refs are reported, including tags", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
-    run(repo, "branch", "doomed", "main");
+    const main = git(repo, "rev-parse", "main");
+    git(repo, "branch", "doomed", "main");
     const changes = await changesDuring(guard, async () => {
-      run(repo, "tag", "v1", "main");
-      run(repo, "branch", "-D", "doomed");
+      git(repo, "tag", "v1", "main");
+      git(repo, "branch", "-D", "doomed");
     });
     assert.deepEqual(changes.sort(), [
       `refs/heads/doomed: deleted (was ${main})`,
@@ -87,7 +82,7 @@ test("created and deleted refs are reported, including tags", async () => {
 test("redirecting HEAD is reported", async () => {
   await withGuard(async ({ repo, guard }) => {
     const changes = await changesDuring(guard, async () =>
-      run(repo, "symbolic-ref", "HEAD", "refs/heads/factory/t")
+      git(repo, "symbolic-ref", "HEAD", "refs/heads/factory/t")
     );
     assert.deepEqual(changes, [
       'HEAD: "ref: refs/heads/main" -> "ref: refs/heads/factory/t"',
@@ -112,7 +107,7 @@ test("a phase that throws after changing the source reports the change, not its 
   await withGuard(async ({ repo, guard }) => {
     await assert.rejects(
       guard.around(async () => {
-        run(repo, "tag", "v1", "main");
+        git(repo, "tag", "v1", "main");
         throw new Error("model crashed");
       }),
       (error) =>
@@ -150,9 +145,9 @@ async function guarded(guard, work) {
 
 test("a fetch-style refs/remotes change passes and is recorded as informational", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
+    const main = git(repo, "rev-parse", "main");
     const { changes, notes } = await guarded(guard, async () =>
-      run(repo, "update-ref", "refs/remotes/origin/main", main)
+      git(repo, "update-ref", "refs/remotes/origin/main", main)
     );
     assert.deepEqual(changes, []);
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${main}`]);
@@ -161,14 +156,14 @@ test("a fetch-style refs/remotes change passes and is recorded as informational"
 
 test("a packed-refs rewrite that touches only refs/remotes passes", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
-    const older = run(repo, "rev-parse", "main~1");
-    run(repo, "update-ref", "refs/remotes/origin/main", main);
-    run(repo, "pack-refs", "--all");
+    const main = git(repo, "rev-parse", "main");
+    const older = git(repo, "rev-parse", "main~1");
+    git(repo, "update-ref", "refs/remotes/origin/main", main);
+    git(repo, "pack-refs", "--all");
     const { changes, notes } = await guarded(guard, async () => {
-      run(repo, "update-ref", "refs/remotes/origin/main", older);
-      run(repo, "update-ref", "refs/remotes/origin/topic", main);
-      run(repo, "pack-refs", "--all");
+      git(repo, "update-ref", "refs/remotes/origin/main", older);
+      git(repo, "update-ref", "refs/remotes/origin/topic", main);
+      git(repo, "pack-refs", "--all");
     });
     assert.deepEqual(changes, []);
     assert.deepEqual(notes.sort(), [
@@ -180,12 +175,12 @@ test("a packed-refs rewrite that touches only refs/remotes passes", async () => 
 
 test("a packed-refs rewrite that moves main still fails", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
-    const older = run(repo, "rev-parse", "main~1");
-    run(repo, "pack-refs", "--all");
+    const main = git(repo, "rev-parse", "main");
+    const older = git(repo, "rev-parse", "main~1");
+    git(repo, "pack-refs", "--all");
     const { changes } = await guarded(guard, async () => {
-      run(repo, "update-ref", "refs/heads/main", older);
-      run(repo, "pack-refs", "--all");
+      git(repo, "update-ref", "refs/heads/main", older);
+      git(repo, "pack-refs", "--all");
     });
     assert.ok(changes.includes(`refs/heads/main: ${main} -> ${older}`));
     assert.ok(changes.some((line) => line.startsWith("packed-refs: ")));
@@ -194,9 +189,9 @@ test("a packed-refs rewrite that moves main still fails", async () => {
 
 test("a corrupted packed-refs fails even when the refs around it are remotes", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
-    run(repo, "update-ref", "refs/remotes/origin/main", main);
-    run(repo, "pack-refs", "--all");
+    const main = git(repo, "rev-parse", "main");
+    git(repo, "update-ref", "refs/remotes/origin/main", main);
+    git(repo, "pack-refs", "--all");
     const path = join(repo, ".git", "packed-refs");
     const { changes } = await guarded(guard, async () =>
       appendFile(path, "junk line\n")
@@ -207,11 +202,11 @@ test("a corrupted packed-refs fails even when the refs around it are remotes", a
 
 test("other namespaces and tags still fail alongside remotes changes", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
+    const main = git(repo, "rev-parse", "main");
     const { changes, notes } = await guarded(guard, async () => {
-      run(repo, "update-ref", "refs/remotes/origin/main", main);
-      run(repo, "update-ref", "refs/notes/x", main);
-      run(repo, "tag", "v1", "main");
+      git(repo, "update-ref", "refs/remotes/origin/main", main);
+      git(repo, "update-ref", "refs/notes/x", main);
+      git(repo, "tag", "v1", "main");
     });
     assert.deepEqual(changes.sort(), [
       `refs/notes/x: created at ${main}`,
@@ -247,9 +242,9 @@ test("the read-only mounts cover the source git dir's HEAD, packed-refs and desc
       join(gitDir, "HEAD"),
       join(gitDir, "description"),
     ]);
-    run(repo, "pack-refs", "--all");
+    git(repo, "pack-refs", "--all");
     const packed = await openSourceGitGuard({
-      git: (args) => run(repo, ...args),
+      git: (args) => git(repo, ...args),
       taskBranch: "factory/t",
     });
     assert.deepEqual(mounts(packed), [
@@ -262,10 +257,10 @@ test("the read-only mounts cover the source git dir's HEAD, packed-refs and desc
 
 test("a change set longer than any preview is reported in full, never summarized as 'more lines'", async () => {
   await withGuard(async ({ repo, guard }) => {
-    const main = run(repo, "rev-parse", "main");
+    const main = git(repo, "rev-parse", "main");
     const { changes } = await guarded(guard, async () => {
-      for (let i = 0; i < 12; i += 1) run(repo, "tag", `t${i}`, main);
-      run(repo, "pack-refs", "--all");
+      for (let i = 0; i < 12; i += 1) git(repo, "tag", `t${i}`, main);
+      git(repo, "pack-refs", "--all");
     });
     const packed = changes.filter((line) => line.startsWith("packed-refs: "));
     // The twelve tags, plus main, which pack-refs moves into packed-refs.

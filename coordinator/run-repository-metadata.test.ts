@@ -3,19 +3,20 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { gitChildEnv } from "./git-env.ts";
 import {
   initializeRunRepository,
   reconcileRunRepository,
   reopenRunRepository,
   type RunRepositoryMetadata,
 } from "./run-repository.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git as gitIn,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const recorded = {
   version: 1,
@@ -100,25 +101,19 @@ test("reconcile reaches Git with well-formed metadata", () => {
 test("initializeRunRepository returns the metadata object it recorded", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "factory-run-repo-metadata-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      env: gitChildEnv(),
-    }).trim();
   const source = createScratchRepo(join(root, "source"));
   await writeFile(join(source, "f.txt"), "one\n");
-  git(source, "add", ".");
-  git(source, "commit", "-q", "-m", "one");
+  gitIn(source, "add", ".");
+  gitIn(source, "commit", "-q", "-m", "one");
   const records: RunRepositoryMetadata[] = [];
   const returned = await initializeRunRepository({
     sourcePath: source,
-    startingCommit: git(source, "rev-parse", "HEAD"),
+    startingCommit: gitIn(source, "rev-parse", "HEAD"),
     runId: "run-1",
     taskId: "issue-8",
     taskRef: "refs/heads/factory/issue-8",
     directory: join(root, "runtime"),
-    git,
+    git: gitIn,
     record: (metadata) => {
       records.push(metadata);
     },

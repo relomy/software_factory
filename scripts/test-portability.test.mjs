@@ -93,7 +93,7 @@ function fixture(t) {
         PATH: `${join(cwd, "node_modules/.bin")}:${process.env.PATH}`,
       },
     });
-  const git = (...args) => {
+  const gitAssertingSuccess = (...args) => {
     const result = run("git", ...args);
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
@@ -102,7 +102,7 @@ function fixture(t) {
   return {
     cwd,
     run,
-    git,
+    git: gitAssertingSuccess,
     write: (source) => writeFileSync(join(cwd, "fixture.test.mjs"), source),
   };
 }

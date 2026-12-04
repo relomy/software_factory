@@ -25,17 +25,15 @@ export function createScratchRepo(
   const initArgs = bare
     ? ["init", "-q", "--bare", "-b", "main", path]
     : ["init", "-q", "-b", "main", path];
-  const env = gitChildEnv();
-  execFileSync("git", initArgs, { env });
+  // `init` creates `path`, so it runs before there is a directory for `git()`'s cwd.
+  execFileSync("git", initArgs, { env: gitChildEnv() });
   const configure: [string, string][] = [
     ["maintenance.auto", "false"],
     ["gc.auto", "0"],
     ["user.name", identity.name],
     ["user.email", identity.email],
   ];
-  for (const [key, value] of configure) {
-    execFileSync("git", ["-C", path, "config", key, value], { env });
-  }
+  for (const [key, value] of configure) git(path, "config", key, value);
   return path;
 }
 
