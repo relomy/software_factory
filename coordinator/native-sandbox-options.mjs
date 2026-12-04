@@ -32,6 +32,13 @@ export async function existingFiles(directory, names) {
   return found;
 }
 
+// pnpm 12 takes its store lock files under XDG_RUNTIME_DIR when it is an owner-only directory, else under /tmp,
+// which ADR 0004 denies to every sandbox but checks. A private directory inside the already-writable runtime mount
+// keeps /tmp denied and adds no mount.
+export function xdgRuntimeDirectory(runtimeDirectory) {
+  return join(runtimeDirectory, "xdg-runtime");
+}
+
 export function nativeSandboxOptions({
   codexHome,
   cacheDirectory,
@@ -49,6 +56,7 @@ export function nativeSandboxOptions({
       ...sourceGitEnv,
       ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
+      XDG_RUNTIME_DIR: xdgRuntimeDirectory(runtimeDirectory),
     },
     mounts: [
       ...(codexHome ? [{ hostPath: codexHome, sandboxPath: codexHome }] : []),

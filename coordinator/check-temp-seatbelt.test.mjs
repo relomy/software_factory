@@ -115,3 +115,131 @@ test(
     }
   }
 );
+
+function pnpmAvailable() {
+  try {
+    execFileSync("pnpm", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function xdgFixture(root, { pnpm }) {
+  const source = join(root, "app");
+  const codexHome = join(root, "codex-home");
+  createScratchRepo(source);
+  await writeFile(join(source, ".gitignore"), ".sandcastle/\nnode_modules/\n");
+  if (pnpm) {
+    await mkdir(join(source, "vendor/dep"), { recursive: true });
+    await writeFile(
+      join(source, "vendor/dep/package.json"),
+      JSON.stringify({ name: "dep", version: "1.0.0" })
+    );
+    await writeFile(
+      join(source, "package.json"),
+      JSON.stringify({
+        name: "app",
+        version: "1.0.0",
+        dependencies: { dep: "file:vendor/dep" },
+      })
+    );
+    execFileSync("pnpm", ["install", "--lockfile-only"], { cwd: source });
+  }
+  git(source, "add", ".");
+  git(source, "commit", "--quiet", "-m", "fixture");
+  const head = git(source, "rev-parse", "main");
+  await mkdir(codexHome, { mode: 0o700 });
+  await chmod(codexHome, 0o700);
+  await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
+  return { source, codexHome, head };
+}
+
+const lockProbe = [
+  "import fcntl, os, sys",
+  "d = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'pnpm-style-locks')",
+  "os.mkdir(d)",
+  "f = open(os.path.join(d, 'lock'), 'w')",
+  "fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+].join("; ");
+
+test(
+  "the model sandbox has a private owner-only XDG_RUNTIME_DIR it can lock under, while /tmp stays denied",
+  { skip: skipReason() },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-xdg-seatbelt-test-"))
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await xdgFixture(root, {
+        pnpm: false,
+      });
+      runner = new SandcastlePhaseRunner({
+        task: { id: "xdg-runtime", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/xdg-runtime",
+        model: "none",
+        codexHome,
+        checks: ["true"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      await runner.run("checks", { currentHead: head });
+      const probe = await runner.sandbox.exec(
+        `printf '%s\\n' "$XDG_RUNTIME_DIR"; stat -f '%u %Lp' "$XDG_RUNTIME_DIR"; python3 -c ${JSON.stringify(lockProbe)} && echo locked`
+      );
+      assert.equal(probe.exitCode, 0, probe.stderr);
+      const [directory, owner, locked] = probe.stdout.trim().split("\n");
+      assert.equal(directory, join(root, "runtime", "xdg-runtime"));
+      assert.equal(owner, `${process.getuid()} 700`);
+      assert.equal(locked, "locked");
+      const listing = await runner.sandbox.exec("ls /tmp");
+      assert.notEqual(listing.exitCode, 0);
+      assert.match(listing.stderr, /Operation not permitted/);
+    } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+);
+
+test(
+  "a frozen pnpm install runs as setup in the model sandbox and again in the checks sandbox with /tmp denied",
+  {
+    skip: skipReason() || (pnpmAvailable() ? false : "pnpm unavailable"),
+    timeout: 180_000,
+  },
+  async () => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "factory-pnpm-seatbelt-test-"))
+    );
+    let runner;
+    try {
+      const { source, codexHome, head } = await xdgFixture(root, {
+        pnpm: true,
+      });
+      runner = new SandcastlePhaseRunner({
+        task: { id: "pnpm-xdg", request: "x", input: { head } },
+        repositoryPath: source,
+        branch: "factory/pnpm-xdg",
+        model: "none",
+        codexHome,
+        setup: ["pnpm install --frozen-lockfile"],
+        checks: ["test -d node_modules/dep", "pnpm install --frozen-lockfile"],
+        diagnosticsDirectory: join(root, "diagnostics"),
+        cacheDirectory: join(root, "cache"),
+        runtimeDirectory: join(root, "runtime"),
+      });
+      const result = await runner.run("checks", { currentHead: head });
+      assert.equal(result.result, "passed", JSON.stringify(result.findings));
+      const listing = await runner.sandbox.exec("ls /tmp");
+      assert.notEqual(listing.exitCode, 0);
+      assert.match(listing.stderr, /Operation not permitted/);
+    } finally {
+      if (runner) await runner.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+);

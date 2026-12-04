@@ -36,3 +36,7 @@ This repository ships no pre-push hook. Its husky `pre-push` hook ran the full `
 - Setup still runs host-side as above. A target repository that ships a pre-push hook still has it run host-side in the publication checkout, with the rest of this decision unchanged. The text above that says the hook runs the repository's tests is superseded only for this repository.
 - The release gate `npm run acceptance:independent` no longer depends on this repository's hook. It supplies a fixture pre-push hook in the approved head's tree and proves that publication honours a target repository's pre-push gate ([run-lifecycle.md](../coordinator/run-lifecycle.md#release-gate)).
 - Consequence: a factory publication of this repository is not tested before the push; the run's own checks (the checks phase) and CI cover it, and review of the approved head remains the control named under Consequences.
+
+## Note 2026-12-04 (#735)
+
+pnpm 12.26.0 ignores `npm_config_ignore_scripts` and honours the lower-case `pnpm_config_ignore_scripts`. Publication setup now exports both as `true`, for every source repository whatever its package manager. The validation sandbox also gets a private `XDG_RUNTIME_DIR` inside its temporary root for pnpm's lock files, with `/tmp` still denied ([ADR 0004](0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).

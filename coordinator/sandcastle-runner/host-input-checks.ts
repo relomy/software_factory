@@ -5,6 +5,7 @@ import { chmod, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { hostGitPassthroughStderr } from "../host-git.ts";
+import { xdgRuntimeDirectory } from "../native-sandbox-options.mjs";
 import { ensurePrivateDirectory } from "../private-files.ts";
 import {
   DISALLOWED_PROVIDER_ENV,
@@ -84,6 +85,10 @@ export async function checkHostInputs(inputs: HostInputs) {
   await chmod(inputs.cacheDirectory, 0o700);
   await mkdir(inputs.runtimeDirectory, { recursive: true, mode: 0o700 });
   await chmod(inputs.runtimeDirectory, 0o700);
+  // pnpm rejects a looser directory (and falls back to /tmp), so chmod past the umask on every open, reopens included.
+  const xdgRuntime = xdgRuntimeDirectory(inputs.runtimeDirectory);
+  await mkdir(xdgRuntime, { recursive: true, mode: 0o700 });
+  await chmod(xdgRuntime, 0o700);
   if (inputs.modelSelection?.provider === "claude")
     ensurePrivateDirectory(inputs.claudeSessionStorage.hostProjectsDir);
   return codexHome;
