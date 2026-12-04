@@ -5,14 +5,17 @@ import type { TestContext } from "node:test";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { createExploreGithub } from "./explore.ts";
 import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
+import { fields, list, text } from "./shape-parsers.ts";
 
 // The fake adapter the fixture builds: only the members the tests replace or spread. What each returns is `unknown`
-// because the tests deliberately return malformed values (a missing issue, a comment without an id).
+// because the tests deliberately return malformed values (a missing issue, a comment without an id). The fake has no
+// `getReference`; a test that reads linked references adds one.
 export interface FixtureGithub {
   identity: { mode: string; login: string | null };
   getIssue: (issue: number) => Promise<unknown>;
   listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
+  getReference?: (url: string) => Promise<unknown>;
 }
 
 type GithubOptions = Parameters<typeof createExploreGithub>[0];
@@ -41,12 +44,14 @@ export interface SavedExploreRun {
   latestDraft: string;
   evidence: unknown[];
   publication: { status: string; error: string };
+  linkedContext: unknown;
+  error?: unknown;
 }
 
 interface FixtureTask {
   id: string;
   request: string;
-  input: { comments: { body: string }[] };
+  input: { comments: { body: string }[]; linkedContext?: unknown };
 }
 
 // What the tests read from the context `runTask` hands a runner (the typed `PhaseRunner` takes `object`).
@@ -73,3 +78,19 @@ export interface ExploreFixture {
 export const exploreFixture = untypedExploreFixture as (
   t: TestContext
 ) => Promise<ExploreFixture>;
+
+// The linked context Explore records, read through the shape parsers: each reference's status and the count of the
+// references it omitted beyond its candidate bound.
+export function linkedContext(value: unknown) {
+  const context = fields(value, "linkedContext");
+  return {
+    references: list(
+      context.references,
+      "linkedContext.references",
+      (reference, at) => ({
+        status: text(fields(reference, at).status, `${at}.status`),
+      })
+    ),
+    additionalOmissions: context.additionalOmissions,
+  };
+}

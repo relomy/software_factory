@@ -243,10 +243,6 @@
   "coordinator/explore-context.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-context.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
@@ -561,10 +557,6 @@
   "coordinator/saved-run-resume.ts": {
     "typescript(no-unsafe-assignment)": 2
   },
-  "coordinator/setup-seatbelt.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/source-git-guard.mjs": {
     "typescript-only": 1
   },
@@ -612,10 +604,6 @@
     "typescript-only": 1
   },
   "coordinator/unattended.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
-  "coordinator/unreadable-review.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },

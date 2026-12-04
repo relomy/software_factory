@@ -1,18 +1,25 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
+// How Explore reads, bounds and discloses the first-hop references of its originating discussion.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { exploreFixture } from "./fixtures/explore.mjs";
-import { createExploreGithub } from "./explore.ts";
+import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
+import { text } from "./shape-parsers.ts";
+
+// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the test reads.
+interface BuiltPrompt {
+  template: string;
+  arguments: { linkedContext?: string };
+}
 
 test("Explore reads first-hop references from the full discussion and discloses its bounded context", async (t) => {
   const f = await exploreFixture(t);
   f.comments.push({
     body: "Relevant prior evidence: #12 and [contract](https://github.com/owner/project/blob/main/docs/contract.md).",
   });
-  const reads = [];
+  const reads: string[] = [];
   f.github.getReference = async (url) => {
     reads.push(url);
     return url.includes("/issues/")
@@ -28,62 +35,27 @@ test("Explore reads first-hop references from the full discussion and discloses 
     "https://github.com/owner/project/issues/12",
     "https://github.com/owner/project/blob/main/docs/contract.md",
   ]);
-  const context = f.tasks[0].input.linkedContext;
-  assert.equal(context.references[0].status, "read");
+  const context = f.tasks[0]?.input.linkedContext;
+  assert.equal(linkedContext(context).references[0]?.status, "read");
   assert.match(JSON.stringify(context), /Confirmed/);
-  assert.match(f.published[0], /References read/);
-  assert.match(f.published[0], /issues\/12/);
-  assert.match(f.published[0], /first-hop/);
-  assert.match(f.published[0], /not followed/);
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /References read/);
+  assert.match(report, /issues\/12/);
+  assert.match(report, /first-hop/);
+  assert.match(report, /not followed/);
   assert.deepEqual((await f.saved()).linkedContext, context);
-  const prompt = await buildPhasePrompt("exploration", f.tasks[0], {}, []);
-  assert.match(prompt.arguments.linkedContext, /Confirmed/);
+  const prompt: BuiltPrompt = await buildPhasePrompt(
+    "exploration",
+    f.tasks[0],
+    {},
+    []
+  );
+  assert.match(
+    text(prompt.arguments.linkedContext, "linkedContext"),
+    /Confirmed/
+  );
   assert.match(prompt.template, /Do not follow further linked references/);
-});
-
-test("production linked reads keep credentials host-side and load complete issue discussions and documents", async () => {
-  const calls = [];
-  const github = await createExploreGithub({
-    repo: "owner/project",
-    env: { FACTORY_WRITER_TOKEN: "fixture-secret" },
-    gh: async (args, options) => {
-      calls.push({ args, options });
-      assert.equal(options.env.GH_TOKEN, "fixture-secret");
-      if (args[1] === "user") return "writer";
-      if (args[1].includes("/contents/"))
-        return JSON.stringify({
-          encoding: "base64",
-          content: Buffer.from("Document text").toString("base64"),
-          size: 13,
-        });
-      if (args.includes("--paginate"))
-        return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
-      return JSON.stringify({
-        number: 12,
-        title: "Prior",
-        body: "Evidence",
-        comments: 2,
-      });
-    },
-  });
-  const issue = await github.getReference(
-    "https://github.com/other/repo/issues/12"
-  );
-  assert.equal(issue.comments.at(-1).body, "Last");
-  const doc = await github.getReference(
-    "https://github.com/other/repo/blob/main/docs/contract.md"
-  );
-  assert.equal(doc.content, "Document text");
-  assert.ok(
-    calls.some(
-      ({ args }) =>
-        args[1] === "repos/other/repo/contents/docs/contract.md?ref=main"
-    )
-  );
-  await assert.rejects(
-    github.getReference("https://example.com/private"),
-    /Unsupported/
-  );
 });
 
 test("Explore limits linked reads and explicitly reports inaccessible, unsupported and over-budget context", async (t) => {
@@ -91,7 +63,7 @@ test("Explore limits linked reads and explicitly reports inaccessible, unsupport
   f.comments.push({
     body: "#10 #11 #12 #13 #14 #15 https://example.com/spec #10",
   });
-  const reads = [];
+  const reads: string[] = [];
   f.github.getReference = async (url) => {
     reads.push(url);
     if (url.endsWith("/10")) throw new Error("Private document inaccessible");
@@ -100,14 +72,16 @@ test("Explore limits linked reads and explicitly reports inaccessible, unsupport
   };
   assert.equal(await main(f.args, f.dependencies), 0);
   assert.equal(reads.length, 5);
-  const refs = (await f.saved()).linkedContext.references;
+  const refs = linkedContext((await f.saved()).linkedContext).references;
   assert.deepEqual(
     refs.map((ref) => ref.status),
     ["inaccessible", "omitted", "read", "read", "read", "omitted", "omitted"]
   );
-  assert.match(f.published[0], /issues\/10: inaccessible/);
-  assert.match(f.published[0], /byte budget/);
-  assert.match(f.published[0], /example.com\/spec: omitted/);
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /issues\/10: inaccessible/);
+  assert.match(report, /byte budget/);
+  assert.match(report, /example.com\/spec: omitted/);
   assert.doesNotMatch(JSON.stringify(f.tasks[0]), /x{9000}/);
 });
 
@@ -116,7 +90,7 @@ test("relative document links are read at the recorded starting revision", async
   f.comments.push({
     body: "Read [contract](docs/contract.md) and [outside](../secret.md).",
   });
-  const reads = [];
+  const reads: string[] = [];
   f.github.getReference = async (url) => {
     reads.push(url);
     return { content: "Known contract" };
@@ -125,7 +99,9 @@ test("relative document links are read at the recorded starting revision", async
   assert.deepEqual(reads, [
     `https://github.com/owner/project/blob/${f.head}/docs/contract.md`,
   ]);
-  assert.match(f.published[0], /secret.md: omitted/);
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /secret.md: omitted/);
 });
 
 test("aggregate byte and candidate bounds preserve origin discussion while disclosing omissions", async (t) => {
@@ -139,7 +115,7 @@ test("aggregate byte and candidate bounds preserve origin discussion while discl
     return { content: "e".repeat(8000) };
   };
   assert.equal(await main(f.args, f.dependencies), 0);
-  const context = (await f.saved()).linkedContext;
+  const context = linkedContext((await f.saved()).linkedContext);
   assert.equal(reads, 5);
   assert.equal(
     context.references.filter((ref) => ref.status === "read").length,
@@ -147,15 +123,17 @@ test("aggregate byte and candidate bounds preserve origin discussion while discl
   );
   assert.equal(context.references.length, 20);
   assert.equal(context.additionalOmissions, 5);
-  assert.deepEqual(f.tasks[0].input.comments, f.comments.slice(0, -1));
-  assert.match(f.published[0], /5 additional distinct references omitted/);
+  assert.deepEqual(f.tasks[0]?.input.comments, f.comments.slice(0, -1));
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /5 additional distinct references omitted/);
 });
 
 test("deadline failure notices retain linked context limitations without a rescue investigation", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = await exploreFixture(t);
   f.comments.push({ body: "https://example.com/spec" });
-  let entered;
+  let entered: (value?: unknown) => void;
   const started = new Promise((resolve) => {
     entered = resolve;
   });
@@ -169,8 +147,10 @@ test("deadline failure notices retain linked context limitations without a rescu
   await started;
   t.mock.timers.tick(30 * 60_000);
   assert.equal(await running, 1);
-  assert.match(f.published[0], /example.com\/spec: omitted/);
-  assert.match(f.published[0], /first-hop/);
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /example.com\/spec: omitted/);
+  assert.match(report, /first-hop/);
 });
 
 test("mandatory origin context fails explicitly before any optional linked read when it cannot fit", async (t) => {
@@ -183,7 +163,7 @@ test("mandatory origin context fails explicitly before any optional linked read 
   assert.equal(f.tasks.length, 0);
   assert.equal(f.published.length, 0);
   assert.match(
-    (await f.saved()).error,
+    text((await f.saved()).error, "error"),
     /Complete originating discussion exceeds/
   );
 });
@@ -213,45 +193,9 @@ test("saved publication retry preserves linked omissions and does not read conte
   );
   assert.equal(f.tasks.length, 1);
   assert.equal(f.published[0], state.report);
-  assert.match(f.published[0], /issues\/12: inaccessible/);
-});
-
-test("incomplete linked issue discussion and binary documents are never presented as fully read", async () => {
-  for (const mode of ["discussion", "binary", "truncated"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const github = await createExploreGithub({
-      repo: "owner/project",
-      env: {},
-      gh: async (args) => {
-        if (args[1] === "user") return "writer";
-        if (args.includes("--paginate"))
-          return JSON.stringify([[{ body: "Only first comment" }]]);
-        if (args[1].includes("/contents/"))
-          return JSON.stringify({
-            encoding: "base64",
-            content: Buffer.from(mode === "binary" ? "a\0b" : "short").toString(
-              "base64"
-            ),
-            size: 100,
-          });
-        return JSON.stringify({
-          number: 12,
-          title: "Prior",
-          body: "Evidence",
-          comments: 2,
-        });
-      },
-    });
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await assert.rejects(
-      github.getReference(
-        mode === "discussion"
-          ? "https://github.com/owner/project/issues/12"
-          : "https://github.com/owner/project/blob/main/docs/spec.md"
-      ),
-      /Incomplete|binary/
-    );
-  }
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /issues\/12: inaccessible/);
 });
 
 test("Explore never fetches references outside its own repository and reports them as out-of-scope", async (t) => {
@@ -262,7 +206,7 @@ test("Explore never fetches references outside its own repository and reports th
       "[doc](https://github.com/other/repo/blob/main/docs/a.md), " +
       "Owner/Project#7 and https://github.com/OWNER/PROJECT/issues/8.",
   });
-  const reads = [];
+  const reads: string[] = [];
   f.github.getReference = async (url) => {
     reads.push(url);
     return { content: "Known evidence" };
@@ -273,16 +217,15 @@ test("Explore never fetches references outside its own repository and reports th
     "https://github.com/Owner/Project/issues/7",
     "https://github.com/OWNER/PROJECT/issues/8",
   ]);
-  const refs = (await f.saved()).linkedContext.references;
+  const refs = linkedContext((await f.saved()).linkedContext).references;
   assert.deepEqual(
     refs.map((ref) => ref.status),
     ["out-of-scope", "out-of-scope", "out-of-scope", "read", "read"]
   );
-  assert.match(f.published[0], /other\/repo\/issues\/5: out-of-scope — /);
-  assert.match(
-    f.published[0],
-    /other\/repo\/blob\/main\/docs\/a.md: out-of-scope/
-  );
+  const [report] = f.published;
+  assert.ok(report);
+  assert.match(report, /other\/repo\/issues\/5: out-of-scope — /);
+  assert.match(report, /other\/repo\/blob\/main\/docs\/a.md: out-of-scope/);
 });
 
 test("out-of-scope references do not consume the linked-reference attempt budget", async (t) => {

@@ -7,8 +7,6 @@ import assert from "node:assert/strict";
 import "./test-git-env.ts";
 import { execFileSync } from "node:child_process";
 import {
-  chmod,
-  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -22,36 +20,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
-import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { git, skipReason, withRunner } from "./setup-seatbelt-fixture.ts";
+import { fields, type Fields } from "./shape-parsers.ts";
 import { openTaskSandboxes } from "./task-sandboxes.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-
-function skipReason() {
-  if (process.platform !== "darwin") return "Seatbelt unavailable";
-  try {
-    execFileSync(
-      "/usr/bin/sandbox-exec",
-      ["-p", "(version 1)(allow default)", "/usr/bin/true"],
-      { stdio: "ignore" }
-    );
-  } catch {
-    return "Seatbelt unavailable";
-  }
-  try {
-    resolveCommandLineToolsGit();
-  } catch {
-    return "Command Line Tools Git unavailable (xcrun resolves Git elsewhere, e.g. Xcode)";
-  }
-  return false;
-}
-
-const git = (cwd, ...args) =>
-  execFileSync(
-    "git",
-    ["-C", cwd, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { encoding: "utf8" }
-  ).trim();
 
 test(
   "the agent zsh heredoc probe writes and reads back content under Seatbelt",
@@ -79,10 +51,14 @@ test(
       // macOS-only real-sandbox seam: only Seatbelt denies the default zsh temp prefix, so the production
       // run path supplies the agent env and a real zsh in the same sandbox exercises it.
       const sandbox = runner.sandbox;
-      let agentEnv;
-      let heredoc;
-      sandbox.run = async ({ agent }) => {
-        agentEnv = agent.env;
+      assert.ok(sandbox);
+      let agentEnv: Fields | undefined;
+      let heredoc:
+        { exitCode: number; stdout: string; stderr?: string } | undefined;
+      sandbox.run = async (options) => {
+        const agent = fields(fields(options, "options").agent, "agent");
+        agentEnv =
+          agent.env === undefined ? undefined : fields(agent.env, "agent.env");
         const env = Object.entries(agentEnv ?? {})
           .map(([name, value]) => `${name}='${value}'`)
           .join(" ");
@@ -99,55 +75,16 @@ test(
       await runner.run("implementation", {
         currentHead: head,
         phaseAttempt: 1,
+        observation: undefined,
+        recordSourceGitNotes: () => {},
       });
       assert.ok(agentEnv?.TMPDIR, "the agent phase passes a TMPDIR");
-      assert.equal(heredoc.stderr, "");
-      assert.equal(heredoc.exitCode, 0);
-      assert.equal(heredoc.stdout.trim(), "factory-heredoc");
+      assert.equal(heredoc?.stderr, "");
+      assert.equal(heredoc?.exitCode, 0);
+      assert.equal(heredoc?.stdout.trim(), "factory-heredoc");
     });
   }
 );
-
-// Setup output must be gitignored, as a real repo's `node_modules` or `.venv` is.
-async function withRunner(setup, body) {
-  const root = await realpath(
-    await mkdtemp(join(tmpdir(), "factory-setup-seatbelt-test-"))
-  );
-  let runner;
-  try {
-    const source = join(root, "app");
-    const diagnosticsDirectory = join(root, "diagnostics");
-    const codexHome = join(root, "codex-home");
-    createScratchRepo(source);
-    await writeFile(
-      join(source, ".gitignore"),
-      ".sandcastle/\norder.log\nsetup.marker\n"
-    );
-    git(source, "add", ".");
-    git(source, "commit", "--quiet", "-m", "fixture");
-    const head = git(source, "rev-parse", "main");
-    await mkdir(codexHome, { mode: 0o700 });
-    await chmod(codexHome, 0o700);
-    await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
-    runner = new SandcastlePhaseRunner({
-      task: { id: "setup-seatbelt", request: "x", input: { head } },
-      repositoryPath: source,
-      branch: "factory/setup-seatbelt",
-      model: "none",
-      codexHome,
-      checks: ["true"],
-      setup,
-      runId: "test-run-id",
-      diagnosticsDirectory,
-      cacheDirectory: join(root, "cache"),
-      runtimeDirectory: join(root, "runtime"),
-    });
-    await body({ runner, source, head });
-  } finally {
-    if (runner) await runner.close();
-    await rm(root, { recursive: true, force: true });
-  }
-}
 
 test(
   "setup commands run sequentially in file order and their files are visible to later execs on the shared worktree",
@@ -168,11 +105,14 @@ test(
         assert.ok(files.includes(`${setupPrefix}.events.jsonl`));
         assert.ok(files.includes(`${setupPrefix}.stdout`));
         assert.ok(files.includes(`${setupPrefix}.stderr`));
-        const setupRecord = JSON.parse(
-          await readFile(
-            join(runner.diagnosticsDirectory, `${setupPrefix}.json`),
-            "utf8"
-          )
+        const setupRecord = fields(
+          JSON.parse(
+            await readFile(
+              join(runner.diagnosticsDirectory, `${setupPrefix}.json`),
+              "utf8"
+            )
+          ),
+          "setup record"
         );
         assert.equal(setupRecord.exitCode, 0);
         assert.equal(setupRecord.runId, "test-run-id");
@@ -192,7 +132,7 @@ test(
         )
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line));
+          .map((line) => fields(JSON.parse(line), "setup event"));
         assert.deepEqual(
           setupEvents.map(({ event }) => event),
           ["started", "finished"]
@@ -208,21 +148,27 @@ test(
           );
           assert.equal(info.mode & 0o777, 0o600);
         }
+        assert.ok(runner.sandbox);
         const order = await runner.sandbox.exec("cat order.log");
         assert.equal(order.stdout, "first\nsecond\n");
         const marker = await runner.sandbox.exec("cat setup.marker");
         assert.equal(marker.stdout.trim(), "ran");
         // The checks sandbox shares the worktree, so it sees the same files, and runs the setup again itself.
-        await runner.taskSandboxes.withChecks(async (checks) => {
-          assert.equal(
-            (await checks.exec("cat setup.marker")).stdout.trim(),
-            "ran"
-          );
-          assert.equal(
-            (await checks.exec("cat order.log")).stdout,
-            "first\nsecond\nfirst\nsecond\n"
-          );
-        });
+        assert.ok(runner.taskSandboxes);
+        await runner.taskSandboxes.withChecks(
+          async (checks: {
+            exec: (command: string) => Promise<{ stdout: string }>;
+          }) => {
+            assert.equal(
+              (await checks.exec("cat setup.marker")).stdout.trim(),
+              "ran"
+            );
+            assert.equal(
+              (await checks.exec("cat order.log")).stdout,
+              "first\nsecond\nfirst\nsecond\n"
+            );
+          }
+        );
       }
     );
   }
@@ -254,11 +200,25 @@ test(
           },
           sandboxProvider: seatbelt,
           optionsFor: () => ({}),
-          setupCommands: [`sleep 30 # ${marker}`],
+          // `setupCommands = []` in the untyped JavaScript reads as `never[]`.
+          setupCommands: [`sleep 30 # ${marker}`] as never[],
           setupTimeoutMs: 500,
+          // The untyped JavaScript destructures these with no default, so TypeScript requires each; unset as before.
+          discardWorktree: undefined,
+          recordSetup: undefined,
+          recordModelSetup: undefined,
+          prepareWorktree: undefined,
+          prepareSetup: undefined,
+          signal: undefined,
+          onCleanupFailure: undefined,
+          recordTaskWorkspace: undefined,
         }),
         (error) => {
-          assert.equal(error.setupFailure.timedOut, true);
+          assert.ok(error instanceof Error && "setupFailure" in error);
+          assert.equal(
+            fields(error.setupFailure, "setupFailure").timedOut,
+            true
+          );
           assert.match(
             error.message,
             /timed out in the model sandbox after 500ms/
@@ -303,6 +263,7 @@ test(
       ],
       async ({ runner, source }) => {
         await assert.rejects(runner.open(), (error) => {
+          assert.ok(error instanceof Error && "setupFailure" in error);
           assert.match(error.message, /exit code 7/);
           assert.match(error.message, /exit 7/);
           assert.deepEqual(error.setupFailure, {
