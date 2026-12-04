@@ -1,5 +1,6 @@
 // The text a run writes into its draft pull request's body: the run marker the factory finds it by, the footer with
-// the closing reference, the starting commit and the head. Private to `coordinator/publication.ts`.
+// the closing reference, the starting commit and the head. Private to the publication module: imported by
+// `coordinator/publication.ts` and `coordinator/publication/pull-request.ts`.
 
 export interface PublishTask {
   id: string;

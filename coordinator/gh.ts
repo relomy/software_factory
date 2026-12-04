@@ -37,7 +37,7 @@ export async function resolveWriterIdentity({
   credential,
   strictIdentity = false,
   gh = createGhRunner(),
-  identity = undefined,
+  identity,
 }: {
   credential?: unknown;
   strictIdentity?: boolean;
