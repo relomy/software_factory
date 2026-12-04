@@ -200,3 +200,47 @@ test("fix refuses a dispatch token file other accounts can read, with no secret 
   assert.match(secret?.hint ?? "", /chmod 600/u);
   assert.ok(!fixture.gh.calls.some(({ args }) => args[0] === "secret"));
 });
+
+test("fix without the dispatch token file makes no write at all: no label, no pull request", async (t) => {
+  const fixture = await served(t, {
+    labels: [],
+    secrets: [],
+    forwarder: undefined,
+  });
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const secret = report.pieces.find(({ piece }) => piece === "dispatch-secret");
+  assert.equal(secret?.status, "blocked");
+  assert.match(secret?.hint ?? "", /personal-access-tokens\/new.*chmod 600/u);
+  assert.equal(report.stopped, true);
+  assert.equal(reportPasses(report), false);
+  assertNoWrites(fixture);
+  assert.deepEqual(fixture.forwarder.pulls, [], "no pull request opened");
+});
+
+for (const { name, options, hint } of [
+  {
+    name: "the App not installed",
+    options: { app: { installedOn: [] } },
+    hint: /installations\/new/u,
+  },
+  {
+    name: "no .factory.json",
+    options: { config: undefined },
+    hint: /target-repos\.md/u,
+  },
+]) {
+  test(`fix reports ${name}, which it cannot fix, as blocked with its hint`, async (t) => {
+    const fixture = await served(t, options);
+    await writeDispatchToken(fixture.dispatchTokenFile);
+
+    const report = await onboard(repository, "fix", fixture);
+
+    const last = report.pieces.at(-1);
+    assert.equal(last?.status, "blocked");
+    assert.match(last?.hint ?? "", hint);
+    assert.equal(reportPasses(report), false);
+    assertNoWrites(fixture);
+  });
+}

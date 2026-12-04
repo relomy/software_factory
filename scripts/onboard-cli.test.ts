@@ -7,6 +7,7 @@ import {
   assertNoWrites,
   repository,
   served,
+  TEMPLATE,
   writeDispatchToken,
 } from "./onboard-fixture.ts";
 
@@ -158,3 +159,31 @@ for (const args of [
     assert.deepEqual(run.app.requests, []);
   });
 }
+
+test("without --check an open onboarding pull request is reported with its URL and exits zero", async (t) => {
+  for (const args of [[repository], [repository, "--json"]]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each run has its own fakes.
+    const run = await cli(
+      t,
+      args,
+      {
+        forwarder: undefined,
+        branches: { "factory/onboard-forwarder": TEMPLATE },
+        pulls: ["factory/onboard-forwarder"],
+      },
+      true
+    );
+
+    assert.equal(run.code, 0, "waiting on the operator is not a failure");
+    assert.match(
+      run.output,
+      /https:\/\/github\.com\/relomy\/served\/pull\/10/u
+    );
+    assertNoWrites(run);
+  }
+  const check = await cli(t, [repository, "--check"], {
+    forwarder: undefined,
+    pulls: ["factory/onboard-forwarder"],
+  });
+  assert.equal(check.code, 1, "--check still fails on a missing piece");
+});

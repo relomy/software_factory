@@ -1,6 +1,6 @@
 // `npm run onboard -- <owner/repo> [--check] [--json]`: fixes what is missing (or, with `--check`, only reports it),
-// prints the onboarding report (`scripts/onboard.ts`) and sets the exit code: 0 when every piece is present or fixed,
-// 1 when any is missing or blocked, 2 for a usage error. `npm run onboard -- --refresh-secrets [--json]` re-sets the
+// prints the onboarding report (`scripts/onboard.ts`) and sets the exit code: 1 when any piece is blocked, or, with
+// `--check`, missing; 0 otherwise; 2 for a usage error. `npm run onboard -- --refresh-secrets [--json]` re-sets the
 // dispatch secret on every Served repository with a forwarder: 0 unless anything is blocked.
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";

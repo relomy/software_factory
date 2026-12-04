@@ -242,25 +242,38 @@ export async function onboard(
   deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
 ): Promise<Report> {
   const assessed = await assess(repository, deps);
-  const { pieces, stopped } = assessed;
-  if (mode === "check" || assessed.stopped)
-    return { repository, mode, pieces, stopped };
+  const { pieces } = assessed;
+  if (mode === "check")
+    return { repository, mode, pieces, stopped: assessed.stopped };
+  // A missing precondition is the operator's to fix, never the command's: in fix mode it blocks.
+  if (assessed.stopped)
+    return {
+      repository,
+      mode,
+      pieces: pieces.map((piece) =>
+        piece.status === "missing" ? { ...piece, status: "blocked" } : piece
+      ),
+      stopped: true,
+    };
   const { mint, labels, forwarder } = assessed;
   return {
     repository,
     mode,
-    pieces: await fixPieces(repository, pieces, {
+    ...(await fixPieces(repository, pieces, {
       gh: deps.gh,
       mint,
       labels,
       dispatchTokenFile: deps.dispatchTokenFile,
       ...(forwarder.state ? { forwarder: forwarder.state } : {}),
-    }),
-    stopped,
+    })),
   };
 }
 
-// Whether the command succeeded: every piece present, or fixed.
-export function reportPasses({ pieces }: Report) {
-  return pieces.every(({ status }) => ["present", "fixed"].includes(status));
+// Whether the command succeeded. `--check`: every piece present. Fix mode: nothing blocked; a piece left missing is
+// the forwarder while its onboarding pull request waits for the operator to merge it.
+export function reportPasses({ mode, pieces }: Report) {
+  return pieces.every(
+    ({ status }) =>
+      status !== "blocked" && (mode === "fix" || status !== "missing")
+  );
 }

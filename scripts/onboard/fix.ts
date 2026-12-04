@@ -38,16 +38,9 @@ async function createLabels(
   };
 }
 
-// The shared dispatch token file's value, or why it cannot be used, set on the repository.
-async function dispatchSecret(
-  repository: string,
-  { gh, dispatchTokenFile }: { gh: Gh; dispatchTokenFile: string }
-) {
-  const token = await readDispatchToken(dispatchTokenFile);
-  if (!("value" in token)) return token;
-  return setDispatchSecret(repository, { gh, token: token.value });
-}
-
+// Each missing piece written, in report order. A missing secret needs the shared dispatch token file, read before
+// any write: missing, unsafe or empty, it blocks the secret with how to fix it, and the fix stops with nothing
+// written, so the operator fixes the first problem first.
 export async function fixPieces(
   repository: string,
   pieces: Piece[],
@@ -64,15 +57,27 @@ export async function fixPieces(
     forwarder?: ForwarderState;
     dispatchTokenFile: string;
   }
-) {
+): Promise<{ pieces: Piece[]; stopped: boolean }> {
+  let token: string | undefined;
+  const secretMissing = (piece: Piece) =>
+    piece.piece === "dispatch-secret" && piece.status === "missing";
+  if (pieces.some(secretMissing)) {
+    const read = await readDispatchToken(dispatchTokenFile);
+    if (!("value" in read))
+      return {
+        pieces: pieces.map((piece) => (secretMissing(piece) ? read : piece)),
+        stopped: true,
+      };
+    token = read.value;
+  }
   const fixed: Piece[] = [];
   for (const piece of pieces) {
     // oxlint-disable eslint/no-await-in-loop -- Writes run in report order.
     if (piece.status !== "missing") fixed.push(piece);
     else if (piece.piece === "request-labels")
       fixed.push(await createLabels(repository, labels, { gh, mint }));
-    else if (piece.piece === "dispatch-secret")
-      fixed.push(await dispatchSecret(repository, { gh, dispatchTokenFile }));
+    else if (piece.piece === "dispatch-secret" && token !== undefined)
+      fixed.push(await setDispatchSecret(repository, { gh, token }));
     // Without state the assessment found an open onboarding pull request: nothing to write.
     else if (piece.piece === "forwarder-workflow" && forwarder)
       fixed.push(
@@ -81,5 +86,5 @@ export async function fixPieces(
     else fixed.push(piece);
     // oxlint-enable eslint/no-await-in-loop
   }
-  return fixed;
+  return { pieces: fixed, stopped: false };
 }

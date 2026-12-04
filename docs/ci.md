@@ -339,8 +339,10 @@ check below, and marks each piece it changed as fixed. The App installation
 token creates each missing `agent:*` request label; it never renames or deletes
 a label. The operator's `gh` sets `FACTORY_DISPATCH_TOKEN` from the shared
 [dispatch token file](#dispatch-token), passing the value on stdin, never in
-argv, and never printing it. A missing or group- or world-readable token file
-blocks the secret with an explanation; nothing is written to it. For a missing
+argv, and never printing it. When the secret is missing, the token file is
+read before any write: a missing, empty or group- or world-readable file blocks
+the secret with an explanation and stops the command with nothing written, no
+label and no pull request. For a missing
 or differing [forwarder](#forwarder), the operator's `gh` commits the template
 to the branch `factory/onboard-forwarder` through GitHub's contents API, so the
 operator is the commit's author and committer, and the App installation token,
@@ -351,8 +353,10 @@ the operator's `gh` (`gh auth refresh -s workflow`). A branch an earlier run
 left is reused. While the onboarding pull request is open, the forwarder is
 reported missing with a link to it, and nothing is written. Merge it to finish.
 A second run changes nothing. The preconditions are the check's: a missing
-installation or `.factory.json` stops the command before any write. The command
-exits non-zero when anything is blocked or still missing.
+installation or `.factory.json` stops the command before any write, and is
+reported blocked with its hint, since only the operator can fix it. The command
+exits non-zero when anything is blocked; an open onboarding pull request is
+not a failure.
 
 `npm run onboard -- <owner/repo> --check` reports, read-only, whether a source
 repository has each onboarding piece: the `relomy-factory` installation, a valid
