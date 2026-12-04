@@ -3,13 +3,18 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { isForwardedRequest, usesAppWriter } from "./forwarded-repos.ts";
 import {
+  isForwardedRequest,
+  standardCheckoutPath,
+  usesAppWriter,
+} from "./forwarded-repos.ts";
+import {
+  createMissingCheckout,
   fetchFailureMessage,
   prepareSourceCheckout,
 } from "./forwarded-request/source-checkout.ts";
 
-export { fetchFailureMessage, prepareSourceCheckout };
+export { createMissingCheckout, fetchFailureMessage, prepareSourceCheckout };
 
 const operator = "relomy";
 
@@ -138,7 +143,7 @@ export async function prepareForwardedRequest(
     LABEL_EVENT_ID: eventId,
     TARGET_REPO: repository = "",
     OPERATION: operation = "",
-    FORWARDED_CHECKOUT: checkout,
+    HOME: home,
     FORWARDED_WRITER_TOKEN_FILE: tokenFile,
     FORWARDED_APP_KEY_FILE: keyFile,
     FORWARDED_APP_CLIENT_ID: clientId,
@@ -149,10 +154,11 @@ export async function prepareForwardedRequest(
   prepare = prepareSourceCheckout
 ) {
   requestLabel(repository, operation);
-  if (!checkout || !isAbsolute(checkout) || !codexHome)
-    throw new Error(
-      `Set the checkout directory for ${repository} to an absolute path on the runner`
-    );
+  if (!codexHome) throw new Error("Set the Codex home directory on the runner");
+  const checkout = standardCheckoutPath(repository, home);
+  // The writer session reads the repository for its credential from the checkout's origin, so a first request
+  // creates the checkout before opening it. `prepare` fills it with the writer's fetch.
+  createMissingCheckout(repository, checkout);
 
   const usesApp = usesAppWriter(repository, operation);
   let writerArgs;

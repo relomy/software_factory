@@ -1,6 +1,8 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "../coordinator/test-git-env.ts";
 import assert from "node:assert/strict";
+import { mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openWriterSession } from "../coordinator/cli.ts";
 import {
@@ -14,24 +16,35 @@ import { git } from "./test-support/scratch-git-repo.ts";
 const repository = "relomy/dk_results";
 const endpoint = `repos/${repository}/issues/5`;
 
+// `origin` is the origin repository of the checkout already at the standard path; `null` means there is none yet.
 async function request(
   t: TestContext,
   options: FakeGithubAppOptions = {},
   actor = "relomy",
-  origin = repository,
+  origin: string | null = repository,
   operation = "explore"
 ) {
   const f = await writerFixture(t);
-  git(
-    f.repo,
-    "remote",
-    "set-url",
-    "origin",
-    `https://github.com/${origin}.git`
+  const home = join(f.root, "home");
+  const checkout = join(
+    home,
+    ".local/share/software-factory/checkouts/relomy/dk_results"
   );
+  if (origin !== null) {
+    git(
+      f.repo,
+      "remote",
+      "set-url",
+      "origin",
+      `https://github.com/${origin}.git`
+    );
+    await mkdir(dirname(checkout), { recursive: true });
+    await rename(f.repo, checkout);
+  }
   const app = fakeGithubApp({ installedOn: [repository], ...options });
   const keyFile = await app.writeKey(f.privateDirectory);
   const calls: string[] = [];
+  const prepared: string[][] = [];
   const label = `agent:${operation}`;
   const run = () =>
     prepareForwardedRequest(
@@ -40,7 +53,7 @@ async function request(
         LABEL_EVENT_ID: "41",
         TARGET_REPO: repository,
         OPERATION: operation,
-        FORWARDED_CHECKOUT: f.repo,
+        HOME: home,
         FORWARDED_APP_KEY_FILE: keyFile,
         FORWARDED_APP_CLIENT_ID: app.clientId,
         FORWARDED_APP_SLUG: app.slug,
@@ -86,12 +99,31 @@ async function request(
             assert.fail("unexpected forwarded request operation");
           },
         }),
-      async () => {
+      async (name, path) => {
         calls.push("prepare");
+        prepared.push([name, path]);
       }
     );
-  return { app, run, calls };
+  return { app, run, calls, checkout, prepared };
 }
+
+test("A first DK Results request creates the checkout at the standard path with the canonical origin, then proceeds", async (t) => {
+  const { app, run, calls, checkout, prepared } = await request(
+    t,
+    {},
+    "relomy",
+    null
+  );
+  assert.equal(await run(), true);
+  assert.equal(
+    git(checkout, "remote", "get-url", "--all", "origin"),
+    `https://github.com/${repository}.git`
+  );
+  assert.equal(git(checkout, "symbolic-ref", "HEAD"), "refs/heads/main");
+  assert.deepEqual(prepared, [[repository, checkout]]);
+  assert.ok(calls.includes(`DELETE ${endpoint}/labels/agent:explore`));
+  assert.deepEqual(app.violations, []);
+});
 
 // The label is deleted from the request's target: an issue (Implement, Explore) needs Issues write, and a pull
 // request (Review) also Pull requests write.

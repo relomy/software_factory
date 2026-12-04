@@ -109,7 +109,8 @@ jobs:
         # Refuses a repository, operation or runner variable the registry
         # (scripts/forwarded-repos.ts, from main) does not name. It uses only
         # Node built-ins, so it runs before dependencies. The repository
-        # variables are configuration, not secrets.
+        # variables are configuration, not secrets. Its `checkout` output is the
+        # standard checkout path, derived from $HOME and the repository name.
         id: resolved
         if: inputs.target_repo != ''
         env:
@@ -118,10 +119,11 @@ jobs:
       - name: Install dependencies
         run: npm run setup
       - name: Prepare the forwarded request
+        # Creates the standard checkout on the first request, then fetches and
+        # fast-forwards it (scripts/forwarded-request.ts).
         id: forwarded
         if: inputs.target_repo != ''
         env:
-          FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
           FORWARDED_WRITER_TOKEN_FILE: ${{ steps.resolved.outputs.writer_token_file }}
           FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
           FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}

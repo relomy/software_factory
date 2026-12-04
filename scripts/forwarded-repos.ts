@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // The one list of repositories that may forward a request label to the Factory
@@ -13,21 +13,26 @@ export const forwardedRepos: Readonly<
     string,
     {
       readonly operations: readonly string[];
-      readonly checkoutVariable: string;
       readonly writerTokenFileVariable?: string;
     }
   >
 > = {
   "relomy/dk_dashboard": {
     operations: ["implement", "explore", "review"],
-    checkoutVariable: "FACTORY_DASHBOARD_CHECKOUT",
     writerTokenFileVariable: "FACTORY_DASHBOARD_WRITER_TOKEN_FILE",
   },
   "relomy/dk_results": {
     operations: ["implement", "explore", "review"],
-    checkoutVariable: "FACTORY_RESULTS_CHECKOUT",
   },
 };
+
+// Where a served repository's source checkout lives on the runner: one per repository, derived from the home
+// directory and `owner/repo`. The receiver creates it on the first request (scripts/forwarded-request.ts).
+export function standardCheckoutPath(repository: string, home?: string) {
+  if (!home || !isAbsolute(home) || /[\r\n]/u.test(home))
+    throw new Error("The runner's home directory must be an absolute path");
+  return join(home, ".local/share/software-factory/checkouts", repository);
+}
 
 function registeredRepo(repository: string, operation: string) {
   const entry = Object.hasOwn(forwardedRepos, repository)
@@ -70,14 +75,9 @@ export function resolveForwardedRepo(
       throw new Error(`Set the repository variable ${name} for ${repository}`);
     return value;
   }
-  const checkout = absolutePath(entry.checkoutVariable);
   if (entry.writerTokenFileVariable)
-    return {
-      checkout,
-      writerTokenFile: absolutePath(entry.writerTokenFileVariable),
-    };
+    return { writerTokenFile: absolutePath(entry.writerTokenFileVariable) };
   return {
-    checkout,
     appKeyFile: absolutePath("FACTORY_APP_KEY_FILE"),
     appClientId: publicIdentifier("FACTORY_APP_CLIENT_ID"),
     appSlug: publicIdentifier("FACTORY_APP_SLUG"),
@@ -86,6 +86,7 @@ export function resolveForwardedRepo(
 
 // Prints the step outputs for the workflow to append to $GITHUB_OUTPUT.
 function main({
+  HOME: home,
   TARGET_REPO: repository = "",
   OPERATION: operation = "",
   FORWARDED_VARS: variablesJson = "",
@@ -103,7 +104,7 @@ function main({
     operation,
     variables as Record<string, string | undefined>
   );
-  const lines = [`checkout=${config.checkout}`];
+  const lines = [`checkout=${standardCheckoutPath(repository, home)}`];
   if (config.writerTokenFile)
     lines.push(`writer_token_file=${config.writerTokenFile}`);
   else

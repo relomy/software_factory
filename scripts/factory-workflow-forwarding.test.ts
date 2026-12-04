@@ -72,11 +72,9 @@ test("the workflow takes forwarded requests only from workflow dispatch", () => 
 
 test("the workflow names no forwarded repository or its variables", () => {
   assert.doesNotMatch(workflow, /relomy\/dk_/u);
-  for (const entry of Object.values(forwardedRepos)) {
-    assert.ok(!workflow.includes(entry.checkoutVariable));
+  for (const entry of Object.values(forwardedRepos))
     if (entry.writerTokenFileVariable)
       assert.ok(!workflow.includes(entry.writerTokenFileVariable));
-  }
 });
 
 test("the registry resolves the forwarded paths from main before they are used", () => {
@@ -94,9 +92,17 @@ test("the registry resolves the forwarded paths from main before they are used",
   assert.match(resolveStep ?? "", /toJSON\(vars\)/u);
   assert.match(resolveStep ?? "", /node scripts\/forwarded-repos\.ts >> /u);
   assert.equal(workflow.match(/toJSON\(vars\)/gu)?.length, 1);
+  // The receiver derives the standard checkout itself; only the coordinator step takes it from the registry step.
   assert.equal(
     workflow.match(/steps\.resolved\.outputs\.checkout/gu)?.length,
-    2
+    1
+  );
+  const coordinatorStep = workflow
+    .split(/^ {6}- name: Run the coordinator$/mu)[1]
+    ?.split(/^ {6}- name: /mu)[0];
+  assert.match(
+    coordinatorStep ?? "",
+    /FORWARDED_CHECKOUT: \$\{\{ steps\.resolved\.outputs\.checkout \}\}/u
   );
   assert.equal(
     workflow.match(/steps\.resolved\.outputs\.writer_token_file/gu)?.length,
@@ -119,11 +125,12 @@ test("docs/ci.md lists exactly the registered pairs and variables", () => {
     rows,
     forwarded.map(([repository, operation]) => `${repository}:${operation}`)
   );
-  for (const entry of Object.values(forwardedRepos)) {
-    assert.ok(ciDoc.includes(`\`${entry.checkoutVariable}\``));
+  for (const entry of Object.values(forwardedRepos))
     if (entry.writerTokenFileVariable)
       assert.ok(ciDoc.includes(`\`${entry.writerTokenFileVariable}\``));
-  }
+  assert.ok(
+    ciDoc.includes("`~/.local/share/software-factory/checkouts/<owner>/<repo>`")
+  );
 });
 
 test("only the repository owner can start the factory job", () => {
