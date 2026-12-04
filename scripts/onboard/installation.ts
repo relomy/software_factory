@@ -10,7 +10,8 @@ import {
 import type { Fetch, Gh, Mint, Piece } from "../onboard.ts";
 import type { AppActor } from "./policy.ts";
 
-const FACTORY_REPOSITORY = "relomy/software_factory";
+/** The factory's own repository, whose Actions variables hold the App settings. */
+export const FACTORY_REPOSITORY = "relomy/software_factory";
 
 export async function appInstallation(
   repository: string,

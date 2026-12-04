@@ -27,7 +27,7 @@ const secretSets = ({ gh }: Awaited<ReturnType<typeof account>>) =>
 
 test("--refresh-secrets re-sets the secret only on Served repositories with a forwarder", async (t) => {
   const fixture = await account(t);
-  const token = await writeDispatchToken(fixture.home);
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await refreshSecrets(fixture);
 
@@ -104,7 +104,7 @@ test("--refresh-secrets reports a refused secret as blocked and refreshes the ot
     "relomy/alpha": { fail: ["secret set"] },
     "relomy/bravo": {},
   });
-  const token = await writeDispatchToken(fixture.home);
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await refreshSecrets(fixture);
 
@@ -128,7 +128,7 @@ test("--refresh-secrets stops when the App installation lookup is blocked, since
     { "relomy/alpha": {}, "relomy/bravo": {} },
     { installationStatus: 500 }
   );
-  await writeDispatchToken(fixture.home);
+  await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await refreshSecrets(fixture);
 
@@ -147,6 +147,7 @@ async function cli(
   const code = await runOnboardCli(args, {
     gh: fixture.gh,
     fetch: fixture.fetch,
+    dispatchTokenFile: fixture.dispatchTokenFile,
     write: (text) => {
       output += text;
     },
@@ -156,7 +157,7 @@ async function cli(
 
 test("npm run onboard -- --refresh-secrets prints each Served repository and exits zero with nothing blocked", async (t) => {
   const fixture = await account(t);
-  const token = await writeDispatchToken(fixture.home);
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
 
   const { code, output } = await cli(fixture, ["--refresh-secrets"]);
 

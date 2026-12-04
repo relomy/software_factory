@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
 import { fakeGh } from "../coordinator/gh-fake.ts";
 import {
@@ -35,8 +35,6 @@ const REQUEST_LABELS = [
   "agent:needs-attention",
 ];
 const VALID_CONFIG = JSON.stringify({ checks: ["npm test"] });
-// The runner's isolated `HOME`, restored after each test, however many fixtures the test made.
-const RUNNER_HOME = process.env.HOME;
 
 export interface Served extends ForwarderOptions {
   app?: FakeGithubAppOptions;
@@ -112,8 +110,8 @@ function repositoryHandlers(name: string, options: Served) {
 
 // The operator's repositories, as the operator's gh lists them, over one App installed on those not marked
 // otherwise; each fully onboarded unless its options say otherwise. Names must not be prefixes of one another, since
-// the gh fake matches substrings. `HOME` is a fresh private directory, so the shared dispatch token file is absent
-// until `writeDispatchToken`.
+// the gh fake matches substrings. The shared dispatch token file, `dispatchTokenFile`, is in a fresh private
+// directory, absent until `writeDispatchToken`.
 export async function servedAccount(
   t: TestContext,
   repositories: Record<string, AccountRepository>,
@@ -128,12 +126,11 @@ export async function servedAccount(
     }
   );
   const keyFile = await app.writeKey(await privateDirectory(t));
-  const home = await privateDirectory(t);
-  process.env.HOME = home;
-  t.after(() => {
-    if (RUNNER_HOME === undefined) delete process.env.HOME;
-    else process.env.HOME = RUNNER_HOME;
-  });
+  const dispatchTokenFile = join(
+    await privateDirectory(t),
+    "config",
+    "dispatch-token"
+  );
   const each = names.map((name) =>
     repositoryHandlers(name, repositories[name] ?? {})
   );
@@ -159,7 +156,7 @@ export async function servedAccount(
   const forwarders = Object.fromEntries(
     names.map((name, index) => [name, each[index]?.forwarder])
   );
-  return { app, gh, fetch: app.fetch, home, forwarders };
+  return { app, gh, fetch: app.fetch, dispatchTokenFile, keyFile, forwarders };
 }
 
 // One repository, `repository`, fully onboarded by default.
@@ -175,12 +172,10 @@ export async function served(t: TestContext, options: Served = {}) {
   };
 }
 
-// The shared dispatch token file in the fixture's `HOME`, holding a value made up here: never a literal in a fixture.
-export async function writeDispatchToken(home: string, mode = 0o600) {
+// The fixture's shared dispatch token file, holding a value made up here: never a literal in a fixture.
+export async function writeDispatchToken(file: string, mode = 0o600) {
   const value = `github_pat_${randomBytes(30).toString("base64url")}`;
-  const directory = join(home, ".config", "software-factory");
-  await mkdir(directory, { recursive: true });
-  const file = join(directory, "dispatch-token");
+  await mkdir(dirname(file), { recursive: true });
   await writeFile(file, `${value}\n`, { mode });
   await chmod(file, mode);
   return value;

@@ -18,12 +18,13 @@ async function cli(
 ) {
   const fixture = await served(t, options);
   const token = dispatchToken
-    ? await writeDispatchToken(fixture.home)
+    ? await writeDispatchToken(fixture.dispatchTokenFile)
     : undefined;
   let output = "";
   const code = await runOnboardCli(args, {
     gh: fixture.gh,
     fetch: fixture.fetch,
+    dispatchTokenFile: fixture.dispatchTokenFile,
     write: (text) => {
       output += text;
     },

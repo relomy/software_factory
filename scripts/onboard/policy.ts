@@ -6,6 +6,7 @@
 import { matchesGlob } from "node:path";
 import type { Gh, Piece } from "../onboard.ts";
 import { FORWARDER_PATH, template } from "./forwarder.ts";
+import { api } from "./gh-api.ts";
 
 /** The App as an Actions policy's actors can name it: its installation on the repository, or the App itself. */
 export interface AppActor {
@@ -35,10 +36,6 @@ interface Policy {
 async function forwarderEvents() {
   const on = /^on:\n((?:[ \t]+.*\n|\n)*)/mu.exec(await template())?.[1] ?? "";
   return [...on.matchAll(/^ {2}([a-z_]+):/gmu)].map(([, event]) => event!);
-}
-
-async function api<T>(gh: Gh, path: string, ...flags: string[]) {
-  return JSON.parse(await gh(["api", path, ...flags])) as T;
 }
 
 // Whether the policy targets the forwarder. Per GitHub's REST reference, an empty `include` or `~ALL` includes every

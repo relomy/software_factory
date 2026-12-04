@@ -51,7 +51,7 @@ test("fix creates only the missing request labels, with an App installation toke
 
 test("fix sets the dispatch secret from the shared token file with the operator's gh, the value on stdin", async (t) => {
   const fixture = await served(t, { secrets: [] });
-  const token = await writeDispatchToken(fixture.home);
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await onboard(repository, "fix", fixture);
 
@@ -78,9 +78,10 @@ test("fix explains how to create a missing dispatch token file and stops, with n
 
   const secret = report.pieces.find(({ piece }) => piece === "dispatch-secret");
   assert.equal(secret?.status, "blocked");
-  assert.match(
-    secret?.detail ?? "",
-    /~\/\.config\/software-factory\/dispatch-token does not exist/u
+  assert.equal(
+    secret?.detail,
+    `${fixture.dispatchTokenFile} does not exist`,
+    "names the injected token file"
   );
   assert.match(secret?.hint ?? "", /fine-grained/u);
   assert.match(secret?.hint ?? "", /Actions: read and write/u);
@@ -95,7 +96,7 @@ test("fix explains how to create a missing dispatch token file and stops, with n
 
 test("a second fix run makes no writes and reports every piece present", async (t) => {
   const fixture = await served(t, { labels: [], secrets: [] });
-  await writeDispatchToken(fixture.home);
+  await writeDispatchToken(fixture.dispatchTokenFile);
   const first = await onboard(repository, "fix", fixture);
   assert.deepEqual(
     first.pieces.map(({ status }) => status),
@@ -126,7 +127,7 @@ test("fix makes no write when a precondition stops it", async (t) => {
     labels: [],
     secrets: [],
   });
-  await writeDispatchToken(fixture.home);
+  await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await onboard(repository, "fix", fixture);
 
@@ -137,7 +138,7 @@ test("fix makes no write when a precondition stops it", async (t) => {
 
 test("the dispatch token never reaches the report, gh argv or the App, and no fixture holds one", async (t) => {
   const fixture = await served(t, { secrets: [] });
-  const token = await writeDispatchToken(fixture.home);
+  const token = await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await onboard(repository, "fix", fixture);
 
@@ -173,7 +174,7 @@ test("a failed write blocks its piece and names what was done", async (t) => {
     secrets: [],
     fail: ["label create agent:review", "secret set"],
   });
-  await writeDispatchToken(fixture.home);
+  await writeDispatchToken(fixture.dispatchTokenFile);
 
   const report = await onboard(repository, "fix", fixture);
 
@@ -189,7 +190,7 @@ test("a failed write blocks its piece and names what was done", async (t) => {
 
 test("fix refuses a dispatch token file other accounts can read, with no secret write", async (t) => {
   const fixture = await served(t, { secrets: [] });
-  await writeDispatchToken(fixture.home, 0o644);
+  await writeDispatchToken(fixture.dispatchTokenFile, 0o644);
 
   const report = await onboard(repository, "fix", fixture);
 

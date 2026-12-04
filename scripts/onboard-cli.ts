@@ -3,9 +3,11 @@
 // 1 when any is missing or blocked, 2 for a usage error. `npm run onboard -- --refresh-secrets [--json]` re-sets the
 // dispatch secret on every Served repository with a forwarder: 0 unless anything is blocked.
 import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createGhRunner } from "../coordinator/gh.ts";
 import {
+  dispatchTokenPath,
   onboard,
   refreshPasses,
   refreshSecrets,
@@ -48,7 +50,17 @@ function formatRefresh({ repositories, stopped }: RefreshReport) {
 
 export async function runOnboardCli(
   args: string[],
-  { gh, fetch, write }: { gh: Gh; fetch: Fetch; write: (text: string) => void }
+  {
+    gh,
+    fetch,
+    dispatchTokenFile,
+    write,
+  }: {
+    gh: Gh;
+    fetch: Fetch;
+    dispatchTokenFile: string;
+    write: (text: string) => void;
+  }
 ) {
   const flags = args.filter((arg) => arg.startsWith("--"));
   const [repository, ...extra] = args.filter((arg) => !arg.startsWith("--"));
@@ -61,7 +73,7 @@ export async function runOnboardCli(
       write(USAGE);
       return 2;
     }
-    const report = await refreshSecrets({ gh, fetch });
+    const report = await refreshSecrets({ gh, fetch, dispatchTokenFile });
     write(
       json ? `${JSON.stringify(report, undefined, 2)}\n` : formatRefresh(report)
     );
@@ -79,7 +91,7 @@ export async function runOnboardCli(
   const report = await onboard(
     repository,
     flags.includes("--check") ? "check" : "fix",
-    { gh, fetch }
+    { gh, fetch, dispatchTokenFile }
   );
   write(json ? `${JSON.stringify(report, undefined, 2)}\n` : format(report));
   return reportPasses(report) ? 0 : 1;
@@ -92,6 +104,7 @@ if (
   runOnboardCli(process.argv.slice(2), {
     gh: createGhRunner(),
     fetch: globalThis.fetch,
+    dispatchTokenFile: dispatchTokenPath(homedir()),
     write: (text) => process.stdout.write(text),
   })
     .then((code) => {

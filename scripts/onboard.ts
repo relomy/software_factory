@@ -1,21 +1,24 @@
 // The onboarding module: what a Source repository still needs before the factory serves it.
 //
-//   onboard(repository, mode, { gh, fetch }) -> Report
+//   onboard(repository, mode, { gh, fetch, dispatchTokenFile }) -> Report
 //
 // `gh` is the operator's gh runner (the real runner or `fakeGh`) and `fetch` the GitHub App API transport (the real
-// fetch or `fakeGithubApp`). One assessment of what is missing feeds every mode; `check` writes nothing, and `fix`
-// writes each missing piece it can (`scripts/onboard/fix.ts`). `refreshSecrets({ gh, fetch })` runs the same
-// assessment over each of the operator's repositories and re-sets the dispatch secret on the Served ones with a
-// forwarder (`scripts/onboard/refresh.ts`).
+// fetch or `fakeGithubApp`); `dispatchTokenFile` is the shared dispatch token file's path, `dispatchTokenPath(home)`
+// from the command line. One assessment of what is missing feeds every mode; `check` writes nothing, and `fix` writes
+// each missing piece it can (`scripts/onboard/fix.ts`). `refreshSecrets(deps)` runs the same assessment over each of
+// the operator's repositories and re-sets the dispatch secret on the Served ones with a forwarder
+// (`scripts/onboard/refresh.ts`).
 import {
   FactoryConfigError,
   loadFactoryConfig,
   type ReadFileAtCommit,
 } from "../coordinator/factory-config.ts";
 import type { mintInstallationToken } from "../coordinator/writer-access.mjs";
+import { DISPATCH_SECRET } from "./onboard/dispatch-token.ts";
 import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";
-import { appInstallation } from "./onboard/installation.ts";
+import { api } from "./onboard/gh-api.ts";
+import { appInstallation, FACTORY_REPOSITORY } from "./onboard/installation.ts";
 import { assessActionsPolicy } from "./onboard/policy.ts";
 import { refreshAll, type RefreshReport } from "./onboard/refresh.ts";
 
@@ -57,7 +60,6 @@ export type Fetch = Parameters<typeof mintInstallationToken>[0]["fetch"];
 /** Mints an App installation token for the repository with these permissions. */
 export type Mint = (permissions: Record<string, string>) => Promise<string>;
 
-const FACTORY_REPOSITORY = "relomy/software_factory";
 const TARGET_REPOS_DOC = `https://github.com/${FACTORY_REPOSITORY}/blob/main/docs/coordinator/target-repos.md`;
 export const REQUEST_LABELS = [
   "agent:implement",
@@ -66,12 +68,6 @@ export const REQUEST_LABELS = [
   "agent:in-progress",
   "agent:needs-attention",
 ];
-const DISPATCH_SECRET = "FACTORY_DISPATCH_TOKEN";
-const DISPATCH_TOKEN_FILE = "~/.config/software-factory/dispatch-token";
-
-async function api<T>(gh: Gh, path: string, ...flags: string[]) {
-  return JSON.parse(await gh(["api", path, ...flags])) as T;
-}
 
 // The piece, and the default branch's commit it was read at, which the forwarder is read at too.
 async function factoryConfig(
@@ -147,7 +143,10 @@ function requestLabels(repository: string, missing: string[]): Piece {
   };
 }
 
-async function dispatchSecret(repository: string, gh: Gh): Promise<Piece> {
+async function dispatchSecret(
+  repository: string,
+  { gh, dispatchTokenFile }: { gh: Gh; dispatchTokenFile: string }
+): Promise<Piece> {
   const pages = await api<{ secrets: { name: string }[] }[]>(
     gh,
     `repos/${repository}/actions/secrets`,
@@ -167,7 +166,7 @@ async function dispatchSecret(repository: string, gh: Gh): Promise<Piece> {
     piece: "dispatch-secret",
     status: "missing",
     detail: `${DISPATCH_SECRET} is not set`,
-    hint: `Set it from the shared dispatch token file, value on stdin: gh secret set ${DISPATCH_SECRET} --repo ${repository} < ${DISPATCH_TOKEN_FILE}`,
+    hint: `Set it from the shared dispatch token file, value on stdin: gh secret set ${DISPATCH_SECRET} --repo ${repository} < ${dispatchTokenFile}`,
   };
 }
 
@@ -175,7 +174,11 @@ async function dispatchSecret(repository: string, gh: Gh): Promise<Piece> {
 // `.factory.json`) that is not present stops it before anything else is read, and so before any write.
 async function assess(
   repository: string,
-  { gh, fetch }: { gh: Gh; fetch: Fetch }
+  {
+    gh,
+    fetch,
+    dispatchTokenFile,
+  }: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
 ) {
   const installation = await appInstallation(repository, { gh, fetch });
   const { mint, app } = installation;
@@ -190,7 +193,7 @@ async function assess(
   const forwarder = await assessForwarder(repository, config.sha, gh);
   pieces.push(
     requestLabels(repository, labels),
-    await dispatchSecret(repository, gh),
+    await dispatchSecret(repository, { gh, dispatchTokenFile }),
     forwarder.piece,
     await assessActionsPolicy(repository, app, gh)
   );
@@ -198,14 +201,18 @@ async function assess(
 }
 
 // Re-sets the dispatch secret on every Served repository with a forwarder, from the shared dispatch token file.
-export const refreshSecrets = (deps: { gh: Gh; fetch: Fetch }) =>
-  refreshAll(deps, assess);
+export const refreshSecrets = (deps: {
+  gh: Gh;
+  fetch: Fetch;
+  dispatchTokenFile: string;
+}) => refreshAll(deps, assess);
 export { refreshPasses } from "./onboard/refresh.ts";
+export { dispatchTokenPath } from "./onboard/dispatch-token.ts";
 
 export async function onboard(
   repository: string,
   mode: OnboardMode,
-  deps: { gh: Gh; fetch: Fetch }
+  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
 ): Promise<Report> {
   const { pieces, stopped, mint, labels, forwarder } = await assess(
     repository,
@@ -219,6 +226,7 @@ export async function onboard(
       gh: deps.gh,
       mint,
       labels,
+      dispatchTokenFile: deps.dispatchTokenFile,
       ...(forwarder ? { forwarder } : {}),
     }),
     stopped,

@@ -2,9 +2,11 @@
 // Served repository with a forwarder, for rotating the shared dispatch token. The operator's gh lists the operator's
 // own non-archived repositories; the App's installation tokens are each scoped to one repository, so none can list
 // the installation's. The onboarding assessment of each finds the Served ones (the App installed, a valid
-// `.factory.json` on the default branch) and their forwarder; fix mode's secret path (`./fix.ts`) re-sets the secret.
+// `.factory.json` on the default branch) and their forwarder; fix mode's secret path (`./dispatch-token.ts`) re-sets
+// the secret.
 import type { Fetch, Gh, Piece } from "../onboard.ts";
-import { dispatchToken, setDispatchSecret } from "./fix.ts";
+import { readDispatchToken, setDispatchSecret } from "./dispatch-token.ts";
+import { api } from "./gh-api.ts";
 
 export interface RefreshedRepository {
   repository: string;
@@ -24,18 +26,16 @@ export interface RefreshReport {
 
 type Assess = (
   repository: string,
-  deps: { gh: Gh; fetch: Fetch }
+  deps: { gh: Gh; fetch: Fetch; dispatchTokenFile: string }
 ) => Promise<{ pieces: Piece[] }>;
 
 async function ownRepositories(gh: Gh) {
-  const pages = JSON.parse(
-    await gh([
-      "api",
-      "user/repos?affiliation=owner&per_page=100",
-      "--paginate",
-      "--slurp",
-    ])
-  ) as { full_name: string; archived: boolean }[][];
+  const pages = await api<{ full_name: string; archived: boolean }[][]>(
+    gh,
+    "user/repos?affiliation=owner&per_page=100",
+    "--paginate",
+    "--slurp"
+  );
   return pages
     .flat()
     .filter(({ archived }) => !archived)
@@ -43,13 +43,13 @@ async function ownRepositories(gh: Gh) {
 }
 
 export async function refreshAll(
-  deps: { gh: Gh; fetch: Fetch },
+  deps: Parameters<Assess>[1],
   assess: Assess
 ): Promise<RefreshReport> {
   const mode = "refresh-secrets";
   const repositories: RefreshedRepository[] = [];
   // Missing, unsafe or empty: explained, and nothing listed or written.
-  const token = await dispatchToken();
+  const token = await readDispatchToken(deps.dispatchTokenFile);
   if (!("value" in token)) return { mode, repositories, stopped: token };
   for (const repository of await ownRepositories(deps.gh)) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One repository at a time, in the order listed.
@@ -69,7 +69,10 @@ export async function refreshAll(
             repository,
             onboarded: true,
             // oxlint-disable-next-line eslint/no-await-in-loop -- Writes run in the order listed.
-            piece: await setDispatchSecret(repository, deps.gh),
+            piece: await setDispatchSecret(repository, {
+              gh: deps.gh,
+              token: token.value,
+            }),
           }
         : { repository, onboarded: false, piece: forwarder }
     );
