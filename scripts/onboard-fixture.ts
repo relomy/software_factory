@@ -11,6 +11,11 @@ import {
   type FakeGithubAppOptions,
 } from "../coordinator/github-app-fake.ts";
 import { privateDirectory } from "../coordinator/writer-access-fixtures.ts";
+import {
+  OPERATOR,
+  policiesHandler,
+  type ActionsPolicy,
+} from "./onboard-policy-fixture.ts";
 
 export const repository = "relomy/served";
 // Spelled out, not imported, so the test does not agree with the module by construction.
@@ -38,6 +43,8 @@ interface Served {
   pulls?: string[];
   /** gh calls (a substring of the joined arguments) that fail as GitHub refusing them. */
   fail?: string[];
+  /** The repository's Actions policies, as `actionsPolicy` makes them; none by default. */
+  policies?: ActionsPolicy[];
 }
 
 export const FORWARDER_PATH = ".github/workflows/factory-dispatch.yml";
@@ -181,6 +188,14 @@ export async function served(t: TestContext, options: Served = {}) {
         secrets: [...secrets].map((name) => ({ name })),
       },
     ],
+    [`repos/${repository}/actions/policies`]: policiesHandler({
+      repository,
+      policies: options.policies ?? [],
+      refuse,
+      httpError,
+    }),
+    "api user": (args: string[]) =>
+      args.length === 2 ? OPERATOR : new Error(`unexpected gh call`),
     "label create": write(labels),
     "secret set": write(secrets),
     ...forwarder.handlers,

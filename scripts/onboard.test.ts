@@ -22,6 +22,7 @@ test("check reports every piece of an onboarded repository present, with zero wr
       { piece: "request-labels", status: "present" },
       { piece: "dispatch-secret", status: "present" },
       { piece: "forwarder-workflow", status: "present" },
+      { piece: "actions-policy", status: "present" },
     ]
   );
   assert.equal(report.stopped, false);

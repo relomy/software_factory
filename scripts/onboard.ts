@@ -19,6 +19,7 @@ import {
 } from "../coordinator/writer-access.mjs";
 import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";
+import { assessActionsPolicy, type AppActor } from "./onboard/policy.ts";
 
 export type OnboardMode = "check" | "fix";
 export type PieceName =
@@ -26,7 +27,8 @@ export type PieceName =
   | "factory-config"
   | "request-labels"
   | "dispatch-secret"
-  | "forwarder-workflow";
+  | "forwarder-workflow"
+  | "actions-policy";
 export type PieceStatus = "present" | "missing" | "fixed" | "blocked";
 
 export interface Piece {
@@ -74,7 +76,7 @@ async function api<T>(gh: Gh, path: string, ...flags: string[]) {
 async function appInstallation(
   repository: string,
   { gh, fetch }: { gh: Gh; fetch: Fetch }
-): Promise<{ piece: Piece; mint: Mint }> {
+): Promise<{ piece: Piece; mint: Mint; app?: AppActor }> {
   const variables = JSON.parse(
     await gh([
       "variable",
@@ -89,21 +91,26 @@ async function appInstallation(
     variables.find((entry) => entry.name === name)?.value ?? "";
   const slug = variable("FACTORY_APP_SLUG");
   const keyFile = variable("FACTORY_APP_KEY_FILE");
-  const mint: Mint = async (permissions) =>
-    (
-      await mintInstallationToken({
-        key: parseAppKey(await readFile(keyFile, "utf8")),
-        settings: {
-          keyFile,
-          clientId: variable("FACTORY_APP_CLIENT_ID"),
-          slug,
-          permissions,
-        },
-        repository,
-        fetch,
-      })
-    ).token;
-  return { piece: await installationPiece(repository, slug, mint), mint };
+  // The App as an Actions policy's actors name it, from the latest mint.
+  let app: AppActor | undefined;
+  const mint: Mint = async (permissions) => {
+    const minted = await mintInstallationToken({
+      key: parseAppKey(await readFile(keyFile, "utf8")),
+      settings: {
+        keyFile,
+        clientId: variable("FACTORY_APP_CLIENT_ID"),
+        slug,
+        permissions,
+      },
+      repository,
+      fetch,
+    });
+    const { installationId, appId } = minted;
+    app = { slug, installationId, ...(appId ? { appId } : {}) };
+    return minted.token;
+  };
+  const piece = await installationPiece(repository, slug, mint);
+  return { piece, mint, ...(app ? { app } : {}) };
 }
 
 async function installationPiece(
@@ -243,9 +250,9 @@ async function assess(
   { gh, fetch }: { gh: Gh; fetch: Fetch }
 ) {
   const installation = await appInstallation(repository, { gh, fetch });
-  const { mint } = installation;
+  const { mint, app } = installation;
   const pieces: Piece[] = [installation.piece];
-  if (installation.piece.status !== "present")
+  if (installation.piece.status !== "present" || !app)
     return { pieces, stopped: true, mint, labels: [] };
   const config = await factoryConfig(repository, gh);
   pieces.push(config.piece);
@@ -256,7 +263,8 @@ async function assess(
   pieces.push(
     requestLabels(repository, labels),
     await dispatchSecret(repository, gh),
-    forwarder.piece
+    forwarder.piece,
+    await assessActionsPolicy(repository, app, gh)
   );
   return { pieces, stopped: false, mint, labels, forwarder: forwarder.state };
 }

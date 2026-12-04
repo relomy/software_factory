@@ -131,6 +131,7 @@ function appJwt(key: KeyObject, clientId: string) {
 
 interface Installation {
   id?: unknown;
+  app_id?: unknown;
   app_slug?: unknown;
 }
 
@@ -278,5 +279,10 @@ export async function mintInstallationToken({
     identity: { mode: "github-app", login },
     slug,
     botId,
+    // The installation the token came from, as an Actions policy's actors name it (`scripts/onboard/policy.ts`).
+    installationId: installation.id as number,
+    ...(Number.isSafeInteger(installation.app_id)
+      ? { appId: installation.app_id as number }
+      : {}),
   };
 }

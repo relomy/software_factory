@@ -368,6 +368,18 @@ the App settings from the `FACTORY_APP_*` variables above with the operator's
 exits non-zero when anything is missing or blocked. `--json` prints the report as
 JSON for scripts.
 
+Both modes also check the repository's Actions policies, and neither ever
+creates or edits one. The operator's `gh` reads them
+(`GET /repos/<owner>/<repo>/actions/policies`, then each active policy by id).
+An active policy whose workflow paths take in the forwarder blocks the piece
+when its event list leaves out one of the template's events (`issues`,
+`pull_request`), or its actor list leaves out the App (its installation, or the
+App itself) or the operator (as a user). A policy in evaluate mode, or one for
+other workflows, blocks nothing. The hint links each blocking policy's own
+settings page, as GitHub's API links it
+(`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
+policy there, in the browser.
+
 #### Dispatch token
 
 Every source repository's `FACTORY_DISPATCH_TOKEN` holds the same value: one

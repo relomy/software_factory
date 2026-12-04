@@ -6,10 +6,10 @@
 import { readFile } from "node:fs/promises";
 import type { Gh, Mint, Piece } from "../onboard.ts";
 
-const FORWARDER_PATH = ".github/workflows/factory-dispatch.yml";
+export const FORWARDER_PATH = ".github/workflows/factory-dispatch.yml";
 const BRANCH = "factory/onboard-forwarder";
 
-const template = () =>
+export const template = () =>
   readFile(new URL("factory-dispatch.yml", import.meta.url), "utf8");
 
 /** What the fix needs from the assessment: the commit it read and the forwarder's blob there, if any. */

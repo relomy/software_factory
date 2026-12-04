@@ -99,7 +99,7 @@ test("a second fix run makes no writes and reports every piece present", async (
   const first = await onboard(repository, "fix", fixture);
   assert.deepEqual(
     first.pieces.map(({ status }) => status),
-    ["present", "present", "fixed", "fixed", "present"]
+    ["present", "present", "fixed", "fixed", "present", "present"]
   );
   forgetCalls(fixture);
 
@@ -113,6 +113,7 @@ test("a second fix run makes no writes and reports every piece present", async (
       { piece: "request-labels", status: "present" },
       { piece: "dispatch-secret", status: "present" },
       { piece: "forwarder-workflow", status: "present" },
+      { piece: "actions-policy", status: "present" },
     ]
   );
   assert.equal(reportPasses(second), true);
