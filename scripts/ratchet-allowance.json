@@ -643,7 +643,6 @@
     "typescript-only": 1
   },
   "scripts/claude-task-acceptance.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "scripts/claude-task-acceptance.test.mjs": {
