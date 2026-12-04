@@ -6,7 +6,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAbandonCommand } from "./abandon.mjs";
-import { runRepairActivityCommand } from "./activity-repair.mjs";
+import { runRepairActivityCommand } from "./activity-repair.ts";
 import { recordRunEnd } from "./activity-repair-fixtures.mjs";
 import { defaultStateDirectory, runTask } from "./engine.ts";
 import { createFileBarrier } from "./file-barrier.ts";

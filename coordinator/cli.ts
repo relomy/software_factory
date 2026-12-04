@@ -15,7 +15,7 @@ import { issueFetcher } from "./issue-fetcher.ts";
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
-import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.mjs";
+import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.ts";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,

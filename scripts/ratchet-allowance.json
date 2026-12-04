@@ -54,9 +54,6 @@
   "coordinator/activity-repair-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-repair.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-review-pr.test.mjs": {
     "typescript-only": 1
   },

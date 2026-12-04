@@ -9,34 +9,50 @@ import { repairActivity } from "./activity-repair/label-repair.ts";
 
 export { repairActivity };
 
+/** What `repairActivity` takes; a caller of the command may replace any of it, the transport included. */
+type RepairDependencies = Partial<Parameters<typeof repairActivity>[0]>;
+
+/** The repair options the command line names. */
+interface RepairArguments {
+  taskId?: string;
+  stateDirectory?: string;
+  acknowledgeUncertainty?: string;
+}
+
 // The production label tracker for a repair is the shared `createActivityTracker`: the same credential rule as a run.
 // Unlike a later publication, the current credential mode and login need not match the identity saved with the
 // execution (a token may have changed since): the writer identity used now is returned as `identity` and recorded in
 // the repair diagnostics, never enforced against the saved one.
-const createRepairTracker = ({ source }) =>
+const createRepairTracker = ({ source }: { source: { repo: string } }) =>
   createActivityTracker({ repo: source.repo });
 
 export const REPAIR_USAGE =
   'Usage: node coordinator/cli.ts repair-activity --task-id <id> [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>] [--unattended --writer-token-file <private file>]';
 
-function parseRepairArguments(args) {
-  const names = {
+function parseRepairArguments(args: string[]) {
+  const names: Record<string, keyof RepairArguments | undefined> = {
     "--task-id": "taskId",
     "--state-dir": "stateDirectory",
     "--acknowledge-uncertainty": "acknowledgeUncertainty",
   };
-  const options = {};
-  for (let i = 0; i < args.length; i++) {
-    const name = names[args[i]];
-    if (!name || options[name] !== undefined || args[i + 1] === undefined)
+  const options: RepairArguments = {};
+  // Each flag consumes the next argument as its value.
+  const it = args.values();
+  for (let flag = it.next(); !flag.done; flag = it.next()) {
+    const name = names[flag.value];
+    const value = it.next();
+    if (!name || options[name] !== undefined || value.done)
       throw new Error(REPAIR_USAGE);
-    options[name] = args[++i];
+    options[name] = value.value;
   }
   if (options.taskId === undefined) throw new Error(REPAIR_USAGE);
   return options;
 }
 
-export async function runRepairActivityCommand(args, dependencies = {}) {
+export async function runRepairActivityCommand(
+  args: string[],
+  dependencies: RepairDependencies = {}
+) {
   let options;
   try {
     options = parseRepairArguments(args);

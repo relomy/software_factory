@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ABANDON_USAGE } from "./abandon.mjs";
-import { REPAIR_USAGE } from "./activity-repair.mjs";
+import { REPAIR_USAGE } from "./activity-repair.ts";
 import { main } from "./cli.ts";
 
 const commandUsage = (usage) =>
