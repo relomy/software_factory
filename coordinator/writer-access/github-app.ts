@@ -17,7 +17,7 @@ const IMPLEMENT_PERMISSIONS = {
 const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
 // A forwarded request's receiver deletes the request label from its target: an issue (Implement, Explore) needs
 // `issues: write`, and a pull request (Review) also `pull_requests: write`.
-const PULL_REQUEST_REQUEST_PERMISSIONS = {
+const REVIEW_REQUEST_PERMISSIONS = {
   ...REQUEST_PERMISSIONS,
   pull_requests: "write",
 };
@@ -36,7 +36,7 @@ const OPERATION_PERMISSIONS: Record<string, OperationPermissions> = {
   },
   review: {
     command: IMPLEMENT_PERMISSIONS,
-    forwardedRequest: PULL_REQUEST_REQUEST_PERMISSIONS,
+    forwardedRequest: REVIEW_REQUEST_PERMISSIONS,
   },
 };
 

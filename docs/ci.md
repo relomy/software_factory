@@ -277,13 +277,13 @@ Set `FACTORY_RESULTS_CHECKOUT` in Software Factory to the absolute checkout path
 Install `relomy-factory` on DK Results and set the Software Factory repository
 variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
 to the App's client ID, slug and absolute private key path on the runner.
-The receiver mints a token scoped to DK Results with Contents read and Issues
-write to fetch main, check the request and consume its label. For a Review the
-label is on a pull request, and removing it without Pull requests write failed
-with HTTP 403 (#695), so the receiver's Review token also requests it. The App's
-installation already grants it; only the receiver token's scope widens. The coordinator
-mints a fresh token scoped to DK Results with the operation's permissions in the
-table. A missing installation or invalid configuration refuses the forwarded
+The receiver mints a token scoped to DK Results to fetch main, check the request
+and consume its label. For Implement and Explore, whose label is on an issue,
+the token has Contents read and Issues write. For Review, whose label is on a
+pull request, it also has Pull requests write, which removing a pull request's
+label requires. The App's installation already grants that permission. The
+coordinator mints a fresh token scoped to DK Results with the operation's
+permissions in the table. A missing installation or invalid configuration refuses the forwarded
 request before the label is consumed.
 The DK Results sender uses `issues` for Implement and Explore, and
 `pull_request_target` for Review from a same-repository head. DK Results is
