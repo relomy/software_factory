@@ -68,7 +68,7 @@ test("the coordinator receives the per-operation model, not a literal", () => {
 });
 
 // The Langfuse env file path is passed to the coordinator step only, the way the
-// writer token file is, and wrapped around the coordinator command only when set.
+// App key file path is, and wrapped around the coordinator command only when set.
 function coordinatorCommandPrefixLines(langfuseEnvFile: string | undefined) {
   const begin = script.indexOf("langfuse_prefix=()");
   assert.notEqual(begin, -1, "the coordinator script has no langfuse prefix");
@@ -201,7 +201,7 @@ test("the coordinator step takes the App configuration from the repository varia
         "u"
       )
     );
-  assert.doesNotMatch(workflow, /TOKEN_FILE|token_file|--writer-token-file/u);
+  assert.doesNotMatch(workflow, /TOKEN_FILE|token_file|token-file/u);
 });
 
 test("only label-triggered Review turns eligibility refusal into job success", () => {

@@ -2,12 +2,13 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.ts";
+import { fakeGithubApp } from "./github-app-fake.ts";
 import { writerAccess } from "./writer-access.mjs";
 import {
   SOURCE,
@@ -148,13 +149,13 @@ test("a missing attention label warns and leaves unattended GitHub access availa
       ["remote", "add", "origin", "https://github.com/o/r.git"],
       { cwd: repo }
     );
-    // writerAccess refuses a token under a temporary directory, so it lives in the operator's home.
+    // writerAccess refuses an App key under a temporary directory, so it lives in the operator's home.
     const tokenDirectory = await mkdtemp(
-      join(homedir(), ".factory-activity-token-test-")
+      join(homedir(), ".factory-activity-key-test-")
     );
     try {
-      const tokenFile = join(tokenDirectory, "token");
-      await writeFile(tokenFile, "synthetic-writer-canary\n", { mode: 0o600 });
+      const app = fakeGithubApp({ installedOn: ["o/r"] });
+      const keyFile = await app.writeKey(tokenDirectory);
       const session = await writerAccess(
         [
           "run",
@@ -165,11 +166,13 @@ test("a missing attention label warns and leaves unattended GitHub access availa
           "--state-dir",
           state,
           "--unattended",
-          "--writer-token-file",
-          tokenFile,
+          ...["--writer-app-key-file", keyFile],
+          ...["--writer-app-client-id", app.clientId],
+          ...["--writer-app-slug", app.slug],
         ],
         {
           stateDirectory: state,
+          fetch: app.fetch,
           gh: async (args) => {
             if (
               ["agent%3Aneeds-attention", "agent%3Ain-progress"].some((label) =>

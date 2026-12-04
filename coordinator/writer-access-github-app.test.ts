@@ -102,7 +102,7 @@ test("a missing, unreadable, empty, invalid or misplaced App key is refused befo
   assert.deepEqual(f.calls, []);
 });
 
-test("App writer flags on unsupported or attended commands, or beside a token file, are refused before any access", async (t) => {
+test("App writer flags on unsupported or attended commands, or incomplete, are refused before any access", async (t) => {
   const f = await appFixture(t);
   const withoutUnattended = f.request().filter((arg) => arg !== "--unattended");
   const withoutSlug = f.request().slice(0, -2);
@@ -111,15 +111,11 @@ test("App writer flags on unsupported or attended commands, or beside a token fi
     [withoutUnattended, /requires --unattended/u],
     [
       f.request().slice(0, 8),
-      /^Error: --unattended requires --writer-token-file, or --writer-app-key-file, --writer-app-client-id and --writer-app-slug$/u,
+      /^Error: --unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug$/u,
     ],
     [
       withoutSlug,
       /requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug/u,
-    ],
-    [
-      [...f.request(), "--writer-token-file", f.tokenFile],
-      /Choose one writer source/u,
     ],
     [
       [...f.request(), "--writer-app-slug", "other"],
@@ -150,4 +146,13 @@ test("each writer process mints its own token, so a resumed run never reuses an 
   assert.equal(first.env!.FACTORY_WRITER_TOKEN, f.app.tokens[0]);
   assert.equal(resumed.env!.FACTORY_WRITER_TOKEN, f.app.tokens[1]);
   assert.deepEqual(resumed.identity, first.identity);
+});
+
+test("an attended request with no App configuration passes through without a credential, App call or gh call", async (t) => {
+  const f = await appFixture(t);
+  const args = f.request().slice(0, 7);
+  const session = await f.access(args);
+  assert.deepEqual(session, { args });
+  assert.deepEqual(f.app.requests, []);
+  assert.deepEqual(f.calls, []);
 });

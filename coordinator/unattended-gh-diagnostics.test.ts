@@ -12,7 +12,7 @@ import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const code of ["ENOENT", "EACCES"])
   test(`sandbox read-root discovery handles listed-entry ${code} safely`, (t) =>
-    fixture(async ({ args, root, state }) => {
+    fixture(async ({ fetch, args, root, state }) => {
       const bin = join(root, "tools");
       await mkdir(bin);
       const listed = join(bin, "vanishing");
@@ -40,12 +40,13 @@ for (const code of ["ENOENT", "EACCES"])
       try {
         const session = unattendedWriterAccess(args, {
           stateDirectory: state,
+          fetch,
           gh: async () => {
             calls++;
             return "fixture";
           },
         });
-        if (code === "ENOENT") await (await session).gh(["api", "user"]);
+        if (code === "ENOENT") await (await session).gh(["pr", "view"]);
         else await assert.rejects(session, { code: "EACCES" });
         assert.equal(observed, true);
         assert.equal(calls, code === "ENOENT" ? 1 : 0);
@@ -57,7 +58,7 @@ for (const code of ["ENOENT", "EACCES"])
 
 // Distinctive diagnostic canaries must not collide with macOS's ordinary /private stack paths.
 test("unattended diagnostics retain safe operation, exit status and stop reason without secrets", () =>
-  fixture(async ({ args, state, root }) => {
+  fixture(async ({ fetch, args, state, root }) => {
     const script = join(root, "failed-gh");
     await writeFile(
       script,
@@ -68,6 +69,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
     let calls = 0;
     const session = await unattendedWriterAccess(args, {
       stateDirectory: state,
+      fetch,
       gh: (...input) => {
         calls++;
         return runner(...input);
@@ -90,7 +92,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
       }
     );
     await assert.rejects(
-      session.gh(["api", "user"]),
+      session.gh(["pr", "view"]),
       /stopped after GitHub access failure/
     );
     assert.throws(
@@ -104,14 +106,14 @@ for (const [label, expected] of [
   ["explore reference read", "explore reference read"],
   ["explore issue read", "explore issue read"],
   ["relomy/secret-repo issues/9", "api request"],
-  ["api user", "api request"],
   [undefined, "api request"],
 ] satisfies [string | undefined, string][])
   test(`unattended failure of an api call labelled ${JSON.stringify(label)} reports ${expected} and never the endpoint`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       const seen: Parameters<Gh>[1][] = [];
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async (_argv, options) => {
           seen.push(options);
           throw Object.assign(new Error("Not Found"), { exitCode: 1 });
@@ -141,27 +143,25 @@ for (const [failure, category] of [
   [{ code: "ABORT_ERR" }, "aborted"],
   [{ code: "secret-code", status: "secret-status" }, "command-failure"],
   [{ code: "toString", exitCode: "secret-exit" }, "command-failure"],
-  [null, "missing-login"],
 ])
   test(`unattended ${category} diagnostics stop all later access`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       let calls = 0;
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           calls++;
-          if (failure)
-            throw Object.assign(new Error("secret-cause"), failure, {
-              stderr: "secret-stderr",
-              stdout: "secret-stdout",
-            });
-          return " ";
+          throw Object.assign(new Error("secret-cause"), failure, {
+            stderr: "secret-stderr",
+            stdout: "secret-stdout",
+          });
         },
       });
-      await assert.rejects(session.gh(["api", "user"]), (error: Error) => {
+      await assert.rejects(session.gh(["pr", "view"]), (error: Error) => {
         assert.match(
           error.message,
-          new RegExp(`gh api user; category=${category}; exit=unknown`)
+          new RegExp(`gh pr view; category=${category}; exit=unknown`)
         );
         assert.equal(session.access.signal.reason, error);
         assert.doesNotMatch(error.stack + JSON.stringify(error), /secret/);
@@ -176,18 +176,19 @@ for (const [name, stderr, wording] of [
   [
     "a missing resource",
     "gh: Not Found (HTTP 404)",
-    /stopped after HTTP status 404: gh api user$/,
+    /stopped after HTTP status 404: gh pr view$/,
   ],
   [
     "a rejected token",
     "gh: Bad credentials (HTTP 401)",
-    /stopped after HTTP status 401: gh api user$/,
+    /stopped after HTTP status 401: gh pr view$/,
   ],
 ] satisfies [string, string, RegExp][])
   test(`unattended stop names ${name} as the later-call reason`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           const status = /HTTP(?: error)? (\d{3})/u.exec(stderr)?.[1];
           throw Object.assign(new Error(`gh api failed (exit 1): ${stderr}`), {
@@ -196,6 +197,6 @@ for (const [name, stderr, wording] of [
           });
         },
       });
-      await assert.rejects(session.gh(["api", "user"]));
-      await assert.rejects(session.gh(["api", "user"]), wording);
+      await assert.rejects(session.gh(["pr", "view"]));
+      await assert.rejects(session.gh(["pr", "view"]), wording);
     }));

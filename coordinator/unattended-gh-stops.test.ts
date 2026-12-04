@@ -15,9 +15,10 @@ for (const [label, status] of [
   ["agent:in-progress", 403],
 ] satisfies [string, number][])
   test(`activity label ${label} HTTP ${status} still stops unattended access`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           throw Object.assign(
             new Error(`gh api failed (exit 1): HTTP ${status}`),
@@ -30,12 +31,12 @@ for (const [label, status] of [
         tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
         new RegExp(`HTTP status ${status}`)
       );
-      await assert.rejects(session.gh(["api", "user"]), /stopped/u);
+      await assert.rejects(session.gh(["pr", "view"]), /stopped/u);
       assert.equal(session.access.signal.aborted, true);
     }));
 
 test("real gh 404s on activity label existence reads leave unattended access open", () =>
-  fixture(async ({ args, state, root }) => {
+  fixture(async ({ fetch, args, state, root }) => {
     const script = join(root, "gh-404");
     await writeFile(
       script,
@@ -45,6 +46,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
     const runner = createGhRunner({ command: script });
     const session = await unattendedWriterAccess(args, {
       stateDirectory: state,
+      fetch,
       gh: runner,
     });
     const tracker = createGhTracker({
@@ -68,9 +70,10 @@ test("real gh 404s on activity label existence reads leave unattended access ope
 
 for (const status of [403, 500])
   test(`activity label existence HTTP ${status} still stops unattended access`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async () => {
           throw Object.assign(new Error(`HTTP ${status}`), {
             status,
@@ -93,9 +96,10 @@ for (const status of [403, 500])
 
 for (const operation of ["add", "remove"])
   test(`activity label ${operation} HTTP 404 leaves unattended access open`, () =>
-    fixture(async ({ args, state }) => {
+    fixture(async ({ fetch, args, state }) => {
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
+        fetch,
         gh: async (argv) => {
           const command = argv.join(" ");
           if (
@@ -141,9 +145,10 @@ for (const operation of ["add", "remove"])
     }));
 
 test("activity label HTTP 401 still stops unattended access", () =>
-  fixture(async ({ args, state }) => {
+  fixture(async ({ fetch, args, state }) => {
     const session = await unattendedWriterAccess(args, {
       stateDirectory: state,
+      fetch,
       gh: async () => {
         throw Object.assign(new Error("gh: Bad credentials (HTTP 401)"), {
           status: 401,
@@ -167,14 +172,14 @@ test("activity label HTTP 401 still stops unattended access", () =>
   }));
 
 test("an unattended Explore reference to another repository issues no gh call and leaves access active (#232)", () =>
-  fixture(async ({ args, state }) => {
+  fixture(async ({ fetch, args, state }) => {
     const calls: string[] = [];
     const session = await unattendedWriterAccess(args, {
       stateDirectory: state,
+      fetch,
       gh: async (argv) => {
         assert.ok(argv[1] !== undefined);
         calls.push(argv[1]);
-        if (argv[1] === "user") return "fixture-writer";
         // The unattended token is scoped to this repository only.
         if (!argv[1].toLowerCase().startsWith("repos/example/fixture/"))
           throw Object.assign(new Error("Not Found"), { exitCode: 1 });
@@ -188,6 +193,7 @@ test("an unattended Explore reference to another repository issues no gh call an
       env: session.env,
       gh: session.gh,
       strictIdentity: true,
+      identity: session.identity,
     });
     const context: {
       references: { status: string }[];
@@ -209,5 +215,8 @@ test("an unattended Explore reference to another repository issues no gh call an
     assert.ok(calls.every((endpoint) => !endpoint.includes("relomy/other")));
     // A cross-repository reference must not trip the credential-rejection stop.
     session.access.assertActive();
-    assert.equal(await session.gh(["api", "user"]), "fixture-writer");
+    assert.equal(
+      await session.gh(["api", "repos/example/fixture/issues/7"]),
+      JSON.stringify({ number: 7, title: "Own", body: "x", comments: 0 })
+    );
   }));
