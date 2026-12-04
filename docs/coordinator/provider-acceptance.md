@@ -3,7 +3,7 @@
 Provider support is not accepted as complete. The integrated code includes #163,
 #164 and #166. Successful native close permits normal release under the accepted
 best-effort cleanup decision; a failed or timed-out close retains exclusion.
-Sandcastle 0.14.0 cannot prove whole-tree termination or a consistent final
+Sandcastle 0.18.0 cannot prove whole-tree termination or a consistent final
 session snapshot. Retain work and private evidence as documented in ADR 0008.
 Readiness is retired; it is not an acceptance entry point.
 

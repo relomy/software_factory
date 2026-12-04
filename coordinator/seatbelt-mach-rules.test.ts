@@ -1,16 +1,16 @@
-// Real Sandcastle and Seatbelt, no model and no browser: what the patched `machServicePrefixes` option grants and
-// what stays denied. Skipped off macOS, where Seatbelt is unusable, and in a checkout whose Sandcastle is unpatched
-// (`npm ci --ignore-scripts`).
+// Real Sandcastle 0.18.0 and Seatbelt, no model and no browser: what the factory's native `machServices` grant allows and
+// what stays denied. Skipped off macOS, where Seatbelt is unusable.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
-import { CHROMIUM_RENDEZVOUS_PREFIX } from "./browser-grant.ts";
+import {
+  CHROMIUM_RENDEZVOUS_PREFIX,
+  machServiceGrant,
+} from "./browser-grant.ts";
 import {
   machResults,
-  patchedSeatbeltSkipReason,
-  unpatchedSkipReason,
+  machSeatbeltSkipReason,
   withSeatbeltSandbox,
 } from "./seatbelt-mach-fixtures.ts";
 
@@ -32,7 +32,7 @@ const unrelated = [
 
 test(
   "the Chromium rendezvous prefix grants only that service-name prefix",
-  { skip: patchedSeatbeltSkipReason(), timeout: 80_000 },
+  { skip: machSeatbeltSkipReason(), timeout: 80_000 },
   async () => {
     // Positive control: only probes that answer outside the sandbox count, so a denial inside means something.
     // Registrations and the system daemon must answer everywhere; GUI-session services drop out on a headless host.
@@ -42,7 +42,7 @@ test(
       assert.equal(host[probe], OK, probe);
 
     await withSeatbeltSandbox(
-      { machServicePrefixes: [CHROMIUM_RENDEZVOUS_PREFIX] },
+      { machServices: machServiceGrant(CHROMIUM_RENDEZVOUS_PREFIX) },
       async (sandbox) => {
         const inside = await sandbox.mach([rendezvous, ...answering]);
         assert.equal(inside[rendezvous], OK);
@@ -55,7 +55,7 @@ test(
 
 test(
   "without the prefix the same sandbox cannot register the rendezvous name",
-  { skip: patchedSeatbeltSkipReason(), timeout: 80_000 },
+  { skip: machSeatbeltSkipReason(), timeout: 80_000 },
   async () => {
     await withSeatbeltSandbox({}, async (sandbox) => {
       const inside = await sandbox.mach([rendezvous]);
@@ -64,29 +64,22 @@ test(
   }
 );
 
-// Anything but a whole service namespace would grant more than a name-scoped Mach rule: an empty or short prefix
-// matches unrelated services, and text that closes the quoted string would be profile source.
-const TOO_WIDE: unknown[] = [
-  "",
-  "com.",
-  "com.apple.",
-  "org.chromium.Chromium",
-  'org.chromium.Chromium."))(allow default)(deny file-write* (literal "/x',
-  "org.chromium.Chromium. ",
-  ".org.chromium.Chromium.",
-  "org..chromium.Chromium.",
-  ["org.chromium.Chromium."],
-];
-
+// Sandcastle itself accepts a wide name such as `com.apple.*`; the factory's check (browser-grant.test.ts) is what keeps
+// it out. Here the real 0.18.0 profile shows what a wide grant would open, so the check is not a formality.
 test(
-  "the option expresses nothing wider than a service namespace of at least three labels",
-  { skip: unpatchedSkipReason() },
-  () => {
-    for (const prefix of TOO_WIDE)
-      assert.throws(
-        () => seatbelt({ machServicePrefixes: [prefix as string] }),
-        { name: "TypeError", message: /machServicePrefixes/u },
-        JSON.stringify(prefix)
-      );
+  "Sandcastle alone would open a vendor namespace, which is why the factory checks the grant first",
+  { skip: machSeatbeltSkipReason(), timeout: 80_000 },
+  async () => {
+    const host = machResults(["lookup:com.apple.system.opendirectoryd.api"]);
+    assert.equal(host["lookup:com.apple.system.opendirectoryd.api"], OK);
+    await withSeatbeltSandbox(
+      { machServices: { lookup: ["com.apple.*"] } },
+      async (sandbox) => {
+        const inside = await sandbox.mach([
+          "lookup:com.apple.system.opendirectoryd.api",
+        ]);
+        assert.equal(inside["lookup:com.apple.system.opendirectoryd.api"], OK);
+      }
+    );
   }
 );

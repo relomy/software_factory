@@ -4,7 +4,7 @@ Status: accepted 2026-11-09 (commit 40c32ba integrated Sandcastle `0.14.0` as th
 
 ## Context
 
-`@ai-hero/sandcastle@0.14.0` (pinned in `coordinator/package.json`) is a library for running prompts in isolated sandboxes. It supplies `run()`, reusable `createSandbox()`, named branches and worktrees, structured output, iteration limits, abort signals, hooks and commit SHAs. It imposes no workflow, task management or context source.
+`@ai-hero/sandcastle@0.18.0` (pinned in `coordinator/package.json`) is a library for running prompts in isolated sandboxes. It supplies `run()`, reusable `createSandbox()`, named branches and worktrees, structured output, iteration limits, abort signals, hooks and commit SHAs. It imposes no workflow, task management or context source.
 
 Its scaffolded templates demonstrate patterns but implement none of the factory's policy: no deterministic checks gate, no blocking-finding classification, no correction cap, no human-question handoff, no single-active-task lease. `parallel-planner-with-review` merges branches automatically, which conflicts with the human merge boundary. An abort signal is process cancellation, not durable recovery.
 

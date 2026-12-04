@@ -82,8 +82,9 @@ not established. The documented `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` can force
 default permissions and break unattended tools. Do not rely on subprocess
 scrubbing to protect the token.
 
-Sandcastle 0.14.0 serializes provider env into launcher shell text: the token can
-appear there. Same-user model code and host observers are not excluded by
+Sandcastle 0.18.0, as 0.14.0 did, serializes provider env into launcher shell
+text (`export KEY='value'; ...` ahead of the agent command): the token is still
+visible in `ps` command lines on the host while a turn runs. Same-user model code and host observers are not excluded by
 owner-only files. Never dump commands or environments. Use dedicated auth,
 private sessions/evidence, review outgoing artifacts for copied secrets, and
 rotate/revoke after suspected disclosure. Raw sessions and native diagnostics

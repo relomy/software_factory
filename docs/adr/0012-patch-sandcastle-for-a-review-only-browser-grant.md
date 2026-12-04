@@ -2,6 +2,8 @@
 
 Status: accepted 2026-11-28 (operator decisions on [#482](https://github.com/relomy/software_factory/issues/482)).
 
+Superseded by [ADR 0014](0014-native-mach-grant-on-sandcastle-0-18.md).
+
 ## Context
 
 A reviewer needs headless Chromium to validate UI changes ([#481](https://github.com/relomy/software_factory/issues/481)). Under Seatbelt, Chromium aborts at startup: its parent registers a Mach service named `org.chromium.Chromium.MachPortRendezvousServer.<pid>` and the profile denies it. A model-free spike showed that allowing `mach-register` and `mach-lookup` for that name prefix is enough.
@@ -10,7 +12,7 @@ A reviewer needs headless Chromium to validate UI changes ([#481](https://github
 
 ## Decision
 
-- Patch the pinned `@ai-hero/sandcastle@0.14.0` locally with `patch-package` (`coordinator/patches/`, applied by the coordinator's `postinstall`). The patch adds one option, `machServicePrefixes`. For each prefix the patch itself writes `(allow mach-register mach-lookup (global-name-prefix "<prefix>"))`, after the blanket XPC `mach-lookup` deny and before the read-only path denies. A prefix must be a dot-terminated namespace of at least three labels in letters, digits, `_` and `-`, so the option cannot carry profile text, match every name or open a whole vendor namespace such as `com.apple.`. With no prefix the profile is byte-identical to the published package's (`coordinator/seatbelt-profile-identity.test.ts`). An option taking arbitrary profile rules was rejected: it could express any grant. Also rejected: a Sandcastle fork (release machinery for one option, upstream churn, against ADR 0002), and running Chromium on the host over CDP (it would render the head under review outside Seatbelt). Nothing is filed upstream. A factory-owned Seatbelt provider was rejected: it would reimplement what ADR 0002 leaves to Sandcastle.
+- Patch the pinned `@ai-hero/sandcastle@0.14.0` locally with `patch-package` (a patches directory under the coordinator, applied by the coordinator's `postinstall`). The patch adds one option, `machServicePrefixes`. For each prefix the patch itself writes `(allow mach-register mach-lookup (global-name-prefix "<prefix>"))`, after the blanket XPC `mach-lookup` deny and before the read-only path denies. A prefix must be a dot-terminated namespace of at least three labels in letters, digits, `_` and `-`, so the option cannot carry profile text, match every name or open a whole vendor namespace such as `com.apple.`. With no prefix the profile is byte-identical to the published package's (a profile identity test, since deleted). An option taking arbitrary profile rules was rejected: it could express any grant. Also rejected: a Sandcastle fork (release machinery for one option, upstream churn, against ADR 0002), and running Chromium on the host over CDP (it would render the head under review outside Seatbelt). Nothing is filed upstream. A factory-owned Seatbelt provider was rejected: it would reimplement what ADR 0002 leaves to Sandcastle.
 - The factory passes exactly one prefix, the Chromium rendezvous names (`coordinator/browser-grant.ts`).
 - The grant goes on a review-only sandbox scope, opened for one review phase and closed after it, like the checks scope. It never goes on the shared model sandbox.
 - A host-side allowlist keyed by GitHub repository slug opts a target in. `.factory.json` cannot, so a head under review cannot grant itself the capability.

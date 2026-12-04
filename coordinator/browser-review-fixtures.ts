@@ -30,7 +30,7 @@ export const factoryResult = (result: FactoryResult) =>
 export interface SandboxOptions {
   env: Record<string, string>;
   mounts: { hostPath: string; sandboxPath: string; readonly?: boolean }[];
-  machServicePrefixes?: string[];
+  machServices?: { register?: string[]; lookup?: string[] };
 }
 
 export interface AgentRun {
@@ -254,8 +254,6 @@ async function openHarness({
     // The sandbox that ran the agent, by position of opening.
     agentSandboxes: () => sandboxes.filter((sandbox) => sandbox.runs.length),
     granted: () =>
-      sandboxes.filter(
-        (sandbox) => sandbox.options.machServicePrefixes !== undefined
-      ),
+      sandboxes.filter((sandbox) => sandbox.options.machServices !== undefined),
   };
 }

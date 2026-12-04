@@ -70,12 +70,12 @@ The Git adapter awaits the optional, idempotent `onPush` callback after prefligh
 
 `coordinator/task-sandboxes.mjs` opens Sandcastle sandboxes on one task workspace. They differ only in their mounts and env, and the review sandbox in one added Seatbelt rule:
 
-| Sandbox  | Serves                                        | Distinct mounts                                                                                                                                 |
-| -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| model    | implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                                                                           |
-| checks   | one checks attempt, fresh each time           | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md))                                                       |
-| baseline | checks on the starting commit                 | its own throwaway worktree; same options as checks                                                                                              |
-| review   | an opted-in review, fresh each time           | provisioned browser tooling, read-only; the Chromium rendezvous rule ([ADR 0012](adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md)) |
+| Sandbox  | Serves                                        | Distinct mounts                                                                                                                     |
+| -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| model    | implementation, review, correction, git reads | none beyond the common set; no `/tmp`                                                                                               |
+| checks   | one checks attempt, fresh each time           | host `/tmp`, writable ([ADR 0004](adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md))                                           |
+| baseline | checks on the starting commit                 | its own throwaway worktree; same options as checks                                                                                  |
+| review   | an opted-in review, fresh each time           | provisioned browser tooling, read-only; the Chromium rendezvous rule ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)) |
 
 For a target on the host-side allowlist, `coordinator/browser-review-runner.ts` extends the Sandcastle runner so that the review agent, in a standalone review or inside an implementation run, runs in the review sandbox ([browser-validation.md](coordinator/browser-validation.md)). Explore, publication recovery and other targets use the Sandcastle runner unchanged.
 
