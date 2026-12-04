@@ -18,7 +18,7 @@ node coordinator/browser-tools.ts
 
 It installs the Playwright pinned in `coordinator/browser-tools/package.json` and its lockfile, with the matching headless Chromium, into `~/.local/share/software-factory/browser-tools/playwright-<version>`. The directory appears only when both downloads succeeded, and a second run does nothing. It is outside every state directory, and reviews mount it read-only. A review never downloads anything: on an unprovisioned host it runs without a browser and says so.
 
-To change the version, edit the manifest, regenerate its lockfile (`npm install --package-lock-only` in `coordinator/browser-tools/`) and provision again.
+To change the version, edit the manifest, regenerate its lockfile (`pnpm install --lockfile-only` in `coordinator/browser-tools/`; it writes `pnpm-lock.yaml`) and provision again.
 
 ## The review sandbox
 
