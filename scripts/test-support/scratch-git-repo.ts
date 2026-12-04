@@ -38,3 +38,16 @@ export function createScratchRepo(
   }
   return path;
 }
+
+// Runs git in `cwd` and returns its trimmed stdout. The child never inherits a
+// hook's GIT_DIR and friends, so a test or fixture that spawns git through this
+// helper satisfies coordinator/git-env-guard.test.ts with nothing more. Stderr
+// is captured, so a failed command throws with git's message in the error.
+export function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
