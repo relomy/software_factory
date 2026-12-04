@@ -18,7 +18,11 @@ import { writerAccess } from "./writer-access.mjs";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 /** What each unattended test body receives: the checkout, the token file and the `run --unattended` arguments. */
 export interface UnattendedFixture {
