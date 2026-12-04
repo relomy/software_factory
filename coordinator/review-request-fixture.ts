@@ -108,19 +108,10 @@ export interface ReviewRequestOptions {
   extraRecords?: Record<string, unknown>;
 }
 
-/**
- * The fakes these tests hand `main`. They cover what `review --pr` reaches, not `MainDependencies` in full: a
- * label-only activity tracker, which no test here calls, and a phase runner returned without a promise, which the run
- * path awaits.
- */
-export interface ReviewRequestDeps {
-  // A method, so the diagnostics test's writers, which take their options, still fit.
+// The injected dependencies. `createWriters` is a method, so both a call without options and the diagnostics test's
+// writers, which take their options, fit.
+export interface ReviewRequestDeps extends MainDependencies {
   createWriters(options?: Parameters<CreateWriters>[0]): Promise<Writers>;
-  createActivityTracker: (request: {
-    repo: string;
-  }) => Promise<{ tracker: unknown; identity: unknown }>;
-  createPhaseRunner: () => unknown;
-  gh?: MainDependencies["gh"];
 }
 
 /** What each test body receives: the checkout and its remote, the fakes and what they saw, and the CLI arguments. */
@@ -226,7 +217,7 @@ export async function withReviewRequest(
         created.push(request);
         return { tracker, identity: { mode: "gh-fallback", login: "op" } };
       },
-      createPhaseRunner: () => ({
+      createPhaseRunner: async () => ({
         async run(phase: string) {
           phases.push(phase);
           if (phase === "checks")
@@ -280,8 +271,7 @@ export async function runCli(args: string[], deps: ReviewRequestDeps) {
   console.log = (...parts) => lines.out.push(parts.join(" "));
   console.error = (...parts) => lines.err.push(parts.join(" "));
   try {
-    // The one cast of these tests: the fakes are not `MainDependencies` in full (see ReviewRequestDeps).
-    lines.code = await main(args, deps as MainDependencies);
+    lines.code = await main(args, deps);
   } catch (caught) {
     lines.thrown = caught;
   } finally {
