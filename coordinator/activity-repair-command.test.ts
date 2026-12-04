@@ -201,7 +201,7 @@ for (const [name, env, login, expected] of [
     { mode: "gh-fallback", login: "someone-else" },
   ],
   ["an unresolvable login", {}, "", { mode: "gh-fallback", login: null }],
-] as IdentityCase[]) {
+] satisfies IdentityCase[]) {
   test(`the shared production tracker no longer requires the saved writer identity: ${name} is recorded, not refused`, async () => {
     const calls: GhCall[] = [];
     const { tracker, identity } = await createActivityTracker({
