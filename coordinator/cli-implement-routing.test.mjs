@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   mkdir,
   readFile,
@@ -17,10 +16,11 @@ import { main, makePhaseRunner } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { issueTaskId } from "./issue-task.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const oldRun = "123e4567-e89b-12d3-a456-426614174000";
 const routeArgs = (repo, stateDir) => [
   "run",

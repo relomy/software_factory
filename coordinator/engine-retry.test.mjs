@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   link,
   mkdir,
@@ -19,7 +18,10 @@ import { acquireLease } from "./lease.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize Git env scrubbing for this test's temporary repositories.
 import "./test-git-env.ts";
 import { runTask } from "./engine.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";
 const newRunId = "123e4567-e89b-12d3-a456-426614174001";
@@ -30,8 +32,6 @@ const task = {
   request: "Do work",
   input: { comments: ["new comment"] },
 };
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 test("retryEnded replays interrupted staging and replaces the live record without observed absence", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "engine-retry-"));

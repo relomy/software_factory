@@ -3,7 +3,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -21,12 +20,13 @@ import { main } from "./cli.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.mjs";
 import { retryProblem } from "./retry.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...\n";
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 async function withFixture(body) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-mf-")));

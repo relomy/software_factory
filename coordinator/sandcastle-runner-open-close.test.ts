@@ -3,7 +3,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -21,6 +20,7 @@ import {
   TASK_ID,
   type RunnerRoot,
 } from "./sandcastle-runner-fakes.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const QUESTION = resultBlock({ result: "question", questions: ["Which?"] });
 const turn = async () => ({ stdout: QUESTION, commits: [], iterations: [] });
@@ -110,13 +110,6 @@ test("C3: opening checks the host, then the git tool, the ignore file, the workt
     await root.cleanup();
   }
 });
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 
 async function runRepository(root: RunnerRoot, name: string) {
   let metadata: Record<string, unknown> | undefined;

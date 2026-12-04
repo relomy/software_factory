@@ -1,7 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Scrub inherited Git settings for temporary repositories.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,10 +10,11 @@ import {
   initializeRunRepository,
   reopenRunRepository,
 } from "./run-repository.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 const identity = { commit: "a".repeat(40), dirty: false, dirtyDigest: null };
 const runIds = [
   "123e4567-e89b-42d3-a456-426614174101",

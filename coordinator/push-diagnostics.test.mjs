@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
-import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import {
   mkdir,
@@ -16,14 +15,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runObservedPush } from "./push-diagnostics.mjs";
 import { failureReason } from "./push-output.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const TAIL_FILE = "push-hook-output-tail.log";
 const TOKEN_BODY = "AbCdEfGhIjKlMnOpQrStUvWz0123456789";
 const TOKEN = `ghp_${TOKEN_BODY}`;
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 // A node script that writes `output` to stderr and exits with `exitCode`.
 const nodeHook = (output, exitCode) =>
