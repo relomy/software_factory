@@ -4,7 +4,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
-import { reopenRunRepository } from "./run-repository.mjs";
+import { reopenRunRepository } from "./run-repository.ts";
 
 interface PublicationState {
   currentHead?: string;

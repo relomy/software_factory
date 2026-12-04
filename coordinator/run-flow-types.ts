@@ -23,7 +23,7 @@ export interface RunFlowScope {
   resumeChecks: boolean;
   reviewPullRequest?: unknown;
   initializeRunRepository?: (request: {
-    startingCommit: string | undefined;
+    startingCommit: string;
     taskId: string;
     record: (metadata: object) => Promise<void>;
   }) => Promise<unknown>;

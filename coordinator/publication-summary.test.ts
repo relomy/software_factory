@@ -8,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { retainedPublicationCommit } from "./publication-summary.ts";
-import { initializeRunRepository } from "./run-repository.mjs";
+import { initializeRunRepository } from "./run-repository.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 type SavedState = Parameters<typeof retainedPublicationCommit>[0] & {

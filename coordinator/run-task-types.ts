@@ -42,9 +42,10 @@ export interface PhaseContext {
   modelSelection?: { provider: string; model: string };
   observation: unknown;
   readyForFirstTurn?: () => Promise<void>;
-  captureEvidence?: (
+  // A method, so a runner wrapper that reads a narrower evidence still fits (`induceCheckFailure` in scripts/claude-task-acceptance/task-run.ts).
+  captureEvidence?(
     evidence: unknown
-  ) => Promise<{ path?: string; absolutePath?: string } | undefined>;
+  ): Promise<{ path?: string; absolutePath?: string } | undefined>;
   recordContinuation?: (record: unknown) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
   recordSandboxHooks?: (outcome: unknown) => unknown;

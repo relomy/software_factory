@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { copyHookFixtureFiles } from "./hook-fixture-source.ts";
-import { initializeRunRepository } from "./run-repository.mjs";
+import { initializeRunRepository } from "./run-repository.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

@@ -29,7 +29,7 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
   reopenRunRepository,
-} from "./run-repository.mjs";
+} from "./run-repository.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 // One non-null assertion, a link the types cannot express (a guard would be new behaviour):

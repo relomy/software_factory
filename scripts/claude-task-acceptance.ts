@@ -1,133 +1,67 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  access,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  writeFile,
-} from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runTask } from "../coordinator/engine.ts";
-import { hostGit } from "../coordinator/host-git.ts";
-import { initializeRunRepository } from "../coordinator/run-repository.mjs";
-import { checkCommitHooks } from "../coordinator/hook-gate.mjs";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { fields, type Fields } from "../coordinator/shape-parsers.ts";
+import {
+  describeCleanup,
+  errorFields,
+  executeTask,
+  induceCheckFailure,
+  taskConfiguration,
+  verifyTask,
+} from "./claude-task-acceptance/task-run.ts";
 
-// Only the first successful head check is faulted. Baseline and later checks are native.
-export function induceCheckFailure(runner) {
-  let induced = false;
-  const calls = [];
-  const evidence = [];
-  return {
-    calls,
-    evidence,
-    async run(phase, context) {
-      const actual = await runner.run(phase, {
-        ...context,
-        captureEvidence: async (item) => {
-          const session = item.promptEvidence?.sessionPath
-            ? await readFile(item.promptEvidence.sessionPath, "utf8")
-            : null;
-          evidence.push({ phase, ...item, session });
-          return context.captureEvidence(item);
-        },
-      });
-      calls.push({ phase, head: context.head ?? context.currentHead, actual });
-      if (phase === "checks" && !induced && actual.result === "passed") {
-        induced = true;
-        return {
-          result: "failed",
-          findings: [
-            "check-01 exited with code 1: acceptance fixture requires adding correction.txt containing corrected",
-          ],
-        };
-      }
-      return actual;
-    },
-    close: (...args) => runner.close(...args),
-  };
+export {
+  describeCleanup,
+  errorFields,
+  executeTask,
+  induceCheckFailure,
+  taskConfiguration,
+  verifyTask,
+};
+
+// The summary printed and kept in harness.json.
+interface TaskSummary {
+  accepted: boolean;
+  requestedModel: { provider: string; model: string };
+  deadlineMs: number;
+  cleanupBoundMs: number;
+  publication: string;
+  status?: string;
+  correctionCycles?: number;
+  resolvedModels?: unknown[];
+  cleanup?: string;
+  failure?: string;
+  errorType?: unknown;
+  phases?: { phase: string; result: unknown }[];
+  leasePresent?: boolean;
 }
 
-export function verifyTask(state, calls) {
-  assert.equal(state.status, "human-review");
-  assert.equal(state.correctionCycles, 1);
-  assert.deepEqual(
-    calls.map((x) => x.phase),
-    ["implementation", "checks", "checks", "correction", "checks", "review"]
-  );
-  assert.equal(calls[1].actual.result, "passed");
-  assert.equal(calls[2].actual.result, "passed");
-  assert.equal(calls[4].actual.result, "passed");
-  assert.equal(state.checkAttempts[0].attribution[0].attribution, "introduced");
-}
-
-export function describeCleanup(outcome) {
-  if (!outcome) return "engine close outcome unobserved";
-  return outcome.cleanupError
-    ? "engine recorded cleanup failure"
-    : "engine close returned under ADR 0008 best effort; descendants unconfirmed";
-}
-
-export function taskConfiguration({ task, source, root, token }) {
-  const selection = { provider: "claude", model: "claude-haiku-5-5" };
-  const checks = ["git diff --check"];
-  const setup = [];
-  return {
-    runner: {
-      task,
-      repositoryPath: source,
-      branch: `factory/${task.id}`,
-      model: selection.model,
-      modelSelection: selection,
-      claudeTokenFile: resolve(token),
-      checks,
-      setup,
-      runtimeDirectory: join(root, "runtime"),
-      cacheDirectory: join(root, "cache"),
-      diagnosticsDirectory: join(root, "diagnostics"),
-    },
-    execution: {
-      runner: "sandcastle",
-      model: selection.model,
-      modelSelection: selection,
-      branch: `factory/${task.id}`,
-      checkCommands: checks,
-      setupCommands: setup,
-      factoryConfigCommit: null,
-    },
-  };
-}
-
-export function executeTask({ task, runner, root, source, execution, signal }) {
-  return runTask(task, runner, join(root, "state"), {
-    signal,
-    report: { local: true },
-    executionConfig: execution,
-    initializeRunRepository: ({ startingCommit, taskId, record }) =>
-      initializeRunRepository({
-        sourcePath: source,
-        startingCommit,
-        taskId,
-        runId: "acceptance",
-        taskRef: `refs/heads/factory/${taskId}`,
-        directory: join(root, "run-repository"),
-        git: hostGit,
-        record,
-      }),
-    hookGate: (range) => checkCommitHooks({ repositoryPath: source, ...range }),
-  });
+// The content parts of a line of a native Claude session, as the shell witness reads them. A line must be a JSON
+// object; a message without an array of content has no parts.
+function sessionParts(line: string): Fields[] {
+  const message: unknown = fields(JSON.parse(line), "session line").message;
+  const content: unknown =
+    typeof message === "object" && message !== null && "content" in message
+      ? message.content
+      : undefined;
+  return Array.isArray(content)
+    ? content.filter(
+        (part): part is Fields => typeof part === "object" && part !== null
+      )
+    : [];
 }
 
 async function main() {
   const [token] = process.argv.slice(2);
   if (!token || process.argv.length !== 3 || !token.startsWith("/"))
     throw new Error(
-      "Usage: node scripts/claude-task-acceptance.mjs /absolute/private/token-file"
+      "Usage: node scripts/claude-task-acceptance.ts /absolute/private/token-file"
     );
   if (process.platform !== "darwin") throw new Error("macOS Seatbelt required");
   process.umask(0o077);
@@ -138,12 +72,12 @@ async function main() {
     info.isDirectory() &&
       !info.isSymbolicLink() &&
       !(info.mode & 0o077) &&
-      info.uid === process.getuid()
+      info.uid === process.getuid?.()
   );
   const root = await mkdtemp(join(parent, "task-"));
   const source = join(root, "source");
   await mkdir(source);
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync(
       "git",
       [
@@ -177,14 +111,14 @@ async function main() {
   const selection = config.runner.modelSelection;
   const runner = new SandcastlePhaseRunner(config.runner);
   const wrapped = induceCheckFailure(runner);
-  let summary = {
+  let summary: TaskSummary = {
     accepted: false,
     requestedModel: selection,
     deadlineMs: 240000,
     cleanupBoundMs: 30000,
     publication: "disabled; source has no remote",
   };
-  let outcome;
+  let outcome: Awaited<ReturnType<typeof executeTask>> | undefined;
   try {
     const state = await executeTask({
       task,
@@ -198,6 +132,7 @@ async function main() {
     summary.status = state.status;
     summary.correctionCycles = state.correctionCycles;
     verifyTask(state, wrapped.calls);
+    assert.ok(state.runRepository, "the run recorded its run repository");
     const correctedFile = execFileSync(
       "git",
       [
@@ -223,27 +158,24 @@ async function main() {
         item.promptEvidence.sessionId && item.promptEvidence.sessionPath
       );
       assert.deepEqual(item.modelSelection, selection);
-      const session = item.session
+      assert.ok(
+        typeof item.session === "string",
+        `${phase} requires its session transcript`
+      );
+      const parts = item.session
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line));
-      const toolIds = session
-        .flatMap((entry) =>
-          Array.isArray(entry.message?.content) ? entry.message.content : []
-        )
+        .flatMap(sessionParts);
+      const toolIds = parts
         .filter((part) => part.type === "tool_use" && part.name === "Bash")
         .map((part) => part.id);
       if (
-        session
-          .flatMap((entry) =>
-            Array.isArray(entry.message?.content) ? entry.message.content : []
-          )
-          .some(
-            (part) =>
-              part.type === "tool_result" &&
-              !part.is_error &&
-              toolIds.includes(part.tool_use_id)
-          )
+        parts.some(
+          (part) =>
+            part.type === "tool_result" &&
+            !part.is_error &&
+            toolIds.includes(part.tool_use_id)
+        )
       )
         shellWitness = true;
     }
@@ -262,10 +194,11 @@ async function main() {
   } catch (error) {
     summary.failure =
       "Run or validation failed; inspect private state and diagnostics.";
-    summary.errorType = error?.name;
+    const failure = errorFields(error);
+    summary.errorType = failure.name;
     await writeFile(
       join(root, "validation-error.json"),
-      JSON.stringify({ name: error?.name, message: error?.message }, null, 2),
+      JSON.stringify({ name: failure.name, message: failure.message }, null, 2),
       { mode: 0o600 }
     );
     process.exitCode = 1;
@@ -285,7 +218,7 @@ async function main() {
       join(root, "state", "active-task.lock")
     ).then(
       () => true,
-      (error) => {
+      (error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return false;
         throw error;
       }

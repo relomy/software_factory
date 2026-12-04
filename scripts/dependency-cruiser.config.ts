@@ -28,6 +28,9 @@ export const splitFolders = [
   "coordinator/writer-access",
   "coordinator/cli",
   "scripts/forwarded-request",
+  "coordinator/run-repository",
+  "scripts/claude-task-acceptance",
+  "scripts/claude-failure-acceptance",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads

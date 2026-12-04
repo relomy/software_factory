@@ -10,7 +10,7 @@ import { runTask } from "./engine.ts";
 import {
   initializeRunRepository,
   reopenRunRepository,
-} from "./run-repository.mjs";
+} from "./run-repository.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const git = (cwd, ...args) =>
