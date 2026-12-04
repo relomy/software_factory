@@ -1,7 +1,7 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable: off macOS, inside another sandbox, or without python3 or Command Line Tools Git.
 // The fixture repository is this repository's own hook setup (husky, lint-staged, prettier, oxlint, the commit subject
-// check); the sandbox's setup is `npm ci`, which needs the network and the npm cache.
+// check); the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network and the npm cache.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
@@ -98,8 +98,8 @@ test(
         branch: "factory/sandbox-hooks",
         model: "none",
         codexHome,
-        // `npm ci` runs `prepare` (husky), whose config write the sandbox denies: it must not undo the copy.
-        setup: ["npm ci"],
+        // `pnpm install` runs `prepare` (husky), whose config write the sandbox denies: it must not undo the copy.
+        setup: ["pnpm install --frozen-lockfile"],
         checks: ["true"],
         diagnosticsDirectory: join(root, "diagnostics"),
         cacheDirectory: join(root, "cache"),

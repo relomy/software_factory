@@ -10,21 +10,16 @@ export interface ProjectInstall {
   args: string[];
 }
 
-const NPM: ProjectInstall = {
-  lockfile: "package-lock.json",
-  command: "npm",
-  args: ["ci", "--ignore-scripts", "--no-audit", "--no-fund"],
-};
-
 const PNPM: ProjectInstall = {
   lockfile: "pnpm-lock.yaml",
   command: "pnpm",
   args: ["install", "--frozen-lockfile", "--ignore-scripts"],
 };
 
-// Keyed by project directory relative to the repository root.
+// Every project installs the same way. Keyed by project directory relative to
+// the repository root, so an unknown directory is refused rather than guessed.
 const PROJECTS: Record<string, ProjectInstall> = {
-  ".": NPM,
+  ".": PNPM,
   coordinator: PNPM,
 };
 

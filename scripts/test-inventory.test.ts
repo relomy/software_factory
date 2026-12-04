@@ -160,14 +160,14 @@ test("a changed lockfile gets its own install at base; an unchanged one is share
     ...dep("two", "two"),
     ...app("one"),
   });
-  const install = ["install", "--ignore-scripts", "--no-audit", "--no-fund"];
-  f.run("npm", install);
-  f.run("git", ["add", "-f", "package-lock.json"]);
+  const install = ["install", "--ignore-scripts"];
+  f.run("pnpm", install);
+  f.run("git", ["add", "-f", "pnpm-lock.yaml"]);
   f.run("git", ["commit", "-m", "lock"]);
   const same = compare(f, ["dep.test.mjs"]);
   assert.equal(same.exitCode, 0, same.output);
   f.write(app("two"));
-  f.run("npm", install);
+  f.run("pnpm", install);
   const changed = compare(f, ["dep.test.mjs"]);
   assert.equal(changed.exitCode, 1, changed.output);
   assert.match(changed.output, /missing at head[^]*\[pass\] dep one/);
