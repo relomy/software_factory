@@ -623,10 +623,6 @@
   "coordinator/task-sandboxes.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/unattended.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/unreadable-review.test.mjs": {
     "eslint(max-lines)": 1,
     "typescript-only": 1
