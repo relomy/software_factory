@@ -46,11 +46,25 @@ jobs:
           # Check the PR head against its base, and pushes against the pre-push tip.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # The exact pin lives in the root package.json; the coordinator
+          # project carries the same one (scripts/pnpm-invariant.test.ts).
+          package_json_file: package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            coordinator/pnpm-lock.yaml
+      - name: Report the pnpm in use
+        # Evidence for #738: which pnpm runs (not corepack's, not a host
+        # install other than the one the action provisioned) and its version.
+        run: |
+          command -v pnpm
+          pnpm --version
+          command -v corepack || echo "corepack: not on PATH"
       - name: Check issue references in the pull request body
         # First, so a bad body fails in about a second instead of after the
         # full run. Needs only node, not installed dependencies. Later steps
@@ -62,18 +76,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/pr-issue-references.mjs
-      - name: Install root dependencies
-        # Prettier and, on macOS, the Seatbelt tests' husky install.
-        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies
+        # Frozen with scripts off in both projects. Prettier and, on macOS,
+        # the Seatbelt tests' husky install need the root; type-aware lint
+        # resolves imports from the coordinator package.
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
       - name: Check formatting of the whole tree
         run: npm run format:check
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          # The pin lives in the coordinator project: one place to bump.
-          package_json_file: coordinator/package.json
-      - name: Install coordinator dependencies
-        # Type-aware lint resolves imports from the coordinator package.
-        run: pnpm --dir coordinator install --frozen-lockfile --ignore-scripts
       - name: Lint the whole tree
         env:
           RATCHET_COMPARISON: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}

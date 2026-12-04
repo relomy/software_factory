@@ -165,16 +165,10 @@ test(
   { timeout: 60_000 },
   async (t) => {
     const { root, git } = repository(t);
-    const lock = JSON.stringify({
-      name: "x",
-      lockfileVersion: 3,
-      requires: true,
-      packages: { "": { name: "x" } },
-    });
     mkdirSync(join(root, "coordinator"));
     const pnpmLock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
     for (const [base, lockfile, content] of [
-      [".", "package-lock.json", lock],
+      [".", "pnpm-lock.yaml", pnpmLock],
       ["coordinator", "pnpm-lock.yaml", pnpmLock],
     ]) {
       writeFileSync(join(root, base, lockfile), content);
@@ -217,7 +211,7 @@ test(
       output: join(directory(t), "report"),
     });
     assert.equal(result.status, "error");
-    assert.match(result.message, /package-lock\.json/);
+    assert.match(result.message, /pnpm-lock\.yaml/);
     assert.doesNotMatch(result.message, /Clean test baseline/);
   }
 );

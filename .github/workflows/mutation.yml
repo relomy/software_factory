@@ -46,16 +46,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # The exact pin lives in the root package.json; the coordinator
+          # project carries the same one (scripts/pnpm-invariant.test.ts).
+          package_json_file: package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-          cache: npm
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          # The snapshot's coordinator project installs with pnpm.
-          package_json_file: coordinator/package.json
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            coordinator/pnpm-lock.yaml
       - name: Install mutation runner
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Assess the pinned selection
         env:
           BASE_REF: ${{ inputs.base }}

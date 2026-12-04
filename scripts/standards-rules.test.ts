@@ -70,7 +70,10 @@ for (const [title, source] of Object.entries(forbiddenInTests)) {
   test(`a test file with ${title} fails`, (t) => {
     const result = lint(t, { "case.test.ts": source });
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /clean `npm ci --ignore-scripts` checkout/);
+    assert.match(
+      result.output,
+      /clean `pnpm install --frozen-lockfile --ignore-scripts` checkout/
+    );
   });
 }
 

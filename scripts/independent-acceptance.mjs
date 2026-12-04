@@ -42,7 +42,7 @@ try {
     createPublisher: createGitPublisher,
     setupCommands: config.setup ?? [],
     environment: {
-      npm: run(sourcePath, "npm", "--version"),
+      pnpm: run(sourcePath, "pnpm", "--version"),
       git: git(sourcePath, "--version"),
     },
   });
