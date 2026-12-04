@@ -97,7 +97,7 @@ test("the registry names no writer token file variable for any repository", () =
     ]);
 });
 
-test("a repository refuses absent or malformed App configuration even with a retired writer file", () => {
+test("a repository refuses absent or malformed App configuration", () => {
   for (const [name, value] of [
     ["FACTORY_APP_KEY_FILE", "relative.pem"],
     ["FACTORY_APP_CLIENT_ID", ""],
@@ -108,7 +108,6 @@ test("a repository refuses absent or malformed App configuration even with a ret
         () =>
           resolveForwardedRepo(repository, "explore", {
             ...allVariables(),
-            FACTORY_DASHBOARD_WRITER_TOKEN_FILE: "/runner/retired-token",
             [name]: value,
           }),
         new RegExp(name, "u")

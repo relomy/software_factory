@@ -16,7 +16,7 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
 
 test("unattended records the App's bot identity and blocks report calls after a discussion rejection", () =>
-  fixture(async ({ args, state, fetch, app }) => {
+  fixture(async ({ args, state, fetch, app, file }) => {
     const calls = [];
     const output: unknown[] = [];
     const original = console.log;
@@ -40,10 +40,8 @@ test("unattended records the App's bot identity and blocks report calls after a 
           assert.ok(
             !JSON.stringify(options).includes("synthetic-writer-canary")
           );
-          assert.equal(
-            "writerTokenFile" in options ? options.writerTokenFile : undefined,
-            undefined
-          );
+          // Neither the token nor the App key path reaches runner options.
+          assert.ok(!JSON.stringify(options).includes(file));
           return {
             async run() {
               throw new Error("stop before publication");

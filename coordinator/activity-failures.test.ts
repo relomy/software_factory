@@ -243,5 +243,5 @@ test("a failed removal tells the operator to remove the stale label in GitHub, w
       warning,
       /after `status` shows the execution ended \(or after `abandon`\), remove the stale agent:in-progress label in GitHub/u
     );
-    assert.doesNotMatch(warning, /repair-activity|--unattended|--writer/u);
+    assert.doesNotMatch(warning, /coordinator\/cli\.ts|--unattended|--writer/u);
   }));

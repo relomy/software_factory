@@ -163,26 +163,11 @@ What it records and preserves:
 - An Explore record with no `terminationReason` becomes `interrupted`; every non-null reason is unchanged. `endedAt` records your decision time, set only if absent.
 - All phase history (including unfinished started entries), repositories, heads, work, reports, publication facts and diagnostics stay. The recorded end time is the decision time, not when processes stopped, and no cleanup or publication success is implied.
 
-An abandoned engine attempt is refused by both resume paths and by `classifyRecovery`. A saved Explore report can still be published with `explore publish`; that never restarts investigation, clears the abandonment or creates a new attempt. `status` shows the decision beside the original outcome. Later label repair, if you want it, is a separate request ([Repairing a stale activity label](#repairing-a-stale-activity-label)): abandonment does not touch labels and repair does not abandon. For a legacy Explore record that blocks managed admission, abandonment is also the one-time cleanup: an abandoned Explore record with trustworthy evidence counts as resolved for admission, without implying cleanup happened.
+An abandoned engine attempt is refused by both resume paths and by `classifyRecovery`. A saved Explore report can still be published with `explore publish`; that never restarts investigation, clears the abandonment or creates a new attempt. `status` shows the decision beside the original outcome. Abandonment does not touch labels: remove a stale label afterwards by hand ([Removing a stale activity label](#removing-a-stale-activity-label)). For a legacy Explore record that blocks managed admission, abandonment is also the one-time cleanup: an abandoned Explore record with trustworthy evidence counts as resolved for admission, without implying cleanup happened.
 
-## Repairing a stale activity label
+## Removing a stale activity label
 
-`repair-activity` removes a stale `agent:in-progress` label from the source issue of a **safely ended or explicitly abandoned** engine or Explore execution, without rerunning anything. It is canonical-only: `--state-dir` may be omitted or name the canonical directory through any physical alias (absolute, relative, `..`, symlink); any other directory is refused, never replaced by canonical state, and no directory is scanned.
-
-```sh
-node coordinator/cli.ts repair-activity --task-id <id> \
-  [--acknowledge-uncertainty "<what you inspected>"] [--state-dir <canonical path>]
-```
-
-1. It takes the state-directory lease exactly once. A held, stale or malformed lease refuses immediately; repair never clears or takes one over. Clear a stale lease yourself only by the [stranded-lock procedure](../docs/coordinator/issue-activity.md#stranded-lock), with launches and competing recovery quiet.
-2. Under the lease it freshly reloads the selected record and every other recognized record in the directory, then reads the issue's complete current labels. A saved task's labels are never replayed: only current facts decide, and every retry (at most one, inside a fixed 10-second budget) reloads both again.
-3. It removes the label only when the selected record is a saved terminal engine outcome, an Explore record with final-end evidence (`finalEndedAt`) or a record with trustworthy [operator-abandonment evidence](../docs/coordinator/issue-activity.md#repair-after-abandonment), with a valid source association, activity enabled and a consistent current attempt, and no other record is unresolved (running, corrupt, mismatched, unassociated legacy, or Explore without final-end evidence or abandonment). A missing or already-correct label is a verified no-op. Only the named label is changed; unrelated and concurrently added labels stay.
-
-It refuses a running or unrecognized record, an Explore record with neither final-end evidence nor trustworthy abandonment (a crashed or legacy one), a record whose abandonment evidence is corrupt, ambiguous or about another execution, unassociated legacy records, skipped activity, corrupt or ambiguous identity, and a selection that changes while it runs. It never abandons, resumes, terminates descendants, deletes retained work, publishes reports or rewrites an outcome, and `status` stays read-only. Supported recovery (`--resume-checks`) may be used first, under its existing guards, and needs no abandonment. An unresolved crash that cannot be recovered is first explicitly abandoned ([above](#abandoning-a-stranded-execution)); the repair is then requested separately, needs no `--acknowledge-uncertainty` (your attested abandonment is the evidence, recorded as `basis: "operator-abandonment"` in the repair event), and still refuses while any other record is unresolved. Abandonment never repairs a label, and a repair never abandons.
-
-A terminal engine outcome alone does not prove the process finished cleanup. For an engine record, repair requires the execution's diagnostics to record that the process ended; without that record it refuses until you have inspected and stopped any remaining work and pass `--acknowledge-uncertainty` with a note, which is saved in the record's bounded `activity-repair` event. State changes only by that bookkeeping: `activity.sync` (with `source: "repair"`) and one `activity-repair` event per finished attempt.
-
-Exit 0 means the label is confirmed absent (`confirmed`) or was already (`unchanged`). Exit 1 is a refusal, `failed` or `unknown` (an effect may have happened and could not be confirmed, or its confirmation could not be saved); none of these changes a lifecycle fact, and an unsaved confirmation is never claimed. Run the command again later: a delayed request already accepted by GitHub cannot be fenced, so a stale label can reappear until it settles, and a fresh repair converges from then-current facts. The writer credential rule is the run's (`FACTORY_WRITER_TOKEN`, otherwise your `gh` login), host-side only. Repair does not require the current credential mode or login to match the identity saved with the execution (a token may have changed since): the identity it ran under is recorded in its `activity.sync` diagnostic and `activity-repair` event, and the saved `writerIdentity` is left alone.
+There is no repair command: the activity labels never gate execution, so a stale one is corrected by hand. After `status` shows the execution ended (a saved terminal engine outcome, or an Explore record with final-end evidence), or after you [abandon](#abandoning-a-stranded-execution) it, remove the stale `agent:in-progress` label from its source issue in GitHub, and add or remove `agent:needs-attention` to match the outcome. The coordinator's warning and the Actions summary name the label to correct. Check first that no other execution of the same issue is running, because one label per issue serves every managed execution. A request GitHub already accepted can still land afterwards, so check the label again once effects settle. Details: [manual label repair](../docs/coordinator/issue-activity.md#manual-label-repair).
 
 ## Recovery
 
@@ -223,11 +208,9 @@ pull request state.
 For a failed publication that needs operator action, the coordinator clears
 `agent:in-progress` and sets `agent:needs-attention` when its writer can still
 access GitHub. [Create both activity labels once per repository](../docs/coordinator/issue-activity.md#what-the-label-means).
-If label reconciliation fails, use the task-specific
-`repair-activity` command in the Actions summary on the factory host after
-verifying the execution stopped. For unattended repair, point
-`FACTORY_WRITER_TOKEN_FILE` at the private writer credential file when running
-the printed command.
+If label reconciliation fails, the Actions summary names the stale labels:
+after `status` shows the execution ended, or after `abandon`, correct them by
+hand in GitHub ([Removing a stale activity label](#removing-a-stale-activity-label)).
 
 | Situation                                                        | Command                                         | Notes                                                                                                                                      |
 | ---------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -236,6 +219,7 @@ the printed command.
 | Failed `--review-pr` run                                         | a fresh `--review-pr` run                       | Not resumable; use a new `--branch` and task id.                                                                                           |
 | Stale `active-task.lock`                                         | remove by hand, only when safe                  | See above, [the stranded-lock steps](../docs/coordinator/issue-activity.md#stranded-lock) and [Abandon](#abandoning-a-stranded-execution). |
 | Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
+| Stale `agent:in-progress` or `agent:needs-attention` label       | edit the labels in GitHub                       | After `status` shows the end, or after `abandon`; see [Removing a stale activity label](#removing-a-stale-activity-label).                 |
 
 A run that was abandoned is never recovered: `--resume-checks` refuses it before anything is reopened. A new deliberate execution needs a new task id.
 

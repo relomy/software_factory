@@ -39,7 +39,10 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
     summary,
     /After `status` shows execution `github-owner-repo-issue-29` ended \(or after `abandon`\), remove its stale `agent:in-progress` label in GitHub/
   );
-  assert.doesNotMatch(summary, /repair-activity|--unattended|--writer|```/);
+  assert.doesNotMatch(
+    summary,
+    /coordinator\/cli\.ts|--unattended|--writer|```/
+  );
   assert.doesNotMatch(
     summary,
     /sensitive content|secret credential|private\/host/
