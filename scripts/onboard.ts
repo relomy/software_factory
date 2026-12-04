@@ -18,10 +18,15 @@ import {
   parseAppKey,
 } from "../coordinator/writer-access.mjs";
 import { fixPieces } from "./onboard/fix.ts";
+import { assessForwarder } from "./onboard/forwarder.ts";
 
 export type OnboardMode = "check" | "fix";
 export type PieceName =
-  "app-installation" | "factory-config" | "request-labels" | "dispatch-secret";
+  | "app-installation"
+  | "factory-config"
+  | "request-labels"
+  | "dispatch-secret"
+  | "forwarder-workflow";
 export type PieceStatus = "present" | "missing" | "fixed" | "blocked";
 
 export interface Piece {
@@ -133,7 +138,11 @@ async function installationPiece(
   };
 }
 
-async function factoryConfig(repository: string, gh: Gh): Promise<Piece> {
+// The piece, and the default branch's commit it was read at, which the forwarder is read at too.
+async function factoryConfig(
+  repository: string,
+  gh: Gh
+): Promise<{ piece: Piece; sha: string }> {
   const { sha } = await api<{ sha: string }>(
     gh,
     `repos/${repository}/commits/HEAD`
@@ -158,16 +167,22 @@ async function factoryConfig(repository: string, gh: Gh): Promise<Piece> {
     if (!(error instanceof FactoryConfigError)) throw error;
     // Never generated: the repository's configuration is the operator's decision.
     return {
-      piece: "factory-config",
-      status: "missing",
-      detail: error.message,
-      hint: `Write a valid .factory.json on ${repository}'s default branch: ${TARGET_REPOS_DOC}`,
+      piece: {
+        piece: "factory-config",
+        status: "missing",
+        detail: error.message,
+        hint: `Write a valid .factory.json on ${repository}'s default branch: ${TARGET_REPOS_DOC}`,
+      },
+      sha,
     };
   }
   return {
-    piece: "factory-config",
-    status: "present",
-    detail: `.factory.json at ${sha.slice(0, 7)} is valid`,
+    piece: {
+      piece: "factory-config",
+      status: "present",
+      detail: `.factory.json at ${sha.slice(0, 7)} is valid`,
+    },
+    sha,
   };
 }
 
@@ -232,15 +247,18 @@ async function assess(
   const pieces: Piece[] = [installation.piece];
   if (installation.piece.status !== "present")
     return { pieces, stopped: true, mint, labels: [] };
-  pieces.push(await factoryConfig(repository, gh));
-  if (pieces[1]?.status !== "present")
+  const config = await factoryConfig(repository, gh);
+  pieces.push(config.piece);
+  if (config.piece.status !== "present")
     return { pieces, stopped: true, mint, labels: [] };
   const labels = await missingLabels(repository, gh);
+  const forwarder = await assessForwarder(repository, config.sha, gh);
   pieces.push(
     requestLabels(repository, labels),
-    await dispatchSecret(repository, gh)
+    await dispatchSecret(repository, gh),
+    forwarder.piece
   );
-  return { pieces, stopped: false, mint, labels };
+  return { pieces, stopped: false, mint, labels, forwarder: forwarder.state };
 }
 
 export async function onboard(
@@ -248,7 +266,10 @@ export async function onboard(
   mode: OnboardMode,
   deps: { gh: Gh; fetch: Fetch }
 ): Promise<Report> {
-  const { pieces, stopped, mint, labels } = await assess(repository, deps);
+  const { pieces, stopped, mint, labels, forwarder } = await assess(
+    repository,
+    deps
+  );
   if (mode === "check" || stopped) return { repository, mode, pieces, stopped };
   return {
     repository,
@@ -257,6 +278,7 @@ export async function onboard(
       gh: deps.gh,
       mint,
       labels,
+      ...(forwarder ? { forwarder } : {}),
     }),
     stopped,
   };

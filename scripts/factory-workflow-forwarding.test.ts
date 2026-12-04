@@ -65,9 +65,11 @@ test("the validation step checks the shape of a forwarded request, not the pair"
   assert.ok(!accepts("relomy/dk_dashboard", "abandon"));
 });
 
+// The forwarder's own events (`issues`, `pull_request`) and the workflow's own label trigger (`pull_request_target`).
 test("the workflow takes forwarded requests only from workflow dispatch", () => {
   for (const [repository, operation] of forwarded)
-    assert.ok(!accepts(repository, operation, "pull_request_target"));
+    for (const event of ["issues", "pull_request", "pull_request_target"])
+      assert.ok(!accepts(repository, operation, event), event);
 });
 
 test("the workflow names no forwarded repository or its variables", () => {

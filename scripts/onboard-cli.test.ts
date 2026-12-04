@@ -40,6 +40,7 @@ test("--check exits zero and prints every piece present for an onboarded reposit
     "factory-config",
     "request-labels",
     "dispatch-secret",
+    "forwarder-workflow",
   ])
     assert.match(run.output, new RegExp(`present\\s+${piece}`, "u"));
   assertNoWrites(run);
@@ -88,9 +89,11 @@ test("no secret value reaches the output or a gh argument", async (t) => {
   for (const args of [
     [repository, "--check"],
     [repository, "--check", "--json"],
+    // Fix mode opens the forwarder pull request with an App installation token.
+    [repository, "--json"],
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Each run has its own fakes.
-    const run = await cli(t, args);
+    const run = await cli(t, args, { forwarder: undefined });
     const secrets = [...run.app.tokens, ...run.app.jwts];
     assert.ok(secrets.length > 0, "the App fake minted a token");
     const argv = run.gh.calls.map((call) => call.args.join(" ")).join("\n");

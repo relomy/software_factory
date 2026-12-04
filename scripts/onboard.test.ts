@@ -1,8 +1,13 @@
 // The onboarding command's read-only `--check` report, driven over the gh fake and the GitHub App fake.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertNoWrites, repository, served } from "./onboard-fixture.ts";
-import { onboard } from "./onboard.ts";
+import {
+  assertNoWrites,
+  repository,
+  served,
+  TEMPLATE,
+} from "./onboard-fixture.ts";
+import { onboard, reportPasses } from "./onboard.ts";
 
 test("check reports every piece of an onboarded repository present, with zero writes", async (t) => {
   const fixture = await served(t);
@@ -16,6 +21,7 @@ test("check reports every piece of an onboarded repository present, with zero wr
       { piece: "factory-config", status: "present" },
       { piece: "request-labels", status: "present" },
       { piece: "dispatch-secret", status: "present" },
+      { piece: "forwarder-workflow", status: "present" },
     ]
   );
   assert.equal(report.stopped, false);
@@ -114,6 +120,59 @@ test("check reports missing request labels and a missing dispatch secret with fi
   assert.match(
     secret?.hint ?? "",
     /gh secret set FACTORY_DISPATCH_TOKEN --repo relomy\/served/u
+  );
+  assertNoWrites(fixture);
+});
+
+for (const { name, forwarder, detail } of [
+  { name: "a missing", forwarder: undefined, detail: /does not exist/u },
+  {
+    // The pre-switch forwarder: `pull_request_target` and a hard-coded target.
+    name: "a stale",
+    forwarder: TEMPLATE.replace(
+      "  pull_request:\n",
+      "  pull_request_target:\n"
+    ),
+    detail: /differs from the template/u,
+  },
+]) {
+  test(`check reports ${name} forwarder workflow with a fix hint, with zero writes`, async (t) => {
+    const fixture = await served(t, { forwarder });
+
+    const report = await onboard(repository, "check", fixture);
+
+    const piece = report.pieces.find(
+      ({ piece: name_ }) => name_ === "forwarder-workflow"
+    );
+    assert.equal(piece?.status, "missing");
+    assert.match(
+      piece?.detail ?? "",
+      /\.github\/workflows\/factory-dispatch\.yml/u
+    );
+    assert.match(piece?.detail ?? "", detail);
+    assert.match(piece?.hint ?? "", /npm run onboard -- relomy\/served/u);
+    assert.equal(reportPasses(report), false);
+    assertNoWrites(fixture);
+  });
+}
+
+test("check reports an open onboarding pull request instead of the forwarder fix, with zero writes", async (t) => {
+  const fixture = await served(t, {
+    forwarder: undefined,
+    branches: { "factory/onboard-forwarder": TEMPLATE },
+    pulls: ["factory/onboard-forwarder"],
+  });
+
+  const report = await onboard(repository, "check", fixture);
+
+  const piece = report.pieces.find(
+    ({ piece: name }) => name === "forwarder-workflow"
+  );
+  assert.equal(piece?.status, "missing");
+  assert.match(piece?.detail ?? "", /onboarding pull request #10 is open/u);
+  assert.match(
+    piece?.hint ?? "",
+    /merge https:\/\/github\.com\/relomy\/served\/pull\/10/u
   );
   assertNoWrites(fixture);
 });

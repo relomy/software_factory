@@ -1,10 +1,12 @@
 // Fix mode of the onboarding command, private to `scripts/onboard.ts`: it turns each missing piece of the assessment
 // into a write, and reports the piece as fixed, or blocked with the reason. Identities follow #672: the App
-// installation token creates labels (create only, never rename or delete); the operator's gh sets the secret.
+// installation token creates labels (create only, never rename or delete); the operator's gh sets the secret; the
+// forwarder is committed by the operator and its pull request opened by the App (`./forwarder.ts`).
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Gh, Mint, Piece } from "../onboard.ts";
+import { openForwarderPullRequest, type ForwarderState } from "./forwarder.ts";
 
 async function createLabels(
   repository: string,
@@ -89,7 +91,12 @@ async function setDispatchSecret(repository: string, gh: Gh): Promise<Piece> {
 export async function fixPieces(
   repository: string,
   pieces: Piece[],
-  { gh, mint, labels }: { gh: Gh; mint: Mint; labels: string[] }
+  {
+    gh,
+    mint,
+    labels,
+    forwarder,
+  }: { gh: Gh; mint: Mint; labels: string[]; forwarder?: ForwarderState }
 ) {
   const fixed: Piece[] = [];
   for (const piece of pieces) {
@@ -99,6 +106,11 @@ export async function fixPieces(
       fixed.push(await createLabels(repository, labels, { gh, mint }));
     else if (piece.piece === "dispatch-secret")
       fixed.push(await setDispatchSecret(repository, gh));
+    // Without state the assessment found an open onboarding pull request: nothing to write.
+    else if (piece.piece === "forwarder-workflow" && forwarder)
+      fixed.push(
+        await openForwarderPullRequest(repository, forwarder, { gh, mint })
+      );
     else fixed.push(piece);
     // oxlint-enable eslint/no-await-in-loop
   }

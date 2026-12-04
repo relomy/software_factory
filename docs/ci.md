@@ -230,12 +230,7 @@ gh read pull request; request-id=<id>`. Quote the request ID to GitHub Support
 to find the request. No token, header or response body is printed, and no
 further GitHub call is made.
 
-A Dashboard sender for `review` uses `pull_request_target` with the `labeled`
-type, so the workflow and its secret come from the default branch. It checks out
-nothing, needs no `GITHUB_TOKEN` permissions, forwards only when the sender is
-the repository owner and the head repository is the Dashboard repository, and
-sends the pull request number. For `explore` it uses `issues` with the
-`labeled` type, as for `implement`.
+The Dashboard sender is the [forwarder](#forwarder).
 
 On the runner, provision a dedicated clean checkout of Dashboard on local
 `main` with `https://github.com/relomy/dk_dashboard.git` as its sole origin
@@ -285,9 +280,7 @@ label requires. The App's installation already grants that permission. The
 coordinator mints a fresh token scoped to DK Results with the operation's
 permissions in the table. A missing installation or invalid configuration refuses the forwarded
 request before the label is consumed.
-The DK Results sender uses `issues` for Implement and Explore, and
-`pull_request_target` for Review from a same-repository head. DK Results is
-public, so its sender never checks out pull request code. DK Results has no
+The DK Results sender is the [forwarder](#forwarder). DK Results has no
 browser target, so its Review runs without the browser.
 Provision the separate Software Factory Actions write credential in the DK
 Results Actions secret `FACTORY_DISPATCH_TOKEN`. Check the runner has `uv`,
@@ -303,24 +296,63 @@ from the owner before it consumes the label. To exercise automatic
 forwarding instead, remove and reapply the label after both workflows and
 credentials are in place.
 
+#### Forwarder
+
+A source repository forwards its request labels with one workflow, <!-- docs-paths: ignore-next-line -->
+`.github/workflows/factory-dispatch.yml`, a copy of the canonical template
+`scripts/onboard/factory-dispatch.yml`. Onboarding adds it by pull request, and
+`--check` flags a copy that differs from the template. A test fails if this
+description and the template disagree.
+
+| Event          | Label             | `operation` |
+| -------------- | ----------------- | ----------- |
+| `issues`       | `agent:implement` | `implement` |
+| `issues`       | `agent:explore`   | `explore`   |
+| `pull_request` | `agent:review`    | `review`    |
+
+Each event is of the `labeled` type, and a label on an issue that is a pull
+request is not forwarded. The forwarder runs only when the sender is the
+repository owner, and for `pull_request` only from a same-repository head:
+GitHub gives fork pull requests no secrets, and the forwarder never checks out
+or runs pull request code. It has no `GITHUB_TOKEN` permissions. It dispatches
+`factory.yml` on `main` with the `FACTORY_DISPATCH_TOKEN` secret and the inputs
+above: `target_repo` is the repository it runs in, read from the workflow
+context, so the template names no repository.
+
 #### Onboarding
 
-`npm run onboard -- <owner/repo>` fixes what is missing among the request labels
-and the dispatch secret, after the same assessment as the check below, and marks
-each piece it changed as fixed. The App installation token creates each missing
-`agent:*` request label; it never renames or deletes a label. The operator's `gh`
-sets `FACTORY_DISPATCH_TOKEN` from the shared
+Onboarding a source repository is installing the `relomy-factory` App on it,
+then running one command: `npm run onboard -- <owner/repo>`. The command needs
+a valid `.factory.json` on the default branch, which it never writes, and the
+shared [dispatch token file](#dispatch-token), created once for every
+repository.
+
+`npm run onboard -- <owner/repo>` fixes what is missing among the request
+labels, the dispatch secret and the forwarder, after the same assessment as the
+check below, and marks each piece it changed as fixed. The App installation
+token creates each missing `agent:*` request label; it never renames or deletes
+a label. The operator's `gh` sets `FACTORY_DISPATCH_TOKEN` from the shared
 [dispatch token file](#dispatch-token), passing the value on stdin, never in
 argv, and never printing it. A missing or group- or world-readable token file
-blocks the secret with an explanation; nothing is written to it. A second run
-changes nothing and reports every piece present. The preconditions are the
-check's: a missing installation or `.factory.json` stops the command before any
-write. The command exits non-zero when anything is blocked or still missing.
+blocks the secret with an explanation; nothing is written to it. For a missing
+or differing [forwarder](#forwarder), the operator's `gh` commits the template
+to the branch `factory/onboard-forwarder` through GitHub's contents API, so the
+operator is the commit's author and committer, and the App installation token,
+with Pull requests write only, opens the pull request, so the operator is
+notified. The App has no Workflows permission, so no App write touches
+`.github/workflows/`. Committing a workflow file needs the `workflow` scope on
+the operator's `gh` (`gh auth refresh -s workflow`). A branch an earlier run
+left is reused. While the onboarding pull request is open, the forwarder is
+reported missing with a link to it, and nothing is written. Merge it to finish.
+A second run changes nothing. The preconditions are the check's: a missing
+installation or `.factory.json` stops the command before any write. The command
+exits non-zero when anything is blocked or still missing.
 
 `npm run onboard -- <owner/repo> --check` reports, read-only, whether a source
 repository has each onboarding piece: the `relomy-factory` installation, a valid
-`.factory.json` on its default branch, the five `agent:*` request labels and the
-`FACTORY_DISPATCH_TOKEN` secret (by name; GitHub never returns its value). Each
+`.factory.json` on its default branch, the five `agent:*` request labels, the
+`FACTORY_DISPATCH_TOKEN` secret (by name; GitHub never returns its value) and a
+forwarder identical to the template. Each
 piece is present, missing or blocked, with a fix hint. A missing installation or
 `.factory.json` stops the check before anything else is read. The command reads
 the App settings from the `FACTORY_APP_*` variables above with the operator's

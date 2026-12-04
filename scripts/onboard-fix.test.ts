@@ -99,7 +99,7 @@ test("a second fix run makes no writes and reports every piece present", async (
   const first = await onboard(repository, "fix", fixture);
   assert.deepEqual(
     first.pieces.map(({ status }) => status),
-    ["present", "present", "fixed", "fixed"]
+    ["present", "present", "fixed", "fixed", "present"]
   );
   forgetCalls(fixture);
 
@@ -112,6 +112,7 @@ test("a second fix run makes no writes and reports every piece present", async (
       { piece: "factory-config", status: "present" },
       { piece: "request-labels", status: "present" },
       { piece: "dispatch-secret", status: "present" },
+      { piece: "forwarder-workflow", status: "present" },
     ]
   );
   assert.equal(reportPasses(second), true);
@@ -154,6 +155,8 @@ test("the dispatch token never reaches the report, gh argv or the App, and no fi
     "onboard-fix.test.ts",
     "onboard-cli.test.ts",
     "onboard.test.ts",
+    "onboard-forwarder.test.ts",
+    "onboard/factory-dispatch.yml",
   ])
     assert.doesNotMatch(
       // oxlint-disable-next-line eslint/no-await-in-loop -- A handful of small files.
