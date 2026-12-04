@@ -92,8 +92,19 @@ async function request(
   return { app, run, calls };
 }
 
-for (const operation of ["explore", "implement", "review"]) {
-  test(`DK Results consumes a current owner ${operation} request with only Contents read and Issues write`, async (t) => {
+// The label is deleted from the request's target: an issue (Implement, Explore) needs Issues write, and a pull
+// request (Review) also Pull requests write.
+const issueTarget = { contents: "read", issues: "write" };
+for (const [operation, permissions, scope] of [
+  ["explore", issueTarget, "Contents read and Issues write"],
+  ["implement", issueTarget, "Contents read and Issues write"],
+  [
+    "review",
+    { ...issueTarget, pull_requests: "write" },
+    "Contents read, Issues write and Pull requests write",
+  ],
+] as const) {
+  test(`DK Results consumes a current owner ${operation} request with only ${scope}`, async (t) => {
     const { app, run, calls } = await request(
       t,
       {},
@@ -113,13 +124,12 @@ for (const operation of ["explore", "implement", "review"]) {
       ...reads,
       `DELETE ${endpoint}/labels/agent:${operation}`,
     ]);
-    assert.deepEqual(
-      app.requests.find(({ method }) => method === "POST")?.body,
-      {
-        repositories: ["dk_results"],
-        permissions: { contents: "read", issues: "write" },
-      }
-    );
+    const body = app.requests.find(({ method }) => method === "POST")?.body;
+    assert.deepEqual(body, { repositories: ["dk_results"], permissions });
+    const sent = JSON.stringify(body);
+    for (const secret of [app.keyPem, ...app.jwts, ...app.tokens])
+      assert.ok(!sent.includes(secret));
+    assert.doesNotMatch(sent, /PRIVATE KEY|ghs_|Bearer/u);
     assert.deepEqual(app.violations, []);
   });
 }
