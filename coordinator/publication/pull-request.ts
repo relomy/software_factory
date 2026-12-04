@@ -238,13 +238,19 @@ export async function publishDraftPullRequest({
     );
   }
   if (!pullRequest) {
+    // An implemented result always carries both (task-validation.ts), but a saved run is not checked for them on load.
+    const { prTitle, prBody } = state;
+    if (typeof prTitle !== "string" || typeof prBody !== "string")
+      throw new Error(
+        "Publication requires the run's pull request title and body"
+      );
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
-      title: state.prTitle as string,
+      title: prTitle,
       body: pullRequestBody({
-        prBody: state.prBody as string,
+        prBody,
         task,
         closes,
         startingCommit: state.startingCommit,
