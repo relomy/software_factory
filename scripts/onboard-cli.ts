@@ -1,18 +1,25 @@
 // `npm run onboard -- <owner/repo> [--check] [--json]`: fixes what is missing (or, with `--check`, only reports it),
 // prints the onboarding report (`scripts/onboard.ts`) and sets the exit code: 0 when every piece is present or fixed,
-// 1 when any is missing or blocked, 2 for a usage error.
+// 1 when any is missing or blocked, 2 for a usage error. `npm run onboard -- --refresh-secrets [--json]` re-sets the
+// dispatch secret on every Served repository with a forwarder: 0 unless anything is blocked.
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createGhRunner } from "../coordinator/gh.ts";
 import {
   onboard,
+  refreshPasses,
+  refreshSecrets,
   reportPasses,
   type Fetch,
   type Gh,
+  type RefreshReport,
   type Report,
 } from "./onboard.ts";
 
-const USAGE = "Usage: npm run onboard -- <owner/repo> [--check] [--json]\n";
+const USAGE =
+  "Usage: npm run onboard -- <owner/repo> [--check] [--json]\n       npm run onboard -- --refresh-secrets [--json]\n";
+const STOPPED =
+  "stopped: fix the first problem above, then run the command again";
 
 function format({ repository, mode, pieces, stopped }: Report) {
   const lines = [`Onboarding ${mode} for ${repository}`];
@@ -20,10 +27,22 @@ function format({ repository, mode, pieces, stopped }: Report) {
     lines.push(`${status.padEnd(8)} ${piece}: ${detail}`);
     if (hint) lines.push(`         fix: ${hint}`);
   }
-  if (stopped)
-    lines.push(
-      "stopped: fix the first problem above, then run the command again"
-    );
+  if (stopped) lines.push(STOPPED);
+  return `${lines.join("\n")}\n`;
+}
+
+function formatRefresh({ repositories, stopped }: RefreshReport) {
+  const lines = ["Onboarding refresh-secrets for the Served repositories"];
+  for (const { repository, onboarded, piece } of repositories) {
+    const status = onboarded ? piece.status.padEnd(8) : "not onboarded";
+    lines.push(`${status} ${repository}: ${piece.detail}`);
+    if (piece.hint) lines.push(`         fix: ${piece.hint}`);
+  }
+  if (stopped) {
+    lines.push(`blocked  ${stopped.piece}: ${stopped.detail}`);
+    if (stopped.hint) lines.push(`         fix: ${stopped.hint}`);
+    lines.push(STOPPED);
+  } else if (!repositories.length) lines.push("no Served repository found");
   return `${lines.join("\n")}\n`;
 }
 
@@ -33,6 +52,21 @@ export async function runOnboardCli(
 ) {
   const flags = args.filter((arg) => arg.startsWith("--"));
   const [repository, ...extra] = args.filter((arg) => !arg.startsWith("--"));
+  const json = flags.includes("--json");
+  if (flags.includes("--refresh-secrets")) {
+    if (
+      repository ||
+      flags.some((flag) => !["--refresh-secrets", "--json"].includes(flag))
+    ) {
+      write(USAGE);
+      return 2;
+    }
+    const report = await refreshSecrets({ gh, fetch });
+    write(
+      json ? `${JSON.stringify(report, undefined, 2)}\n` : formatRefresh(report)
+    );
+    return refreshPasses(report) ? 0 : 1;
+  }
   if (
     !repository ||
     !/^[\w.-]+\/[\w.-]+$/u.test(repository) ||
@@ -47,11 +81,7 @@ export async function runOnboardCli(
     flags.includes("--check") ? "check" : "fix",
     { gh, fetch }
   );
-  write(
-    flags.includes("--json")
-      ? `${JSON.stringify(report, undefined, 2)}\n`
-      : format(report)
-  );
+  write(json ? `${JSON.stringify(report, undefined, 2)}\n` : format(report));
   return reportPasses(report) ? 0 : 1;
 }
 

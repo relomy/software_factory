@@ -4,22 +4,22 @@
 //
 // `gh` is the operator's gh runner (the real runner or `fakeGh`) and `fetch` the GitHub App API transport (the real
 // fetch or `fakeGithubApp`). One assessment of what is missing feeds every mode; `check` writes nothing, and `fix`
-// writes each missing piece it can (`scripts/onboard/fix.ts`). The App settings are the Software Factory repository
-// variables the factory workflow uses, read with the operator's gh.
-import { readFile } from "node:fs/promises";
+// writes each missing piece it can (`scripts/onboard/fix.ts`). `refreshSecrets({ gh, fetch })` runs the same
+// assessment over each of the operator's repositories and re-sets the dispatch secret on the Served ones with a
+// forwarder (`scripts/onboard/refresh.ts`).
 import {
   FactoryConfigError,
   loadFactoryConfig,
   type ReadFileAtCommit,
 } from "../coordinator/factory-config.ts";
-import {
-  APP_NOT_INSTALLED,
-  mintInstallationToken,
-  parseAppKey,
-} from "../coordinator/writer-access.mjs";
+import type { mintInstallationToken } from "../coordinator/writer-access.mjs";
 import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";
-import { assessActionsPolicy, type AppActor } from "./onboard/policy.ts";
+import { appInstallation } from "./onboard/installation.ts";
+import { assessActionsPolicy } from "./onboard/policy.ts";
+import { refreshAll, type RefreshReport } from "./onboard/refresh.ts";
+
+export type { RefreshReport };
 
 export type OnboardMode = "check" | "fix";
 export type PieceName =
@@ -71,78 +71,6 @@ const DISPATCH_TOKEN_FILE = "~/.config/software-factory/dispatch-token";
 
 async function api<T>(gh: Gh, path: string, ...flags: string[]) {
   return JSON.parse(await gh(["api", path, ...flags])) as T;
-}
-
-async function appInstallation(
-  repository: string,
-  { gh, fetch }: { gh: Gh; fetch: Fetch }
-): Promise<{ piece: Piece; mint: Mint; app?: AppActor }> {
-  const variables = JSON.parse(
-    await gh([
-      "variable",
-      "list",
-      "--repo",
-      FACTORY_REPOSITORY,
-      "--json",
-      "name,value",
-    ])
-  ) as { name: string; value: string }[];
-  const variable = (name: string) =>
-    variables.find((entry) => entry.name === name)?.value ?? "";
-  const slug = variable("FACTORY_APP_SLUG");
-  const keyFile = variable("FACTORY_APP_KEY_FILE");
-  // The App as an Actions policy's actors name it, from the latest mint.
-  let app: AppActor | undefined;
-  const mint: Mint = async (permissions) => {
-    const minted = await mintInstallationToken({
-      key: parseAppKey(await readFile(keyFile, "utf8")),
-      settings: {
-        keyFile,
-        clientId: variable("FACTORY_APP_CLIENT_ID"),
-        slug,
-        permissions,
-      },
-      repository,
-      fetch,
-    });
-    const { installationId, appId } = minted;
-    app = { slug, installationId, ...(appId ? { appId } : {}) };
-    return minted.token;
-  };
-  const piece = await installationPiece(repository, slug, mint);
-  return { piece, mint, ...(app ? { app } : {}) };
-}
-
-async function installationPiece(
-  repository: string,
-  slug: string,
-  mint: Mint
-): Promise<Piece> {
-  try {
-    // The narrowest permission: the token is never used, only the lookup it requires.
-    await mint({ metadata: "read" });
-  } catch (error) {
-    // The minting module's errors name a stage and a closed reason, never a token or key.
-    const detail = (error as Error).message;
-    if ((error as { code?: unknown }).code === APP_NOT_INSTALLED)
-      return {
-        piece: "app-installation",
-        status: "missing",
-        detail,
-        hint: `Install ${slug} on ${repository}: https://github.com/apps/${slug}/installations/new`,
-      };
-    return {
-      piece: "app-installation",
-      status: "blocked",
-      detail,
-      hint: `Check the App settings FACTORY_APP_CLIENT_ID, FACTORY_APP_SLUG and FACTORY_APP_KEY_FILE in ${FACTORY_REPOSITORY}'s Actions variables`,
-    };
-  }
-  return {
-    piece: "app-installation",
-    status: "present",
-    detail: `${slug} is installed on ${repository}`,
-  };
 }
 
 // The piece, and the default branch's commit it was read at, which the forwarder is read at too.
@@ -268,6 +196,11 @@ async function assess(
   );
   return { pieces, stopped: false, mint, labels, forwarder: forwarder.state };
 }
+
+// Re-sets the dispatch secret on every Served repository with a forwarder, from the shared dispatch token file.
+export const refreshSecrets = (deps: { gh: Gh; fetch: Fetch }) =>
+  refreshAll(deps, assess);
+export { refreshPasses } from "./onboard/refresh.ts";
 
 export async function onboard(
   repository: string,

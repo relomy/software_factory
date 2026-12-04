@@ -392,8 +392,10 @@ To create it, open
 <https://github.com/settings/personal-access-tokens/new>, choose resource owner
 `relomy`, repository access "Only select repositories" with
 `relomy/software_factory`, and repository permission Actions: read and write.
-Pick an expiry. Generate the token, then save it without echoing it to the
-terminal or shell history, for example:
+Choose **No expiration**: a fine-grained owner token on a personal account may
+be non-expiring, and its only access is starting this repository's workflows.
+Generate the token, then save it without echoing it to the terminal or shell
+history, for example:
 
 ```sh
 mkdir -p ~/.config/software-factory
@@ -401,14 +403,30 @@ install -m 600 /dev/null ~/.config/software-factory/dispatch-token
 pbpaste > ~/.config/software-factory/dispatch-token
 ```
 
-To renew it before it expires, regenerate the token on its settings page
+To rotate it, after a suspected leak or as a deliberate rotation, regenerate
+the token on its settings page
 (<https://github.com/settings/personal-access-tokens>) and overwrite the file
-the same way; the mode stays 0600. Then re-set the secret on each onboarded
-repository, because `npm run onboard` sets the secret only where it is missing:
+the same way; the mode stays 0600. Then re-set the secret on every onboarded
+repository, because `npm run onboard -- <owner/repo>` sets it only where it is
+missing:
 
 ```sh
-gh secret set FACTORY_DISPATCH_TOKEN --repo <owner/repo> < ~/.config/software-factory/dispatch-token
+npm run onboard -- --refresh-secrets
 ```
+
+The command lists the operator's own non-archived repositories with the
+operator's `gh` and assesses each as the check above does, to find the served
+ones: the App installed and a valid `.factory.json` on the default branch.
+Every App installation token is scoped to one repository, so the App does not
+list its installation's repositories. On each served repository whose
+forwarder matches the template, the operator's `gh` re-sets
+`FACTORY_DISPATCH_TOKEN` from the token file, the value on stdin. A served
+repository whose forwarder is missing or differs is listed as not onboarded,
+with the fix hint, and its secret is left alone; every other repository is left
+out of the report. A missing or group- or world-readable token file stops the
+command with an explanation before any repository is listed, and a failing App
+installation lookup stops it where it fails. The command exits
+non-zero when anything is blocked; `--json` prints the report as JSON.
 
 ### Request labels
 

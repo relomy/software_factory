@@ -42,14 +42,14 @@ async function createLabels(
 
 const DISPATCH_SECRET = "FACTORY_DISPATCH_TOKEN";
 const TOKEN_FILE = "~/.config/software-factory/dispatch-token";
-const CREATE_TOKEN = `Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new (resource owner relomy, only relomy/software_factory, repository permission Actions: read and write), save it to ${TOKEN_FILE}, run chmod 600 ${TOKEN_FILE}, then run this command again; docs/ci.md explains creating and renewing it`;
+const CREATE_TOKEN = `Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new (resource owner relomy, only relomy/software_factory, repository permission Actions: read and write, no expiration), save it to ${TOKEN_FILE}, run chmod 600 ${TOKEN_FILE}, then run this command again; docs/ci.md explains creating and rotating it`;
 
 function blocked(detail: string, hint: string): Piece {
   return { piece: "dispatch-secret", status: "blocked", detail, hint };
 }
 
 // The shared dispatch token file, or why it cannot be used. Owner-only, like an SSH key, and never echoed.
-async function dispatchToken() {
+export async function dispatchToken() {
   const file = join(homedir(), ".config", "software-factory", "dispatch-token");
   let mode: number;
   try {
@@ -67,8 +67,11 @@ async function dispatchToken() {
   return value ? { value } : blocked(`${TOKEN_FILE} is empty`, CREATE_TOKEN);
 }
 
-// The value goes to gh on stdin only: never in argv, never in the report.
-async function setDispatchSecret(repository: string, gh: Gh): Promise<Piece> {
+// The value goes to gh on stdin only: never in argv, never in the report. `./refresh.ts` re-sets it the same way.
+export async function setDispatchSecret(
+  repository: string,
+  gh: Gh
+): Promise<Piece> {
   const token = await dispatchToken();
   if (!("value" in token)) return token;
   try {
