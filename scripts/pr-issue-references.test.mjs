@@ -7,6 +7,7 @@ import {
   checkIssueReferences,
   main,
   parseIssueReferences,
+  unmarkedReferenceMessage,
 } from "./pr-issue-references.mjs";
 
 test("accepts closing keywords and explicit non-closing markers in any case", async () => {
@@ -81,6 +82,43 @@ test("accepts a colon and emphasis around markers", () => {
   assert.deepEqual(
     parseIssueReferences("Related: #6").map(({ marked }) => marked),
     [false]
+  );
+});
+
+const marks = (body) => parseIssueReferences(body).map(({ marked }) => marked);
+
+test("accepts the documented Blocked by line, with or without a colon", async () => {
+  assert.deepEqual(marks("Blocked by: #1"), [true]);
+  assert.deepEqual(marks("Blocked by #1"), [true]);
+  assert.deepEqual(marks("BLOCKED BY: #1\n**Blocked by:** #2"), [true, true]);
+  assert.deepEqual(
+    await checkIssueReferences("Blocked by: #1, #2.", async () => false),
+    []
+  );
+});
+
+test("accepts a comma-separated list after Blocked by, however long", () => {
+  assert.deepEqual(marks("Blocked by: #1, #2, #3"), [true, true, true]);
+  assert.deepEqual(marks("Blocked by #1, #2"), [true, true]);
+  assert.deepEqual(
+    marks("Blocked by: #505, #535, #536, #539, #1505, #1535, #1536."),
+    [true, true, true, true, true, true, true]
+  );
+});
+
+test("a list continues only after Blocked by and only on its line", () => {
+  // GitHub closes only the first issue of `Fixes #1, #2`, so closing keywords
+  // take no list; each reference repeats its keyword.
+  assert.deepEqual(marks("Fixes #1, #2"), [true, false]);
+  assert.deepEqual(marks("Refs #1, #2"), [true, false]);
+  assert.deepEqual(marks("Blocked by: #1. See #2"), [true, false]);
+  assert.deepEqual(marks("Blocked by: #1,\n#2"), [true, false]);
+});
+
+test("names Blocked by as a non-closing marker", () => {
+  assert.match(
+    unmarkedReferenceMessage(5),
+    /closing keyword \(Fixes\/Closes\/Resolves\) or an explicit non-closing marker \(Refs\/Part of\/Blocked by\)/
   );
 });
 
