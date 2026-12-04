@@ -29,7 +29,8 @@ import {
   initializeRunRepository,
   reconcileRunRepository,
   reopenRunRepository,
-} from "./run-repository.mjs";
+  type RunRepositoryMetadata,
+} from "./run-repository.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 // One non-null assertion, a link the types cannot express (a guard would be new behaviour):
@@ -160,12 +161,14 @@ export async function executeAdmittedRun(
       // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
       reopenRunRepository: (metadata: unknown, retainedRef: unknown) =>
         resumePublication
-          ? reopenRunRepository(metadata, {
+          ? reopenRunRepository(metadata as RunRepositoryMetadata, {
               git: hostGit,
               retainedRef,
               restoreTaskRef: true,
             })
-          : reconcileRunRepository(metadata, { git: hostGit }),
+          : reconcileRunRepository(metadata as RunRepositoryMetadata, {
+              git: hostGit,
+            }),
       intervention: options.intervention,
       ...(writers
         ? {

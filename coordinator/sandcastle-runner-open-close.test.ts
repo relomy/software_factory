@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
-import { initializeRunRepository } from "./run-repository.mjs";
+import { initializeRunRepository } from "./run-repository.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import {
   fakeSandbox,

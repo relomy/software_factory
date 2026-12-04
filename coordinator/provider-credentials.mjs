@@ -2,7 +2,7 @@
 import { constants } from "node:fs";
 import { lstat, open, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { containsPath } from "./run-repository.mjs";
+import { containsPath } from "./run-repository.ts";
 
 export const DISALLOWED_PROVIDER_ENV = [
   "OPENAI_API_KEY",

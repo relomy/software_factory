@@ -4,7 +4,10 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
-import { reopenRunRepository } from "./run-repository.mjs";
+import {
+  reopenRunRepository,
+  type RunRepositoryMetadata,
+} from "./run-repository.ts";
 
 interface PublicationState {
   currentHead?: string;
@@ -29,7 +32,7 @@ export function retainedPublicationCommit(state: PublicationState) {
   )
     return "unavailable for recovery";
   try {
-    reopenRunRepository(state.runRepository, {
+    reopenRunRepository(state.runRepository as RunRepositoryMetadata, {
       git: hostGit,
       full: false,
       retainedRef:

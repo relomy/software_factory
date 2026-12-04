@@ -21,7 +21,7 @@ import { runTask } from "../coordinator/engine.ts";
 import { acquireLease, releaseLease } from "../coordinator/lease.ts";
 import { runExploreCommand } from "../coordinator/explore.ts";
 import { SandcastlePhaseRunner } from "../coordinator/sandcastle-runner.ts";
-import { initializeRunRepository } from "../coordinator/run-repository.mjs";
+import { initializeRunRepository } from "../coordinator/run-repository.ts";
 import { hostGit } from "../coordinator/host-git.ts";
 import { gitChildEnv } from "../coordinator/git-env.ts";
 

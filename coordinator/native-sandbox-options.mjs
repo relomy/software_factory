@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { containsPath } from "./run-repository.mjs";
+import { containsPath } from "./run-repository.ts";
 
 // The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
 export function hostDarwinTempDirectory() {

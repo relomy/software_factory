@@ -377,10 +377,6 @@
   "coordinator/provider-credentials.mjs": {
     "typescript-only": 1
   },
-  "coordinator/publication-summary.test.ts": {
-    "typescript(no-unsafe-argument)": 8,
-    "typescript(no-unsafe-assignment)": 3
-  },
   "coordinator/push-diagnostics.mjs": {
     "typescript-only": 1
   },
@@ -449,7 +445,7 @@
     "typescript(no-unsafe-assignment)": 10,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 9,
-    "typescript(no-unsafe-return)": 2
+    "typescript(no-unsafe-return)": 1
   },
   "coordinator/run-flow-types.ts": {
     "quality(no-object-parameters)": 2
@@ -468,18 +464,10 @@
     "typescript(no-unsafe-assignment)": 4,
     "typescript(no-unsafe-member-access)": 3
   },
-  "coordinator/run-repository-phases.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/run-repository-reconcile.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/run-repository-verification.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/run-repository.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/run-repository.test.mjs": {

@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { initializeRunRepository } from "./run-repository.mjs";
+import { initializeRunRepository } from "./run-repository.ts";
 import { createGitPublisher } from "./publication.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { initializeRunRepository } from "./run-repository.mjs";
+import { initializeRunRepository } from "./run-repository.ts";
 
 // The gate supplies its own pre-push hook, so it proves the publication path honours a target repository's
 // pre-push gate without depending on this repository shipping one (#437). The hook is tracked in the approved
