@@ -15,10 +15,29 @@ const IMPLEMENT_PERMISSIONS = {
   issues: "write",
 };
 const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
-const OPERATION_PERMISSIONS: Record<string, Record<string, string>> = {
-  explore: REQUEST_PERMISSIONS,
-  run: IMPLEMENT_PERMISSIONS,
-  review: IMPLEMENT_PERMISSIONS,
+// A forwarded request's receiver deletes the request label from its target: an issue (Implement, Explore) needs
+// `issues: write`, and a pull request (Review) also `pull_requests: write`.
+const PULL_REQUEST_REQUEST_PERMISSIONS = {
+  ...REQUEST_PERMISSIONS,
+  pull_requests: "write",
+};
+interface OperationPermissions {
+  command: Record<string, string>;
+  forwardedRequest: Record<string, string>;
+}
+const OPERATION_PERMISSIONS: Record<string, OperationPermissions> = {
+  explore: {
+    command: REQUEST_PERMISSIONS,
+    forwardedRequest: REQUEST_PERMISSIONS,
+  },
+  run: {
+    command: IMPLEMENT_PERMISSIONS,
+    forwardedRequest: REQUEST_PERMISSIONS,
+  },
+  review: {
+    command: IMPLEMENT_PERMISSIONS,
+    forwardedRequest: PULL_REQUEST_REQUEST_PERMISSIONS,
+  },
 };
 
 export interface GithubAppFlags {
@@ -75,7 +94,9 @@ export function githubAppSettings(
     keyFile,
     clientId,
     slug,
-    permissions: forwardedRequest ? REQUEST_PERMISSIONS : permissions,
+    permissions: forwardedRequest
+      ? permissions.forwardedRequest
+      : permissions.command,
   };
 }
 

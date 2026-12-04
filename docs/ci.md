@@ -278,7 +278,10 @@ Install `relomy-factory` on DK Results and set the Software Factory repository
 variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
 to the App's client ID, slug and absolute private key path on the runner.
 The receiver mints a token scoped to DK Results with Contents read and Issues
-write to fetch main, check the request and consume its label. The coordinator
+write to fetch main, check the request and consume its label. For a Review the
+label is on a pull request, and removing it without Pull requests write failed
+with HTTP 403 (#695), so the receiver's Review token also requests it. The App's
+installation already grants it; only the receiver token's scope widens. The coordinator
 mints a fresh token scoped to DK Results with the operation's permissions in the
 table. A missing installation or invalid configuration refuses the forwarded
 request before the label is consumed.
