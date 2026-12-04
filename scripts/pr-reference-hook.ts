@@ -162,7 +162,8 @@ function ghIsPullRequest(): HookDependencies["isPullRequest"] {
           ));
         const token = await ghOutput(["auth", "token"], command.directory);
         return createIsPullRequest(
-          createApi({ GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token })
+          createApi({ GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token }),
+          { tokenSet: Boolean(token) }
         ) as (number: number) => Promise<boolean>;
       })();
       lookups.set(key, lookup);

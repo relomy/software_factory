@@ -27,7 +27,7 @@ GITHUB_REPOSITORY=relomy/software_factory GITHUB_TOKEN="$(gh auth token)" \
   node scripts/pr-issue-references.mjs --body-file draft.md
 ```
 
-`--body-file -` reads stdin. It exits non-zero and names each unmarked `#N`; a clean body exits 0. Only an unmarked `#N` needs the API (to tell a pull request from an issue), so `GITHUB_REPOSITORY` and `GITHUB_TOKEN` matter only then.
+`--body-file -` reads stdin. It exits non-zero and names each unmarked `#N`; a clean body exits 0. Only an unmarked `#N` needs the API (to tell a pull request from an issue), so `GITHUB_REPOSITORY` and `GITHUB_TOKEN` matter only then. Without `GITHUB_TOKEN`, a private repository answers 404 (or 401/403) for its own issues, so the error says the token is unset and gives the command above with `--body-file <path>`; with a token, a 404 keeps the plain "GitHub returned 404" message, which means the issue may not exist or `#N` is not an issue reference. The command never prints the token.
 
 #### Claude Code hook
 
