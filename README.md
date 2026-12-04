@@ -6,7 +6,7 @@ Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live f
 
 ## Quick start
 
-`npm run setup` once per checkout, then `npm test`. `npm run acceptance` runs the full local gate. Scripts live in `package.json`; commands and flags in `coordinator/README.md`.
+Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#the-pnpm-pin)), run `npm run setup` once per checkout, then `npm test`. `npm run acceptance` runs the full local gate. Scripts live in `package.json`; commands and flags in `coordinator/README.md`.
 
 ## Where to look
 

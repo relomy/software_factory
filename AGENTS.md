@@ -1,4 +1,4 @@
-- Setup: run `npm run setup` once per checkout or worktree, before `npm test`.
+- Setup: with the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#the-pnpm-pin)), run `npm run setup` once per checkout or worktree, before `npm test`. `ERR_PNPM_BAD_PM_VERSION` in its output means a stale host pnpm: stop and report it.
 - Tests: run focused tests with `node scripts/run-unit-tests.mjs <test-file> [<test-file> ...]` for the repository's concise reporter and timeout handling (it also isolates `HOME` and `TMPDIR`). Before pushing, run the tests for what you touched; CI runs the full suite. `docs/TESTING.md` before writing tests or changing local checks.
 - Failed hook or CI check: save its log first, then report the failing check with its files or test names; a retry that passes is not a diagnosis.
 - Implementing: stop and report evidence plus options when evidence contradicts the ticket's mechanism or a settled decision, or an acceptance gate fails.
