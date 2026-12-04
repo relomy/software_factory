@@ -10,7 +10,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { createImplementationWriters } from "./gh.ts";
 import {
-  git,
   reviewRecords,
   runCli,
   SAVED_ID,
@@ -19,6 +18,7 @@ import {
   withReviewRequest,
 } from "./review-request-fixture.ts";
 import type { CreateWriters } from "./review-admission.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
 const operatorHome = homedir();

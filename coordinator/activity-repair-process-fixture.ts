@@ -4,7 +4,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
   access,
@@ -21,8 +21,10 @@ import { contentDigest } from "./abandon.mjs";
 import { executionRun } from "./execution-run.ts";
 import type { ExecutionRecord } from "./execution-run.ts";
 import { waitForFile } from "./file-barrier.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** How a child process ended and what it printed. */
 interface Ended {
@@ -93,13 +95,6 @@ const repairChild = new URL("./activity-repair-child.mjs", import.meta.url)
 export const runChild = new URL("./activity-process-child.mjs", import.meta.url)
   .pathname;
 export const LABEL = "agent:in-progress";
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 
 export const exists = (path: string) =>
   access(path).then(

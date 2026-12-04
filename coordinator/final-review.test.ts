@@ -11,7 +11,6 @@ import {
   commit,
   environment,
   fakeTracker,
-  git,
   options,
   prText,
   reviewPrText,
@@ -21,6 +20,7 @@ import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt, editAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { fields } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("reviewer commits are re-checked, pushed with an expected-SHA lease, commented, and marked ready", () =>
   environment(async ({ remote, work, stateDirectory }) => {

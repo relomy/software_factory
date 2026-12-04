@@ -10,7 +10,8 @@ import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
-import { fixture, git } from "./unattended-fixture.ts";
+import { fixture } from "./unattended-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
 

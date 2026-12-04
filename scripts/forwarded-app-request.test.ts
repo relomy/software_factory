@@ -7,8 +7,9 @@ import {
   fakeGithubApp,
   type FakeGithubAppOptions,
 } from "../coordinator/github-app-fake.ts";
-import { git, writerFixture } from "../coordinator/writer-access-fixtures.ts";
+import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
+import { git } from "./test-support/scratch-git-repo.ts";
 
 const repository = "relomy/dk_results";
 const endpoint = `repos/${repository}/issues/5`;

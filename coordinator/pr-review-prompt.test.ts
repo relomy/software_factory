@@ -7,9 +7,9 @@ import test from "node:test";
 import {
   assertReviewed,
   environment,
-  git,
   reviewThroughPrompt,
 } from "./pr-review-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the reviewer's prompt gets the PR's own diff and log while the run still starts at the PR head", () =>
   environment(async (env) => {

@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { git, quiet, withSource } from "./cli-independent-task-fixtures.ts";
+import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const ISSUE_VIEW = [
   "issue",

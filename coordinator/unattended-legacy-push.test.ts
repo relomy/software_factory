@@ -6,10 +6,12 @@ import "./test-git-env.ts";
 import { writeFile, rm, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import {
   fixture,
-  git,
   HUSKY_FIXTURE_HOOK,
   huskyDispatcher,
   unattendedWriterAccess,

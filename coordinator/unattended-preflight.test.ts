@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writerAccess } from "./writer-access.mjs";
 import { createGitPublisher } from "./publication.ts";
-import { fixture, git, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("unattended refuses a missing credential before initial issue access", async () => {
   let calls = 0;

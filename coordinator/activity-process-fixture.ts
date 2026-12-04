@@ -3,7 +3,7 @@
 // file barriers. Not a test file; it holds no assertions.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
   access,
@@ -18,8 +18,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { waitForFile } from "./file-barrier.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 const child = new URL("./activity-process-child.mjs", import.meta.url).pathname;
 export const LABEL = "agent:in-progress";
@@ -52,14 +54,6 @@ export interface ProcessFixture {
   labels: () => Promise<string[]>;
   calls: () => Promise<string[]>;
 }
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 
 export const exists = (path: string) =>
   access(path).then(

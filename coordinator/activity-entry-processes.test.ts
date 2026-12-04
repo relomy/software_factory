@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { LABEL, git, withFixture } from "./activity-process-fixture.ts";
+import { LABEL, withFixture } from "./activity-process-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test(
   "alternate-directory execution and supported recovery work beside a managed run, with visible skips; a canonical alias is still managed",

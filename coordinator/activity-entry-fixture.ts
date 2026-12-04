@@ -1,6 +1,5 @@
 // Shared fixture of the `activity-entry-*.test.ts` files: a source checkout with a manual task file under a
 // temporary home, the CLI run with captured output, and injected phase runners and label transport. Not a test file.
-import { execFileSync } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -12,12 +11,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
-import { gitChildEnv } from "./git-env.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
 import { parseRecord } from "./activity-record-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 export const LABEL = "agent:in-progress";
 
@@ -53,14 +54,6 @@ interface EntryContext {
   currentHead?: string;
   readyForFirstTurn: () => Promise<void>;
 }
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    env: gitChildEnv(),
-  }).trim();
 
 export async function withFixture(
   body: (fixture: EntryFixture) => Promise<void>,

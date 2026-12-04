@@ -1,12 +1,11 @@
 // A real coordinator process for the two-process activity tests: the production CLI `main` with injected fixture
 // seams (issue fetch, writers with a file-backed fake label tracker, phase runner) and file barriers. Not a test.
-import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
-import { gitChildEnv } from "./git-env.ts";
 import { createFileBarrier } from "./file-barrier.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const shared = process.env.ACTIVITY_SHARED;
 const name = process.env.ACTIVITY_NAME;
@@ -40,13 +39,6 @@ const tracker = {
     );
   },
 };
-
-const git = (cwd, ...args) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 
 const createActivityTracker = async () => {
   log("tracker");

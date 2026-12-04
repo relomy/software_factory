@@ -7,10 +7,10 @@ import {
   commitChange,
   environment,
   fakeTracker,
-  git,
   reviewable,
 } from "./publication-fixtures.ts";
 import type { Call } from "./publication-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("publication refuses a commit that does not descend from the recorded main commit", () =>
   environment(async ({ remote, work }) => {

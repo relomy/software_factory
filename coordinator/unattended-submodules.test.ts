@@ -8,8 +8,11 @@ import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
-import { fixture, git, unattendedWriterAccess } from "./unattended-fixture.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
+import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const transport of ["push", "fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>

@@ -7,7 +7,8 @@ import { createServer } from "node:http";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createGitPublisher } from "./publication.ts";
-import { fixture, git, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 for (const [operation, termination, category, exit] of [
   ["ls-remote", "process.exit(7)", "process-exit", 7],

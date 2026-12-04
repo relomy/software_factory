@@ -20,10 +20,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contentDigest } from "./abandon.mjs";
-import { git } from "./activity-process-fixture.ts";
 import { waitForFile } from "./file-barrier.ts";
 import { fields, list, text, type Fields } from "./shape-parsers.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** How a child process ended and what it printed. */
 interface Ended {

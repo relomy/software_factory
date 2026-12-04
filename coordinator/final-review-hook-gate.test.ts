@@ -10,7 +10,6 @@ import {
   commit,
   environment,
   fakeTracker,
-  git,
   options,
   prText,
   reviewPrText,
@@ -18,6 +17,7 @@ import {
 } from "./final-review-fixture.ts";
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { fields, text } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("the hook gate runs before the draft push and again before the post-review push", () =>
   environment(async ({ remote, work, stateDirectory }) => {

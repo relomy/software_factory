@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { it as nodeTest } from "node:test";
 import { testWithSeatbelt as it } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
-import { fixture, git, ref } from "./publication-validation-fixtures.ts";
+import { fixture, ref } from "./publication-validation-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const branch = "factory/issue-8";
 

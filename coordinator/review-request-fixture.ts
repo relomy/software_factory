@@ -2,8 +2,6 @@
 // with its publication, injected writers and phase runner, the CLI run with captured output, and the refusal check.
 // HOME points at the fixture while a test runs, so the canonical directory is the fixture's. Not a test file.
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "./git-env.ts";
 import {
   mkdir,
   mkdtemp,
@@ -19,18 +17,14 @@ import { join } from "node:path";
 import { main } from "./cli.ts";
 import { runMarker } from "./publication.ts";
 import { fakeTracker } from "./activity-fixtures.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { Writers } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 
 export const SAVED_ID = "impl-1";
 export const PR_URL = "https://github.com/o/r/pull/7";

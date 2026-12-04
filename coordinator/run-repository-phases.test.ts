@@ -7,7 +7,6 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   cleanSandbox,
-  git,
   runRepositoryFor,
   sourceRunner,
   withFixture,
@@ -15,6 +14,7 @@ import {
   type WorktreeOptions,
 } from "./run-repository-phases-fixture.ts";
 import { fields } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("checks, baselines and guards root in the run repository and grant the original source nothing", () =>
   withFixture(async (fixture) => {

@@ -7,13 +7,13 @@ import {
   commitFile,
   exists,
   factoryJson,
-  git,
   recordingRunners,
   runCli,
   unusedWriters,
   withRoot,
   writeTask,
 } from "./cli-config-fixtures.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 const cli = new URL("./cli.ts", import.meta.url).pathname;
 
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>

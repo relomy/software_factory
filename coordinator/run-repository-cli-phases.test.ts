@@ -8,9 +8,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import { git, withFixture } from "./run-repository-phases-fixture.ts";
+import { withFixture } from "./run-repository-phases-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { fields } from "./shape-parsers.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("a new implementation run creates its repository before the runner sees it and hooks read it", () =>
   withFixture(async (fixture) => {

@@ -2,24 +2,18 @@
 // temporary directory, and an owner-only private directory under the isolated home for writer credential files.
 // The writer guard refuses credential files under temporary directories, so the private directory is in the home.
 // `appFixture` adds a GitHub App key and a fake App API (`github-app-fake.ts`) to that checkout.
-import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
-import { gitChildEnv } from "./git-env.ts";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
 import { writerAccess } from "./writer-access.mjs";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 export const SYNTHETIC_WRITER_TOKEN = "synthetic-writer-canary";
-
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: gitChildEnv(),
-  }).trim();
 
 // An owner-only private directory (mkdtemp creates it 0700) under the isolated home, removed after the test.
 export async function privateDirectory(t: TestContext) {
