@@ -14,6 +14,7 @@ import {
   prepareSourceCheckout,
   standardCheckoutPath,
 } from "./forwarded-request/source-checkout.ts";
+import { isRepositoryName } from "./repository-name.ts";
 
 export {
   createMissingCheckout,
@@ -24,12 +25,9 @@ export {
 
 const operator = "relomy";
 const OPERATIONS = new Set(["implement", "explore", "review"]);
-// GitHub's owner and repository name rules; the name also places the standard checkout, so `.` and `..` are refused.
-const REPOSITORY =
-  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/(?!\.{1,2}$)[\w.-]{1,100}$/u;
 
 function requestLabel(repository: string, operation: string) {
-  if (!OPERATIONS.has(operation) || !REPOSITORY.test(repository))
+  if (!OPERATIONS.has(operation) || !isRepositoryName(repository))
     throw new Error("Unsupported forwarded factory request");
   return `agent:${operation}`;
 }
@@ -213,7 +211,7 @@ export async function prepareForwardedRequest(
     throw new Error(
       `The forwarded token was not minted for exactly ${repository}`
     );
-  return consumeForwardedRequest({
+  const consumed = await consumeForwardedRequest({
     repository,
     operation,
     number: number ?? "",
@@ -221,6 +219,7 @@ export async function prepareForwardedRequest(
     gh,
     prepare: () => prepare(repository, checkout, access),
   });
+  return { consumed, checkout };
 }
 
 // The workflow's "Prepare the forwarded request" step. It writes `consumed` and the standard `checkout` to the step
@@ -239,8 +238,11 @@ export async function runForwardedRequestStep(
     // Without outputs the coordinator would not run after the label is consumed.
     if (!output)
       throw new Error("Run the receiver as a workflow step: set GITHUB_OUTPUT");
-    const consumed = await prepareForwardedRequest(env, openSession, prepare);
-    const checkout = standardCheckoutPath(env.TARGET_REPO ?? "", env.HOME);
+    const { consumed, checkout } = await prepareForwardedRequest(
+      env,
+      openSession,
+      prepare
+    );
     appendFileSync(output, `consumed=${consumed}\ncheckout=${checkout}\n`);
     if (!consumed)
       note(

@@ -166,3 +166,26 @@ test("--refresh-secrets stops before listing any repository when the App key is 
   assert.deepEqual(secretSets(fixture), []);
   assert.ok(!refreshPasses(report));
 });
+
+test("--refresh-secrets assesses no repository whose name the receiver would refuse", async (t) => {
+  const fixture = await servedAccount(t, {
+    "relomy/alpha": {},
+    "-bad/x": {},
+  });
+  await writeDispatchToken(fixture.dispatchTokenFile);
+
+  const report = await refreshSecrets(fixture);
+
+  assert.deepEqual(
+    statuses(report).map(({ repository }) => repository),
+    ["relomy/alpha"]
+  );
+  assert.ok(
+    !fixture.gh.calls.some(({ args }) => args.join(" ").includes("-bad")),
+    "never read or written"
+  );
+  assert.ok(
+    !fixture.app.requests.some(({ path }) => path.includes("-bad")),
+    "never looked up"
+  );
+});

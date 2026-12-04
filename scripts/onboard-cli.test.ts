@@ -144,6 +144,10 @@ test("without --check it exits non-zero when a piece is blocked", async (t) => {
 for (const args of [
   [],
   ["not-a-repository", "--check"],
+  ["relomy/..", "--check"],
+  ["relomy/.", "--check"],
+  ["../x", "--check"],
+  ["-relomy/served", "--check"],
   [repository, "--fix"],
   [repository, "--check", "--fix"],
 ]) {

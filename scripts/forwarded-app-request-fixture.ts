@@ -150,8 +150,10 @@ export async function forwardedRequest(
     prepared.push([name, path]);
     await real?.(name, path, access);
   };
-  const run = (overrides: NodeJS.ProcessEnv = {}) =>
-    prepareForwardedRequest(env(overrides), openSession, prepare);
+  // Whether the request was consumed; the step below reads the checkout it was prepared in.
+  const run = async (overrides: NodeJS.ProcessEnv = {}) =>
+    (await prepareForwardedRequest(env(overrides), openSession, prepare))
+      .consumed;
   // The workflow step: its outputs and summary files sit in the fixture's directory.
   const outputFile = join(f.root, "github-output");
   const summaryFile = join(f.root, "step-summary");

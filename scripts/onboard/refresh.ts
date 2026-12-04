@@ -5,6 +5,7 @@
 // `.factory.json` on the default branch) and their forwarder; fix mode's secret path (`./dispatch-token.ts`) re-sets
 // the secret.
 import type { Fetch, Gh, Piece } from "../onboard.ts";
+import { isRepositoryName } from "../repository-name.ts";
 import { readDispatchToken, setDispatchSecret } from "./dispatch-token.ts";
 import { api } from "./gh-api.ts";
 import { appSettings } from "./installation.ts";
@@ -39,10 +40,12 @@ async function ownRepositories(gh: Gh) {
     "--paginate",
     "--slurp"
   );
+  // A name the receiver refuses is never served, so it is not assessed either.
   return pages
     .flat()
     .filter(({ archived }) => !archived)
-    .map(({ full_name: name }) => name);
+    .map(({ full_name: name }) => name)
+    .filter(isRepositoryName);
 }
 
 export async function refreshAll(

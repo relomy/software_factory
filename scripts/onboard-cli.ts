@@ -17,6 +17,7 @@ import {
   type RefreshReport,
   type Report,
 } from "./onboard.ts";
+import { isRepositoryName } from "./repository-name.ts";
 
 const USAGE =
   "Usage: npm run onboard -- <owner/repo> [--check] [--json]\n       npm run onboard -- --refresh-secrets [--json]\n";
@@ -84,7 +85,7 @@ export async function runOnboardCli(
   }
   if (
     !repository ||
-    !/^[\w.-]+\/[\w.-]+$/u.test(repository) ||
+    !isRepositoryName(repository) ||
     extra.length ||
     flags.some((flag) => !["--check", "--json"].includes(flag))
   ) {
