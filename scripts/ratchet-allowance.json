@@ -635,7 +635,6 @@
     "typescript-only": 1
   },
   "scripts/claude-failure-acceptance.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "scripts/claude-failure-acceptance.test.mjs": {
