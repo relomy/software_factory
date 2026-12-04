@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import { parseOptions, validateRunOptions } from "./cli-options.ts";
 import { withSource } from "./cli-independent-task-fixtures.ts";
@@ -50,4 +52,47 @@ test("a review admission has no head until the pull request is read", () =>
     const admitted = await admitRun(options, request, dependencies);
     assert.equal(admitted.kind, "review");
     assert.equal(admitted.task.input.head, undefined);
+  }));
+
+test("publication recovery admits the saved task without a head", () =>
+  withSource(async ({ source, stateDir }) => {
+    git(
+      source,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/example/fixture"
+    );
+    const options = parseOptions([
+      "--issue",
+      "7",
+      "--repo",
+      source,
+      "--state-dir",
+      stateDir,
+      "--runner",
+      "sandcastle",
+      "--recover-publication",
+    ]);
+    validateRunOptions(options, { hasRequest: false });
+    const head = "a".repeat(40);
+    await mkdir(stateDir, { recursive: true });
+    await writeFile(
+      join(stateDir, "github-example-fixture-issue-7.json"),
+      JSON.stringify({
+        taskId: "saved-task",
+        status: "failed",
+        executionConfig: { runner: "sandcastle" },
+        events: [{ type: "publication-started", commit: head }],
+        implementationReport: {},
+        sourceAssociation: {},
+        currentHead: head,
+        runRepository: { status: "initialized", currentHead: head },
+      })
+    );
+    const admitted = await admitRun(options, undefined, dependencies);
+    assert.equal(admitted.kind, "publication-recovery");
+    assert.equal(admitted.task.id, "saved-task");
+    assert.equal(admitted.task.input.head, undefined);
+    assert.equal(admitted.resumePublication, true);
   }));
