@@ -409,8 +409,8 @@
   "coordinator/reason-kind.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/report-marker.test.mjs": {
-    "typescript-only": 1
+  "coordinator/report-marker.test.ts": {
+    "typescript(no-unsafe-member-access)": 4
   },
   "coordinator/report-sections.test.mjs": {
     "typescript-only": 1

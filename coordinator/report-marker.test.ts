@@ -7,7 +7,7 @@ test("retry reports create a run-specific comment and update only themselves", a
   const runId = "11111111-1111-4111-8111-111111111111";
   const retryMarker = reportMarker("task", runId);
   const comments = [{ id: 1, body: `${oldMarker}\noriginal` }];
-  const calls = [];
+  const calls: string[] = [];
   const reporter = createIssueReporter({
     credential: "test",
     client: {
@@ -20,7 +20,7 @@ test("retry reports create a run-specific comment and update only themselves", a
       },
       updateComment: async (_issue, id, body) => {
         calls.push(`update:${id}`);
-        comments.find((item) => item.id === id).body = body;
+        comments.find((item) => item.id === id)!.body = body;
         return { id };
       },
     },
@@ -50,8 +50,8 @@ test("retry reports create a run-specific comment and update only themselves", a
   state.diagnosticsRunIds[0] = "/private/invalid-id";
   assert.equal((await reportRun({ report, state })).status, "failed");
   assert.deepEqual(calls, ["create", "update:2"]);
-  assert.equal(comments[0].body, `${oldMarker}\noriginal`);
-  assert.ok(comments[1].body.startsWith(retryMarker));
+  assert.equal(comments[0]!.body, `${oldMarker}\noriginal`);
+  assert.ok(comments[1]!.body.startsWith(retryMarker));
   assert.notEqual(retryMarker, oldMarker);
   assert.ok(!retryMarker.includes(oldMarker));
 });
