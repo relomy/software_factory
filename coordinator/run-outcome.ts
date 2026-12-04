@@ -39,12 +39,13 @@ export function linkDiagnostics(
   });
 }
 
-export async function finish(
+// Returns the state it was given, ended in place: the caller keeps its own type of the record.
+export async function finish<State extends OutcomeState>(
   statePath: string,
-  state: OutcomeState,
+  state: State,
   status: string,
   details: Record<string, unknown> = {}
-) {
+): Promise<State> {
   state.status = status;
   state.currentPhase = "finished";
   state.finishedAt = new Date().toISOString();

@@ -11,10 +11,10 @@ import { runTask } from "./engine.ts";
 const STARTING = "1".repeat(40);
 const SET_UP = "2".repeat(40);
 
-async function endedSetupCommit(commit?: string) {
+async function endedSetupFailure(commit?: string) {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-setup-commit-"));
   try {
-    const state = (await runTask(
+    const state = await runTask(
       { id: "setup-commit", request: "r", input: { head: STARTING } },
       {
         async run() {
@@ -30,18 +30,22 @@ async function endedSetupCommit(commit?: string) {
         },
       },
       stateDirectory
-    )) as { status: string; setupFailure: { commit: string } };
+    );
     assert.equal(state.status, "checks-failed");
-    return state.setupFailure.commit;
+    return state.setupFailure;
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
 }
 
 test("a setup failure that names its commit is reported against that commit", async () => {
-  assert.equal(await endedSetupCommit(SET_UP), SET_UP);
+  assert.partialDeepStrictEqual(await endedSetupFailure(SET_UP), {
+    commit: SET_UP,
+  });
 });
 
 test("a setup failure that names none is reported against the starting commit", async () => {
-  assert.equal(await endedSetupCommit(), STARTING);
+  assert.partialDeepStrictEqual(await endedSetupFailure(), {
+    commit: STARTING,
+  });
 });

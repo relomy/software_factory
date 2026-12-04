@@ -28,7 +28,8 @@ interface FinalReviewScope {
   state: SavedRun;
   statePath: string;
   phase: (name: string, context?: object) => Promise<ReviewResult>;
-  finalChecks: (request: { covered: boolean }) => Promise<unknown>;
+  // The ended run when the checks end it, otherwise undefined.
+  finalChecks: (request: { covered: boolean }) => Promise<SavedRun | undefined>;
   publication: unknown;
   task: { id: string };
 }
