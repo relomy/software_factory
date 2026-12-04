@@ -253,6 +253,10 @@ export async function resolveExecutionInputs({
   hostAccess?: HostAccess;
 } & (
   | { kind: "run"; task: { id: string; input: { head: string } } }
+  | {
+      kind: "publication-recovery";
+      task: { id: string; input: { head?: string } };
+    }
   | { kind: "review"; task: { id: string } }
 )) {
   let commands: Commands = { setup: [], checks: [], commit: null };
