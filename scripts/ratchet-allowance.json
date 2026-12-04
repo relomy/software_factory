@@ -288,9 +288,6 @@
   "coordinator/fixtures/explore.mjs": {
     "typescript-only": 1
   },
-  "coordinator/gh-labels.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/gh.mjs": {
     "typescript-only": 1
   },
