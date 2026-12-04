@@ -1,6 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable. The fixture source is this repository's own hook setup (husky, lint-staged,
-// prettier, oxlint, the commit subject check) and the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the npm cache or network.
+// prettier, oxlint, the commit subject check) and the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network.
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.

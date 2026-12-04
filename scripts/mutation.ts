@@ -126,7 +126,7 @@ export async function runMutation({
       { ...metadata, entries: snapshotEntries },
       snapshot
     );
-    // Install serially to avoid two npm processes competing with the test suite.
+    // Install serially to avoid two pnpm processes competing with the test suite.
     for (const project of [".", "coordinator"]) {
       const directory = join(snapshot, project);
       const install = projectInstall(project);

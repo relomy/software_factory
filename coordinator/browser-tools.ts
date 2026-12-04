@@ -78,6 +78,8 @@ export async function provisionBrowserTools(
   await mkdir(root, { recursive: true, mode: 0o700 });
   const staging = await mkdtemp(join(root, ".staging-"));
   try {
+    // coordinator/ cannot import scripts/, so scripts/project-install.ts and
+    // hook-fixture-source.ts name the same lockfile and install command.
     await Promise.all(
       ["package.json", "pnpm-lock.yaml"].map((name) =>
         copyFile(join(MANIFEST_DIRECTORY, name), join(staging, name))

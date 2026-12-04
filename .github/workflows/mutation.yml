@@ -55,9 +55,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            coordinator/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
       - name: Install mutation runner
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Assess the pinned selection

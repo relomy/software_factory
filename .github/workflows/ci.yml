@@ -59,8 +59,8 @@ jobs:
             pnpm-lock.yaml
             coordinator/pnpm-lock.yaml
       - name: Report the pnpm in use
-        # Evidence for #738: which pnpm runs (not corepack's, not a host
-        # install other than the one the action provisioned) and its version.
+        # Permanent diagnostic: which pnpm runs (the action's, not corepack's
+        # or a host install) and its version. docs/ci.md says to read it first.
         run: |
           command -v pnpm
           pnpm --version

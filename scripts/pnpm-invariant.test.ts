@@ -32,22 +32,56 @@ test("no npm lockfile is tracked in a pnpm project", () => {
   assert.deepEqual(offenders, []);
 });
 
+interface Manifest {
+  packageManager?: string;
+  scripts?: Record<string, string>;
+}
+
+function manifest(prefix: string): Manifest {
+  return JSON.parse(read(`${prefix}package.json`)) as Manifest;
+}
+
+// Runs the manifest's own preinstall script as npm or pnpm would.
+function preinstall(prefix: string, userAgent: string) {
+  return spawnSync("sh", ["-c", manifest(prefix).scripts?.preinstall ?? ""], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, npm_config_user_agent: userAgent },
+  });
+}
+
 for (const project of pinnedProjects) {
   const prefix = project === "." ? "" : `${project}/`;
 
-  test(`${project} pins an exact pnpm and refuses npm installs`, () => {
-    const manifest = JSON.parse(read(`${prefix}package.json`)) as {
-      packageManager?: string;
-      scripts?: Record<string, string>;
-    };
-    assert.match(manifest.packageManager ?? "", /^pnpm@\d+\.\d+\.\d+$/);
-    assert.match(manifest.scripts?.preinstall ?? "", /pnpm/);
+  test(`${project} pins an exact pnpm`, () => {
+    assert.match(manifest(prefix).packageManager ?? "", /^pnpm@\d+\.\d+\.\d+$/);
+  });
+
+  test(`${project} preinstall guard accepts pnpm`, () => {
+    const result = preinstall(
+      prefix,
+      "pnpm/12.26.0 npm/? node/v24 darwin arm64"
+    );
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  test(`${project} preinstall guard rejects npm and names pnpm`, () => {
+    const result = preinstall(prefix, "npm/11.0.0 node/v24 darwin arm64");
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /pnpm/);
+  });
+
+  test(`${project} preinstall guard rejects an absent user agent`, () => {
+    assert.notEqual(preinstall(prefix, "").status, 0);
   });
 
   test(`${project} makes pnpm fail on a version mismatch`, () => {
     assert.match(read(`${prefix}pnpm-workspace.yaml`), /^pmOnFail: error$/m);
   });
 }
+
+test("the coordinator project allows no dependency build scripts", () => {
+  assert.match(read("coordinator/pnpm-workspace.yaml"), /^allowBuilds: \{\}$/m);
+});
 
 test("the root pin matches the coordinator pin", () => {
   const pin = (path: string) =>

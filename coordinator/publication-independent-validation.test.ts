@@ -1,8 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
@@ -10,6 +9,10 @@ import { inspect } from "node:util";
 import { publishDraftPullRequest } from "./publication.ts";
 import { fixture, ref } from "./publication-independent-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  pnpmAvailable,
+  writeFileDependencyProject,
+} from "../scripts/test-support/pnpm-fixture.ts";
 test("publishes the approved head from independent storage to the resolved remote and leaves the source unchanged", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
@@ -100,14 +103,6 @@ test("setup sees an allowlisted environment with package lifecycle scripts disab
   });
   assert.equal(git(f.remote, "rev-parse", ref), head);
 });
-function pnpmAvailable() {
-  try {
-    execFileSync("pnpm", ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
 test(
   "a real frozen pnpm install runs as setup with /tmp denied, and the pre-push hook sees pnpm's locks under the private XDG_RUNTIME_DIR",
   {
@@ -126,20 +121,7 @@ test(
         "",
       ].join("\n"),
     });
-    await mkdir(join(f.repo, "vendor", "dep"), { recursive: true });
-    await writeFile(
-      join(f.repo, "vendor", "dep", "package.json"),
-      JSON.stringify({ name: "dep", version: "1.0.0" })
-    );
-    await writeFile(
-      join(f.repo, "package.json"),
-      JSON.stringify({
-        name: "app",
-        version: "1.0.0",
-        dependencies: { dep: "file:vendor/dep" },
-      })
-    );
-    execFileSync("pnpm", ["install", "--lockfile-only"], { cwd: f.repo });
+    writeFileDependencyProject(f.repo);
     git(f.repo, "add", "package.json", "vendor", "pnpm-lock.yaml");
     const head = await f.commitInRun("two\n");
     await f.publisher.publishBranch({

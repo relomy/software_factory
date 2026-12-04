@@ -22,6 +22,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  pnpmAvailable,
+  writeFileDependencyProject,
+} from "../scripts/test-support/pnpm-fixture.ts";
 
 // GitHub macOS runners ship Git via Xcode, not Command Line Tools, so the runner's default resolver throws there.
 function commandLineToolsGitAvailable() {
@@ -116,36 +120,12 @@ test(
   }
 );
 
-function pnpmAvailable() {
-  try {
-    execFileSync("pnpm", ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function xdgFixture(root, { pnpm }) {
   const source = join(root, "app");
   const codexHome = join(root, "codex-home");
   createScratchRepo(source);
   await writeFile(join(source, ".gitignore"), ".sandcastle/\nnode_modules/\n");
-  if (pnpm) {
-    await mkdir(join(source, "vendor/dep"), { recursive: true });
-    await writeFile(
-      join(source, "vendor/dep/package.json"),
-      JSON.stringify({ name: "dep", version: "1.0.0" })
-    );
-    await writeFile(
-      join(source, "package.json"),
-      JSON.stringify({
-        name: "app",
-        version: "1.0.0",
-        dependencies: { dep: "file:vendor/dep" },
-      })
-    );
-    execFileSync("pnpm", ["install", "--lockfile-only"], { cwd: source });
-  }
+  if (pnpm) writeFileDependencyProject(source);
   git(source, "add", ".");
   git(source, "commit", "--quiet", "-m", "fixture");
   const head = git(source, "rev-parse", "main");

@@ -1,3 +1,5 @@
+// (coordinator/ cannot import scripts/, so coordinator/browser-tools.ts and
+// coordinator/hook-fixture-source.ts repeat the lockfile name and command.)
 // The one place the scripts layer names a project's lockfile and its frozen,
 // scripts-off install command. Scripts stay off: husky's `prepare` would write
 // hooksPath into the shared git config.
