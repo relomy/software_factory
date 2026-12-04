@@ -5,11 +5,13 @@ import type { GitAccess } from "./publication/guarded-git.ts";
 import type { Publication } from "./publication/pull-request.ts";
 import { resolveFactoryPullRequest } from "./publication/factory-pull-request.ts";
 import {
-  closingReference,
   publicationBranch,
   publishDraftPullRequest,
-  runMarker,
 } from "./publication/pull-request.ts";
+import {
+  closingReference,
+  runMarker,
+} from "./publication/pull-request-body.ts";
 
 export {
   closingReference,

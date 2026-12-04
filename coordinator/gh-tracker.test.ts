@@ -2,7 +2,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createGhTracker } from "./gh.mjs";
+import { createGhTracker } from "./gh.ts";
 import { reportMarker } from "./report.mjs";
 import {
   notifyFinalChecksFailed,
@@ -11,12 +11,6 @@ import {
   runMarker,
 } from "./publication.ts";
 import { fakeGh } from "./gh-fake.ts";
-
-// The tracker as the review-comment helpers take it. Their pull request type allows a missing number, which the real
-// tracker's does not.
-type ReviewPublication = Parameters<
-  typeof notifyFinalChecksFailed
->[0]["publication"];
 
 test("tracker comments: list, create and update use the issue comment API", async () => {
   const gh = fakeGh({
@@ -158,7 +152,7 @@ test("a repeated final-checks notice leaves one comment through the real tracker
   });
   const publication = {
     tracker: createGhTracker({ repo: "o/r", gh }),
-  } as ReviewPublication;
+  };
   const state = {
     status: "checks-failed",
     failedStage: "final-checks",
@@ -192,7 +186,7 @@ test("a repeated unparsed review leaves one comment through the real tracker, po
     postUnparsedReview({
       publication: {
         tracker: createGhTracker({ repo: "o/r", gh }),
-      } as ReviewPublication,
+      },
       task: { id: "t1" },
       state: { publication: { pullRequest: { number: 12, draft: true } } },
       raw: "$(touch x) `id` ```diff\n<!-- software-factory-run-report:t1 -->",

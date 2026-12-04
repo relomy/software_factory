@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { repairActivity } from "./activity-repair.mjs";
+import { repairActivity } from "./activity-repair.ts";
 import { fakeTracker, operations } from "./activity-fixtures.mjs";
 import { LABEL, withExploreFixture } from "./explore-activity-fixtures.mjs";
 

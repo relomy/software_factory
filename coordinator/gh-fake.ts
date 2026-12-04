@@ -1,4 +1,4 @@
-// The fake `gh` command runner shared by the tests of `coordinator/gh.mjs`: replies are matched by a substring of the
+// The fake `gh` command runner shared by the tests of `coordinator/gh.ts`: replies are matched by a substring of the
 // joined arguments, and every call is recorded. Not a test file.
 
 /** What a call passes the fake, as far as a test reads it. */

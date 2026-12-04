@@ -4,11 +4,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  repairActivity,
-  runRepairActivityCommand,
-} from "./activity-repair.mjs";
-import { createActivityTracker } from "./gh.mjs";
+import { repairActivity, runRepairActivityCommand } from "./activity-repair.ts";
+import { createActivityTracker } from "./gh.ts";
 import { main } from "./cli.ts";
 import { LABEL } from "./activity-repair-fixtures.mjs";
 import {

@@ -2,7 +2,7 @@
 // that a path exists and rewrite a saved record. Not a test file.
 import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { repairActivity } from "./activity-repair.mjs";
+import { repairActivity } from "./activity-repair.ts";
 import type {
   FakeTracker,
   SavedRepairRecord,

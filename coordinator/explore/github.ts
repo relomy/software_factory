@@ -7,7 +7,7 @@ import {
   createGhTracker,
   resolveWriterIdentity,
   WRITER_TOKEN_ENV,
-} from "../gh.mjs";
+} from "../gh.ts";
 import type { normalizeCreatedTracker } from "../activity.ts";
 
 interface GhCallOptions {

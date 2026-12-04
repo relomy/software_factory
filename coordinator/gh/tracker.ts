@@ -1,5 +1,5 @@
 // The gh tracker: the repository's gh transport under the writer credential, issue comments, and the label, pull
-// request and discussion operations composed over them. Private to `coordinator/gh.mjs`.
+// request and discussion operations composed over them. Private to `coordinator/gh.ts`.
 import { credentialToken } from "../credential.ts";
 import { issueLabelOperations } from "./issue-labels.ts";
 import { pullRequestOperations } from "./pull-requests.ts";

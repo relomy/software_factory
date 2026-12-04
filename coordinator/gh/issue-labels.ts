@@ -1,5 +1,5 @@
 // The gh tracker's issue labels: observe an issue's labels, add or remove one named label, and keep the writer
-// credential out of every diagnostic. Private to `coordinator/gh.mjs`.
+// credential out of every diagnostic. Private to `coordinator/gh.ts`.
 
 /**
  * The tracker's one gh call: the arguments, stdin, an abort signal, and the activity operation and label it reports.

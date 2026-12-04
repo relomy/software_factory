@@ -1,6 +1,12 @@
 // Publishing the draft pull request of a run: read the remote branch, take the lease, push, verify, then find or
-// create the draft pull request (ADR 0001 order), and the body footer that marks it as the run's. Private to
+// create the draft pull request (ADR 0001 order), and the body of a reviewed one. Private to
 // `coordinator/publication.ts`, which re-exports these.
+
+import {
+  pullRequestBody,
+  runMarker,
+  type PublishTask,
+} from "./pull-request-body.ts";
 
 export interface PullRequest {
   number?: number;
@@ -21,7 +27,7 @@ interface PublicationTracker {
   createDraftPullRequest: (request: {
     branch: string;
     base: string;
-    title: string | undefined;
+    title: string;
     body: string;
   }) => Promise<PullRequest>;
 }
@@ -73,34 +79,8 @@ export interface PublishState {
   prBody?: unknown;
 }
 
-interface PublishTask {
-  id: string;
-}
-
 export function publicationBranch(taskId: string) {
   return `factory/${taskId}`;
-}
-
-export function runMarker(taskId: string) {
-  return `<!-- software-factory-run:${taskId} -->`;
-}
-
-function pullRequestBody({
-  prBody,
-  task,
-  closes,
-  startingCommit,
-  commit,
-}: {
-  prBody: string;
-  task: PublishTask;
-  closes: string | undefined;
-  startingCommit: string;
-  commit: string;
-}) {
-  const marker = runMarker(task.id);
-  const closesLine = closes ? `Closes ${closes}\n` : "";
-  return `${prBody.trimEnd()}\n\n${marker}\n${closesLine}Starting commit: ${startingCommit}\nHead: ${commit}\n`;
 }
 
 export function reviewedPullRequestBody({
@@ -258,13 +238,19 @@ export async function publishDraftPullRequest({
     );
   }
   if (!pullRequest) {
+    // An implemented result always carries both (task-validation.ts), but a saved run is not checked for them on load.
+    const { prTitle, prBody } = state;
+    if (typeof prTitle !== "string" || typeof prBody !== "string")
+      throw new Error(
+        "Publication requires the run's pull request title and body"
+      );
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
-      title: state.prTitle as string | undefined,
+      title: prTitle,
       body: pullRequestBody({
-        prBody: state.prBody as string,
+        prBody,
         task,
         closes,
         startingCommit: state.startingCommit,
@@ -281,19 +267,4 @@ export async function publishDraftPullRequest({
       ? { ...prior?.pullRequest, ...pullRequest }
       : pullRequest,
   };
-}
-
-// Use a qualified closing reference when the issue lives in another repository.
-export function closingReference({
-  issue,
-  issueRepo,
-  repo,
-}: {
-  issue: number | string;
-  issueRepo?: string;
-  repo?: string;
-}) {
-  return issueRepo && issueRepo !== repo
-    ? `${issueRepo}#${issue}`
-    : `#${issue}`;
 }

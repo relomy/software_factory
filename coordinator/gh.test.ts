@@ -10,7 +10,7 @@ import {
   createGhWriters,
   createImplementationWriters,
   resolveWriterIdentity,
-} from "./gh.mjs";
+} from "./gh.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { fakeGh } from "./gh-fake.ts";
 

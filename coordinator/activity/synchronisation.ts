@@ -8,19 +8,23 @@ export const ATTENTION_LABEL = "agent:needs-attention";
 export const SYNC_BUDGET_MS = 10_000;
 const DETAIL_LIMIT = 300;
 
-/** The request every label operation takes; add and remove also name the label. */
+/** The request every label operation takes. */
 interface LabelRequest {
   repo: string;
   issue: number;
   signal: AbortSignal;
-  label?: string;
+}
+
+/** An add or remove also names the label. */
+interface NamedLabelRequest extends LabelRequest {
+  label: string;
 }
 
 /** The label operations of an injected tracker. */
 interface Tracker {
   readIssueLabels(request: LabelRequest): Promise<string[]>;
-  addIssueLabel(request: LabelRequest): Promise<unknown>;
-  removeIssueLabel(request: LabelRequest): Promise<unknown>;
+  addIssueLabel(request: NamedLabelRequest): Promise<unknown>;
+  removeIssueLabel(request: NamedLabelRequest): Promise<unknown>;
 }
 
 /** The writer identity of a transport that was built for one run alone. */

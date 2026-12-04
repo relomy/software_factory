@@ -277,7 +277,7 @@ Policy lives in [writer-identity.md](writer-identity.md). Mechanics:
 - The identity actually used (`explicit-credential` or `gh-fallback`, plus the `gh` login when resolvable, never the token) is recorded as `writerIdentity` in the run state, the CLI output and the ended-run report.
 - With `--no-writers` the identity is recorded as `{ mode: "none" }` and no GitHub writes are made.
 - With `--no-writers` the report is stored in the state (`report.status: "not-published"`, with `report.body`) and printed after the JSON summary.
-- The adapters live in `coordinator/gh.mjs` and its folder `coordinator/gh/` (the command runner in `command-runner.ts`, the tracker in `tracker.ts`) and take an injected command runner. Tests use a fake `gh` and never touch GitHub.
+- The adapters live in `coordinator/gh.ts` and its folder `coordinator/gh/` (the command runner in `command-runner.ts`, the tracker in `tracker.ts`) and take an injected command runner. Tests use a fake `gh` and never touch GitHub.
 - A discussion reader gives the reviewer the issue and pull request discussion in addition to `input.comments`. A read failure is recorded as a `discussion-read-failed` event and does not fail the run.
 
 ## Publication

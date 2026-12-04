@@ -10,13 +10,17 @@ import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import { buildReviewCommentBody } from "../review-comment-body.ts";
 
 interface ReviewComment {
-  id?: number | string;
+  id?: number | string | null;
   bodyPresent?: boolean;
 }
 
-interface CommentTracker {
+/**
+ * The tracker a review comment is posted through. It receives the pull request the run recorded, as recorded, so a
+ * tracker that needs more of it (the gh tracker reads its number) type-checks only against a state that holds it.
+ */
+interface CommentTracker<Recorded extends PullRequest = PullRequest> {
   postReviewComment: (request: {
-    pullRequest: PullRequest;
+    pullRequest: Recorded;
     marker: string;
     body: string;
   }) => Promise<ReviewComment | null | undefined>;
@@ -32,10 +36,10 @@ interface ReviewTracker extends CommentTracker {
   }) => Promise<unknown>;
 }
 
-interface ReviewCommentState {
+interface ReviewCommentState<Recorded extends PullRequest = PullRequest> {
   status?: string;
   failedStage?: string;
-  publication?: { pullRequest?: PullRequest | null };
+  publication?: { pullRequest?: Recorded | null };
   report?: { commentId?: number | string } | null;
 }
 
@@ -71,15 +75,15 @@ export function checksFailedMarker(taskId: string) {
 // no model output. It never throws and never changes the run: a failed lookup or write comes back as
 // `{ status: "failed", error }` for the caller to record.
 //   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
-export async function notifyFinalChecksFailed({
+export async function notifyFinalChecksFailed<Recorded extends PullRequest>({
   publication,
   task,
   state,
   reportTarget,
 }: {
-  publication: { tracker: CommentTracker } | undefined;
+  publication: { tracker: CommentTracker<Recorded> } | undefined;
   task: { id: string };
-  state: ReviewCommentState;
+  state: ReviewCommentState<Recorded>;
   reportTarget?: ReportTarget;
 }) {
   const pullRequest = state.publication?.pullRequest;
@@ -122,7 +126,7 @@ export function unparsedReviewMarker(taskId: string) {
 // comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Like
 // `notifyFinalChecksFailed` it never throws: a failed write comes back as `{ status: "failed", error }`.
 //   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
-export async function postUnparsedReview({
+export async function postUnparsedReview<Recorded extends PullRequest>({
   publication,
   task,
   state,
@@ -130,9 +134,9 @@ export async function postUnparsedReview({
   raw,
   error,
 }: {
-  publication: { tracker: CommentTracker } | undefined;
+  publication: { tracker: CommentTracker<Recorded> } | undefined;
   task: { id: string };
-  state: ReviewCommentState;
+  state: ReviewCommentState<Recorded>;
   reportTarget?: ReportTarget;
   raw: string;
   error: unknown;

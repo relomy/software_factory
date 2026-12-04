@@ -15,9 +15,20 @@ import { repositorySlug } from "./host-git.ts";
 import { credentialToken } from "./credential.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
 import { createGhTracker } from "./gh/tracker.ts";
+import type { GhRunner } from "./gh/command-runner.ts";
+import type { DiscussionRequest } from "./gh/discussion.ts";
 
 export { createGhRunner };
 export { createGhTracker };
+
+/** The guarded Git access a production publication pushes through. */
+type GitAccess = Parameters<typeof createProductionPublication>[0]["access"];
+
+/** The writer identity a run records: how the credential was chosen and the login it acts as. Never the token. */
+interface WriterIdentity {
+  mode: string;
+  login: string | null;
+}
 
 // Returns { mode: "explicit-credential" | "gh-fallback" | "github-app", login: string | null }. Never contains the token.
 // A writer source that establishes its own identity passes it as `identity`: the GitHub App's installation token
@@ -26,13 +37,16 @@ export async function resolveWriterIdentity({
   credential,
   strictIdentity = false,
   gh = createGhRunner(),
-  identity = /** @type {{ mode: string, login: string | null } | undefined} */ (
-    undefined
-  ),
+  identity,
+}: {
+  credential?: unknown;
+  strictIdentity?: boolean;
+  gh?: GhRunner;
+  identity?: WriterIdentity;
 } = {}) {
   if (identity) return identity;
   const token = credentialToken(credential);
-  let login = null;
+  let login: string | null = null;
   try {
     const out = (
       await gh(
@@ -67,6 +81,20 @@ export async function createGhWriters({
   diagnosticsDirectory,
   gh = createGhRunner(),
   identity: establishedIdentity,
+}: {
+  repo?: string;
+  issue?: number;
+  closesIssue?: number | null;
+  closesRepo?: string;
+  credential?: unknown;
+  repositoryPath: string;
+  remote?: string;
+  base?: string;
+  strictIdentity?: boolean;
+  access?: GitAccess;
+  diagnosticsDirectory?: string;
+  gh?: GhRunner;
+  identity?: WriterIdentity;
 }) {
   const token = credentialToken(credential);
   const identity = await resolveWriterIdentity({
@@ -98,7 +126,9 @@ export async function createGhWriters({
     access,
     diagnosticsDirectory,
   });
-  const discussionReader = ({ pullRequest } = {}) =>
+  const discussionReader = ({
+    pullRequest,
+  }: Pick<DiscussionRequest, "pullRequest"> = {}) =>
     tracker.readDiscussion({ issue, pullRequest });
   return {
     identity,
@@ -115,13 +145,18 @@ export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 // The label transport for a run with no report writers (a task-file run): the same credential rule as the writers
 // (FACTORY_WRITER_TOKEN, otherwise the operator's gh login), bound to the source issue's repository. Built lazily
 // by the caller, so a skipped run never reaches a credential. The identity never contains the token.
-/** @param {{ repo: string, env?: NodeJS.ProcessEnv, strictIdentity?: boolean, gh?: import("./cli-dependencies.ts").Gh, identity?: { mode: string, login: string | null } }} options */
 export async function createActivityTracker({
   repo,
   env = process.env,
   strictIdentity = false,
   gh = createGhRunner(),
   identity: establishedIdentity,
+}: {
+  repo: string;
+  env?: NodeJS.ProcessEnv;
+  strictIdentity?: boolean;
+  gh?: GhRunner;
+  identity?: WriterIdentity;
 }) {
   const credential = credentialToken(env[WRITER_TOKEN_ENV]);
   const identity = await resolveWriterIdentity({
@@ -134,7 +169,6 @@ export async function createActivityTracker({
 }
 
 // Wiring for `--implement-from-main`: the issue is the report target, main the PR base; the credential is FACTORY_WRITER_TOKEN when set (never argv), else the current gh identity, recorded.
-/** @param {{ repositoryPath: string, issue?: number, closesIssue?: number, closesRepo?: string, env?: Record<string, string | undefined>, strictIdentity?: boolean, access?: unknown, diagnosticsDirectory: string, gh?: unknown, repo?: string, base?: string, identity?: { mode: string, login: string | null } }} options */
 export async function createImplementationWriters({
   repositoryPath,
   issue,
@@ -148,6 +182,19 @@ export async function createImplementationWriters({
   repo,
   base = "main",
   identity,
+}: {
+  repositoryPath: string;
+  issue?: number;
+  closesIssue?: number;
+  closesRepo?: string;
+  env?: Record<string, string | undefined>;
+  strictIdentity?: boolean;
+  access?: GitAccess;
+  diagnosticsDirectory?: string;
+  gh?: GhRunner;
+  repo?: string;
+  base?: string;
+  identity?: WriterIdentity;
 }) {
   const slug = repo ?? repositorySlug(repositoryPath);
   return createGhWriters({

@@ -44,7 +44,9 @@ export interface PhaseExecutionScope {
   task: { id: string };
   options: { modelSelection?: unknown };
   phaseRunner: CheckedPhaseRunner;
-  discussionReader?: (request: { pullRequest: unknown }) => Promise<unknown>;
+  discussionReader?: (request: {
+    pullRequest: NonNullable<SavedRun["publication"]>["pullRequest"];
+  }) => Promise<unknown>;
   publication: unknown;
   signal?: AbortSignal;
   acceptOnce: () => unknown;
