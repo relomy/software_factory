@@ -21,7 +21,7 @@ interface PublicationTracker {
   createDraftPullRequest: (request: {
     branch: string;
     base: string;
-    title: string | undefined;
+    title: string;
     body: string;
   }) => Promise<PullRequest>;
 }
@@ -262,7 +262,7 @@ export async function publishDraftPullRequest({
     pullRequest = await tracker.createDraftPullRequest({
       branch,
       base,
-      title: state.prTitle as string | undefined,
+      title: state.prTitle as string,
       body: pullRequestBody({
         prBody: state.prBody as string,
         task,
