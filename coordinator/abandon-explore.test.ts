@@ -20,19 +20,18 @@ import { exploreFixture } from "./explore-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
 import type { Fields } from "./shape-parsers.ts";
 
-/** What `strandedExplore` reads of a saved Explore record. */
-type ParseExplore = (text: string) => { terminationReason: string | null };
-
 // An Explore record as a crash would strand it, saved before any termination was decided.
 async function strandedExplore(t: TestContext) {
   const f = await exploreFixture(t);
   let snapshot: { name: string; text: string } | undefined;
-  const stateDirectory = join(f.args[2]!, "state");
+  assert.ok(f.args[2] !== undefined);
+  const stateDirectory = join(f.args[2], "state");
   f.dependencies.createPhaseRunner = async () => ({
     async run() {
       const name = (await readdir(stateDirectory)).find((item) =>
         /^explore-.*\.json$/u.test(item)
-      )!;
+      );
+      assert.ok(name !== undefined);
       snapshot = {
         name,
         text: await readFile(join(stateDirectory, name), "utf8"),
@@ -41,14 +40,12 @@ async function strandedExplore(t: TestContext) {
     },
   });
   assert.equal(await main(f.args, f.dependencies), 1);
-  const taskId = snapshot!.name.slice(0, -5);
-  const path = join(stateDirectory, snapshot!.name);
-  const finished = (JSON.parse as ParseExplore)(await readFile(path, "utf8"));
-  assert.equal(
-    (JSON.parse as ParseExplore)(snapshot!.text).terminationReason,
-    null
-  );
-  await writeFile(path, snapshot!.text);
+  assert.ok(snapshot !== undefined);
+  const taskId = snapshot.name.slice(0, -5);
+  const path = join(stateDirectory, snapshot.name);
+  const finished = savedRecord(await readFile(path, "utf8"));
+  assert.equal(savedRecord(snapshot.text).terminationReason, null);
+  await writeFile(path, snapshot.text);
   return { f, stateDirectory, taskId, path, finished };
 }
 

@@ -8,8 +8,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.mjs";
+import { savedRecord } from "./abandon-record-fixtures.ts";
 import { runTask } from "./engine.ts";
-import type { RunTaskOptions } from "./run-task-types.ts";
+import { gitChildEnv } from "./git-env.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 /** The run repository metadata the stranded runs record. */
@@ -36,15 +37,6 @@ interface RunContext {
   recordTaskWorkspace(path: string): Promise<unknown>;
 }
 
-/** What a hook gate returns. */
-type HookResult = Awaited<ReturnType<NonNullable<RunTaskOptions["hookGate"]>>>;
-
-/** What `strandedRunningRun` reads of the record it captured. */
-type ParseSnapshot = (text: string) => {
-  status: string;
-  history: { status: string }[];
-};
-
 export const coordinatorIdentity = {
   commit: "a".repeat(40),
   dirty: false,
@@ -59,7 +51,11 @@ export const task = {
 const editedHead = "4".repeat(40);
 
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 export async function withEnvironment(
   body: (environment: Environment) => Promise<void>
@@ -99,8 +95,11 @@ export const exists = (path: string) =>
     () => false
   );
 
-export const hookGate = async () =>
-  ({ detected: false, evidence: [] as string[] }) as HookResult;
+export const hookGate = async () => ({
+  detected: false,
+  evidence: [],
+  hookChanges: [],
+});
 
 // A record exactly as a crash would strand it: the file as it was saved when the review phase started.
 export async function strandedRunningRun({
@@ -138,12 +137,10 @@ export async function strandedRunningRun({
     ),
     /simulated crash/u
   );
-  await writeFile(path, snapshot!);
-  assert.equal((JSON.parse as ParseSnapshot)(snapshot!).status, "running");
-  assert.equal(
-    (JSON.parse as ParseSnapshot)(snapshot!).history.at(-1)!.status,
-    "started"
-  );
+  assert.ok(snapshot !== undefined);
+  await writeFile(path, snapshot);
+  assert.equal(savedRecord(snapshot).status, "running");
+  assert.equal(savedRecord(snapshot).history.at(-1)?.status, "started");
   return { path, startingCommit };
 }
 

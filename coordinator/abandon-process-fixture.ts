@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
 import { contentDigest } from "./abandon.mjs";
-import type { savedRecord } from "./abandon-record-fixtures.ts";
+import { savedRecord } from "./abandon-record-fixtures.ts";
 import type { Fields } from "./shape-parsers.ts";
 
 /** How the holder process ended. */
@@ -29,9 +29,6 @@ interface HolderConfiguration {
   expectedDigest?: string;
   failSave?: boolean;
 }
-
-/** A saved record as the tests read it. */
-type ParseRecord = (text: string) => ReturnType<typeof savedRecord>;
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 const holderScript = fileURLToPath(
@@ -121,7 +118,7 @@ export const record = (directory: string, id = taskId) =>
   join(directory, `${id}.json`);
 export const lock = (directory: string) => join(directory, "active-task.lock");
 export const read = async (directory: string, id?: string) =>
-  (JSON.parse as ParseRecord)(await readFile(record(directory, id), "utf8"));
+  savedRecord(await readFile(record(directory, id), "utf8"));
 export const abandonedEvents = (state: { events: Fields[] }) =>
   state.events.filter((event) => event.type === "operator-abandoned");
 
