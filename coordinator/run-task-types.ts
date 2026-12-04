@@ -12,6 +12,7 @@ import type { makePublish } from "./review-publication.ts";
 import type { PhaseExecutionScope } from "./phase-execution-types.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 import type { ResumeRequest } from "./saved-run-resume.ts";
+import type { ClosableExecution } from "./execution-cleanup.ts";
 
 export interface RunTaskInput {
   id: string;
@@ -22,8 +23,8 @@ export interface RunTaskInput {
 
 // A method, not a property, so a runner that reads a narrower context still fits. What a runner returns is `unknown`:
 // `checkRunnerResults` (runner-result-validation.ts) checks it where `driveRun` takes the runner, so the engine's closures
-// read a typed `RunnerResult`.
-export interface PhaseRunner {
+// read a typed `RunnerResult`. The engine closes the runner when the run ends (`closeExecution`), so it may have `close`.
+export interface PhaseRunner extends ClosableExecution {
   reportsReadiness?: boolean;
   run(name: string, context: object): Promise<unknown>;
 }
