@@ -197,6 +197,28 @@ test(
 );
 
 test(
+  "a snapshot project without its lockfile fails naming the lockfile",
+  quick,
+  async (t) => {
+    const { root, git } = repository(t);
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "x", devDependencies: { left: "1.0.0" } })
+    );
+    writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
+    git("add", ".");
+    const result = await runMutation({
+      root,
+      selection: selectSnapshot(root, { mode: "staged" }),
+      output: join(directory(t), "report"),
+    });
+    assert.equal(result.status, "error");
+    assert.match(result.message, /package-lock\.json/);
+    assert.doesNotMatch(result.message, /Clean test baseline/);
+  }
+);
+
+test(
   "main records the paths mode and explicit paths in both summaries",
   quick,
   async (t) => {
