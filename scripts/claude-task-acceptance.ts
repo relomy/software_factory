@@ -55,7 +55,7 @@ async function main() {
   const [token] = process.argv.slice(2);
   if (!token || process.argv.length !== 3 || !token.startsWith("/"))
     throw new Error(
-      "Usage: node scripts/claude-task-acceptance.mjs /absolute/private/token-file"
+      "Usage: node scripts/claude-task-acceptance.ts /absolute/private/token-file"
     );
   if (process.platform !== "darwin") throw new Error("macOS Seatbelt required");
   process.umask(0o077);

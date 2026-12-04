@@ -136,7 +136,7 @@ async function runRepository(root: RunnerRoot, name: string) {
   return { ...metadata, repositoryPath: join(root.root, name, "repository") };
 }
 
-// run-repository-phases.test.mjs already pins that checks, baselines and guards root in the run repository, that an
+// run-repository-phases.test.ts already pins that checks, baselines and guards root in the run repository, that an
 // open failure keeps it, and that a runner opened without one refuses one. These pin the rest of C4.
 test("C4: an adopted run repository roots the worktree and the preflight boundary, and another one is refused with the runner's message", async () => {
   const root = await runnerRoot();

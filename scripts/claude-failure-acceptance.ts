@@ -46,7 +46,7 @@ async function main() {
   ];
   assert.ok(
     SCENARIOS.includes(scenario),
-    `Usage: node scripts/claude-failure-acceptance.mjs <${SCENARIOS.join("|")}> <model> /absolute/private/token-file`
+    `Usage: node scripts/claude-failure-acceptance.ts <${SCENARIOS.join("|")}> <model> /absolute/private/token-file`
   );
   if (!SUPPORTED.includes(scenario)) {
     console.log(
