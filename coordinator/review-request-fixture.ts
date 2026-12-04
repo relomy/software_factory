@@ -3,6 +3,7 @@
 // HOME points at the fixture while a test runs, so the canonical directory is the fixture's. Not a test file.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.ts";
 import {
   mkdir,
   mkdtemp,
@@ -25,7 +26,11 @@ import type { Writers } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 
 export const SAVED_ID = "impl-1";
 export const PR_URL = "https://github.com/o/r/pull/7";

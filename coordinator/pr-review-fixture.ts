@@ -2,6 +2,7 @@
 // pull request the run reviews, a fake tracker, and a review run through the real prompt. Not a test file.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { gitChildEnv } from "./git-env.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,7 +57,11 @@ export const coordinatorIdentity = {
   dirtyDigest: null,
 };
 export const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: gitChildEnv(),
+  }).trim();
 export const task = {
   id: "review-pr-7",
   title: "Review it",
