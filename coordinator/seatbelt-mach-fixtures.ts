@@ -1,7 +1,6 @@
 // Shared fixtures for the real-Seatbelt Mach and browser tests. Not a test file.
 import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
@@ -12,8 +11,8 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-/** `false` when the real-Seatbelt tests of the patched Sandcastle option can run, else why not. */
-export function patchedSeatbeltSkipReason(): string | false {
+/** `false` when the real-Seatbelt Mach tests can run, else why not. */
+export function machSeatbeltSkipReason(): string | false {
   if (process.platform !== "darwin" || !sandboxExecAvailable())
     return "Seatbelt unavailable";
   try {
@@ -21,19 +20,7 @@ export function patchedSeatbeltSkipReason(): string | false {
   } catch {
     return "python3 unavailable";
   }
-  return unpatchedSkipReason();
-}
-
-export const installedSeatbelt = new URL(
-  "./node_modules/@ai-hero/sandcastle/dist/sandboxes/seatbelt.js",
-  import.meta.url
-);
-
-/** `false` when the installed Sandcastle carries the coordinator's patch. */
-export function unpatchedSkipReason(): string | false {
-  return readFileSync(installedSeatbelt, "utf8").includes("machServicePrefixes")
-    ? false
-    : "Sandcastle is unpatched here; run `npm run setup`";
+  return false;
 }
 
 // One bootstrap call per `lookup:<name>` or `check_in:<name>` argument, printing the kernel's return code.

@@ -12,11 +12,10 @@ import { DASHBOARD_ORIGIN } from "./browser-review-fixtures.ts";
 import type { CliOptions } from "./cli-options.ts";
 import { makePhaseRunner } from "./cli.ts";
 import { gitChildEnv } from "./git-env.ts";
-import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 
 interface Options {
-  machServicePrefixes?: string[];
+  machServices?: { register?: string[]; lookup?: string[] };
   env: Record<string, string>;
 }
 
@@ -106,9 +105,7 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
     return {
       tools,
       grants: opened.flatMap((options) =>
-        options.machServicePrefixes
-          ? [options.env.PLAYWRIGHT_BROWSERS_PATH]
-          : []
+        options.machServices ? [options.env.PLAYWRIGHT_BROWSERS_PATH] : []
       ),
     };
   } finally {
@@ -117,20 +114,12 @@ async function grantsOfReview(reviewPullRequest: number | undefined) {
   }
 }
 
-test(
-  "the CLI gives a standalone review of the allowlisted repository the host's provisioned browser",
-  { skip: unpatchedSkipReason() },
-  async () => {
-    const { grants, tools } = await grantsOfReview(7);
-    assert.deepEqual(grants, [join(tools, "browsers")]);
-  }
-);
+test("the CLI gives a standalone review of the allowlisted repository the host's provisioned browser", async () => {
+  const { grants, tools } = await grantsOfReview(7);
+  assert.deepEqual(grants, [join(tools, "browsers")]);
+});
 
-test(
-  "the CLI gives a review within an implementation run the same browser",
-  { skip: unpatchedSkipReason() },
-  async () => {
-    const { grants, tools } = await grantsOfReview(undefined);
-    assert.deepEqual(grants, [join(tools, "browsers")]);
-  }
-);
+test("the CLI gives a review within an implementation run the same browser", async () => {
+  const { grants, tools } = await grantsOfReview(undefined);
+  assert.deepEqual(grants, [join(tools, "browsers")]);
+});

@@ -12,7 +12,6 @@ import {
   PRIMARY,
 } from "./browser-review-fixtures.ts";
 import { withDashboard, type RunScript } from "./browser-run-fixtures.ts";
-import { unpatchedSkipReason } from "./seatbelt-mach-fixtures.ts";
 
 const QUESTION =
   "Unverified: the header link opens the live view. The browser did not start.";
@@ -36,7 +35,7 @@ async function startupFailure(entryPoint: (typeof ENTRY_POINTS)[number]) {
     // The reviewer fell back to the model sandbox, and no sandbox that ran anything has the grant.
     assert.equal(review, run.sandboxes[0], entryPoint);
     for (const sandbox of run.sandboxes.filter((s) => s.ran.length))
-      assert.equal(sandbox.options.machServicePrefixes, undefined, entryPoint);
+      assert.equal(sandbox.options.machServices, undefined, entryPoint);
 
     const [evidence] = await run.browserEvidence();
     const diagnostic = `${run.state.taskId}-review-1-browser-startup.log`;
@@ -66,23 +65,19 @@ async function startupFailure(entryPoint: (typeof ENTRY_POINTS)[number]) {
   return seen!;
 }
 
-test(
-  "a browser startup failure keeps its primary diagnostic and ends an unverified criterion as a question, in an implementation run as in a standalone review",
-  { skip: unpatchedSkipReason() },
-  async () => {
-    const inline = await startupFailure("implement");
-    const standalone = await startupFailure("reviewPullRequest");
+test("a browser startup failure keeps its primary diagnostic and ends an unverified criterion as a question, in an implementation run as in a standalone review", async () => {
+  const inline = await startupFailure("implement");
+  const standalone = await startupFailure("reviewPullRequest");
 
-    const { guidance, ...outcome } = inline;
-    assert.deepEqual(outcome, {
-      status: "needs-human",
-      reasonKind: "question",
-      questions: [QUESTION],
-      evidence: { status: "unavailable", error: PRIMARY },
-      stderr: [`Browser validation unavailable: ${PRIMARY}`],
-    });
-    assert.ok((guidance as string).includes(PRIMARY));
-    assert.match(guidance as string, /unverified.*`question`/su);
-    assert.deepEqual(standalone, inline);
-  }
-);
+  const { guidance, ...outcome } = inline;
+  assert.deepEqual(outcome, {
+    status: "needs-human",
+    reasonKind: "question",
+    questions: [QUESTION],
+    evidence: { status: "unavailable", error: PRIMARY },
+    stderr: [`Browser validation unavailable: ${PRIMARY}`],
+  });
+  assert.ok((guidance as string).includes(PRIMARY));
+  assert.match(guidance as string, /unverified.*`question`/su);
+  assert.deepEqual(standalone, inline);
+});

@@ -235,7 +235,7 @@ export function sandcastleRunner(
   // Not a gap the review can carry: this is the factory's own install, and its operator has to repair it.
   if (!supportsGrant())
     throw new Error(
-      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle lacks the coordinator's \`machServicePrefixes\` patch. Run \`npm run setup\` in the coordinator checkout (an install with \`--ignore-scripts\` skips the patch), then request the run again.`
+      `${target.repository} is on the browser validation allowlist, but the installed @ai-hero/sandcastle does not support the \`machServices\` option (0.15.0 or later). Run \`npm run setup\` in the coordinator checkout to install the pinned version, then request the run again.`
     );
   return new BrowserReviewRunner(runnerArguments, {
     stateDirectory: resolve(stateDirectory),

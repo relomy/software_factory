@@ -28,7 +28,7 @@ test(
   { skip: browserSkipReason(), timeout: 80_000 },
   () => {
     const tools = hostTools();
-    const { machServicePrefixes: _, ...ungranted } = grantBrowser({}, tools);
+    const { machServices: _, ...ungranted } = grantBrowser({}, tools);
     return withSeatbeltSandbox(ungranted, async (sandbox) => {
       const startup = await probeBrowserStartup(sandbox, tools, {
         timeoutMs: 60_000,

@@ -17,7 +17,7 @@ import {
   locateBrowserTools,
 } from "./browser-tools.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
-import { patchedSeatbeltSkipReason } from "./seatbelt-mach-fixtures.ts";
+import { machSeatbeltSkipReason } from "./seatbelt-mach-fixtures.ts";
 
 // The unit runner gives tests a private HOME; the tooling is provisioned under the account's real one.
 export const toolsRoot = () =>
@@ -27,7 +27,7 @@ export const toolsRoot = () =>
 export const hostTools = () => locateBrowserTools(toolsRoot());
 
 export function browserSkipReason(): string | false {
-  const seatbelt = patchedSeatbeltSkipReason();
+  const seatbelt = machSeatbeltSkipReason();
   if (seatbelt) return seatbelt;
   try {
     hostTools();

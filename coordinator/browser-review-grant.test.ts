@@ -21,7 +21,10 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
     const [model, review] = harness.sandboxes;
     assert.equal(harness.sandboxes.length, 2);
     assert.deepEqual(harness.agentSandboxes(), [review]);
-    assert.deepEqual(review!.options.machServicePrefixes, [PREFIX]);
+    assert.deepEqual(review!.options.machServices, {
+      register: [`${PREFIX}*`],
+      lookup: [`${PREFIX}*`],
+    });
     // The review sandbox differs from the model sandbox only by the grant and the tooling.
     assert.deepEqual(review!.options.mounts, [
       ...model!.options.mounts,

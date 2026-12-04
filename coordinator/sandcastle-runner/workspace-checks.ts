@@ -3,6 +3,13 @@
 // `coordinator/sandcastle-runner.ts`; only the task workspace calls it.
 import { DISALLOWED_PROVIDER_ENV } from "../provider-credentials.mjs";
 
+// Sandcastle 0.14.2 and later put the sandbox's own private temporary directory in `CLAUDE_CODE_TMPDIR`. It is a path,
+// not provider configuration, and the agent turn overrides it, so only the other names are refused here.
+const SANDCASTLE_DEFAULT_ENV = new Set(["CLAUDE_CODE_TMPDIR"]);
+const SANDBOX_DISALLOWED_ENV = DISALLOWED_PROVIDER_ENV.filter(
+  (name) => !SANDCASTLE_DEFAULT_ENV.has(name)
+);
+
 // What the checks read and, on failure, close.
 interface OpenedWorkspace {
   readHead: () => Promise<string>;
@@ -48,7 +55,7 @@ export async function checkOpenedWorkspace(
     }
     if (dirty) throw new Error("New Sandcastle worktree is not clean");
     const envResult = await workspace.exec(
-      `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(DISALLOWED_PROVIDER_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
+      `node -e 'process.stdout.write(JSON.stringify(${JSON.stringify(SANDBOX_DISALLOWED_ENV)}.filter((key)=>Boolean(process.env[key]))) )'`
     );
     const presentKeys = parseJson(
       envResult.stdout,

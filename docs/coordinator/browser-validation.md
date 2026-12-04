@@ -1,12 +1,12 @@
 # Browser validation
 
-A review of an allowlisted repository can drive headless Chromium against the head under review. This covers a standalone pull request review (`review --pr`, or `run --review-pr`) and the review inside an implementation run (`run --issue` or `run --task`), whose head is the one that passed checks, after any correction. Each review attempt gets its own review sandbox and screenshot directory and is told to start a fresh fixture server. Explore and a publication recovery, which only runs checks, have no review and never opt in. The decision and its limits are in [ADR 0012](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md).
+A review of an allowlisted repository can drive headless Chromium against the head under review. This covers a standalone pull request review (`review --pr`, or `run --review-pr`) and the review inside an implementation run (`run --issue` or `run --task`), whose head is the one that passed checks, after any correction. Each review attempt gets its own review sandbox and screenshot directory and is told to start a fresh fixture server. Explore and a publication recovery, which only runs checks, have no review and never opt in. The decision and its limits are in [ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md).
 
 ## Opt-in
 
 The allowlist is coordinator code, `coordinator/browser-targets.ts`, keyed by the GitHub slug of the `--repo` checkout's `origin`. Today it holds `relomy/dk_dashboard`. Nothing is read from the repository under review: `.factory.json` has no field for it, so a head cannot grant itself the browser. Adding a target is a reviewed coordinator change that names how to serve that repository from fixtures only.
 
-If the installed Sandcastle lacks the patched option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0012](../adr/0012-patch-sandcastle-for-a-review-only-browser-grant.md)).
+If the installed Sandcastle lacks the native `machServices` option, an opted-in run stops before its first phase, an implementation run before implementation, with an error that says to run `npm run setup` ([ADR 0014](../adr/0014-native-mach-grant-on-sandcastle-0-18.md)).
 
 ## Provisioning
 
@@ -24,7 +24,7 @@ To change the version, edit the manifest, regenerate its lockfile (`npm install 
 
 For an opted-in review the runner (`coordinator/browser-review-runner.ts`) opens a `review` sandbox on the task workspace, runs the repository's setup in it and closes it when the phase ends. It has the model sandbox's mounts and environment plus:
 
-- `mach-register` and `mach-lookup` for names that start `org.chromium.Chromium.MachPortRendezvousServer.`, through the patched `machServicePrefixes` option;
+- `mach-register` and `mach-lookup` for names that start `org.chromium.Chromium.MachPortRendezvousServer.`, through Sandcastle's native `machServices` option, after the factory checks that the prefix is a dot-terminated namespace of at least three labels;
 - the provisioned tooling, read-only, and `PLAYWRIGHT_BROWSERS_PATH`.
 
 It has no host `/tmp`. The model, checks and baseline sandboxes of the same run are unchanged, so implementation and correction get no grant, also a correction that follows the review. The runner's own git reads stay on the model sandbox, and the source git guard covers the review sandbox from before it opens until after it closes.
@@ -47,11 +47,11 @@ The run's deadline also closes the review sandbox from the host, without waiting
 
 ## Tests
 
-The unit tests use fake sandboxes and run everywhere, except that those of an opted-in run skip on an unpatched install. `coordinator/browser-inline-review.test.ts` and `coordinator/browser-entry-startup.test.ts` make whole runs through the CLI. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
+The unit tests use fake sandboxes and run everywhere, everywhere. `coordinator/browser-inline-review.test.ts` and `coordinator/browser-entry-startup.test.ts` make whole runs through the CLI. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
 
 | Test                                           | Covers                                                                                                                                                                                       | Needs                                                |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `coordinator/seatbelt-mach-rules.test.ts`      | the rule grants the rendezvous prefix; unrelated Mach names stay denied                                                                                                                      | macOS, patched Sandcastle, `python3`                 |
+| `coordinator/seatbelt-mach-rules.test.ts`      | the rule grants the rendezvous prefix; unrelated Mach names stay denied                                                                                                                      | macOS, `python3`                                     |
 | `coordinator/browser-startup-seatbelt.test.ts` | Chromium starts with the grant; without the rule the primary error surfaces                                                                                                                  | also provisioned tooling and Command Line Tools Git  |
 | `coordinator/browser-review-seatbelt.test.ts`  | through the runner: Dashboard fixtures, navigation, screenshot, the Mach boundary, no surviving process after a normal exit, a script that closes nothing, and the deadline; a non-opted run | also `FACTORY_TEST_DASHBOARD_CHECKOUT` and a network |
 
