@@ -144,10 +144,17 @@ export function createApi(env, fetchJson = fetch) {
   };
 }
 
-// Whether `#number` is a pull request. Throws when the API cannot say.
-export function createIsPullRequest(get) {
+// Whether `#number` is a pull request. Throws when the API cannot say. Without
+// a token, a private repository answers 404 (or 401/403) for its own issues, so
+// that failure names the unset GITHUB_TOKEN and the fix; the token is never
+// printed.
+export function createIsPullRequest(get, { tokenSet }) {
   return async (number) => {
     const response = await get(`issues/${number}`);
+    if (!response.ok && !tokenSet && [401, 403, 404].includes(response.status))
+      throw new Error(
+        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.mjs --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+      );
     if (!response.ok)
       throw new Error(
         `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
@@ -183,7 +190,10 @@ export async function main({
     } else {
       body = readFile(bodyFile);
     }
-    const invalid = await checkIssueReferences(body, createIsPullRequest(get));
+    const invalid = await checkIssueReferences(
+      body,
+      createIsPullRequest(get, { tokenSet: Boolean(env.GITHUB_TOKEN) })
+    );
     for (const number of invalid) error(unmarkedReferenceMessage(number));
     return invalid.length ? 1 : 0;
   } catch (failure) {
