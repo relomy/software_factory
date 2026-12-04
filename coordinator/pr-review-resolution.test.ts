@@ -1,0 +1,97 @@
+// Which pull requests a PR-head run may review (open, same repository, resolved at their current head), and the CLI's
+// refusal of `--review-pr` without a repository and a report target.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { createGhTracker } from "./gh.ts";
+import { resolveFactoryPullRequest, runMarker } from "./publication.ts";
+
+function fakeGh(pr: unknown) {
+  return async (args: string[]) => {
+    if (args[0] === "pr" && args[1] === "view") return JSON.stringify(pr);
+    throw new Error(`unexpected gh call: ${args.join(" ")}`);
+  };
+}
+
+test("only open same-repository pull requests can be reviewed, resolved at their current head", async () => {
+  const head = "9".repeat(40);
+  const factoryPr = {
+    number: 7,
+    url: "u",
+    isDraft: true,
+    state: "OPEN",
+    headRefName: "factory/x",
+    headRefOid: head,
+    baseRefName: "release/1",
+    isCrossRepository: false,
+    title: "feat: review me",
+    body: `${runMarker("x")}\nbody`,
+  };
+  const resolve = (pr: unknown) =>
+    resolveFactoryPullRequest({
+      tracker: createGhTracker({ repo: "o/r", gh: fakeGh(pr) }),
+      number: 7,
+    });
+  assert.deepEqual(await resolve(factoryPr), {
+    number: 7,
+    url: "u",
+    draft: true,
+    branch: "factory/x",
+    head,
+    baseBranch: "release/1",
+    crossRepository: false,
+    title: "feat: review me",
+    body: `${runMarker("x")}\nbody`,
+  });
+  await assert.rejects(
+    resolve({ ...factoryPr, isCrossRepository: true }),
+    /same-repository/u
+  );
+  await assert.rejects(resolve({ ...factoryPr, state: "MERGED" }), /merged/i);
+  await assert.rejects(resolve({ ...factoryPr, state: "CLOSED" }), /closed/i);
+  assert.equal(
+    (await resolve({ ...factoryPr, body: "human PR" })).body,
+    "human PR"
+  );
+  assert.equal(
+    (
+      await resolve({
+        ...factoryPr,
+        headRefName: "feature/y",
+        headRefOid: head,
+        headRepository: { nameWithOwner: "o/r" },
+        branch: "feature/y",
+      })
+    ).branch,
+    "feature/y"
+  );
+});
+
+test("--review-pr requires a repo and a report target or --no-writers", () => {
+  const cli = new URL("./cli.ts", import.meta.url).pathname;
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [cli, "run", "--task", "/nonexistent.json", ...args],
+      { encoding: "utf8" }
+    );
+  assert.match(run("--review-pr", "7").stderr, /--review-pr requires --repo/);
+  assert.match(
+    run("--review-pr", "7", "--repo", ".", "--no-writers").stderr,
+    /--review-pr cannot be combined with --no-writers/
+  );
+  assert.match(
+    run(
+      "--review-pr",
+      "7",
+      "--repo",
+      ".",
+      "--implement-from-main",
+      "--issue",
+      "1"
+    ).stderr,
+    /cannot be combined/
+  );
+});

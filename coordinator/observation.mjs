@@ -107,6 +107,7 @@ const attr = (key, value) => ({
 });
 
 // This adapter only accepts structured facts; it never serializes the supplied object.
+/** @param {{ send(body: unknown, signal: AbortSignal): unknown, limit?: number, diagnostic?: () => void }} [options] */
 export function createObserver({
   send,
   limit = 128,

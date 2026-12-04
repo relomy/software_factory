@@ -71,10 +71,6 @@
     "eslint(max-lines)": 1,
     "typescript-only": 1
   },
-  "coordinator/check-correction.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/check-correction.ts": {
     "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-assignment)": 3,
@@ -335,10 +331,6 @@
   "coordinator/observation.mjs": {
     "typescript-only": 1
   },
-  "coordinator/observation.test.mjs": {
-    "eslint(max-lines)": 1,
-    "typescript-only": 1
-  },
   "coordinator/phase-execution-types.ts": {
     "quality(no-object-parameters)": 1
   },
@@ -355,10 +347,6 @@
     "typescript-only": 1
   },
   "coordinator/phase-outcome.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/pr-review.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/process-diagnostics.mjs": {
@@ -429,10 +417,6 @@
     "quality(no-object-parameters)": 1
   },
   "coordinator/review-request.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/review-request.test.mjs": {
-    "eslint(max-lines)": 1,
     "typescript-only": 1
   },
   "coordinator/run-admission.ts": {

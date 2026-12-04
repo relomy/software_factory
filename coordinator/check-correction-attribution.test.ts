@@ -1,89 +1,20 @@
+// Check failures and their attribution: introduced failures are corrected, pre-existing and unknown ones end
+// checks-failed with the reason in the report, and the hook gate enters correction.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
-import { runTask } from "./engine.ts";
-
-const task = {
-  id: "pilot-task",
-  title: "Pilot request",
-  request: "Unify the loader behavior.",
-  input: {
-    head: "1".repeat(40),
-  },
-};
-const coordinatorIdentity = {
-  commit: "a".repeat(40),
-  dirty: false,
-  dirtyDigest: null,
-};
-const startingCommit = task.input.head;
-const implemented = "3".repeat(40);
-const corrected = "4".repeat(40);
-const correctedAgain = "5".repeat(40);
-
-// Scripted runner for implementation-check correction. Checks outcomes are keyed by commit; the starting
-// commit answers the coordinator's baseline re-run. Each correction moves to the next head.
-function correctionRun({
-  checks,
-  options = {},
-  implementedHead = implemented,
-}) {
-  return async (stateDirectory) => {
-    const calls = [];
-    const prompts = [];
-    let nextHead = 4;
-    const state = await runTask(
-      task,
-      {
-        async run(phase, context) {
-          calls.push(
-            phase === "checks" ? `checks@${context.head.slice(0, 1)}` : phase
-          );
-
-          if (phase === "implementation")
-            return {
-              result: "implemented",
-              head: implementedHead,
-              summary: "Done.",
-              blocker: "check-02 is unrelated to my change",
-            };
-          if (phase === "checks") {
-            const outcome = checks[context.head];
-            if (!outcome) throw new Error(`no checks outcome ${context.head}`);
-            return typeof outcome === "function" ? outcome() : outcome;
-          }
-          if (phase === "correction") {
-            prompts.push(context.findings);
-            const head = String(nextHead).repeat(40);
-            nextHead += 1;
-            return { result: "implemented", head };
-          }
-          return {
-            result: "approved",
-            reviewedHead: context.currentHead,
-          };
-        },
-      },
-      stateDirectory,
-      { coordinatorIdentity, report: { local: true }, ...options }
-    );
-    return { state, calls, prompts };
-  };
-}
-
-const failing = (...findings) => ({ result: "failed", findings });
-const passed = { result: "passed" };
-
-async function inTemporaryState(body) {
-  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-correction-"));
-  try {
-    await body(stateDirectory);
-  } finally {
-    await rm(stateDirectory, { recursive: true, force: true });
-  }
-}
+import {
+  assertCheckAttempt,
+  assertReport,
+  corrected,
+  correctedAgain,
+  correctionRun,
+  failing,
+  implemented,
+  inTemporaryState,
+  passed,
+  setupFinding,
+  startingCommit,
+} from "./check-correction-fixture.ts";
 
 test("a fresh run with an introduced check failure is corrected, then passes", async () => {
   await inTemporaryState(async (stateDirectory) => {
@@ -94,6 +25,8 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
         [corrected]: passed,
       },
     })(stateDirectory);
+    assertReport(state);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "human-review");
     assert.equal(state.correctionCycles, 1);
@@ -114,163 +47,6 @@ test("a fresh run with an introduced check failure is corrected, then passes", a
   });
 });
 
-test("a setup failure in the model sandbox ends checks-failed on the starting commit before any model phase", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const calls = [];
-    const state = await runTask(
-      task,
-      {
-        async run(phase) {
-          calls.push(phase);
-          throw Object.assign(
-            new Error(
-              "Setup command failed in the model sandbox (exit code 7): npm ci"
-            ),
-            {
-              setupFailure: {
-                command: "npm ci",
-                exitCode: 7,
-                timedOut: false,
-                output: "npm ERR! missing lockfile",
-              },
-            }
-          );
-        },
-      },
-      stateDirectory,
-      { coordinatorIdentity, report: { local: true } }
-    );
-
-    assert.equal(state.status, "checks-failed");
-    assert.equal(state.failedStage, "setup");
-    assert.deepEqual(calls, ["implementation"]);
-    assert.deepEqual(state.setupFailure, {
-      command: "npm ci",
-      exitCode: 7,
-      timedOut: false,
-      output: "npm ERR! missing lockfile",
-      commit: startingCommit,
-    });
-    assert.match(state.report.body, /Main is already red: setup fails/);
-    assert.match(state.report.body, new RegExp(startingCommit));
-    assert.match(state.report.body, /`npm ci`/);
-    assert.match(state.report.body, /exit code 7/);
-    assert.match(state.report.body, /npm ERR! missing lockfile/);
-    assert.match(state.report.body, /The model was not invoked/);
-    assert.match(
-      state.report.body,
-      /No changes were published\. Fix main, then re-run\./
-    );
-  });
-});
-
-test("a setup timeout that printed nothing says so in the report instead of showing empty output", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const timedOut = (output) =>
-      runTask(
-        task,
-        {
-          async run() {
-            throw Object.assign(new Error("Setup command timed out"), {
-              setupFailure: {
-                command: "npm ci",
-                exitCode: null,
-                timedOut: true,
-                timeoutMs: 300000,
-                output,
-              },
-            });
-          },
-        },
-        stateDirectory,
-        { coordinatorIdentity, report: { local: true } }
-      );
-    const silent = await timedOut("");
-    assert.match(silent.report.body, /timed out/);
-    assert.match(silent.report.body, /No output was captured/);
-    assert.deepEqual(silent.findings, [
-      "setup timed out after 300000ms: npm ci",
-    ]);
-  });
-});
-
-const setupFinding = (code) => `setup exited with code ${code}: npm ci\nboom`;
-
-test("a setup failure introduced at head is corrected, and the correction is re-checked from a fresh setup", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const { state, calls, prompts } = await correctionRun({
-      checks: {
-        [startingCommit]: passed,
-        [implemented]: failing(setupFinding(1)),
-        [corrected]: passed,
-      },
-    })(stateDirectory);
-
-    assert.equal(state.status, "human-review");
-    assert.equal(state.correctionCycles, 1);
-    assert.deepEqual(calls, [
-      "implementation",
-      "checks@3",
-      "checks@1",
-      "correction",
-      "checks@4",
-      "review",
-    ]);
-    assert.deepEqual(prompts, [[`[introduced] ${setupFinding(1)}`]]);
-    assert.deepEqual(state.checkAttempts[0].attribution, [
-      { check: "setup", attribution: "introduced" },
-    ]);
-    assert.match(state.report.body, /setup: introduced/);
-  });
-});
-
-test("a setup failure on the starting commit too ends checks-failed as main red, with no correction", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const { state, calls } = await correctionRun({
-      checks: {
-        [startingCommit]: failing(setupFinding(1)),
-        [implemented]: failing(setupFinding(1)),
-      },
-    })(stateDirectory);
-
-    assert.equal(state.status, "checks-failed");
-    assert.equal(state.correctionCycles, 0);
-    assert.equal(calls.includes("correction"), false);
-    assert.deepEqual(state.checkAttempts[0].attribution, [
-      { check: "setup", attribution: "pre-existing" },
-    ]);
-    assert.match(state.report.body, /setup: pre-existing/);
-    assert.match(state.report.body, /Main is already red/);
-  });
-});
-
-test("a baseline that errors leaves a setup failure unknown and ends checks-failed", async () => {
-  await inTemporaryState(async (stateDirectory) => {
-    const { state, calls } = await correctionRun({
-      checks: {
-        [startingCommit]: () => {
-          throw new Error("baseline worktree failed");
-        },
-        [implemented]: failing(setupFinding(1)),
-      },
-    })(stateDirectory);
-
-    assert.equal(state.status, "checks-failed");
-    assert.equal(calls.includes("correction"), false);
-    assert.deepEqual(state.checkAttempts[0].attribution, [
-      {
-        check: "setup",
-        attribution: "unknown",
-        reason: "baseline-error",
-        evidence: {
-          commit: startingCommit,
-          message: "baseline worktree failed",
-        },
-      },
-    ]);
-  });
-});
-
 test("a pre-existing check failure ends checks-failed, says main is red, and publishes nothing", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const { state, calls } = await correctionRun({
@@ -279,6 +55,8 @@ test("a pre-existing check failure ends checks-failed, says main is red, and pub
         [implemented]: failing("check-03 exited with code 1"),
       },
     })(stateDirectory);
+    assertReport(state);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.correctionCycles, 0);
@@ -308,6 +86,8 @@ test("an unknown check failure ends checks-failed without correction", async () 
         [implemented]: failing("check-01 exited with code 1"),
       },
     })(stateDirectory);
+    assertReport(state);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "checks-failed");
     assert.equal(calls.includes("correction"), false);
@@ -346,6 +126,8 @@ test("a check failure with setup failed on the starting commit is unknown, and t
         [implemented]: failing("check-02 exited with code 1"),
       },
     })(stateDirectory);
+    assertReport(state);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "checks-failed");
     assert.equal(calls.includes("correction"), false);
@@ -373,6 +155,8 @@ test("a check failure when the head is the starting commit is unknown with no ba
         [startingCommit]: failing("check-01 exited with code 1"),
       },
     })(stateDirectory);
+    assertReport(state);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "checks-failed");
     assert.equal(calls.includes("correction"), false);
@@ -400,6 +184,7 @@ test("a baseline that asks a question leaves a check failure unknown with that r
         [implemented]: failing("check-01 exited with code 1"),
       },
     })(stateDirectory);
+    assertCheckAttempt(state);
 
     assert.equal(state.status, "checks-failed");
     assert.deepEqual(state.checkAttempts[0].attribution, [
@@ -425,6 +210,7 @@ test("introduced failures are corrected first, then remaining pre-existing failu
         [corrected]: failing("check-03 exited with code 1"),
       },
     })(stateDirectory);
+    assertReport(state);
 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.correctionCycles, 1);
@@ -466,8 +252,8 @@ test("a hook gate failure enters correction and the corrected head passes the ga
       options: {
         async hookGate({ head }) {
           return head === implemented
-            ? { detected: true, evidence }
-            : { detected: false, evidence: [] };
+            ? { detected: true, evidence, hookChanges: [] }
+            : { detected: false, evidence: [], hookChanges: [] };
         },
       },
     })(stateDirectory);
@@ -482,6 +268,10 @@ test("a hook gate failure enters correction and the corrected head passes the ga
       "checks@4",
       "review",
     ]);
-    assert.deepEqual(state.hookBypass, { detected: false, evidence: [] });
+    assert.deepEqual(state.hookBypass, {
+      detected: false,
+      evidence: [],
+      hookChanges: [],
+    });
   });
 });

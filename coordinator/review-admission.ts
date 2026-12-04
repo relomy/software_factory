@@ -131,7 +131,7 @@ export async function createRunWriters({
 // target branch's tip, and the pull request with its comparison. Anything else returns its inputs unchanged.
 // `writers!` below: a review run without a prebuilt request always has writers (`validateRunOptions` refuses
 // `--review-pr` with `--no-writers`, pinned by the `--review-pr requires a repo and a report target or --no-writers`
-// test in `pr-review.test.mjs`, and `createRunWriters` makes them); a runtime guard would be new behaviour.
+// test in `pr-review-resolution.test.ts`, and `createRunWriters` makes them); a runtime guard would be new behaviour.
 export async function resolveReviewPullRequest({
   options,
   request,
