@@ -7,7 +7,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 
 test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (t) => {
@@ -16,11 +19,9 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
   const source = join(root, "repo");
   const grantsDirectory = join(root, "grants");
   createScratchRepo(source);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: source, encoding: "utf8" }).trim();
-  git("remote", "add", "origin", "https://github.com/fixture/consumer");
-  git("commit", "--allow-empty", "-qm", "dependency pin");
-  const pin = git("rev-parse", "HEAD");
+  git(source, "remote", "add", "origin", "https://github.com/fixture/consumer");
+  git(source, "commit", "--allow-empty", "-qm", "dependency pin");
+  const pin = git(source, "rev-parse", "HEAD");
   const upstream = "fixture/dependency";
   const origin = `https://github.com/${upstream}`;
   const alternate = "https://github.com/Fixture/Dependency.git";
@@ -30,9 +31,9 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
     `[[package]]\nname = "${name}"\nsource = { git = "${url}" }\n`;
   const recordLock = async (contents: string) => {
     await writeFile(join(source, "uv.lock"), contents);
-    git("add", "uv.lock");
-    git("commit", "-qm", "record lock");
-    return { cwd: source, revision: git("rev-parse", "HEAD") };
+    git(source, "add", "uv.lock");
+    git(source, "commit", "-qm", "record lock");
+    return { cwd: source, revision: git(source, "rev-parse", "HEAD") };
   };
   const tokenFile = join(grantsDirectory, "reader.token");
   await mkdir(grantsDirectory, { mode: 0o700 });

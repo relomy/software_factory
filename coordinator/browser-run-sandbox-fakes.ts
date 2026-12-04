@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import type { ExecResult, SandboxOptions } from "./browser-review-fixtures.ts";
 import { gitChildEnv } from "./git-env.ts";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type Agent = (
   phase: string,
@@ -88,16 +89,12 @@ export function fakeWorktrees(
     branchStrategy: { branch: string; baseBranch: string };
   }) => {
     const worktreePath = join(root, `worktree-${++count}`);
-    const git = (...args: string[]) =>
-      execFileSync("git", ["-C", cwd, ...args], {
-        env: gitChildEnv(),
-        stdio: "ignore",
-      });
     const exists =
       spawnSync("git", ["-C", cwd, "rev-parse", "--verify", "-q", branch], {
         env: gitChildEnv(),
       }).status === 0;
     git(
+      cwd,
       "worktree",
       "add",
       ...(exists

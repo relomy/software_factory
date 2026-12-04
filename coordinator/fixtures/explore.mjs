@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../cli.ts";
-import { createScratchRepo } from "../../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../../scripts/test-support/scratch-git-repo.ts";
 
 export const report = {
   result: "complete",
@@ -32,12 +34,16 @@ export const report = {
 export async function exploreFixture(t) {
   const repositoryPath = await mkdtemp(join(tmpdir(), "explore-repo-"));
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
-  const git = (...args) =>
-    execFileSync("git", args, { cwd: repositoryPath, encoding: "utf8" }).trim();
   createScratchRepo(repositoryPath);
-  git("remote", "add", "origin", "https://github.com/owner/project.git");
-  git("commit", "--allow-empty", "-m", "seed");
-  const head = git("rev-parse", "HEAD");
+  git(
+    repositoryPath,
+    "remote",
+    "add",
+    "origin",
+    "https://github.com/owner/project.git"
+  );
+  git(repositoryPath, "commit", "--allow-empty", "-m", "seed");
+  const head = git(repositoryPath, "rev-parse", "HEAD");
   const comments = [
     { body: "<!-- software-factory-report --> Earlier evidence", id: 1 },
   ];

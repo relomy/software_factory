@@ -7,8 +7,10 @@ import { join } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
-import { gitChildEnv } from "./git-env.ts";
-import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
 
 /** `false` when the real-Seatbelt tests of the patched Sandcastle option can run, else why not. */
 export function patchedSeatbeltSkipReason(): string | false {
@@ -78,13 +80,9 @@ export async function withSeatbeltSandbox(
   );
   const repository = createScratchRepo(join(root, "repo"));
   await writeFile(join(repository, "seed"), "seed\n");
-  const git = (...args: string[]) =>
-    execFileSync("git", ["-C", repository, ...args], {
-      stdio: "ignore",
-      env: gitChildEnv(),
-    });
-  git("add", "seed");
+  git(repository, "add", "seed");
   git(
+    repository,
     "-c",
     "user.name=T",
     "-c",
