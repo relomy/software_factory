@@ -43,6 +43,8 @@ function requireText(value, name) {
  * Explore record with no termination becomes the existing `interrupted`. The operator decision is one
  * appended `operator-abandoned` event saved together with the end facts in a single atomic write.
  * Any existing lease refuses the command: it never takes one over.
+ * The operator's fields are each checked below, so every one is optional and `unknown` until it is.
+ * @param {{ stateDirectory?: string, taskId?: unknown, reason?: unknown, evidence?: unknown, attestStopped?: unknown, expectedDigest?: unknown, expectedRunId?: unknown, now?: () => Date, save?: (path: string, contents: string) => Promise<void> }} input
  */
 export async function abandonExecution({
   stateDirectory = defaultStateDirectory(),
