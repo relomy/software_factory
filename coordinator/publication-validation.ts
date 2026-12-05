@@ -36,17 +36,6 @@ const mount = (path: string, readonly = false) => ({
 });
 const timeout = 10 * 60 * 1000;
 
-export function assertPublicationDestination(destination: string) {
-  if (!destination.includes("://")) return;
-  if (!URL.canParse(destination))
-    throw new Error("Publication validation requires a valid destination URL");
-  const url = new URL(destination);
-  if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
-    throw new Error(
-      "Publication validation requires a destination URL without embedded credentials or query parameters"
-    );
-}
-
 export async function validatePublication({
   sourcePath,
   home,
