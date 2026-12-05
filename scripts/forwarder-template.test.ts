@@ -83,6 +83,12 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
     /public repository.*blocks `pull_request_target` by default.*repository Actions policy that allows `pull_request_target`/u,
     "says a public source repository needs an Actions policy"
   );
+  assert.ok(
+    prose.includes(
+      "Scope the policy's workflow path to `.github/workflows/factory-dispatch.yml` alone"
+    ),
+    "says to scope the Actions policy to the forwarder"
+  );
   assert.ok(prose.includes(`\`${secret}\``), `names ${secret}`);
   assert.ok(prose.includes(`\`${dispatch}\``), `names ${dispatch}`);
   assert.ok(prose.includes(`\`${ref}\``), `names the ref ${ref}`);
