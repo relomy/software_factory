@@ -98,6 +98,7 @@ Ending `checks-failed`:
 - When every remaining failure is `pre-existing`, the ended-run report states that main is already red. It names the check, the starting commit and the failing names from the baseline, and says "No changes were published. Fix main, then re-run."
 - The reason: name-level attribution can hide a new break inside an already-failing check, so a run does not proceed on top of one.
 - A saved `checks-failed` state with correction budget left arises only from an operator abort at the failing check, since a fresh run corrects first.
+- Every `checks-failed` end saves one reason kind in `reasonKind` when it ends (GLOSSARY.md, "checks-failed"): `pre-existing` or `setup-on-starting-commit` exactly when its facts give that retry basis, `correction-budget-spent` when the budget was spent, otherwise `unknown-failures`. `checksFailedKind` (`coordinator/checks-failed-kind.ts`) decides it from the same facts retry derived it from before kinds were saved.
 
 Hook-gate failures:
 
@@ -382,9 +383,12 @@ from the current `main` tip and archives the ended record.
 
 The retryable set is `needs-human` with reason `question` or `blocked`;
 `needs-human` with reason `invalid-pr-text` from the implementation; `checks-failed` with
-all remaining failures attributed `pre-existing`; and `checks-failed` caused
-by setup failing on its starting commit. `checks-failed` with `unknown`
-attribution, `failed`, `correction-exhausted`, `invalid-result`, `invalid-pr-text`
+reason `pre-existing`; and `checks-failed` with reason `setup-on-starting-commit`,
+while the head is still the starting commit and no implementation completed (retry
+checks both again). A `checks-failed` record saved before reason kinds derives its
+basis from its last check attempt and setup facts, as before. `checks-failed` with
+reason `unknown-failures` or `correction-budget-spent`, or a kind the code does not
+know, `failed`, `correction-exhausted`, `invalid-result`, `invalid-pr-text`
 from a reviewer's commit (the run reached review), running,
 human-review, published, abandoned, publication activity, or unconfirmed
 cleanup are refused. A task has at most three total runs; a retry that ends
