@@ -125,7 +125,7 @@ coordinator revision gate is not relaxed. No crash model restart is added.
 
 ## Exit codes
 
-The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.ts` maps it.
+The `status` string in the JSON summary is the source of truth; `exitCodeOf` in `coordinator/run-outcome-read.ts` maps its run outcome, and `run-outcome-readme.test.ts` checks the End status rows below against it. A status the factory does not recognise exits 0.
 
 | Exit code | End status                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------ |
@@ -135,7 +135,7 @@ The `status` string in the JSON summary is the source of truth; `exitCodeForStat
 | 3         | `needs-human` (every reason kind)                                                                |
 | 4         | Review request refused before a run starts (`not-open`, `cross-repository`, `unverified-marker`) |
 
-Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
+Exit 0 does not always mean a ready pull request: see `human-review` in the glossary. Exit 4 is used only for explained Review eligibility refusals; operational errors remain exit 1. A refusal has no saved record, so exit 4 is not an End status and the run outcome does not map it. `explore` exits 0 or 1 ([explore.md](../docs/coordinator/explore.md#outcome-and-exit-code)).
 
 ## State directory and lease
 
