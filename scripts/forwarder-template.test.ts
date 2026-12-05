@@ -36,10 +36,14 @@ function forwarderSection() {
   return section;
 }
 
-test("the template forwards on pull_request, not pull_request_target, for this repository", () => {
+test("the template forwards on pull_request_target, for this repository", () => {
   assert.match(template, /^on:\n {2}issues:\n {4}types: \[labeled\]\n/mu);
-  assert.match(template, /^ {2}pull_request:\n {4}types: \[labeled\]\n/mu);
-  assert.doesNotMatch(template, /pull_request_target/u);
+  assert.match(
+    template,
+    /^ {2}pull_request_target:\n {4}types: \[labeled\]\n/mu
+  );
+  assert.doesNotMatch(template, /^ {2}pull_request:/mu);
+  assert.match(template, /^permissions: \{\}$/mu);
   assert.match(
     template,
     /target_repo: `\$\{context\.repo\.owner\}\/\$\{context\.repo\.repo\}`/u,
@@ -48,7 +52,7 @@ test("the template forwards on pull_request, not pull_request_target, for this r
   assert.deepEqual(forwardedRows(), [
     "issues agent:explore explore",
     "issues agent:implement implement",
-    "pull_request agent:review review",
+    "pull_request_target agent:review review",
   ]);
 });
 
@@ -70,17 +74,14 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
   assert.ok(secret && dispatch && ref);
   // Prose wraps, so phrases are matched with whitespace runs as single spaces.
   const prose = section.replace(/\s+/gu, " ");
-  // The description may name `pull_request_target` only to say the forwarder does not use it.
   assert.ok(
-    prose.includes("uses `pull_request`, not `pull_request_target`."),
-    "says the forwarder does not use pull_request_target"
+    prose.includes("The forwarder uses `pull_request_target`"),
+    "says the forwarder uses pull_request_target"
   );
-  assert.equal(
-    prose
-      .replace(/not `pull_request_target`\./u, "")
-      .match(/`pull_request_target`/gu)?.length,
-    1,
-    "names pull_request_target only to explain why it is not used"
+  assert.match(
+    prose,
+    /public repository.*blocks `pull_request_target` by default.*repository Actions policy that allows `pull_request_target`/u,
+    "says a public source repository needs an Actions policy"
   );
   assert.ok(prose.includes(`\`${secret}\``), `names ${secret}`);
   assert.ok(prose.includes(`\`${dispatch}\``), `names ${dispatch}`);

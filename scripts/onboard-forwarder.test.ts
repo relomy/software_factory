@@ -13,7 +13,7 @@ import {
 import { onboard, reportPasses } from "./onboard.ts";
 
 const BRANCH = "factory/onboard-forwarder";
-const STALE = TEMPLATE.replace("  pull_request:\n", "  pull_request_target:\n");
+const STALE = TEMPLATE.replace("  pull_request_target:\n", "  pull_request:\n");
 
 type Fixture = Awaited<ReturnType<typeof served>>;
 

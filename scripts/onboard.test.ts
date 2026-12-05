@@ -128,11 +128,11 @@ test("check reports missing request labels and a missing dispatch secret with fi
 for (const { name, forwarder, detail } of [
   { name: "a missing", forwarder: undefined, detail: /does not exist/u },
   {
-    // The pre-switch forwarder: `pull_request_target` and a hard-coded target.
+    // The pre-switch forwarder: `pull_request`, which GitHub does not run on a conflicted pull request.
     name: "a stale",
     forwarder: TEMPLATE.replace(
-      "  pull_request:\n",
-      "  pull_request_target:\n"
+      "  pull_request_target:\n",
+      "  pull_request:\n"
     ),
     detail: /differs from the template/u,
   },

@@ -310,30 +310,35 @@ A source repository forwards its request labels with one workflow, <!-- docs-pat
 `--check` flags a copy that differs from the template. A test fails if this
 description and the template disagree.
 
-| Event          | Label             | `operation` |
-| -------------- | ----------------- | ----------- |
-| `issues`       | `agent:implement` | `implement` |
-| `issues`       | `agent:explore`   | `explore`   |
-| `pull_request` | `agent:review`    | `review`    |
+| Event                 | Label             | `operation` |
+| --------------------- | ----------------- | ----------- |
+| `issues`              | `agent:implement` | `implement` |
+| `issues`              | `agent:explore`   | `explore`   |
+| `pull_request_target` | `agent:review`    | `review`    |
 
 Each event is of the `labeled` type, and a label on an issue that is a pull
 request is not forwarded. The forwarder runs only when the sender is the
-repository owner, and for `pull_request` only from a same-repository head:
+repository owner, and for `pull_request_target` only from a same-repository head:
 GitHub gives fork pull requests no secrets, and the forwarder never checks out
 or runs pull request code. It has no `GITHUB_TOKEN` permissions. It dispatches
 `factory.yml` on `main` with the `FACTORY_DISPATCH_TOKEN` secret and the inputs
 above: `target_repo` is the repository it runs in, read from the workflow
 context, so the template names no repository.
 
-The forwarder uses `pull_request`, not `pull_request_target`. A
-`pull_request_target` forwarder needs a repository Actions policy that allows
-the event and its actors; DK Results' forwarder ended in `startup_failure`
-until such a policy was added (ADR 0013, item 8). Onboarding can check Actions
-policies but not create them. With `pull_request`, a public repository needs
-no policy. The cost: GitHub does not run `pull_request` workflows on a pull
-request with a merge conflict. An `agent:review` label on a conflicted pull
-request starts nothing, and the label stays. Resolve the conflict, then
-re-apply the label.
+The forwarder uses `pull_request_target` so that a label on a conflicted pull
+request still forwards: GitHub does not run `pull_request` workflows on a pull
+request with a merge conflict. It is safe on this trigger: it checks out
+nothing, has no `GITHUB_TOKEN` permissions, forwards only when the sender is
+the repository owner and only from a same-repository head, and
+`pull_request_target` runs the default branch's copy of the workflow.
+
+In a public repository, GitHub blocks `pull_request_target` by default since
+2026-12-02 (private and internal repositories are unaffected). A public source
+repository therefore needs a repository Actions policy that allows
+`pull_request_target` (and `issues`) for `factory-dispatch.yml`. The policy
+should not restrict actors. If it does, it must list both the owner and
+`relomy-factory[bot]`, because App-sent label events otherwise fail (ADR 0013,
+item 8). Onboarding checks this but cannot create the policy yet.
 
 #### Onboarding
 
@@ -386,12 +391,19 @@ creates or edits one. The operator's `gh` reads them
 (`GET /repos/<owner>/<repo>/actions/policies`, then each active policy by id).
 An active policy whose workflow paths take in the forwarder blocks the piece
 when its event list leaves out one of the template's events (`issues`,
-`pull_request`), or its actor list leaves out the App (its installation, or the
-App itself) or the operator (as a user). A policy in evaluate mode, or one for
-other workflows, blocks nothing. The hint links each blocking policy's own
-settings page, as GitHub's API links it
+`pull_request_target`), or its actor list leaves out the App (its installation,
+or the App itself) or the operator (as a user). A policy in evaluate mode, or
+one for other workflows, blocks nothing. The hint links each blocking policy's
+own settings page, as GitHub's API links it
 (`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
 policy there, in the browser.
+
+A private repository needs no policy, so only a blocking one is reported. For a
+public repository (read from `repos/<owner>/<repo>`), the row is also missing
+unless an active policy for the forwarder allows `pull_request_target`; the
+reason and the Actions settings link are reported. The command cannot create
+a policy, so `--check` exits non-zero on the missing row, and fix mode reports
+it blocked, as it does a missing installation, and exits non-zero.
 
 #### Dispatch token
 
