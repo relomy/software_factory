@@ -2,6 +2,13 @@
 import { reportRun } from "./report.mjs";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
+import type { ReasonKind } from "./reason-kind.ts";
+
+/** The fields an end writes into run state; a `needs-human` end names its reason kind. */
+export interface EndDetails {
+  reasonKind?: ReasonKind;
+  [field: string]: unknown;
+}
 
 interface OutcomeState {
   status?: string;
@@ -44,7 +51,7 @@ export async function finish<State extends OutcomeState>(
   statePath: string,
   state: State,
   status: string,
-  details: Record<string, unknown> = {}
+  details: EndDetails = {}
 ): Promise<State> {
   state.status = status;
   state.currentPhase = "finished";

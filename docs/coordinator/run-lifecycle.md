@@ -143,6 +143,7 @@ Exit codes and status:
 `needs-human` ends:
 
 - Every `needs-human` end carries a `reasonKind` in run state, distinct from the free-text `reason`. The report words the end by its kind.
+- The kinds are the `ReasonKind` union in `coordinator/reason-kind.ts`. A kind added there without report wording (`coordinator/report/status-explanation.ts`) or a retry decision (`coordinator/retry-reason-kinds.test.ts`) fails typecheck.
 - An implementation that raises a question after edits (committed or not) ends `needs-human`, not `failed`.
 - That state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`). The edits stay in the retained worktree.
 - The report always says whether checks were run.

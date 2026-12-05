@@ -1,4 +1,5 @@
 import { neutralizeMarkers } from "./markers.ts";
+import type { ReasonKind } from "./reason-kind.ts";
 
 export function formatReviewSummary(summary: string) {
   return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;
@@ -12,7 +13,7 @@ export function appendRunReportSummary(
   lines: string[],
   model: { summary?: string | null },
   state: {
-    reasonKind?: string | null;
+    reasonKind?: ReasonKind | null;
     reviewSummary?: string | null;
     reviewDetails?: string | null;
     reviewCommentPosted?: boolean;

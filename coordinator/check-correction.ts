@@ -2,7 +2,7 @@
 // cycle, the hook gate, and the final checks after review. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
-import { finish, reportTargets } from "./run-outcome.ts";
+import { finish, reportTargets, type EndDetails } from "./run-outcome.ts";
 import type {
   CheckedPhaseRunner,
   RunnerResult,
@@ -168,7 +168,7 @@ export function makeCheckCorrection({
     { failedStage }: { failedStage?: string } = {}
   ) => {
     let request = correctionRequest({ checks });
-    let exhausted: [string, Record<string, unknown>] = [
+    let exhausted: [string, EndDetails] = [
       "checks-failed",
       {
         findings: checks?.findings ?? [],
