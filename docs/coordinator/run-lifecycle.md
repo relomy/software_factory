@@ -55,6 +55,7 @@ Pull request text, with writers enabled:
 - When any check fails, the checks re-run once on the starting commit (memoized for the rest of the run) and each failure is labelled. Attribution values are defined in [GLOSSARY.md](../../GLOSSARY.md#phases-and-checks).
 - A check that fails differently on the two commits is still `pre-existing`.
 - Labels come from check results only, never from model text.
+- A checks result is `passed` or `failed`. Any other result, at the head or on the baseline, is a runner bug: it is refused as malformed and the run ends `failed`.
 
 Baseline run:
 
@@ -68,7 +69,6 @@ Each `unknown` failure carries one `reason`:
 | `reason`                | meaning                                                                                 | `evidence`                                                           |
 | ----------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `baseline-error`        | the re-run on the starting commit threw                                                 | `{ commit, message }`                                                |
-| `baseline-question`     | the re-run asked a question                                                             | `{ commit }`                                                         |
 | `no-baseline`           | `head` is the starting commit, so there is nothing to compare with (e.g. `--review-pr`) | `{ commit }`                                                         |
 | `baseline-setup-failed` | setup failed on the starting commit, so no check ran there                              | `{ commit, command, exitCode }` (or `timedOutAfterMs` for a timeout) |
 
@@ -190,9 +190,9 @@ Missing and invalid turns are continued; a valid turn is not.
   - a JSON object;
   - a `result` the phase allows;
   - for a `question`, a non-empty array of non-empty strings in `questions`;
-  - for a `blocked` result (implementation and correction only), a non-empty `blocker` and no `questions` (a model that needs a decision asks a question, with the blocker as context);
+  - for a `blocked` result (implementation, correction and review), a non-empty `blocker` and no `questions` (a model that needs a decision asks a question, with the blocker as context);
   - `summary` and `blocker` as strings;
-- in review results, optional `details` as a string, including when the reviewer asks a question;
+- in review results, optional `details` as a string, including when the reviewer asks a question or is blocked;
   - `choices` as an array when present.
 - Implementation results own `prTitle`; reviewed results may update only `prBody`.
 - The engine's `normalizeResult` applies the same function to what the runner returns. A rejection there is a runner bug and the run ends `failed` without a resume.
@@ -380,10 +380,12 @@ run. A record with `publication-started` uses publication recovery first and
 never reaches retry rules. Otherwise, a retry starts a new run of the same task
 from the current `main` tip and archives the ended record.
 
-The retryable set is `needs-human` with reason `question` or `blocked`; `checks-failed` with
+The retryable set is `needs-human` with reason `question` or `blocked`;
+`needs-human` with reason `invalid-pr-text` from the implementation; `checks-failed` with
 all remaining failures attributed `pre-existing`; and `checks-failed` caused
 by setup failing on its starting commit. `checks-failed` with `unknown`
-attribution, `failed`, `correction-exhausted`, `invalid-result`, running,
+attribution, `failed`, `correction-exhausted`, `invalid-result`, `invalid-pr-text`
+from a reviewer's commit (the run reached review), running,
 human-review, published, abandoned, publication activity, or unconfirmed
 cleanup are refused. A task has at most three total runs; a retry that ends
 `failed` counts toward the cap and is not itself retryable. Recovery for that
@@ -391,7 +393,7 @@ run is through the host CLI (`--resume-checks` where supported) or `abandon`.
 
 A question or blocked retry needs a new issue comment; a pre-existing-check retry needs a
 new comment or a moved `main` tip. Factory reports do not count as comments. A
-setup failure on the starting commit needs no new input. When the required
+setup failure on the starting commit and an implementation's invalid PR text need no new input. When the required
 change is absent, the record is untouched and the refusal names the escape
 hatch: post a comment on the issue, then reapply the label. Refusals preserve
 the live record and retained runtime data.

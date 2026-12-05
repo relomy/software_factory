@@ -113,9 +113,11 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       }),
       "not-retryable",
     ],
-    ...["correction-exhausted", "invalid-pr-text", "invalid-result"].map(
-      (reasonKind) => [record("needs-human", { reasonKind }), "not-retryable"]
-    ),
+    // A reviewer's invalid PR text is refused for reaching review: retry-reason-kinds.test.ts.
+    ...["correction-exhausted", "invalid-result"].map((reasonKind) => [
+      record("needs-human", { reasonKind }),
+      "not-retryable",
+    ]),
     [record("failed"), "not-retryable"],
     ...["final-checks", "publication-recovery-checks"].map((failedStage) => [
       record("checks-failed", { failedStage }),

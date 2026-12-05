@@ -52,6 +52,10 @@ No new label is added. The reapplied label is the deliberate operator action the
 
 Operator decision of 2026-12-04 on [#731](https://github.com/relomy/software_factory/issues/731). A model that could not proceed now ends `needs-human` with reason kind `blocked`, not `question`; until then a blocker was reported as a question. The retryable statuses above therefore include `needs-human` with a blocker, and a `blocked` retry, like a question retry, requires a new issue comment compared with the saved request. Only the report wording and the retry basis name differ; the label and the refusal are the same.
 
+## Amendment (an implementation's invalid PR text retries without new input)
+
+Operator decision of 2026-12-05 on [#753](https://github.com/relomy/software_factory/issues/753#issuecomment-7438393928). An implementation whose pull request title or body fails validation now ends `needs-human` with reason kind `invalid-pr-text`, not `question`. It is a nondeterministic model mistake that a rerun can fix, not a decision. The retryable statuses above therefore include `needs-human` with invalid PR text from the implementation, and its retry, like a setup failure on the starting commit, needs no new issue comment. Invalid PR text from a reviewer's commit stays refused, because that run reached review.
+
 ## Superseding decision (Review any open same-repository pull request)
 
 Review accepts any open pull request whose head and base GitHub confirms are in the same repository, regardless of branch names or base branch. If a run marker exists, the coordinator verifies its saved publication against repository, PR number and head branch before starting. An unmarked PR is eligible. Both CLI entry points share this boundary. Label-triggered requests retain the repository-owner and `agent:review` gates.

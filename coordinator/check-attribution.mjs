@@ -6,15 +6,15 @@
 // each failure is labelled:
 //   introduced   passes (or is absent from the failures) on the starting commit, fails at the head
 //   pre-existing fails on the starting commit too
-//   unknown      no baseline result, with a reason: `baseline-error` (the re-run threw), `baseline-question` (it
-//                asked a question), `no-baseline` (head is the starting commit) or `baseline-setup-failed` (setup
-//                failed on the starting commit, so no check ran there); the evidence names the commit and cause
+//   unknown      no baseline result, with a reason: `baseline-error` (the re-run threw), `no-baseline` (head is the
+//                starting commit) or `baseline-setup-failed` (setup failed on the starting commit, so no check ran
+//                there); the evidence names the commit and cause
 // Only `introduced` failures go to correction. A run left with only `pre-existing` or `unknown` failures ends
 // checks-failed: name-level attribution can hide a new break inside an already-failing check, so those runs
 // are never published.
 //
 // Seam: `runner.head(commit)` and `runner.baseline(commit)` each resolve to a checks result
-// ({ result: "passed" | "failed" | "question", findings, ... }). The engine adapts its phase runner (the
+// ({ result: "passed" | "failed", findings, ... }). The engine adapts its phase runner (the
 // Sandcastle runner and the fixture runner both implement it) to this.
 //
 // Setup is one pseudo-check named `setup`: when it fails, no check runs, so the result has a single `setup`
@@ -60,13 +60,9 @@ async function baselineOutcome({ head, baseCommit, runner }) {
     };
   }
   if (baseline.result === "passed") return { names: new Set() };
+  // Checks pass or fail. Anything else is a runner bug, refused as the engine refuses a malformed head result.
   if (baseline.result !== "failed")
-    return {
-      unknown: {
-        reason: "baseline-question",
-        evidence: { commit: baseCommit },
-      },
-    };
+    throw new Error(`Unsupported checks result: ${baseline.result}`);
   const findings = baseline.findings ?? [];
   return {
     names: new Set(findings.map(checkName)),

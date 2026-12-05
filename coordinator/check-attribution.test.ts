@@ -85,24 +85,31 @@ test("mixed failures are labelled per check, with one baseline run", async () =>
 });
 
 test("a baseline run that cannot complete labels every failure unknown", async () => {
-  for (const baseline of [
-    new Error("worktree creation failed"),
-    { result: "question", questions: ["?"] },
-  ]) {
-    const { runner } = fakeRunner({
-      [head]: failed("check-01 exited with code 1"),
-      [base]: baseline,
-    });
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const checks = await runChecksAndAttribute(
-      { head, baseCommit: base },
-      { runner }
-    );
-    assert.deepEqual(
-      checks.failures.map((failure) => failure.attribution),
-      ["unknown"]
-    );
-  }
+  const { runner } = fakeRunner({
+    [head]: failed("check-01 exited with code 1"),
+    [base]: new Error("worktree creation failed"),
+  });
+  const checks = await runChecksAndAttribute(
+    { head, baseCommit: base },
+    { runner }
+  );
+  assert.deepEqual(
+    checks.failures.map((failure) => failure.attribution),
+    ["unknown"]
+  );
+});
+
+// Checks pass or fail; nothing else is a checks result. A baseline that returns anything else is a runner bug, refused
+// like a malformed head result, not an unknown attribution.
+test("a baseline result that is neither passed nor failed is refused as malformed", async () => {
+  const { runner } = fakeRunner({
+    [head]: failed("check-01 exited with code 1"),
+    [base]: { result: "question", questions: ["?"] },
+  });
+  await assert.rejects(
+    runChecksAndAttribute({ head, baseCommit: base }, { runner }),
+    { message: "Unsupported checks result: question" }
+  );
 });
 
 test("a head that is the starting commit has no baseline, so failures are unknown", async () => {
@@ -121,19 +128,6 @@ test("a head that is the starting commit has no baseline, so failures are unknow
     calls.map((call) => call.kind),
     ["head"]
   );
-});
-
-test("a question from the head run passes through without a baseline run", async () => {
-  const { runner, calls } = fakeRunner({
-    [head]: { result: "question", questions: ["which one?"] },
-  });
-  const checks = await runChecksAndAttribute(
-    { head, baseCommit: base },
-    { runner }
-  );
-  assert.equal(checks.result, "question");
-  assert.deepEqual(checks.questions, ["which one?"]);
-  assert.equal(calls.length, 1);
 });
 
 test("the correction request is made by introduced failures and carries every label as context", () => {

@@ -15,13 +15,14 @@ export const prBody =
   "## Summary\nChange\n## Evidence\nChecked\n## Merge Danger\nNone";
 
 interface ReviewReply {
-  result: "reviewed" | "question";
+  result: "reviewed" | "question" | "blocked";
   reviewedHead?: string;
   head?: string;
   prBody?: string;
   summary?: string;
   details?: string;
   questions?: string[];
+  blocker?: string;
 }
 
 interface ReviewFixtureOptions {

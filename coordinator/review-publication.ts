@@ -2,7 +2,8 @@
 // that ends the run (or marks the pull request ready). Each is a factory `runTask` calls where its closure was
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
-import { finish } from "./run-outcome.ts";
+import { finish, humanStop } from "./run-outcome.ts";
+import { stoppedForHuman } from "./task-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,
@@ -92,7 +93,7 @@ export function makeFinalReview({
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    if (!["reviewed", "question"].includes(review.result)) {
+    if (!["reviewed", "question", "blocked"].includes(review.result)) {
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
     const localQuestionOnReviewedHead =
@@ -108,13 +109,14 @@ export function makeFinalReview({
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
-    if (review.result === "question") {
+    // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
+    // material criterion it could not verify) and names what stopped it. Neither is published.
+    if (stoppedForHuman(review)) {
       if (review.head && !localQuestionOnReviewedHead)
         state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
-        reasonKind: "question",
-        questions: review.questions,
+        ...humanStop(review),
         ...(!publish ? { findings: review.findings ?? [] } : {}),
       });
     }
@@ -124,6 +126,7 @@ export function makeFinalReview({
         await persist(statePath, state);
         return await finish(statePath, state, "needs-human", {
           reasonKind: "invalid-pr-text",
+          reasonPhase: "review",
           reason: review.prTextError
             ? `Review commit changed the pull request but returned invalid PR body: ${review.prTextError}`
             : "Review commit changed the pull request but omitted prBody; provide an updated pull request body before publication",

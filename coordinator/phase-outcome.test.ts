@@ -1,5 +1,6 @@
 // What `finishPhase` requires of an implementation or correction that stopped for a human: it may end after edits,
-// but a moved head needs a recorded commit, and the error names which kind of stop it was.
+// but a moved head needs a recorded commit, and the error names which kind of stop it was. A blocked review keeps
+// the head the reviewer left, as a review question does.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { finishPhase } from "./phase-outcome.mjs";
@@ -47,6 +48,21 @@ for (const phase of ["implementation", "correction"])
       }
     );
   });
+
+test("review: a blocked result keeps its blocker, the head the reviewer left and its review text", async () => {
+  const output = {
+    result: "blocked",
+    blocker: "Unverified: the header link opens the live view.",
+    summary: "**No code changed:** 0 fixes",
+    details: "Spec\n- Unverified: the server did not start.",
+  };
+  const finished: unknown = await finishPhase(
+    "review",
+    { result: { commits: [] }, output, beforeHead },
+    readers(movedHead)
+  );
+  assert.deepEqual(finished, { ...output, head: movedHead });
+});
 
 for (const phase of ["implementation", "correction"])
   for (const [kind, { output, error }] of Object.entries(stops)) {

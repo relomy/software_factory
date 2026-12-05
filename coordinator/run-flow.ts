@@ -3,7 +3,7 @@
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { requireHead, stoppedForHuman } from "./task-validation.ts";
+import { stoppedForHuman, type ChangeResult } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.ts";
@@ -103,10 +103,6 @@ export async function runFlow({
         ...(diffSummary ? { diffSummary } : {}),
         edited: implementation.head !== undefined || Boolean(diffSummary),
       };
-      if (implementation.result === "implemented") {
-        state.prTitle = implementation.prTitle;
-        state.prBody = implementation.prBody;
-      }
       if (stoppedForHuman(implementation)) {
         if (implementation.head) state.currentHead = implementation.head;
         return await finish(
@@ -116,23 +112,25 @@ export async function runFlow({
           humanStop(implementation)
         );
       }
-      state.currentHead = requireHead(
-        implementation.head,
-        "implementation head"
-      );
+      // Both remaining kinds carry the commit `normalizeResult` validated.
+      state.currentHead = implementation.head;
+      if (implementation.result === "invalid-pr-text")
+        return await finish(statePath, state, "needs-human", {
+          reasonKind: "invalid-pr-text",
+          reasonPhase: "implementation",
+          reason: implementation.prTextError,
+        });
+      // Every other kind ended above, so a new `ChangeResult` kind fails typecheck here until the flow handles it.
+      const implemented: Extract<ChangeResult, { result: "implemented" }> =
+        implementation;
+      state.prTitle = implemented.prTitle;
+      state.prBody = implemented.prBody;
       await persist(statePath, state);
     }
 
     while (true) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const checks = await attributedChecks(state.currentHead);
-      if (checks.result === "question") {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: checks.questions,
-        });
-      }
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const step = await correctIfNeeded(checks);
       if (step?.ended) return step.ended;
@@ -148,12 +146,14 @@ export async function runFlow({
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const review = await phase("review", { head: state.currentHead });
+      // A reviewer that stopped for a human (a question or blocked) may name no reviewed head.
+      const stopped = stoppedForHuman(review);
       if (
-        (review.result !== "question" || review.reviewedHead !== undefined) &&
+        (!stopped || review.reviewedHead !== undefined) &&
         review.reviewedHead !== state.currentHead
       )
         throw new Error("Review identity does not match the current head");
-      if (review.result === "reviewed" || review.result === "question") {
+      if (review.result === "reviewed" || stopped) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         return await finalReview({ review, publish: false });
       }

@@ -5,13 +5,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReasonKind } from "./reason-kind.ts";
 import { retryProblem } from "./retry.mjs";
-import { closedRetryFacts } from "./retry-text.mjs";
+import { closedRetryFacts, retryReportLines } from "./retry-text.mjs";
 
+// `invalid-pr-text` is a basis only where it can end a run that is retryable at all: at implementation time. A
+// reviewer's invalid PR text reached review, which refuses a retry first (below).
 const RETRY_BASIS = {
   question: "question",
   blocked: "blocked",
   "correction-exhausted": null,
-  "invalid-pr-text": null,
+  "invalid-pr-text": "invalid-pr-text",
   "invalid-result": null,
 } satisfies Record<ReasonKind, string | null>;
 
@@ -19,7 +21,7 @@ const RETRY_TEXT_REASON = {
   question: "question",
   blocked: "blocked",
   "correction-exhausted": "unknown",
-  "invalid-pr-text": "unknown",
+  "invalid-pr-text": "invalid-pr-text",
   "invalid-result": "invalid-result",
 } satisfies Record<ReasonKind, ReasonKind | "unknown">;
 
@@ -69,6 +71,48 @@ test("a question or blocked retry without a new issue comment is refused for no 
       },
       kind
     );
+});
+
+test("invalid PR text from the implementation retries without a new issue comment; from a review it is refused", () => {
+  const task = { input: { head: "b".repeat(40), comments: [] } };
+  const implementation = {
+    ...endedRecord("invalid-pr-text"),
+    reasonPhase: "implementation",
+    history: [{ phase: "implementation", status: "completed" }],
+  };
+  assert.deepEqual(retryProblem(implementation, { task }), {
+    basis: "invalid-pr-text",
+  });
+  // Like a setup failure, it needs no input at all, so issue comments that cannot be read do not refuse it.
+  assert.deepEqual(
+    retryProblem(implementation, { task: { input: { head: "b".repeat(40) } } }),
+    { basis: "invalid-pr-text" }
+  );
+  const review = {
+    ...endedRecord("invalid-pr-text"),
+    reasonPhase: "review",
+    history: [
+      { phase: "implementation", status: "completed" },
+      { phase: "review", status: "completed" },
+    ],
+  };
+  assert.deepEqual(retryProblem(review, { task }), {
+    refusal: "not-retryable",
+    message: "The saved record has source changes or publication activity",
+  });
+});
+
+test("the retry of an implementation's invalid PR text names that reason in its report line", () => {
+  const [line] = retryReportLines({
+    retryOf: { runId, status: "needs-human", reasonKind: "invalid-pr-text" },
+    events: [{ type: "retry", basis: "invalid-pr-text" }],
+    runNumber: 2,
+    startingCommit: "a".repeat(40),
+  });
+  assert.equal(
+    line,
+    `Retry of run ${runId} (ended needs-human/invalid-pr-text)`
+  );
 });
 
 test("each needs-human reason kind is named or withheld in retry text as decided", () => {

@@ -1,11 +1,11 @@
-// The `blocked` result of the implementation and correction prompts: the model could not proceed and says why in
-// `blocker`. Review has no `blocked` result.
+// The `blocked` result of the implementation, correction and review prompts: the model could not proceed and says why
+// in `blocker`.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resultShapeError } from "./result-shape.ts";
 import { normalizeResult } from "./task-validation.ts";
 
-for (const phase of ["implementation", "correction"])
+for (const phase of ["implementation", "correction", "review"])
   test(`${phase}: a blocked result fits with a non-empty blocker, and has an error without one`, () => {
     assert.equal(
       resultShapeError(phase, { result: "blocked", blocker: "Hook rejects." }),
@@ -23,7 +23,7 @@ for (const phase of ["implementation", "correction"])
     );
   });
 
-for (const phase of ["implementation", "correction"])
+for (const phase of ["implementation", "correction", "review"])
   test(`${phase}: a blocked result that also asks questions has an error, because blocked and question are exclusive`, () => {
     const both = {
       result: "blocked",
@@ -55,9 +55,27 @@ for (const phase of ["implementation", "correction"])
     );
   });
 
-test("review: blocked is not a review result", () => {
-  assert.equal(
-    resultShapeError("review", { result: "blocked", blocker: "Stuck." }),
-    "Unsupported review result: blocked"
+test("review: the engine keeps a blocked review's blocker, the head it left and its review text", () => {
+  const head = "b".repeat(40);
+  const blocker = "Unresolved: the retry loop can double-charge a card.";
+  assert.deepEqual(
+    normalizeResult("review", {
+      result: "blocked",
+      blocker,
+      head,
+      summary: "**No code changed:** 0 fixes",
+      details: "Correctness\n- Unresolved: double charge.",
+    }),
+    {
+      result: "blocked",
+      blocker,
+      head,
+      summary: "**No code changed:** 0 fixes",
+      details: "Correctness\n- Unresolved: double charge.",
+    }
   );
+  assert.deepEqual(normalizeResult("review", { result: "blocked", blocker }), {
+    result: "blocked",
+    blocker,
+  });
 });

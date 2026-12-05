@@ -47,6 +47,7 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     assert.match(text(state.reason, "reason"), /omitted prBody/u);
     assert.doesNotMatch(text(state.reason, "reason"), /prTitle/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
+    assert.equal(state.reasonPhase, "review");
     assert.equal(state.currentHead, reviewed);
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
@@ -85,6 +86,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
     assert.equal(state.status, "needs-human");
     assert.match(text(state.reason, "reason"), /invalid PR body/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
+    assert.equal(state.reasonPhase, "review");
     assert.equal(
       git(remote, "rev-parse", "refs/heads/factory/issue-9"),
       implemented

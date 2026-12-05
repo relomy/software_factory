@@ -1,6 +1,8 @@
 // Check failures and their attribution: introduced failures are corrected, pre-existing and unknown ones end
 // checks-failed with the reason in the report, and the hook gate enters correction.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 import {
   assertCheckAttempt,
@@ -14,7 +16,9 @@ import {
   passed,
   setupFinding,
   startingCommit,
+  task,
 } from "./check-correction-fixture.ts";
+import { fields } from "./shape-parsers.ts";
 
 test("a fresh run with an introduced check failure is corrected, then passes", async () => {
   await inTemporaryState(async (stateDirectory) => {
@@ -176,25 +180,26 @@ test("a check failure when the head is the starting commit is unknown with no ba
   });
 });
 
-test("a baseline that asks a question leaves a check failure unknown with that reason", async () => {
+test("a baseline runner that returns a question is refused as malformed, and the run ends failed", async () => {
   await inTemporaryState(async (stateDirectory) => {
-    const { state } = await correctionRun({
-      checks: {
-        [startingCommit]: { result: "question", questions: ["Which?"] },
-        [implemented]: failing("check-01 exited with code 1"),
-      },
-    })(stateDirectory);
-    assertCheckAttempt(state);
-
-    assert.equal(state.status, "checks-failed");
-    assert.deepEqual(state.checkAttempts[0].attribution, [
-      {
-        check: "check-01",
-        attribution: "unknown",
-        reason: "baseline-question",
-        evidence: { commit: startingCommit },
-      },
-    ]);
+    await assert.rejects(
+      correctionRun({
+        checks: {
+          [startingCommit]: { result: "question", questions: ["Which?"] },
+          [implemented]: failing("check-01 exited with code 1"),
+        },
+      })(stateDirectory),
+      { message: "Unsupported checks result: question" }
+    );
+    const saved = fields(
+      JSON.parse(
+        await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+      ),
+      "the saved run"
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.error, "Unsupported checks result: question");
+    assert.equal(saved.reasonKind, undefined);
   });
 });
 

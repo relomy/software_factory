@@ -24,6 +24,7 @@ interface SetupFailure {
 interface StatusExplanationState extends UnusableResultState {
   status?: string;
   reasonKind?: ReasonKind | null;
+  reasonPhase?: string | null;
   reason?: string | null;
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;
@@ -129,11 +130,7 @@ function needsHumanLines(
     case "correction-exhausted":
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
-      return [
-        "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
-        `Detail: ${state.reason ?? "no detail was recorded"}`,
-        "Nothing was published for that commit.",
-      ];
+      return invalidPrTextLines(state);
     case "invalid-result":
       return invalidResultLines(state);
     default:
@@ -149,6 +146,23 @@ function neutralNeedsHumanLines(_kind: never) {
 }
 
 const NEEDS_HUMAN = "This run stopped and needs a human.";
+
+// Invalid PR text from the implementation (before any draft) or from a reviewer's commit (after the draft), by the phase
+// the end saved. A record saved before ends named that phase came from a reviewer's commit, the only producer then.
+function invalidPrTextLines(state: StatusExplanationState) {
+  const detail = `Detail: ${state.reason ?? "no detail was recorded"}`;
+  if (state.reasonPhase === "implementation")
+    return [
+      "The pull request title or body the implementation returned was missing or unusable.",
+      detail,
+      "No draft pull request was opened.",
+    ];
+  return [
+    "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
+    detail,
+    "Nothing was published for that commit.",
+  ];
+}
 
 function hookBypassLines(evidence: string[]) {
   return [

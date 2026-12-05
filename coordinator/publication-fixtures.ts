@@ -31,7 +31,8 @@ export type Call = [string, TrackerRequest];
 // `prTitle` and the pull request's number unchecked, so the tests name them here.
 export interface RunView {
   status?: string;
-  blocker?: string;
+  reasonKind?: string;
+  reason?: string;
   questions?: string[];
   startingCommit?: string;
   currentHead?: string;

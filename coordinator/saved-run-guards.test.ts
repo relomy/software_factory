@@ -11,7 +11,9 @@ import { makeCheckCorrection } from "./check-correction.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
+import type { PhaseResult } from "./phase-execution-types.ts";
 import { runFlow } from "./run-flow.ts";
+import type { ChangeResult } from "./task-validation.ts";
 
 const head = "3".repeat(40);
 const starting = "1".repeat(40);
@@ -167,6 +169,14 @@ test("run repository metadata the run could not be reopened from is refused when
   });
 });
 
+// A recovery runs only the checks phase, and they pass.
+function checksOnly(name: "implementation"): Promise<ChangeResult>;
+function checksOnly(name: string): Promise<PhaseResult>;
+async function checksOnly(name: string): Promise<PhaseResult> {
+  assert.equal(name, "checks");
+  return { result: "passed" };
+}
+
 // The scope of a publication recovery that reaches the report-only branch; each test leaves out one record.
 function recovery(state: RunState, statePath: string) {
   return {
@@ -178,7 +188,7 @@ function recovery(state: RunState, statePath: string) {
     resumePublication: true as const,
     publication: { base: "main" },
     recordRunRepository: async () => {},
-    phase: async () => ({ result: "passed" }),
+    phase: checksOnly,
     acceptOnce: () => undefined,
     attributedChecks: async () => ({ result: "passed", failures: [] }),
     correct: async () => undefined,

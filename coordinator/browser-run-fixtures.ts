@@ -67,6 +67,7 @@ export interface SavedState {
   currentHead: string;
   reasonKind?: ReasonKind;
   questions?: string[];
+  blocker?: string | null;
   correctionCycles: number;
   publication: { commit: string };
   history: { phase: string; evidence?: { path: string }[] }[];

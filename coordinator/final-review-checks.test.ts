@@ -196,7 +196,7 @@ test("a correction question during final checks ends needs-human with no failure
     assert.deepEqual(eventNames(events), ["create-draft"]);
   }));
 
-test("a checks question on the reviewer's head ends needs-human with reason kind question", () =>
+test("a checks question on the reviewer's head is refused as malformed, and the run fails", () =>
   environment(async ({ work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events: TrackerEvent[] = [];
@@ -208,13 +208,13 @@ test("a checks question on the reviewer's head ends needs-human with reason kind
         return failing.run(phase, context);
       },
     };
-    const state = await runTask(
-      task,
-      runner,
-      stateDirectory,
-      options(work, fakeTracker(events), publishedReport)
+    await assert.rejects(
+      runTask(
+        task,
+        runner,
+        stateDirectory,
+        options(work, fakeTracker(events), publishedReport)
+      ),
+      { message: "Unsupported checks result: question" }
     );
-    assert.equal(state.status, "needs-human");
-    assert.deepEqual(state.questions, ["which checks?"]);
-    assert.equal(state.reasonKind, "question");
   }));

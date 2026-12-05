@@ -209,8 +209,6 @@ function unknownReasonText(
     }
     case "baseline-error":
       return `: the re-run on the starting commit ${short} failed to complete (${evidence!.message})`;
-    case "baseline-question":
-      return `: the re-run on the starting commit ${short} asked a question instead of finishing`;
     case "no-baseline":
       return `: the head is the starting commit ${short}, so there is no baseline to compare with`;
     default:

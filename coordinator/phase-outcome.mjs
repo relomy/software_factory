@@ -24,8 +24,10 @@ export async function finishPhase(
       throw new Error(
         "Review left uncommitted changes in the Sandcastle worktree"
       );
-    const { questions } = output;
+    const { questions, blocker } = output;
     const narrative = fieldsOf(output, REVIEW_NARRATIVE_FIELDS);
+    if (output.result === "blocked")
+      return { result: "blocked", blocker, head: afterHead, ...narrative };
     return output.result === "question"
       ? { result: "question", questions, head: afterHead, ...narrative }
       : {

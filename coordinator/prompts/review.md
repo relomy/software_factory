@@ -97,11 +97,11 @@ Save redirected check output and temporary logs under the existing `$TMPDIR`, ou
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. Ask a focused question using the `question` result below and list the unresolved findings in `details`.
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. If a correctness finding is unresolved, you are blocked: return the `blocked` result below with that finding as the `blocker`. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
 
 # REPORT
 
-Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"...","details":"..."} and, if the review commit changes the branch, also includes a non-empty `prBody`. A question uses {"result":"question","questions":["..."]}. Include `summary` and `details` for a question when you have review findings to report.
+Once complete, output exactly one JSON object inside <factory-result> tags. A completed review uses {"result":"reviewed","summary":"...","details":"..."} and, if the review commit changes the branch, also includes a non-empty `prBody`. A question uses {"result":"question","questions":["..."]}. A blocked review uses {"result":"blocked","blocker":"..."}. Include `summary` and `details` for a question or a blocked review when you have review findings to report.
 
 In `summary`, start with whether you changed code and the number of fixes, for example "**Code changed:** 3 fixes" or "**No code changed:** 0 fixes". Describe each fix in one plain sentence about its effect, without `file:line`. Under "**Check before merging:**", include every unresolved, declined or weakly verified concern, including any material criterion marked `inferred` or `partial`. Leave out passing criteria, command lists and commit IDs. There is no character limit. Keep every concern even if the summary grows.
 

@@ -1,7 +1,7 @@
 // The views `runFlow` takes of the run: its scope, and the closures it calls that other modules build. Types only, so the
 // flow stays under the file limit.
 import type { makeCheckCorrection } from "./check-correction.ts";
-import type { makePhaseExecution } from "./phase-execution.ts";
+import type { PhaseCall } from "./phase-execution-types.ts";
 import type { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import type { makeFinalReview, makePublish } from "./review-publication.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
@@ -28,7 +28,7 @@ export interface RunFlowScope {
     record: (metadata: object) => Promise<void>;
   }) => Promise<unknown>;
   recordRunRepository: (metadata: object) => Promise<void>;
-  phase: ReturnType<typeof makePhaseExecution>["phase"];
+  phase: PhaseCall;
   acceptOnce: () => unknown;
   attributedChecks: CheckCorrection["attributedChecks"];
   correct: CheckCorrection["correct"];
