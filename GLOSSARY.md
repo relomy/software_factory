@@ -4,10 +4,20 @@ Coordinates implementation and review work against software repositories and the
 
 ## Language
 
+### Host and people
+
+**Operator**:
+The person who owns the factory and its host. They act through their own macOS account, never as the factory user.
+_Avoid_: user, admin
+
+**Factory user**:
+The dedicated macOS account that every factory run executes as. It holds the factory's credentials and none of the operator's.
+_Avoid_: account, factory account, operator account
+
 ### Repositories and work
 
 **Source repository**:
-The operator's repository from which a factory run takes its starting point (the local checkout named by `--repo`). It remains distinct from the run repository.
+The repository from which a factory run takes its starting point (the local checkout named by `--repo`). The checkout belongs to the factory user, not the operator. It remains distinct from the run repository.
 _Avoid_: target repository, source checkout
 
 **Served repository**:
