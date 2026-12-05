@@ -93,9 +93,10 @@ test("fix commits the template to a branch with the operator's gh, and the App o
     fixture.app.requests.some(
       ({ body }) =>
         JSON.stringify(body?.permissions) ===
-        JSON.stringify({ pull_requests: "write" })
+        JSON.stringify({ contents: "read", pull_requests: "write" })
     ),
-    "the App token that opens the pull request may write pull requests only"
+    // Without contents read, GitHub refuses a private repository's pull request: "not all refs are readable".
+    "the App token that opens the pull request may read contents and write pull requests only"
   );
   assertAppNeverWritesWorkflows(fixture);
 });

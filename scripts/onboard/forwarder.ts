@@ -161,7 +161,8 @@ export async function openForwarderPullRequest(
     const { default_branch: base } = JSON.parse(
       await gh(["api", `repos/${repository}`])
     ) as { default_branch: string };
-    const token = await mint({ pull_requests: "write" });
+    // Without contents read, GitHub refuses a private repository's pull request: "not all refs are readable".
+    const token = await mint({ contents: "read", pull_requests: "write" });
     pull = JSON.parse(
       await post(
         gh,
