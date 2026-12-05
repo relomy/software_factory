@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -64,6 +67,18 @@ test("a missing checkout is created on main with the canonical origin, and a sec
     git(checkout, "remote", "get-url", "origin"),
     "https://example.invalid/x"
   );
+});
+
+test("a checkout that cannot be put in place leaves neither the checkout nor its temporary folder", (t) => {
+  const root = scratchDirectory(t);
+  const checkout = join(root, "checkouts", "relomy", "dk_results");
+  mkdirSync(dirname(checkout), { recursive: true });
+  // A dangling symlink is "missing" to existsSync, but a folder cannot be renamed over it.
+  symlinkSync(join(root, "nowhere"), checkout);
+
+  assert.throws(() => createMissingCheckout("relomy/dk_results", checkout));
+  assert.deepEqual(readdirSync(dirname(checkout)), ["dk_results"]);
+  assert.ok(lstatSync(checkout).isSymbolicLink());
 });
 
 // A created checkout whose canonical origin the access environment redirects to a local upstream: no network.

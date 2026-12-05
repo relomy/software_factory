@@ -12,6 +12,7 @@ import {
   results,
   validFactoryJson,
 } from "./forwarded-app-request-fixture.ts";
+import { runForwardedRequestStep } from "./forwarded-request.ts";
 import { git } from "./test-support/scratch-git-repo.ts";
 
 const writes = (calls: string[]) =>
@@ -125,6 +126,31 @@ test("the workflow step fails a refused request with its one-line reason in the 
   const summary = readFileSync(summaryFile, "utf8");
   for (const secret of [app.keyPem, ...app.jwts, ...app.tokens])
     assert.ok(!summary.includes(secret));
+});
+
+test("the workflow step puts a refusal whose message spans several lines on one line in the step summary", async (t) => {
+  const { home, outputFile, summaryFile } = await request(t, { origin: null });
+  const refusal = await runForwardedRequestStep(
+    {
+      NUMBER: "5",
+      LABEL_EVENT_ID: "41",
+      TARGET_REPO: results,
+      OPERATION: "explore",
+      HOME: home,
+      FORWARDED_APP_KEY_FILE: "/absolute/key.pem",
+      FORWARDED_APP_CLIENT_ID: "client",
+      FORWARDED_APP_SLUG: "app",
+      FACTORY_CODEX_HOME: home,
+      GITHUB_OUTPUT: outputFile,
+      GITHUB_STEP_SUMMARY: summaryFile,
+    },
+    () => Promise.reject(new Error("first line\n  second line\r\nthird line\n"))
+  );
+  assert.equal(refusal, "first line second line third line");
+  assert.equal(
+    readFileSync(summaryFile, "utf8"),
+    "The forwarded request was refused: first line second line third line\n"
+  );
 });
 
 test("the workflow step outputs the consumed request and the standard checkout for the coordinator", async (t) => {

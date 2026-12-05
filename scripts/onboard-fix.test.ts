@@ -201,6 +201,18 @@ test("fix refuses a dispatch token file other accounts can read, with no secret 
   assert.ok(!fixture.gh.calls.some(({ args }) => args[0] === "secret"));
 });
 
+test("fix refuses a dispatch token file the owner's group can read, with no secret write", async (t) => {
+  const fixture = await served(t, { secrets: [] });
+  await writeDispatchToken(fixture.dispatchTokenFile, 0o640);
+
+  const report = await onboard(repository, "fix", fixture);
+
+  const secret = report.pieces.find(({ piece }) => piece === "dispatch-secret");
+  assert.equal(secret?.status, "blocked");
+  assert.match(secret?.detail ?? "", /mode 0640/u);
+  assert.ok(!fixture.gh.calls.some(({ args }) => args[0] === "secret"));
+});
+
 test("fix without the dispatch token file makes no write at all: no label, no pull request", async (t) => {
   const fixture = await served(t, {
     labels: [],
