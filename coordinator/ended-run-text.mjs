@@ -1,4 +1,4 @@
-// Text about an ended run that both the CLI summary (cli-output.mjs) and the issue report (report.mjs) print, in one
+// Text about an ended run that both the CLI summary (cli-output.ts) and the issue report (report.mjs) print, in one
 // place so neither depends on the other.
 
 // A phase that ended after the model committed (it failed, or its result report was unusable: `invalid-result`) left

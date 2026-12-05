@@ -40,7 +40,7 @@
     "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 6,
+    "typescript(no-unsafe-member-access)": 4,
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/check-temp-seatbelt.test.mjs": {
@@ -73,9 +73,6 @@
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-member-access)": 2
   },
-  "coordinator/cli-output-ended-notes.test.ts": {
-    "typescript(no-unsafe-argument)": 3
-  },
   "coordinator/cli-output-process.test.ts": {
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 2,
@@ -83,11 +80,11 @@
     "typescript(no-unsafe-return)": 3
   },
   "coordinator/cli-output-summary.test.ts": {
-    "typescript(no-unsafe-argument)": 3,
-    "typescript(no-unsafe-assignment)": 5
+    "typescript(no-unsafe-argument)": 2,
+    "typescript(no-unsafe-assignment)": 4
   },
-  "coordinator/cli-output.mjs": {
-    "typescript-only": 1
+  "coordinator/cli-output.ts": {
+    "typescript(no-unsafe-assignment)": 2
   },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
@@ -187,9 +184,7 @@
     "quality(no-object-parameters)": 2
   },
   "coordinator/execution-inputs.ts": {
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 1,
+    "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/execution-run.ts": {
@@ -333,22 +328,7 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/retry-archive.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/retry-guards.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/retry-text.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/retry-text.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/retry.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/retry.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/review-admission.ts": {
@@ -372,10 +352,9 @@
   "coordinator/run-execution.ts": {
     "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 10,
+    "typescript(no-unsafe-assignment)": 7,
     "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 9,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-unsafe-member-access)": 9
   },
   "coordinator/run-flow-types.ts": {
     "quality(no-object-parameters)": 2
@@ -383,7 +362,7 @@
   "coordinator/run-flow.ts": {
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-member-access)": 8
+    "typescript(no-unsafe-member-access)": 6
   },
   "coordinator/run-outcome.ts": {
     "typescript(no-unsafe-assignment)": 1,
@@ -480,9 +459,6 @@
   },
   "coordinator/sandcastle-runner.test.mjs": {
     "typescript-only": 1
-  },
-  "coordinator/saved-run-resume.ts": {
-    "typescript(no-unsafe-assignment)": 2
   },
   "coordinator/source-git-guard.mjs": {
     "typescript-only": 1

@@ -1,6 +1,36 @@
 import { RUN_UUID } from "./execution-run.ts";
 
-const REASONS = new Map([
+/** The run a retried record retried, as `archiveRetryCandidate` saved it. */
+export interface RetryOf {
+  runId?: unknown;
+  status?: string;
+  reasonKind?: string | null;
+}
+
+interface RetryEvent {
+  type?: string;
+  basis?: string;
+  previousImplementationEdited?: unknown;
+}
+
+/** A retried run's record: a retry saves `retryOf` and `runNumber` together. */
+export interface RetriedRecord {
+  retryOf: RetryOf;
+  runNumber: unknown;
+  events?: Array<RetryEvent | null>;
+  startingCommit?: unknown;
+}
+
+/** The facts a retry line names, before `closedRetryFacts` turns each value it does not recognise into `unknown`. */
+export interface RetryFacts {
+  runId: unknown;
+  status: string | undefined;
+  reason: string | null | undefined;
+  runNumber: unknown;
+}
+
+// Keyed by saved values, which may be missing.
+const REASONS = new Map<unknown, Set<unknown>>([
   [
     "needs-human",
     new Set(["question", "blocked", "invalid-pr-text", "invalid-result"]),
@@ -9,17 +39,24 @@ const REASONS = new Map([
 ]);
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-export function closedRetryFacts({ runId, status, reason, runNumber }) {
+export function closedRetryFacts({
+  runId,
+  status,
+  reason,
+  runNumber,
+}: RetryFacts) {
   return {
     runId:
       typeof runId === "string" && RUN_UUID.test(runId) ? runId : "unknown",
     status: REASONS.has(status) ? status : "unknown",
     reason: REASONS.get(status)?.has(reason) ? reason : "unknown",
-    runNumber: [2, 3].includes(runNumber) ? runNumber : "unknown",
+    runNumber: ([2, 3] as unknown[]).includes(runNumber)
+      ? runNumber
+      : "unknown",
   };
 }
 
-export function savedRetryFacts(state) {
+export function savedRetryFacts(state: RetriedRecord) {
   const previous = state.retryOf;
   const retryEvent = (Array.isArray(state.events) ? state.events : []).find(
     (event) => event?.type === "retry"
@@ -37,7 +74,9 @@ export function savedRetryFacts(state) {
   };
 }
 
-export function retryReportLines(state) {
+export function retryReportLines(
+  state: RetriedRecord | { retryOf?: null } | null | undefined
+) {
   if (!state?.retryOf) return [];
   const facts = savedRetryFacts(state);
   const { runId, status, reason, runNumber } = closedRetryFacts(facts);

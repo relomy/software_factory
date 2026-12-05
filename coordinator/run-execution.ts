@@ -1,7 +1,7 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
-import { describeEndedRun, exitCodeForStatus } from "./cli-output.mjs";
+import { describeEndedRun, exitCodeForStatus } from "./cli-output.ts";
 import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import {
@@ -22,8 +22,8 @@ import {
   publicationSummary,
   retainedPublicationCommit,
 } from "./publication-summary.ts";
-import { RetryRefusal } from "./retry.mjs";
-import { savedRetryFacts } from "./retry-text.mjs";
+import { RetryRefusal } from "./retry.ts";
+import { savedRetryFacts } from "./retry-text.ts";
 import type { RunAdmission } from "./run-admission.ts";
 import {
   initializeRunRepository,

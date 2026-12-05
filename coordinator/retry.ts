@@ -6,20 +6,84 @@ import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
 import { isHumanStop } from "./reason-kind.ts";
+import type {
+  RecordedEvent,
+  RecoveryState,
+} from "./recovery-classification.ts";
+import type { ExecutionRecord } from "./execution-run.ts";
+import type { HumanStop, ReasonKind } from "./reason-kind.ts";
+import type { SetupFailure } from "./sandbox-setup.ts";
+
+/** Why a retry is refused; the CLI prints the code and the Actions summary records it. */
+export type RetryRefusalCode =
+  | "running"
+  | "human-review"
+  | "published"
+  | "cleanup-unconfirmed"
+  | "abandoned"
+  | "unavailable-record"
+  | "not-retryable"
+  | "cap-reached"
+  | "no-new-input";
+
+/** What makes an ended run retryable: a human stop, an implementation's invalid PR text, pre-existing check failures,
+ * or setup failing on the starting commit. */
+export type RetryBasis =
+  HumanStop | "invalid-pr-text" | "pre-existing" | "setup";
+
+export interface Refusal {
+  refusal: RetryRefusalCode;
+  message: string;
+}
+
+/** A refusal, or the basis an eligible retry names. */
+export type RetryDecision =
+  | (Refusal & { basis?: undefined })
+  | { basis: RetryBasis; refusal?: undefined; message?: undefined };
+
+/** The fields of a saved run record that a retry decision reads. The record is unvalidated JSON. `status` is the saved
+ * field: an end status, `running` while the run is live, `published`, or a legacy `triage` or `readiness-complete`. */
+export interface RetryCandidate extends RecoveryState, ExecutionRecord {
+  status?: string;
+  events?: RecordedEvent[];
+  taskId?: string;
+  runRepository?: { status?: string; currentHead?: string };
+  request?: { comments?: unknown };
+  history?: Array<{ phase?: string; status?: string }>;
+  reasonKind?: ReasonKind;
+  failedStage?: string;
+  checkAttempts?: Array<{ attribution?: Array<{ attribution?: string }> }>;
+  setupFailure?: SavedSetupFailure;
+  startingCommit?: string;
+  runNumber?: number;
+}
+
+/** The setup failure an ended record saved, with the commit it ran on. */
+type SavedSetupFailure = Partial<SetupFailure> & { commit?: string };
+
+/** The current task a retry compares the saved request with. */
+export interface RetryTask {
+  input?: { head?: string; comments?: unknown };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;
-function refusal(code, message) {
+function refusal(code: RetryRefusalCode, message: string): Refusal {
   return { refusal: code, message };
 }
 
 export class RetryRefusal extends Error {
-  constructor({ refusal: code, message }) {
+  declare code: RetryRefusalCode;
+  constructor({ refusal: code, message }: Refusal) {
     super(message);
     this.code = code;
   }
 }
 
-function isSetupFailure(failure, startingCommit) {
+function isSetupFailure(
+  failure: SavedSetupFailure | undefined,
+  startingCommit: string | undefined
+) {
   const { command, output, commit, timedOut, exitCode, timeoutMs } =
     failure ?? {};
   if (
@@ -30,7 +94,7 @@ function isSetupFailure(failure, startingCommit) {
   )
     return false;
   if (timedOut === true)
-    return exitCode === null && Number.isFinite(timeoutMs) && timeoutMs > 0;
+    return exitCode === null && Number.isFinite(timeoutMs) && timeoutMs! > 0;
   return (
     timedOut === false &&
     Number.isInteger(exitCode) &&
@@ -39,11 +103,11 @@ function isSetupFailure(failure, startingCommit) {
   );
 }
 
-function commentsChanged(state, task) {
+function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
   const saved = state.request?.comments;
   const current = task?.input?.comments;
   if (!Array.isArray(saved) || !Array.isArray(current)) return null;
-  const filtered = (comments) =>
+  const filtered = (comments: unknown[]) =>
     comments.filter(
       (body) => typeof body === "string" && !body.includes(REPORT_MARKER_PREFIX)
     );
@@ -53,7 +117,10 @@ function commentsChanged(state, task) {
   );
 }
 
-export function retryProblem(state, { task } = {}) {
+export function retryProblem(
+  state: RetryCandidate,
+  { task }: { task?: RetryTask } = {}
+): RetryDecision {
   const status = state?.status;
   if (status === "running")
     return refusal("running", "A running record cannot be retried");
@@ -107,7 +174,7 @@ export function retryProblem(state, { task } = {}) {
       "The saved record has source changes or publication activity"
     );
   // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it.
-  let basis =
+  let basis: RetryBasis | null =
     status === "needs-human" && isHumanStop(state.reasonKind)
       ? state.reasonKind
       : null;

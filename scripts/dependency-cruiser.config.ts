@@ -37,7 +37,7 @@ export const splitFolders = [
 // 7), and its visitor throws on an `await using` declaration. A listed file is
 // not checked as an importer, so keep the list to files that need it; the test
 // fails when a listed file no longer has a `using` declaration.
-export const unparsableFiles = ["coordinator/retry-archive.mjs"];
+export const unparsableFiles = ["coordinator/retry-archive.ts"];
 
 const sourceExtension = "(?:mjs|cjs|js|mts|cts|ts)";
 

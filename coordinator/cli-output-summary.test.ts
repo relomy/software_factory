@@ -11,7 +11,7 @@ import {
   describeEndedRun as describeEndedRunInferred,
   exitCodeForStatus,
   sandcastleWorktree,
-} from "./cli-output.mjs";
+} from "./cli-output.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import {
@@ -34,7 +34,7 @@ for (const [status, code] of [
   ["failed", 1],
   ["checks-failed", 2],
   ["needs-human", 3],
-]) {
+] as const) {
   test(`end status ${status} exits ${code}`, () => {
     assert.equal(exitCodeForStatus(status), code);
   });
@@ -121,7 +121,7 @@ test("a failed sandcastle run names the phase, error, evidence, retained worktre
   try {
     const { summary } = f;
     assert.equal(summary.phase, "implementation");
-    assert.match(summary.error, /preflight probe/);
+    assert.match(summary.error!, /preflight probe/);
     assert.deepEqual(summary.evidence, [
       "/state/evidence/dry-run/implementation-attempt-001-x.json",
     ]);

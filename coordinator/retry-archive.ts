@@ -4,14 +4,38 @@ import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { assertSourceAssociation } from "./activity.ts";
-import { retryProblem, RetryRefusal } from "./retry.mjs";
+import { retryProblem, RetryRefusal } from "./retry.ts";
+import type { BigIntStats } from "node:fs";
+import type { RetryCandidate, RetryTask } from "./retry.ts";
+
+/** The fields of a saved or archived record that name the run ids it has used. */
+interface RunIdRecord {
+  diagnosticsRunIds?: unknown;
+  retryOf?: { runId?: unknown } | null;
+  events?: Array<{
+    type?: string;
+    runId?: unknown;
+    fromRunId?: unknown;
+  } | null>;
+}
+
+type SavedRecord = RetryCandidate &
+  RunIdRecord & { implementationReport?: { edited?: unknown } | null };
+
+type SourceIssueArgument = Parameters<
+  typeof assertSourceAssociation
+>[0]["supplied"];
+
+/** A file's bytes, read as a Buffer and used as its UTF-8 text: `JSON.parse`, `Buffer.from` and a hash take either. */
+type FileText = Buffer & string;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const STAGING =
   /^\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/u;
 
-function usedRunId(state, runId) {
-  const matches = (id) => typeof id === "string" && id.toLowerCase() === runId;
+function usedRunId(state: RunIdRecord, runId: string) {
+  const matches = (id: unknown) =>
+    typeof id === "string" && id.toLowerCase() === runId;
   return (
     (Array.isArray(state.diagnosticsRunIds) &&
       state.diagnosticsRunIds.some(matches)) ||
@@ -25,23 +49,23 @@ function usedRunId(state, runId) {
   );
 }
 
-async function privateArchiveDirectory(path, create) {
+async function privateArchiveDirectory(path: string, create: boolean) {
   if (create) await fs.mkdir(path, { recursive: true, mode: 0o700 });
   const info = await fs.lstat(path).catch(ignoreMissing);
   if (!info && !create) return false;
-  const owned = info?.isDirectory() && info.uid === process.getuid();
-  if (!owned || (info.mode & 0o7777) !== 0o700)
+  const owned = info?.isDirectory() && info.uid === process.getuid!();
+  if (!owned || (info!.mode & 0o7777) !== 0o700)
     throw new Error(
       "Archive directory must be private and owned by the current user"
     );
   return true;
 }
 
-function ignoreMissing(error) {
+function ignoreMissing(error: NodeJS.ErrnoException): undefined {
   if (error.code !== "ENOENT") throw error;
 }
 
-async function finishStaging(path, info) {
+async function finishStaging(path: string, info: BigIntStats) {
   const directory = dirname(path);
   for (const name of await fs.readdir(directory)) {
     if (!STAGING.test(name)) continue;
@@ -57,7 +81,7 @@ async function finishStaging(path, info) {
   }
 }
 
-async function readArchive(path, expected) {
+async function readArchive(path: string, expected?: Buffer) {
   await using file = await fs.open(
     path,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -65,7 +89,7 @@ async function readArchive(path, expected) {
   const info = await file.stat({ bigint: true });
   const unsafe =
     !info.isFile() ||
-    info.uid !== BigInt(process.getuid()) ||
+    info.uid !== BigInt(process.getuid!()) ||
     (info.mode & 0o7777n) !== 0o600n;
   const evidenceError =
     "Archive evidence must be a private regular file with one link";
@@ -73,7 +97,7 @@ async function readArchive(path, expected) {
     throw new Error(evidenceError);
   const bytes = await file.readFile();
   if (info.nlink === 2n) {
-    if (!expected.equals(bytes)) throw new Error(evidenceError);
+    if (!expected!.equals(bytes)) throw new Error(evidenceError);
     await finishStaging(path, info);
     if ((await file.stat({ bigint: true })).nlink !== 1n)
       throw new Error(evidenceError);
@@ -81,11 +105,15 @@ async function readArchive(path, expected) {
   return bytes;
 }
 
-async function archivedRunIdExists(stateDirectory, saved, runId) {
+async function archivedRunIdExists(
+  stateDirectory: string,
+  saved: SavedRecord,
+  runId: string
+) {
   const { taskId } = saved;
   const currentId = executionRun(saved, taskId).runId;
   const root = join(stateDirectory, "archive");
-  const directory = join(root, taskId);
+  const directory = join(root, taskId!);
   if (!(await privateArchiveDirectory(root, false))) return false;
   if (!(await privateArchiveDirectory(directory, false))) return false;
   for (const name of await fs.readdir(directory)) {
@@ -94,14 +122,16 @@ async function archivedRunIdExists(stateDirectory, saved, runId) {
     if (archivedId.toLowerCase() === runId) return true;
     // Publication replay validates the current run against the live bytes.
     if (archivedId === currentId) continue;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
-    const archived = JSON.parse(await readArchive(join(directory, name)));
+    const archived = JSON.parse(
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
+      (await readArchive(join(directory, name))) as FileText
+    ) as (RunIdRecord & { taskId?: unknown }) | null;
     if (
       archived?.taskId !== taskId ||
-      executionRun(archived, taskId).runId !== archivedId
+      executionRun(archived!, taskId).runId !== archivedId
     )
       throw new Error("Archive evidence does not match its task and run id");
-    if (usedRunId(archived, runId)) return true;
+    if (usedRunId(archived!, runId)) return true;
   }
   return false;
 }
@@ -113,14 +143,23 @@ export async function archiveRetryCandidate({
   suppliedSource,
   diagnosticsRunId,
   task,
+}: {
+  statePath: string;
+  stateDirectory: string;
+  taskId: string;
+  suppliedSource?: unknown;
+  diagnosticsRunId: string | undefined;
+  task: RetryTask;
 }) {
-  const text = await fs.readFile(statePath);
-  const saved = JSON.parse(text);
+  const text = (await fs.readFile(statePath)) as FileText;
+  const saved = JSON.parse(text) as SavedRecord;
   const eligibility = retryProblem(saved, { task });
   if (eligibility.refusal) throw new RetryRefusal(eligibility);
   assertSourceAssociation({
-    saved: saved.sourceAssociation,
-    supplied: suppliedSource,
+    // `retryProblem` checked the saved association; the supplied one is unvalidated, so only the two issue fields are
+    // cast.
+    saved: saved.sourceAssociation as SourceIssueArgument,
+    supplied: suppliedSource as SourceIssueArgument,
     taskId,
   });
   if (typeof diagnosticsRunId !== "string" || !UUID.test(diagnosticsRunId))
@@ -153,8 +192,16 @@ export async function archiveRetryCandidate({
   };
 }
 
-export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
-  const state = JSON.parse(text);
+export async function archiveEndedRecord({
+  stateDirectory,
+  taskId,
+  text,
+}: {
+  stateDirectory: string;
+  taskId: string;
+  text: string;
+}) {
+  const state = JSON.parse(text) as SavedRecord;
   const runId = executionRun(state, taskId).runId;
   const validTask = TASK_ID.test(taskId) && state.taskId === taskId;
   if (!validTask || !UUID.test(runId ?? ""))
@@ -179,7 +226,7 @@ export async function archiveEndedRecord({ stateDirectory, taskId, text }) {
       // A hard link publishes the completed file in one operation and refuses an existing destination.
       await fs.link(temporaryPath, path);
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const expected = Buffer.from(text);
       if (!expected.equals(await readArchive(path, expected)))
         throw new Error(

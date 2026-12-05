@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { retryReportLines } from "./retry-text.mjs";
+import { retryReportLines } from "./retry-text.ts";
 import { buildRunReport } from "./report.mjs";
 
 const state = {
@@ -38,7 +38,7 @@ const state = {
 
 test("retry report lines name the prior run and avoid private paths and model text", () => {
   const lines = retryReportLines(state);
-  assert.match(lines[0], /Retry of run 11111111-1111-4111-8111-111111111111/);
+  assert.match(lines[0]!, /Retry of run 11111111-1111-4111-8111-111111111111/);
   assert.match(lines.join("\n"), /Run 2 of 3/);
   assert.match(lines.join("\n"), /Its edits were not carried over/);
   assert.doesNotMatch(

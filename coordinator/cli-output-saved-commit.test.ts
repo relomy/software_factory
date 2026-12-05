@@ -9,7 +9,7 @@ import test from "node:test";
 import {
   describeEndedRun as describeEndedRunInferred,
   sandcastleWorktree,
-} from "./cli-output.mjs";
+} from "./cli-output.ts";
 import {
   createScratchRepo,
   git,

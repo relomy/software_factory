@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { retryProblem } from "./retry.mjs";
+import { retryProblem } from "./retry.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
 
 const head = "a".repeat(40);

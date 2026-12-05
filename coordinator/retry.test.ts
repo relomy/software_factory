@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { retryProblem } from "./retry.mjs";
+import { retryProblem } from "./retry.ts";
+import type { RetryCandidate } from "./retry.ts";
 import { record } from "./retry-fixture.ts";
+
+type Case = [RetryCandidate, string];
 
 const setupFailure = {
   command: "npm ci",
@@ -12,7 +15,7 @@ const setupFailure = {
 };
 
 test("retry eligibility accepts the three documented bases", () => {
-  const cases = [
+  const cases: Case[] = [
     [record("needs-human", { reasonKind: "question" }), "question"],
     [
       record("checks-failed", {
@@ -49,7 +52,7 @@ test("retry eligibility accepts the three documented bases", () => {
     );
 });
 test("retry eligibility refuses unsafe and unsupported saved states with stable codes", () => {
-  const cases = [
+  const cases: Case[] = [
     [record("running"), "running"],
     [record("human-review"), "human-review"],
     [
@@ -68,7 +71,7 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       record("checks-failed", { cleanupError: "unknown" }),
       "cleanup-unconfirmed",
     ],
-    ...["introduced", "unknown"].map((attribution) => [
+    ...["introduced", "unknown"].map((attribution): Case => [
       record("checks-failed", {
         checkAttempts: [{ attribution: [{ attribution }] }],
       }),
@@ -88,15 +91,17 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       "not-retryable",
     ],
     // A reviewer's invalid PR text is refused for reaching review: retry-reason-kinds.test.ts.
-    ...["correction-exhausted", "invalid-result"].map((reasonKind) => [
+    ...["correction-exhausted", "invalid-result"].map((reasonKind): Case => [
       record("needs-human", { reasonKind }),
       "not-retryable",
     ]),
     [record("failed"), "not-retryable"],
-    ...["final-checks", "publication-recovery-checks"].map((failedStage) => [
-      record("checks-failed", { failedStage }),
-      "not-retryable",
-    ]),
+    ...["final-checks", "publication-recovery-checks"].map(
+      (failedStage): Case => [
+        record("checks-failed", { failedStage }),
+        "not-retryable",
+      ]
+    ),
     [
       record("checks-failed", { runRepository: undefined }),
       "unavailable-record",

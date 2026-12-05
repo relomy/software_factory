@@ -1,7 +1,7 @@
 // Loads the saved run of a task, or starts a fresh one, once the retry archive (if any) is in place. `runTask` calls it
 // under its lease, where this code was written.
 import { readFile } from "node:fs/promises";
-import { archiveRetryCandidate } from "./retry-archive.mjs";
+import { archiveRetryCandidate } from "./retry-archive.ts";
 import { resumeOrStartRun } from "./saved-run-resume.ts";
 import type { RunTaskInput, RunTaskOptions } from "./run-task-types.ts";
 
