@@ -1,5 +1,4 @@
-// Shared by the count-check CLI tests: a real repository whose base commit
-// lists `big.ts` and which the ratchet-cli front end runs in.
+// Shared by ratchet CLI tests that need a scratch repository.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -22,7 +21,7 @@ export function ok(result: { status: number | null; stderr: string }) {
 
 export const root = join(import.meta.dirname, "..", "..");
 export const allowance = "scripts/ratchet-allowance.json";
-export const rule = "eslint(max-lines)";
+export const rule = "test/count";
 // The copied portability plugin is tracked JavaScript, so it keeps its entry.
 export const portability = {
   "scripts/test-portability.mjs": { "typescript-only": 1 },
@@ -31,15 +30,14 @@ export const entries = (files: Record<string, Record<string, number>>) =>
   JSON.stringify({ ...portability, ...files });
 export const listed = entries({ "big.ts": { [rule]: 1 } });
 
-// Comment lines count toward max-lines, and break no other rule.
+// Comment-only content keeps the generic fixture free of lint diagnostics.
 export const lines = (n: number, tag = "line") => `// ${tag}\n`.repeat(n);
 export const grew = (from: number, to: number, file = "big.ts") =>
   new RegExp(
     `${file}:1:1: ${rule.replace(/[()]/g, "\\$&")}: grew from ${from} to ${to} lines`
   );
 
-// A repository whose base commit lists `big.ts` (301 lines) in the Allowance
-// and which origin/main points at, so the default check compares with it.
+// A scratch repository with a comment-only source file and a base Allowance.
 export function fixture(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "ratchet-count-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

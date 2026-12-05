@@ -1,19 +1,26 @@
 // The merge-base count check through the pure core, with an injected pair of
 // content readers. Two count-valued fixture rules prove the check is not
-// specific to max-lines: lines (the real rule) and words.
+// specific to one measure: lines and words.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runRatchet, type CountRule, type RatchetInput } from "./ratchet.ts";
-import { fakeSource, rule, v } from "./ratchet-fakes.ts";
-import { countRules, maxLinesRule } from "./ratchet-count-rules.ts";
+import { fakeSource, v } from "./ratchet-fakes.ts";
 
+const rule = "test/count";
 const wordsRule = "fixture(max-words)";
 const words: CountRule = {
   unit: "words",
   limit: 2,
   measure: (content) => content.split(/\s+/).filter(Boolean).length,
 };
-const rules = { [maxLinesRule]: countRules[maxLinesRule]!, [wordsRule]: words };
+const rules = {
+  [rule]: {
+    unit: "lines",
+    limit: 300,
+    measure: (content: string) => content.split("\n").filter(Boolean).length,
+  } satisfies CountRule,
+  [wordsRule]: words,
+};
 
 const lines = (n: number) => "x\n".repeat(n);
 const text = (n: number) => "w ".repeat(n);
@@ -53,7 +60,7 @@ test("a listed file at, under and over its merge-base count", () => {
   ]);
 });
 
-test("any count-valued rule is compared, not only max-lines", () => {
+test("any count-valued rule is compared, not only line counts", () => {
   const allowance = { "a.mjs": { [wordsRule]: 1 } };
   const base = { "a.mjs": text(5) };
   assert.equal(check(allowance, { "a.mjs": text(5) }, base).ok, true);
@@ -150,7 +157,10 @@ test("a new file without an entry is an ordinary violation", () => {
 });
 
 test("a deleted file and a graduated file leave through obsolete entries", () => {
-  const allowance = { "gone.mjs": { [rule]: 1 }, "small.mjs": { [rule]: 1 } };
+  const allowance = {
+    "gone.mjs": { [rule]: 1 },
+    "small.mjs": { [rule]: 1 },
+  };
   const base = { "gone.mjs": lines(400), "small.mjs": lines(400) };
   assert.equal(check(allowance, { "small.mjs": lines(300) }, base).ok, true);
   const shrunk = runRatchet({
@@ -186,7 +196,10 @@ test("an allowance-only edit adds no count failure", () => {
 });
 
 test("only files that differ from the base are compared", () => {
-  const allowance = { "a.mjs": { [rule]: 1 }, "b.mjs": { [rule]: 1 } };
+  const allowance = {
+    "a.mjs": { [rule]: 1 },
+    "b.mjs": { [rule]: 1 },
+  };
   const head: Record<string, string> = {
     "a.mjs": lines(401),
     "b.mjs": lines(401),

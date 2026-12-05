@@ -149,7 +149,7 @@ _Avoid_: baseline (that term means the checks re-run on the starting commit)
 
 **Allowance**:
 The checked-in count of violations a ratchet tolerates, per file and rule. It only ever shrinks: fixing violations never requires editing it, and it is tightened separately after the fix reaches the default branch.
-A count-valued rule (one whose violation carries a per-file count, such as `eslint(max-lines)`) lists its exempt files with the entry `1`: the entry is an exemption, compared against the same file at the merge-base, and the file fails when its count grew.
+A count-valued rule (one whose violation carries a per-file count, such as `test/count`) lists its exempt files with the entry `1`: the entry is an exemption, compared against the same file at the merge-base, and the file fails when its count grew.
 _Avoid_: baseline, grandfather list
 
 **Rollout**:
