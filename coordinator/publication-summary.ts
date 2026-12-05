@@ -5,6 +5,7 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 import { reopenRunRepository } from "./run-repository.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
 
 interface PublicationState {
   currentHead?: string;
@@ -62,6 +63,7 @@ export function publicationSummary(state: PublicationState) {
     };
   const stoppedAt =
     state.failedPhase ?? state.failedStage ?? state.history?.at(-1)?.phase;
+  const humanReview = readRunOutcome(state).status === "human-review";
   const knownPhase = [
     "repository-initialization",
     "setup",
@@ -74,7 +76,7 @@ export function publicationSummary(state: PublicationState) {
   return {
     stoppedAt: state.publicationRecovered
       ? "draft publication and outcome reporting"
-      : state.status === "human-review"
+      : humanReview
         ? "completed"
         : knownPhase
           ? stoppedAt
@@ -82,7 +84,7 @@ export function publicationSummary(state: PublicationState) {
     recoverability,
     next: state.publicationRecovered
       ? "Request Review on the draft pull request."
-      : state.status === "human-review"
+      : humanReview
         ? "See the pull request for the outcome."
         : "Inspect the coordinator log for the saved outcome.",
   };

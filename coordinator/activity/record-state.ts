@@ -8,6 +8,7 @@ import {
   recordKind,
   type ExecutionRecord,
 } from "../execution-run.ts";
+import { outcomeFacts, readRunOutcome } from "../run-outcome-read.ts";
 import type { SourceIssue } from "./source-association.ts";
 
 /** An operator abandonment event, as far as `abandonmentEvidence` reads it. */
@@ -57,17 +58,11 @@ type AbandonmentEvidence =
   | { present: true; event: RecordEvent; problem?: undefined }
   | { present: true; problem: string; event?: undefined };
 
-const OPERATOR_ACTION_OUTCOMES = new Set([
-  "failed",
-  "checks-failed",
-  "needs-human",
-]);
-
 export function issueNeedsAttention(state?: AttentionState | null) {
   return (
     state?.publicationNeedsAttention === true ||
     (state?.activity?.managesAttention === true &&
-      OPERATOR_ACTION_OUTCOMES.has(state.status as string))
+      outcomeFacts(readRunOutcome(state)).needsOperatorAction)
   );
 }
 

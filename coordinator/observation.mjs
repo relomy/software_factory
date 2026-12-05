@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { request } from "node:https";
 import { detailMetadata, ordinal } from "./observation-detail.mjs";
+import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 
 const noop = Object.freeze({ run() {}, attempt() {}, async flush() {} });
 
@@ -218,7 +219,8 @@ export function createObserver({
           attr(`langfuse.observation.metadata.${key}`, value)
         ),
       ],
-      ...(outcome === "failed" || outcome === "checks-failed"
+      // Error status follows the run outcome's `failed` fact: a span whose outcome is `failed` or `checks-failed`.
+      ...(outcomeFacts(readRunOutcome({ status: outcome })).failed
         ? { status: { code: 2 } }
         : {}),
     };
