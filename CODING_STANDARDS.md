@@ -23,7 +23,7 @@ Split a file past the 300-line limit along seams, and name each new file for its
 - Flag a public module whose functions take the parent's state as several parameters; make it private or leave the code in place.
 - Prefer one deep typed file within the 300-line limit to several shallow modules.
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
-- Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
+- Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`; rules and examples: [docs/move-proof.md](docs/move-proof.md)). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
 - Prove a move into a file that already exists at the base ref, such as a function moved into its only caller, with `--into-existing` after its `--pair`: `--pair <from>=<into> --symbol <name> --into-existing`. The moved symbols are compared with their counterparts at head, and the rest of the destination with itself at the base ref. The destination may only add the imports the moved code needs and drop its import of the moved symbol. Do not add a `--pair <into>=<into>`.
 - A pure move adds `--no-advisory`, so any advisory fails it. A typed extraction adds `--strip-types` and may end `PASS (N advisory)`: the PR body justifies each advisory, and a reviewer reads every `erased non-null assertion` and `erased satisfies` line.
 - Back a behaviour-preserving refactor that changes interfaces, which the move proof cannot prove, with three things: characterization tests that land in earlier commits and pass unchanged before and after it, the full test set of the code it changes, and the native Seatbelt tests on the CI host. Prove any part that is a move with `scripts/test-inventory.ts` as above. Source: https://github.com/relomy/software_factory/issues/637 (decision Q2).
@@ -32,7 +32,7 @@ Split a file past the 300-line limit along seams, and name each new file for its
 ## Process, tests and boundaries
 
 - Flag any workaround: `--no-verify`, skipped or disabled checks, one-off hacks around an established process. Fix the deviation first. Source: https://github.com/relomy/software_factory/pull/17.
-- Flag a conversion to TypeScript that rides inside a feature PR; a needed conversion lands as its own PR first.
+- Flag a conversion to TypeScript that rides inside a feature PR; a needed conversion lands as its own PR first, following [docs/ts-conversion.md](docs/ts-conversion.md).
 - Write commit and PR-title subjects as `type(scope): lowercase imperative summary`, optional ` (#N)` suffix.
 - Flag a behaviour change without a test written first.
 - Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.3.0` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `eslint/max-lines` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.

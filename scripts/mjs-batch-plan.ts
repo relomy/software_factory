@@ -1,7 +1,7 @@
 // Plans the `.mjs` to `.ts` conversion batches of #623: lists the remaining
 // tracked `.mjs` files in dependency layers, with line counts, and pairs each
 // module with its own test file (`<name>.mjs` with `<name>.test.mjs`), since
-// docs/TESTING.md ("Converting a leaf `.mjs` to `.ts`") renames them together.
+// docs/ts-conversion.md renames them together.
 //
 // A unit is a module with its own test, a module without one, or a test file
 // with no module of that name. Layer 0 units import no `.mjs` outside the unit;
