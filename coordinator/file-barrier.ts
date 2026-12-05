@@ -46,8 +46,8 @@ export interface FileBarrierOptions {
  * The child side: `barrier(point)` does nothing unless `point` is in `points`; otherwise it writes
  * `<name>.<point>.reached` and waits for `<name>.<point>.release`.
  *
- * The wait blocks the child's event loop, so no timer of the paused process fires before release, however long the
- * pause. The production code under a barrier has its own clocks (the 10 s label synchronization budget, the 30 s
+ * The wait blocks the child's event loop, so no timer of the paused process fires before release or the barrier's
+ * own timeout. The production code under a barrier has its own clocks (the 10 s label synchronization budget, the 30 s
  * cleanup window); a pause that let them run ended itself and released the lease mid-test (#764). A clock that
  * started before the pause still counts it, though: its overdue timer fires as soon as the released event loop
  * reaches its timers. A barrier inside such a budget therefore holds only when the step it guards follows without

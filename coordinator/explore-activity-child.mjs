@@ -84,11 +84,10 @@ const deps = {
 
 // The final-end save is the first save whose record carries `finalEndedAt`. The label synchronization, and its budget,
 // start only after this save returns, so a pause here outlasts no budget.
-let finalSaved = false;
+// Later saves that still carry it pass straight through, since a released barrier returns at once.
 async function saveRecord(path, contents) {
   await saveRecordAtomically(path, contents);
-  if (finalSaved || JSON.parse(contents).finalEndedAt === undefined) return;
-  finalSaved = true;
+  if (JSON.parse(contents).finalEndedAt === undefined) return;
   await barrier("final-save");
 }
 
