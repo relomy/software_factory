@@ -150,6 +150,7 @@ export function createGitPublisher({
       recovery = false,
       runRepository,
       setupCommands = [],
+      diffBase = undefined,
       onPush = undefined,
     }: {
       branch: string;
@@ -160,6 +161,7 @@ export function createGitPublisher({
       recovery?: boolean;
       runRepository?: GitRunRepository;
       setupCommands?: string[];
+      diffBase?: string;
       onPush?: () => Promise<void>;
     }) {
       if (!startingCommit)
@@ -207,6 +209,7 @@ export function createGitPublisher({
         ref,
         destination,
         setupCommands,
+        diffBase,
         diagnosticsDirectory,
         env: { ...process.env, ...env, ...access?.env },
         writerToken,

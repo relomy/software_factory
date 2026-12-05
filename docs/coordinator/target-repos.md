@@ -46,7 +46,7 @@ Failures:
 
 ## The diff base (`FACTORY_DIFF_BASE`)
 
-Every setup and check command in a sandbox (model, checks, baseline and review) sees `FACTORY_DIFF_BASE`, the full SHA of the run's **diff base** ([GLOSSARY.md](../../GLOSSARY.md)), the commit the run's change is measured from. The run repository has no remote, so `origin/main` never resolves there; use this variable where CI compares against a base (`git diff "$FACTORY_DIFF_BASE"...HEAD`).
+Every setup and check command in a sandbox (model, checks, baseline and review), and every setup command that publication validation re-runs, sees `FACTORY_DIFF_BASE`, the full SHA of the run's **diff base** ([GLOSSARY.md](../../GLOSSARY.md)), the commit the run's change is measured from. The run repository has no remote, so `origin/main` never resolves there; use this variable where CI compares against a base (`git diff "$FACTORY_DIFF_BASE"...HEAD`).
 
 | Run kind                                | `FACTORY_DIFF_BASE`                                                                                                                                    |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -65,7 +65,8 @@ Every setup and check command in a sandbox (model, checks, baseline and review) 
 }
 ```
 
-- Not covered yet: publication validation, which re-runs setup on the host ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)), does not set it, so a setup command that requires it fails there. The hook gate runs repository hooks, not `.factory.json` commands, and never sets it.
+- Publication validation, which re-runs setup host-side in its own Seatbelt validation repository ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)), sets it too, to the value the run's sandboxes saw, so a setup command that requires it passes there as it did in the sandboxes. The repository's pre-push hook runs in that same environment and sees it as well. A run with no determinable value publishes without it.
+- The hook gate runs repository hooks, not `.factory.json` commands, and never sets it.
 - The model's agent sees the variable too, as it sees the starting commit in its prompt.
 - Internal, not a contract: the attribution baseline branch (`<task branch>-baseline`) and the detached checkout at the run repository's root. Their names and existence may change without notice; read `FACTORY_DIFF_BASE` instead.
 - A repository that does not reference the variable behaves exactly as before.

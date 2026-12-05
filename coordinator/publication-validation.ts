@@ -44,6 +44,7 @@ export async function validatePublication({
   ref,
   destination,
   setupCommands,
+  diffBase,
   diagnosticsDirectory,
   env,
   writerToken,
@@ -58,6 +59,7 @@ export async function validatePublication({
   ref: string;
   destination: string;
   setupCommands: string[];
+  diffBase?: string;
   diagnosticsDirectory?: string;
   env: NodeJS.ProcessEnv;
   writerToken?: string;
@@ -153,6 +155,8 @@ export async function validatePublication({
             GIT_TERMINAL_PROMPT: "0",
             UV_CACHE_DIR: cache,
             XDG_RUNTIME_DIR: xdgRuntime,
+            // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
+            ...(diffBase ? { FACTORY_DIFF_BASE: diffBase } : {}),
           },
           mounts: [
             mount(cache),

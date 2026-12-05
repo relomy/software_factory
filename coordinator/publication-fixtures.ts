@@ -125,7 +125,11 @@ export const prBody =
 
 export const reviewable = (
   commit: string,
-  extra: { startingCommit?: string; state?: Partial<PublishState> } = {}
+  extra: {
+    startingCommit?: string;
+    // A review's saved comparison is typed more strictly by `completeReview`; no caller passes one.
+    state?: Partial<Omit<PublishState, "pullRequestReview">>;
+  } = {}
 ) => ({
   task,
   state: {
