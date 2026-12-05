@@ -37,10 +37,14 @@ checkouts="$factory_home/.local/share/software-factory/checkouts"
 coordinator_dir="$checkouts/relomy/software_factory"
 tool_path=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
-if [ "$command" = onboard ]; then
+# Run "$@" in the coordinator checkout as the factory user, with a fixed PATH.
+run_as_factory() {
   exec sudo -n -u factory -H env "PATH=$tool_path" \
-    sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" \
-    node scripts/onboard-cli.ts "$repository" "$@"
+    sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" "$@"
+}
+
+if [ "$command" = onboard ]; then
+  run_as_factory node scripts/onboard-cli.ts "$repository" "$@"
 fi
 
 for argument in "$@"; do
@@ -54,8 +58,6 @@ for name in FACTORY_APP_KEY_FILE FACTORY_APP_CLIENT_ID FACTORY_APP_SLUG; do
   [ -n "${!name:-}" ] || refuse "$name is not set."
 done
 
-exec sudo -n -u factory -H env "PATH=$tool_path" \
-  sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" \
-  node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
+run_as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
   --unattended --writer-app-key-file "$FACTORY_APP_KEY_FILE" \
   --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG"

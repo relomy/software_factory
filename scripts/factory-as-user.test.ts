@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
   existsSync,
 } from "node:fs";
@@ -41,6 +42,7 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   const sudoArgs = existsSync(record)
     ? readFileSync(record, "utf8").trimEnd().split("\n")
     : undefined;
+  rmSync(root, { recursive: true, force: true });
   return { ...result, sudoArgs };
 }
 

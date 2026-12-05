@@ -44,7 +44,7 @@ The engine reaches the outside world through injected seams, so the whole workfl
 | `gh` command runner                | `createGhRunner` in `coordinator/gh/command-runner.ts`, which `createGhTracker` (`coordinator/gh/tracker.ts`) and the writers in `coordinator/gh.ts` call | tests inject a fake runner and never touch GitHub                                         |
 | activity label tracker             | `createGhTracker`'s label operations in `coordinator/gh/issue-labels.ts`, used by `synchronizeActivity` in `coordinator/activity/synchronisation.ts`      | tests inject a fake tracker ([issue-activity.md](coordinator/issue-activity.md))          |
 
-`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity (the GitHub App for unattended runs, the operator's credential or `gh` login for attended ones) is defined in [writer-identity.md](coordinator/writer-identity.md).
+`CODING_STANDARDS.md` says a seam needs two adapters, and that unit tests use temporary git repositories and fixture runners at this seam. GitHub reads and writes happen host-side in the coordinator; the model sandbox never holds a GitHub credential. Writer identity (the GitHub App for every factory run, through `factory.yml` or `scripts/factory-as-user.sh`; the operator's credential or `gh` login only for attended runs outside the factory user) is defined in [writer-identity.md](coordinator/writer-identity.md).
 
 ### Publication adapter
 
