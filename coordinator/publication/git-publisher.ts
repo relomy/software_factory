@@ -9,7 +9,7 @@ import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
 
-export function assertPublicationDestination(destination: string) {
+function assertPublicationDestination(destination: string) {
   if (!destination.includes("://")) return;
   if (!URL.canParse(destination))
     throw new Error("Publication validation requires a valid destination URL");

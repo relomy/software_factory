@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
+import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
 import type { RunRepositoryMetadata } from "./run-repository.ts";
 import type { SeedOptions } from "./run-start.ts";
@@ -31,12 +32,10 @@ export interface ExecutionConfig {
   deadlineMinutes?: number;
 }
 
-// Unvalidated JSON; `diffBase` reads the last two fields and accepts anything there.
-interface SavedState {
+// Unvalidated JSON; `diffBaseOfSavedRun` reads its `startingCommit` and `pullRequestReview` and accepts anything there.
+interface SavedState extends SavedDiffBaseInputs {
   executionConfig?: ExecutionConfig;
   coordinatorIdentity?: { dirty?: boolean; commit?: string };
-  startingCommit?: unknown;
-  pullRequestReview?: { mergeBase?: unknown } | null;
 }
 
 export interface HostAccess {
@@ -68,13 +67,14 @@ export interface RunRepositoryStart {
 }
 
 // What `executeAdmittedRun` takes besides the admitted run: the options, and what execution inputs, writers and review
-// admission produced.
+// admission produced, with the diff base both imply.
 export interface RunInputs {
   options: RunOptions;
   commands: Commands;
   savedExecution: ExecutionConfig | undefined;
   writers: Writers | undefined;
   reviewPullRequest: RunTaskOptions["reviewPullRequest"];
+  diffBase: string | undefined;
 }
 
 /** The resolved `--repo`. Duplicates the check in the `SandcastlePhaseRunner` constructor (and `--implement-from-main` requires `--repo`), so it is not expected to fire. */

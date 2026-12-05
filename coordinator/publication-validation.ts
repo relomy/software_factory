@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { diffBaseEnv } from "./diff-base.ts";
 import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
@@ -156,7 +157,7 @@ export async function validatePublication({
             UV_CACHE_DIR: cache,
             XDG_RUNTIME_DIR: xdgRuntime,
             // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
-            ...(diffBase ? { FACTORY_DIFF_BASE: diffBase } : {}),
+            ...diffBaseEnv(diffBase),
           },
           mounts: [
             mount(cache),
