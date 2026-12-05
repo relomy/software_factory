@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createIssueReporter } from "./report.mjs";
 import type { PhaseContext } from "./run-task-types.ts";
+import type { ReasonKind } from "./reason-kind.ts";
 
 export interface Comment {
   id: number;
@@ -33,7 +34,7 @@ export interface ReportRun {
 export interface InvalidResultRun {
   taskId: string;
   status: string;
-  reasonKind: string;
+  reasonKind: ReasonKind;
   reason: string;
   startingCommit: string;
   currentHead: string;

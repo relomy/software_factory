@@ -1,5 +1,5 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
-// question, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
+// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.mjs`.
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -8,6 +8,7 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
+import { blockerOf, type ReasonKind } from "../reason-kind.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -22,8 +23,10 @@ interface SetupFailure {
 /** The fields of the ended run this paragraph reads. */
 interface StatusExplanationState extends UnusableResultState {
   status?: string;
-  reasonKind?: string | null;
+  reasonKind?: ReasonKind | null;
   reason?: string | null;
+  blocker?: string | null;
+  implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
   failedStage?: string;
@@ -45,7 +48,6 @@ interface StatusExplanationState extends UnusableResultState {
 /** What the model reported, as far as this paragraph reads it. */
 interface ModelReport {
   edited?: boolean;
-  blocker?: string | null;
 }
 
 export function appendStatusExplanation(
@@ -54,13 +56,23 @@ export function appendStatusExplanation(
   technical: boolean,
   model: ModelReport
 ) {
-  if (state.hookBypass?.detected) {
+  const bypass = state.hookBypass?.detected
+    ? hookBypassLines(state.hookBypass.evidence)
+    : [];
+  if (state.status === "needs-human") {
+    // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
+    // its old wording: the hook bypass alone, or else a question.
+    const kind =
+      state.reasonKind ??
+      (bypass.length > 0 ? "correction-exhausted" : "question");
+    const reason = needsHumanLines(kind, state, model);
     lines.push(
-      "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
-      "",
-      "Hook bypass evidence:",
-      ...state.hookBypass.evidence.map((item) => `- ${item}`)
+      ...bypass,
+      ...(bypass.length > 0 && reason.length > 0 ? [""] : []),
+      ...reason
     );
+  } else if (bypass.length > 0) {
+    lines.push(...bypass);
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
@@ -74,32 +86,6 @@ export function appendStatusExplanation(
       error,
       fence
     );
-  } else if (
-    state.status === "needs-human" &&
-    state.reasonKind === "invalid-pr-text"
-  ) {
-    lines.push(
-      "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
-      `Detail: ${state.reason ?? "no detail was recorded"}`,
-      "Nothing was published for that commit."
-    );
-  } else if (
-    state.status === "needs-human" &&
-    state.reasonKind === "invalid-result"
-  ) {
-    lines.push(...invalidResultLines(state));
-  } else if (state.status === "needs-human") {
-    lines.push(
-      "This run stopped on a product question that needs a human decision."
-    );
-    if (model.edited) lines.push("Edits were made before the run stopped.");
-    if (model.blocker) lines.push("", `Blocker: ${model.blocker}`);
-    if (state.questions?.length)
-      lines.push(
-        "",
-        "Questions:",
-        ...state.questions.map((question) => `- ${question}`)
-      );
   } else if (state.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
   } else if (state.status === "checks-failed") {
@@ -124,6 +110,84 @@ export function appendStatusExplanation(
   } else if (state.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
+}
+
+// The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is
+// a typecheck error at `neutralNeedsHumanLines`, not a fall-through to another kind's wording.
+function needsHumanLines(
+  kind: ReasonKind,
+  state: StatusExplanationState,
+  model: ModelReport
+): string[] {
+  switch (kind) {
+    case "question":
+      return questionLines(state, model);
+    case "blocked":
+      return blockedLines(state, model);
+    // With a detected bypass, the hook-bypass paragraph before this wording is the whole explanation. A record without
+    // one (no producer writes it) still says that a human is needed.
+    case "correction-exhausted":
+      return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
+    case "invalid-pr-text":
+      return [
+        "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
+        `Detail: ${state.reason ?? "no detail was recorded"}`,
+        "Nothing was published for that commit.",
+      ];
+    case "invalid-result":
+      return invalidResultLines(state);
+    default:
+      return neutralNeedsHumanLines(kind);
+  }
+}
+
+// The neutral wording for a kind the switch does not map. The `never` parameter keeps the switch exhaustive at compile
+// time. A saved record can still hold a kind no producer writes (a hand-edited one); it gets this wording, never
+// another kind's.
+function neutralNeedsHumanLines(_kind: never) {
+  return [NEEDS_HUMAN];
+}
+
+const NEEDS_HUMAN = "This run stopped and needs a human.";
+
+function hookBypassLines(evidence: string[]) {
+  return [
+    "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
+    "",
+    "Hook bypass evidence:",
+    ...evidence.map((item) => `- ${item}`),
+  ];
+}
+
+// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker-neutralized.
+function shownBlocker(state: StatusExplanationState) {
+  const blocker = blockerOf(state);
+  return blocker ? neutralizeMarkers(blocker) : undefined;
+}
+
+function questionLines(state: StatusExplanationState, model: ModelReport) {
+  const lines = [
+    "This run stopped on a product question that needs a human decision.",
+  ];
+  if (model.edited) lines.push("Edits were made before the run stopped.");
+  const blocker = shownBlocker(state);
+  if (blocker) lines.push("", `Blocker: ${blocker}`);
+  if (state.questions?.length)
+    lines.push(
+      "",
+      "Questions:",
+      ...state.questions.map((question) => `- ${question}`)
+    );
+  return lines;
+}
+
+function blockedLines(state: StatusExplanationState, model: ModelReport) {
+  const blocker = shownBlocker(state) ?? "no blocker was recorded";
+  const lines = [
+    `This run stopped on a blocker it could not resolve: ${blocker}`,
+  ];
+  if (model.edited) lines.push("Edits were made before the run stopped.");
+  return lines;
 }
 
 // Every remaining failure fails on the starting commit too, so the run is blocked by a red main, not by its

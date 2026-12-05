@@ -30,7 +30,7 @@ test("every phase prompt's result example is accepted through the real runner an
       phases.push(file.slice(0, -".md".length));
   }
   assert.ok(phases.length >= 4, `found phase prompts: ${phases}`);
-  const stops = { question: "needs-human" };
+  const stops = { question: "needs-human", blocked: "needs-human" };
 
   const context = { currentHead: "1".repeat(40), findings: ["f"] };
   // The review prompt renders differently for a `--review-pr` run, which also hands it the existing PR text.

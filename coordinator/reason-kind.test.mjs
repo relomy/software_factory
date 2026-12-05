@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
+import { buildRunReport } from "./report.mjs";
 
 // One assertion per `finish(..., "needs-human")` call in the engine: the ended state carries the reason
 // kind. Calls that need a published pull request (final checks, reviewer question, invalid PR text) are
@@ -80,6 +81,100 @@ test("a correction question ends needs-human with reason kind question", async (
   assert.equal(state.status, "needs-human");
   assert.deepEqual(state.questions, ["Which one?"]);
   assert.equal(state.reasonKind, "question");
+});
+
+test("a correction question keeps its blocker as context, and the report shows it", async () => {
+  const blocker = "Two formats are documented.";
+  const state = await endedState(
+    (phase) => (phase === "correction" ? { ...question, blocker } : undefined),
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.reasonKind, "question");
+  assert.equal(state.blocker, blocker);
+  assert.match(buildRunReport(state), /Blocker: Two formats are documented\./);
+});
+
+test("a correction question without a blocker of its own saves blocker null and does not show the implementation's", async () => {
+  const state = await endedState(
+    (phase) => {
+      if (phase === "implementation")
+        return {
+          ...implemented("3".repeat(40)),
+          blocker: "Old implementation blocker.",
+        };
+      return phase === "correction" ? question : undefined;
+    },
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.reasonKind, "question");
+  assert.equal(
+    state.implementationReport.blocker,
+    "Old implementation blocker."
+  );
+  assert.ok(Object.hasOwn(state, "blocker"));
+  assert.equal(state.blocker, null);
+  assert.doesNotMatch(buildRunReport(state), /Old implementation blocker/);
+});
+
+const blocked = {
+  result: "blocked",
+  blocker: "The pre-commit hook rejects two test files over max-lines.",
+};
+
+test("a blocked implementation ends needs-human with reason kind blocked and keeps its blocker", async () => {
+  const state = await endedState((phase) =>
+    phase === "implementation" ? blocked : undefined
+  );
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "blocked");
+  assert.equal(state.blocker, blocked.blocker);
+  assert.equal(state.questions, undefined);
+});
+
+test("a blocked correction ends needs-human with reason kind blocked and keeps its blocker", async () => {
+  const state = await endedState(
+    (phase) => (phase === "correction" ? blocked : undefined),
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "blocked");
+  assert.equal(state.blocker, blocked.blocker);
+});
+
+// Correction runs here because the hook gate found a bypass, so the ended state records it. The report explains the
+// bypass and then why correction stopped.
+test("the report of a correction that stopped for a human after a hook bypass shows the blocker or the questions", async () => {
+  const hookGate = async () => ({ detected: true, evidence: ["rejected"] });
+  const blockedReport = buildRunReport(
+    await endedState(
+      (phase) => (phase === "correction" ? blocked : undefined),
+      {
+        hookGate,
+      }
+    )
+  );
+  assert.match(blockedReport, /a hook bypass was detected/);
+  assert.match(
+    blockedReport,
+    /This run stopped on a blocker it could not resolve: The pre-commit hook rejects two test files over max-lines\./
+  );
+  assert.doesNotMatch(blockedReport, /product question/);
+
+  const questionReport = buildRunReport(
+    await endedState(
+      (phase) => (phase === "correction" ? question : undefined),
+      { hookGate }
+    )
+  );
+  assert.match(questionReport, /a hook bypass was detected/);
+  assert.match(questionReport, /stopped on a product question/);
+  assert.match(questionReport, /Questions:\n- Which one\?/);
 });
 
 test("a review question without a pull request ends needs-human with reason kind question", async () => {

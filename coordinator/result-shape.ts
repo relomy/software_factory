@@ -1,13 +1,20 @@
 // The shape of a phase's result that the phase prompts promise (`prompts/implementation.md`, `review.md`,
-// `correction.md`), as one pure check. The runner applies it to the model's block before it accepts
+// `correction.md`), as one pure check. `question` asks for a human decision; `blocked` reports that the model could not
+// proceed, with its `blocker`. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
-const MODEL_RESULTS: Record<string, string[]> = {
+const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
-  implementation: ["implemented", "question"],
-  correction: ["implemented", "question"],
+  implementation: ["implemented", "question", "blocked"],
+  correction: ["implemented", "question", "blocked"],
   review: ["reviewed", "question"],
-};
+} as const satisfies Record<string, readonly string[]>;
+
+function modelResults(phase: string): readonly string[] | undefined {
+  return Object.hasOwn(MODEL_RESULTS, phase)
+    ? MODEL_RESULTS[phase as keyof typeof MODEL_RESULTS]
+    : undefined;
+}
 
 // Any value a phase's result block may hold: what `JSON.parse` returns, and what a runner might return instead.
 export type ResultValue =
@@ -24,7 +31,9 @@ export type ResultValue =
 export function resultShapeError(
   phase: string,
   value: ResultValue,
-  { allowedResults = MODEL_RESULTS[phase] }: { allowedResults?: unknown[] } = {}
+  {
+    allowedResults = modelResults(phase),
+  }: { allowedResults?: readonly unknown[] } = {}
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -72,10 +81,8 @@ export function resultShapeError(
         return "exploration experiment requires an artifacts array of relative paths";
     }
   }
-  if (value.result === "question") {
-    const error = questionsError(phase, value.questions);
-    if (error) return error;
-  }
+  const humanStop = readHumanStop(phase, value);
+  if (humanStop && "error" in humanStop) return humanStop.error;
   if (value.summary !== undefined && typeof value.summary !== "string")
     return `${phase} summary must be a string`;
   if (
@@ -89,6 +96,55 @@ export function resultShapeError(
   if (value.choices !== undefined && !Array.isArray(value.choices))
     return `${phase} choices must be an array`;
   return undefined;
+}
+
+/** A phase result that stopped for a human, parsed: a `question` with the questions that need a decision and any
+ * blocker as context, or `blocked` with the blocker that stopped it. */
+export type HumanStopResult =
+  | { result: "question"; questions: string[]; blocker?: string }
+  | { result: "blocked"; blocker: string };
+
+// The human stop that `value` reports, or undefined for any other result. Throws the shape error for a malformed one,
+// such as a blocked result that carries questions. The runner's phase outcome (`phase-outcome.mjs`, on the model's
+// output) and the engine's `normalizeResult` parse through here.
+export function humanStopOf(
+  phase: string,
+  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+): HumanStopResult | undefined {
+  const read = readHumanStop(phase, value);
+  if (read && "error" in read) throw new Error(read.error);
+  return read?.stop;
+}
+
+// The single guard for a human stop's fields. `resultShapeError` reports its error, so the runner resumes the model
+// with it; `humanStopOf` throws it.
+function readHumanStop(
+  phase: string,
+  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+): { stop: HumanStopResult } | { error: string } | undefined {
+  const { questions, blocker } = value;
+  if (value.result === "question") {
+    const error = questionsError(phase, questions);
+    if (error) return { error };
+    return {
+      stop: {
+        result: "question",
+        questions: questions as string[],
+        ...(typeof blocker === "string" && blocker ? { blocker } : {}),
+      },
+    };
+  }
+  if (value.result !== "blocked") return undefined;
+  if (blocker !== undefined && typeof blocker !== "string")
+    return { error: `${phase} blocker must be a string` };
+  if (blocker === undefined || !blocker.trim())
+    return { error: `${phase} blocked result needs a non-empty "blocker"` };
+  // `blocked` and `question` are exclusive: a model that needs a decision asks, with the blocker as context.
+  if (questions !== undefined)
+    return {
+      error: `${phase} blocked result cannot carry "questions"; ask a question instead and give the blocker as context`,
+    };
+  return { stop: { result: "blocked", blocker } };
 }
 
 function questionsError(phase: string, questions: unknown) {

@@ -1,5 +1,10 @@
 import { TASK_ID } from "./execution-run.ts";
-import { resultShapeError } from "./result-shape.ts";
+import {
+  humanStopOf,
+  resultShapeError,
+  type HumanStopResult,
+} from "./result-shape.ts";
+import { isHumanStop } from "./reason-kind.ts";
 
 type JsonScalar = string | number | boolean | null;
 
@@ -37,6 +42,14 @@ export function requireHead(value: unknown, name: string) {
   return value;
 }
 
+// A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`
+// (`result-shape.ts`), so it carries that kind's fields.
+export function stoppedForHuman<T extends { result: string }>(
+  phaseResult: T
+): phaseResult is T & HumanStopResult {
+  return isHumanStop(phaseResult.result);
+}
+
 // The shared shape rules (result-shape.ts) run first; the runner already applies them to the model's block, so a
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
 const ENGINE_RESULTS: Record<string, string[]> = {
@@ -65,11 +78,11 @@ export function normalizeResult(
         ? { blocker: value.blocker }
         : {}),
     };
-    if (value.result === "question") {
+    const stop = humanStopOf(phase, value);
+    if (stop) {
       return {
-        result: "question",
-        questions: requireStrings(value.questions, `${phase} questions`),
-        // A question may follow edits; the head then records the edited commit.
+        ...stop,
+        // A question or blocker may follow edits; the head then records the edited commit.
         ...(value.head !== undefined
           ? { head: requireHead(value.head, `${phase} head`) }
           : {}),

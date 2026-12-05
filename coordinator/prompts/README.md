@@ -30,7 +30,9 @@ conditional prose.
 - Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
 - Blocked rule: report the blocker in the result instead of commenting on the issue.
 - "Done" `<promise>COMPLETE</promise>` replaced by one `<factory-result>` JSON block
-  (`implemented` with summary/choices, or `question` with questions/blocker).
+  (`implemented` with summary/choices, `blocked` with blocker, or `question` with questions and an optional blocker).
+  `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
+  the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
 - Added a conditional pointer to CODING_STANDARDS.md, AGENTS.md, CLAUDE.md, GLOSSARY and ADRs.
 
 ## Deviations from the Sandcastle text (review.md)

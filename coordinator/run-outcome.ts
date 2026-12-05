@@ -2,6 +2,37 @@
 import { reportRun } from "./report.mjs";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
+import type { ReasonKind } from "./reason-kind.ts";
+import type { HumanStopResult } from "./result-shape.ts";
+import type { SetupFailure } from "./sandbox-setup.ts";
+
+/** The fields an end writes into run state; a `needs-human` end names its reason kind. */
+export interface EndDetails {
+  reasonKind?: ReasonKind;
+  reason?: string;
+  questions?: string[];
+  blocker?: string | null;
+  findings?: string[];
+  failedStage?: string;
+  error?: string;
+  setupFailure?: SetupFailure;
+  publicationRecovered?: boolean;
+  publicationNeedsAttention?: boolean;
+  unreadableReview?: { error: string; comment: unknown };
+}
+
+// The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
+// proceed, or a `question` with the questions that need a decision. Either always writes `blocker` (`null` when the
+// question gave none), so `blockerOf` never falls back to an earlier phase's blocker for it.
+export function humanStop(stop: HumanStopResult): EndDetails {
+  return stop.result === "blocked"
+    ? { reasonKind: "blocked", blocker: stop.blocker }
+    : {
+        reasonKind: "question",
+        questions: stop.questions,
+        blocker: stop.blocker ?? null,
+      };
+}
 
 interface OutcomeState {
   status?: string;
@@ -44,7 +75,7 @@ export async function finish<State extends OutcomeState>(
   statePath: string,
   state: State,
   status: string,
-  details: Record<string, unknown> = {}
+  details: EndDetails = {}
 ): Promise<State> {
   state.status = status;
   state.currentPhase = "finished";
