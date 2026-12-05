@@ -8,3 +8,11 @@ export type ReasonKind =
   | "correction-exhausted"
   | "invalid-pr-text"
   | "invalid-result";
+
+/** A phase that stopped for a human: a `question` needs a decision, `blocked` could not proceed. Each is both an
+ * implementation or correction result and the reason kind of the end it causes. */
+export type HumanStop = Extract<ReasonKind, "question" | "blocked">;
+
+export function isHumanStop(value: unknown): value is HumanStop {
+  return value === "question" || value === "blocked";
+}

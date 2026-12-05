@@ -5,6 +5,7 @@ import {
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
+import { isHumanStop } from "./reason-kind.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;
 function refusal(code, message) {
@@ -107,8 +108,7 @@ export function retryProblem(state, { task } = {}) {
     );
   // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it.
   let basis =
-    status === "needs-human" &&
-    (state.reasonKind === "question" || state.reasonKind === "blocked")
+    status === "needs-human" && isHumanStop(state.reasonKind)
       ? state.reasonKind
       : null;
   if (status === "checks-failed" && !state.failedStage) {
@@ -145,7 +145,7 @@ export function retryProblem(state, { task } = {}) {
     const changed = commentsChanged(state, task);
     if (
       changed === null ||
-      ((basis === "question" || basis === "blocked") && !changed) ||
+      (isHumanStop(basis) && !changed) ||
       (basis === "pre-existing" &&
         !changed &&
         task?.input?.head === state.startingCommit)

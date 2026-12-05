@@ -2,7 +2,7 @@
 import { reportRun } from "./report.mjs";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
-import type { ReasonKind } from "./reason-kind.ts";
+import type { HumanStop, ReasonKind } from "./reason-kind.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind. */
 export interface EndDetails {
@@ -11,15 +11,14 @@ export interface EndDetails {
 }
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
-// proceed, with its blocker for the report; otherwise a question that needs a decision.
-export function humanStop(phaseResult: {
-  result: string;
-  questions?: string[];
-  blocker?: string;
-}): EndDetails {
-  return phaseResult.result === "blocked"
-    ? { reasonKind: "blocked", blocker: phaseResult.blocker }
-    : { reasonKind: "question", questions: phaseResult.questions };
+// proceed, with its blocker for the report; a `question` with the questions that need a decision.
+export function humanStop(
+  kind: HumanStop,
+  { questions, blocker }: { questions?: string[]; blocker?: string }
+): EndDetails {
+  return kind === "blocked"
+    ? { reasonKind: kind, blocker }
+    : { reasonKind: kind, questions };
 }
 
 interface OutcomeState {

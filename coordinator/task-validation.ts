@@ -1,5 +1,6 @@
 import { TASK_ID } from "./execution-run.ts";
 import { resultShapeError } from "./result-shape.ts";
+import { isHumanStop } from "./reason-kind.ts";
 
 type JsonScalar = string | number | boolean | null;
 
@@ -65,7 +66,7 @@ export function normalizeResult(
         ? { blocker: value.blocker }
         : {}),
     };
-    if (value.result === "question" || value.result === "blocked") {
+    if (isHumanStop(value.result)) {
       return {
         result: value.result,
         ...(value.result === "question"

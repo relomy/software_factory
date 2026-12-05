@@ -8,6 +8,7 @@ import {
   reportTargets,
   type EndDetails,
 } from "./run-outcome.ts";
+import { isHumanStop } from "./reason-kind.ts";
 import type {
   CheckedPhaseRunner,
   RunnerResult,
@@ -151,9 +152,9 @@ export function makeCheckCorrection({
       head: state.currentHead,
       findings,
     });
-    if (correction.result === "question" || correction.result === "blocked") {
+    if (isHumanStop(correction.result)) {
       return await finish(statePath, state, "needs-human", {
-        ...humanStop(correction),
+        ...humanStop(correction.result, correction),
         findings,
       });
     }

@@ -114,7 +114,9 @@ function needsHumanLines(
       return questionLines(state, model);
     case "blocked":
       return blockedLines(state, model);
-    // The end records the detected bypass, so the hook-bypass branch above has already explained it.
+    // Not reached for records the coordinator writes: it ends `correction-exhausted` only on a detected bypass, which
+    // the hook-bypass branch of `appendStatusExplanation` explains first. The case stays because the switch must cover
+    // every `ReasonKind`; a record without that bypass still gets this kind's own wording, never another kind's.
     case "correction-exhausted":
       return hookBypassLines(state.hookBypass?.evidence ?? []);
     case "invalid-pr-text":
