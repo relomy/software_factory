@@ -9,15 +9,71 @@ import {
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { blockerOf } from "./reason-kind.ts";
+import type { ReasonKind } from "./reason-kind.ts";
+
+interface HistoryEntry {
+  phase?: string;
+  status?: string;
+  attempt?: number;
+  evidence?: Array<{ path: string }>;
+  continuation?: {
+    kind?: string;
+    reason?: string;
+    evidence: Array<string | null>;
+  };
+  invalidResult?: { error?: string };
+  modelWork?: { head?: string };
+  modelObservations?: unknown[];
+}
+
+/** The fields of an ended run's saved record that the summary reads. `status` is the saved field: an end status, or a
+ * `running` or `published` record, or a legacy `triage` or `readiness-complete`. */
+export interface EndedRecord {
+  taskId?: string;
+  status: string;
+  reasonKind?: ReasonKind;
+  reason?: string;
+  error?: string;
+  failedPhase?: string;
+  questions?: string[];
+  blocker?: string | null;
+  implementationReport?: { blocker?: string | null } | null;
+  unreadableReview?: { error?: string; comment?: unknown };
+  history?: HistoryEntry[];
+  sandboxHooks?: { outcome?: string };
+  sandcastleIgnore?: { outcome?: string };
+  writerIdentity?: unknown;
+  executionConfig?: { modelSelection?: unknown };
+  activity?: {
+    label?: string;
+    policy?: string;
+    skipReason?: string;
+    attempt?: unknown;
+    sync?: unknown;
+    attentionSync?: unknown;
+  };
+  sourceAssociation?: unknown;
+  publication?: { commit?: string; pullRequest?: unknown };
+  correctionCycles?: unknown;
+  currentHead?: string;
+  reviewedHeads?: unknown;
+}
+
+/** The CLI options that name a Sandcastle run's repository and task branch. */
+export interface EndedRunOptions {
+  runner?: string;
+  repositoryPath?: string | null;
+  branch?: string | null;
+}
 
 // Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
-const NON_SUCCESS_EXIT_CODES = {
+const NON_SUCCESS_EXIT_CODES: Readonly<Record<string, number>> = {
   failed: 1,
   "checks-failed": 2,
   "needs-human": 3,
 };
 
-export function exitCodeForStatus(status) {
+export function exitCodeForStatus(status: string) {
   return NON_SUCCESS_EXIT_CODES[status] ?? 0;
 }
 
@@ -28,6 +84,11 @@ export function describeEndedRun({
   stateDirectory,
   options = {},
   runId,
+}: {
+  state: EndedRecord;
+  stateDirectory: string;
+  options?: EndedRunOptions;
+  runId?: string;
 }) {
   // An `invalid-result` end may run checks after the phase, so the phase that ended the run is not the last entry.
   // An unreadable review that left no commit ends `human-review` and has the same entry.
@@ -65,9 +126,9 @@ export function describeEndedRun({
       .map(({ phase, attempt, continuation }) => ({
         phase,
         attempt,
-        kind: continuation.kind,
-        reason: continuation.reason,
-        evidence: continuation.evidence.map((path) =>
+        kind: continuation!.kind,
+        reason: continuation!.reason,
+        evidence: continuation!.evidence.map((path) =>
           path ? resolve(stateDirectory, path) : null
         ),
       })),
@@ -101,7 +162,7 @@ export function describeEndedRun({
 
 // The issue-activity label outcome: whether it applied, why it was skipped, and the latest bounded transport
 // diagnostic. The diagnostic is not a lifecycle state, and absence of the label proves nothing about other runs.
-function describeActivity(state) {
+function describeActivity(state: EndedRecord) {
   if (!state.activity) return null;
   const { label, policy, skipReason, attempt, sync, attentionSync } =
     state.activity;
@@ -118,7 +179,7 @@ function describeActivity(state) {
 
 // The Sandcastle branch commands (preserve and cleanup) apply only to a Sandcastle run that names its repository and
 // task branch.
-function sandcastleBranchTarget(options) {
+function sandcastleBranchTarget(options: EndedRunOptions) {
   if (options.runner !== "sandcastle") return null;
   if (!options.repositoryPath || !options.branch) return null;
   return {
@@ -130,7 +191,7 @@ function sandcastleBranchTarget(options) {
 // Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.
 // Sandcastle removes it on close unless it has uncommitted changes, so the removal step is only for a worktree that
 // is on disk now (`retained`); the branch outlives the worktree and is always deleted.
-export function sandcastleWorktree(repositoryPath, branch) {
+export function sandcastleWorktree(repositoryPath: string, branch: string) {
   const path = join(
     repositoryPath,
     ".sandcastle",

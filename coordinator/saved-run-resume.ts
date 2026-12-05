@@ -2,8 +2,8 @@
 import { readFile } from "node:fs/promises";
 import { assertSourceAssociation } from "./activity.ts";
 import { sameIdentity, taskContentIdentity } from "./coordinator-identity.ts";
-import type { archiveRetryCandidate } from "./retry-archive.mjs";
-import { RetryRefusal } from "./retry.mjs";
+import type { archiveRetryCandidate } from "./retry-archive.ts";
+import { RetryRefusal } from "./retry.ts";
 import { persist } from "./run-persistence.ts";
 import { linkDiagnostics, reportRecoveries } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.ts";

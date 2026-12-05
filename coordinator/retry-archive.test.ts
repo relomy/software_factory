@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { archiveEndedRecord, archiveRetryCandidate } from "./retry-archive.mjs";
+import { archiveEndedRecord, archiveRetryCandidate } from "./retry-archive.ts";
 import { id, record } from "./retry-fixture.ts";
 
 test("archive preserves exact bytes, private mode and is idempotent", async (t) => {
@@ -112,7 +112,7 @@ test("retry rejects IDs from the live history and from earlier archived runs", a
           taskId: live.taskId,
           diagnosticsRunId: runId.toUpperCase(),
           task: { input: { head: "b".repeat(40), comments: ["new"] } },
-        } as Parameters<typeof archiveRetryCandidate>[0]),
+        }),
         /distinct diagnostics run id/
       );
     })

@@ -19,7 +19,7 @@ import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { main } from "./cli.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.mjs";
-import { retryProblem } from "./retry.mjs";
+import { retryProblem } from "./retry.ts";
 import {
   createScratchRepo,
   git,

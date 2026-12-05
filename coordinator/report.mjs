@@ -9,7 +9,7 @@
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
-import { retryReportLines } from "./retry-text.mjs";
+import { retryReportLines } from "./retry-text.ts";
 import { appendRunReportSummary } from "./run-report-summary.ts";
 import {
   REPORT_MARKER_PREFIX,

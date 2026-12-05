@@ -2,7 +2,7 @@ import {
   publicationIntent,
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
-import { retryProblem } from "./retry.mjs";
+import { retryProblem } from "./retry.ts";
 
 const REFUSAL_MESSAGES = {
   running:

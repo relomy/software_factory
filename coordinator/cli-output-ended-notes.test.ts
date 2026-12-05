@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   describeEndedRun as describeEndedRunInferred,
   exitCodeForStatus,
-} from "./cli-output.mjs";
+} from "./cli-output.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -66,7 +66,7 @@ test("an invalid-result end exits 3, names the phase, the error and the invalid 
   assert.equal(exitCodeForStatus(summary.status), 3);
   assert.equal(summary.phase, "implementation");
   assert.match(
-    summary.error,
+    summary.error!,
     /still invalid after the resume: Unexpected token/
   );
   assert.deepEqual(summary.evidence, [
@@ -151,7 +151,7 @@ test("an unreadable review with a reviewer commit exits 3, names the review phas
   assert.equal(exitCodeForStatus(summary.status), 3);
   assert.equal(summary.phase, "review");
   assert.match(
-    summary.error,
+    summary.error!,
     /review phase's <factory-result> block was still invalid after the resume: Unexpected token/
   );
   assert.deepEqual(summary.evidence, [
@@ -173,7 +173,7 @@ test("an unreadable review with no reviewer commit exits 0, carries the unreadab
     summary.note!,
     /^review result unreadable; raw review posted on the PR; PR left draft\. Exit 0 here does not mean the PR is ready\.$/
   );
-  assert.match(summary.error, /Unexpected token/);
+  assert.match(summary.error!, /Unexpected token/);
   assert.equal(summary.preserveCommand, null);
   assert.deepEqual(summary.evidence, [
     "/state/evidence/dry-run/review-attempt-001-a.json",

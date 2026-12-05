@@ -125,7 +125,7 @@ coordinator revision gate is not relaxed. No crash model restart is added.
 
 ## Exit codes
 
-The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.mjs` maps it.
+The `status` string in the JSON summary is the source of truth; `exitCodeForStatus` in `coordinator/cli-output.ts` maps it.
 
 | Exit code | End status                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------ |

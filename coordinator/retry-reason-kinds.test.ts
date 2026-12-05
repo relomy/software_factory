@@ -1,11 +1,12 @@
-// Every needs-human reason kind has a decided retry treatment: whether it is a retry basis (`retry.mjs`), and whether
-// the retry report and Actions summary name it (`retry-text.mjs`). Both modules are JavaScript, so the tables below are
-// typed by `ReasonKind`: a new kind fails typecheck here until both are decided, and the tests hold the modules to it.
+// Every needs-human reason kind has a decided retry treatment: whether it is a retry basis (`retry.ts`), and whether
+// the retry report and Actions summary name it (`retry-text.ts`). Neither module switches over `ReasonKind`, so the
+// tables below are typed by it: a new kind fails typecheck here until both are decided, and the tests hold the modules
+// to it.
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReasonKind } from "./reason-kind.ts";
-import { retryProblem } from "./retry.mjs";
-import { closedRetryFacts, retryReportLines } from "./retry-text.mjs";
+import { retryProblem } from "./retry.ts";
+import { closedRetryFacts, retryReportLines } from "./retry-text.ts";
 
 // `invalid-pr-text` is a basis only where it can end a run that is retryable at all: at implementation time. A
 // reviewer's invalid PR text reached review, which refuses a retry first (below).
