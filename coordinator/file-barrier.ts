@@ -31,9 +31,17 @@ export async function waitForFile(
   }
 }
 
+// Nothing ever notifies this cell, so each wait on it sleeps the whole thread for POLL_MS.
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+
 /**
  * The child side: `barrier(point)` does nothing unless `point` is in `points`; otherwise it writes
  * `<name>.<point>.reached` and waits for `<name>.<point>.release`.
+ *
+ * The wait blocks the child's event loop, so the pause holds everything: no timer of the paused process fires
+ * before release, however slow the host. The production code under a barrier has its own clocks (the 10 s label
+ * synchronization budget, the 30 s cleanup window). A pause that let them run ended itself and released the lease
+ * mid-test (#764). The process that releases the barrier must therefore be another process or thread.
  */
 export interface FileBarrierOptions {
   // The directory both processes share.
@@ -62,8 +70,7 @@ export function createFileBarrier({
         throw new Error(
           `Timed out after ${timeoutMs} ms waiting for ${release}`
         );
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Poll after each delay until the previous filesystem observation changes.
-      await pause();
+      Atomics.wait(sleeper, 0, 0, POLL_MS);
     }
   };
 }

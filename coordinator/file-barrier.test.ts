@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { Worker } from "node:worker_threads";
 import { createFileBarrier, waitForFile } from "./file-barrier.ts";
 
 async function withShared(body: (shared: string) => Promise<void>) {
@@ -14,6 +16,33 @@ async function withShared(body: (shared: string) => Promise<void>) {
   }
 }
 
+// The barrier blocks this thread, so the release comes from a worker thread, as it would from the test process.
+// The worker writes the release only once the reached file exists, and reports what that file said.
+const releaser = `
+const { workerData, parentPort } = require("node:worker_threads");
+const { existsSync, readFileSync, writeFileSync } = require("node:fs");
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
+const deadline = Date.now() + 60_000;
+while (!existsSync(workerData.reached)) {
+  if (Date.now() >= deadline) throw new Error("the barrier never reached its point");
+  Atomics.wait(sleeper, 0, 0, 10);
+}
+const reached = readFileSync(workerData.reached, "utf8");
+writeFileSync(workerData.release, "");
+parentPort.postMessage(reached);
+`;
+
+function releaseFromAnotherThread(shared: string) {
+  const worker = new Worker(releaser, {
+    eval: true,
+    workerData: {
+      reached: join(shared, "p1.here.reached"),
+      release: join(shared, "p1.here.release"),
+    },
+  });
+  return once(worker, "message").then(([reached]) => reached as string);
+}
+
 test("a barrier announces itself with a reached file and continues once released", () =>
   withShared(async (shared) => {
     const barrier = createFileBarrier({
@@ -21,14 +50,26 @@ test("a barrier announces itself with a reached file and continues once released
       name: "p1",
       points: new Set(["here"]),
     });
-    const passed = barrier("here");
-    await waitForFile(join(shared, "p1.here.reached"));
-    assert.equal(
-      await readFile(join(shared, "p1.here.reached"), "utf8"),
-      String(process.pid)
-    );
-    await writeFile(join(shared, "p1.here.release"), "");
-    await passed;
+    const reached = releaseFromAnotherThread(shared);
+    await barrier("here");
+    assert.equal(await reached, String(process.pid));
+  }));
+
+test("a paused process runs none of its timers until it is released", () =>
+  withShared(async (shared) => {
+    const barrier = createFileBarrier({
+      shared,
+      name: "p1",
+      points: new Set(["here"]),
+    });
+    // Due at once: it stands for a production budget that expires while the process is paused.
+    let fired = false;
+    const timer = setTimeout(() => (fired = true), 0);
+    const reached = releaseFromAnotherThread(shared);
+    await barrier("here");
+    assert.equal(fired, false);
+    clearTimeout(timer);
+    await reached;
   }));
 
 test("a point that is not named is never a barrier", () =>
