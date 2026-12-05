@@ -8,7 +8,7 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import { blockerOf, isHumanStop, type ReasonKind } from "../reason-kind.ts";
+import { blockerOf, type ReasonKind } from "../reason-kind.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -56,11 +56,23 @@ export function appendStatusExplanation(
   technical: boolean,
   model: ModelReport
 ) {
-  if (state.hookBypass?.detected) {
-    lines.push(...hookBypassLines(state.hookBypass.evidence));
-    // Correction of the bypass can itself stop for a human; the report then also says why it stopped.
-    if (state.status === "needs-human" && isHumanStop(state.reasonKind))
-      lines.push("", ...needsHumanLines(state.reasonKind, state, model));
+  const bypass = state.hookBypass?.detected
+    ? hookBypassLines(state.hookBypass.evidence)
+    : [];
+  if (state.status === "needs-human") {
+    // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
+    // its old wording: the hook bypass alone, or else a question.
+    const kind =
+      state.reasonKind ??
+      (bypass.length > 0 ? "correction-exhausted" : "question");
+    const reason = needsHumanLines(kind, state, model);
+    lines.push(
+      ...bypass,
+      ...(bypass.length > 0 && reason.length > 0 ? [""] : []),
+      ...reason
+    );
+  } else if (bypass.length > 0) {
+    lines.push(...bypass);
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
@@ -73,11 +85,6 @@ export function appendStatusExplanation(
       fence,
       error,
       fence
-    );
-  } else if (state.status === "needs-human") {
-    // A saved record without a reason kind keeps the question wording.
-    lines.push(
-      ...needsHumanLines(state.reasonKind ?? "question", state, model)
     );
   } else if (state.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
@@ -117,11 +124,9 @@ function needsHumanLines(
       return questionLines(state, model);
     case "blocked":
       return blockedLines(state, model);
-    // Not reached for records the coordinator writes: it ends `correction-exhausted` only on a detected bypass, which
-    // the hook-bypass branch of `appendStatusExplanation` explains first. The case stays because the switch must cover
-    // every `ReasonKind`; a record without that bypass still gets this kind's own wording, never another kind's.
+    // The hook-bypass paragraph before this wording is the whole explanation.
     case "correction-exhausted":
-      return hookBypassLines(state.hookBypass?.evidence ?? []);
+      return [];
     case "invalid-pr-text":
       return [
         "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
