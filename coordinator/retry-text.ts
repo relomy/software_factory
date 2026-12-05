@@ -1,4 +1,6 @@
 import { RUN_UUID } from "./execution-run.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
+import type { RunOutcome } from "./run-outcome-read.ts";
 
 /** The run a retried record retried, as `archiveRetryCandidate` saved it. */
 export interface RetryOf {
@@ -29,14 +31,19 @@ export interface RetryFacts {
   runNumber: unknown;
 }
 
-// Keyed by saved values, which may be missing.
-const REASONS = new Map<unknown, Set<unknown>>([
-  [
-    "needs-human",
-    new Set(["question", "blocked", "invalid-pr-text", "invalid-result"]),
-  ],
-  ["checks-failed", new Set(["pre-existing", "setup"])],
-]);
+// The reasons a retry line names, by the outcome of the run it retried; a `checks-failed` run names its retry basis.
+// Any other outcome is named `unknown`.
+const NAMED_REASONS: Partial<
+  Record<RunOutcome["status"], ReadonlySet<unknown>>
+> = {
+  "needs-human": new Set([
+    "question",
+    "blocked",
+    "invalid-pr-text",
+    "invalid-result",
+  ]),
+  "checks-failed": new Set(["pre-existing", "setup"]),
+};
 const COMMIT = /^[0-9a-f]{40}$/u;
 
 export function closedRetryFacts({
@@ -45,11 +52,13 @@ export function closedRetryFacts({
   reason,
   runNumber,
 }: RetryFacts) {
+  const ended = readRunOutcome({ status }).status;
+  const reasons = NAMED_REASONS[ended];
   return {
     runId:
       typeof runId === "string" && RUN_UUID.test(runId) ? runId : "unknown",
-    status: REASONS.has(status) ? status : "unknown",
-    reason: REASONS.get(status)?.has(reason) ? reason : "unknown",
+    status: reasons ? ended : "unknown",
+    reason: reasons?.has(reason) ? reason : "unknown",
     runNumber: ([2, 3] as unknown[]).includes(runNumber)
       ? runNumber
       : "unknown",
@@ -65,7 +74,7 @@ export function savedRetryFacts(state: RetriedRecord) {
     runId: previous.runId,
     status: previous.status,
     reason:
-      previous.status === "checks-failed"
+      readRunOutcome(previous).status === "checks-failed"
         ? retryEvent?.basis
         : previous.reasonKind,
     runNumber: state.runNumber,

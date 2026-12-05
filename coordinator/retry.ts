@@ -6,6 +6,7 @@ import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
 import { isHumanStop } from "./reason-kind.ts";
+import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type {
   RecordedEvent,
   RecoveryState,
@@ -68,6 +69,12 @@ export interface RetryTask {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const COMMIT = /^[0-9a-f]{40}$/u;
+// The wording of each refusal the run outcome decides before retry's own checks.
+const OUTCOME_REFUSALS = {
+  running: "A running record cannot be retried",
+  "human-review": "A completed run cannot be retried",
+  published: "A published run cannot be retried",
+} as const;
 function refusal(code: RetryRefusalCode, message: string): Refusal {
   return { refusal: code, message };
 }
@@ -121,13 +128,12 @@ export function retryProblem(
   state: RetryCandidate,
   { task }: { task?: RetryTask } = {}
 ): RetryDecision {
-  const status = state?.status;
-  if (status === "running")
-    return refusal("running", "A running record cannot be retried");
-  if (status === "human-review")
-    return refusal("human-review", "A completed run cannot be retried");
-  if (status === "published")
-    return refusal("published", "A published run cannot be retried");
+  const eligibility = retryEligibilityOf(readRunOutcome(state));
+  if (
+    eligibility.retry === "refused" &&
+    eligibility.refusal !== "not-retryable"
+  )
+    return refusal(eligibility.refusal, OUTCOME_REFUSALS[eligibility.refusal]);
   if (state?.cleanupError)
     return refusal(
       "cleanup-unconfirmed",
@@ -173,16 +179,12 @@ export function retryProblem(
       "not-retryable",
       "The saved record has source changes or publication activity"
     );
-  // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it.
+  // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text is
+  // a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached review, refused above.
   let basis: RetryBasis | null =
-    status === "needs-human" && isHumanStop(state.reasonKind)
-      ? state.reasonKind
-      : null;
-  // Invalid PR text is a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached
-  // review, refused above.
-  if (status === "needs-human" && state.reasonKind === "invalid-pr-text")
-    basis = "invalid-pr-text";
-  if (status === "checks-failed" && !state.failedStage) {
+    eligibility.retry === "eligible" ? eligibility.basis : null;
+  const fromCheckFacts = eligibility.retry === "from-check-facts";
+  if (fromCheckFacts && !state.failedStage) {
     const attribution = Array.isArray(state.checkAttempts)
       ? state.checkAttempts.at(-1)?.attribution
       : undefined;
@@ -194,7 +196,7 @@ export function retryProblem(
       basis = "pre-existing";
   }
   if (
-    status === "checks-failed" &&
+    fromCheckFacts &&
     state.failedStage === "setup" &&
     isSetupFailure(state.setupFailure, state.startingCommit) &&
     typeof state.startingCommit === "string" &&
@@ -208,7 +210,7 @@ export function retryProblem(
   if (!basis)
     return refusal(
       "not-retryable",
-      `Saved status ${status ?? "unknown"} is not retryable`
+      `Saved status ${state?.status ?? "unknown"} is not retryable`
     );
   if ((state.runNumber ?? 1) >= 3)
     return refusal("cap-reached", "A task is limited to 3 total runs");
