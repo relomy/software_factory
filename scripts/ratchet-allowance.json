@@ -427,9 +427,6 @@
   "coordinator/sandcastle-runner-checks-setup.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/sandcastle-runner-checks.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-continuation-blocks.test.mjs": {
     "typescript-only": 1
   },

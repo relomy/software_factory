@@ -11,14 +11,34 @@ import {
   fakeWorktrees,
   runnerOptions,
   runnerRoot,
+  type Answer,
+  type FakeSandbox,
+  type PhaseContext,
+  type RunnerOptions,
 } from "./sandcastle-runner-fakes.ts";
 
+interface ChecksRunnerOptions {
+  head?: string;
+  extra?: Partial<RunnerOptions>;
+}
+
+interface CheckError extends Error {
+  diagnostics: string[];
+}
+
+type ChecksResult =
+  | { result: "passed"; diagnostics: string[] }
+  | { result: "failed"; diagnostics: string[]; findings: string[] };
+
 // A runner whose checks (`npm test`) run in fake sandboxes that `check` answers; the sandboxes report `head`.
-async function checksRunner(check, { head, extra = {} } = {}) {
+async function checksRunner(
+  check: Answer,
+  { head, extra = {} }: ChecksRunnerOptions = {}
+) {
   const root = await runnerRoot();
-  const answer = (command, options) =>
+  const answer: Answer = (command, options) =>
     command.endsWith(" npm test") ? check(command, options) : undefined;
-  const sandboxes = [];
+  const sandboxes: { worktree: number; sandbox: FakeSandbox }[] = [];
   const worktrees = fakeWorktrees((worktree) => {
     const sandbox = fakeSandbox({ head: head ?? root.head, answer });
     sandboxes.push({ worktree, sandbox });
@@ -29,8 +49,14 @@ async function checksRunner(check, { head, extra = {} } = {}) {
       checks: ["npm test"],
       ...extra,
     })
-  );
-  const diagnostic = (name) => readFile(join(root.diagnostics, name), "utf8");
+  ) as SandcastlePhaseRunner & {
+    run(
+      phase: "checks",
+      context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+    ): Promise<ChecksResult>;
+  };
+  const diagnostic = (name: string) =>
+    readFile(join(root.diagnostics, name), "utf8");
   return { root, runner, worktrees, sandboxes, diagnostic };
 }
 
@@ -63,8 +89,8 @@ test("each deterministic check attempt writes distinct diagnostic files", async 
 });
 
 test("each check runs under a 5-minute limit", async (t) => {
-  let started;
-  const running = new Promise((resolve) => {
+  let started: () => void;
+  const running = new Promise<void>((resolve) => {
     started = resolve;
   });
   const { root, runner, sandboxes } = await checksRunner(() => {
@@ -76,17 +102,17 @@ test("each check runs under a 5-minute limit", async (t) => {
     const checks = runner.run("checks", { checkAttempt: 1 });
     checks.catch(() => {});
     await running;
-    const sandbox = sandboxes.at(-1).sandbox;
+    const sandbox = sandboxes.at(-1)!.sandbox;
     // Observe when cleanup starts. Its filesystem work can finish later.
     t.mock.timers.tick(5 * 60 * 1000 - 1);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(
       sandbox.closes,
       0,
       "the check still runs just before 5 minutes"
     );
     t.mock.timers.tick(1);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     assert.equal(sandbox.closes, 1, "the check is stopped at 5 minutes");
     await assert.rejects(checks, /exceeded its 5-minute limit/);
   } finally {
@@ -99,7 +125,7 @@ test("each check runs under a 5-minute limit", async (t) => {
 test("timed out checks retain streamed stdout while the sandbox closes", async () => {
   const { root, runner, sandboxes, diagnostic } = await checksRunner(
     (_command, { onLine }) => {
-      onLine("partial output before timeout");
+      onLine!("partial output before timeout");
       return new Promise(() => {});
     },
     { head: "b".repeat(40), extra: { commandTimeoutMs: 5 } }
@@ -108,11 +134,11 @@ test("timed out checks retain streamed stdout while the sandbox closes", async (
     await assert.rejects(
       runner.run("checks", { checkAttempt: 2, currentHead: "b".repeat(40) }),
       (error) => {
-        assert.deepEqual(error.diagnostics, [
+        assert.deepEqual((error as CheckError).diagnostics, [
           "check-attempt-002-check-01.stdout",
           "check-attempt-002-check-01.error.json",
         ]);
-        assert.match(error.message, /5-minute limit/);
+        assert.match((error as CheckError).message, /5-minute limit/);
         return true;
       }
     );
@@ -146,7 +172,7 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
   const expectedReason = new Error("operator cancelled");
   const { root, runner, diagnostic } = await checksRunner(
     (_command, { onLine }) => {
-      onLine("before cancellation");
+      onLine!("before cancellation");
       controller.abort(expectedReason);
       return new Promise(() => {});
     },
@@ -160,7 +186,7 @@ test("aborted checks retain reason and write durable diagnostics with the attemp
     });
 
     await assert.rejects(pending, (error) => {
-      assert.deepEqual(error.diagnostics, [
+      assert.deepEqual((error as CheckError).diagnostics, [
         "check-attempt-003-check-01.stdout",
         "check-attempt-003-check-01.error.json",
       ]);
@@ -204,8 +230,8 @@ test("successful check diagnostics retain complete stdout and stderr", async () 
       "check-attempt-004-check-01.stdout",
       "check-attempt-004-check-01.stderr",
     ]);
-    assert.equal(await diagnostic(result.diagnostics[0]), "complete stdout");
-    assert.equal(await diagnostic(result.diagnostics[1]), "complete stderr");
+    assert.equal(await diagnostic(result.diagnostics[0]!), "complete stdout");
+    assert.equal(await diagnostic(result.diagnostics[1]!), "complete stderr");
   } finally {
     await runner.close();
     await root.cleanup();
@@ -227,7 +253,7 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
     });
 
     assert.equal(result.result, "failed");
-    assert.match(result.findings[0], /^check-01 exited with code 1/);
+    assert.match(result.findings[0]!, /^check-01 exited with code 1/);
     // The task worktree's model sandbox, then a worktree of its own at the baseline commit for the checks.
     assert.deepEqual(
       worktrees.created.map(({ branch, baseBranch }) => [branch, baseBranch]),
@@ -236,13 +262,16 @@ test("baseline checks run in a throwaway checks sandbox at the baseline commit, 
         ["factory/runner-test-baseline", baselineCommit],
       ]
     );
-    const [model, baseline] = sandboxes;
+    const [model, baseline] = sandboxes as [
+      (typeof sandboxes)[number],
+      (typeof sandboxes)[number],
+    ];
     assert.equal(baseline.worktree, 1);
     // The baseline sandbox prepares the check temp root, then runs the check.
     assert.equal(baseline.sandbox.received.length, 3);
-    assert.match(baseline.sandbox.received[0], /^mkdir -p '/);
-    assert.match(baseline.sandbox.received[1], /^chmod 700 '/);
-    assert.match(baseline.sandbox.received[2], /^TMPDIR='[^']+' npm test$/);
+    assert.match(baseline.sandbox.received[0]!, /^mkdir -p '/);
+    assert.match(baseline.sandbox.received[1]!, /^chmod 700 '/);
+    assert.match(baseline.sandbox.received[2]!, /^TMPDIR='[^']+' npm test$/);
     assert.ok(
       model.sandbox.received.every((command) => !/npm test/.test(command))
     );
