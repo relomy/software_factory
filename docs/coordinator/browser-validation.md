@@ -66,13 +66,13 @@ The checkout is cloned, never written. `FACTORY_TEST_BROWSER_TOOLS_ROOT` names t
 
 A model-backed review of a small visible UI change, for the operator to run. It reviews a real pull request and can comment on it, push a review commit and mark it ready.
 
-1. Open a small Dashboard pull request with a visible change, for example: show the number of listed players beside the Live view's `Players` heading, updating as the `All`, `Still to play` and `On a VIP` filters change. It needs an interaction to verify, and a narrow viewport can show a layout fault.
+1. Open a small Dashboard pull request with a visible change, for example: show the number of listed players beside the Live view's `Players` heading, updating as the `All`, `Still to play` and `On a VIP` filters change. It needs an interaction to verify, and a narrow viewport can show a layout fault. Make that throwaway change in a scratch clone of `relomy/dk_dashboard`, not in the coordinator's checkout (`$HOME/.local/share/software-factory/checkouts/relomy/dk_dashboard`), which step 2 passes as `--repo`. Run the repository's own checks (format, lint, typecheck, tests) before opening the pull request; a fixture that fails them ends the review at `checks-failed` before the model starts.
 2. From a coordinator checkout that holds this feature:
 
 ```sh
 npm run setup && node coordinator/browser-tools.ts
 node coordinator/cli.ts review --pr <number> \
-  --repo "$HOME/.local/share/software-factory/dk_dashboard" \
+  --repo "$HOME/.local/share/software-factory/checkouts/relomy/dk_dashboard" \
   --runner sandcastle --provider codex --model gpt-6.1-terra --deadline-minutes 30 \
   --codex-home "$HOME/.local/share/software-factory/codex-home"
 ```
