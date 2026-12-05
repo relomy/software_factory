@@ -111,6 +111,10 @@ export function retryProblem(state, { task } = {}) {
     status === "needs-human" && isHumanStop(state.reasonKind)
       ? state.reasonKind
       : null;
+  // Invalid PR text is a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached
+  // review, refused above.
+  if (status === "needs-human" && state.reasonKind === "invalid-pr-text")
+    basis = "invalid-pr-text";
   if (status === "checks-failed" && !state.failedStage) {
     const attribution = Array.isArray(state.checkAttempts)
       ? state.checkAttempts.at(-1)?.attribution
@@ -141,7 +145,8 @@ export function retryProblem(state, { task } = {}) {
     );
   if ((state.runNumber ?? 1) >= 3)
     return refusal("cap-reached", "A task is limited to 3 total runs");
-  if (basis !== "setup") {
+  // Neither a setup failure on the starting commit nor invalid PR text needs new input to retry.
+  if (basis !== "setup" && basis !== "invalid-pr-text") {
     const changed = commentsChanged(state, task);
     if (
       changed === null ||

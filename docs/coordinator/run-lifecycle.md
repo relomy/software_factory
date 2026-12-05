@@ -380,10 +380,12 @@ run. A record with `publication-started` uses publication recovery first and
 never reaches retry rules. Otherwise, a retry starts a new run of the same task
 from the current `main` tip and archives the ended record.
 
-The retryable set is `needs-human` with reason `question` or `blocked`; `checks-failed` with
+The retryable set is `needs-human` with reason `question` or `blocked`;
+`needs-human` with reason `invalid-pr-text` from the implementation; `checks-failed` with
 all remaining failures attributed `pre-existing`; and `checks-failed` caused
 by setup failing on its starting commit. `checks-failed` with `unknown`
-attribution, `failed`, `correction-exhausted`, `invalid-result`, running,
+attribution, `failed`, `correction-exhausted`, `invalid-result`, `invalid-pr-text`
+from a reviewer's commit (the run reached review), running,
 human-review, published, abandoned, publication activity, or unconfirmed
 cleanup are refused. A task has at most three total runs; a retry that ends
 `failed` counts toward the cap and is not itself retryable. Recovery for that
@@ -391,7 +393,7 @@ run is through the host CLI (`--resume-checks` where supported) or `abandon`.
 
 A question or blocked retry needs a new issue comment; a pre-existing-check retry needs a
 new comment or a moved `main` tip. Factory reports do not count as comments. A
-setup failure on the starting commit needs no new input. When the required
+setup failure on the starting commit and an implementation's invalid PR text need no new input. When the required
 change is absent, the record is untouched and the refusal names the escape
 hatch: post a comment on the issue, then reapply the label. Refusals preserve
 the live record and retained runtime data.
