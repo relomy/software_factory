@@ -6,7 +6,7 @@ import type { ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 
-/** The fields an end writes into run state; a `needs-human` end names its reason kind. */
+/** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`). */
 export interface EndDetails {
   reasonKind?: ReasonKind;
   reason?: string;
@@ -21,10 +21,19 @@ export interface EndDetails {
   unreadableReview?: { error: string; comment: unknown };
 }
 
+/** The details of a `needs-human` end, which always names its reason kind. */
+export type NeedsHumanDetails = EndDetails & { reasonKind: ReasonKind };
+
+/** The status and details `finish` writes. A `needs-human` end without a reason kind is a typecheck error, so it can
+ * never fall into the report's no-kind fallback, which is kept only for records saved before kinds existed. */
+export type RunEnd =
+  | [status: "needs-human", details: NeedsHumanDetails]
+  | [status: "human-review" | "checks-failed" | "failed", details?: EndDetails];
+
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
 // proceed, or a `question` with the questions that need a decision. Either always writes `blocker` (`null` when the
 // question gave none), so `blockerOf` never falls back to an earlier phase's blocker for it.
-export function humanStop(stop: HumanStopResult): EndDetails {
+export function humanStop(stop: HumanStopResult): NeedsHumanDetails {
   return stop.result === "blocked"
     ? { reasonKind: "blocked", blocker: stop.blocker }
     : {
@@ -74,8 +83,7 @@ export function linkDiagnostics(
 export async function finish<State extends OutcomeState>(
   statePath: string,
   state: State,
-  status: string,
-  details: EndDetails = {}
+  ...[status, details = {}]: RunEnd
 ): Promise<State> {
   state.status = status;
   state.currentPhase = "finished";

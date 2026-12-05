@@ -6,7 +6,7 @@ import {
   finish,
   humanStop,
   reportTargets,
-  type EndDetails,
+  type RunEnd,
 } from "./run-outcome.ts";
 import type {
   CheckedPhaseRunner,
@@ -173,7 +173,7 @@ export function makeCheckCorrection({
     { failedStage }: { failedStage?: string } = {}
   ) => {
     let request = correctionRequest({ checks });
-    let exhausted: [string, EndDetails] = [
+    let exhausted: RunEnd = [
       "checks-failed",
       {
         findings: checks?.findings ?? [],
