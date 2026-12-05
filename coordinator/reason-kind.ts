@@ -17,11 +17,15 @@ export function isHumanStop(value: unknown): value is HumanStop {
   return value === "question" || value === "blocked";
 }
 
-/** The blocker of an ended run: the one its human stop saved, else, for a record saved before ends kept their own
- * blocker, the implementation's. */
+/** The blocker of an ended run. A human stop always writes the `blocker` field, `null` when it gave none, so a record
+ * that has the field uses it; only a record saved before ends kept their own blocker (no field) falls back to the
+ * implementation's. */
 export function blockerOf(state: {
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;
 }): string | undefined {
-  return state.blocker ?? state.implementationReport?.blocker ?? undefined;
+  const blocker = Object.hasOwn(state, "blocker")
+    ? state.blocker
+    : state.implementationReport?.blocker;
+  return blocker ?? undefined;
 }

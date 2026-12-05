@@ -88,6 +88,22 @@ test("a needs-human end with a reason kind the report does not know gets neutral
   assert.doesNotMatch(body, /product question/i);
 });
 
+test("a question record saved before ends kept their own blocker reads the implementation's; a saved null blocker does not", () => {
+  const base = {
+    taskId: "kind-task",
+    status: "needs-human",
+    events: [],
+    reasonKind: "question",
+    questions: ["Which format?"],
+    implementationReport: { blocker: "Implementation blocker." },
+  };
+  assert.match(buildRunReport(base), /Blocker: Implementation blocker\./);
+  assert.doesNotMatch(
+    buildRunReport({ ...base, blocker: null }),
+    /Implementation blocker/
+  );
+});
+
 test("a correction-exhausted end without a detected hook bypass gets the neutral wording", () => {
   const body = buildRunReport({
     taskId: "kind-task",

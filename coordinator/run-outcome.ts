@@ -11,7 +11,7 @@ export interface EndDetails {
   reasonKind?: ReasonKind;
   reason?: string;
   questions?: string[];
-  blocker?: string;
+  blocker?: string | null;
   findings?: string[];
   failedStage?: string;
   error?: string;
@@ -22,14 +22,15 @@ export interface EndDetails {
 }
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
-// proceed, or a `question` with the questions that need a decision. Either saves its blocker, which `blockerOf` reads.
+// proceed, or a `question` with the questions that need a decision. Either always writes `blocker` (`null` when the
+// question gave none), so `blockerOf` never falls back to an earlier phase's blocker for it.
 export function humanStop(stop: HumanStopResult): EndDetails {
   return stop.result === "blocked"
     ? { reasonKind: "blocked", blocker: stop.blocker }
     : {
         reasonKind: "question",
         questions: stop.questions,
-        ...(stop.blocker ? { blocker: stop.blocker } : {}),
+        blocker: stop.blocker ?? null,
       };
 }
 

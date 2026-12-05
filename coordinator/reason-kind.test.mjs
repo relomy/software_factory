@@ -96,6 +96,30 @@ test("a correction question keeps its blocker as context, and the report shows i
   assert.match(buildRunReport(state), /Blocker: Two formats are documented\./);
 });
 
+test("a correction question without a blocker of its own saves blocker null and does not show the implementation's", async () => {
+  const state = await endedState(
+    (phase) => {
+      if (phase === "implementation")
+        return {
+          ...implemented("3".repeat(40)),
+          blocker: "Old implementation blocker.",
+        };
+      return phase === "correction" ? question : undefined;
+    },
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.reasonKind, "question");
+  assert.equal(
+    state.implementationReport.blocker,
+    "Old implementation blocker."
+  );
+  assert.ok(Object.hasOwn(state, "blocker"));
+  assert.equal(state.blocker, null);
+  assert.doesNotMatch(buildRunReport(state), /Old implementation blocker/);
+});
+
 const blocked = {
   result: "blocked",
   blocker: "The pre-commit hook rejects two test files over max-lines.",
