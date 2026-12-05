@@ -12,6 +12,10 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.mjs";
+import {
+  publicationActivity,
+  retryAnswer,
+} from "./checks-failed-kinds-fixture.ts";
 
 test("the head being published is recorded durably before the push", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
@@ -226,4 +230,71 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.equal(recovered.status, "human-review");
     assert.equal(recovered.report.status, "published");
     assert.match(reportBody, new RegExp(finalHead, "u"));
+  }));
+
+// Retry's answer for this end is the one it derived before checks-failed ends saved a reason kind.
+test("checks that fail when publication is recovered end checks-failed, not retryable", () =>
+  withEnvironment(async ({ stateDirectory, source, metadata }) => {
+    const activity = {
+      source: { repo: "owner/repo", issue: 42 },
+      skipReason: "fixture",
+    };
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "implementation")
+              return {
+                result: "implemented",
+                head: editedHead,
+                prTitle: "feat: update behavior",
+                prBody:
+                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              };
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          activity,
+          startFromMain: { repositoryPath: source },
+          initializeRunRepository: ({ record }) => record(metadata),
+          publication: {
+            git: {
+              remoteBranchSha: async () => null,
+              async publishBranch() {
+                throw new Error("push interrupted");
+              },
+            },
+            tracker: {},
+          },
+        }
+      ),
+      /push interrupted/u
+    );
+    const saved = await read(stateDirectory);
+    const state = await runTask(
+      { ...task, input: { head: saved.startingCommit, comments: [] } },
+      {
+        async run() {
+          return { result: "failed", findings: ["check-01 lint"] };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        activity,
+        resumePublication: true,
+        reopenRunRepository: (repository) => repository,
+        publication: {
+          git: { remoteBranchSha: async () => editedHead },
+          tracker: { findPullRequest: async () => null },
+        },
+      }
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.failedStage, "publication-recovery-checks");
+    assert.deepEqual(retryAnswer(state), publicationActivity);
   }));
