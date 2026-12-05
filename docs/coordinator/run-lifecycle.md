@@ -373,6 +373,10 @@ Rescue:
 
 ## Recovery
 
+### Workflow-file publication refusal
+
+An implementation, correction or review commit that adds, changes or deletes a path under `.github/workflows/` cannot be pushed by the unattended App, which has no Workflows permission. After checks pass, publication detects this diff before accessing the remote branch and ends `failed` with category `workflow-files-need-human`. The commit stays at `refs/factory/publication/<commit>` in the run repository. The issue report includes the successful checks, retained SHA and ref, and commands to fetch the ref, push it under an operator identity and open a pull request. This is a failed outcome, not a retryable `needs-human` result; publish the retained commit manually.
+
 ### Retry
 
 Reapplying `agent:implement` or manually dispatching `implement` routes the

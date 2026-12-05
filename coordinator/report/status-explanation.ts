@@ -45,6 +45,8 @@ interface StatusExplanationState extends UnusableResultState {
     commit?: string | null;
     branch?: string | null;
   } | null;
+  currentHead?: string;
+  runRepository?: { repositoryPath?: string };
 }
 
 /** What the model reported, as far as this paragraph reads it. */
@@ -77,6 +79,11 @@ export function appendStatusExplanation(
     );
   } else if (bypass.length > 0) {
     lines.push(...bypass);
+  } else if (
+    outcome.status === "failed" &&
+    state.failedStage === "workflow-files-need-human"
+  ) {
+    lines.push(...workflowFilesNeedHumanLines(state));
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
@@ -114,6 +121,25 @@ export function appendStatusExplanation(
   } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
+}
+
+function workflowFilesNeedHumanLines(state: StatusExplanationState) {
+  const commit = state.currentHead ?? "unknown";
+  const ref = `refs/factory/publication/${commit}`;
+  const repository =
+    state.runRepository?.repositoryPath ?? "<run-repository-path>";
+  const branch = `factory/workflow-${commit.slice(0, 12)}`;
+  return [
+    `The run's checks passed, but publication stopped before pushing: commit ${commit} changes a file under .github/workflows/, which the GitHub App cannot write.`,
+    `The commit is retained at \`${ref}\` in the run repository \`${repository}\`.`,
+    "To publish it under your own GitHub identity, fetch that retained ref, push it to a branch, then open a pull request:",
+    "",
+    "```sh",
+    `git fetch '${repository}' '${ref}:refs/heads/${branch}'`,
+    `git push origin 'refs/heads/${branch}:refs/heads/${branch}'`,
+    "```",
+    "Then open a pull request from that branch.",
+  ];
 }
 
 // The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is

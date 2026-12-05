@@ -221,7 +221,12 @@ export async function runFlow({
         })
       );
     }
-    state.error = error instanceof Error ? error.message : String(error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    state.error = errorMessage;
+    if (errorMessage.startsWith("workflow-files-need-human:")) {
+      state.failedStage = "workflow-files-need-human";
+      state.publicationNeedsAttention = false;
+    }
     // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
     // run evidence, and the state and report keep a short preview with a pointer to it.
     const changes = sourceGitChangesFrom(error);
@@ -243,7 +248,10 @@ export async function runFlow({
     }
     // finish() moves currentPhase to "finished"; keep the phase that failed.
     state.failedPhase = state.currentPhase;
-    if (state.currentPhase === "publication" || resumePublication)
+    if (
+      (state.currentPhase === "publication" || resumePublication) &&
+      state.failedStage !== "workflow-files-need-human"
+    )
       state.publicationNeedsAttention = true;
     await finish(statePath, state, "failed");
     throw error;

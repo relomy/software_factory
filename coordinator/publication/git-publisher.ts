@@ -103,6 +103,29 @@ export function createGitPublisher({
     return destination;
   };
   return {
+    async workflowFilesChanged({
+      startingCommit,
+      commit,
+      runRepository,
+    }: {
+      startingCommit: string;
+      commit: string;
+      runRepository?: GitRunRepository;
+    }) {
+      const home = runRepository?.repositoryPath ?? repositoryPath;
+      return hostGit(
+        home,
+        "log",
+        "--diff-merges=separate",
+        "--format=",
+        "--name-only",
+        `${startingCommit}..${commit}`
+      )
+        .split(/\r?\n/u)
+        .filter((path) => path.includes(".github/workflows/"))
+        .filter((path, index, paths) => paths.indexOf(path) === index)
+        .sort();
+    },
     async retainCommit({
       runRepository,
       commit,
