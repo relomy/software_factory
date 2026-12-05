@@ -27,6 +27,28 @@ const stops = {
 };
 
 for (const phase of ["implementation", "correction"])
+  test(`${phase}: a blocked result that also carries questions is refused, because blocked and question are exclusive`, async () => {
+    await assert.rejects(
+      finishPhase(
+        phase,
+        {
+          result: { commits: [] },
+          output: {
+            result: "blocked",
+            blocker: "Hook rejects the commit.",
+            questions: ["Which format?"],
+          },
+          beforeHead,
+        },
+        readers(beforeHead)
+      ),
+      {
+        message: `${phase} blocked result cannot carry "questions"; ask a question instead and give the blocker as context`,
+      }
+    );
+  });
+
+for (const phase of ["implementation", "correction"])
   for (const [kind, { output, error }] of Object.entries(stops)) {
     test(`${phase}: a ${kind} that moved the head without a recorded commit is refused`, async () => {
       await assert.rejects(

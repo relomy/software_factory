@@ -3,7 +3,7 @@ import { reportRun } from "./report.mjs";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { ReasonKind } from "./reason-kind.ts";
-import type { HumanStopResult } from "./task-validation.ts";
+import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind. */

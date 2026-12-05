@@ -1,5 +1,9 @@
 import { TASK_ID } from "./execution-run.ts";
-import { resultShapeError } from "./result-shape.ts";
+import {
+  humanStopOf,
+  resultShapeError,
+  type HumanStopResult,
+} from "./result-shape.ts";
 import { isHumanStop } from "./reason-kind.ts";
 
 type JsonScalar = string | number | boolean | null;
@@ -38,37 +42,8 @@ export function requireHead(value: unknown, name: string) {
   return value;
 }
 
-/** An implementation or correction that stopped for a human, parsed from its result: a `question` with the questions
- * that need a decision and any blocker as context, or `blocked` with the blocker that stopped it. */
-export type HumanStopResult =
-  | { result: "question"; questions: string[]; blocker?: string }
-  | { result: "blocked"; blocker: string };
-
-// The human stop that a shape-checked implementation or correction result reports, or undefined for any other result.
-// `resultShapeError` has already required a question's questions and a blocked result's blocker, and refused a blocked
-// result that carries questions; the runner (`phase-outcome.mjs`) and `normalizeResult` both parse through here.
-export function humanStopOf(
-  phase: string,
-  value: { result?: unknown; questions?: unknown; blocker?: unknown }
-): HumanStopResult | undefined {
-  const blocker =
-    typeof value.blocker === "string" && value.blocker
-      ? value.blocker
-      : undefined;
-  if (value.result === "question")
-    return {
-      result: "question",
-      questions: requireStrings(value.questions, `${phase} questions`),
-      ...(blocker ? { blocker } : {}),
-    };
-  if (value.result !== "blocked") return undefined;
-  if (!blocker)
-    throw new Error(`${phase} blocked result needs a non-empty "blocker"`);
-  return { result: "blocked", blocker };
-}
-
-// A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`, so it carries
-// that kind's fields.
+// A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`
+// (`result-shape.ts`), so it carries that kind's fields.
 export function stoppedForHuman<T extends { result: string }>(
   phaseResult: T
 ): phaseResult is T & HumanStopResult {

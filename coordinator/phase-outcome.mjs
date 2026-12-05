@@ -1,7 +1,7 @@
 // Phase outcome: what the coordinator requires of a phase once the model's result was read, and the model work kept
 // when a phase fails after the model ran. The runner passes its head, working-tree and summary reads as lazy
 // accessors, called at use time so a patched runner method is still the one that runs.
-import { humanStopOf } from "./task-validation.ts";
+import { humanStopOf } from "./result-shape.ts";
 
 // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
 // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
