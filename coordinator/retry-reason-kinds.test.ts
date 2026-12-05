@@ -56,6 +56,21 @@ test("each needs-human reason kind has its decided retry basis", () => {
     );
 });
 
+test("a question or blocked retry without a new issue comment is refused for no new input", () => {
+  // The saved request had no comments, and neither does the current issue.
+  const task = { input: { head: "b".repeat(40), comments: [] } };
+  for (const kind of ["question", "blocked"] as const)
+    assert.deepEqual(
+      retryProblem(endedRecord(kind), { task }),
+      {
+        refusal: "no-new-input",
+        message:
+          "No new input to act on; post a comment on the issue, then reapply the label",
+      },
+      kind
+    );
+});
+
 test("each needs-human reason kind is named or withheld in retry text as decided", () => {
   for (const [kind, reason] of Object.entries(RETRY_TEXT_REASON))
     assert.equal(
