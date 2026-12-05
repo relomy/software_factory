@@ -21,6 +21,7 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
   assert.deepEqual(Object.keys(options.env).sort(), [
     "CODEX_HOME",
     "UV_CACHE_DIR",
+    "XDG_RUNTIME_DIR",
   ]);
   assert.ok(
     options.mounts.some(
@@ -31,6 +32,20 @@ test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets
     !options.mounts.some((mount) => mount.hostPath === "/tmp"),
     "the model sandbox has no host /tmp"
   );
+});
+
+test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime directory", () => {
+  const scopes = [false, true].map((hostTemp) =>
+    nativeSandboxOptions({
+      codexHome: "/task/codex-home",
+      cacheDirectory: "/task/cache",
+      runtimeDirectory: "/task/runtime",
+      hostTemp,
+    })
+  );
+  assert.equal(scopes[0].env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
+  assert.equal(scopes[1].env.XDG_RUNTIME_DIR, scopes[0].env.XDG_RUNTIME_DIR);
+  assert.deepEqual(scopes[1].env, scopes[0].env);
 });
 
 test("fixture: preparing the check environment on a Node-only worktree runs no python and returns the private temp root", async () => {

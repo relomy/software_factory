@@ -6,7 +6,18 @@ Operator how-to for `coordinator/cli.ts`: run a command, read its exit code, rec
 
 ## Install
 
-Run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
+Put the pinned standalone pnpm on `PATH`, then run `npm run setup` once per checkout (see its script in `package.json`), then `npm test`. The Sandcastle runner needs macOS (Seatbelt). Codex needs a task-owned Codex home (see [ADR 0003](../docs/adr/0003-task-owned-codex-home-for-auth.md)); Claude uses [private subscription provisioning](../docs/coordinator/claude.md). The fixture runner is the default.
+
+### The pnpm pin
+
+This is the one place that states the pnpm contract; other documents link here.
+
+- The pin is the exact `packageManager` (`pnpm@<version>`) in the root and `coordinator/` `package.json`, which `scripts/pnpm-invariant.test.ts` keeps equal. `pmOnFail: error` in each `pnpm-workspace.yaml` makes any other pnpm fail with `ERR_PNPM_BAD_PM_VERSION`. Each lockfile records the pin under `packageManagerDependencies`.
+- Installs are pnpm, never `npm ci`, `npm install` or corepack. `npm run <script>` and `npm test` still run scripts. In the root and `coordinator/`, `engines.npm: ">=999"` (an impossible range) with `engine-strict=true` in each `.npmrc` makes npm refuse `npm install` (bare or with a package) with `EBADENGINE` before it writes `package.json`, `node_modules` or a lockfile; `npm ci` fails for want of a lockfile. pnpm ignores both settings. `preinstall` is a second layer: it only matters if someone overrides `engine-strict`, and then it fails a bare `npm install` after `node_modules` exists. `coordinator/browser-tools/` has no guard. `scripts/pnpm-invariant.test.ts` runs real npm against copies of both manifests.
+- The pnpm must be standalone, installed globally (`npm i -g pnpm@<pin>`) after `corepack disable pnpm`, so that `command -v pnpm` does not resolve to corepack's shim.
+- Host check, on every account that runs setup (operator, factory workflow account, self-hosted CI account): `pnpm --version` equals the `packageManager` version, and `readlink "$(command -v pnpm)"` ends in `node_modules/pnpm/pnpm`, not `corepack/dist/pnpm.js`. A stale host pnpm shows as `ERR_PNPM_BAD_PM_VERSION` in setup output.
+- Bump, as one change: install the new standalone pnpm on every host account above; edit `packageManager` in both `package.json` files; regenerate both lockfiles with the new pnpm (`pnpm install --lockfile-only`, and `pnpm --dir coordinator install --lockfile-only`); commit the three together. Land the host installs before the merge, because setup on a host still on the old pnpm fails from then on. The CI and mutation workflows install the pin themselves ([ci.md](../docs/ci.md#pnpm-in-ci)); the factory workflow does not.
+- Side effect: disabling corepack's shim makes corepack-managed pnpm projects on that account use the standalone pnpm too.
 
 ## Commands
 

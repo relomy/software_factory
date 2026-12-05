@@ -26,3 +26,24 @@ test("npm keeps npx install prompts disabled in each project root", () => {
     assert.equal(result.stdout.trim(), "false", `npm config in ${directory}`);
   }
 });
+
+test("npm writes no package-lock.json in the pnpm-only root and coordinator projects", () => {
+  const npmCli = process.env.npm_execpath;
+  const [command, prefix] = npmCli ? [process.execPath, [npmCli]] : ["npm", []];
+  const env = { ...process.env };
+  delete env.npm_config_package_lock;
+  delete env.NPM_CONFIG_PACKAGE_LOCK;
+
+  // Listed here on purpose: a test must not derive its expectations from
+  // scripts/project-install.ts, the code whose project set it checks.
+  for (const directory of [".", "coordinator"]) {
+    const result = spawnSync(
+      command,
+      [...prefix, "config", "get", "package-lock"],
+      { cwd: resolve(repositoryRoot, directory), encoding: "utf8", env }
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "false", `npm config in ${directory}`);
+  }
+});

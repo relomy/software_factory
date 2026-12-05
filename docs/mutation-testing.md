@@ -150,7 +150,7 @@ surviving/uncovered mutations. The JSON report contains all mutations.
 ## Storage, platform and runtime
 
 Each run exports tracked blobs into an independent disposable Git repository
-under `$TMPDIR`, installs that snapshot's lockfiles with lifecycle scripts disabled,
+under `$TMPDIR`, installs that snapshot's pnpm lockfiles frozen with lifecycle scripts disabled (the host needs the pinned pnpm, see [the pnpm pin](../coordinator/README.md#the-pnpm-pin)),
 and mutates only that disposable repository. Stryker's in-place option refers to
 this temporary snapshot; it never instruments the source repository. The source
 working files, index and refs are only read. Dependencies are independently

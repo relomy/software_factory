@@ -14,9 +14,16 @@ One accepted gap:
 
 CI runs lint, the scripts typecheck (`npm run typecheck`), the dependency boundary check (`npm run boundaries`; [TESTING.md](TESTING.md#dependency-boundaries)), the documentation-path check and `npm run test:unit` as steps in the existing job. Locally, `npm test` runs those same checks. There is no pre-push hook (#437): CI runs the full suite and is the gate for a push to this repository, from the factory or a human, and the operator merges only on a green CI check (decided 2026-11-24; branch protection is unavailable on this repository's plan). Run the tests for what you touched before pushing, and `npm test` when unsure. `npm run acceptance` runs formatting, `npm test` and independent acceptance. Independent acceptance also verifies, in a disposable repository, that publication honours a pre-push hook it supplies in the approved tree.
 
-CI installs with `--ignore-scripts`; no install script is needed, because Sandcastle's native `machServices` option replaced the local patch ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)). The real-browser tests also need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) and a Dashboard checkout, which CI does not have, so they skip on both runners.
-
 The unit runner, test time budgets, documentation-path check, git hooks, test-inventory move proof, and lint and typecheck config are described in [TESTING.md](TESTING.md).
+
+### pnpm in CI
+
+`ci.yml` and `mutation.yml` both install the pin ([the pnpm pin](../coordinator/README.md#the-pnpm-pin) states it) with `pnpm/action-setup` (full-SHA pinned, reading `packageManager` from the root `package.json`) before `setup-node`, on the hosted runner and on the self-hosted Mac alike, so `CI_RUNNER_MODE` works in both directions and a bump needs no CI host action. The action bootstraps itself with npm and then switches to the pin, so corepack is never involved; on the Mac it puts pnpm and its store under the runner account's `setup-pnpm` directory. The "Report the pnpm in use" step in `ci.yml` is a permanent diagnostic: it prints `command -v pnpm`, `pnpm --version` and whether corepack is on `PATH`; read it first when a CI install fails on a version.
+
+- `setup-node` caches with `cache: pnpm` keyed on `pnpm-lock.yaml` and `coordinator/pnpm-lock.yaml`. It needs the action first, since it asks pnpm for its store path. On the self-hosted Mac the cache restores (run 47447260627 at f8e14017: pnpm 12.26.0 from `pnpm/action-setup` under `/Users/cirunner/setup-pnpm/`); a hosted-runner restore is not recorded. `mutation.yml` installs the root project only, so it keys the cache on `pnpm-lock.yaml` alone.
+- Both projects install with `pnpm install --frozen-lockfile --ignore-scripts`. No install script is needed, because Sandcastle's native `machServices` option replaced the local patch ([ADR 0014](adr/0014-native-mach-grant-on-sandcastle-0-18.md)). The real-browser tests also need [provisioned browser tooling](coordinator/browser-validation.md#provisioning) and a Dashboard checkout, which CI does not have, so they skip on both runners.
+- `factory.yml` is the exception: its `npm run setup` step runs on the self-hosted Mac without the action, so it uses the host's standalone pnpm and needs the pin installed on the runner account (host check and bump: [the pnpm pin](../coordinator/README.md#the-pnpm-pin)).
+- The trusted manual product CI workflow is exempt: it stays on npm ([Trusted manual product CI](#trusted-manual-product-ci)).
 
 ### PR issue references
 
@@ -96,6 +103,7 @@ All four run on `software-factory-ci` as the `cirunner` account. Read the workfl
 Workflow: `.github/workflows/manual-product-ci.yml`. Dispatch **Trusted manual product CI** on `main` (the job refuses other refs). It checks out the product revision pinned as a literal SHA in the workflow, then runs the checks in a temporary workspace through `scripts/prepare-product-ci.sh`. It does not update `/Users/cirunner/ci-checkout`.
 
 - Change the pin only through review.
+- It installs with npm and stays on npm until its pinned product revision moves: that revision carries an npm lockfile and is the Dashboard product checkout, not this repository, so the pnpm pin does not apply to it.
 - The product revision and its dependencies run as the persistent runner account. Dispatch only after reviewing that revision; this is not isolation for untrusted PR code.
 - A success is product-check evidence. It is not routing or isolation acceptance, and the workflow publishes no PR statuses. The log reports test skips.
 - The task deadline (ten minutes, `scripts/task-workspace.mjs`) and cancellation terminate the task's original process group. The workspace is removed only after that group exits; if it stays observable, the job fails and keeps the workspace for operator cleanup.
