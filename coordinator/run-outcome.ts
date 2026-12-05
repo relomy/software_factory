@@ -10,6 +10,18 @@ export interface EndDetails {
   [field: string]: unknown;
 }
 
+// The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
+// proceed, with its blocker for the report; otherwise a question that needs a decision.
+export function humanStop(phaseResult: {
+  result: string;
+  questions?: string[];
+  blocker?: string;
+}): EndDetails {
+  return phaseResult.result === "blocked"
+    ? { reasonKind: "blocked", blocker: phaseResult.blocker }
+    : { reasonKind: "question", questions: phaseResult.questions };
+}
+
 interface OutcomeState {
   status?: string;
   currentPhase?: string;

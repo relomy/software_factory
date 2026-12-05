@@ -1,11 +1,12 @@
 // The shape of a phase's result that the phase prompts promise (`prompts/implementation.md`, `review.md`,
-// `correction.md`), as one pure check. The runner applies it to the model's block before it accepts
+// `correction.md`), as one pure check. `question` asks for a human decision; `blocked` reports that the model could not
+// proceed, with its `blocker`. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
 const MODEL_RESULTS: Record<string, string[]> = {
   exploration: ["complete", "inconclusive"],
-  implementation: ["implemented", "question"],
-  correction: ["implemented", "question"],
+  implementation: ["implemented", "question", "blocked"],
+  correction: ["implemented", "question", "blocked"],
   review: ["reviewed", "question"],
 };
 
@@ -76,6 +77,12 @@ export function resultShapeError(
     const error = questionsError(phase, value.questions);
     if (error) return error;
   }
+  if (
+    value.result === "blocked" &&
+    (value.blocker === undefined ||
+      (typeof value.blocker === "string" && !value.blocker.trim()))
+  )
+    return `${phase} blocked result needs a non-empty "blocker"`;
   if (value.summary !== undefined && typeof value.summary !== "string")
     return `${phase} summary must be a string`;
   if (

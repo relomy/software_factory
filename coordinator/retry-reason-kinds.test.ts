@@ -9,6 +9,7 @@ import { closedRetryFacts } from "./retry-text.mjs";
 
 const RETRY_BASIS = {
   question: "question",
+  blocked: "blocked",
   "correction-exhausted": null,
   "invalid-pr-text": null,
   "invalid-result": null,
@@ -16,6 +17,7 @@ const RETRY_BASIS = {
 
 const RETRY_TEXT_REASON = {
   question: "question",
+  blocked: "blocked",
   "correction-exhausted": "unknown",
   "invalid-pr-text": "unknown",
   "invalid-result": "invalid-result",

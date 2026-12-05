@@ -82,6 +82,33 @@ test("a correction question ends needs-human with reason kind question", async (
   assert.equal(state.reasonKind, "question");
 });
 
+const blocked = {
+  result: "blocked",
+  blocker: "The pre-commit hook rejects two test files over max-lines.",
+};
+
+test("a blocked implementation ends needs-human with reason kind blocked and keeps its blocker", async () => {
+  const state = await endedState((phase) =>
+    phase === "implementation" ? blocked : undefined
+  );
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "blocked");
+  assert.equal(state.blocker, blocked.blocker);
+  assert.equal(state.questions, undefined);
+});
+
+test("a blocked correction ends needs-human with reason kind blocked and keeps its blocker", async () => {
+  const state = await endedState(
+    (phase) => (phase === "correction" ? blocked : undefined),
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.status, "needs-human");
+  assert.equal(state.reasonKind, "blocked");
+  assert.equal(state.blocker, blocked.blocker);
+});
+
 test("a review question without a pull request ends needs-human with reason kind question", async () => {
   const state = await endedState((phase, context) =>
     phase === "review"

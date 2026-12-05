@@ -2,7 +2,12 @@
 // cycle, the hook gate, and the final checks after review. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
-import { finish, reportTargets, type EndDetails } from "./run-outcome.ts";
+import {
+  finish,
+  humanStop,
+  reportTargets,
+  type EndDetails,
+} from "./run-outcome.ts";
 import type {
   CheckedPhaseRunner,
   RunnerResult,
@@ -26,6 +31,7 @@ interface PhaseResult {
   findings?: string[];
   head?: string;
   questions?: string[];
+  blocker?: string;
 }
 interface AttributedFailure {
   check: string;
@@ -138,17 +144,16 @@ export function makeCheckCorrection({
     return checks;
   };
 
-  // One correction cycle on the current head. Returns the finished state when the run ends (a question);
-  // otherwise the head and the shared cycle budget advance and it returns undefined.
+  // One correction cycle on the current head. Returns the finished state when the run ends (a question or a
+  // blocker); otherwise the head and the shared cycle budget advance and it returns undefined.
   const correct = async (findings: string[]) => {
     const correction = await phase("correction", {
       head: state.currentHead,
       findings,
     });
-    if (correction.result === "question") {
+    if (correction.result === "question" || correction.result === "blocked") {
       return await finish(statePath, state, "needs-human", {
-        reasonKind: "question",
-        questions: correction.questions,
+        ...humanStop(correction),
         findings,
       });
     }

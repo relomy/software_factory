@@ -31,7 +31,7 @@ The branch the run commits its work on. Implementation runs derive it from the t
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
 
 **Retry**:
-A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome or the prior run ended because setup failed on the starting commit. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
+A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question or blocked, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome or the prior run ended because setup failed on the starting commit. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
 _Avoid_: re-run, new attempt
 
 **Run ID**:
@@ -160,7 +160,8 @@ The success handoff: the factory finished its own steps and a human takes it fro
 **needs-human**:
 The run stopped before the factory finished its own steps, at a point where only a human can decide how to continue, and nothing it produced is lost. It is distinct from `failed` (the factory broke or the work did not happen) and from `human-review` (the success handoff, where the factory finished its own steps). Every `needs-human` end carries a reason kind, and the CLI exits 3 for all of them:
 
-- `question`: the model asked a product question that needs a human decision.
+- `question`: the model asked a product question that needs a human decision. A blocker it gives with the question is context.
+- `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the reviewer's commit changed the pull request but the body it returned was missing or unusable; nothing was published for that commit.
 - `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).

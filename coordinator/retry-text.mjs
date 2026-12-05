@@ -1,7 +1,7 @@
 import { RUN_UUID } from "./execution-run.ts";
 
 const REASONS = new Map([
-  ["needs-human", new Set(["question", "invalid-result"])],
+  ["needs-human", new Set(["question", "blocked", "invalid-result"])],
   ["checks-failed", new Set(["pre-existing", "setup"])],
 ]);
 const COMMIT = /^[0-9a-f]{40}$/u;

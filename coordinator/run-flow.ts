@@ -2,7 +2,7 @@
 // how a failure ends the run. Called once by `runTask` where this flow was written, inside its lease and cleanup.
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
-import { finish } from "./run-outcome.ts";
+import { finish, humanStop } from "./run-outcome.ts";
 import { requireHead } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
@@ -107,12 +107,17 @@ export async function runFlow({
         state.prTitle = implementation.prTitle;
         state.prBody = implementation.prBody;
       }
-      if (implementation.result === "question") {
+      if (
+        implementation.result === "question" ||
+        implementation.result === "blocked"
+      ) {
         if (implementation.head) state.currentHead = implementation.head;
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: implementation.questions,
-        });
+        return await finish(
+          statePath,
+          state,
+          "needs-human",
+          humanStop(implementation)
+        );
       }
       state.currentHead = requireHead(
         implementation.head,

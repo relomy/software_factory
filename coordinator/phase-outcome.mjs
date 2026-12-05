@@ -39,23 +39,25 @@ export async function finishPhase(
   const narrative = fieldsOf(output, NARRATIVE_FIELDS);
   const afterHead = await readHead();
   const afterStatus = await readWorkingTreeStatus();
-  if (output.result === "question") {
-    // A blocked run may end honestly incomplete after edits. Uncommitted edits stay in the worktree and are
-    // summarised for the report; they are not a contract violation. Moving the head still needs a recorded commit.
+  if (output.result === "question" || output.result === "blocked") {
+    // A blocked run or a question may end honestly incomplete after edits. Uncommitted edits stay in the worktree and
+    // are summarised for the report; they are not a contract violation. Moving the head still needs a recorded commit.
     if (
       afterHead !== beforeHead &&
       !result.commits.some((commit) => commit.sha === afterHead)
     ) {
       throw new Error(
-        `${phase} asked a question after moving the head without a recorded commit`
+        output.result === "question"
+          ? `${phase} asked a question after moving the head without a recorded commit`
+          : `${phase} reported a blocker after moving the head without a recorded commit`
       );
     }
     const diffSummary = afterStatus
       ? await summarizeUncommittedChanges(afterStatus)
       : undefined;
     return {
-      result: "question",
-      questions: output.questions,
+      result: output.result,
+      ...(output.result === "question" ? { questions: output.questions } : {}),
       ...(afterHead !== beforeHead ? { head: afterHead } : {}),
       ...narrative,
       ...(diffSummary ? { diffSummary } : {}),

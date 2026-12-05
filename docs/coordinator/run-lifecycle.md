@@ -144,7 +144,8 @@ Exit codes and status:
 
 - Every `needs-human` end carries a `reasonKind` in run state, distinct from the free-text `reason`. The report words the end by its kind.
 - The kinds are the `ReasonKind` union in `coordinator/reason-kind.ts`. A kind added there without report wording (`coordinator/report/status-explanation.ts`) or a retry decision (`coordinator/retry-reason-kinds.test.ts`) fails typecheck.
-- An implementation that raises a question after edits (committed or not) ends `needs-human`, not `failed`.
+- An implementation that raises a question or reports a blocker after edits (committed or not) ends `needs-human`, not `failed`.
+- A `blocked` result ends with reason kind `blocked` and the run state's `blocker`; the report says the run stopped on a blocker it could not resolve. Product-question wording is only for `question`.
 - That state keeps the questions, the blocker and, for uncommitted edits, a diff summary (`implementationReport.diffSummary`). The edits stay in the retained worktree.
 - The report always says whether checks were run.
 
@@ -189,6 +190,7 @@ Missing and invalid turns are continued; a valid turn is not.
   - a JSON object;
   - a `result` the phase allows;
   - for a `question`, a non-empty array of non-empty strings in `questions`;
+  - for a `blocked` result (implementation and correction only), a non-empty `blocker`;
   - `summary` and `blocker` as strings;
 - in review results, optional `details` as a string, including when the reviewer asks a question;
   - `choices` as an array when present.
@@ -378,7 +380,7 @@ run. A record with `publication-started` uses publication recovery first and
 never reaches retry rules. Otherwise, a retry starts a new run of the same task
 from the current `main` tip and archives the ended record.
 
-The retryable set is `needs-human` with reason `question`; `checks-failed` with
+The retryable set is `needs-human` with reason `question` or `blocked`; `checks-failed` with
 all remaining failures attributed `pre-existing`; and `checks-failed` caused
 by setup failing on its starting commit. `checks-failed` with `unknown`
 attribution, `failed`, `correction-exhausted`, `invalid-result`, running,
@@ -387,7 +389,7 @@ cleanup are refused. A task has at most three total runs; a retry that ends
 `failed` counts toward the cap and is not itself retryable. Recovery for that
 run is through the host CLI (`--resume-checks` where supported) or `abandon`.
 
-A question retry needs a new issue comment; a pre-existing-check retry needs a
+A question or blocked retry needs a new issue comment; a pre-existing-check retry needs a
 new comment or a moved `main` tip. Factory reports do not count as comments. A
 setup failure on the starting commit needs no new input. When the required
 change is absent, the record is untouched and the refusal names the escape

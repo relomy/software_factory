@@ -1,5 +1,5 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
-// question, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
+// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
 // to `coordinator/report.mjs`.
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -25,6 +25,7 @@ interface StatusExplanationState extends UnusableResultState {
   status?: string;
   reasonKind?: ReasonKind | null;
   reason?: string | null;
+  blocker?: string | null;
   error?: unknown;
   questions?: string[];
   failedStage?: string;
@@ -111,6 +112,8 @@ function needsHumanLines(
   switch (kind) {
     case "question":
       return questionLines(state, model);
+    case "blocked":
+      return blockedLines(state, model);
     // The end records the detected bypass, so the hook-bypass branch above has already explained it.
     case "correction-exhausted":
       return hookBypassLines(state.hookBypass?.evidence ?? []);
@@ -154,6 +157,16 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
       "Questions:",
       ...state.questions.map((question) => `- ${question}`)
     );
+  return lines;
+}
+
+// The blocker is the model's own text, so it is marker-neutralized.
+function blockedLines(state: StatusExplanationState, model: ModelReport) {
+  const blocker = neutralizeMarkers(state.blocker ?? "no blocker was recorded");
+  const lines = [
+    `This run stopped on a blocker it could not resolve: ${blocker}`,
+  ];
+  if (model.edited) lines.push("Edits were made before the run stopped.");
   return lines;
 }
 

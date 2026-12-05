@@ -65,11 +65,13 @@ export function normalizeResult(
         ? { blocker: value.blocker }
         : {}),
     };
-    if (value.result === "question") {
+    if (value.result === "question" || value.result === "blocked") {
       return {
-        result: "question",
-        questions: requireStrings(value.questions, `${phase} questions`),
-        // A question may follow edits; the head then records the edited commit.
+        result: value.result,
+        ...(value.result === "question"
+          ? { questions: requireStrings(value.questions, `${phase} questions`) }
+          : {}),
+        // A question or blocker may follow edits; the head then records the edited commit.
         ...(value.head !== undefined
           ? { head: requireHead(value.head, `${phase} head`) }
           : {}),

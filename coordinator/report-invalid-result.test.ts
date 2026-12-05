@@ -39,6 +39,27 @@ test("the report words a needs-human end by its reason kind", () => {
   assert.doesNotMatch(bypass, /product question/i);
 });
 
+test("a blocked end reports its blocker, and a question end keeps the product-question wording", () => {
+  const base = { taskId: "kind-task", status: "needs-human", events: [] };
+  const blocker = "The pre-commit hook rejects two test files over max-lines.";
+  const blocked = buildRunReport({ ...base, reasonKind: "blocked", blocker });
+  assert.match(
+    blocked,
+    /This run stopped on a blocker it could not resolve: The pre-commit hook rejects two test files over max-lines\./
+  );
+  assert.doesNotMatch(blocked, /product question/i);
+
+  const question = buildRunReport({
+    ...base,
+    reasonKind: "question",
+    questions: ["Which format?"],
+    implementationReport: { blocker: "Two formats are documented." },
+  });
+  assert.match(question, /stopped on a product question/);
+  assert.match(question, /Blocker: Two formats are documented\./);
+  assert.doesNotMatch(question, /blocker it could not resolve/);
+});
+
 test("a continuation line says what the model's turn lacked and quotes the actual error text", () => {
   const phases = (continuation: unknown) => ({
     taskId: "report-task",
