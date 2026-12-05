@@ -49,6 +49,8 @@ type CreateWorktree = (
 // What the coordinator passes to the runner; the members without `?` are validated below.
 export interface Options {
   task: { id: string; request?: unknown; input?: { head: string } };
+  // The run's diff base (coordinator/diff-base.ts), which every sandbox's commands see; none leaves it unset.
+  diffBase?: string;
   repositoryPath: string | undefined;
   branch: string | undefined;
   model?: string;
@@ -80,6 +82,7 @@ export interface Options {
 // workspace adopts a run repository in place of the first and replaces the second by its real path when it opens.
 export type RunnerSettings = Readonly<{
   task: { id: string; request: string; input: { head: string } };
+  diffBase: string | undefined;
   sourceRepositoryPath: string;
   runtimeDirectory: string;
   createWorktree: CreateWorktree;
@@ -119,6 +122,7 @@ export interface RunRepository {
 
 export function readRunnerSettings({
   task,
+  diffBase,
   repositoryPath,
   branch,
   model,
@@ -214,6 +218,7 @@ export function readRunnerSettings({
   return Object.freeze({
     // Validated above (`request`); the other members are as the caller built them.
     task: task as RunnerSettings["task"],
+    diffBase,
     sourceRepositoryPath,
     runtimeDirectory: runtime,
     createWorktree: createWorktreeImpl,

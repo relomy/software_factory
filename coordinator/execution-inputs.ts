@@ -31,9 +31,12 @@ export interface ExecutionConfig {
   deadlineMinutes?: number;
 }
 
+// Unvalidated JSON; `diffBase` reads the last two fields and accepts anything there.
 interface SavedState {
   executionConfig?: ExecutionConfig;
   coordinatorIdentity?: { dirty?: boolean; commit?: string };
+  startingCommit?: unknown;
+  pullRequestReview?: { mergeBase?: unknown } | null;
 }
 
 export interface HostAccess {
@@ -86,6 +89,7 @@ export interface PhaseCorrelation {
   checksOnly?: boolean;
   retry?: boolean;
   recordTaskWorkspace?: unknown;
+  diffBase?: string;
 }
 
 // The injected seams of `executeAdmittedRun` (`makePhaseRunner` stays in `cli.ts`) and the run's summary callbacks.
@@ -260,7 +264,7 @@ export async function resolveExecutionInputs({
   | { kind: "review"; task: { id: string } }
 )) {
   let commands: Commands = { setup: [], checks: [], commit: null };
-  const savedState =
+  const savedState: SavedState | undefined =
     savedPublication ??
     (options.resumeChecks
       ? await readSavedState(stateDirectory, task.id)

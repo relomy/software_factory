@@ -41,9 +41,10 @@ export async function executeAdmittedRun(
     resumePublication,
     retryEnded,
     startingCommit,
+    diffBase,
     sourceIssue,
     stateDirectory,
-  }: RunAdmission,
+  }: RunAdmission & { diffBase: string | undefined },
   { options, commands, savedExecution, writers, reviewPullRequest }: RunInputs,
   {
     createPhaseRunner,
@@ -76,6 +77,7 @@ export async function executeAdmittedRun(
         runId: lifecycle.runId,
         checksOnly: resumePublication,
         retry: retryEnded,
+        diffBase,
       }
     );
   } catch (error) {

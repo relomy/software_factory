@@ -50,10 +50,14 @@ export function nativeSandboxOptions({
   sourceGitEnv = {},
   originalSourcePath,
   originalSourceCommonDirectory,
+  diffBase = "",
 }) {
   const options = {
     env: {
       ...sourceGitEnv,
+      // The run's diff base (coordinator/diff-base.ts), one constant per run, so every scope gets the same value; unset
+      // when the run has none. See docs/coordinator/target-repos.md.
+      ...(diffBase ? { FACTORY_DIFF_BASE: diffBase } : {}),
       ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
       XDG_RUNTIME_DIR: xdgRuntimeDirectory(runtimeDirectory),

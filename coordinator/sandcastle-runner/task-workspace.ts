@@ -220,6 +220,7 @@ export class TaskWorkspace<Sandbox> {
             originalSourcePath: this.#runRepository?.sourcePath,
             originalSourceCommonDirectory:
               this.#runRepository?.sourceCommonDirectory,
+            diffBase: settings.diffBase,
           }),
       });
       // `openTaskSandboxes` is untyped JavaScript: its model sandbox reads as `any`.

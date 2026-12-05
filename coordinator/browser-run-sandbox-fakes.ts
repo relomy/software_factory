@@ -14,6 +14,10 @@ export type Agent = (
 
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
 
+// A setup or check command that prints the diff base it sees; a fake sandbox records the line in `diffBaseProbes`.
+export const diffBaseProbe = (kind: string) =>
+  `printf '${kind} sees FACTORY_DIFF_BASE=%s\\n' "$FACTORY_DIFF_BASE"`;
+
 const head = (worktree: string) =>
   execFileSync("git", ["-C", worktree, "rev-parse", "HEAD"], {
     encoding: "utf8",
@@ -37,6 +41,8 @@ export function fakeFileSandbox({
     setUpAt: undefined as string | undefined,
     ran: [] as string[],
     prompts: [] as Record<string, string>[],
+    // What each `<kind> sees FACTORY_DIFF_BASE=<value>` probe command printed here, in order.
+    diffBaseProbes: [] as { kind: string; value: string }[],
     closed: false,
     async exec(command: string): Promise<ExecResult> {
       if (command.includes("FACTORY_BROWSER_READY")) return startup();
@@ -44,11 +50,16 @@ export function fakeFileSandbox({
       if (command.startsWith("node -e")) return ok("[]");
       if (command.includes("dashboard-setup")) sandbox.setUpAt = head(worktree);
       if (command.includes("feature.txt")) sandbox.ran.push("checks");
+      // A command sees the env its sandbox was opened with, as under the native provider.
       const result = spawnSync("sh", ["-c", command], {
         cwd: worktree,
         encoding: "utf8",
-        env: gitChildEnv(),
+        env: gitChildEnv({ ...process.env, ...options.env }),
       });
+      for (const [, kind = "", value = ""] of result.stdout.matchAll(
+        /^(\w+) sees FACTORY_DIFF_BASE=(.*)$/gmu
+      ))
+        sandbox.diffBaseProbes.push({ kind, value });
       return {
         exitCode: result.status ?? 1,
         stdout: result.stdout,
