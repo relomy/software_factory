@@ -88,6 +88,17 @@ test("a needs-human end with a reason kind the report does not know gets neutral
   assert.doesNotMatch(body, /product question/i);
 });
 
+test("a correction-exhausted end without a detected hook bypass gets the neutral wording", () => {
+  const body = buildRunReport({
+    taskId: "kind-task",
+    status: "needs-human",
+    events: [],
+    reasonKind: "correction-exhausted",
+  });
+  assert.match(body, /This run stopped and needs a human\./);
+  assert.doesNotMatch(body, /product question|hook bypass/i);
+});
+
 test("a continuation line says what the model's turn lacked and quotes the actual error text", () => {
   const phases = (continuation: unknown) => ({
     taskId: "report-task",

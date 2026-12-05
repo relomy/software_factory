@@ -124,9 +124,10 @@ function needsHumanLines(
       return questionLines(state, model);
     case "blocked":
       return blockedLines(state, model);
-    // The hook-bypass paragraph before this wording is the whole explanation.
+    // With a detected bypass, the hook-bypass paragraph before this wording is the whole explanation. A record without
+    // one (no producer writes it) still says that a human is needed.
     case "correction-exhausted":
-      return [];
+      return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return [
         "The reviewer's commit changed the pull request, but the pull request body it returned was missing or unusable.",
@@ -144,8 +145,10 @@ function needsHumanLines(
 // time. A saved record can still hold a kind no producer writes (a hand-edited one); it gets this wording, never
 // another kind's.
 function neutralNeedsHumanLines(_kind: never) {
-  return ["This run stopped and needs a human."];
+  return [NEEDS_HUMAN];
 }
+
+const NEEDS_HUMAN = "This run stopped and needs a human.";
 
 function hookBypassLines(evidence: string[]) {
   return [
