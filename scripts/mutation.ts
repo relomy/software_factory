@@ -12,7 +12,11 @@ import { availableParallelism, tmpdir } from "node:os";
 import { join, resolve, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { declaresDependencies, projectInstall } from "./project-install.ts";
+import {
+  declaresDependencies,
+  INSTALL_PROJECTS,
+  projectInstall,
+} from "./project-install.ts";
 import {
   existingAncestor,
   exportSnapshot,
@@ -127,7 +131,7 @@ export async function runMutation({
       snapshot
     );
     // Install serially to avoid two pnpm processes competing with the test suite.
-    for (const project of [".", "coordinator"]) {
+    for (const project of INSTALL_PROJECTS) {
       const directory = join(snapshot, project);
       const install = projectInstall(project);
       if (!existsSync(join(directory, install.lockfile))) {

@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectInstall } from "./project-install.ts";
+import { INSTALL_PROJECTS, projectInstall } from "./project-install.ts";
 
 // Ambient repository variables (for example from a git hook) would point git at
 // the wrong repository.
@@ -24,9 +24,6 @@ const REPOSITORY_ENV_VARS = [
   "GIT_COMMON_DIR",
   "GIT_PREFIX",
 ];
-
-// Each install is decided separately by its own lockfile.
-const INSTALL_DIRS = [".", "coordinator"];
 
 export function cleanEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -79,7 +76,8 @@ export function withBaseWorktree<T>(
   process.once("SIGTERM", onSignal);
   try {
     git(repo, ["worktree", "add", "--detach", baseRoot, commit]);
-    for (const dir of INSTALL_DIRS)
+    // Each install is decided separately by its own lockfile.
+    for (const dir of INSTALL_PROJECTS)
       provideDependencies(repo, commit, baseRoot, dir);
     return use(baseRoot);
   } finally {

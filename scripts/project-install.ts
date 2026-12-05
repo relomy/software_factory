@@ -18,12 +18,15 @@ const PNPM: ProjectInstall = {
   args: ["install", "--frozen-lockfile", "--ignore-scripts"],
 };
 
-// Every project installs the same way. Keyed by project directory relative to
-// the repository root, so an unknown directory is refused rather than guessed.
-const PROJECTS: Record<string, ProjectInstall> = {
-  ".": PNPM,
-  coordinator: PNPM,
-};
+// The one list of projects that install here, as directories relative to the
+// repository root. Loop over it rather than naming the projects again.
+export const INSTALL_PROJECTS: readonly string[] = [".", "coordinator"];
+
+// Every project installs the same way; an unknown directory is refused rather
+// than guessed.
+const PROJECTS: Record<string, ProjectInstall> = Object.fromEntries(
+  INSTALL_PROJECTS.map((directory) => [directory, PNPM])
+);
 
 // True when the directory's package.json lists anything to install.
 export function declaresDependencies(directory: string): boolean {

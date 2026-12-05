@@ -34,6 +34,8 @@ test("npm writes no package-lock.json in the pnpm-only root and coordinator proj
   delete env.npm_config_package_lock;
   delete env.NPM_CONFIG_PACKAGE_LOCK;
 
+  // Listed here on purpose: a test must not derive its expectations from
+  // scripts/project-install.ts, the code whose project set it checks.
   for (const directory of [".", "coordinator"]) {
     const result = spawnSync(
       command,

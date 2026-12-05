@@ -2,6 +2,9 @@
   "name": "software-factory-tooling",
   "private": true,
   "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "npm": ">=999"
+  },
   "scripts": {
     "preinstall": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('This project installs with pnpm: run npm run setup or pnpm install');process.exit(1)}\"",
     "prepare": "husky",
