@@ -60,6 +60,17 @@ test("a blocked end reports its blocker, and a question end keeps the product-qu
   assert.doesNotMatch(question, /blocker it could not resolve/);
 });
 
+test("a needs-human end with a reason kind the report does not know gets neutral wording, never the product question", () => {
+  const body = buildRunReport({
+    taskId: "kind-task",
+    status: "needs-human",
+    events: [],
+    reasonKind: "hand-edited-kind",
+  });
+  assert.match(body, /This run stopped and needs a human\./);
+  assert.doesNotMatch(body, /product question/i);
+});
+
 test("a continuation line says what the model's turn lacked and quotes the actual error text", () => {
   const phases = (continuation: unknown) => ({
     taskId: "report-task",

@@ -135,10 +135,10 @@ function needsHumanLines(
   }
 }
 
-function unmappedReasonKind(kind: never): never {
-  throw new Error(
-    `The run report has no wording for needs-human reason kind ${JSON.stringify(kind)}`
-  );
+// The `never` parameter keeps the switch exhaustive at compile time. A saved record can still hold a kind no producer
+// writes (a hand-edited one); it gets neutral wording, never another kind's.
+function unmappedReasonKind(_kind: never) {
+  return ["This run stopped and needs a human."];
 }
 
 function hookBypassLines(evidence: string[]) {
