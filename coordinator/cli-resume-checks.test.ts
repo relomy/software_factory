@@ -201,26 +201,6 @@ test("--resume-checks uses the saved commands and does not re-read .factory.json
     assert.deepEqual(resumed.setups, [["make deps"]]);
   }));
 
-test("--resume-checks of a saved run with no review comparison base succeeds, with its starting commit as the runner's diff base", () =>
-  withRoot(async (environment) => {
-    const { args, statePath, head } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    assert.equal(Object.hasOwn(saved, "pullRequestReview"), false);
-    const diffBases: unknown[] = [];
-    const code = await runCli([...args, "--resume-checks"], {
-      createPhaseRunner: async (...factory: RunnerArguments) => {
-        diffBases.push(factory[5].diffBase);
-        return {
-          run: async (phase: string, context: { currentHead?: string }) =>
-            phase === "review"
-              ? { result: "approved", reviewedHead: context.currentHead }
-              : { result: "passed" },
-        };
-      },
-    });
-    assert.deepEqual({ code, diffBases }, { code: 0, diffBases: [head] });
-  }));
-
 test("--resume-checks on a saved independent run reopens its recorded repository and never falls back to the source", () =>
   withRoot(async (environment) => {
     const { args, statePath, head } = await checksFailedRun(environment);

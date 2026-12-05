@@ -154,6 +154,9 @@ async function openDashboard(root: string, repository: string, probe: boolean) {
     tools,
     source,
     stateDirectory,
+    // Any other invocation, such as `run --task` and its `--resume-checks`, with the dashboard's run options.
+    run: (args: string[], script: RunScript = {}) =>
+      runCoordinator(paths, [...args, ...runOptions], script),
     // `run --issue`: implementation, checks, correction, draft publication and the review within the run.
     implement: (script: RunScript = {}) =>
       runCoordinator(paths, ["run", "--issue", "5", ...runOptions], script),
@@ -244,7 +247,7 @@ async function runCoordinator(
               env: gitChildEnv(),
             }).trim(),
           sandboxProvider: (options: SandboxOptions) => options,
-          createWorktree: fakeWorktrees(paths.root, (options, worktree) => {
+          createWorktree: fakeWorktrees((options, worktree) => {
             const sandbox = fakeFileSandbox({
               options,
               worktree,

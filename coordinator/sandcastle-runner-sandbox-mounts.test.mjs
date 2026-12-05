@@ -49,7 +49,7 @@ test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime
   assert.deepEqual(scopes[1].env, scopes[0].env);
 });
 
-test("fixture: commands in the model, checks and baseline sandboxes see the runner's diff base, a full SHA, as FACTORY_DIFF_BASE", async () => {
+test("fixture: commands in the model, checks, baseline and review sandboxes see the runner's diff base, a full SHA, as FACTORY_DIFF_BASE", async () => {
   const fixture = await nativeFixture();
   try {
     const opened = [];
@@ -96,11 +96,20 @@ test("fixture: commands in the model, checks and baseline sandboxes see the runn
       fixture.head,
       seen
     );
-    assert.equal(opened.length, 3);
+    const review = await runner.taskSandboxes.withReviewSandbox(
+      (options) => options,
+      seen
+    );
+    assert.equal(opened.length, 4);
     assert.match(fixture.head, /^[a-f0-9]{40}$/);
     assert.deepEqual(
-      { model, checks, baseline },
-      { model: fixture.head, checks: fixture.head, baseline: fixture.head }
+      { model, checks, baseline, review },
+      {
+        model: fixture.head,
+        checks: fixture.head,
+        baseline: fixture.head,
+        review: fixture.head,
+      }
     );
     await runner.close();
   } finally {
