@@ -1,10 +1,11 @@
 // A move into a head file that already exists at the base ref (--into-existing),
 // private to test-inventory-pairs.ts: headView reads the parent's local state.
 // Each pair into it compares only the statements it claims
-// (test-inventory-head-claims.ts), against the head imports the file lacked at
-// base or its moved code reads. The file's own code is compared with itself at
-// base as one more whole-file pair, the destination, where dropping the import
-// of a symbol that now lives in the file is part of the move.
+// (test-inventory-head-claims.ts), against only the head import bindings its
+// moved code reads. The file's own code is compared with itself at base as one
+// more whole-file pair, the destination, where dropping the import of a symbol
+// that now lives in the file is part of the move; an added import fails unless
+// the moved code reads every binding it brings, and a side-effect import fails.
 import { localImportPath, targetOf } from "../test-inventory-import-order.ts";
 import type {
   Binding,
