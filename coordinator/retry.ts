@@ -7,34 +7,30 @@ import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.mjs";
 import { isHumanStop } from "./reason-kind.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
+import type { OutcomeRefusal, RetryBasis } from "./run-outcome-read.ts";
 import type {
   RecordedEvent,
   RecoveryState,
 } from "./recovery-classification.ts";
 import type { ExecutionRecord } from "./execution-run.ts";
-import type { ChecksFailedKind, HumanStop, ReasonKind } from "./reason-kind.ts";
+import type { ChecksFailedKind, ReasonKind } from "./reason-kind.ts";
 import {
   checkFactsBasis,
   setupOnStartingCommit,
 } from "./checks-failed-kind.ts";
 import type { CheckFacts } from "./checks-failed-kind.ts";
 
-/** Why a retry is refused; the CLI prints the code and the Actions summary records it. */
+/** Why a retry is refused; the CLI prints the code and the Actions summary records it. The run outcome decides some
+ * (`OutcomeRefusal`); retry's own checks decide the rest. */
 export type RetryRefusalCode =
-  | "running"
-  | "human-review"
-  | "published"
+  | OutcomeRefusal
   | "cleanup-unconfirmed"
   | "abandoned"
   | "unavailable-record"
-  | "not-retryable"
   | "cap-reached"
   | "no-new-input";
 
-/** What makes an ended run retryable: a human stop, an implementation's invalid PR text, pre-existing check failures,
- * or setup failing on the starting commit. */
-export type RetryBasis =
-  HumanStop | "invalid-pr-text" | "pre-existing" | "setup";
+export type { RetryBasis };
 
 export interface Refusal {
   refusal: RetryRefusalCode;
@@ -47,15 +43,15 @@ export type RetryDecision =
   | { basis: RetryBasis; refusal?: undefined; message?: undefined };
 
 /** The fields of a saved run record that a retry decision reads. The record is unvalidated JSON. `status` is the saved
- * field: an end status, `running` while the run is live, `published`, or a legacy `triage` or `readiness-complete`. */
+ * field: an end status, `running` while the run is live, `published`, or a legacy `triage` or `readiness-complete`.
+ * `history` is the check facts' one, which also carries the entry status recovery does not read. */
 export interface RetryCandidate
-  extends RecoveryState, ExecutionRecord, CheckFacts {
+  extends Omit<RecoveryState, "history">, ExecutionRecord, CheckFacts {
   status?: string;
   events?: RecordedEvent[];
   taskId?: string;
   runRepository?: { status?: string; currentHead?: string };
   request?: { comments?: unknown };
-  history?: Array<{ phase?: string; status?: string }>;
   reasonKind?: ReasonKind | ChecksFailedKind;
   runNumber?: number;
 }

@@ -140,11 +140,7 @@ const rows: Row[] = [
   {
     name: "needs-human invalid-result",
     record: { status: "needs-human", reasonKind: "invalid-result" },
-    outcome: {
-      status: "needs-human",
-      reasonKind: "invalid-result",
-      unreadableReview: false,
-    },
+    outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
     retry: NOT_RETRYABLE,
   },
@@ -155,11 +151,7 @@ const rows: Row[] = [
       reasonKind: "invalid-result",
       unreadableReview,
     },
-    outcome: {
-      status: "needs-human",
-      reasonKind: "invalid-result",
-      unreadableReview: true,
-    },
+    outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
     retry: NOT_RETRYABLE,
   },

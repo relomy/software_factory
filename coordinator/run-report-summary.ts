@@ -1,6 +1,6 @@
 import { neutralizeMarkers } from "./markers.ts";
-import type { ReasonKind } from "./reason-kind.ts";
-import { readRunOutcome } from "./run-outcome-read.ts";
+import type { EndDetails } from "./run-outcome.ts";
+import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 
 export function formatReviewSummary(summary: string) {
   return `Review summary (model-reported, unverified)\n\n${neutralizeMarkers(summary)}`;
@@ -15,7 +15,7 @@ export function appendRunReportSummary(
   model: { summary?: string | null },
   state: {
     status?: string;
-    reasonKind?: ReasonKind | null;
+    reasonKind?: EndDetails["reasonKind"] | null;
     reviewSummary?: string | null;
     reviewDetails?: string | null;
     reviewCommentPosted?: boolean;
@@ -36,10 +36,8 @@ export function appendRunReportSummary(
   )
     summaries.push(formatReviewDetails(state.reviewDetails));
   if (summaries.length === 0) {
-    const outcome = readRunOutcome(state);
     summaries.push(
-      outcome.status === "needs-human" &&
-        outcome.reasonKind === "invalid-result"
+      endedOnInvalidResult(readRunOutcome(state))
         ? "No summary is available: the model's result report was unusable."
         : "No summary was provided by the run."
     );

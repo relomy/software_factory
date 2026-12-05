@@ -2,6 +2,8 @@
 // answers the exit code and the three facts the readers ask about an end. Classification only: every reader keeps its
 // own wording. It also decides the status-and-kind part of retry eligibility. The write side (`finish`) is `run-outcome.ts`.
 import type { ChecksFailedKind, HumanStop, ReasonKind } from "./reason-kind.ts";
+import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
+import type { CheckFactsBasis } from "./checks-failed-kind.ts";
 
 /** Every status an ended run saves (the saved field stays `status`), defined in GLOSSARY.md under "End statuses".
  * `triage` and `readiness-complete` are legacy: only old readiness records carry them. */
@@ -31,15 +33,7 @@ export type RunOutcome =
   | { status: "running" }
   | { status: "published" }
   | { status: "human-review"; unreadableReview: boolean }
-  | {
-      status: "needs-human";
-      reasonKind: Exclude<ReasonKind, "invalid-result"> | BeforeReasonKinds;
-    }
-  | {
-      status: "needs-human";
-      reasonKind: "invalid-result";
-      unreadableReview: boolean;
-    }
+  | { status: "needs-human"; reasonKind: ReasonKind | BeforeReasonKinds }
   | {
       status: "checks-failed";
       reasonKind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind;
@@ -66,12 +60,6 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   "invalid-pr-text": true,
   "invalid-result": true,
 };
-const CHECKS_FAILED_KINDS: Readonly<Record<ChecksFailedKind, true>> = {
-  "pre-existing": true,
-  "unknown-failures": true,
-  "correction-budget-spent": true,
-  "setup-on-starting-commit": true,
-};
 
 /** Reads a saved record into its run outcome. Never throws: a record that is not an object, or whose status this code
  * does not know, is `unrecognized`. */
@@ -80,26 +68,29 @@ export function readRunOutcome(record: unknown): RunOutcome {
   if (!isMember(SAVED_STATUSES, status))
     return { status: "unrecognized", raw: status };
   const reasonKind = savedField(record, "reasonKind");
-  const unreadableReview = Boolean(savedField(record, "unreadableReview"));
   switch (status) {
     case "running":
     case "published":
     case "failed":
       return { status };
     case "human-review":
-      return { status, unreadableReview };
+      return {
+        status,
+        unreadableReview: Boolean(savedField(record, "unreadableReview")),
+      };
     case "needs-human":
-      if (!isMember(REASON_KINDS, reasonKind))
-        return { status, reasonKind: "before-reason-kinds" };
-      if (reasonKind === "invalid-result")
-        return { status, reasonKind, unreadableReview };
-      return { status, reasonKind };
+      return {
+        status,
+        reasonKind: isMember(REASON_KINDS, reasonKind)
+          ? reasonKind
+          : "before-reason-kinds",
+      };
     case "checks-failed":
       if (reasonKind === undefined)
         return { status, reasonKind: "before-reason-kinds" };
       return {
         status,
-        reasonKind: isMember(CHECKS_FAILED_KINDS, reasonKind)
+        reasonKind: isMember(CHECKS_FAILED_KIND_BASIS, reasonKind)
           ? reasonKind
           : "unrecognized",
       };
@@ -151,19 +142,29 @@ export function outcomeFacts(outcome: RunOutcome): {
   }
 }
 
+/** The end ran into a result report the coordinator could not read (`invalid-result`), so no model summary or phase
+ * result stands for it. */
+export function endedOnInvalidResult(outcome: RunOutcome): boolean {
+  return (
+    outcome.status === "needs-human" && outcome.reasonKind === "invalid-result"
+  );
+}
+
+/** What makes an ended run retryable: a human stop, an implementation's invalid PR text, pre-existing check failures,
+ * or setup failing on the starting commit. */
+export type RetryBasis = HumanStop | "invalid-pr-text" | CheckFactsBasis;
+
+/** The retry refusals the run outcome decides; retry adds its own refusals that are not about the outcome. */
+export type OutcomeRefusal =
+  "running" | "human-review" | "published" | "not-retryable";
+
 /** What an outcome decides about a retry: refused (with the refusal code retry reports), eligible on a basis, or, for a
  * `checks-failed` record saved before reason kinds, eligible only if the last check attempt and the setup facts give a
  * basis (ADR 0009, ADR 0010). Only the status and reason kind decide it; retry keeps its own checks that are not about
  * the outcome, including that setup failed on a head that is still the starting commit. */
 export type RetryEligibility =
-  | {
-      retry: "refused";
-      refusal: "running" | "human-review" | "published" | "not-retryable";
-    }
-  | {
-      retry: "eligible";
-      basis: HumanStop | "invalid-pr-text" | "pre-existing" | "setup";
-    }
+  | { retry: "refused"; refusal: OutcomeRefusal }
+  | { retry: "eligible"; basis: RetryBasis }
   | { retry: "from-check-facts" };
 
 const NOT_RETRYABLE = { retry: "refused", refusal: "not-retryable" } as const;
@@ -179,20 +180,16 @@ const NEEDS_HUMAN_RETRY: Readonly<
   "before-reason-kinds": NOT_RETRYABLE,
 };
 
-// A checks-failed kind that names no retryable cause, or one this code does not know, is never retried.
-const CHECKS_FAILED_RETRY: Readonly<
-  Record<
-    ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind,
-    RetryEligibility
-  >
-> = {
-  "pre-existing": { retry: "eligible", basis: "pre-existing" },
-  "setup-on-starting-commit": { retry: "eligible", basis: "setup" },
-  "unknown-failures": NOT_RETRYABLE,
-  "correction-budget-spent": NOT_RETRYABLE,
-  unrecognized: NOT_RETRYABLE,
-  "before-reason-kinds": { retry: "from-check-facts" },
-};
+// A checks-failed kind is retried on the basis it names (`CHECKS_FAILED_KIND_BASIS`). One that names no retryable
+// cause, or one this code does not know, is never retried.
+function checksFailedRetry(
+  kind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind
+): RetryEligibility {
+  if (kind === "before-reason-kinds") return { retry: "from-check-facts" };
+  if (kind === "unrecognized") return NOT_RETRYABLE;
+  const basis = CHECKS_FAILED_KIND_BASIS[kind];
+  return basis ? { retry: "eligible", basis } : NOT_RETRYABLE;
+}
 
 export function retryEligibilityOf(outcome: RunOutcome): RetryEligibility {
   switch (outcome.status) {
@@ -203,7 +200,7 @@ export function retryEligibilityOf(outcome: RunOutcome): RetryEligibility {
     case "needs-human":
       return NEEDS_HUMAN_RETRY[outcome.reasonKind];
     case "checks-failed":
-      return CHECKS_FAILED_RETRY[outcome.reasonKind];
+      return checksFailedRetry(outcome.reasonKind);
     case "failed":
     case "legacy":
     case "unrecognized":
@@ -221,7 +218,7 @@ function savedField(record: unknown, field: string): unknown {
 }
 
 function isMember<Key extends string>(
-  table: Readonly<Record<Key, true>>,
+  table: Readonly<Record<Key, unknown>>,
   value: unknown
 ): value is Key {
   return typeof value === "string" && Object.hasOwn(table, value);

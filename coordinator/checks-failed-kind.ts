@@ -19,25 +19,41 @@ export type SavedSetupFailure = Partial<SetupFailure> & { commit?: string };
 
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-/** The kind a `checks-failed` end saves: `pre-existing` or `setup-on-starting-commit` exactly when its facts give that
- * retry basis, `correction-budget-spent` when the correction budget was spent, and otherwise `unknown-failures`, an
- * end with no retryable cause established. */
+/** A retry basis that a `checks-failed` record's check facts can give. */
+export type CheckFactsBasis = "pre-existing" | "setup";
+
+/** The retry basis each `checks-failed` kind names, or null for a kind with no retryable cause. The one map between
+ * kinds and bases: an end saves the kind of the basis its facts give, and the run outcome retries a kind on its basis. */
+export const CHECKS_FAILED_KIND_BASIS: Readonly<
+  Record<ChecksFailedKind, CheckFactsBasis | null>
+> = {
+  "pre-existing": "pre-existing",
+  "setup-on-starting-commit": "setup",
+  "unknown-failures": null,
+  "correction-budget-spent": null,
+};
+
+/** The kind a `checks-failed` end saves: the kind that names the retry basis its facts give, else
+ * `correction-budget-spent` when the correction budget was spent, and otherwise `unknown-failures`, an end with no
+ * retryable cause established. */
 export function checksFailedKind(
   facts: CheckFacts,
   { budgetSpent }: { budgetSpent: boolean }
 ): ChecksFailedKind {
   const basis = checkFactsBasis(facts);
-  if (basis === "pre-existing") return "pre-existing";
-  if (basis === "setup") return "setup-on-starting-commit";
+  const named = (
+    Object.entries(CHECKS_FAILED_KIND_BASIS) as Array<
+      [ChecksFailedKind, CheckFactsBasis | null]
+    >
+  ).find(([, kindBasis]) => basis !== null && kindBasis === basis);
+  if (named) return named[0];
   return budgetSpent ? "correction-budget-spent" : "unknown-failures";
 }
 
 /** The retry basis a `checks-failed` record's facts give: `pre-existing` when no stage failed and every failure of the
  * last check attempt was pre-existing, `setup` when setup failed on the starting commit before any implementation
  * completed and the head is still that commit, otherwise none. */
-export function checkFactsBasis(
-  facts: CheckFacts
-): "pre-existing" | "setup" | null {
+export function checkFactsBasis(facts: CheckFacts): CheckFactsBasis | null {
   if (!facts.failedStage) {
     const attribution = Array.isArray(facts.checkAttempts)
       ? facts.checkAttempts.at(-1)?.attribution

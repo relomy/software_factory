@@ -9,8 +9,8 @@ import {
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { blockerOf } from "./reason-kind.ts";
-import type { ReasonKind } from "./reason-kind.ts";
-import { readRunOutcome } from "./run-outcome-read.ts";
+import type { EndDetails } from "./run-outcome.ts";
+import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 
 interface HistoryEntry {
   phase?: string;
@@ -32,7 +32,7 @@ interface HistoryEntry {
 export interface EndedRecord {
   taskId?: string;
   status: string;
-  reasonKind?: ReasonKind;
+  reasonKind?: EndDetails["reasonKind"];
   reason?: string;
   error?: string;
   failedPhase?: string;
@@ -84,8 +84,7 @@ export function describeEndedRun({
   // An unreadable review that left no commit ends `human-review` and has the same entry.
   const outcome = readRunOutcome(state);
   const ended =
-    (outcome.status === "needs-human" &&
-      outcome.reasonKind === "invalid-result") ||
+    endedOnInvalidResult(outcome) ||
     (outcome.status === "human-review" && outcome.unreadableReview)
       ? (state.history ?? [])
           .filter((entry) => entry.status === "invalid-result")
