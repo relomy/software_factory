@@ -12,7 +12,6 @@ import { createGhRunner } from "../coordinator/gh.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
 import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
-import { git } from "./test-support/scratch-git-repo.ts";
 
 // Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
 const fakeGh = `
@@ -71,13 +70,7 @@ async function failingRequest(
   });
   const app = fakeGithubApp({ installedOn: [repository] });
   const keyFile = await app.writeKey(f.privateDirectory);
-  git(
-    f.repo,
-    "remote",
-    "set-url",
-    "origin",
-    `https://github.com/${repository}.git`
-  );
+  // A first request: the receiver creates the checkout under this home.
   const run = () =>
     prepareForwardedRequest(
       {
@@ -85,7 +78,7 @@ async function failingRequest(
         LABEL_EVENT_ID: "41",
         TARGET_REPO: repository,
         OPERATION: operation,
-        FORWARDED_CHECKOUT: f.repo,
+        HOME: join(f.root, "home"),
         FACTORY_CODEX_HOME: f.root,
         FORWARDED_APP_KEY_FILE: keyFile,
         FORWARDED_APP_CLIENT_ID: app.clientId,

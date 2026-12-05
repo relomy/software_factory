@@ -28,6 +28,7 @@ export const splitFolders = [
   "coordinator/run-repository",
   "scripts/claude-task-acceptance",
   "scripts/claude-failure-acceptance",
+  "scripts/onboard",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads

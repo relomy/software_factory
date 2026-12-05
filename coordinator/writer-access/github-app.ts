@@ -107,6 +107,9 @@ export function parseAppKey(text: string) {
   return key;
 }
 
+// The `code` of the error an installation lookup throws when the App is not installed on the repository.
+export const APP_NOT_INSTALLED = "APP_NOT_INSTALLED";
+
 const appFailure = (stage: string, repository: string, reason: string) =>
   new Error(
     `GitHub App writer ${stage} failed for ${repository}: ${reason}; no other writer identity is tried`
@@ -123,6 +126,7 @@ function appJwt(key: KeyObject, clientId: string) {
 
 interface Installation {
   id?: unknown;
+  app_id?: unknown;
   app_slug?: unknown;
 }
 
@@ -184,10 +188,13 @@ export async function mintInstallationToken({
     );
     const id = requestId ? `; request-id=${requestId}` : "";
     if (response.status === 404 && stage === "installation lookup")
-      throw appFailure(
-        stage,
-        repository,
-        `the App is not installed on ${repository}${id}`
+      throw Object.assign(
+        appFailure(
+          stage,
+          repository,
+          `the App is not installed on ${repository}${id}`
+        ),
+        { code: APP_NOT_INSTALLED }
       );
     if (!response.ok)
       throw appFailure(
@@ -267,5 +274,10 @@ export async function mintInstallationToken({
     identity: { mode: "github-app", login },
     slug,
     botId,
+    // The installation the token came from, as an Actions policy's actors name it (`scripts/onboard/policy.ts`).
+    installationId: installation.id as number,
+    ...(Number.isSafeInteger(installation.app_id)
+      ? { appId: installation.app_id as number }
+      : {}),
   };
 }

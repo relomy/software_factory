@@ -81,8 +81,8 @@ jobs:
             echo "Number is too long" >&2
             exit 1
           fi
-          # Which repositories and operations may be forwarded is decided from
-          # the registry after checkout, in "Resolve the forwarded repository".
+          # Whether the repository is served is decided after checkout, in
+          # "Prepare the forwarded request".
           case "$TARGET_REPO" in
             '')
               if [ -n "$LABEL_EVENT_ID" ]; then
@@ -105,33 +105,26 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - name: Resolve the forwarded repository
-        # Refuses a repository, operation or runner variable the registry
-        # (scripts/forwarded-repos.ts, from main) does not name. It uses only
-        # Node built-ins, so it runs before dependencies. The repository
-        # variables are configuration, not secrets.
-        id: resolved
-        if: inputs.target_repo != ''
-        env:
-          FORWARDED_VARS: ${{ toJSON(vars) }}
-        run: node scripts/forwarded-repos.ts >> "$GITHUB_OUTPUT"
       - name: Install dependencies
         run: npm run setup
       - name: Prepare the forwarded request
+        # Serves any repository the App is installed on whose default branch
+        # holds a valid .factory.json (ADR 0015); anything else fails this step
+        # before any GitHub write, with the reason in the step summary. Creates
+        # the standard checkout on the first request, then fetches and
+        # fast-forwards it, and outputs `consumed` and `checkout`
+        # (scripts/forwarded-request.ts).
         id: forwarded
         if: inputs.target_repo != ''
         env:
-          FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
-          FORWARDED_APP_KEY_FILE: ${{ steps.resolved.outputs.app_key_file }}
-          FORWARDED_APP_CLIENT_ID: ${{ steps.resolved.outputs.app_client_id }}
-          FORWARDED_APP_SLUG: ${{ steps.resolved.outputs.app_slug }}
+          # The App's key file path, client ID and slug: configuration, not
+          # credentials, as for the coordinator step.
+          FORWARDED_APP_KEY_FILE: ${{ vars.FACTORY_APP_KEY_FILE }}
+          FORWARDED_APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          FORWARDED_APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
         run: |
           export FACTORY_CODEX_HOME="$HOME/.local/share/software-factory/codex-home"
-          consumed=$(node scripts/forwarded-request.ts)
-          if [ "$consumed" != true ]; then
-            echo "The forwarded label request is not current or not eligible. No run started." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "consumed=$consumed" >> "$GITHUB_OUTPUT"
+          node scripts/forwarded-request.ts
       - name: Consume the request label
         id: consume
         if: github.event_name != 'workflow_dispatch'
@@ -162,7 +155,7 @@ jobs:
           APP_KEY_FILE: ${{ vars.FACTORY_APP_KEY_FILE }}
           APP_CLIENT_ID: ${{ vars.FACTORY_APP_CLIENT_ID }}
           APP_SLUG: ${{ vars.FACTORY_APP_SLUG }}
-          FORWARDED_CHECKOUT: ${{ steps.resolved.outputs.checkout }}
+          FORWARDED_CHECKOUT: ${{ steps.forwarded.outputs.checkout }}
           LANGFUSE_ENV_FILE: ${{ vars.FACTORY_LANGFUSE_ENV_FILE }}
           FACTORY_ACTIONS_SUMMARY: "1"
         run: |
