@@ -20,9 +20,12 @@ import { claimedByOthers } from "./test-inventory-head-claims.ts";
 import { selectMethods } from "./test-inventory-method.ts";
 import { functionGates } from "./test-inventory-function-gate.ts";
 import { movedMethods } from "./test-inventory-method-move.ts";
-import { labelOf } from "./test-inventory-pair-label.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
+import {
+  destinations,
+  headView,
+} from "./test-inventory-pairs/into-existing.ts";
 import { reexportsOf } from "./test-inventory-reexport.ts";
 import { Tally } from "./test-inventory-tally.ts";
 import {
@@ -62,6 +65,8 @@ export type PairSpec = {
   dropWrappers?: string[];
   /** Full-body methods moved and deleted (`--drop-method`); also in `symbols`. */
   dropMethods?: string[];
+  /** The head file exists at base (`--into-existing`); without a selection, its own code. */
+  intoExisting?: boolean;
 };
 
 export type PairSources = {
@@ -82,11 +87,12 @@ export type ProveOptions = {
 };
 
 export function proveMoves(
-  pairs: PairSpec[],
+  given: PairSpec[],
   sources: PairSources,
   options: ProveOptions = {}
 ): MoveProof {
-  guardBlockConflicts(pairs);
+  guardBlockConflicts(given);
+  const pairs = destinations(given, sources);
   // The text compared on the head side: as written, or stripped of its types.
   const prepared = new Map<string, HeadText | undefined>();
   const prepare = (path: string): HeadText | undefined => {
@@ -207,12 +213,15 @@ export function proveMoves(
       drops[index],
       head.parsed[0]
     );
-    const compared = compareMove(moved.side, head.side, {
+    const view = headView(pairs, index, head, claimed[index], baseOf);
+    const compared = compareMove(moved.side, view.side, {
       renames,
       lookup: choice !== undefined,
       elsewhere: [],
       declarationTargets: targets.get(pair.base) ?? new Map(),
       claimed: claimed[index],
+      movedIn: view.movedIn,
+      movedReads: view.movedReads,
     });
     const extraction = extractions[index];
     const settled = extraction ? settle(compared, extraction) : undefined;
@@ -221,13 +230,8 @@ export function proveMoves(
       ...moved.gate(final, settled?.gated),
       ...functionGates(final, choice?.statements ?? [], head.parsed[0]),
     ];
-    const result = advise(moved.merge(final), [head.prepared], new Set(gates));
-    run.add(
-      `pair ${index + 1}: ${labelOf(pair)} -> ${pair.head}`,
-      result,
-      [parsed],
-      head.parsed
-    );
+    const result = advise(moved.merge(final), [view.prepared], new Set(gates));
+    run.add(`${view.title} -> ${pair.head}`, result, [parsed], head.parsed);
   });
   // What a seam or split leaves behind is compared like what it moves.
   for (const [path, statements] of taken) {
@@ -290,5 +294,5 @@ export function proveMoves(
     );
   }
   const problems = accountForTests(pairs, sources.readBase, readHead);
-  return run.summary(problems, pairs.length);
+  return run.summary(problems, given.length);
 }

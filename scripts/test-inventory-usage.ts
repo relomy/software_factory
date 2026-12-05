@@ -1,5 +1,5 @@
 // The `--help` text of scripts/test-inventory.ts.
-export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]... [--drop-wrapper <Class>.<method>]... [--drop-method <Class>.<method>]...]... [paths or globs...]
+export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pure-move] [--strip-types] [--no-advisory] [--summary] [--pair <base>=<head> [--symbol <name>]... [--test <title>]... [--block "<function>: <first> .. <last>"]... [--drop-wrapper <Class>.<method>]... [--drop-method <Class>.<method>]... [--into-existing]]... [paths or globs...]
        node scripts/test-inventory.ts --preflight [--base <ref>] [--strip-types] --pair <base>=<head> [selections]...
   --base <ref>  ref to compare against (default origin/main)
   Test inventory: reports every lost, renamed, skipped or added test between base and
@@ -64,6 +64,23 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 --drop-wrapper"); the method may not also be a --symbol or a
                 --drop-wrapper. Comments directly before it leave with it.
                 Repeatable
+  --into-existing
+                with the preceding --pair, which needs a --symbol or --test (not
+                a --block): the head file already exists at the base ref, as when
+                a function moves into its only caller. The pair compares the
+                selections with the head statements of the same names, against
+                the head imports the moved code reads (an import that reaches a
+                name the moved code reads at another module fails). The rest of
+                the head file is compared with itself at the base ref, listed as
+                "existing code of <head>": every difference fails except an
+                added import or binding of a name the moved code reads and the
+                removed import of a moved symbol from the file it left (listed
+                as "moved-in import"). An added side-effect import, or an added
+                import or binding of any other name, fails as "import the move
+                does not read". Every --pair into that head
+                file needs the flag; a --pair <head>=<head> beside it, or the
+                head as the base of a --pair, is an error. Example: --pair
+                a.ts=b.ts --symbol check --into-existing
   --preflight   read the base ref only, before any head file exists: for the same
                 --pair, --symbol, --test, --block, --drop-wrapper and
                 --drop-method options, print per selection whether it resolves at

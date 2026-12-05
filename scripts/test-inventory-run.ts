@@ -57,6 +57,7 @@ export function runTestInventory(options: InventoryOptions): {
     renames: pair.renames,
     dropWrappers: pair.dropWrappers,
     dropMethods: pair.dropMethods,
+    intoExisting: pair.intoExisting,
   }));
   const pairResult =
     pairs.length > 0
