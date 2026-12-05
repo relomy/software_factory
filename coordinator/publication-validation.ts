@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createWorktree } from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
+import { diffBaseEnv } from "./diff-base.ts";
 import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
@@ -36,17 +37,6 @@ const mount = (path: string, readonly = false) => ({
 });
 const timeout = 10 * 60 * 1000;
 
-export function assertPublicationDestination(destination: string) {
-  if (!destination.includes("://")) return;
-  if (!URL.canParse(destination))
-    throw new Error("Publication validation requires a valid destination URL");
-  const url = new URL(destination);
-  if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
-    throw new Error(
-      "Publication validation requires a destination URL without embedded credentials or query parameters"
-    );
-}
-
 export async function validatePublication({
   sourcePath,
   home,
@@ -55,6 +45,7 @@ export async function validatePublication({
   ref,
   destination,
   setupCommands,
+  diffBase,
   diagnosticsDirectory,
   env,
   writerToken,
@@ -69,6 +60,7 @@ export async function validatePublication({
   ref: string;
   destination: string;
   setupCommands: string[];
+  diffBase?: string;
   diagnosticsDirectory?: string;
   env: NodeJS.ProcessEnv;
   writerToken?: string;
@@ -164,6 +156,8 @@ export async function validatePublication({
             GIT_TERMINAL_PROMPT: "0",
             UV_CACHE_DIR: cache,
             XDG_RUNTIME_DIR: xdgRuntime,
+            // Setup and the pre-push hook see the run's diff base as its sandboxes did; unset when unknown.
+            ...diffBaseEnv(diffBase),
           },
           mounts: [
             mount(cache),

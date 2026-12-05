@@ -6,11 +6,19 @@ import { realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
-import {
-  assertPublicationDestination,
-  validatePublication,
-} from "../publication-validation.ts";
+import { validatePublication } from "../publication-validation.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
+
+function assertPublicationDestination(destination: string) {
+  if (!destination.includes("://")) return;
+  if (!URL.canParse(destination))
+    throw new Error("Publication validation requires a valid destination URL");
+  const url = new URL(destination);
+  if (url.password || url.search || (url.username && url.protocol !== "ssh:"))
+    throw new Error(
+      "Publication validation requires a destination URL without embedded credentials or query parameters"
+    );
+}
 
 interface GitRunRepository {
   repositoryPath: string;
@@ -142,6 +150,7 @@ export function createGitPublisher({
       recovery = false,
       runRepository,
       setupCommands = [],
+      diffBase = undefined,
       onPush = undefined,
     }: {
       branch: string;
@@ -152,6 +161,7 @@ export function createGitPublisher({
       recovery?: boolean;
       runRepository?: GitRunRepository;
       setupCommands?: string[];
+      diffBase?: string;
       onPush?: () => Promise<void>;
     }) {
       if (!startingCommit)
@@ -199,6 +209,7 @@ export function createGitPublisher({
         ref,
         destination,
         setupCommands,
+        diffBase,
         diagnosticsDirectory,
         env: { ...process.env, ...env, ...access?.env },
         writerToken,

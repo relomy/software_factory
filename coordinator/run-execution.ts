@@ -44,7 +44,7 @@ export async function executeAdmittedRun(
     sourceIssue,
     stateDirectory,
   }: RunAdmission,
-  { options, commands, savedExecution, writers, reviewPullRequest }: RunInputs,
+  { options, commands, savedExecution, writers, ...inputs }: RunInputs,
   {
     createPhaseRunner,
     createActivityTracker,
@@ -76,6 +76,7 @@ export async function executeAdmittedRun(
         runId: lifecycle.runId,
         checksOnly: resumePublication,
         retry: retryEnded,
+        diffBase: inputs.diffBase,
       }
     );
   } catch (error) {
@@ -122,7 +123,7 @@ export async function executeAdmittedRun(
       startFromMain: startingCommit
         ? { repositoryPath: resolveRepositoryPath(options) }
         : undefined,
-      reviewPullRequest,
+      reviewPullRequest: inputs.reviewPullRequest,
       // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
       // the source repository (a legacy run's Sandcastle worktrees share its object store).
       hookGate:

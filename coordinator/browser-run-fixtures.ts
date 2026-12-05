@@ -25,6 +25,7 @@ import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { main, makePhaseRunner } from "./cli.ts";
 import { fakeGitHub, type FakePullRequest } from "./browser-run-github.ts";
 import {
+  diffBaseProbe,
   fakeFileSandbox,
   fakeWorktrees,
   type Agent,
@@ -85,7 +86,7 @@ type Dashboard = Awaited<ReturnType<typeof openDashboard>>;
 
 export async function withDashboard(
   body: (dashboard: Dashboard) => unknown,
-  { repository = "relomy/dk_dashboard" } = {}
+  { repository = "relomy/dk_dashboard", diffBaseProbes = false } = {}
 ) {
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "factory-browser-run-"))
@@ -93,7 +94,7 @@ export async function withDashboard(
   const home = process.env.HOME;
   try {
     process.env.HOME = join(root, "home");
-    await body(await openDashboard(root, repository));
+    await body(await openDashboard(root, repository, diffBaseProbes));
   } finally {
     process.env.HOME = home;
     await rm(root, { recursive: true, force: true });
@@ -102,7 +103,7 @@ export async function withDashboard(
 
 // A checkout whose origin reads as `repository` on GitHub and is a bare repository on disk, with browser tooling
 // provisioned under the private HOME. Each test makes one run in it.
-async function openDashboard(root: string, repository: string) {
+async function openDashboard(root: string, repository: string, probe: boolean) {
   const tools = join(
     root,
     "home/.local/share/software-factory/browser-tools/playwright-1.65.1"
@@ -110,6 +111,8 @@ async function openDashboard(root: string, repository: string) {
   await mkdir(join(tools, "node_modules/playwright"), { recursive: true });
   await mkdir(join(tools, "browsers"));
   await writeFile(join(tools, "node_modules/playwright/index.mjs"), "");
+  // With `probe`, setup and the checks each end in a command that prints the diff base it sees.
+  const probes = (kind: string) => (probe ? [diffBaseProbe(kind)] : []);
 
   const remote = join(root, `github.com/${repository}.git`);
   createScratchRepo(remote, { bare: true });
@@ -117,9 +120,12 @@ async function openDashboard(root: string, repository: string) {
   await writeFile(
     join(source, ".factory.json"),
     JSON.stringify({
-      setup: [": dashboard-setup"],
+      setup: [": dashboard-setup", ...probes("setup")],
       // Fails once the feature is there without its correction, and passes on the starting commit.
-      checks: ["test ! -f feature.txt || test -f fixed.txt"],
+      checks: [
+        "test ! -f feature.txt || test -f fixed.txt",
+        ...probes("check"),
+      ],
     })
   );
   git(source, "add", ".");
@@ -147,7 +153,11 @@ async function openDashboard(root: string, repository: string) {
   const paths = { root, stateDirectory };
   return {
     tools,
+    source,
     stateDirectory,
+    // Any other invocation, such as `run --task` and its `--resume-checks`, with the dashboard's run options.
+    run: (args: string[], script: RunScript = {}) =>
+      runCoordinator(paths, [...args, ...runOptions], script),
     // `run --issue`: implementation, checks, correction, draft publication and the review within the run.
     implement: (script: RunScript = {}) =>
       runCoordinator(paths, ["run", "--issue", "5", ...runOptions], script),
@@ -238,7 +248,7 @@ async function runCoordinator(
               env: gitChildEnv(),
             }).trim(),
           sandboxProvider: (options: SandboxOptions) => options,
-          createWorktree: fakeWorktrees(paths.root, (options, worktree) => {
+          createWorktree: fakeWorktrees((options, worktree) => {
             const sandbox = fakeFileSandbox({
               options,
               worktree,

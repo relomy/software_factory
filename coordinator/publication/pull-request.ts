@@ -2,6 +2,7 @@
 // create the draft pull request (ADR 0001 order), and the body of a reviewed one. Private to
 // `coordinator/publication.ts`, which re-exports these.
 
+import { diffBaseOfSavedRun, type SavedDiffBaseInputs } from "../diff-base.ts";
 import {
   pullRequestBody,
   runMarker,
@@ -51,6 +52,7 @@ interface PublicationGit {
     recovery?: boolean;
     runRepository?: PublicationRunRepository;
     setupCommands?: string[];
+    diffBase?: string;
     onPush?: () => Promise<void>;
   }) => Promise<unknown>;
 }
@@ -69,7 +71,8 @@ type PublishedPullRequest = {
   pullRequest?: PullRequest | null;
 };
 
-export interface PublishState {
+// Saved run state, not validated on load; `diffBaseOfSavedRun` reads `pullRequestReview` and accepts anything there.
+export interface PublishState extends SavedDiffBaseInputs {
   publication?: PublishedPullRequest;
   currentHead: string;
   startingCommit?: string;
@@ -143,6 +146,8 @@ export async function publishDraftPullRequest({
     ...(recovery ? { recovery } : {}),
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
+  // Validation re-runs setup with the diff base the run's sandboxes saw (none when it cannot be determined).
+  const runDiffBase = diffBaseOfSavedRun(state);
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });
   const marker = runMarker(task.id);
   let recoveredPullRequest;
@@ -213,6 +218,7 @@ export async function publishDraftPullRequest({
         : {}),
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
+      ...(state.runRepository && runDiffBase ? { diffBase: runDiffBase } : {}),
       ...(onPush ? { onPush } : {}),
     });
   }

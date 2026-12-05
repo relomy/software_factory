@@ -7,6 +7,7 @@ import type {
   MainRunDependencies,
   RunDependencies,
 } from "../cli-dependencies.ts";
+import { diffBaseOfSavedRun } from "../diff-base.ts";
 import { resolveExecutionInputs } from "../execution-inputs.ts";
 import {
   createRunWriters,
@@ -63,11 +64,13 @@ async function executeRun(
   });
   const { stateDirectory } = admitted;
 
-  const { commands, savedExecution } = await resolveExecutionInputs({
-    ...admitted,
-    options,
-    hostAccess,
-  });
+  const { commands, savedExecution, savedState } = await resolveExecutionInputs(
+    {
+      ...admitted,
+      options,
+      hostAccess,
+    }
+  );
 
   const writers = await createRunWriters({
     options,
@@ -93,6 +96,14 @@ async function executeRun(
       savedExecution,
       writers,
       reviewPullRequest: resolved.reviewPullRequest,
+      // A recovered run keeps the diff base its saved state implies; a new run passes what it will record: its
+      // starting commit (the task head) and, for a PR-head review, the comparison just resolved as its review record.
+      diffBase: diffBaseOfSavedRun({
+        startingCommit: savedState?.startingCommit ?? resolved.task.input.head,
+        pullRequestReview:
+          resolved.reviewPullRequest?.comparison ??
+          savedState?.pullRequestReview,
+      }),
     },
     execution
   );

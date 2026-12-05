@@ -25,8 +25,12 @@ The working files used by a factory task's model and checks. It belongs to the r
 _Avoid_: task worktree
 
 **Starting commit**:
-The commit a run is pinned to and measures against (`startingCommit` in run state; `baseCommit` in code and prompt arguments). For `run --issue` it is the `main` tip at run start, for a task file its `input.head`, and for `--review-pr` the pull request's current head. Setup and check commands, the baseline and the hook gate all use it.
+The commit a run is pinned to and measures against (`startingCommit` in run state; `baseCommit` in code and prompt arguments). For `run --issue` it is the `main` tip at run start, for a task file its `input.head`, and for `--review-pr` the pull request's current head. Setup and check commands, the baseline and the hook gate all use it. It is also the run's **diff base**, except on `--review-pr` runs, where the two differ.
 _Avoid_: base commit, base head (`baseCommit` is the code and prompt identifier only)
+
+**Diff base**:
+The commit a run's change is measured from. For an implementation run it is the starting commit. For a `--review-pr` run it is the merge-base of the pull request head and its target branch tip, so commits the target branch gained after the pull request branched are not counted as the pull request's own. It is one commit for the whole run, and a run may have none.
+_Avoid_: base commit (the starting commit's code identifier), target tip
 
 **Task branch**:
 The branch the run commits its work on. Implementation runs derive it from the task ID as `factory/<task id>`; other runs take it from `--branch`.

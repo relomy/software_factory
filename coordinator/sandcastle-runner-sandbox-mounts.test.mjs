@@ -11,6 +11,7 @@ import {
   nativeRunner,
 } from "./sandcastle-runner-native-fixtures.ts";
 
+// The exact keys below also show that a runner with no diff base leaves FACTORY_DIFF_BASE unset.
 test("fixture: the sandbox env keeps the uv cache and the runtime mount but sets no Python project environment", () => {
   const options = nativeSandboxOptions({
     codexHome: "/task/codex-home",
@@ -46,6 +47,74 @@ test("fixture: every scope gets the same XDG_RUNTIME_DIR inside the task runtime
   assert.equal(scopes[0].env.XDG_RUNTIME_DIR, "/task/runtime/xdg-runtime");
   assert.equal(scopes[1].env.XDG_RUNTIME_DIR, scopes[0].env.XDG_RUNTIME_DIR);
   assert.deepEqual(scopes[1].env, scopes[0].env);
+});
+
+test("fixture: commands in the model, checks, baseline and review sandboxes see the runner's diff base, a full SHA, as FACTORY_DIFF_BASE", async () => {
+  const fixture = await nativeFixture();
+  try {
+    const opened = [];
+    // Answers the runner's own probes and runs the commands under test with the env its sandbox was opened with, as
+    // the native provider does.
+    const sandboxFor = (options) => ({
+      async exec(command) {
+        if (command === "git rev-parse HEAD")
+          return { exitCode: 0, stdout: `${fixture.head}\n`, stderr: "" };
+        if (!command.includes("FACTORY_DIFF_BASE"))
+          return {
+            exitCode: 0,
+            stdout: command.startsWith("git") ? "" : "[]",
+            stderr: "",
+          };
+        const result = spawnSync("sh", ["-c", command], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH, ...options.env },
+        });
+        return {
+          exitCode: result.status,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        };
+      },
+      async close() {},
+    });
+    const runner = nativeRunner(
+      fixture,
+      async (options) => {
+        const sandbox = sandboxFor(options.sandbox.options);
+        opened.push(sandbox);
+        return sandbox;
+      },
+      [],
+      { diffBase: fixture.head }
+    );
+    await runner.open();
+    const seen = async (sandbox) =>
+      (await sandbox.exec('printf %s "$FACTORY_DIFF_BASE"')).stdout;
+    const model = await seen(opened[0]);
+    const checks = await runner.taskSandboxes.withChecks(seen);
+    const baseline = await runner.taskSandboxes.withBaselineChecks(
+      fixture.head,
+      seen
+    );
+    const review = await runner.taskSandboxes.withReviewSandbox(
+      (options) => options,
+      seen
+    );
+    assert.equal(opened.length, 4);
+    assert.match(fixture.head, /^[a-f0-9]{40}$/);
+    assert.deepEqual(
+      { model, checks, baseline, review },
+      {
+        model: fixture.head,
+        checks: fixture.head,
+        baseline: fixture.head,
+        review: fixture.head,
+      }
+    );
+    await runner.close();
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 });
 
 test("fixture: preparing the check environment on a Node-only worktree runs no python and returns the private temp root", async () => {

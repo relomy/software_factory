@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { diffBaseEnv } from "./diff-base.ts";
 import { containsPath } from "./run-repository.ts";
 
 // The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
@@ -50,10 +51,14 @@ export function nativeSandboxOptions({
   sourceGitEnv = {},
   originalSourcePath,
   originalSourceCommonDirectory,
+  diffBase = "",
 }) {
   const options = {
     env: {
       ...sourceGitEnv,
+      // The run's diff base, one constant per run, so every scope gets the same value; unset when the run has none.
+      // See docs/coordinator/target-repos.md.
+      ...diffBaseEnv(diffBase),
       ...(codexHome ? { CODEX_HOME: codexHome } : {}),
       UV_CACHE_DIR: cacheDirectory,
       XDG_RUNTIME_DIR: xdgRuntimeDirectory(runtimeDirectory),

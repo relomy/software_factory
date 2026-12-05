@@ -1,6 +1,7 @@
 // Fake Sandcastle worktrees and sandboxes over real git worktrees: commands run for real in the worktree, except the
 // few that need Seatbelt, a browser or zsh. Not a test file.
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ExecResult, SandboxOptions } from "./browser-review-fixtures.ts";
 import { gitChildEnv } from "./git-env.ts";
@@ -13,6 +14,10 @@ export type Agent = (
 ) => Promise<{ stdout: string; commits: { sha: string }[] }>;
 
 const ok = (stdout = ""): ExecResult => ({ exitCode: 0, stdout, stderr: "" });
+
+// A setup or check command that prints the diff base it sees; a fake sandbox records the line in `diffBaseProbes`.
+export const diffBaseProbe = (kind: string) =>
+  `printf '${kind} sees FACTORY_DIFF_BASE=%s\\n' "$FACTORY_DIFF_BASE"`;
 
 const head = (worktree: string) =>
   execFileSync("git", ["-C", worktree, "rev-parse", "HEAD"], {
@@ -37,6 +42,8 @@ export function fakeFileSandbox({
     setUpAt: undefined as string | undefined,
     ran: [] as string[],
     prompts: [] as Record<string, string>[],
+    // What each `<kind> sees FACTORY_DIFF_BASE=<value>` probe command printed here, in order.
+    diffBaseProbes: [] as { kind: string; value: string }[],
     closed: false,
     async exec(command: string): Promise<ExecResult> {
       if (command.includes("FACTORY_BROWSER_READY")) return startup();
@@ -44,11 +51,16 @@ export function fakeFileSandbox({
       if (command.startsWith("node -e")) return ok("[]");
       if (command.includes("dashboard-setup")) sandbox.setUpAt = head(worktree);
       if (command.includes("feature.txt")) sandbox.ran.push("checks");
+      // A command sees the env its sandbox was opened with, as under the native provider.
       const result = spawnSync("sh", ["-c", command], {
         cwd: worktree,
         encoding: "utf8",
-        env: gitChildEnv(),
+        env: gitChildEnv({ ...process.env, ...options.env }),
       });
+      for (const [, kind = "", value = ""] of result.stdout.matchAll(
+        /^(\w+) sees FACTORY_DIFF_BASE=(.*)$/gmu
+      ))
+        sandbox.diffBaseProbes.push({ kind, value });
       return {
         exitCode: result.status ?? 1,
         stdout: result.stdout,
@@ -76,11 +88,11 @@ export function fakeFileSandbox({
 export type FileSandbox = ReturnType<typeof fakeFileSandbox>;
 
 // What the runner asks Sandcastle for: a worktree of the run's repository on a branch, made at `baseBranch` if new.
+// As Sandcastle does, it lives in that repository's `.sandcastle/worktrees/` in a folder named for the branch, and a
+// later run (a recovery) reuses the one that already holds the branch.
 export function fakeWorktrees(
-  root: string,
   open: (options: SandboxOptions, worktree: string) => FileSandbox
 ) {
-  let count = 0;
   return async ({
     cwd,
     branchStrategy: { branch, baseBranch },
@@ -88,19 +100,24 @@ export function fakeWorktrees(
     cwd: string;
     branchStrategy: { branch: string; baseBranch: string };
   }) => {
-    const worktreePath = join(root, `worktree-${++count}`);
+    const worktreePath = join(
+      cwd,
+      ".sandcastle/worktrees",
+      branch.replaceAll("/", "-")
+    );
     const exists =
       spawnSync("git", ["-C", cwd, "rev-parse", "--verify", "-q", branch], {
         env: gitChildEnv(),
       }).status === 0;
-    git(
-      cwd,
-      "worktree",
-      "add",
-      ...(exists
-        ? [worktreePath, branch]
-        : ["-b", branch, worktreePath, baseBranch])
-    );
+    if (!existsSync(worktreePath))
+      git(
+        cwd,
+        "worktree",
+        "add",
+        ...(exists
+          ? [worktreePath, branch]
+          : ["-b", branch, worktreePath, baseBranch])
+      );
     return {
       worktreePath,
       close: async () => {},

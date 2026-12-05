@@ -44,6 +44,33 @@ Failures:
 - Checks or baseline sandbox failures stop setup before any check command runs. The failed result has one finding that begins with `setup exited with code N: <command>` or `setup timed out after Nms: <command>`, followed by the hint when present or the captured output when available. The structured `setupFailure` carries `command`, `exitCode`, `timedOut`, `output`, and optional `timeoutMs` and `hint`. Attribution treats `setup` as a pseudo-check and reads `setupFailure` for `baseline-setup-failed` evidence. See [check attribution](run-lifecycle.md#check-attribution).
 - When setup recognizes a uv Git fetch failure for an origin without a prepared input, it adds a safe `hint` and stores an empty `output` in `setupFailure`. Setup findings, run reports and publication setup errors show that hint with the command and its outcome. Failures for prepared origins retain the usual output.
 
+## The diff base (`FACTORY_DIFF_BASE`)
+
+Every setup and check command in a sandbox (model, checks, baseline and review), and every setup command that publication validation re-runs, sees `FACTORY_DIFF_BASE`, the full SHA of the run's **diff base** ([GLOSSARY.md](../../GLOSSARY.md)), the commit the run's change is measured from. The run repository has no remote, so `origin/main` never resolves there; use this variable where CI compares against a base (`git diff "$FACTORY_DIFF_BASE"...HEAD`).
+
+| Run kind                                | `FACTORY_DIFF_BASE`                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `run --issue`, `run --task`             | the starting commit                                                                                                                                    |
+| `run --review-pr`                       | the merge-base of the pull request head and its target branch tip, the base the review compares against; never the PR head (the starting commit there) |
+| `--resume-checks`, publication recovery | the same value as the run it recovers: a review run's saved merge-base (unset when that is unknown), otherwise the saved or task-file starting commit  |
+
+- It is one value for the whole run: the same in every sandbox, on every correction attempt and on `--resume-checks`. On an implement run the baseline's diff against it is empty; on a review run it is the pull request's own change.
+- When the factory cannot determine it, the variable is unset, never guessed, and the run continues. A repository that needs it opts in with `${FACTORY_DIFF_BASE:?}`, so a missing value fails the command loudly instead of letting a check pass without checking anything:
+
+```json
+{
+  "checks": [
+    "base=${FACTORY_DIFF_BASE:?} && QUALITY_BASE_REF=$base bin/check-quality.sh"
+  ]
+}
+```
+
+- Publication validation, which re-runs setup in its own Seatbelt validation repository ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)), sets it too, to the value the run's sandboxes saw, so a setup command that requires it passes there as it did in the sandboxes. The repository's pre-push hook runs in that same environment and sees it as well. A run with no determinable value publishes without it.
+- The hook gate runs repository hooks, not `.factory.json` commands, and never sets it.
+- The model's agent sees the variable too, as it sees the starting commit in its prompt.
+- Internal, not a contract: the attribution baseline branch (`<task branch>-baseline`) and the detached checkout at the run repository's root. Their names and existence may change without notice; read `FACTORY_DIFF_BASE` instead.
+- A repository that does not reference the variable behaves exactly as before.
+
 ## Package managers
 
 A source repository may use any package manager; its `setup` is its own command and the factory does not read its lockfile.

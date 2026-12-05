@@ -185,6 +185,7 @@ export async function makePhaseRunner(
   const { sandcastleRunner } = await import("./browser-review-runner.ts");
   return sandcastleRunner(options, stateDirectory, {
     task,
+    diffBase: correlation.diffBase,
     repositoryPath: options.repositoryPath,
     branch: options.branch,
     model: options.model,
