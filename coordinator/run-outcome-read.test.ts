@@ -7,9 +7,12 @@ import {
   retryEligibilityOf,
   type EndStatus,
   type RetryEligibility,
-  type SavedStatus,
 } from "./run-outcome-read.ts";
 import type { RunEnd } from "./run-outcome.ts";
+import {
+  listsEverySavedStatus,
+  SAVED_STATUSES,
+} from "./saved-status-fixture.ts";
 
 /** What the readers ask of an outcome: its exit code and the three facts. */
 interface Expected {
@@ -237,24 +240,9 @@ for (const [name, record] of [
   });
 }
 
-// Every status a saved record can hold. The type checks keep the list and `SavedStatus` equal, keep every status
-// `finish` writes an End status and keep `running` and `published` out of `EndStatus`; the test keeps each listed status
-// recognised.
-const SAVED = [
-  "running",
-  "published",
-  "human-review",
-  "needs-human",
-  "checks-failed",
-  "failed",
-  "triage",
-  "readiness-complete",
-] as const satisfies readonly SavedStatus[];
-const listsEverySavedStatus: [
-  Exclude<SavedStatus, (typeof SAVED)[number]>,
-] extends [never]
-  ? true
-  : false = true;
+// The type checks keep the shared list of saved statuses and `SavedStatus` equal (`listsEverySavedStatus`), keep every
+// status `finish` writes an End status and keep `running` and `published` out of `EndStatus`; the test keeps each listed
+// status recognised.
 const finishWritesEndStatuses: RunEnd[0] extends EndStatus ? true : false =
   true;
 const endStatusExcludesUnended: [
@@ -267,6 +255,6 @@ test("every status a saved record can hold is a recognised run outcome", () => {
   assert.ok(
     listsEverySavedStatus && finishWritesEndStatuses && endStatusExcludesUnended
   );
-  for (const status of SAVED)
+  for (const status of SAVED_STATUSES)
     assert.notEqual(readRunOutcome({ status }).status, "unrecognized", status);
 });

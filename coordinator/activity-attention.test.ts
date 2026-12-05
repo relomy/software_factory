@@ -2,20 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { issueNeedsAttention } from "./activity.ts";
+import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 
 // Every status a saved record can hold, plus one this code does not know and a record with none.
-const SAVED_STATUSES = [
-  "running",
-  "published",
-  "human-review",
-  "needs-human",
-  "checks-failed",
-  "failed",
-  "triage",
-  "readiness-complete",
-  "not-a-status",
-  undefined,
-];
+const SAVED_STATUSES = [...SAVED_AND_UNRECOGNIZED_STATUSES, undefined];
 
 test("a managed issue needs attention for exactly the ends the operator must act on", () => {
   const attention = SAVED_STATUSES.filter((status) =>

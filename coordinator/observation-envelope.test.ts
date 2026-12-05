@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createObserver } from "./observation.mjs";
 import { facts, metadata, spansIn } from "./observation-fixture.ts";
 import type { Envelope } from "./observation-fixture.ts";
+import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 
 test("a later invocation supplies the missing root without replaying children", async () => {
   const bodies: Envelope[] = [];
@@ -196,15 +197,7 @@ test("a span carries error status for exactly the unsuccessful ends", async () =
     "started",
     "completed",
     "unknown",
-    "running",
-    "published",
-    "human-review",
-    "needs-human",
-    "checks-failed",
-    "failed",
-    "triage",
-    "readiness-complete",
-    "not-a-status",
+    ...SAVED_AND_UNRECOGNIZED_STATUSES,
   ];
   const errored: string[] = [];
   for (const outcome of outcomes) {

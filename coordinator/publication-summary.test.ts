@@ -11,6 +11,7 @@ import {
   retainedPublicationCommit,
 } from "./publication-summary.ts";
 import { initializeRunRepository } from "./run-repository.ts";
+import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 import {
   createScratchRepo,
   git,
@@ -177,17 +178,7 @@ test("only a human-review end is summarized as completed, with the pull request 
     reasonKind?: string;
   };
   // Every status a saved record can hold, and one this code does not know.
-  const statuses = [
-    "running",
-    "published",
-    "human-review",
-    "needs-human",
-    "checks-failed",
-    "failed",
-    "triage",
-    "readiness-complete",
-    "not-a-status",
-  ];
+  const statuses = SAVED_AND_UNRECOGNIZED_STATUSES;
   const stoppedInChecks = { stoppedAt: "checks", next: INSPECT_LOG };
   for (const status of statuses) {
     const saved: Saved = { status, failedPhase: "checks" };

@@ -1,20 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  exitCodeOf,
-  readRunOutcome,
-  type EndStatus,
-} from "./run-outcome-read.ts";
-
-const END_STATUSES = [
-  "human-review",
-  "needs-human",
-  "checks-failed",
-  "failed",
-  "triage",
-  "readiness-complete",
-] as const satisfies readonly EndStatus[];
+import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
+import { END_STATUSES } from "./saved-status-fixture.ts";
 
 // The End status rows of the README's exit-code table: each exit code with the statuses its row names in backticks.
 // Exit 4 is a refused Review request, which has no saved record, so its row is not an End status row.
