@@ -1,7 +1,7 @@
-// Every needs-human reason kind has a decided retry treatment: whether it is a retry basis (`retry.ts`), and whether
-// the retry report and Actions summary name it (`retry-text.ts`). Neither module switches over `ReasonKind`, so the
-// tables below are typed by it: a new kind fails typecheck here until both are decided, and the tests hold the modules
-// to it.
+// Every needs-human reason kind has a decided retry treatment: whether it is a retry basis, and whether the retry
+// report and Actions summary name it (`retry-text.ts`). The run outcome (`run-outcome-read.ts`) decides the basis, so a
+// new kind fails typecheck there; these tests hold retry to it through its entry point. Retry text does not switch over
+// `ReasonKind`, so its table is typed by it: a new kind fails typecheck here until its wording is decided.
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReasonKind } from "./reason-kind.ts";
@@ -10,13 +10,13 @@ import { closedRetryFacts, retryReportLines } from "./retry-text.ts";
 
 // `invalid-pr-text` is a basis only where it can end a run that is retryable at all: at implementation time. A
 // reviewer's invalid PR text reached review, which refuses a retry first (below).
-const RETRY_BASIS = {
+const RETRY_BASIS: Readonly<Record<string, string | null>> = {
   question: "question",
   blocked: "blocked",
   "correction-exhausted": null,
   "invalid-pr-text": "invalid-pr-text",
   "invalid-result": null,
-} satisfies Record<ReasonKind, string | null>;
+};
 
 const RETRY_TEXT_REASON = {
   question: "question",
