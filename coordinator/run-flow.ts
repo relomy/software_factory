@@ -131,13 +131,6 @@ export async function runFlow({
     while (true) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const checks = await attributedChecks(state.currentHead);
-      if (checks.result === "question") {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "question",
-          questions: checks.questions,
-        });
-      }
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const step = await correctIfNeeded(checks);
       if (step?.ended) return step.ended;

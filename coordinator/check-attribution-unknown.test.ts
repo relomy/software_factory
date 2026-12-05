@@ -90,21 +90,6 @@ test("an unknown failure says the baseline re-run threw, with the error", async 
   });
 });
 
-test("an unknown failure says the baseline re-run asked a question", async () => {
-  const { runner } = fakeRunner({
-    [head]: failed("check-01 exited with code 1"),
-    [base]: { result: "question", questions: ["?"] },
-  });
-  const checks = await runChecksAndAttribute(
-    { head, baseCommit: base },
-    { runner }
-  );
-  assert.deepEqual(unknownFailure(checks), {
-    reason: "baseline-question",
-    evidence: { commit: base },
-  });
-});
-
 test("an unknown failure says there is no baseline when the head is the starting commit", async () => {
   const { runner } = fakeRunner({
     [base]: failed("check-01 exited with code 1"),

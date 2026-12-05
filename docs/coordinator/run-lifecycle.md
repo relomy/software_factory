@@ -55,6 +55,7 @@ Pull request text, with writers enabled:
 - When any check fails, the checks re-run once on the starting commit (memoized for the rest of the run) and each failure is labelled. Attribution values are defined in [GLOSSARY.md](../../GLOSSARY.md#phases-and-checks).
 - A check that fails differently on the two commits is still `pre-existing`.
 - Labels come from check results only, never from model text.
+- A checks result is `passed` or `failed`. Any other result, at the head or on the baseline, is a runner bug: it is refused as malformed and the run ends `failed`.
 
 Baseline run:
 
@@ -68,7 +69,6 @@ Each `unknown` failure carries one `reason`:
 | `reason`                | meaning                                                                                 | `evidence`                                                           |
 | ----------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `baseline-error`        | the re-run on the starting commit threw                                                 | `{ commit, message }`                                                |
-| `baseline-question`     | the re-run asked a question                                                             | `{ commit }`                                                         |
 | `no-baseline`           | `head` is the starting commit, so there is nothing to compare with (e.g. `--review-pr`) | `{ commit }`                                                         |
 | `baseline-setup-failed` | setup failed on the starting commit, so no check ran there                              | `{ commit, command, exitCode }` (or `timedOutAfterMs` for a timeout) |
 

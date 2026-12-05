@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -63,12 +63,35 @@ test("an implementation question ends needs-human with reason kind question", as
   assert.equal(state.reasonKind, "question");
 });
 
-test("a checks question ends needs-human with reason kind question", async () => {
-  const state = await endedState((phase) =>
-    phase === "checks" ? question : undefined
-  );
-  assert.equal(state.status, "needs-human");
-  assert.equal(state.reasonKind, "question");
+// Checks pass or fail. A checks runner that returns a question is refused like any malformed runner result: the run
+// ends failed, never needs-human.
+test("a checks runner that returns a question is refused as malformed, and the run ends failed", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-reason-kind-"));
+  try {
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "implementation") return implemented("3".repeat(40));
+            return question;
+          },
+        },
+        stateDirectory,
+        { coordinatorIdentity }
+      ),
+      { message: "Unsupported checks result: question" }
+    );
+    const saved = JSON.parse(
+      await readFile(join(stateDirectory, `${task.id}.json`), "utf8")
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(saved.failedPhase, "checks");
+    assert.equal(saved.reasonKind, undefined);
+    assert.equal(saved.questions, undefined);
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
 });
 
 test("a correction question ends needs-human with reason kind question", async () => {

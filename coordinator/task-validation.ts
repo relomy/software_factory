@@ -54,7 +54,7 @@ export function stoppedForHuman<T extends { result: string }>(
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
 const ENGINE_RESULTS: Record<string, string[]> = {
   review: ["reviewed", "approved", "blocking", "question", "blocked"],
-  checks: ["passed", "failed", "question"],
+  checks: ["passed", "failed"],
 };
 
 export function normalizeResult(
@@ -86,9 +86,6 @@ export function normalizeResult(
               { allowEmpty: true }
             ),
           }
-        : {}),
-      ...(value.result === "question"
-        ? { questions: requireStrings(value.questions, "check questions") }
         : {}),
     };
   }

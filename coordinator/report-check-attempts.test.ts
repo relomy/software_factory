@@ -157,11 +157,6 @@ test("an unknown failure is reported in plain words with its reason and evidence
       "the re-run on the starting commit 1111111 failed to complete (worktree creation failed)",
     ],
     [
-      "baseline-question",
-      { commit },
-      "the re-run on the starting commit 1111111 asked a question instead of finishing",
-    ],
-    [
       "no-baseline",
       { commit },
       "the head is the starting commit 1111111, so there is no baseline to compare with",
@@ -181,4 +176,14 @@ test("a recorded unknown attribution without a reason still reports as unknown",
   delete state.checkAttempts[0]!.attribution[0]!.evidence;
   const body = buildRunReport(state);
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
+});
+
+// Checks no longer return a question, so no run records `baseline-question`; a record saved before reads as one with
+// no reason.
+test("a recorded baseline-question reason reports as unknown with no reason", () => {
+  const body = buildRunReport(
+    unknownState("baseline-question", { commit: "1".repeat(40) })
+  );
+  assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
+  assert.doesNotMatch(body, /asked a question/u);
 });
