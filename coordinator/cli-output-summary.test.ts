@@ -258,9 +258,10 @@ test("a fixture run has no worktree to clean up", () => {
   assert.equal(summary.cleanupCommand, null);
 });
 
-test("the ended-run summary's blocker is the blocked end's own, else the implementation's", () => {
+test("the ended-run summary's blocker is the end's own, and the implementation's only for a record without the field", () => {
   interface Blockers {
-    blocker?: string;
+    reasonKind: "blocked" | "question";
+    blocker?: string | null;
     implementationReport?: { blocker: string };
   }
   const ended = { taskId: "blocked-task", status: "needs-human" };
@@ -268,10 +269,25 @@ test("the ended-run summary's blocker is the blocked end's own, else the impleme
     describeEndedRun({ state: { ...ended, ...state }, stateDirectory: "/s" })
       .blocker;
   const implementationReport = { blocker: "Implementation blocker." };
+  for (const reasonKind of ["blocked", "question"] as const)
+    assert.equal(
+      blockerOf({
+        reasonKind,
+        blocker: "Correction blocker.",
+        implementationReport,
+      }),
+      "Correction blocker.",
+      reasonKind
+    );
+  // A question that gave no blocker saves null, which is not replaced by an earlier phase's blocker.
   assert.equal(
-    blockerOf({ blocker: "Correction blocker.", implementationReport }),
-    "Correction blocker."
+    blockerOf({ reasonKind: "question", blocker: null, implementationReport }),
+    null
   );
-  assert.equal(blockerOf({ implementationReport }), "Implementation blocker.");
-  assert.equal(blockerOf({}), null);
+  // A record saved before ends kept their own blocker has no field.
+  assert.equal(
+    blockerOf({ reasonKind: "question", implementationReport }),
+    "Implementation blocker."
+  );
+  assert.equal(blockerOf({ reasonKind: "question" }), null);
 });
