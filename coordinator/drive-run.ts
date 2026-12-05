@@ -7,7 +7,10 @@ import { makeCheckCorrection } from "./check-correction.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import { runFlow } from "./run-flow.ts";
 import { makeFinalReview, makePublish } from "./review-publication.ts";
-import type { PhaseExecutionScope } from "./phase-execution-types.ts";
+import type {
+  PhaseCall,
+  PhaseExecutionScope,
+} from "./phase-execution-types.ts";
 import type {
   PhaseRunner,
   RunTaskInput,
@@ -143,7 +146,7 @@ export async function driveRun({
     publication,
     initializeRunRepository,
     recordRunRepository,
-    phase,
+    phase: phase as PhaseCall,
     acceptOnce,
     attributedChecks,
     correct,

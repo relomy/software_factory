@@ -66,51 +66,8 @@ export function normalizeResult(
     allowedResults: ENGINE_RESULTS[phase],
   });
   if (shapeError) throw new Error(shapeError);
-  if (phase === "implementation" || phase === "correction") {
-    const narrative = {
-      ...(typeof value.summary === "string" && value.summary
-        ? { summary: value.summary }
-        : {}),
-      ...(Array.isArray(value.choices) && value.choices.length
-        ? { choices: requireStrings(value.choices, `${phase} choices`) }
-        : {}),
-      ...(typeof value.blocker === "string" && value.blocker
-        ? { blocker: value.blocker }
-        : {}),
-    };
-    const stop = humanStopOf(phase, value);
-    if (stop) {
-      return {
-        ...stop,
-        // A question or blocker may follow edits; the head then records the edited commit.
-        ...(value.head !== undefined
-          ? { head: requireHead(value.head, `${phase} head`) }
-          : {}),
-        ...narrative,
-        ...(typeof value.diffSummary === "string" && value.diffSummary
-          ? { diffSummary: value.diffSummary }
-          : {}),
-      };
-    }
-    const head = requireHead(value.head, `${phase} head`);
-    let pullRequestText = {};
-    if (phase === "implementation" && requirePullRequest) {
-      // Invalid PR text is the model's own mechanical error, not a decision: the run flow ends it `invalid-pr-text`.
-      try {
-        pullRequestText = requirePullRequestText(value);
-      } catch (error) {
-        pullRequestText = {
-          prTextError: error instanceof Error ? error.message : String(error),
-        };
-      }
-    }
-    return {
-      result: "implemented",
-      head,
-      ...pullRequestText,
-      ...narrative,
-    };
-  }
+  if (phase === "implementation" || phase === "correction")
+    return normalizeChange(phase, value, { requirePullRequest });
   if (phase === "checks") {
     return {
       result: value.result,
@@ -135,6 +92,81 @@ export function normalizeResult(
         : {}),
     };
   }
+  return normalizeReview(phase, value);
+}
+
+/** The model's own account of an implementation or correction, as the engine keeps it. */
+interface ChangeNarrative {
+  summary?: string;
+  choices?: string[];
+  blocker?: string;
+  diffSummary?: string;
+}
+
+/** A normalized implementation or correction result: a human stop, a committed change, or (an implementation that
+ * needs PR text) a committed change whose PR text failed validation, which the run flow ends `invalid-pr-text`. */
+export type ChangeResult = ChangeNarrative &
+  (
+    | (HumanStopResult & { head?: string })
+    | { result: "implemented"; head: string; prTitle?: string; prBody?: string }
+    | { result: "invalid-pr-text"; head: string; prTextError: string }
+  );
+
+function normalizeChange(
+  phase: "implementation" | "correction",
+  value: { result: string; [key: string]: unknown },
+  { requirePullRequest }: { requirePullRequest: boolean }
+): ChangeResult {
+  const narrative = {
+    ...(typeof value.summary === "string" && value.summary
+      ? { summary: value.summary }
+      : {}),
+    ...(Array.isArray(value.choices) && value.choices.length
+      ? { choices: requireStrings(value.choices, `${phase} choices`) }
+      : {}),
+    ...(typeof value.blocker === "string" && value.blocker
+      ? { blocker: value.blocker }
+      : {}),
+  };
+  const stop = humanStopOf(phase, value);
+  if (stop) {
+    return {
+      ...stop,
+      // A question or blocker may follow edits; the head then records the edited commit.
+      ...(value.head !== undefined
+        ? { head: requireHead(value.head, `${phase} head`) }
+        : {}),
+      ...narrative,
+      ...(typeof value.diffSummary === "string" && value.diffSummary
+        ? { diffSummary: value.diffSummary }
+        : {}),
+    };
+  }
+  const head = requireHead(value.head, `${phase} head`);
+  if (phase !== "implementation" || !requirePullRequest)
+    return { result: "implemented", head, ...narrative };
+  // Invalid PR text is the model's own mechanical error, not a decision: the run flow ends it `invalid-pr-text`.
+  try {
+    return {
+      result: "implemented",
+      head,
+      ...requirePullRequestText(value),
+      ...narrative,
+    };
+  } catch (error) {
+    return {
+      result: "invalid-pr-text",
+      head,
+      prTextError: error instanceof Error ? error.message : String(error),
+      ...narrative,
+    };
+  }
+}
+
+function normalizeReview(
+  phase: string,
+  value: { result: string; [key: string]: unknown }
+) {
   if (
     phase === "review" &&
     (value.result === "reviewed" ||

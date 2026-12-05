@@ -24,6 +24,7 @@ interface SetupFailure {
 interface StatusExplanationState extends UnusableResultState {
   status?: string;
   reasonKind?: ReasonKind | null;
+  reasonPhase?: string | null;
   reason?: string | null;
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;
@@ -146,11 +147,11 @@ function neutralNeedsHumanLines(_kind: never) {
 
 const NEEDS_HUMAN = "This run stopped and needs a human.";
 
-// Invalid PR text from the implementation (the run ends on that phase, before any draft) or from a reviewer's commit
-// (the run ends on the review, after the draft). A record saved before implementation ends used this kind is a review's.
+// Invalid PR text from the implementation (before any draft) or from a reviewer's commit (after the draft), by the phase
+// the end saved. A record saved before ends named that phase came from a reviewer's commit, the only producer then.
 function invalidPrTextLines(state: StatusExplanationState) {
   const detail = `Detail: ${state.reason ?? "no detail was recorded"}`;
-  if (state.history?.at(-1)?.phase === "implementation")
+  if (state.reasonPhase === "implementation")
     return [
       "The pull request title or body the implementation returned was missing or unusable.",
       detail,

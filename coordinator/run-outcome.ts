@@ -9,6 +9,8 @@ import type { SetupFailure } from "./sandbox-setup.ts";
 /** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`). */
 export interface EndDetails {
   reasonKind?: ReasonKind;
+  // The phase whose output caused an `invalid-pr-text` end; a record saved before this field came from a review.
+  reasonPhase?: "implementation" | "review";
   reason?: string;
   questions?: string[];
   blocker?: string | null;

@@ -128,6 +128,7 @@ export function makeFinalReview({
         await persist(statePath, state);
         return await finish(statePath, state, "needs-human", {
           reasonKind: "invalid-pr-text",
+          reasonPhase: "review",
           reason: review.prTextError
             ? `Review commit changed the pull request but returned invalid PR body: ${review.prTextError}`
             : "Review commit changed the pull request but omitted prBody; provide an updated pull request body before publication",

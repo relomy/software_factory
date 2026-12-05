@@ -3,7 +3,7 @@
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { requireHead, stoppedForHuman } from "./task-validation.ts";
+import { stoppedForHuman, type ChangeResult } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.ts";
@@ -103,20 +103,6 @@ export async function runFlow({
         ...(diffSummary ? { diffSummary } : {}),
         edited: implementation.head !== undefined || Boolean(diffSummary),
       };
-      if (implementation.prTextError) {
-        state.currentHead = requireHead(
-          implementation.head,
-          "implementation head"
-        );
-        return await finish(statePath, state, "needs-human", {
-          reasonKind: "invalid-pr-text",
-          reason: implementation.prTextError,
-        });
-      }
-      if (implementation.result === "implemented") {
-        state.prTitle = implementation.prTitle;
-        state.prBody = implementation.prBody;
-      }
       if (stoppedForHuman(implementation)) {
         if (implementation.head) state.currentHead = implementation.head;
         return await finish(
@@ -126,10 +112,19 @@ export async function runFlow({
           humanStop(implementation)
         );
       }
-      state.currentHead = requireHead(
-        implementation.head,
-        "implementation head"
-      );
+      // Both remaining kinds carry the commit `normalizeResult` validated.
+      state.currentHead = implementation.head;
+      if (implementation.result === "invalid-pr-text")
+        return await finish(statePath, state, "needs-human", {
+          reasonKind: "invalid-pr-text",
+          reasonPhase: "implementation",
+          reason: implementation.prTextError,
+        });
+      // Every other kind ended above, so a new `ChangeResult` kind fails typecheck here until the flow handles it.
+      const implemented: Extract<ChangeResult, { result: "implemented" }> =
+        implementation;
+      state.prTitle = implemented.prTitle;
+      state.prBody = implemented.prBody;
       await persist(statePath, state);
     }
 
