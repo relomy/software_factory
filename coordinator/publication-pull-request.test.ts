@@ -125,10 +125,9 @@ test("invalid implementation PR text blocks before creating a draft", () =>
         }
       );
       assert.equal(state.status, "needs-human");
-      assert.match(
-        state.blocker ?? state.questions?.[0] ?? "",
-        /prTitle|prBody/u
-      );
+      assert.equal(state.reasonKind, "invalid-pr-text");
+      assert.match(state.reason ?? "", /prTitle|prBody/u);
+      assert.equal(state.questions, undefined);
       assert.equal(
         calls.some(([kind]) => kind === "create"),
         false

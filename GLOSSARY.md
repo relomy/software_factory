@@ -167,7 +167,7 @@ The run stopped before the factory finished its own steps, at a point where only
 - `question`: the model asked a product question that needs a human decision. A blocker it gives with the question is context.
 - `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
-- `invalid-pr-text`: the reviewer's commit changed the pull request but the body it returned was missing or unusable; nothing was published for that commit.
+- `invalid-pr-text`: the pull request text the model returned was missing or unusable, so nothing was published for it: an implementation's title or body (no draft pull request is opened), or the body for a reviewer's commit that changed the pull request.
 - `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).
 
 **checks-failed**:

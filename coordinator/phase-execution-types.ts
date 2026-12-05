@@ -17,6 +17,8 @@ export interface PhaseResult {
   diffSummary?: string;
   prTitle?: string;
   prBody?: string;
+  // Why the PR text of an implementation or review result was refused (`normalizeResult`).
+  prTextError?: string;
   reviewedHead?: string;
 }
 

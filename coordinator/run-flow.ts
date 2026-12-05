@@ -103,6 +103,16 @@ export async function runFlow({
         ...(diffSummary ? { diffSummary } : {}),
         edited: implementation.head !== undefined || Boolean(diffSummary),
       };
+      if (implementation.prTextError) {
+        state.currentHead = requireHead(
+          implementation.head,
+          "implementation head"
+        );
+        return await finish(statePath, state, "needs-human", {
+          reasonKind: "invalid-pr-text",
+          reason: implementation.prTextError,
+        });
+      }
       if (implementation.result === "implemented") {
         state.prTitle = implementation.prTitle;
         state.prBody = implementation.prBody;

@@ -95,16 +95,12 @@ export function normalizeResult(
     const head = requireHead(value.head, `${phase} head`);
     let pullRequestText = {};
     if (phase === "implementation" && requirePullRequest) {
+      // Invalid PR text is the model's own mechanical error, not a decision: the run flow ends it `invalid-pr-text`.
       try {
         pullRequestText = requirePullRequestText(value);
       } catch (error) {
-        const blocker = error instanceof Error ? error.message : String(error);
-        return {
-          result: "question",
-          head,
-          questions: [blocker],
-          blocker,
-          ...narrative,
+        pullRequestText = {
+          prTextError: error instanceof Error ? error.message : String(error),
         };
       }
     }
