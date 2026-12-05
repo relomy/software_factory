@@ -6,6 +6,8 @@ import { runTask } from "./engine.ts";
 import { abortedAtFailingChecks } from "./engine-fixtures.ts";
 import {
   coordinatorIdentity,
+  corrected,
+  correctedAgain,
   correctionRun,
   failing,
   implemented,
@@ -87,6 +89,38 @@ test("a mix of pre-existing and unknown failures ends checks-failed not retryabl
         ),
       ["pre-existing", "unknown"]
     );
+    assert.deepEqual(retryAnswer(state), notRetryable);
+  });
+});
+
+test("a mix of pre-existing and unknown failures after the correction budget is spent ends checks-failed with unknown failures", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const bypass = {
+      detected: true,
+      evidence: ["commit-msg rejects this commit"],
+      hookChanges: [],
+    };
+    const { state, calls } = await correctionRun({
+      checks: {
+        [startingCommit]: setupFailedBaseline,
+        [implemented]: passed,
+        [corrected]: passed,
+        [correctedAgain]: failing(setupFinding(1), "check-01 lint"),
+      },
+      options: { hookGate: async () => bypass },
+    })(stateDirectory);
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.correctionCycles, 2);
+    assert.equal(calls.filter((call) => call === "correction").length, 2);
+    assert.deepEqual(
+      state.checkAttempts
+        .at(-1)
+        ?.attribution?.map(
+          ({ attribution }: { attribution?: string }) => attribution
+        ),
+      ["pre-existing", "unknown"]
+    );
+    assert.equal(state.reasonKind, "unknown-failures");
     assert.deepEqual(retryAnswer(state), notRetryable);
   });
 });

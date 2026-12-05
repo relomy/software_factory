@@ -174,9 +174,13 @@ export function makeCheckCorrection({
     { failedStage }: { failedStage?: string } = {}
   ) => {
     let request = correctionRequest({ checks });
-    // The checks-failed end, with the reason kind its facts give; the budget was spent only once every cycle ran, not
-    // when an abort ended the run first.
-    const checksFailedEnd = (): RunEnd => [
+    // The checks-failed end, with the reason kind its facts give. The budget was spent only when a correction was still
+    // needed and every cycle had run, not when an abort ended the run first or nothing introduced was left to correct.
+    const checksFailedEnd = ({
+      budgetSpent,
+    }: {
+      budgetSpent: boolean;
+    }): RunEnd => [
       "checks-failed",
       checksFailed(
         state,
@@ -184,14 +188,23 @@ export function makeCheckCorrection({
           findings: checks?.findings ?? [],
           ...(failedStage ? { failedStage } : {}),
         },
-        { budgetSpent: state.correctionCycles >= MAX_CORRECTION_CYCLES }
+        { budgetSpent }
       ),
     ];
-    let exhausted = checksFailedEnd;
+    let exhausted = () =>
+      checksFailedEnd({
+        budgetSpent: state.correctionCycles >= MAX_CORRECTION_CYCLES,
+      });
     // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
     // unknown), so nothing is corrected or published.
     if (!request && checks?.failures?.length > 0)
-      return { ended: await finish(statePath, state, ...checksFailedEnd()) };
+      return {
+        ended: await finish(
+          statePath,
+          state,
+          ...checksFailedEnd({ budgetSpent: false })
+        ),
+      };
     const rejected = request ? null : await rangeRejected(checks);
     if (rejected) {
       request = rejected;
