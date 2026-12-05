@@ -38,6 +38,10 @@
 // the pair's head file as --symbol does, but the class keeps no wrapper: the
 // method is gone at head, and every `this.<method>(args)` of the moved selections
 // reads `<method>(runner, args)`, as for --drop-wrapper.
+// --into-existing after a --pair with --symbol or --test: the head file exists
+// at the base ref. Each pair into it is compared with the statements it
+// claims there, and the rest of the head file with itself at the base ref,
+// which may only add imports and drop the import of a symbol that moved in.
 // --preflight reads the base ref only, before any head file exists: for the same
 // --pair, --symbol, --test, --block, --drop-wrapper and --drop-method options it
 // reports per selection whether it resolves, whether its flags fit its shape and
@@ -74,7 +78,7 @@ function oneLineMessage(error: unknown): string {
     .join("; ");
 }
 
-// --symbol, --test and --block belong to the --pair before them.
+// --symbol, --test, --block and --into-existing belong to the --pair before them.
 function collectPairs(
   tokens: ReturnType<typeof parseArgs<ParseConfig>>["tokens"]
 ): PairSpec[] {
@@ -103,6 +107,7 @@ function collectPairs(
         "rename",
         "drop-wrapper",
         "drop-method",
+        "into-existing",
       ].includes(token.name)
     ) {
       const pair = pairs.at(-1);
@@ -119,7 +124,8 @@ function collectPairs(
         // The method moves like a --symbol; the class keeps no wrapper.
         pair.dropMethods = [...(pair.dropMethods ?? []), value];
         pair.symbols.push(value);
-      } else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
+      } else if (token.name === "into-existing") pair.intoExisting = true;
+      else (token.name === "symbol" ? pair.symbols : pair.tests).push(value);
     }
   }
   for (const pair of pairs) {
@@ -146,6 +152,7 @@ const OPTIONS = {
   rename: { type: "string", multiple: true },
   "drop-wrapper": { type: "string", multiple: true },
   "drop-method": { type: "string", multiple: true },
+  "into-existing": { type: "boolean", multiple: true },
   preflight: { type: "boolean", default: false },
   help: { type: "boolean", default: false },
 } as const;

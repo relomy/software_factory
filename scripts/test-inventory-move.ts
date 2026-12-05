@@ -26,7 +26,12 @@ export type Side = {
 /** What the proof knows beyond the two sides; see ImportContext. */
 export type MoveContext = Pick<
   ImportContext,
-  "renames" | "lookup" | "elsewhere" | "declarationTargets" | "scopedOrigins"
+  | "renames"
+  | "lookup"
+  | "elsewhere"
+  | "declarationTargets"
+  | "scopedOrigins"
+  | "movedIn"
 > & {
   /**
    * Head tokens another pair of the head file accounts for: left out of the
@@ -47,7 +52,7 @@ const USAGE = /\busage:|(?:^|[\s"'`[(])--[a-z][\w-]*/i;
 const LITERAL = new Set(["string", "template", "regex"]);
 
 // The names a side reads: words, but not a property after "." or "?.", which no import binds.
-function nameReferences(tokens: Token[]): Set<string> {
+export function nameReferences(tokens: Token[]): Set<string> {
   return new Set(
     tokens
       .filter(

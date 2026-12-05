@@ -32,6 +32,8 @@ export type ImportContext = {
   scopedOrigins?: ReadonlyMap<string, string>;
   /** Imports of the other head files that took part of the same base file. */
   elsewhere: ImportDeclaration[];
+  /** True for a binding of a name a move brought into this head file from that import's module. */
+  movedIn?: (binding: Binding, declaration: ImportDeclaration) => boolean;
 };
 
 type Candidate = { declaration: ImportDeclaration; binding: Binding };
@@ -233,9 +235,21 @@ function reportRemoved(
     const lost = declaration.bindings.filter(
       (b) => !spent.has(b) && !provided.has(b.local)
     );
-    const used = lost.filter((b) => context.headWords.has(b.local));
+    const here = lost.filter((b) => context.movedIn?.(b, declaration));
+    const used = lost.filter(
+      (b) => context.headWords.has(b.local) && !here.includes(b)
+    );
     const names = (bindings: Binding[]) =>
       `${bindings.map((b) => b.local).join(", ")} from ${unquote(declaration.specifier)}`;
+    if (here.length > 0) {
+      add({
+        label: "moved-in import",
+        fails: false,
+        detail: names(here),
+        removed: dropped,
+        added: [],
+      });
+    }
     if (used.length > 0) {
       add({
         label: "import removed (still used)",
@@ -245,11 +259,12 @@ function reportRemoved(
         added: [],
       });
     }
-    if (lost.length > used.length) {
+    const rest = lost.filter((b) => !used.includes(b) && !here.includes(b));
+    if (rest.length > 0) {
       add({
         label: "removed import",
         fails: false,
-        detail: names(lost.filter((b) => !used.includes(b))),
+        detail: names(rest),
         removed: dropped,
         added: [],
       });

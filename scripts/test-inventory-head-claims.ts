@@ -3,6 +3,9 @@
 // `--block`); a pair compares its own part, so the head statements another pair
 // of the same head file claims are not its additions. A statement no pair claims
 // still is, and a statement two pairs claim is refused: one of them is wrong.
+// A pair into a file that exists at base (--into-existing) answers for its own
+// statements only; the rest is the file's own code, which its destination pair
+// compares with itself at base.
 import type { Token } from "./test-inventory-lexer.ts";
 import { headName } from "./test-inventory-method.ts";
 import type { PairSpec } from "./test-inventory-pairs.ts";
@@ -36,6 +39,16 @@ export function claimedByOthers(pairs: HeadPair[]): Set<Token>[] {
     );
   }
   return pairs.map((mine, index) => {
+    if (mine.pair.intoExisting && isSelection(mine.pair)) {
+      // A pair into an existing file answers for its own statements only.
+      const own = new Set(claims[index]?.flatMap((s) => s.tokens));
+      const { statements, trailing } = mine.head;
+      return new Set(
+        [...statements.flatMap((s) => s.tokens), ...trailing].filter(
+          (token) => !own.has(token)
+        )
+      );
+    }
     const theirs = new Set<Token>();
     claims.forEach((statements, other) => {
       if (other === index || pairs[other]?.pair.head !== mine.pair.head) return;
