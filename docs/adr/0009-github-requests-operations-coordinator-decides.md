@@ -48,6 +48,10 @@ A `needs-human` question requires a new issue comment compared with the saved re
 
 No new label is added. The reapplied label is the deliberate operator action the decision "Nothing is retried, resumed or chosen on the operator's behalf" requires: no event, schedule or workflow state starts a retry, and the choice among routes follows from saved state, never from model output. A retry resumes nothing from the ended run. The earlier decision that "a repeated Implement is refused by its task identity" no longer holds; it was already stale after `#236`. Actions remains transport and display and reads no saved state; the route is decided by the coordinator and reported in the run report and the job summary.
 
+## Amendment (a blocked run retries like a question)
+
+Operator decision of 2026-12-04 on [#731](https://github.com/relomy/software_factory/issues/731). A model that could not proceed now ends `needs-human` with reason kind `blocked`, not `question`; until then a blocker was reported as a question. The retryable statuses above therefore include `needs-human` with a blocker, and a `blocked` retry, like a question retry, requires a new issue comment compared with the saved request. Only the report wording and the retry basis name differ; the label and the refusal are the same.
+
 ## Superseding decision (Review any open same-repository pull request)
 
 Review accepts any open pull request whose head and base GitHub confirms are in the same repository, regardless of branch names or base branch. If a run marker exists, the coordinator verifies its saved publication against repository, PR number and head branch before starting. An unmarked PR is eligible. Both CLI entry points share this boundary. Label-triggered requests retain the repository-owner and `agent:review` gates.
