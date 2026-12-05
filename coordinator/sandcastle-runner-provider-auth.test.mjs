@@ -11,8 +11,10 @@ import {
   nativeRunner,
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
-test("Claude Explore uses invocation-local subscription auth without Codex mounts", async () => {
+test("Claude Explore uses invocation-local subscription auth without Codex mounts", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   const fixture = await nativeFixture();
   const tokenFile = join(fixture.root, "subscription-token");
   await writeFile(tokenFile, "fake-subscription-canary", { mode: 0o600 });
@@ -65,7 +67,8 @@ test("Claude Explore uses invocation-local subscription auth without Codex mount
 });
 
 for (const phase of ["implementation", "review", "correction"])
-  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async () => {
+  test(`Claude ${phase} native auth/quota/model/transport failures never forward native error text`, async (t) => {
+    withoutClaudeCodeTmpdir(t);
     const fixture = await nativeFixture();
     const tokenFile = join(fixture.root, "token");
     await writeFile(tokenFile, "fake-error-canary", { mode: 0o600 });
@@ -96,7 +99,8 @@ for (const phase of ["implementation", "review", "correction"])
     }
   });
 
-test("Claude refuses ambient and dotenv subscription/auth routes before opening a sandbox", async () => {
+test("Claude refuses ambient and dotenv subscription/auth routes before opening a sandbox", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   const f = await nativeFixture();
   const runner = () =>
     nativeRunner(

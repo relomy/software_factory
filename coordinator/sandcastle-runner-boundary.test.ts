@@ -8,6 +8,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 import {
   asRecord,
   diagnosticNames,
@@ -105,7 +106,8 @@ const stages: Record<string, Stage> = {
 };
 
 for (const [name, stage] of Object.entries(stages))
-  test(`C6: the preflight boundary after ${name}`, async () => {
+  test(`C6: the preflight boundary after ${name}`, async (t) => {
+    if (stage.claude) withoutClaudeCodeTmpdir(t);
     const root = await runnerRoot();
     try {
       const controller = new AbortController();

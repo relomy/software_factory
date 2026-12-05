@@ -11,6 +11,7 @@ import {
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 const claude = { provider: "claude", model: "sonnet" };
 const REVIEWED = block('{"result":"reviewed","summary":"Spec"}');
@@ -98,7 +99,8 @@ test("a Codex checks run observes model setup, head setup and the check", async 
     assert.ok(Date.parse(fact.start) <= Date.parse(fact.end));
 });
 
-test("a Claude checks run observes no detail spans", async () => {
+test("a Claude checks run observes no detail spans", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   const { result, facts } = await checksRun({
     modelSelection: claude,
     codexHome: undefined,
@@ -151,6 +153,7 @@ test("a Codex model turn observes the turn and its recognized action", async () 
 });
 
 test("a Claude model turn observes no detail spans", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   const fixture = await nativeFixture();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));
   const tokenFile = join(fixture.root, "token");
