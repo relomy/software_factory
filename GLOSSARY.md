@@ -162,8 +162,17 @@ The point at which a ratchet's allowance reaches zero: its rule becomes an ordin
 
 Every ended run has one status (the CLI exit code is in [coordinator/README.md](coordinator/README.md#exit-codes)).
 
+**End status**:
+The status an ended run saves in its record's `status` field: `human-review`, `needs-human`, `checks-failed`, `failed`, or a legacy `triage` or `readiness-complete`. A record that has not ended holds `running`, and an older record can hold `published`; neither is an End status. The code names it `EndStatus`; the saved field stays `status`.
+
+**Run outcome**:
+What a saved record's end means, read once from its status, its reason kind and whether its review result was unreadable (`coordinator/run-outcome-read.ts`). It answers the exit code and three facts: `failed` (an unsuccessful end: `failed`, `checks-failed`), `needsOperatorAction` (`failed`, `checks-failed`, `needs-human`) and `awaitsHuman` (`needs-human`, `human-review`). A record saved before reason kinds reads as from before reason kinds, and so does a `needs-human` record with a kind the code does not know; a `checks-failed` record with a kind the code does not know reads as unrecognised and is never retried, and a status the code does not know reads as unrecognised and exits 0. It holds no wording: each reader words the outcome itself.
+
 **human-review**:
 The success handoff: the factory finished its own steps and a human takes it from here. It is distinct from `needs-human` (the factory stopped before finishing). One `human-review` end is not a ready pull request: when the review result was unreadable and the reviewer committed nothing, the run still ends `human-review` (the factory published the pull request and its checks passed on the head; only the structured verdict is missing), but the pull request stays draft, the raw review is posted on it as a comment (or kept in the run state when there is no pull request), and exit 0 there does not mean the pull request is ready. An unreadable review result with a reviewer commit ends `needs-human` (`invalid-result`) instead.
+
+**Reason kind**:
+Why a `needs-human` or `checks-failed` run ended, saved once in the record's `reasonKind` field when the run ends. Every end with either status carries exactly one; each status has its own kinds, listed under it. A record saved before its status had kinds has none.
 
 **needs-human**:
 The run stopped before the factory finished its own steps, at a point where only a human can decide how to continue, and nothing it produced is lost. It is distinct from `failed` (the factory broke or the work did not happen) and from `human-review` (the success handoff, where the factory finished its own steps). Every `needs-human` end carries a reason kind, and the CLI exits 3 for all of them:
@@ -175,7 +184,14 @@ The run stopped before the factory finished its own steps, at a point where only
 - `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).
 
 **checks-failed**:
-The deterministic checks fail in a way correction cannot or may not fix: only `pre-existing` or `unknown` failures remain, the correction budget is spent, or setup fails on the starting commit (main is already red). Nothing is published for it unless a draft pull request already exists, which stays draft. The CLI exits 2.
+The deterministic checks fail in a way correction cannot or may not fix: only `pre-existing` or `unknown` failures remain, the correction budget is spent, or setup fails on the starting commit (main is already red). Nothing is published for it unless a draft pull request already exists, which stays draft. Every `checks-failed` end carries one reason kind, the one that matches how retry treats it, and the CLI exits 2 for all of them:
+
+- `pre-existing`: no stage failed and every failure of the last check attempt was pre-existing. It is retried.
+- `setup-on-starting-commit`: setup failed on the starting commit before any implementation completed, and the head is still that commit. It is retried.
+- `correction-budget-spent`: the correction budget was spent with failures still to correct.
+- `unknown-failures`: no retryable cause was established. It covers unknown failures, a mix of pre-existing and unknown failures, a failure at a stage (final checks, publication recovery checks), a setup failure on any other commit or after the implementation, and an abort before the budget was spent.
+
+A record saved before these kinds has none, and retry derives its basis from its last check attempt and setup facts as before.
 
 **failed**:
 The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1.

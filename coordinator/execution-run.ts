@@ -15,6 +15,8 @@ export const TERMINAL_STATUSES = new Set([
 export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 export const RUN_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+// The shape of a full commit hash a saved record names, such as its starting commit.
+export const COMMIT = /^[0-9a-f]{40}$/u;
 
 // The longest operator-supplied free text (abandonment reason or evidence) that is saved.
 export const OPERATOR_TEXT_LIMIT = 2000;

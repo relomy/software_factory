@@ -4,6 +4,8 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { inspect } from "./status-inspection.mjs";
+import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 
 test("status reports saved outcomes, attention, filtering and incomplete inspection without writing state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
@@ -214,4 +216,38 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("a saved end asks for human action, first in priority, for exactly needs-human and human-review", async () => {
+  // The inspection reads only the saved record here: its directory has no diagnostics, the record names no evidence and
+  // no lease is held, so no process is observed.
+  const directory = join(tmpdir(), "factory-status-no-state");
+  const tasks = [];
+  for (const status of SAVED_AND_UNRECOGNIZED_STATUSES)
+    tasks.push(
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Inspect one saved record at a time, as the status command does.
+      await inspect({
+        state: { taskId: status, status, currentPhase: "finished" },
+        taskId: status,
+        path: join(directory, `${status}.json`),
+        digest: "0".repeat(64),
+        directory,
+        lease: null,
+        leaseErrors: [],
+        errors: [],
+        observe: () => assert.fail("no process is observed without a lease"),
+      })
+    );
+  const humanAction = tasks
+    .filter((task) =>
+      task.reasons.includes("Saved outcome requires human action")
+    )
+    .map((task) => task.taskId)
+    .toSorted();
+  assert.deepEqual(humanAction, ["human-review", "needs-human"]);
+  const first = tasks
+    .filter((task) => task.priority === 0)
+    .map((task) => task.taskId)
+    .toSorted();
+  assert.deepEqual(first, ["human-review", "needs-human"]);
 });

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createObserver } from "./observation.mjs";
 import { facts, metadata, spansIn } from "./observation-fixture.ts";
 import type { Envelope } from "./observation-fixture.ts";
+import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 
 test("a later invocation supplies the missing root without replaying children", async () => {
   const bodies: Envelope[] = [];
@@ -188,6 +189,35 @@ test("child-first observations use the same root identifiers and omit private co
   assert.equal(spans[0].parentSpanId, spans[1].spanId);
   assert.ok(!JSON.stringify(sent).includes("SENTINEL"));
   assert.equal(spans[0].status.code, 2);
+});
+
+test("a span carries error status for exactly the unsuccessful ends", async () => {
+  // The phase outcomes a span reports, every status a saved record can hold, and one this code does not know.
+  const outcomes = [
+    "started",
+    "completed",
+    "unknown",
+    ...SAVED_AND_UNRECOGNIZED_STATUSES,
+  ];
+  const errored: string[] = [];
+  for (const outcome of outcomes) {
+    const bodies: Envelope[] = [];
+    const observer = createObserver({
+      send: async (body: Envelope) => bodies.push(body),
+    });
+    observer.run({ ...facts, outcome });
+    observer.attempt({ ...facts, outcome });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each outcome gets its own observer, flushed before the next.
+    await observer.flush();
+    const codes = spansIn(bodies).map((span) => span.status?.code);
+    assert.equal(codes.length, 2);
+    assert.equal(codes[0], codes[1], outcome);
+    if (codes[0] !== undefined) {
+      assert.equal(codes[0], 2);
+      errored.push(outcome);
+    }
+  }
+  assert.deepEqual(errored, ["checks-failed", "failed"]);
 });
 
 test("invalid identities and timings are omitted", async () => {

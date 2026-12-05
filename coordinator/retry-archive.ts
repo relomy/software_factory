@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { assertSourceAssociation } from "./activity.ts";
 import { retryProblem, RetryRefusal } from "./retry.ts";
+import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { BigIntStats } from "node:fs";
 import type { RetryCandidate, RetryTask } from "./retry.ts";
 
@@ -136,6 +137,13 @@ async function archivedRunIdExists(
   return false;
 }
 
+// The reason kind a retry basis implies, for `retryOf`. A `checks-failed` basis is derived from the check facts, not
+// from a kind, so it implies none.
+function impliedReasonKind(saved: SavedRecord) {
+  const eligibility = retryEligibilityOf(readRunOutcome(saved));
+  return eligibility.retry === "eligible" ? eligibility.basis : null;
+}
+
 export async function archiveRetryCandidate({
   statePath,
   stateDirectory,
@@ -179,7 +187,7 @@ export async function archiveRetryCandidate({
       archivePath: archived.archivePath,
       digest: archived.digest,
       status: saved.status,
-      reasonKind: saved.status === "needs-human" ? saved.reasonKind : null,
+      reasonKind: impliedReasonKind(saved),
     },
     runNumber: (saved.runNumber ?? 1) + 1,
     event: {

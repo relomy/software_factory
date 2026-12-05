@@ -11,8 +11,7 @@ import {
 import { recordResolved } from "./activity.ts";
 import { quote } from "./ended-run-text.mjs";
 import { assessOwnership } from "./status-ownership.mjs";
-
-const human = new Set(["needs-human", "human-review"]);
+import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 
 export async function inspect({
   state,
@@ -27,6 +26,7 @@ export async function inspect({
 }) {
   const before = errors.length;
   const isExplore = state.kind === "explore";
+  const { awaitsHuman } = outcomeFacts(readRunOutcome(state));
   const ids = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
     : [];
@@ -121,8 +121,7 @@ export async function inspect({
     ? state.terminationReason !== null && state.terminationReason !== undefined
     : TERMINAL_STATUSES.has(state.status);
   const reasons = [];
-  if (human.has(state.status))
-    reasons.push("Saved outcome requires human action");
+  if (awaitsHuman) reasons.push("Saved outcome requires human action");
   if (
     (!isTerminal || (isExplore && !recordResolved(state))) &&
     ownership.confidence !== "corroborated"
@@ -231,7 +230,7 @@ export async function inspect({
         : {}),
     },
     group,
-    priority: human.has(state.status)
+    priority: awaitsHuman
       ? 0
       : !isTerminal && ownership.confidence !== "corroborated"
         ? 1

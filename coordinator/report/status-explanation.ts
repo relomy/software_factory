@@ -9,6 +9,7 @@ import {
   type UnusableResultState,
 } from "./unusable-result.ts";
 import { blockerOf, type ReasonKind } from "../reason-kind.ts";
+import { readRunOutcome } from "../run-outcome-read.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -60,9 +61,11 @@ export function appendStatusExplanation(
   const bypass = state.hookBypass?.detected
     ? hookBypassLines(state.hookBypass.evidence)
     : [];
-  if (state.status === "needs-human") {
+  const outcome = readRunOutcome(state);
+  if (outcome.status === "needs-human") {
     // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
-    // its old wording: the hook bypass alone, or else a question.
+    // its old wording: the hook bypass alone, or else a question. The wording reads the saved kind itself, so a kind
+    // this code does not know keeps the neutral wording.
     const kind =
       state.reasonKind ??
       (bypass.length > 0 ? "correction-exhausted" : "question");
@@ -87,9 +90,9 @@ export function appendStatusExplanation(
       error,
       fence
     );
-  } else if (state.status === "checks-failed" && state.setupFailure) {
+  } else if (outcome.status === "checks-failed" && state.setupFailure) {
     lines.push(...setupFailureLines(state.setupFailure));
-  } else if (state.status === "checks-failed") {
+  } else if (outcome.status === "checks-failed") {
     // Only a pull request recorded as draft is said to have stayed draft; a ready one (--review-pr) was
     // left as it was, so the report says only that the review was not completed.
     const consequence =
@@ -102,13 +105,13 @@ export function appendStatusExplanation(
         : "Implementation checks did not pass."
     );
     lines.push(...mainAlreadyRedLines(state));
-  } else if (state.status === "human-review" && state.unreadableReview) {
+  } else if (outcome.status === "human-review" && outcome.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
-  } else if (state.status === "human-review" && state.publicationRecovered) {
+  } else if (outcome.status === "human-review" && state.publicationRecovered) {
     lines.push(
       "Publication recovered at the retained commit. Request Review on the pull request to continue."
     );
-  } else if (state.status === "human-review") {
+  } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
 }

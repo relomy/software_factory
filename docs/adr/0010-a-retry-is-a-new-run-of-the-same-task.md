@@ -14,7 +14,7 @@ The task id is deterministic from repository and issue (`issueTaskId` in `coordi
 - The new record carries `retryOf: { runId, archivePath, digest, status, reasonKind }` and a run number.
 - A task has at most 3 runs; a retry run that ends `failed` counts toward the cap and is not itself retryable in the MVP.
 - Admission, the lease and every refusal rule are unchanged. A refusal leaves everything untouched.
-- Each retry run posts a new run report comment with a marker distinct per run. It opens with "Retry of run <id> (ended <status>/<reasonKind>)". For `checks-failed`, use the retry basis (`pre-existing` or `setup`) in place of the absent reason kind. The old report stays visible and unedited as context for the fresh model.
+- Each retry run posts a new run report comment with a marker distinct per run. It opens with "Retry of run <id> (ended <status>/<reasonKind>)". For `checks-failed`, use the retry basis (`pre-existing` or `setup`) in place of the reason kind. The old report stays visible and unedited as context for the fresh model.
 
 ## Considered options
 
@@ -35,3 +35,7 @@ The task id is deterministic from repository and issue (`issueTaskId` in `coordi
 ## Superseding decision 2026-12-04 (#660)
 
 Supersedes the consequence that a stale `agent:needs-attention` still needs `repair-activity`. The `repair-activity` command is removed (see [ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-04-660)), and label repair is manual: see [Manual label repair](../coordinator/issue-activity.md#manual-label-repair).
+
+## Amendment 2026-12-05 (#777)
+
+A `checks-failed` end now saves a reason kind ([ADR 0009](0009-github-requests-operations-coordinator-decides.md#amendment-a-checks-failed-end-saves-its-reason-kind)). For a retry of one, `retryOf.reasonKind` carries the basis its saved kind implies (`pre-existing` or `setup`), and the retry line still names that basis. A retry of a `checks-failed` record saved before reason kinds keeps `retryOf.reasonKind` null, as before. The archived record keeps its saved kind unedited.

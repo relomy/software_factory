@@ -11,6 +11,7 @@ import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.ts";
 import { appendRunReportSummary } from "./run-report-summary.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
 import {
   REPORT_MARKER_PREFIX,
   reportMarker,
@@ -73,7 +74,8 @@ export function buildRunReport(state) {
 }
 
 function renderRunReport(state, marker) {
-  if (state.publicationNeedsAttention && state.status !== "human-review")
+  const outcome = readRunOutcome(state);
+  if (state.publicationNeedsAttention && outcome.status !== "human-review")
     return [
       marker,
       "",
@@ -83,7 +85,7 @@ function renderRunReport(state, marker) {
       "Implementation publication requires operator attention. See the Actions job summary for the outcome and next steps.",
       "",
     ].join("\n");
-  const technical = state.status === "failed";
+  const technical = outcome.status === "failed";
   const model = state.implementationReport ?? {};
   const lines = [
     marker,

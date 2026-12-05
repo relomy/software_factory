@@ -1,4 +1,8 @@
-import { RUN_UUID } from "./execution-run.ts";
+import { CHECK_FACTS_BASES } from "./checks-failed-kind.ts";
+import { COMMIT, RUN_UUID } from "./execution-run.ts";
+import type { ReasonKind } from "./reason-kind.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
+import type { RunOutcome } from "./run-outcome-read.ts";
 
 /** The run a retried record retried, as `archiveRetryCandidate` saved it. */
 export interface RetryOf {
@@ -29,15 +33,28 @@ export interface RetryFacts {
   runNumber: unknown;
 }
 
-// Keyed by saved values, which may be missing.
-const REASONS = new Map<unknown, Set<unknown>>([
-  [
-    "needs-human",
-    new Set(["question", "blocked", "invalid-pr-text", "invalid-result"]),
-  ],
-  ["checks-failed", new Set(["pre-existing", "setup"])],
-]);
-const COMMIT = /^[0-9a-f]{40}$/u;
+// Whether a retry line names each `needs-human` reason kind; typed by `ReasonKind`, so a new kind fails typecheck here
+// until it is decided. A kind it does not name is named `unknown`.
+const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
+  question: true,
+  blocked: true,
+  "correction-exhausted": false,
+  "invalid-pr-text": true,
+  "invalid-result": true,
+};
+
+// The reasons a retry line names, by the outcome of the run it retried; a `checks-failed` run names its retry basis.
+// Any other outcome is named `unknown`.
+const NAMED_REASONS: Partial<
+  Record<RunOutcome["status"], ReadonlySet<unknown>>
+> = {
+  "needs-human": new Set(
+    Object.keys(NAMES_REASON_KIND).filter(
+      (kind) => NAMES_REASON_KIND[kind as ReasonKind]
+    )
+  ),
+  "checks-failed": new Set(CHECK_FACTS_BASES),
+};
 
 export function closedRetryFacts({
   runId,
@@ -45,11 +62,13 @@ export function closedRetryFacts({
   reason,
   runNumber,
 }: RetryFacts) {
+  const ended = readRunOutcome({ status }).status;
+  const reasons = NAMED_REASONS[ended];
   return {
     runId:
       typeof runId === "string" && RUN_UUID.test(runId) ? runId : "unknown",
-    status: REASONS.has(status) ? status : "unknown",
-    reason: REASONS.get(status)?.has(reason) ? reason : "unknown",
+    status: reasons ? ended : "unknown",
+    reason: reasons?.has(reason) ? reason : "unknown",
     runNumber: ([2, 3] as unknown[]).includes(runNumber)
       ? runNumber
       : "unknown",
@@ -65,7 +84,7 @@ export function savedRetryFacts(state: RetriedRecord) {
     runId: previous.runId,
     status: previous.status,
     reason:
-      previous.status === "checks-failed"
+      readRunOutcome(previous).status === "checks-failed"
         ? retryEvent?.basis
         : previous.reasonKind,
     runNumber: state.runNumber,

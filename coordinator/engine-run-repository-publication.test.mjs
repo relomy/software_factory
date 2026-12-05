@@ -12,6 +12,12 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.mjs";
+import { implemented } from "./engine-fixtures.ts";
+import {
+  publicationActivity,
+  retryAnswer,
+  withoutReasonKind,
+} from "./checks-failed-kinds-fixture.ts";
 
 test("the head being published is recorded durably before the push", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
@@ -226,4 +232,69 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.equal(recovered.status, "human-review");
     assert.equal(recovered.report.status, "published");
     assert.match(reportBody, new RegExp(finalHead, "u"));
+  }));
+
+// The end saves no retryable cause, and retry's answer is the one it derived before checks-failed ends saved a kind.
+test("checks that fail when publication is recovered end checks-failed, not retryable", () =>
+  withEnvironment(async ({ stateDirectory, source, metadata }) => {
+    const activity = {
+      source: { repo: "owner/repo", issue: 42 },
+      skipReason: "fixture",
+    };
+    await assert.rejects(
+      runTask(
+        task,
+        {
+          async run(phase) {
+            if (phase === "implementation") return implemented(editedHead);
+            return { result: "passed" };
+          },
+        },
+        stateDirectory,
+        {
+          coordinatorIdentity,
+          activity,
+          startFromMain: { repositoryPath: source },
+          initializeRunRepository: ({ record }) => record(metadata),
+          publication: {
+            git: {
+              remoteBranchSha: async () => null,
+              async publishBranch() {
+                throw new Error("push interrupted");
+              },
+            },
+            tracker: {},
+          },
+        }
+      ),
+      /push interrupted/u
+    );
+    const saved = await read(stateDirectory);
+    const state = await runTask(
+      { ...task, input: { head: saved.startingCommit, comments: [] } },
+      {
+        async run() {
+          return { result: "failed", findings: ["check-01 lint"] };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        activity,
+        resumePublication: true,
+        reopenRunRepository: (repository) => repository,
+        publication: {
+          git: { remoteBranchSha: async () => editedHead },
+          tracker: { findPullRequest: async () => null },
+        },
+      }
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.reasonKind, "unknown-failures");
+    assert.equal(state.failedStage, "publication-recovery-checks");
+    assert.deepEqual(retryAnswer(state), publicationActivity);
+    assert.deepEqual(
+      retryAnswer(withoutReasonKind(state)),
+      publicationActivity
+    );
   }));

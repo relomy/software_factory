@@ -61,6 +61,59 @@ test("retry report substitutes closed placeholders for invalid saved facts", () 
   assert.doesNotMatch(lines, /DISTINCTIVE_PRIVATE_PATH|Its edits/);
 });
 
+test("a retry of a checks-failed run names its basis; another status names only a reason it knows", () => {
+  const line = (
+    retryOf: Readonly<{ status: unknown; reasonKind: string | null }>,
+    basis?: string
+  ) =>
+    retryReportLines({
+      ...state,
+      // A saved record is unvalidated JSON, so its status may not be a string.
+      retryOf: {
+        runId: state.retryOf.runId,
+        status: retryOf.status as string,
+        reasonKind: retryOf.reasonKind,
+      },
+      events: [{ type: "retry", basis }],
+    })[0];
+  const ended = (named: string) =>
+    `Retry of run ${state.retryOf.runId} (ended ${named})`;
+  for (const [retryOf, basis, named] of [
+    [
+      { status: "checks-failed", reasonKind: null },
+      "setup",
+      "checks-failed/setup",
+    ],
+    [
+      { status: "checks-failed", reasonKind: "pre-existing" },
+      "unknown",
+      "checks-failed/unknown",
+    ],
+    [
+      { status: "needs-human", reasonKind: "blocked" },
+      "pre-existing",
+      "needs-human/blocked",
+    ],
+    [
+      { status: "needs-human", reasonKind: "correction-exhausted" },
+      "question",
+      "needs-human/unknown",
+    ],
+    [
+      { status: "failed", reasonKind: "question" },
+      "question",
+      "unknown/unknown",
+    ],
+    [
+      { status: "constructor", reasonKind: "question" },
+      "question",
+      "unknown/unknown",
+    ],
+    [{ status: 2, reasonKind: "question" }, "question", "unknown/unknown"],
+  ] as const)
+    assert.equal(line(retryOf, basis), ended(named), named);
+});
+
 test("retry lines lead the report without including archived model text", () => {
   const body = buildRunReport(state);
   assert.match(body, /Retry of run/);
