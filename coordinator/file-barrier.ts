@@ -6,7 +6,7 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 
 export const BARRIER_TIMEOUT_MS = 60_000;
-const POLL_MS = 10;
+export const POLL_MS = 10;
 
 const pause = () =>
   new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
@@ -34,15 +34,6 @@ export async function waitForFile(
 // Nothing ever notifies this cell, so each wait on it sleeps the whole thread for POLL_MS.
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 
-/**
- * The child side: `barrier(point)` does nothing unless `point` is in `points`; otherwise it writes
- * `<name>.<point>.reached` and waits for `<name>.<point>.release`.
- *
- * The wait blocks the child's event loop, so the pause holds everything: no timer of the paused process fires
- * before release, however slow the host. The production code under a barrier has its own clocks (the 10 s label
- * synchronization budget, the 30 s cleanup window). A pause that let them run ended itself and released the lease
- * mid-test (#764). The process that releases the barrier must therefore be another process or thread.
- */
 export interface FileBarrierOptions {
   // The directory both processes share.
   shared: string;
@@ -51,6 +42,18 @@ export interface FileBarrierOptions {
   timeoutMs?: number;
 }
 
+/**
+ * The child side: `barrier(point)` does nothing unless `point` is in `points`; otherwise it writes
+ * `<name>.<point>.reached` and waits for `<name>.<point>.release`.
+ *
+ * The wait blocks the child's event loop, so no timer of the paused process fires before release, however long the
+ * pause. The production code under a barrier has its own clocks (the 10 s label synchronization budget, the 30 s
+ * cleanup window); a pause that let them run ended itself and released the lease mid-test (#764). A clock that
+ * started before the pause still counts it, though: its overdue timer fires as soon as the released event loop
+ * reaches its timers. A barrier inside such a budget therefore holds only when the step it guards follows without
+ * waiting on I/O; otherwise place it before the budget starts. The process that releases the barrier must be another
+ * process or thread.
+ */
 export function createFileBarrier({
   shared,
   name,

@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { createFileBarrier, waitForFile } from "./file-barrier.ts";
+import {
+  BARRIER_TIMEOUT_MS,
+  createFileBarrier,
+  POLL_MS,
+  waitForFile,
+} from "./file-barrier.ts";
 
 async function withShared(body: (shared: string) => Promise<void>) {
   const shared = await mkdtemp(join(tmpdir(), "factory-file-barrier-"));
@@ -22,10 +27,10 @@ const releaser = `
 const { workerData, parentPort } = require("node:worker_threads");
 const { existsSync, readFileSync, writeFileSync } = require("node:fs");
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
-const deadline = Date.now() + 60_000;
+const deadline = Date.now() + workerData.timeoutMs;
 while (!existsSync(workerData.reached)) {
   if (Date.now() >= deadline) throw new Error("the barrier never reached its point");
-  Atomics.wait(sleeper, 0, 0, 10);
+  Atomics.wait(sleeper, 0, 0, workerData.pollMs);
 }
 const reached = readFileSync(workerData.reached, "utf8");
 writeFileSync(workerData.release, "");
@@ -38,6 +43,8 @@ function releaseFromAnotherThread(shared: string) {
     workerData: {
       reached: join(shared, "p1.here.reached"),
       release: join(shared, "p1.here.release"),
+      timeoutMs: BARRIER_TIMEOUT_MS,
+      pollMs: POLL_MS,
     },
   });
   return once(worker, "message").then(([reached]) => reached as string);
