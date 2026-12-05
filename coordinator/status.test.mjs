@@ -215,3 +215,51 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a saved end asks for human action, first in priority, for exactly needs-human and human-review", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    // Every status a saved record can hold, and one this code does not know.
+    const statuses = [
+      "running",
+      "published",
+      "human-review",
+      "needs-human",
+      "checks-failed",
+      "failed",
+      "triage",
+      "readiness-complete",
+      "not-a-status",
+    ];
+    for (const status of statuses)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+      await writeFile(
+        join(directory, `${status}.json`),
+        JSON.stringify({ taskId: status, status, currentPhase: "finished" })
+      );
+    const result = spawnSync(
+      process.execPath,
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+      { encoding: "utf8" }
+    );
+    const { tasks } = JSON.parse(result.stdout);
+    assert.deepEqual(
+      tasks.map((task) => task.taskId).toSorted(),
+      statuses.toSorted()
+    );
+    const humanAction = tasks
+      .filter((task) =>
+        task.reasons.includes("Saved outcome requires human action")
+      )
+      .map((task) => task.taskId)
+      .toSorted();
+    assert.deepEqual(humanAction, ["human-review", "needs-human"]);
+    const first = tasks
+      .filter((task) => task.priority === 0)
+      .map((task) => task.taskId)
+      .toSorted();
+    assert.deepEqual(first, ["human-review", "needs-human"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

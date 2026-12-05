@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { TestContext } from "node:test";
-import { retainedPublicationCommit } from "./publication-summary.ts";
+import {
+  publicationSummary,
+  retainedPublicationCommit,
+} from "./publication-summary.ts";
 import { initializeRunRepository } from "./run-repository.ts";
 import {
   createScratchRepo,
@@ -167,3 +170,57 @@ test("a run repository that cannot be reopened is unavailable for recovery in th
   dropRetainedRef();
   assert.equal(retainedPublicationCommit(state), UNAVAILABLE_IN_REPOSITORY);
 });
+
+test("only a human-review end is summarized as completed, with the pull request as the next step", () => {
+  type Saved = Parameters<typeof publicationSummary>[0] & {
+    unreadableReview?: unknown;
+    reasonKind?: string;
+  };
+  // Every status a saved record can hold, and one this code does not know.
+  const statuses = [
+    "running",
+    "published",
+    "human-review",
+    "needs-human",
+    "checks-failed",
+    "failed",
+    "triage",
+    "readiness-complete",
+    "not-a-status",
+  ];
+  const stoppedInChecks = { stoppedAt: "checks", next: INSPECT_LOG };
+  for (const status of statuses) {
+    const saved: Saved = { status, failedPhase: "checks" };
+    const { stoppedAt, next } = publicationSummary(saved);
+    assert.deepEqual(
+      { stoppedAt, next },
+      status === "human-review" ? COMPLETED : stoppedInChecks,
+      status
+    );
+  }
+  // An unreadable review result still ended human-review.
+  const unreadable: Saved = {
+    status: "human-review",
+    failedPhase: "checks",
+    unreadableReview: { error: "unreadable", comment: null },
+  };
+  const { stoppedAt, next } = publicationSummary(unreadable);
+  assert.deepEqual({ stoppedAt, next }, COMPLETED);
+  const invalidResult: Saved = {
+    status: "needs-human",
+    reasonKind: "invalid-result",
+    failedPhase: "checks",
+    unreadableReview: { error: "unreadable", comment: "abc" },
+  };
+  const summary = publicationSummary(invalidResult);
+  assert.deepEqual(
+    { stoppedAt: summary.stoppedAt, next: summary.next },
+    stoppedInChecks
+  );
+});
+
+const INSPECT_LOG = "Inspect the coordinator log for the saved outcome.";
+const COMPLETED = {
+  stoppedAt: "completed",
+  next: "See the pull request for the outcome.",
+};

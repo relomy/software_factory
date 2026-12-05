@@ -190,6 +190,43 @@ test("child-first observations use the same root identifiers and omit private co
   assert.equal(spans[0].status.code, 2);
 });
 
+test("a span carries error status for exactly the unsuccessful ends", async () => {
+  // The phase outcomes a span reports, every status a saved record can hold, and one this code does not know.
+  const outcomes = [
+    "started",
+    "completed",
+    "unknown",
+    "running",
+    "published",
+    "human-review",
+    "needs-human",
+    "checks-failed",
+    "failed",
+    "triage",
+    "readiness-complete",
+    "not-a-status",
+  ];
+  const errored: string[] = [];
+  for (const outcome of outcomes) {
+    const bodies: Envelope[] = [];
+    const observer = createObserver({
+      send: async (body: Envelope) => bodies.push(body),
+    });
+    observer.run({ ...facts, outcome });
+    observer.attempt({ ...facts, outcome });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each outcome gets its own observer, flushed before the next.
+    await observer.flush();
+    const codes = spansIn(bodies).map((span) => span.status?.code);
+    assert.equal(codes.length, 2);
+    assert.equal(codes[0], codes[1], outcome);
+    if (codes[0] !== undefined) {
+      assert.equal(codes[0], 2);
+      errored.push(outcome);
+    }
+  }
+  assert.deepEqual(errored, ["checks-failed", "failed"]);
+});
+
 test("invalid identities and timings are omitted", async () => {
   const sent: Envelope[] = [];
   const observer = createObserver({
