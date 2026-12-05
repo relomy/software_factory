@@ -17,12 +17,15 @@ import {
 import { dropLedgers } from "./test-inventory-drop-ledger.ts";
 import { keptClass } from "./test-inventory-drop-wrapper.ts";
 import { claimedByOthers } from "./test-inventory-head-claims.ts";
-import { destinations, headView } from "./test-inventory-into-existing.ts";
 import { selectMethods } from "./test-inventory-method.ts";
 import { functionGates } from "./test-inventory-function-gate.ts";
 import { movedMethods } from "./test-inventory-method-move.ts";
 import { compareMove } from "./test-inventory-move.ts";
 import type { MoveProof } from "./test-inventory-move-report.ts";
+import {
+  destinations,
+  headView,
+} from "./test-inventory-pairs/into-existing.ts";
 import { reexportsOf } from "./test-inventory-reexport.ts";
 import { Tally } from "./test-inventory-tally.ts";
 import {

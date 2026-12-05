@@ -1,22 +1,23 @@
-// A move into a head file that already exists at the base ref (--into-existing).
+// A move into a head file that already exists at the base ref (--into-existing),
+// private to test-inventory-pairs.ts: headView reads the parent's local state.
 // Each pair into it compares only the statements it claims
 // (test-inventory-head-claims.ts), against the head imports the file lacked at
 // base or its moved code reads. The file's own code is compared with itself at
 // base as one more whole-file pair, the destination, where dropping the import
 // of a symbol that now lives in the file is part of the move.
-import { localImportPath, targetOf } from "./test-inventory-import-order.ts";
+import { localImportPath, targetOf } from "../test-inventory-import-order.ts";
 import type {
   Binding,
   ImportDeclaration,
-} from "./test-inventory-import-syntax.ts";
-import type { Token } from "./test-inventory-lexer.ts";
-import { headName } from "./test-inventory-method.ts";
-import { nameReferences, type Side } from "./test-inventory-move.ts";
-import { labelOf } from "./test-inventory-pair-label.ts";
-import type { PairSources, PairSpec } from "./test-inventory-pairs.ts";
-import { isSelection } from "./test-inventory-selection.ts";
-import type { ParsedSource } from "./test-inventory-source.ts";
-import type { HeadText } from "./test-inventory-type-strip.ts";
+} from "../test-inventory-import-syntax.ts";
+import type { Token } from "../test-inventory-lexer.ts";
+import { headName } from "../test-inventory-method.ts";
+import { nameReferences, type Side } from "../test-inventory-move.ts";
+import { labelOf } from "../test-inventory-pair-label.ts";
+import type { PairSources, PairSpec } from "../test-inventory-pairs.ts";
+import { isSelection } from "../test-inventory-selection.ts";
+import type { ParsedSource } from "../test-inventory-source.ts";
+import type { HeadText } from "../test-inventory-type-strip.ts";
 
 /** Checks each --into-existing and appends the destination pair of each existing head file. */
 export function destinations(
