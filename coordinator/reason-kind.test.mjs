@@ -83,6 +83,19 @@ test("a correction question ends needs-human with reason kind question", async (
   assert.equal(state.reasonKind, "question");
 });
 
+test("a correction question keeps its blocker as context, and the report shows it", async () => {
+  const blocker = "Two formats are documented.";
+  const state = await endedState(
+    (phase) => (phase === "correction" ? { ...question, blocker } : undefined),
+    {
+      hookGate: async () => ({ detected: true, evidence: ["rejected"] }),
+    }
+  );
+  assert.equal(state.reasonKind, "question");
+  assert.equal(state.blocker, blocker);
+  assert.match(buildRunReport(state), /Blocker: Two formats are documented\./);
+});
+
 const blocked = {
   result: "blocked",
   blocker: "The pre-commit hook rejects two test files over max-lines.",

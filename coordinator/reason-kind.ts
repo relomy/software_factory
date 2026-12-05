@@ -16,3 +16,12 @@ export type HumanStop = Extract<ReasonKind, "question" | "blocked">;
 export function isHumanStop(value: unknown): value is HumanStop {
   return value === "question" || value === "blocked";
 }
+
+/** The blocker of an ended run: the one its human stop saved, else, for a record saved before ends kept their own
+ * blocker, the implementation's. */
+export function blockerOf(state: {
+  blocker?: string | null;
+  implementationReport?: { blocker?: string | null } | null;
+}): string | undefined {
+  return state.blocker ?? state.implementationReport?.blocker ?? undefined;
+}

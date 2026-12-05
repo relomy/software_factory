@@ -12,11 +12,15 @@ export interface EndDetails {
 }
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
-// proceed, with its blocker for the report; a `question` with the questions that need a decision.
+// proceed, or a `question` with the questions that need a decision. Either saves its blocker, which `blockerOf` reads.
 export function humanStop(stop: HumanStopResult): EndDetails {
   return stop.result === "blocked"
     ? { reasonKind: "blocked", blocker: stop.blocker }
-    : { reasonKind: "question", questions: stop.questions };
+    : {
+        reasonKind: "question",
+        questions: stop.questions,
+        ...(stop.blocker ? { blocker: stop.blocker } : {}),
+      };
 }
 
 interface OutcomeState {

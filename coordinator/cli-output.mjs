@@ -8,6 +8,7 @@ import {
 } from "./ended-run-text.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { blockerOf } from "./reason-kind.ts";
 
 // Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
 const NON_SUCCESS_EXIT_CODES = {
@@ -57,7 +58,7 @@ export function describeEndedRun({
       null,
     note: unreadableReviewNote(state),
     questions: state.questions ?? [],
-    blocker: state.blocker ?? state.implementationReport?.blocker ?? null,
+    blocker: blockerOf(state) ?? null,
     evidence,
     continuations: (state.history ?? [])
       .filter((entry) => entry.continuation)

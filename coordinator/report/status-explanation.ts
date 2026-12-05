@@ -8,7 +8,7 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import { isHumanStop, type ReasonKind } from "../reason-kind.ts";
+import { blockerOf, isHumanStop, type ReasonKind } from "../reason-kind.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -26,6 +26,7 @@ interface StatusExplanationState extends UnusableResultState {
   reasonKind?: ReasonKind | null;
   reason?: string | null;
   blocker?: string | null;
+  implementationReport?: { blocker?: string | null } | null;
   error?: unknown;
   questions?: string[];
   failedStage?: string;
@@ -47,7 +48,6 @@ interface StatusExplanationState extends UnusableResultState {
 /** What the model reported, as far as this paragraph reads it. */
 interface ModelReport {
   edited?: boolean;
-  blocker?: string | null;
 }
 
 export function appendStatusExplanation(
@@ -155,7 +155,8 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
     "This run stopped on a product question that needs a human decision.",
   ];
   if (model.edited) lines.push("Edits were made before the run stopped.");
-  if (model.blocker) lines.push("", `Blocker: ${model.blocker}`);
+  const blocker = blockerOf(state);
+  if (blocker) lines.push("", `Blocker: ${blocker}`);
   if (state.questions?.length)
     lines.push(
       "",
@@ -167,7 +168,9 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
 
 // The blocker is the model's own text, so it is marker-neutralized.
 function blockedLines(state: StatusExplanationState, model: ModelReport) {
-  const blocker = neutralizeMarkers(state.blocker ?? "no blocker was recorded");
+  const blocker = neutralizeMarkers(
+    blockerOf(state) ?? "no blocker was recorded"
+  );
   const lines = [
     `This run stopped on a blocker it could not resolve: ${blocker}`,
   ];
