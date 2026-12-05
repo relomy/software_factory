@@ -113,7 +113,7 @@ export function appendStatusExplanation(
 }
 
 // The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is
-// a typecheck error at `unmappedReasonKind`, not a fall-through to another kind's wording.
+// a typecheck error at `neutralNeedsHumanLines`, not a fall-through to another kind's wording.
 function needsHumanLines(
   kind: ReasonKind,
   state: StatusExplanationState,
@@ -136,13 +136,14 @@ function needsHumanLines(
     case "invalid-result":
       return invalidResultLines(state);
     default:
-      return unmappedReasonKind(kind);
+      return neutralNeedsHumanLines(kind);
   }
 }
 
-// The `never` parameter keeps the switch exhaustive at compile time. A saved record can still hold a kind no producer
-// writes (a hand-edited one); it gets neutral wording, never another kind's.
-function unmappedReasonKind(_kind: never) {
+// The neutral wording for a kind the switch does not map. The `never` parameter keeps the switch exhaustive at compile
+// time. A saved record can still hold a kind no producer writes (a hand-edited one); it gets this wording, never
+// another kind's.
+function neutralNeedsHumanLines(_kind: never) {
   return ["This run stopped and needs a human."];
 }
 
