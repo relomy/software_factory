@@ -23,6 +23,15 @@ export function retryAnswer(state: SavedRun): RetryDecision {
   });
 }
 
+/** The same record with no saved reason kind, as a `checks-failed` end saved it before ends saved a kind: retry reads
+ * its answer from the check facts, as it did then. A pin asserts the same answer for both records, so the answer it
+ * pins is the one retry gave before kinds. */
+export function withoutReasonKind(state: SavedRun): SavedRun {
+  const record: SavedRun & { reasonKind?: unknown } = { ...state };
+  delete record.reasonKind;
+  return record;
+}
+
 /** A not-retryable refusal for a saved status. */
 export const notRetryable = {
   refusal: "not-retryable",

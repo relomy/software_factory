@@ -16,6 +16,7 @@ import { implemented } from "./engine-fixtures.ts";
 import {
   publicationActivity,
   retryAnswer,
+  withoutReasonKind,
 } from "./checks-failed-kinds-fixture.ts";
 
 test("the head being published is recorded durably before the push", () =>
@@ -292,4 +293,8 @@ test("checks that fail when publication is recovered end checks-failed, not retr
     assert.equal(state.reasonKind, "unknown-failures");
     assert.equal(state.failedStage, "publication-recovery-checks");
     assert.deepEqual(retryAnswer(state), publicationActivity);
+    assert.deepEqual(
+      retryAnswer(withoutReasonKind(state)),
+      publicationActivity
+    );
   }));

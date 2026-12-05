@@ -18,6 +18,7 @@ import {
 import {
   publicationActivity,
   retryAnswer,
+  withoutReasonKind,
 } from "./checks-failed-kinds-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
@@ -57,4 +58,8 @@ test("final checks that fail on the starting commit too end checks-failed after 
       ["pre-existing"]
     );
     assert.deepEqual(retryAnswer(state), publicationActivity);
+    assert.deepEqual(
+      retryAnswer(withoutReasonKind(state)),
+      publicationActivity
+    );
   }));

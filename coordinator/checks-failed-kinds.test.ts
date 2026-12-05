@@ -21,6 +21,7 @@ import {
   notRetryable,
   publicationActivity,
   retryAnswer,
+  withoutReasonKind,
 } from "./checks-failed-kinds-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 
@@ -52,6 +53,9 @@ test("pre-existing failures alone end checks-failed retryable as pre-existing", 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "pre-existing");
     assert.deepEqual(retryAnswer(state), { basis: "pre-existing" });
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), {
+      basis: "pre-existing",
+    });
   });
 });
 
@@ -68,6 +72,7 @@ test("unknown failures alone end checks-failed not retryable", async () => {
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
@@ -90,6 +95,7 @@ test("a mix of pre-existing and unknown failures ends checks-failed not retryabl
       ["pre-existing", "unknown"]
     );
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
@@ -122,6 +128,7 @@ test("a mix of pre-existing and unknown failures after the correction budget is 
     );
     assert.equal(state.reasonKind, "unknown-failures");
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
@@ -140,6 +147,7 @@ test("an introduced failure the correction budget cannot fix ends checks-failed 
     assert.equal(state.reasonKind, "correction-budget-spent");
     assert.equal(calls.filter((call) => call === "correction").length, 2);
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
@@ -158,6 +166,7 @@ test("a setup failure in the model sandbox before any phase ends checks-failed r
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "setup-on-starting-commit");
     assert.deepEqual(retryAnswer(state), { basis: "setup" });
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), { basis: "setup" });
   });
 });
 
@@ -187,6 +196,7 @@ test("a setup failure in the model sandbox after the implementation completed en
       commit: startingCommit,
     });
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
@@ -216,6 +226,10 @@ test("a browser review setup failure on a later head ends checks-failed not retr
     assert.equal(state.failedStage, "setup");
     assert.partialDeepStrictEqual(state.setupFailure, { commit: implemented });
     assert.deepEqual(retryAnswer(state), publicationActivity);
+    assert.deepEqual(
+      retryAnswer(withoutReasonKind(state)),
+      publicationActivity
+    );
   });
 });
 
@@ -245,5 +259,6 @@ test("an operator abort at an introduced check failure ends checks-failed not re
     assert.equal(state.reasonKind, "unknown-failures");
     assert.equal(state.correctionCycles, 0);
     assert.deepEqual(retryAnswer(state), notRetryable);
+    assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
