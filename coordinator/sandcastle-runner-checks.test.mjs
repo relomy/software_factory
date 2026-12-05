@@ -67,32 +67,27 @@ test("each check runs under a 5-minute limit", async (t) => {
   const running = new Promise((resolve) => {
     started = resolve;
   });
-  const { root, runner } = await checksRunner(() => {
+  const { root, runner, sandboxes } = await checksRunner(() => {
     started();
     return new Promise(() => {});
   });
   try {
     t.mock.timers.enable({ apis: ["setTimeout"] });
-    const outcome = { settled: false };
     const checks = runner.run("checks", { checkAttempt: 1 });
-    checks.catch(() => {}).finally(() => (outcome.settled = true));
+    checks.catch(() => {});
     await running;
-    // A stopped check still closes the sandboxes and reads the guard's snapshot, which takes some turns of the loop.
-    const settle = async () => {
-      for (let turns = 0; turns < 200 && !outcome.settled; turns += 1)
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Wait one event-loop turn at a time for the run to settle.
-        await new Promise((resolve) => setImmediate(resolve));
-    };
+    const sandbox = sandboxes.at(-1).sandbox;
+    // Observe when cleanup starts. Its filesystem work can finish later.
     t.mock.timers.tick(5 * 60 * 1000 - 1);
-    await settle();
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(
-      outcome.settled,
-      false,
+      sandbox.closes,
+      0,
       "the check still runs just before 5 minutes"
     );
     t.mock.timers.tick(1);
-    await settle();
-    assert.equal(outcome.settled, true, "the check is stopped at 5 minutes");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(sandbox.closes, 1, "the check is stopped at 5 minutes");
     await assert.rejects(checks, /exceeded its 5-minute limit/);
   } finally {
     t.mock.timers.reset();
