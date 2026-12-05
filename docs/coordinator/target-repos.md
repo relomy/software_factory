@@ -52,7 +52,7 @@ Every setup and check command in a sandbox (model, checks, baseline and review),
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `run --issue`, `run --task`             | the starting commit                                                                                                                                    |
 | `run --review-pr`                       | the merge-base of the pull request head and its target branch tip, the base the review compares against; never the PR head (the starting commit there) |
-| `--resume-checks`, publication recovery | the same value as the run it recovers, derived from its saved state                                                                                    |
+| `--resume-checks`, publication recovery | the same value as the run it recovers: a review run's saved merge-base (unset when that is unknown), otherwise the saved or task-file starting commit  |
 
 - It is one value for the whole run: the same in every sandbox, on every correction attempt and on `--resume-checks`. On an implement run the baseline's diff against it is empty; on a review run it is the pull request's own change.
 - When the factory cannot determine it, the variable is unset, never guessed, and the run continues. A repository that needs it opts in with `${FACTORY_DIFF_BASE:?}`, so a missing value fails the command loudly instead of letting a check pass without checking anything:
@@ -65,7 +65,7 @@ Every setup and check command in a sandbox (model, checks, baseline and review),
 }
 ```
 
-- Publication validation, which re-runs setup host-side in its own Seatbelt validation repository ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)), sets it too, to the value the run's sandboxes saw, so a setup command that requires it passes there as it did in the sandboxes. The repository's pre-push hook runs in that same environment and sees it as well. A run with no determinable value publishes without it.
+- Publication validation, which re-runs setup in its own Seatbelt validation repository ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)), sets it too, to the value the run's sandboxes saw, so a setup command that requires it passes there as it did in the sandboxes. The repository's pre-push hook runs in that same environment and sees it as well. A run with no determinable value publishes without it.
 - The hook gate runs repository hooks, not `.factory.json` commands, and never sets it.
 - The model's agent sees the variable too, as it sees the starting commit in its prompt.
 - Internal, not a contract: the attribution baseline branch (`<task branch>-baseline`) and the detached checkout at the run repository's root. Their names and existence may change without notice; read `FACTORY_DIFF_BASE` instead.
