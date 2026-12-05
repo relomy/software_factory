@@ -1,13 +1,16 @@
 // Lease and activity behavior across two actual coordinator processes for Explore, paused by deterministic file
 // barriers at accepted investigation, the early outcome save, runner close, the final-end save and final label
-// synchronization. Engine, Explore and publication contenders. No live model, GitHub or sleeps.
+// synchronization. Engine, Explore and publication contenders. No live model or GitHub; the one deliberate wait holds
+// a pause past the label synchronization budget, and no outcome depends on timing.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { exists, LABEL } from "./activity-process-fixture.ts";
+import { SYNC_BUDGET_MS } from "./activity.ts";
 import { withFixture } from "./explore-activity-process-fixture.ts";
 
 for (const point of [
@@ -85,6 +88,22 @@ for (const point of [
       )
   );
 }
+
+test(
+  "an Explore held at final-save for longer than the label synchronization budget still removes its label after release",
+  { timeout: 120_000 },
+  () =>
+    withFixture(async ({ explore, labels }) => {
+      const first = explore("a", 9, { barriers: ["final-save"] });
+      await first.reached("final-save");
+      // A pause that let the budget run would end the removal as unknown and leave the label (#764).
+      await delay(SYNC_BUDGET_MS + 1_000);
+      await first.release("final-save");
+      const finished = await first.done;
+      assert.equal(finished.code, 0, finished.stderr);
+      assert.deepEqual(await labels(), ["bug"]);
+    })
+);
 
 test(
   "an unmanaged same-issue investigation overlaps and outlives canonical label removal, with no label effects",
