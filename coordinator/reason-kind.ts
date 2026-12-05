@@ -10,6 +10,16 @@ export type ReasonKind =
   | "invalid-pr-text"
   | "invalid-result";
 
+/** Why a `checks-failed` end ended, one per end, saved in the same `reasonKind` field and defined in GLOSSARY.md under
+ * "checks-failed". `finish` requires one for every `checks-failed` end (`run-outcome.ts`), `checksFailedKind` decides
+ * it (`checks-failed-kind.ts`), and the run outcome reads each one and decides its retry eligibility
+ * (`run-outcome-read.ts`). */
+export type ChecksFailedKind =
+  | "pre-existing"
+  | "unknown-failures"
+  | "correction-budget-spent"
+  | "setup-on-starting-commit";
+
 /** A phase that stopped for a human: a `question` needs a decision, `blocked` could not proceed. Each is both an
  * implementation or correction result and the reason kind of the end it causes. */
 export type HumanStop = Extract<ReasonKind, "question" | "blocked">;

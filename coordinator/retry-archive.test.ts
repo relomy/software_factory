@@ -70,15 +70,28 @@ test("a retry's retryOf names the saved status and the reason kind its basis imp
       "invalid-pr-text",
       "invalid-pr-text",
     ],
+    // A checks-failed record saved before reason kinds derives its basis from the check attempts and implies no kind.
     [record("checks-failed", preExisting), "pre-existing", null],
-    // A saved checks-failed reason kind is not carried: the basis is still derived from the check attempts.
+    // A saved checks-failed reason kind implies its basis.
+    [
+      record("checks-failed", { reasonKind: "pre-existing" }),
+      "pre-existing",
+      "pre-existing",
+    ],
     [
       record("checks-failed", {
-        ...preExisting,
-        reasonKind: "unknown-failures",
+        failedStage: "setup",
+        setupFailure: {
+          command: "npm ci",
+          exitCode: 1,
+          timedOut: false,
+          output: "",
+          commit: "a".repeat(40),
+        },
+        reasonKind: "setup-on-starting-commit",
       }),
-      "pre-existing",
-      null,
+      "setup",
+      "setup",
     ],
   ] as const;
   for (const [index, [saved, basis, reasonKind]] of cases.entries()) {

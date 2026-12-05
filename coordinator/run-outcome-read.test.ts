@@ -62,7 +62,7 @@ const NOT_RETRYABLE: RetryEligibility = {
   retry: "refused",
   refusal: "not-retryable",
 };
-// The basis of a checks-failed retry is still derived from the last check attempt and the setup facts, not the kind.
+// A checks-failed record saved before reason kinds: its basis is derived from the last check attempt and the setup facts.
 const FROM_CHECK_FACTS: RetryEligibility = { retry: "from-check-facts" };
 
 // Every run outcome variant, read from a saved record, with what each reader asks of it. The expected values come from
@@ -92,17 +92,17 @@ const rows: Row[] = [
   },
   ...(
     [
-      "pre-existing",
-      "unknown-failures",
-      "correction-budget-spent",
-      "setup-on-starting-commit",
+      ["pre-existing", { retry: "eligible", basis: "pre-existing" }],
+      ["unknown-failures", NOT_RETRYABLE],
+      ["correction-budget-spent", NOT_RETRYABLE],
+      ["setup-on-starting-commit", { retry: "eligible", basis: "setup" }],
     ] as const
-  ).map((reasonKind): Row => ({
+  ).map(([reasonKind, retry]): Row => ({
     name: `checks-failed ${reasonKind}`,
     record: { status: "checks-failed", reasonKind },
     outcome: { status: "checks-failed", reasonKind },
     expected: CHECKS_FAILED,
-    retry: FROM_CHECK_FACTS,
+    retry,
   })),
   {
     name: "checks-failed saved before reason kinds",
@@ -114,9 +114,9 @@ const rows: Row[] = [
   {
     name: "checks-failed with an unrecognised reason kind",
     record: { status: "checks-failed", reasonKind: "question" },
-    outcome: { status: "checks-failed", reasonKind: "before-reason-kinds" },
+    outcome: { status: "checks-failed", reasonKind: "unrecognized" },
     expected: CHECKS_FAILED,
-    retry: FROM_CHECK_FACTS,
+    retry: NOT_RETRYABLE,
   },
   ...(["question", "blocked", "invalid-pr-text"] as const).map(
     (reasonKind): Row => ({

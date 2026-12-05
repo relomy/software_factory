@@ -3,6 +3,7 @@
 // closures were defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
 import {
+  checksFailed,
   finish,
   humanStop,
   reportTargets,
@@ -173,25 +174,35 @@ export function makeCheckCorrection({
     { failedStage }: { failedStage?: string } = {}
   ) => {
     let request = correctionRequest({ checks });
-    let exhausted: RunEnd = [
+    // The checks-failed end, with the reason kind its facts give; the budget was spent only once every cycle ran, not
+    // when an abort ended the run first.
+    const checksFailedEnd = (): RunEnd => [
       "checks-failed",
-      {
-        findings: checks?.findings ?? [],
-        ...(failedStage ? { failedStage } : {}),
-      },
+      checksFailed(
+        state,
+        {
+          findings: checks?.findings ?? [],
+          ...(failedStage ? { failedStage } : {}),
+        },
+        { budgetSpent: state.correctionCycles >= MAX_CORRECTION_CYCLES }
+      ),
     ];
+    let exhausted = checksFailedEnd;
     // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
     // unknown), so nothing is corrected or published.
     if (!request && checks?.failures?.length > 0)
-      return { ended: await finish(statePath, state, ...exhausted) };
+      return { ended: await finish(statePath, state, ...checksFailedEnd()) };
     const rejected = request ? null : await rangeRejected(checks);
     if (rejected) {
       request = rejected;
-      exhausted = ["needs-human", { reasonKind: "correction-exhausted" }];
+      exhausted = (): RunEnd => [
+        "needs-human",
+        { reasonKind: "correction-exhausted" },
+      ];
     }
     if (!request) return undefined;
     if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
-      return { ended: await finish(statePath, state, ...exhausted) };
+      return { ended: await finish(statePath, state, ...exhausted()) };
     return { ended: await correct(request.findings) };
   };
 

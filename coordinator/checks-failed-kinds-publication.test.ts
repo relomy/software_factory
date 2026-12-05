@@ -1,5 +1,5 @@
-// The checks-failed end of a run whose final checks fail after review, with the fixture runner and real Git, and what
-// retry answers for it: the answer retry derived before checks-failed ends saved a reason kind. The end on recovered
+// The checks-failed end of a run whose final checks fail after review, with the fixture runner and real Git, the reason
+// kind it saves, and what retry answers for it: the answer retry derived before checks-failed ends saved a kind. The end on recovered
 // publication is in engine-run-repository-publication.test.mjs, beside its fixture.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
@@ -46,6 +46,7 @@ test("final checks that fail on the starting commit too end checks-failed after 
       options(work, fakeTracker([]))
     );
     assert.equal(state.status, "checks-failed");
+    assert.equal(state.reasonKind, "unknown-failures");
     assert.equal(state.failedStage, "final-checks");
     assert.deepEqual(
       state.checkAttempts

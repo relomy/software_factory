@@ -12,6 +12,7 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.mjs";
+import { implemented } from "./engine-fixtures.ts";
 import {
   publicationActivity,
   retryAnswer,
@@ -232,7 +233,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.match(reportBody, new RegExp(finalHead, "u"));
   }));
 
-// Retry's answer for this end is the one it derived before checks-failed ends saved a reason kind.
+// The end saves no retryable cause, and retry's answer is the one it derived before checks-failed ends saved a kind.
 test("checks that fail when publication is recovered end checks-failed, not retryable", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
     const activity = {
@@ -244,14 +245,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
         task,
         {
           async run(phase) {
-            if (phase === "implementation")
-              return {
-                result: "implemented",
-                head: editedHead,
-                prTitle: "feat: update behavior",
-                prBody:
-                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-              };
+            if (phase === "implementation") return implemented(editedHead);
             return { result: "passed" };
           },
         },
@@ -295,6 +289,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
       }
     );
     assert.equal(state.status, "checks-failed");
+    assert.equal(state.reasonKind, "unknown-failures");
     assert.equal(state.failedStage, "publication-recovery-checks");
     assert.deepEqual(retryAnswer(state), publicationActivity);
   }));

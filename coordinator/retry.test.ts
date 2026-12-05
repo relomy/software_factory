@@ -199,3 +199,80 @@ test("retry refuses malformed setup evidence", () => {
     );
   }
 });
+
+test("a checks-failed record with a saved reason kind is retried on the basis its kind names, not on its check facts", () => {
+  const task = { input: { head: "b".repeat(40), comments: ["new"] } };
+  const preExisting = {
+    checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }],
+  };
+  const cases: Array<[RetryCandidate, string | undefined]> = [
+    [record("checks-failed", { reasonKind: "pre-existing" }), "pre-existing"],
+    [
+      record("checks-failed", {
+        failedStage: "setup",
+        setupFailure,
+        reasonKind: "setup-on-starting-commit",
+      }),
+      "setup",
+    ],
+    ...(["unknown-failures", "correction-budget-spent"] as const).map(
+      (reasonKind): [RetryCandidate, undefined] => [
+        record("checks-failed", { ...preExisting, reasonKind }),
+        undefined,
+      ]
+    ),
+  ];
+  for (const [state, basis] of cases)
+    assert.deepEqual(
+      retryProblem(state, { task }),
+      basis
+        ? { basis }
+        : {
+            refusal: "not-retryable",
+            message: "Saved status checks-failed is not retryable",
+          },
+      state.reasonKind
+    );
+});
+
+test("a saved setup kind is still refused unless setup failed on the starting commit, which the head still is, before any implementation completed", () => {
+  const task = { input: { head: "b".repeat(40), comments: ["new"] } };
+  const setupKind = {
+    failedStage: "setup",
+    setupFailure,
+    reasonKind: "setup-on-starting-commit",
+  };
+  for (const extra of [
+    { currentHead: "b".repeat(40) },
+    { history: [{ phase: "implementation", status: "completed" }] },
+    { setupFailure: { ...setupFailure, commit: "b".repeat(40) } },
+  ])
+    assert.deepEqual(
+      retryProblem(record("checks-failed", { ...setupKind, ...extra }), {
+        task,
+      }),
+      {
+        refusal: "not-retryable",
+        message: "Saved status checks-failed is not retryable",
+      }
+    );
+});
+
+test("a checks-failed record with an unrecognised reason kind is not retried, whatever its check facts", () => {
+  const task = { input: { head: "b".repeat(40), comments: ["new"] } };
+  for (const reasonKind of ["question", "constructor", null])
+    assert.deepEqual(
+      retryProblem(
+        record("checks-failed", {
+          checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }],
+          reasonKind,
+        }) as RetryCandidate,
+        { task }
+      ),
+      {
+        refusal: "not-retryable",
+        message: "Saved status checks-failed is not retryable",
+      },
+      String(reasonKind)
+    );
+});

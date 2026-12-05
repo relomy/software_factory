@@ -2,7 +2,7 @@
 // how a failure ends the run. Called once by `runTask` where this flow was written, inside its lease and cleanup.
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
-import { finish, humanStop } from "./run-outcome.ts";
+import { checksFailed, finish, humanStop } from "./run-outcome.ts";
 import { stoppedForHuman, type ChangeResult } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
@@ -54,10 +54,15 @@ export async function runFlow({
       const rejected =
         checks.result === "passed" ? await rangeRejected(checks) : null;
       if (checks.result !== "passed" || rejected)
-        return await finish(statePath, state, "checks-failed", {
-          failedStage: "publication-recovery-checks",
-          findings: rejected?.findings ?? checks.findings ?? [],
-        });
+        return await finish(
+          statePath,
+          state,
+          "checks-failed",
+          checksFailed(state, {
+            failedStage: "publication-recovery-checks",
+            findings: rejected?.findings ?? checks.findings ?? [],
+          })
+        );
       if (!recovery)
         throw new Error(
           "The saved run records no publication resume; inspect the saved run"
@@ -195,19 +200,26 @@ export async function runFlow({
     // Setup failed before the model started, on the commit it names or else the starting commit. End like a failing check.
     if (error?.setupFailure) {
       const finding = setupFinding(error.setupFailure, { withOutput: false });
-      return await finish(statePath, state, "checks-failed", {
-        failedStage: "setup",
-        ...(error.setupFailure.hint ? { error: error.setupFailure.hint } : {}),
-        ...(resumePublication ? { publicationNeedsAttention: true } : {}),
-        setupFailure: {
-          ...error.setupFailure,
-          commit:
-            error.setupFailure.commit ??
-            state.startingCommit ??
-            task.input.head,
-        },
-        findings: [finding],
-      });
+      return await finish(
+        statePath,
+        state,
+        "checks-failed",
+        checksFailed(state, {
+          failedStage: "setup",
+          ...(error.setupFailure.hint
+            ? { error: error.setupFailure.hint }
+            : {}),
+          ...(resumePublication ? { publicationNeedsAttention: true } : {}),
+          setupFailure: {
+            ...error.setupFailure,
+            commit:
+              error.setupFailure.commit ??
+              state.startingCommit ??
+              task.input.head,
+          },
+          findings: [finding],
+        })
+      );
     }
     state.error = error instanceof Error ? error.message : String(error);
     // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is

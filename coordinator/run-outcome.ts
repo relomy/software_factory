@@ -2,13 +2,16 @@
 import { reportRun } from "./report.mjs";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
-import type { ReasonKind } from "./reason-kind.ts";
+import { checksFailedKind } from "./checks-failed-kind.ts";
+import type { CheckFacts } from "./checks-failed-kind.ts";
+import type { ChecksFailedKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 
-/** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`). */
+/** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`), and so
+ * does a `checks-failed` end (`ChecksFailedDetails`). */
 export interface EndDetails {
-  reasonKind?: ReasonKind;
+  reasonKind?: ReasonKind | ChecksFailedKind;
   // The phase whose output caused an `invalid-pr-text` end; a record saved before this field came from a review.
   reasonPhase?: "implementation" | "review";
   reason?: string;
@@ -26,11 +29,15 @@ export interface EndDetails {
 /** The details of a `needs-human` end, which always names its reason kind. */
 export type NeedsHumanDetails = EndDetails & { reasonKind: ReasonKind };
 
-/** The status and details `finish` writes. A `needs-human` end without a reason kind is a typecheck error, so it can
- * never fall into the report's no-kind fallback, which is kept only for records saved before kinds existed. */
+/** The details of a `checks-failed` end, which always names its reason kind. */
+export type ChecksFailedDetails = EndDetails & { reasonKind: ChecksFailedKind };
+
+/** The status and details `finish` writes. A `needs-human` or `checks-failed` end without a reason kind is a typecheck
+ * error, so it can never fall into a no-kind fallback, which is kept only for records saved before kinds existed. */
 export type RunEnd =
   | [status: "needs-human", details: NeedsHumanDetails]
-  | [status: "human-review" | "checks-failed" | "failed", details?: EndDetails];
+  | [status: "checks-failed", details: ChecksFailedDetails]
+  | [status: "human-review" | "failed", details?: EndDetails];
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
 // proceed, or a `question` with the questions that need a decision. Either always writes `blocker` (`null` when the
@@ -43,6 +50,19 @@ export function humanStop(stop: HumanStopResult): NeedsHumanDetails {
         questions: stop.questions,
         blocker: stop.blocker ?? null,
       };
+}
+
+// The details of a `checks-failed` end with the reason kind its facts give once they are written: the run state, then
+// the end's own details over it, as `finish` saves them.
+export function checksFailed(
+  state: CheckFacts,
+  details: EndDetails,
+  { budgetSpent = false }: { budgetSpent?: boolean } = {}
+): ChecksFailedDetails {
+  return {
+    ...details,
+    reasonKind: checksFailedKind({ ...state, ...details }, { budgetSpent }),
+  };
 }
 
 interface OutcomeState {
