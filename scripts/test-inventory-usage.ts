@@ -69,13 +69,15 @@ export const USAGE = `usage: node scripts/test-inventory.ts [--base <ref>] [--pu
                 a --block): the head file already exists at the base ref, as when
                 a function moves into its only caller. The pair compares the
                 selections with the head statements of the same names, against
-                the head imports the file lacked at base or the moved code reads
-                (an import that reaches a name the moved code reads at another
-                module fails). The rest of the head file is compared with itself
-                at the base ref, listed as "existing code of <head>": every
-                difference fails except an added import or binding and the
+                the head imports the moved code reads (an import that reaches a
+                name the moved code reads at another module fails). The rest of
+                the head file is compared with itself at the base ref, listed as
+                "existing code of <head>": every difference fails except an
+                added import or binding of a name the moved code reads and the
                 removed import of a moved symbol from the file it left (listed
-                as "moved-in import"). Every --pair into that head
+                as "moved-in import"). An added side-effect import, or an added
+                import or binding of any other name, fails as "import the move
+                does not read". Every --pair into that head
                 file needs the flag; a --pair <head>=<head> beside it, or the
                 head as the base of a --pair, is an error. Example: --pair
                 a.ts=b.ts --symbol check --into-existing

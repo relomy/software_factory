@@ -32,6 +32,7 @@ export type MoveContext = Pick<
   | "declarationTargets"
   | "scopedOrigins"
   | "movedIn"
+  | "movedReads"
 > & {
   /**
    * Head tokens another pair of the head file accounts for: left out of the

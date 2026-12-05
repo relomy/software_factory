@@ -80,13 +80,16 @@ export type HeadView = {
   prepared: HeadText;
   /** For a destination pair: whether a removed import binding names a symbol moved in from its module. */
   movedIn?: (binding: Binding, declaration: ImportDeclaration) => boolean;
+  /** For a destination pair: the names the code moved into it reads. */
+  movedReads?: ReadonlySet<string>;
   title: string;
 };
 
 /**
  * The head side of a pair. A pair into an existing file sees only the head
- * imports the file lacked at base or its moved code reads, and each pair of
- * an existing file lists only the strip flags on the lines of its own tokens.
+ * imports its moved code reads; the destination answers for every other import
+ * the file gained. Each pair of an existing file lists only the strip flags on
+ * the lines of its own tokens.
  */
 export function headView(
   pairs: PairSpec[],
@@ -111,7 +114,14 @@ export function headView(
         arrived.set(headName(symbol), other.base);
       }
     }
-    return { ...view, prepared, movedIn: movedIn(arrived) };
+    // The other pairs' claimed tokens are the code moved into this file.
+    const moved = head.side.tokens.filter((token) => claimed?.has(token));
+    return {
+      ...view,
+      prepared,
+      movedIn: movedIn(arrived),
+      movedReads: nameReferences(moved),
+    };
   }
   const imports = importsOfMove(
     head.side.imports,
@@ -122,31 +132,18 @@ export function headView(
 }
 
 /**
- * The head imports a pair into an existing file answers for: what the file
- * did not import at base, and what its moved code reads.
+ * The head imports a pair into an existing file answers for: what its moved
+ * code reads. A side-effect import binds nothing the moved code could read.
  */
 function importsOfMove(
   head: ImportDeclaration[],
   before: ImportDeclaration[],
   reads: ReadonlySet<string>
 ): ImportDeclaration[] {
-  const had = (declaration: ImportDeclaration, binding: Binding) =>
-    before.some(
-      (b) =>
-        targetOf(b) === targetOf(declaration) &&
-        b.bindings.some(
-          (x) => x.local === binding.local && x.imported === binding.imported
-        )
-    );
   return head.flatMap((declaration) => {
-    if (declaration.sideEffect) {
-      const kept = before.some(
-        (b) => b.sideEffect && targetOf(b) === targetOf(declaration)
-      );
-      return kept ? [] : [declaration];
-    }
-    const bindings = declaration.bindings.filter(
-      (binding) => reads.has(binding.local) || !had(declaration, binding)
+    if (declaration.sideEffect) return [];
+    const bindings = declaration.bindings.filter((binding) =>
+      reads.has(binding.local)
     );
     if (bindings.length === 0) return [];
     // Comments on an import the file already had are its own code's.

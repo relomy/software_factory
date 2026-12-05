@@ -34,10 +34,13 @@ export type ImportContext = {
   elsewhere: ImportDeclaration[];
   /** True for a binding of a name a move brought into this head file from that import's module. */
   movedIn?: (binding: Binding, declaration: ImportDeclaration) => boolean;
+  /** For an --into-existing destination: names its moved code reads; an added import binds one or fails. */
+  movedReads?: ReadonlySet<string>;
 };
 
 type Candidate = { declaration: ImportDeclaration; binding: Binding };
 type Add = (finding: Finding) => void;
+const UNREAD = "import the move does not read";
 
 export function compareImports(
   base: ImportDeclaration[],
@@ -147,19 +150,22 @@ export function compareImports(
         });
       }
     }
+    const reads = context.movedReads;
+    const unread = missing.filter((b) => reads?.has(b.local) === false);
+    const unused = reads && (declaration.sideEffect || unread.length > 0);
     if (!fresh && missing.length > 0) {
       add({
-        label: "added import binding",
-        fails: false,
-        detail: `${missing.map((b) => b.local).join(", ")} from ${unquote(declaration.specifier)}`,
+        label: unused ? UNREAD : "added import binding",
+        fails: Boolean(unused),
+        detail: `${(unused ? unread : missing).map((b) => b.local).join(", ")} from ${unquote(declaration.specifier)}`,
         removed: [],
         added: declaration.tokens,
       });
     }
     if (fresh) {
       add({
-        label: "added import",
-        fails: false,
+        label: unused ? UNREAD : "added import",
+        fails: Boolean(unused),
         detail: unquote(declaration.specifier),
         removed: [],
         added: [...declaration.comments, ...declaration.tokens],

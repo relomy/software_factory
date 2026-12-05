@@ -218,6 +218,7 @@ export function proveMoves(
       declarationTargets: targets.get(pair.base) ?? new Map(),
       claimed: claimed[index],
       movedIn: view.movedIn,
+      movedReads: view.movedReads,
     });
     const extraction = extractions[index];
     const settled = extraction ? settle(compared, extraction) : undefined;
