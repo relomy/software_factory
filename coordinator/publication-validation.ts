@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import {
   access,
+  chmod,
   copyFile,
   lstat,
   mkdir,
@@ -84,6 +85,11 @@ export async function validatePublication({
     const validation = join(root, "repository");
     const cache = join(root, "uv-cache");
     await mkdir(cache);
+    // pnpm 12 keeps lock files under XDG_RUNTIME_DIR when it is owner-only, else in /tmp, which stays denied.
+    // The explicit chmod keeps the directory 0700 whatever the umask.
+    const xdgRuntime = join(root, "xdg-runtime");
+    await mkdir(xdgRuntime, { mode: 0o700 });
+    await chmod(xdgRuntime, 0o700);
     git(root, "init", "--quiet", "--template=", validation);
     git(validation, "config", "--local", "core.hooksPath", "/dev/null");
     git(validation, "fetch", "--quiet", "--no-tags", "--", home, commit);
@@ -157,9 +163,11 @@ export async function validatePublication({
             GIT_CONFIG_GLOBAL: "/dev/null",
             GIT_TERMINAL_PROMPT: "0",
             UV_CACHE_DIR: cache,
+            XDG_RUNTIME_DIR: xdgRuntime,
           },
           mounts: [
             mount(cache),
+            mount(xdgRuntime),
             ...(hasMetadata ? [mount(metadata, true)] : []),
             ...(input ? [mount(input.directory, true)] : []),
           ],
@@ -176,7 +184,7 @@ export async function validatePublication({
                 options: Parameters<typeof sandbox.exec>[1]
               ) =>
                 sandbox.exec(
-                  `${toolchain}\nexport npm_config_ignore_scripts=true\n${script}`,
+                  `${toolchain}\nexport npm_config_ignore_scripts=true\nexport pnpm_config_ignore_scripts=true\n${script}`,
                   options
                 ),
             },

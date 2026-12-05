@@ -93,7 +93,7 @@ export default {
       create(context: Context) {
         if (!TEST_FILE.test(context.filename)) return {};
         const message =
-          "A test must pass in a clean `npm ci --ignore-scripts` checkout: do not read `.env` or `.husky/_`, or depend on GITHUB_HEAD_REF.";
+          "A test must pass in a clean `pnpm install --frozen-lockfile --ignore-scripts` checkout: do not read `.env` or `.husky/_`, or depend on GITHUB_HEAD_REF.";
         const report = (node: Node) => context.report({ node, message });
         const check = (node: Node) => {
           const value = stringValue(node);

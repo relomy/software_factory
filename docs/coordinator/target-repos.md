@@ -44,6 +44,14 @@ Failures:
 - Checks or baseline sandbox failures stop setup before any check command runs. The failed result has one finding that begins with `setup exited with code N: <command>` or `setup timed out after Nms: <command>`, followed by the hint when present or the captured output when available. The structured `setupFailure` carries `command`, `exitCode`, `timedOut`, `output`, and optional `timeoutMs` and `hint`. Attribution treats `setup` as a pseudo-check and reads `setupFailure` for `baseline-setup-failed` evidence. See [check attribution](run-lifecycle.md#check-attribution).
 - When setup recognizes a uv Git fetch failure for an origin without a prepared input, it adds a safe `hint` and stores an empty `output` in `setupFailure`. Setup findings, run reports and publication setup errors show that hint with the command and its outcome. Failures for prepared origins retain the usual output.
 
+## Package managers
+
+A source repository may use any package manager; its `setup` is its own command and the factory does not read its lockfile.
+
+- A pnpm 12 source repository needs nothing extra in sandboxes: `XDG_RUNTIME_DIR` is set for every sandbox ([sandbox-boundaries.md](sandbox-boundaries.md#temporary-directories)), and publication setup exports `pnpm_config_ignore_scripts` ([ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)).
+- The host's standalone pnpm is the one sandboxes run. Pin the repository's pnpm exactly to the host version or set `pmOnFail: error`, so a mismatch fails at once instead of downloading another pnpm in every sandbox.
+- A stale host pnpm shows as `ERR_PNPM_BAD_PM_VERSION` in a setup failure. The model-sandbox report for it says main is red and to fix main, so read the setup output before fixing main. Check the host as in [the pnpm pin](../../coordinator/README.md#the-pnpm-pin).
+
 ## Trust boundary
 
 Check and setup commands are shell commands that run in the sandbox. They come from the repository's history (the starting commit, or the pull request's base branch tip for `--review-pr`), never from the model, the task text or the command line. Review changes to `.factory.json` carefully, because merging one changes what later runs execute.
