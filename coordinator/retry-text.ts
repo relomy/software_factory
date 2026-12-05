@@ -1,4 +1,4 @@
-import { RUN_UUID } from "./execution-run.ts";
+import { COMMIT, RUN_UUID } from "./execution-run.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
 import type { RunOutcome } from "./run-outcome-read.ts";
 
@@ -44,7 +44,6 @@ const NAMED_REASONS: Partial<
   ]),
   "checks-failed": new Set(["pre-existing", "setup"]),
 };
-const COMMIT = /^[0-9a-f]{40}$/u;
 
 export function closedRetryFacts({
   runId,

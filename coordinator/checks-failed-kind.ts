@@ -1,5 +1,6 @@
 // Why a `checks-failed` run ended, from its check facts and setup facts. A run decides it once, when it ends, and saves
 // it as its reason kind; retry reads that kind, and reads these facts itself only for a record saved before kinds.
+import { COMMIT } from "./execution-run.ts";
 import type { ChecksFailedKind } from "./reason-kind.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 
@@ -16,8 +17,6 @@ export interface CheckFacts {
 
 /** The setup failure an ended record saved, with the commit it ran on. */
 export type SavedSetupFailure = Partial<SetupFailure> & { commit?: string };
-
-const COMMIT = /^[0-9a-f]{40}$/u;
 
 /** A retry basis that a `checks-failed` record's check facts can give. */
 export type CheckFactsBasis = "pre-existing" | "setup";
