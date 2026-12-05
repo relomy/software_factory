@@ -26,6 +26,9 @@ type SourceIssueArgument = Parameters<
   typeof assertSourceAssociation
 >[0]["supplied"];
 
+/** A file's bytes, read as a Buffer and used as its UTF-8 text: `JSON.parse`, `Buffer.from` and a hash take either. */
+type FileText = Buffer & string;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const STAGING =
   /^\.[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tmp$/u;
@@ -121,7 +124,7 @@ async function archivedRunIdExists(
     if (archivedId === currentId) continue;
     const archived = JSON.parse(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Read one archive at a time and stop on a match.
-      (await readArchive(join(directory, name))).toString("utf8")
+      (await readArchive(join(directory, name))) as FileText
     ) as (RunIdRecord & { taskId?: unknown }) | null;
     if (
       archived?.taskId !== taskId ||
@@ -148,8 +151,8 @@ export async function archiveRetryCandidate({
   diagnosticsRunId: string | undefined;
   task: RetryTask;
 }) {
-  const text = await fs.readFile(statePath);
-  const saved = JSON.parse(text.toString("utf8")) as SavedRecord;
+  const text = (await fs.readFile(statePath)) as FileText;
+  const saved = JSON.parse(text) as SavedRecord;
   const eligibility = retryProblem(saved, { task });
   if (eligibility.refusal) throw new RetryRefusal(eligibility);
   assertSourceAssociation({
@@ -196,9 +199,9 @@ export async function archiveEndedRecord({
 }: {
   stateDirectory: string;
   taskId: string;
-  text: string | Buffer;
+  text: string;
 }) {
-  const state = JSON.parse(text.toString("utf8")) as SavedRecord;
+  const state = JSON.parse(text) as SavedRecord;
   const runId = executionRun(state, taskId).runId;
   const validTask = TASK_ID.test(taskId) && state.taskId === taskId;
   if (!validTask || !UUID.test(runId ?? ""))
