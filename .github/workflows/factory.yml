@@ -169,12 +169,10 @@ jobs:
           if [ -n "$TARGET_REPO" ]; then
             repo="$FORWARDED_CHECKOUT"
           fi
-          # Label requests and forwarded requests write as the App; a local
-          # manual dispatch keeps attended writer selection.
-          if [ -n "$TARGET_REPO" ] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
-            writer_args=(--unattended --writer-app-key-file "$APP_KEY_FILE"
-              --writer-app-client-id "$APP_CLIENT_ID" --writer-app-slug "$APP_SLUG")
-          fi
+          # Every request writes as the App: label, forwarded and local manual
+          # dispatch. The runner holds no gh login or writer token.
+          writer_args=(--unattended --writer-app-key-file "$APP_KEY_FILE"
+            --writer-app-client-id "$APP_CLIENT_ID" --writer-app-slug "$APP_SLUG")
           if [ "$OPERATION" = implement ]; then
             writer_args+=(--route-saved-state)
           fi
