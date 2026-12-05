@@ -7,6 +7,7 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { nativeFixture } from "./sandcastle-runner-native-fixtures.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 test("a completed attempt retains prompt evidence labeled with the form that exists", async () => {
   const { runner, context, evidence, cleanup } = await agentPhaseHarness(
@@ -157,7 +158,8 @@ test("an abrupt model failure reports prompt evidence as unavailable", async () 
 test("Claude metadata stays unknown for missing, ambiguous or malformed native identity without repairing valid output", async (t) => {
   for (const models of [[], ["one", "two"], [7]])
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await t.test(JSON.stringify(models), async () => {
+    await t.test(JSON.stringify(models), async (subtest) => {
+      withoutClaudeCodeTmpdir(subtest);
       const f = await nativeFixture();
       const tokenFile = join(f.root, "token");
       await writeFile(tokenFile, "fake-canary", { mode: 0o600 });

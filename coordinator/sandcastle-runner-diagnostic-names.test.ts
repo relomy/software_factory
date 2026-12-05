@@ -19,6 +19,7 @@ import {
   type FakeSandbox,
   type ModelTurn,
 } from "./sandcastle-runner-fakes.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 const QUESTION = resultBlock({ result: "question", questions: ["Which?"] });
 const REVIEWED = resultBlock({ result: "reviewed", summary: "Looked." });
@@ -45,6 +46,7 @@ const answering =
   };
 
 test("C1: a run with setup, checks that pass, fail and time out, a continuation and a Claude native error leaves exactly these diagnostic files", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   const root = await runnerRoot();
   try {
     // Setup passes in the model sandbox and the first checks sandbox, and fails in the second.
