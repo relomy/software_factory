@@ -4,7 +4,9 @@ import {
   exitCodeOf,
   outcomeFacts,
   readRunOutcome,
+  retryEligibilityOf,
   type EndStatus,
+  type RetryEligibility,
   type SavedStatus,
 } from "./run-outcome-read.ts";
 import type { RunEnd } from "./run-outcome.ts";
@@ -22,6 +24,7 @@ interface Row {
   record: unknown;
   outcome: object;
   expected: Expected;
+  retry: RetryEligibility;
 }
 
 const NOT_ENDED_OR_SUCCESS: Expected = {
@@ -55,27 +58,37 @@ const NEEDS_HUMAN: Expected = {
   awaitsHuman: true,
 };
 const unreadableReview = { error: "Unexpected token", comment: null };
+const NOT_RETRYABLE: RetryEligibility = {
+  retry: "refused",
+  refusal: "not-retryable",
+};
+// The basis of a checks-failed retry is still derived from the last check attempt and the setup facts, not the kind.
+const FROM_CHECK_FACTS: RetryEligibility = { retry: "from-check-facts" };
 
 // Every run outcome variant, read from a saved record, with what each reader asks of it. The expected values come from
-// the glossary's End statuses, the README exit-code table and the three attention lists the readers keep today.
+// the glossary's End statuses, the README exit-code table, the three attention lists the readers keep today and ADR
+// 0010's retry bases.
 const rows: Row[] = [
   {
     name: "human-review",
     record: { status: "human-review" },
     outcome: { status: "human-review", unreadableReview: false },
     expected: HUMAN_REVIEW,
+    retry: { retry: "refused", refusal: "human-review" },
   },
   {
     name: "human-review with an unreadable review",
     record: { status: "human-review", unreadableReview },
     outcome: { status: "human-review", unreadableReview: true },
     expected: HUMAN_REVIEW,
+    retry: { retry: "refused", refusal: "human-review" },
   },
   {
     name: "failed",
     record: { status: "failed" },
     outcome: { status: "failed" },
     expected: FAILED,
+    retry: NOT_RETRYABLE,
   },
   ...(
     [
@@ -89,27 +102,38 @@ const rows: Row[] = [
     record: { status: "checks-failed", reasonKind },
     outcome: { status: "checks-failed", reasonKind },
     expected: CHECKS_FAILED,
+    retry: FROM_CHECK_FACTS,
   })),
   {
     name: "checks-failed saved before reason kinds",
     record: { status: "checks-failed" },
     outcome: { status: "checks-failed", reasonKind: "before-reason-kinds" },
     expected: CHECKS_FAILED,
+    retry: FROM_CHECK_FACTS,
   },
   {
     name: "checks-failed with an unrecognised reason kind",
     record: { status: "checks-failed", reasonKind: "question" },
     outcome: { status: "checks-failed", reasonKind: "before-reason-kinds" },
     expected: CHECKS_FAILED,
+    retry: FROM_CHECK_FACTS,
   },
-  ...(
-    ["question", "blocked", "correction-exhausted", "invalid-pr-text"] as const
-  ).map((reasonKind): Row => ({
-    name: `needs-human ${reasonKind}`,
-    record: { status: "needs-human", reasonKind },
-    outcome: { status: "needs-human", reasonKind },
+  ...(["question", "blocked", "invalid-pr-text"] as const).map(
+    (reasonKind): Row => ({
+      name: `needs-human ${reasonKind}`,
+      record: { status: "needs-human", reasonKind },
+      outcome: { status: "needs-human", reasonKind },
+      expected: NEEDS_HUMAN,
+      retry: { retry: "eligible", basis: reasonKind },
+    })
+  ),
+  {
+    name: "needs-human correction-exhausted",
+    record: { status: "needs-human", reasonKind: "correction-exhausted" },
+    outcome: { status: "needs-human", reasonKind: "correction-exhausted" },
     expected: NEEDS_HUMAN,
-  })),
+    retry: NOT_RETRYABLE,
+  },
   {
     name: "needs-human invalid-result",
     record: { status: "needs-human", reasonKind: "invalid-result" },
@@ -119,6 +143,7 @@ const rows: Row[] = [
       unreadableReview: false,
     },
     expected: NEEDS_HUMAN,
+    retry: NOT_RETRYABLE,
   },
   {
     name: "needs-human invalid-result with an unreadable review",
@@ -133,57 +158,65 @@ const rows: Row[] = [
       unreadableReview: true,
     },
     expected: NEEDS_HUMAN,
+    retry: NOT_RETRYABLE,
   },
   {
     name: "needs-human saved before reason kinds",
     record: { status: "needs-human" },
     outcome: { status: "needs-human", reasonKind: "before-reason-kinds" },
     expected: NEEDS_HUMAN,
+    retry: NOT_RETRYABLE,
   },
   {
     name: "needs-human with an unrecognised reason kind",
     record: { status: "needs-human", reasonKind: "pre-existing" },
     outcome: { status: "needs-human", reasonKind: "before-reason-kinds" },
     expected: NEEDS_HUMAN,
+    retry: NOT_RETRYABLE,
   },
   ...(["triage", "readiness-complete"] as const).map((was): Row => ({
     name: `legacy ${was}`,
     record: { status: was },
     outcome: { status: "legacy", was },
     expected: NOT_ENDED_OR_SUCCESS,
+    retry: NOT_RETRYABLE,
   })),
   ...(["running", "published"] as const).map((status): Row => ({
     name: status,
     record: { status },
     outcome: { status },
     expected: NOT_ENDED_OR_SUCCESS,
+    retry: { retry: "refused", refusal: status },
   })),
   {
     name: "an unrecognised status",
     record: { status: "completed" },
     outcome: { status: "unrecognized", raw: "completed" },
     expected: NOT_ENDED_OR_SUCCESS,
+    retry: NOT_RETRYABLE,
   },
   {
     name: "a status inherited from Object.prototype",
     record: { status: "constructor" },
     outcome: { status: "unrecognized", raw: "constructor" },
     expected: NOT_ENDED_OR_SUCCESS,
+    retry: NOT_RETRYABLE,
   },
 ];
 
-for (const { name, record, outcome, expected } of rows) {
-  test(`run outcome ${name}: exit ${expected.exit}, failed ${expected.failed}, operator action ${expected.needsOperatorAction}, awaits human ${expected.awaitsHuman}`, () => {
+for (const { name, record, outcome, expected, retry } of rows) {
+  test(`run outcome ${name}: exit ${expected.exit}, failed ${expected.failed}, operator action ${expected.needsOperatorAction}, awaits human ${expected.awaitsHuman}, retry ${Object.values(retry).join(" ")}`, () => {
     const read = readRunOutcome(record);
     assert.deepEqual(read, outcome);
     assert.deepEqual(
       { exit: exitCodeOf(read), ...outcomeFacts(read) },
       expected
     );
+    assert.deepEqual(retryEligibilityOf(read), retry);
   });
 }
 
-// A malformed record never throws; with no status this code knows, it is unrecognised and exits 0.
+// A malformed record never throws; with no status this code knows, it is unrecognised, exits 0 and is not retryable.
 for (const [name, record] of [
   ["no record", undefined],
   ["null", null],
@@ -200,6 +233,7 @@ for (const [name, record] of [
       { exit: exitCodeOf(read), ...outcomeFacts(read) },
       NOT_ENDED_OR_SUCCESS
     );
+    assert.deepEqual(retryEligibilityOf(read), NOT_RETRYABLE);
   });
 }
 

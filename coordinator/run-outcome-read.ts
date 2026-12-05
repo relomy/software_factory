@@ -1,7 +1,7 @@
 // The read side of a saved run record: what its end means. A record is read once into a closed run outcome, which
 // answers the exit code and the three facts the readers ask about an end. Classification only: every reader keeps its
-// own wording. The write side (`finish`) is `run-outcome.ts`.
-import type { ReasonKind } from "./reason-kind.ts";
+// own wording. It also decides the status-and-kind part of retry eligibility. The write side (`finish`) is `run-outcome.ts`.
+import type { HumanStop, ReasonKind } from "./reason-kind.ts";
 
 /** Every status an ended run saves (the saved field stays `status`), defined in GLOSSARY.md under "End statuses".
  * `triage` and `readiness-complete` are legacy: only old readiness records carry them. */
@@ -147,6 +147,47 @@ export function outcomeFacts(outcome: RunOutcome): {
     case "published":
     case "unrecognized":
       return { failed: false, needsOperatorAction: false, awaitsHuman: false };
+  }
+}
+
+/** What an outcome decides about a retry: refused (with the refusal code retry reports), eligible on a basis, or, for
+ * `checks-failed`, eligible only if the last check attempt and the setup facts give a basis (ADR 0010). Only the
+ * status and reason kind decide it; retry keeps its own checks that are not about the outcome. */
+export type RetryEligibility =
+  | {
+      retry: "refused";
+      refusal: "running" | "human-review" | "published" | "not-retryable";
+    }
+  | { retry: "eligible"; basis: HumanStop | "invalid-pr-text" }
+  | { retry: "from-check-facts" };
+
+const NOT_RETRYABLE = { retry: "refused", refusal: "not-retryable" } as const;
+// A reviewer's invalid PR text is also a basis here; retry refuses it for reaching review.
+const NEEDS_HUMAN_RETRY: Readonly<
+  Record<ReasonKind | BeforeReasonKinds, RetryEligibility>
+> = {
+  question: { retry: "eligible", basis: "question" },
+  blocked: { retry: "eligible", basis: "blocked" },
+  "invalid-pr-text": { retry: "eligible", basis: "invalid-pr-text" },
+  "correction-exhausted": NOT_RETRYABLE,
+  "invalid-result": NOT_RETRYABLE,
+  "before-reason-kinds": NOT_RETRYABLE,
+};
+
+export function retryEligibilityOf(outcome: RunOutcome): RetryEligibility {
+  switch (outcome.status) {
+    case "running":
+    case "human-review":
+    case "published":
+      return { retry: "refused", refusal: outcome.status };
+    case "needs-human":
+      return NEEDS_HUMAN_RETRY[outcome.reasonKind];
+    case "checks-failed":
+      return { retry: "from-check-facts" };
+    case "failed":
+    case "legacy":
+    case "unrecognized":
+      return NOT_RETRYABLE;
   }
 }
 
