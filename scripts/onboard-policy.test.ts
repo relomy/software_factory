@@ -109,6 +109,69 @@ for (const { name, actors, refused } of [
   });
 }
 
+for (const { name, include, rules } of [
+  {
+    name: "events",
+    include: [] as string[],
+    rules: { events: ["issues", "pull_request_target"] },
+  },
+  {
+    name: "actors",
+    include: [".github/workflows/*.yml"],
+    rules: {
+      actors: [
+        { id: OPERATOR.id, type: "User" },
+        { id: INSTALLATION_ID, type: "IntegrationInstallation" },
+      ],
+    },
+  },
+]) {
+  test(`check warns, still present, that an active policy restricting ${name} for the forwarder and other workflows restricts those too`, async (t) => {
+    const fixture = await served(t, {
+      policies: [actionsPolicy({ include, ...rules })],
+    });
+
+    const report = await onboard(repository, "check", fixture);
+
+    const row = policyRow(report);
+    assert.equal(row?.status, "present");
+    assert.match(
+      row?.detail ?? "",
+      /no active Actions policy blocks the forwarder; warning: policy 20712 \(policy 20712\) applies to workflows besides the forwarder/u
+    );
+    assert.match(
+      row?.detail ?? "",
+      include.length
+        ? /\(workflow paths: \.github\/workflows\/\*\.yml\)/u
+        : /\(workflow paths: every workflow\)/u
+    );
+    assert.match(
+      row?.hint ?? "",
+      /^Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone, in the browser, so its rules stop restricting other workflows: https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712$/u
+    );
+    assert.equal(reportPasses(report), true);
+    assertNoWrites(fixture);
+  });
+}
+
+test("check adds the scope warning to a blocked row for a policy that also applies to other workflows", async (t) => {
+  const fixture = await served(t, {
+    policies: [actionsPolicy({ include: ["~ALL"], events: ["issues"] })],
+  });
+
+  const row = policyRow(await onboard(repository, "check", fixture));
+
+  assert.equal(row?.status, "blocked");
+  assert.match(
+    row?.detail ?? "",
+    /does not allow the event pull_request_target; warning: policy 20712 .*applies to workflows besides the forwarder/u
+  );
+  assert.match(
+    row?.hint ?? "",
+    /Scope the policy's workflow path to \.github\/workflows\/factory-dispatch\.yml alone/u
+  );
+});
+
 test("check reports a policies read GitHub refuses as blocked, with the Actions settings to review", async (t) => {
   const fixture = await served(t, {
     policies: [actionsPolicy({ events: ["issues"] })],
@@ -157,6 +220,11 @@ for (const { name, policies } of [
   {
     name: "a blocking policy that only evaluates",
     policies: [actionsPolicy({ enforcement: "evaluate", events: ["issues"] })],
+  },
+  {
+    // It restricts nothing, so its breadth blocks no other workflow.
+    name: "a policy for every workflow with no rules",
+    policies: [actionsPolicy({ include: ["~ALL"] })],
   },
   {
     name: "a blocking policy for other workflows",

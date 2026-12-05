@@ -344,9 +344,13 @@ In a public repository, GitHub blocks `pull_request_target` by default since
 2026-12-02 (private and internal repositories are unaffected). A public source
 repository therefore needs a repository Actions policy that allows
 `pull_request_target` (and `issues`) for `factory-dispatch.yml`. The policy
-should not restrict actors. If it does, it must list both the owner and
-`relomy-factory[bot]`, because App-sent label events otherwise fail (ADR 0013,
-item 8). Onboarding checks this but cannot create the policy yet.
+must be active, not disabled or in evaluate mode. <!-- docs-paths: ignore-next-line -->
+Scope the policy's workflow path to `.github/workflows/factory-dispatch.yml` alone:
+a policy whose path is `~ALL` restricts every workflow, so one that allows only
+the forwarder's events blocks the repository's other workflows, such as CI on
+`push`. The policy should not restrict actors. If it does, it must list both
+the owner and `relomy-factory[bot]`, because App-sent label events otherwise
+fail (ADR 0013, item 8). Onboarding checks this but cannot create the policy yet.
 
 #### Onboarding
 
@@ -396,20 +400,33 @@ JSON for scripts.
 
 Both modes also check the repository's Actions policies, and neither ever
 creates or edits one. The operator's `gh` reads them
-(`GET /repos/<owner>/<repo>/actions/policies`, then each active policy by id).
+(`GET /repos/<owner>/<repo>/actions/policies`, then each policy by id).
 An active policy whose workflow paths take in the forwarder blocks the piece
 when its event list leaves out one of the template's events (`issues`,
 `pull_request_target`), or its actor list leaves out the App (its installation,
-or the App itself) or the operator (as a user). A policy in evaluate mode, or
-one for other workflows, blocks nothing. The hint links each blocking policy's
-own settings page, as GitHub's API links it
+or the App itself) or the operator (as a user). A policy that is disabled or in
+evaluate mode, or one for other workflows, blocks nothing. The hint links each
+blocking policy's own settings page, as GitHub's API links it
 (`https://github.com/<owner>/<repo>/settings/actions/rules/<id>`); fix the
 policy there, in the browser.
 
+An active policy that restricts the forwarder and whose workflow paths are
+anything but the forwarder's own (`~ALL`, none, or a pattern such as
+`.github/workflows/*.yml`) restricts the repository's other workflows too.
+The row then carries a warning naming the policy, and its hint links it, to
+scope its workflow path to the forwarder. The warning does not change the
+row's status or the exit code: the forwarder still works, and onboarding cannot
+judge the other workflows.
+
 A private repository needs no policy, so only a blocking one is reported. For a
 public repository (read from `repos/<owner>/<repo>`), the row is also missing
-unless an active policy for the forwarder allows `pull_request_target`; the
-reason and the Actions settings link are reported. The command cannot create
+unless an active policy for the forwarder allows `pull_request_target`. The
+row names each policy meant for the forwarder (its workflow paths take in the
+forwarder, or it allows `pull_request_target`) and why it does not qualify: it
+is disabled or in evaluate mode, it leaves out one of the template's events,
+the App or the operator, or its workflow paths leave out the forwarder. The
+hint then links each one's settings page, to fix it there; with no such policy,
+it links the Actions settings, to create one. The command cannot create
 a policy, so `--check` exits non-zero on the missing row, and fix mode reports
 it blocked, as it does a missing installation, and exits non-zero.
 
