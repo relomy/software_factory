@@ -31,3 +31,7 @@ The task id is deterministic from repository and issue (`issueTaskId` in `coordi
 - Stale `agent:needs-attention` still needs `repair-activity`.
 - `status` does not yet list archived runs.
 - A retry that fails technically counts toward the cap and is not itself retryable.
+
+## Superseding decision 2026-12-04 (#660)
+
+Supersedes the consequence that a stale `agent:needs-attention` still needs `repair-activity`. The `repair-activity` command is removed (see [ADR 0007](0007-canonical-only-activity-admission-refusal-and-local-abandonment.md#superseding-decision-2026-12-04-660)), and label repair is manual: see [Manual label repair](../coordinator/issue-activity.md#manual-label-repair).

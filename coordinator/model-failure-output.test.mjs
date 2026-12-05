@@ -15,6 +15,7 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
+import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...";
@@ -101,7 +102,8 @@ test("a failed resume names only the resumed turn's output, not the first turn's
   }
 });
 
-test("Claude's fixed failure message gets no stream text, even when stream events were captured", async () => {
+test("Claude's fixed failure message gets no stream text, even when stream events were captured", async (t) => {
+  withoutClaudeCodeTmpdir(t);
   // A privately provisioned token: an owner-only file in an owner-only directory outside the run's storage.
   const tokenDirectory = await mkdtemp(join(tmpdir(), "factory-token-"));
   const claudeTokenFile = join(tokenDirectory, "token");

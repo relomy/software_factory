@@ -169,7 +169,7 @@ export const recordEnded = (record: SavedRecord) =>
     : TERMINAL_STATUSES.has(record.status as string);
 
 /**
- * Whether a saved record is resolved for admission and repair: it has a recorded end, or (for Explore) trustworthy
+ * Whether a saved record is resolved for admission: it has a recorded end, or (for Explore) trustworthy
  * operator-abandonment evidence. An engine abandonment is saved as a terminal status, so it already counts as ended.
  */
 export const recordResolved = (record: SavedRecord) =>
@@ -178,7 +178,7 @@ export const recordResolved = (record: SavedRecord) =>
     : TERMINAL_STATUSES.has(record.status as string);
 
 /**
- * Whether an Explore record is resolved for admission and repair: it carries final-end evidence, or an operator
+ * Whether an Explore record is resolved for admission: it carries final-end evidence, or an operator
  * explicitly abandoned it (trustworthy abandonment evidence). Neither proves cleanup beyond what each states.
  */
 export function exploreResolved(record: SavedRecord) {

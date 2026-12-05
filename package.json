@@ -1,9 +1,14 @@
 {
   "name": "software-factory-tooling",
   "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "npm": ">=999"
+  },
   "scripts": {
+    "preinstall": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('This project installs with pnpm: run npm run setup or pnpm install');process.exit(1)}\"",
     "prepare": "husky",
-    "setup": "npm ci && npm ci --prefix coordinator",
+    "setup": "pnpm install --frozen-lockfile && pnpm --dir coordinator install --frozen-lockfile",
     "format": "prettier --ignore-unknown --write .",
     "format:check": "prettier --ignore-unknown --check .",
     "lint": "node scripts/ratchet-cli.ts",
@@ -18,6 +23,7 @@
     "test": "node scripts/run-tests.ts",
     "test:inner": "npm run lint && npm run typecheck && npm run boundaries && npm run docs:paths && npm run test:unit",
     "docs:paths": "node scripts/docs-paths.ts",
+    "onboard": "node scripts/onboard-cli.ts",
     "test:unit": "npm run test:unit:inner",
     "test:unit:inner": "node scripts/run-unit-tests.mjs coordinator/*.test.mjs coordinator/*.test.ts scripts/*.test.mjs scripts/*.test.ts",
     "mutation:staged": "node scripts/mutation.ts staged",

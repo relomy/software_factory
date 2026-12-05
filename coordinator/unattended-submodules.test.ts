@@ -16,7 +16,7 @@ import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const transport of ["push", "fetch", "missing-commit fetch"])
   test(`unattended ${transport} never opens a submodule transport despite recursive configuration`, () =>
-    fixture(async ({ args, root, repo, state }) => {
+    fixture(async ({ fetch, args, root, repo, state }) => {
       const subSource = createScratchRepo(join(root, "sub-source"));
       git(subSource, "config", "user.email", "test@example.invalid");
       git(subSource, "config", "user.name", "Test");
@@ -74,6 +74,7 @@ for (const transport of ["push", "fetch", "missing-commit fetch"])
       const session = await unattendedWriterAccess(args, {
         gh: async () => "fixture",
         stateDirectory: state,
+        fetch,
       });
       const marker = join(root, "ssh-used");
       const ssh = join(root, "ssh-sentinel");
@@ -133,6 +134,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           taskArgs.splice(taskArgs.indexOf("--issue"), 2, "--task", taskFile);
           await assert.rejects(
             main(taskArgs, {
+              fetch,
               gh: async () => "fixture",
               createPhaseRunner: () => {
                 throw new Error("fetch completed before runner");

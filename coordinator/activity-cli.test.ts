@@ -7,7 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createIssueReporter } from "./report.mjs";
-import { fakeTracker } from "./activity-repair-typed-fixtures.ts";
+import { fakeTracker } from "./activity-typed-fixtures.ts";
 import { parseRecord, runSummary } from "./activity-record-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
 // Direct issue execution activity through the CLI seam: the canonical run, --no-writers, an alternate state

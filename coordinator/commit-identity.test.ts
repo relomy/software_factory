@@ -1,6 +1,6 @@
 // Characterization (spec #614, Q8): the coordinator sets no commit author or committer identity. Commits are made
 // by the model inside the sandbox with the checkout's own git identity; host git only fetches and pushes them, so
-// pushed commits keep the operator's author and committer whatever writer credential, token file or GitHub App,
+// pushed commits keep the operator's author and committer whatever writer, the GitHub App or an attended credential,
 // pushes them. A later `commitIdentity` setting (spec #614, Q9) would change this deliberately, with its own tests.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
@@ -28,30 +28,13 @@ const unexpectedGh = () => {
   throw new Error("unexpected GitHub access");
 };
 
-test("the coordinator's writer environment sets no commit author or committer identity", async (t) => {
+test("an attended writer session adds no environment, so it sets no commit author or committer identity", async (t) => {
   const f = await writerFixture(t);
-  const request = ["explore", "--repo", f.repo, "--issue", "1"];
-  const attended = await writerAccess(request, {
-    gh: unexpectedGh,
-    stateDirectory: f.state,
-    preflight: undefined,
-  });
-  assert.deepEqual(Object.keys(attended), ["args"]);
-  const unattended = await writerAccess(
-    [...request, "--unattended", "--writer-token-file", f.tokenFile],
+  const attended = await writerAccess(
+    ["explore", "--repo", f.repo, "--issue", "1"],
     { gh: unexpectedGh, stateDirectory: f.state, preflight: undefined }
   );
-  assertNoCommitIdentity(unattended.env);
-  assertNoCommitIdentity(unattended.access!.env);
-  // A commit made under the coordinator's unattended git environment keeps the checkout's own identity.
-  execFileSync("git", ["commit", "--allow-empty", "-qm", "probe"], {
-    cwd: f.repo,
-    env: { ...gitChildEnv(), ...unattended.access!.env },
-  });
-  assert.equal(
-    git(f.repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>"),
-    "Factory Test <factory@example.invalid>|Factory Test <factory@example.invalid>"
-  );
+  assert.deepEqual(Object.keys(attended), ["args"]);
 });
 
 test("the GitHub App writer sets no commit identity: a commit under its git environment keeps the checkout's author and committer", async (t) => {

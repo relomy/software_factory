@@ -1,6 +1,6 @@
 # Publication setup and pre-push hook run host-side
 
-Status: superseded for independent publication by the 2026-11-27 decision below (#474). The 2026-11-24 decision about this repository's own hook still applies (#437).
+Status: superseded for independent publication by the 2026-11-27 decision below (#474). The 2026-11-24 decision about this repository's own hook still applies (#437). The body below still says setup and the hook run host-side; that is corrected by the [Amendment 2026-12-04 (#739)](#amendment-2026-12-04-739), which quotes the original wording.
 
 ## Superseding decision 2026-11-27 (#474)
 
@@ -14,19 +14,19 @@ Publication setup disables npm lifecycle scripts. The pre-push hook runs with no
 
 Publishing a run's approved head pushes from a clean checkout in the run repository. The source repository's own pre-push hook runs its tests against that checkout (superseded for this repository, 2026-11-24: it ships none), so its `.factory.json` setup commands (for example `npm ci`) must run first. The checkout holds the approved head, which includes model-authored files such as `package.json`, lockfiles and test code.
 
-`CODING_STANDARDS.md` keeps GitHub reads and writes host-side in the coordinator and keeps GitHub credentials out of the model sandbox. Setup and the hook are the one place where model-authored code runs on the host.
+`CODING_STANDARDS.md` keeps GitHub reads and writes host-side in the coordinator and keeps GitHub credentials out of the model sandbox. Setup and the hook are the one place where model-authored code runs on the host. (Amended 2026-12-04: they run in Seatbelt, not on the host.)
 
 ## Decision
 
 - Setup commands come from the repository's `.factory.json` at the recorded factory config commit, not from the model.
-- Setup runs host-side, outside Seatbelt, in the publication checkout, with an allowlisted environment: no writer credential and no other operator secret. npm lifecycle scripts are disabled with `npm_config_ignore_scripts=true`. Other package managers are not covered by that variable and need their own switch.
-- The pre-push hook runs the repository's tests in that checkout (still true for a target repository that ships one; superseded for this repository, 2026-11-24). Those tests are model-authored code and run outside Seatbelt. The push credential reaches the hook only as far as git passes the environment to it.
+- (Amended 2026-12-04: setup runs in a Seatbelt sandbox; see the amendment.) Setup runs host-side, outside Seatbelt, in the publication checkout, with an allowlisted environment: no writer credential and no other operator secret. npm lifecycle scripts are disabled with `npm_config_ignore_scripts=true`. Other package managers are not covered by that variable and need their own switch.
+- The pre-push hook runs the repository's tests in that checkout (still true for a target repository that ships one; superseded for this repository, 2026-11-24). Those tests are model-authored code and run outside Seatbelt (amended 2026-12-04: they run in Seatbelt). The push credential reaches the hook only as far as git passes the environment to it.
 - A failing setup command or hook blocks publication before any ref is updated.
 
 ## Consequences
 
-- A malicious or buggy model change that survives review can run code on the operator's machine during the hook. Review of the approved head is the control.
-- Follow-up: run setup and the hook under a Seatbelt profile that limits writes to the checkout, and supply the push credential outside the hook's environment.
+- A malicious or buggy model change that survives review can run code on the operator's machine during the hook. Review of the approved head is the control. (Amended 2026-12-04: the code runs in Seatbelt, so the exposure is the sandbox's, not the host's.)
+- Follow-up: run setup and the hook under a Seatbelt profile that limits writes to the checkout, and supply the push credential outside the hook's environment. (Done by the 2026-11-27 decision; see the amendment.)
 
 ## Superseding decision 2026-11-24 (#437)
 
@@ -36,3 +36,17 @@ This repository ships no pre-push hook. Its husky `pre-push` hook ran the full `
 - Setup still runs host-side as above. A target repository that ships a pre-push hook still has it run host-side in the publication checkout, with the rest of this decision unchanged. The text above that says the hook runs the repository's tests is superseded only for this repository.
 - The release gate `npm run acceptance:independent` no longer depends on this repository's hook. It supplies a fixture pre-push hook in the approved head's tree and proves that publication honours a target repository's pre-push gate ([run-lifecycle.md](../coordinator/run-lifecycle.md#release-gate)).
 - Consequence: a factory publication of this repository is not tested before the push; the run's own checks (the checks phase) and CI cover it, and review of the approved head remains the control named under Consequences.
+
+## Note 2026-12-04 (#735)
+
+pnpm 12.26.0 ignores `npm_config_ignore_scripts` and honours the lower-case `pnpm_config_ignore_scripts`. Publication setup now exports both as `true`, for every source repository whatever its package manager. The validation sandbox also gets a private `XDG_RUNTIME_DIR` inside its temporary root for pnpm's lock files, with `/tmp` still denied ([ADR 0004](0004-tmp-is-mounted-only-on-the-checks-sandbox.md)).
+
+## Amendment 2026-12-04 (#739)
+
+Corrects the Decision and Context above, found while implementing the sandbox runtime-directory ticket. The Superseding decision 2026-11-27 (#474) already moved setup and the hook into Seatbelt, and the code does that, but the body kept the original host-side wording. The original wording, kept for traceability:
+
+- Context: "Setup and the hook are the one place where model-authored code runs on the host."
+- Decision: "Setup runs host-side, outside Seatbelt, in the publication checkout, with an allowlisted environment: no writer credential and no other operator secret."
+- Decision: "Those tests are model-authored code and run outside Seatbelt."
+
+Now: publication setup runs the recorded setup commands in a disposable Seatbelt validation repository on a clean checkout of the approved commit, as the 2026-11-27 decision says. Only the preparation of locked private Git inputs runs on the host ([ADR 0011](0011-prepare-setup-inputs-on-the-host.md)). The environment allowlist, the setup commands' source and the rule that a failing setup or hook blocks publication are unchanged. Lifecycle scripts are disabled for every package manager through both `npm_config_ignore_scripts` and `pnpm_config_ignore_scripts` (see the 2026-12-04 note above).

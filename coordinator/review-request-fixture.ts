@@ -21,7 +21,7 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
-import type { FakeTracker } from "./activity-repair-typed-fixtures.ts";
+import type { FakeTracker } from "./activity-typed-fixtures.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { Writers } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";

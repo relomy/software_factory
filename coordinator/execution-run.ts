@@ -1,5 +1,5 @@
 // The execution identity and shared facts a saved record already carries. A leaf module (no coordinator imports) so
-// the abandonment command, status, the engine and the activity admission/repair checks agree on one definition.
+// the abandonment command, status, the engine and the activity admission check agree on one definition.
 
 // Every end status a saved engine outcome can carry (what `status` treats as terminal).
 export const TERMINAL_STATUSES = new Set([
@@ -16,7 +16,7 @@ export const TASK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 export const RUN_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-// The longest operator-supplied free text (abandonment reason or evidence, repair acknowledgement) that is saved.
+// The longest operator-supplied free text (abandonment reason or evidence) that is saved.
 export const OPERATOR_TEXT_LIMIT = 2000;
 
 /** The fields of a saved record that name its execution. */

@@ -15,7 +15,6 @@ import { issueFetcher } from "./issue-fetcher.ts";
 import { runStatusCommand } from "./status.mjs";
 import { observeStatusProcess } from "./status-process.ts";
 import { ABANDON_USAGE, runAbandonCommand } from "./abandon.mjs";
-import { REPAIR_USAGE, runRepairActivityCommand } from "./activity-repair.ts";
 import {
   createActivityTracker as createProductionActivityTracker,
   createGhRunner,
@@ -122,11 +121,6 @@ export async function main(
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
-  if (args[0] === "repair-activity")
-    return runRepairActivityCommand(args.slice(1), {
-      createTracker: ({ source }: { source: { repo: string } }) =>
-        createActivityTracker({ repo: source.repo }),
-    });
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
@@ -155,7 +149,7 @@ export async function main(
   }
   if (args[0] !== "run") {
     throw new Error(
-      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(REPAIR_USAGE)} | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
+      `Usage: node coordinator/cli.ts run --task <task.json> [options] | ${commandUsage(REVIEW_USAGE)} | explore --repo <checkout> --issue <number> --model <model> [--provider codex --codex-home <auth directory> | --provider claude --claude-token-file <private file>] [options] | ${commandUsage(ABANDON_USAGE)} | explore publish --repo <checkout> --issue <number> --run-id <saved run> [--state-dir <path>]`
     );
   }
   return runWithOptions(

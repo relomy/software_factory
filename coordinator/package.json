@@ -1,7 +1,14 @@
 {
   "name": "software-factory-coordinator",
   "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "npm": ">=999"
+  },
   "type": "module",
+  "scripts": {
+    "preinstall": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('This project installs with pnpm: run npm run setup or pnpm install');process.exit(1)}\""
+  },
   "dependencies": {
     "@ai-hero/sandcastle": "0.18.0",
     "smol-toml": "1.9.1"

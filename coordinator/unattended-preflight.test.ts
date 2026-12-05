@@ -1,5 +1,5 @@
-// Unattended preflight: refusals before any GitHub access (credential files, duplicate options, read roots,
-// ambient authorization, inherited git configuration) and the stop after an initial read or identity rejection.
+// Unattended preflight: refusals before any GitHub access (App key files, duplicate options, read roots, ambient
+// authorization, inherited git configuration) and the stop after an initial read rejection.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
@@ -25,13 +25,13 @@ test("unattended refuses a missing credential before initial issue access", asyn
         throw new Error("unexpected GitHub access");
       },
     }),
-    /--writer-token-file/
+    /--unattended requires --writer-app-key-file/
   );
   assert.equal(calls, 0);
 });
 
 test("duplicate sandbox path options refuse before any GitHub access", () =>
-  fixture(async ({ args, root }) => {
+  fixture(async ({ fetch, args, root }) => {
     for (const flag of ["--repo", "--state-dir", "--codex-home"]) {
       let calls = 0;
       const argv = [...args];
@@ -40,6 +40,7 @@ test("duplicate sandbox path options refuse before any GitHub access", () =>
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(
         main(argv, {
+          fetch,
           gh: async () => {
             calls++;
             throw new Error("unexpected GitHub access");
@@ -51,12 +52,11 @@ test("duplicate sandbox path options refuse before any GitHub access", () =>
     }
   }));
 
-test("writer files under sandbox toolchain read roots refuse before GitHub access", () =>
-  fixture(async ({ args, root }) => {
-    const file = join(root, "toolchain-writer");
-    await writeFile(file, "synthetic-writer-canary\n", { mode: 0o600 });
+test("App key files under sandbox toolchain read roots refuse before GitHub access", () =>
+  fixture(async ({ fetch, app, args, root }) => {
+    const file = await app.writeKey(root, "toolchain-writer.pem");
     const localArgs = args.map((arg) =>
-      arg === args[args.indexOf("--writer-token-file") + 1] ? file : arg
+      arg === args[args.indexOf("--writer-app-key-file") + 1] ? file : arg
     );
     const previous = process.env.PATH;
     process.env.PATH = `${root}:${previous}`;
@@ -64,6 +64,7 @@ test("writer files under sandbox toolchain read roots refuse before GitHub acces
     try {
       await assert.rejects(
         main(localArgs, {
+          fetch,
           gh: async () => {
             calls++;
             throw new Error("unexpected GitHub access");
@@ -78,7 +79,7 @@ test("writer files under sandbox toolchain read roots refuse before GitHub acces
   }));
 
 test(
-  "owner-only writer files in a system read root refuse before GitHub access",
+  "owner-only App key files in a system read root refuse before GitHub access",
   {
     skip: process.platform !== "darwin",
   },
@@ -93,10 +94,11 @@ test(
       return;
     }
     await fixture(
-      async ({ args }) => {
+      async ({ fetch, args }) => {
         let calls = 0;
         await assert.rejects(
           main(args, {
+            fetch,
             gh: async () => {
               calls++;
               throw new Error("unexpected access");
@@ -113,7 +115,7 @@ test(
 );
 
 test("URL-specific ambient authorization refuses before initial GitHub access", () =>
-  fixture(async ({ args, repo }) => {
+  fixture(async ({ fetch, args, repo }) => {
     git(
       repo,
       "config",
@@ -123,6 +125,7 @@ test("URL-specific ambient authorization refuses before initial GitHub access", 
     let calls = 0;
     await assert.rejects(
       main(args, {
+        fetch,
         gh: async () => {
           calls++;
           throw new Error("unexpected access");
@@ -141,12 +144,13 @@ for (const key of [
   "http.https://github.com/example/.followRedirects",
 ])
   test(`unattended refuses inherited ${key} before GitHub and at transport`, () =>
-    fixture(async ({ args, repo, state }) => {
+    fixture(async ({ fetch, args, repo, state }) => {
       const session = await unattendedWriterAccess(args, {
         gh: async () => {
           throw new Error("unexpected GitHub call");
         },
         stateDirectory: state,
+        fetch,
       });
       git(repo, "config", key, "synthetic-conflict");
       let calls = 0;
@@ -157,6 +161,7 @@ for (const key of [
             throw new Error("unexpected GitHub access");
           },
           stateDirectory: state,
+          fetch,
         }),
         /rewrites, cookies or redirects/
       );
@@ -169,11 +174,11 @@ for (const key of [
         publisher.remoteBranchSha({ branch: "factory/test" }),
         /rewrites, cookies or redirects/
       );
-      await assert.rejects(session.gh(["api", "user"]), /stopped/);
+      await assert.rejects(session.gh(["pr", "view"]), /stopped/);
     }));
 
 test("GIT_CONFIG cannot hide repository authentication from unattended preflight", () =>
-  fixture(async ({ args, state }) => {
+  fixture(async ({ fetch, args, state }) => {
     const previous = process.env.GIT_CONFIG;
     process.env.GIT_CONFIG = "/dev/null";
     let calls = 0;
@@ -185,6 +190,7 @@ test("GIT_CONFIG cannot hide repository authentication from unattended preflight
             throw new Error("unexpected GitHub access");
           },
           stateDirectory: state,
+          fetch,
         }),
         /inherited GIT_CONFIG/
       );
@@ -195,8 +201,8 @@ test("GIT_CONFIG cannot hide repository authentication from unattended preflight
     }
   }));
 
-test("invalid token files cause zero GitHub accesses for all execution commands", () =>
-  fixture(async ({ root, file, args }) => {
+test("invalid App key files cause zero GitHub accesses for all execution commands", () =>
+  fixture(async ({ fetch, app, root, file, args }) => {
     const absent = join(root, "absent");
     const link = join(root, "link");
     await symlink(file, link);
@@ -207,9 +213,9 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
       [link],
       [directory],
       [file, "", 0o600],
-      [file, "a b", 0o600],
-      [file, "test", 0o644],
-      [file, "test", 0o000],
+      [file, "not a key", 0o600],
+      [file, app.keyPem, 0o644],
+      [file, app.keyPem, 0o000],
     ] satisfies [string, string?, number?][]) {
       if (contents !== undefined) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -222,10 +228,11 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
         let calls = 0;
         const argv = [...args];
         argv[0] = command;
-        argv[argv.indexOf("--writer-token-file") + 1] = path;
+        argv[argv.indexOf("--writer-app-key-file") + 1] = path;
         // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
         await assert.rejects(
           main(argv, {
+            fetch,
             gh: async () => {
               calls++;
               throw new Error("must not call");
@@ -237,30 +244,24 @@ test("invalid token files cause zero GitHub accesses for all execution commands"
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await chmod(file, 0o600);
     }
+    assert.deepEqual(app.requests, []);
   }));
 
-test("initial read and identity rejection stop before any further GitHub access", () =>
-  fixture(async ({ args }) => {
-    for (const rejectAt of [1, 2]) {
-      let calls = 0;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-      await assert.rejects(
-        main(args, {
-          gh: async (_args, options) => {
-            assert.ok(options?.env);
-            assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
-            assert.equal(options.env.GITHUB_TOKEN, "");
-            if (++calls === rejectAt)
-              throw new Error("rejected synthetic-writer-canary");
-            return JSON.stringify({
-              title: "Fixture",
-              body: "Work",
-              comments: [],
-            });
-          },
-        }),
-        /GitHub access failed/
-      );
-      assert.equal(calls, rejectAt);
-    }
+test("an initial read rejection stops before any further GitHub access", () =>
+  fixture(async ({ fetch, args }) => {
+    let calls = 0;
+    await assert.rejects(
+      main(args, {
+        fetch,
+        gh: async (_args, options) => {
+          calls++;
+          assert.ok(options?.env);
+          assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
+          assert.equal(options.env.GITHUB_TOKEN, "");
+          throw new Error("rejected synthetic-writer-canary");
+        },
+      }),
+      /GitHub access failed/
+    );
+    assert.equal(calls, 1);
   }));

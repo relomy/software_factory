@@ -22,7 +22,6 @@ import { privateGitSetup } from "./private-git-setup.ts";
 import { validatePublication } from "./publication-validation.ts";
 import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
-import { writerAccess } from "./writer-access.mjs";
 test("private setup prepares exactly the tracked pin for the matching grant without retaining credentials", async (t) => {
   const root = await mkdtemp(join(homedir(), ".factory-private-git-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -135,17 +134,9 @@ test("private setup prepares exactly the tracked pin for the matching grant with
     );
     return message.test(error.message);
   };
-  const writer = await writerAccess(
-    ["run", "--writer-token-file", join(grantsDirectory, "reader.token")],
-    {
-      stateDirectory: join(root, "state"),
-      preflight: undefined,
-      gh: async () =>
-        assert.fail("local credential comparison requires no GitHub access"),
-    }
-  );
+  // The writer credential the session hands over (an App installation token unattended).
   await assert.rejects(
-    makePrepare(writer.env?.FACTORY_WRITER_TOKEN)(request),
+    makePrepare(token)(request),
     /must differ from the GitHub writer credential/u
   );
   const previousWriterToken = process.env.FACTORY_WRITER_TOKEN;

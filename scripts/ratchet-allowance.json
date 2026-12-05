@@ -24,9 +24,6 @@
   "coordinator/activity-process-fixture.ts": {
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/activity-repair-child.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-repair-fixtures.mjs": {
     "typescript-only": 1
   },
@@ -212,9 +209,6 @@
     "typescript-only": 1
   },
   "coordinator/explore-evidence.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/explore-repair.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/factory-config.ts": {

@@ -1,4 +1,4 @@
-// A leaf module: one atomic record save shared by the engine, abandonment, repair and Explore.
+// A leaf module: one atomic record save shared by the engine, abandonment and Explore.
 import { randomUUID } from "node:crypto";
 import { rename, rm, writeFile } from "node:fs/promises";
 

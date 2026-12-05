@@ -1,6 +1,6 @@
 // Real Sandcastle and Seatbelt, no model, no credentials (a placeholder auth.json satisfies the runner's preflight).
 // Skipped where Seatbelt is unusable. The fixture source is this repository's own hook setup (husky, lint-staged,
-// prettier, oxlint, the commit subject check) and the sandbox's setup is `npm ci`, which needs the npm cache or network.
+// prettier, oxlint, the commit subject check) and the sandbox's setup is `pnpm install --frozen-lockfile`, which needs the network.
 // The runner starts from the source checkout, as the CLI builds it; the engine's phase context moves it into the
 // run's independent repository.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
@@ -88,14 +88,14 @@ async function withNativeRun(body) {
         runRepository = { ...metadata };
       },
     });
-    const makeRunner = (checks, setup = ["npm ci"]) =>
+    const makeRunner = (checks, setup = ["pnpm install --frozen-lockfile"]) =>
       (runner = new SandcastlePhaseRunner({
         task: { id: "independent-phases", request: "x", input: { head } },
         repositoryPath: source,
         branch: "factory/independent-phases",
         model: "none",
         codexHome,
-        // Ordered native setup: `npm ci` runs husky's `prepare`, whose config write the sandbox denies.
+        // Ordered native setup: `pnpm install` runs husky's `prepare`, whose config write the sandbox denies.
         setup,
         checks,
         diagnosticsDirectory: join(root, "diagnostics"),
@@ -257,7 +257,7 @@ test(
       };
 
       // A fresh runner (a new process) reopens exactly that repository, never the source, at the saved head.
-      // The preserved workspace keeps the first run's `node_modules`, so reopens skip `npm ci` (slow under load).
+      // The preserved workspace keeps the first run's `node_modules`, so reopens skip the install (slow under load).
       const second = makeRunner(["true"], []);
       second.adoptRunRepository({
         runRepository: saved,

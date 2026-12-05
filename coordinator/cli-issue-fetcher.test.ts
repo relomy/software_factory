@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
+import { fakeGithubApp } from "./github-app-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const ISSUE_VIEW = [
@@ -90,29 +91,33 @@ test("under writer access the issue is read through the writer gh with the full 
     );
     const writerRoot = await mkdtemp(join(homedir(), ".factory-fetcher-test-"));
     try {
-      const file = join(writerRoot, "writer");
-      await writeFile(file, "synthetic-writer-canary\n", { mode: 0o600 });
+      const app = fakeGithubApp({
+        installedOn: ["example/fixture"],
+        token: "synthetic-writer-canary",
+      });
+      const file = await app.writeKey(writerRoot);
       const recorded = recordingGh();
       let injectedCalls = 0;
-      await assert.rejects(
-        quiet(
-          issueArgs(
-            source,
-            stateDir,
-            "--unattended",
-            "--writer-token-file",
-            file
-          ),
-          {
-            gh: recorded.gh,
-            fetchIssue: async () => {
-              injectedCalls++;
-              throw new Error("injected fetch used");
-            },
-          }
+      // Every gh call after the issue read fails, so the run stops there.
+      const code = await quiet(
+        issueArgs(
+          source,
+          stateDir,
+          "--unattended",
+          ...["--writer-app-key-file", file],
+          ...["--writer-app-client-id", app.clientId],
+          ...["--writer-app-slug", app.slug]
         ),
-        /GitHub access failed/u
+        {
+          fetch: app.fetch,
+          gh: recorded.gh,
+          fetchIssue: async () => {
+            injectedCalls++;
+            throw new Error("injected fetch used");
+          },
+        }
       );
+      assert.notEqual(code, 0);
       assert.equal(injectedCalls, 0);
       assert.deepEqual(recorded.calls[0], {
         argv: ISSUE_VIEW,

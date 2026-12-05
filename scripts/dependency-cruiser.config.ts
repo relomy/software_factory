@@ -18,9 +18,6 @@ export const splitFolders = [
   "coordinator/sandcastle-runner",
   "coordinator/publication",
   "coordinator/explore",
-  // Before `coordinator/activity`, whose test pattern also matches
-  // `activity-repair.test.*`: the first folder that matches captures a file.
-  "coordinator/activity-repair",
   "coordinator/activity",
   "scripts/mutation",
   "coordinator/gh",
@@ -31,6 +28,7 @@ export const splitFolders = [
   "coordinator/run-repository",
   "scripts/claude-task-acceptance",
   "scripts/claude-failure-acceptance",
+  "scripts/onboard",
 ];
 
 // Files the parser cannot read. `parser: "swc"` is the only parser that reads

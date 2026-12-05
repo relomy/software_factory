@@ -9,6 +9,10 @@ import { inspect } from "node:util";
 import { publishDraftPullRequest } from "./publication.ts";
 import { fixture, ref } from "./publication-independent-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  pnpmAvailable,
+  writeFileDependencyProject,
+} from "../scripts/test-support/pnpm-fixture.ts";
 test("publishes the approved head from independent storage to the resolved remote and leaves the source unchanged", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");
@@ -77,12 +81,14 @@ test("the repository's setup runs in the publication checkout before the pre-pus
 test("setup sees an allowlisted environment with package lifecycle scripts disabled", async (t) => {
   const f = await fixture(t, {
     ignore: "seen-env",
-    hook: '#!/bin/sh\ntest "$(cat seen-env)" = "true|unset|git-on-path"\n',
+    hook: '#!/bin/sh\ntest "$(cat seen-env)" = "true|true|unset|git-on-path|inside-root|700|writable"\n',
   });
   const head = await f.commitInRun("two\n");
   process.env.UNRELATED_SECRET = "operator-secret";
   process.env.npm_config_ignore_scripts = "false";
+  process.env.pnpm_config_ignore_scripts = "false";
   t.after(() => {
+    delete process.env.pnpm_config_ignore_scripts;
     delete process.env.UNRELATED_SECRET;
     delete process.env.npm_config_ignore_scripts;
   });
@@ -92,11 +98,45 @@ test("setup sees an allowlisted environment with package lifecycle scripts disab
     startingCommit: f.startingCommit,
     runRepository: f.runRepository,
     setupCommands: [
-      'printf "%s|%s|%s" "${npm_config_ignore_scripts-unset}" "${UNRELATED_SECRET-unset}" "$(command -v git >/dev/null && echo git-on-path)" > seen-env',
+      'printf "%s|%s|%s|%s|%s|%s|%s" "${npm_config_ignore_scripts-unset}" "${pnpm_config_ignore_scripts-unset}" "${UNRELATED_SECRET-unset}" "$(command -v git >/dev/null && echo git-on-path)" "$(test "${XDG_RUNTIME_DIR#*/factory-validation-}" != "$XDG_RUNTIME_DIR" && echo inside-root)" "$(stat -f %Lp "$XDG_RUNTIME_DIR")" "$(touch "$XDG_RUNTIME_DIR/probe" && echo writable)" > seen-env',
     ],
   });
   assert.equal(git(f.remote, "rev-parse", ref), head);
 });
+test(
+  "a real frozen pnpm install runs as setup with /tmp denied, and the pre-push hook sees pnpm's locks under the private XDG_RUNTIME_DIR",
+  {
+    skip: pnpmAvailable() ? false : "pnpm unavailable",
+    timeout: 180_000,
+  },
+  async (t) => {
+    const f = await fixture(t, {
+      ignore: "node_modules/",
+      hook: [
+        "#!/bin/sh",
+        'test -n "$XDG_RUNTIME_DIR" || exit 1',
+        'test "$(stat -f %Lp "$XDG_RUNTIME_DIR")" = 700 || exit 1',
+        'ls "$XDG_RUNTIME_DIR" | grep -q pnpm-store-operation-locks || exit 1',
+        "test -d node_modules/dep",
+        "",
+      ].join("\n"),
+    });
+    writeFileDependencyProject(f.repo);
+    git(f.repo, "add", "package.json", "vendor", "pnpm-lock.yaml");
+    const head = await f.commitInRun("two\n");
+    await f.publisher.publishBranch({
+      branch: "factory/issue-8",
+      commit: head,
+      startingCommit: f.startingCommit,
+      runRepository: f.runRepository,
+      setupCommands: [
+        "! ls /tmp 2>/dev/null",
+        "pnpm install --frozen-lockfile",
+      ],
+    });
+    assert.equal(git(f.remote, "rev-parse", ref), head);
+  }
+);
 test("a failing setup command blocks publication and names the command", async (t) => {
   const f = await fixture(t);
   const head = await f.commitInRun("two\n");

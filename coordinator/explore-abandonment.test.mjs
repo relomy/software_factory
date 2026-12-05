@@ -1,13 +1,12 @@
-// Explore: a crashed investigation, explicit local abandonment, then a separately requested label repair, and the
-// one-time legacy cleanup that unblocks managed admission. Real Explore executions over temporary Git repositories
+// Explore: a crashed investigation and its explicit local abandonment, which leaves the label for the operator to
+// remove in GitHub, and the one-time legacy cleanup that unblocks managed admission. Real Explore executions over temporary Git repositories
 // with an injected tracker; never a model, GitHub or the real home directory.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { repairActivity } from "./activity-repair.ts";
 import { exploreResolved } from "./activity.ts";
 import { fakeTracker, operations } from "./activity-fixtures.mjs";
 import { abandonSaved } from "./activity-repair-fixtures.mjs";
@@ -46,15 +45,6 @@ async function crashedExplore(fixture, tracker = stuck()) {
   return { taskId, tracker, saved };
 }
 
-const repair = (fixture, taskId, overrides = {}) =>
-  repairActivity({
-    stateDirectory: fixture.canonical,
-    canonicalDirectory: fixture.canonical,
-    taskId,
-    createTracker: () => overrides.tracker,
-    ...overrides,
-  });
-
 const read = async (fixture, taskId) =>
   JSON.parse(await readFile(join(fixture.canonical, `${taskId}.json`), "utf8"));
 
@@ -70,7 +60,7 @@ const mutate = async (fixture, taskId, change) => {
 const abandonEvent = (state) =>
   state.events.find((event) => event.type === "operator-abandoned");
 
-test("a crashed Explore is refused by repair, abandoned locally with no label change, then repaired separately", () =>
+test("a crashed Explore is abandoned locally with no label change and no rewrite of its end facts", () =>
   withExploreFixture(async (fixture) => {
     const { taskId, tracker: remote } = await crashedExplore(
       fixture,
@@ -78,42 +68,15 @@ test("a crashed Explore is refused by repair, abandoned locally with no label ch
     );
     assert.equal(remote.labels.includes(LABEL), true);
 
-    const early = fakeTracker({ labels: [...remote.labels] });
-    await assert.rejects(
-      repair(fixture, taskId, { tracker: early }),
-      /without trustworthy final-end evidence/
-    );
-    assert.deepEqual(early.calls, []);
-
     const callsBefore = remote.calls.length;
     await abandonSaved(fixture.canonical, taskId);
     assert.equal(remote.calls.length, callsBefore);
     assert.equal(remote.labels.includes(LABEL), true);
-    const before = await read(fixture, taskId);
-    assert.equal(before.terminationReason, "interrupted");
-
-    const tracker = fakeTracker({ labels: [...remote.labels] });
-    const outcome = await repair(fixture, taskId, { tracker });
-    assert.equal(outcome.status, "confirmed");
-    assert.deepEqual(tracker.labels, ["bug", "later-added"]);
-    assert.deepEqual(operations(tracker), ["read", "remove", "read"]);
-
     const after = await read(fixture, taskId);
-    for (const key of [
-      "terminationReason",
-      "endedAt",
-      "investigationOutcome",
-      "publication",
-      "report",
-    ])
-      assert.deepEqual(after[key], before[key], key);
+    assert.equal(after.terminationReason, "interrupted");
     // The abandonment is never rewritten into cleanup evidence.
     assert.equal(after.finalEndedAt, undefined);
-    assert.deepEqual(abandonEvent(after), abandonEvent(before));
-    assert.equal(after.activity.sync.source, "repair");
-    const event = after.events.at(-1);
-    assert.equal(event.type, "activity-repair");
-    assert.equal(event.basis, "operator-abandonment");
+    assert.equal(abandonEvent(after).execution.kind, "explore");
   }));
 
 test("an abandoned Explore record no longer blocks managed admission, and the one-time legacy cleanup unblocks it", () =>
@@ -161,14 +124,10 @@ test("an abandoned Explore record no longer blocks managed admission, and the on
     );
     assert.equal(out.code, 0, out.err.join("\n"));
     assert.equal(operations(tracker).includes("add"), true);
-    // The abandoned legacy record is preserved, and it is still not repairable (no source association).
+    // The abandoned legacy record is preserved.
     assert.equal(
       abandonEvent(await read(fixture, "explore-legacy")).execution.kind,
       "explore"
-    );
-    await assert.rejects(
-      repair(fixture, "explore-legacy", { tracker }),
-      /no source association/
     );
   }));
 
@@ -207,27 +166,13 @@ const evidenceRefusals = {
 };
 
 for (const [name, change] of Object.entries(evidenceRefusals)) {
-  test(`Explore repair and managed admission refuse ${name}`, () =>
+  test(`Explore managed admission refuses ${name}`, () =>
     withExploreFixture(async (fixture) => {
       const { taskId } = await crashedExplore(fixture);
       await abandonSaved(fixture.canonical, taskId);
       await mutate(fixture, taskId, change);
-      const before = await readFile(
-        join(fixture.canonical, `${taskId}.json`),
-        "utf8"
-      );
-      const tracker = fakeTracker({ labels: [LABEL] });
-      await assert.rejects(
-        repair(fixture, taskId, { tracker }),
-        /abandonment evidence|without trustworthy final-end evidence/
-      );
-      assert.deepEqual(tracker.calls, []);
-      assert.equal(
-        await readFile(join(fixture.canonical, `${taskId}.json`), "utf8"),
-        before
-      );
 
-      // The same untrustworthy record is never read as resolved for unrelated managed work either.
+      // An untrustworthy abandonment is never read as resolved for unrelated managed work.
       const admission = fakeTracker({ labels: ["bug"] });
       const seams = fixture.seams({ tracker: admission });
       const out = await fixture.run(fixture.args(), seams.dependencies, {
@@ -239,7 +184,7 @@ for (const [name, change] of Object.entries(evidenceRefusals)) {
     }));
 }
 
-test("another unresolved record still blocks an abandoned Explore repair, and abandoning one record preserves the others", () =>
+test("abandoning one Explore record preserves the others", () =>
   withExploreFixture(async (fixture) => {
     const { taskId } = await crashedExplore(fixture);
     await writeFile(
@@ -261,34 +206,4 @@ test("another unresolved record still blocks an abandoned Explore repair, and ab
       await readFile(join(fixture.canonical, "task-b.json"), "utf8"),
       other
     );
-    const tracker = fakeTracker({ labels: [LABEL] });
-    await assert.rejects(
-      repair(fixture, taskId, { tracker }),
-      /task-b.json is an unresolved running execution/
-    );
-    assert.deepEqual(tracker.calls, []);
-
-    await rm(join(fixture.canonical, "task-b.json"));
-    assert.equal(
-      (await repair(fixture, taskId, { tracker })).status,
-      "confirmed"
-    );
-  }));
-
-test("a delayed old Explore effect drifts the label after an abandonment repair; a later fresh repair converges", () =>
-  withExploreFixture(async (fixture) => {
-    const { taskId } = await crashedExplore(fixture);
-    await abandonSaved(fixture.canonical, taskId);
-    const labels = [LABEL, "bug"];
-    const tracker = fakeTracker({ labels });
-    assert.equal(
-      (await repair(fixture, taskId, { tracker })).status,
-      "confirmed"
-    );
-    labels.push(LABEL);
-    assert.equal(
-      (await repair(fixture, taskId, { tracker })).status,
-      "confirmed"
-    );
-    assert.deepEqual(labels, ["bug"]);
   }));

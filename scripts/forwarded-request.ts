@@ -1,20 +1,33 @@
-import { realpathSync } from "node:fs";
+// The receiver of a forwarded request. Any served repository may forward any operation: one the factory's GitHub
+// App is installed on whose default branch holds a valid `.factory.json` (ADR 0015). There is no list of
+// repositories; the writer session's App mint and the source checkout's config read decide, before any GitHub
+// write. The request itself must name a well-formed `owner/repo` and one of the three operations.
+import { appendFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { isForwardedRequest, usesAppWriter } from "./forwarded-repos.ts";
+import { APP_NOT_INSTALLED } from "../coordinator/writer-access.mjs";
 import {
+  createMissingCheckout,
   fetchFailureMessage,
   prepareSourceCheckout,
+  standardCheckoutPath,
 } from "./forwarded-request/source-checkout.ts";
+import { isRepositoryName } from "./repository-name.ts";
 
-export { fetchFailureMessage, prepareSourceCheckout };
+export {
+  createMissingCheckout,
+  fetchFailureMessage,
+  prepareSourceCheckout,
+  standardCheckoutPath,
+};
 
 const operator = "relomy";
+const OPERATIONS = new Set(["implement", "explore", "review"]);
 
 function requestLabel(repository: string, operation: string) {
-  if (!isForwardedRequest(repository, operation))
+  if (!OPERATIONS.has(operation) || !isRepositoryName(repository))
     throw new Error("Unsupported forwarded factory request");
   return `agent:${operation}`;
 }
@@ -138,8 +151,7 @@ export async function prepareForwardedRequest(
     LABEL_EVENT_ID: eventId,
     TARGET_REPO: repository = "",
     OPERATION: operation = "",
-    FORWARDED_CHECKOUT: checkout,
-    FORWARDED_WRITER_TOKEN_FILE: tokenFile,
+    HOME: home,
     FORWARDED_APP_KEY_FILE: keyFile,
     FORWARDED_APP_CLIENT_ID: clientId,
     FORWARDED_APP_SLUG: slug,
@@ -149,95 +161,114 @@ export async function prepareForwardedRequest(
   prepare = prepareSourceCheckout
 ) {
   requestLabel(repository, operation);
-  if (!checkout || !isAbsolute(checkout) || !codexHome)
-    throw new Error(
-      `Set the checkout directory for ${repository} to an absolute path on the runner`
-    );
+  if (!codexHome) throw new Error("Set the Codex home directory on the runner");
+  const checkout = standardCheckoutPath(repository, home);
+  // The writer session reads the repository for its credential from the checkout's origin, so a first request
+  // creates the checkout before opening it. `prepare` fills it with the writer's fetch.
+  createMissingCheckout(repository, checkout);
 
-  const usesApp = usesAppWriter(repository, operation);
-  let writerArgs;
-  if (usesApp) {
-    if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
-      throw new Error(
-        `Set the App key file, client ID and slug for ${repository}`
-      );
-    if (
-      hostGit(checkout, "remote", "get-url", "origin") !==
-      `https://github.com/${repository}.git`
-    )
-      throw new Error(`The forwarded checkout origin must match ${repository}`);
-    writerArgs = [
-      "--writer-app-key-file",
-      keyFile,
-      "--writer-app-client-id",
-      clientId,
-      "--writer-app-slug",
-      slug,
-    ];
-  } else {
-    if (!tokenFile || !isAbsolute(tokenFile))
-      throw new Error(
-        `Set the writer token file for ${repository} to an absolute path on the runner`
-      );
-    writerArgs = ["--writer-token-file", tokenFile];
+  if (!keyFile || !isAbsolute(keyFile) || !clientId || !slug)
+    throw new Error(
+      `Set the App key file, client ID and slug for ${repository}`
+    );
+  if (
+    hostGit(checkout, "remote", "get-url", "origin") !==
+    `https://github.com/${repository}.git`
+  )
+    throw new Error(`The forwarded checkout origin must match ${repository}`);
+  let session;
+  try {
+    session = await openSession(
+      [
+        operation === "implement" ? "run" : operation,
+        "--unattended",
+        "--repo",
+        checkout,
+        "--codex-home",
+        codexHome,
+        "--writer-app-key-file",
+        keyFile,
+        "--writer-app-client-id",
+        clientId,
+        "--writer-app-slug",
+        slug,
+      ],
+      { forwardedRequest: true }
+    );
+  } catch (error) {
+    // Half of the served-repository gate (ADR 0015): the writer's App mint fails closed where the App is not
+    // installed, before any GitHub call of the request.
+    if ((error as { code?: unknown }).code === APP_NOT_INSTALLED)
+      throw new Error(`${slug} is not installed on ${repository}`, {
+        cause: error,
+      });
+    throw error;
   }
-  const {
-    gh,
-    access,
-    app: appSession,
-  } = await openSession(
-    [
-      operation === "implement" ? "run" : operation,
-      "--unattended",
-      "--repo",
-      checkout,
-      "--codex-home",
-      codexHome,
-      ...writerArgs,
-    ],
-    { forwardedRequest: true }
-  );
+  const { gh, access, app: appSession } = session;
   if (!gh || !access)
     throw new Error("Forwarded requests require an unattended writer");
-  if (usesApp && appSession?.repository !== repository)
+  if (appSession?.repository !== repository)
     throw new Error(
       `The forwarded token was not minted for exactly ${repository}`
     );
-  if (
-    !usesApp &&
-    (await gh(["api", "user", "--jq", ".login"])).trim() !== operator
-  )
-    throw new Error(
-      "The forwarded writer credential must belong to the repository owner"
-    );
-  return consumeForwardedRequest({
+  const consumed = await consumeForwardedRequest({
     repository,
     operation,
     number: number ?? "",
     eventId: eventId ?? "",
     gh,
-    prepare: () =>
-      prepare(repository, checkout, {
-        ...access,
-        reject: usesApp ? access.reject : undefined,
-      }),
+    prepare: () => prepare(repository, checkout, access),
   });
+  return { consumed, checkout };
+}
+
+// The workflow's "Prepare the forwarded request" step. It writes `consumed` and the standard `checkout` to the step
+// outputs for the coordinator step. A request that is not current is noted in the step summary; a refused one puts
+// its reason there on one line and is returned, so the step and the run fail. Returns undefined otherwise.
+export async function runForwardedRequestStep(
+  env: NodeJS.ProcessEnv,
+  openSession: typeof openWriterSession,
+  prepare = prepareSourceCheckout
+) {
+  const { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = env;
+  const note = (line: string) => {
+    if (summary) appendFileSync(summary, `${line}\n`);
+  };
+  try {
+    // Without outputs the coordinator would not run after the label is consumed.
+    if (!output)
+      throw new Error("Run the receiver as a workflow step: set GITHUB_OUTPUT");
+    const { consumed, checkout } = await prepareForwardedRequest(
+      env,
+      openSession,
+      prepare
+    );
+    appendFileSync(output, `consumed=${consumed}\ncheckout=${checkout}\n`);
+    if (!consumed)
+      note(
+        "The forwarded label request is not current or not eligible. No run started."
+      );
+    return undefined;
+  } catch (error) {
+    const reason = (
+      error instanceof Error
+        ? error.message
+        : "Forwarded request preparation failed"
+    )
+      .replace(/\s+/gu, " ")
+      .trim();
+    note(`The forwarded request was refused: ${reason}`);
+    return reason;
+  }
 }
 
 if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  prepareForwardedRequest(process.env, openWriterSession)
-    .then((consumed) => {
-      process.stdout.write(consumed ? "true\n" : "false\n");
-    })
-    .catch((error) => {
-      console.error(
-        error instanceof Error
-          ? error.message
-          : "Forwarded request preparation failed"
-      );
-      process.exitCode = 1;
-    });
+  runForwardedRequestStep(process.env, openWriterSession).then((refusal) => {
+    if (refusal === undefined) return;
+    console.error(refusal);
+    process.exitCode = 1;
+  });
 }

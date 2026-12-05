@@ -10,6 +10,10 @@ Coordinates implementation and review work against software repositories and the
 The operator's repository from which a factory run takes its starting point (the local checkout named by `--repo`). It remains distinct from the run repository.
 _Avoid_: target repository, source checkout
 
+**Served repository**:
+A source repository the factory accepts GitHub requests from: the factory's GitHub App is installed on it and its default branch holds a valid `.factory.json`. Every served repository may request every operation; a repository opts out by having no `.factory.json`.
+_Avoid_: forwarded repo, registered repo, target repo
+
 **Run repository**:
 A repository owned by one factory run, independent of the source repository and other runs. It holds the run's work and history through execution and recovery. It is pinned to the run's starting commit and never falls back to the source repository, even when its own storage is unusable; a run that cannot reopen it is reported and its storage is retained.
 
@@ -57,10 +61,10 @@ _Avoid_: trigger label, queue label
 The normalized source repository and issue a run is explicitly tied to (`sourceAssociation` in run state). Only explicit input supplies it (direct `--issue`, a manual task's `input.sourceIssue`, `--source-issue`, or a saved association for resumes); a task name, text, PR number or report destination never does.
 
 **Operator abandonment**:
-An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. Managed admission and activity repair treat a record with trustworthy abandonment evidence as resolved, while other unresolved records keep blocking. It is not proof that processes or cleanup stopped, and it touches no label or report.
+An operator's local, audited decision that a stranded execution is retired (`abandon`, saved as an `operator-abandoned` event). It keeps the existing outcome, makes a running engine record `failed` and a null Explore termination `interrupted`, and blocks execution recovery of that attempt. Managed admission treats a record with trustworthy abandonment evidence as resolved, while other unresolved records keep blocking. It is not proof that processes or cleanup stopped, and it touches no label or report: the operator removes a stale activity label in GitHub.
 
 **Writer identity**:
-The GitHub identity a run writes with: `explicit-credential` (a token-file or `FACTORY_WRITER_TOKEN` credential), `github-app` (an installation token the run minted for the GitHub App, login `<slug>[bot]`), `gh-fallback` (the operator's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token; see the canonical [writer identity rule](docs/coordinator/writer-identity.md).
+The GitHub identity a run writes with: `github-app` (an installation token the run minted for the GitHub App, login `<slug>[bot]`; the only unattended writer), `explicit-credential` (an attended run's `FACTORY_WRITER_TOKEN`), `gh-fallback` (an attended run's current `gh` login), or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token; see the canonical [writer identity rule](docs/coordinator/writer-identity.md).
 
 ### Phases and checks
 
