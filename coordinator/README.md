@@ -50,6 +50,21 @@ node coordinator/cli.ts run --review-pr 45 --task /path/to/task.json --runner sa
   --branch factory/review-45 --model <model> --codex-home <codex-home>
 ```
 
+### Run as the factory user
+
+The operator starts manual runs, and onboarding, through `scripts/factory-as-user.sh`, never by running the coordinator under the operator's own account:
+
+```sh
+FACTORY_APP_KEY_FILE=<key path> FACTORY_APP_CLIENT_ID=<client ID> FACTORY_APP_SLUG=<slug> \
+  scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [the command's own arguments]
+```
+
+- It runs `sudo -n -u factory` from the factory user's checkout of `relomy/software_factory` (`~factory/.local/share/software-factory/checkouts/relomy/software_factory`) and targets the factory user's checkout of `<owner/repo>` under the same `checkouts` directory, passed as `--repo`.
+- Every coordinator command gets `--unattended` and the three App writer flags, taken from the three environment settings (a key path, a client ID and a slug, none of them a credential), so a manual run publishes as the App bot. The command's own arguments, including a subcommand such as `publish`, pass through. `--repo`, `--unattended`, `--writer-app-*` and `--no-writers` are refused, because the wrapper owns them.
+- `onboard` runs `scripts/onboard-cli.ts <owner/repo> [arguments]` as the factory user and takes no writer arguments.
+- It refuses a filesystem path, or anything else that is not `owner/repo`, before any `sudo` call. It runs nothing as the operator.
+- `FACTORY_USER_HOME` overrides the factory user's home (default `/Users/factory`); tests use it.
+
 ### Review a factory pull request
 
 Review an open factory pull request without a task file ([run-lifecycle.md](../docs/coordinator/run-lifecycle.md#reviewing-an-existing-factory-pull-request)):

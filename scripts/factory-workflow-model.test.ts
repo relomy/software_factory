@@ -185,10 +185,10 @@ test("Software Factory's own label requests run unattended as the App", () => {
     ]);
 });
 
-test("a local manual dispatch keeps attended writer selection", () => {
+test("a local manual dispatch runs unattended as the App", () => {
   assert.deepEqual(
     writerArgs({ ...app, GITHUB_EVENT_NAME: "workflow_dispatch" }),
-    ["/local"]
+    ["/local", ...appArgs]
   );
 });
 
