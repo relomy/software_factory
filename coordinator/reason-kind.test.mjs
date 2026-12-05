@@ -187,6 +187,25 @@ test("a review question without a pull request ends needs-human with reason kind
   assert.equal(state.reasonKind, "question");
 });
 
+test("a review question saves blocker null, so the report does not show the implementation's blocker", async () => {
+  const state = await endedState((phase, context) => {
+    if (phase === "implementation")
+      return {
+        ...implemented("3".repeat(40)),
+        blocker: "Old implementation blocker.",
+      };
+    return phase === "review"
+      ? { ...question, reviewedHead: context.currentHead }
+      : undefined;
+  });
+  assert.equal(state.reasonKind, "question");
+  assert.ok(Object.hasOwn(state, "blocker"));
+  assert.equal(state.blocker, null);
+  const report = buildRunReport(state);
+  assert.match(report, /stopped on a product question/);
+  assert.doesNotMatch(report, /Old implementation blocker/);
+});
+
 test("a hook bypass that correction cannot fix ends needs-human with reason kind correction-exhausted", async () => {
   let corrections = 0;
   const state = await endedState(

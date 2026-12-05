@@ -2,7 +2,8 @@
 // that ends the run (or marks the pull request ready). Each is a factory `runTask` calls where its closure was
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
-import { finish } from "./run-outcome.ts";
+import { finish, humanStop } from "./run-outcome.ts";
+import { stoppedForHuman } from "./task-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,
@@ -19,7 +20,6 @@ interface ReviewResult {
   reviewedHead?: string;
   head?: string;
   questions?: string[];
-  blocker?: string;
   findings?: string[];
   prBody?: string;
   prTextError?: string;
@@ -111,14 +111,12 @@ export function makeFinalReview({
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
     // material criterion it could not verify) and names what stopped it. Neither is published.
-    if (review.result === "question" || review.result === "blocked") {
+    if (stoppedForHuman(review)) {
       if (review.head && !localQuestionOnReviewedHead)
         state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
-        ...(review.result === "blocked"
-          ? { reasonKind: "blocked", blocker: review.blocker }
-          : { reasonKind: "question", questions: review.questions }),
+        ...humanStop(review),
         ...(!publish ? { findings: review.findings ?? [] } : {}),
       });
     }
