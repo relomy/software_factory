@@ -155,12 +155,18 @@ function hookBypassLines(evidence: string[]) {
   ];
 }
 
+// A blocker as the report shows it, for a question and a blocked end alike: the model's own text, so marker-neutralized.
+function shownBlocker(state: StatusExplanationState) {
+  const blocker = blockerOf(state);
+  return blocker ? neutralizeMarkers(blocker) : undefined;
+}
+
 function questionLines(state: StatusExplanationState, model: ModelReport) {
   const lines = [
     "This run stopped on a product question that needs a human decision.",
   ];
   if (model.edited) lines.push("Edits were made before the run stopped.");
-  const blocker = blockerOf(state);
+  const blocker = shownBlocker(state);
   if (blocker) lines.push("", `Blocker: ${blocker}`);
   if (state.questions?.length)
     lines.push(
@@ -171,11 +177,8 @@ function questionLines(state: StatusExplanationState, model: ModelReport) {
   return lines;
 }
 
-// The blocker is the model's own text, so it is marker-neutralized.
 function blockedLines(state: StatusExplanationState, model: ModelReport) {
-  const blocker = neutralizeMarkers(
-    blockerOf(state) ?? "no blocker was recorded"
-  );
+  const blocker = shownBlocker(state) ?? "no blocker was recorded";
   const lines = [
     `This run stopped on a blocker it could not resolve: ${blocker}`,
   ];
