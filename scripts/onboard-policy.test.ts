@@ -14,10 +14,10 @@ const policyRow = (report: Awaited<ReturnType<typeof onboard>>) =>
   report.pieces.find(({ piece }) => piece === "actions-policy");
 
 for (const mode of ["check", "fix"] as const) {
-  test(`${mode} reports a policy that blocks the forwarder's pull_request event as blocked, with the policy's settings link and zero writes`, async (t) => {
-    // dk_results' policy before the forwarder switch: the old forwarder's event, not the template's.
+  test(`${mode} reports a policy that blocks the forwarder's pull_request_target event as blocked, with the policy's settings link and zero writes`, async (t) => {
+    // A policy for the pull_request forwarder this template replaced: the old event, not the template's.
     const fixture = await served(t, {
-      policies: [actionsPolicy({ events: ["issues", "pull_request_target"] })],
+      policies: [actionsPolicy({ events: ["issues", "pull_request"] })],
     });
 
     const report = await onboard(repository, mode, fixture);
@@ -25,9 +25,12 @@ for (const mode of ["check", "fix"] as const) {
     const row = policyRow(report);
     assert.equal(row?.status, "blocked");
     assert.match(row?.detail ?? "", /policy 20712/u);
-    assert.match(row?.detail ?? "", /does not allow the event pull_request\b/u);
+    assert.match(
+      row?.detail ?? "",
+      /does not allow the event pull_request_target\b/u
+    );
     assert.doesNotMatch(row?.detail ?? "", /event issues/u);
-    assert.match(row?.hint ?? "", /events \(issues, pull_request\)/u);
+    assert.match(row?.hint ?? "", /events \(issues, pull_request_target\)/u);
     assert.match(
       row?.hint ?? "",
       /https:\/\/github\.com\/relomy\/served\/settings\/actions\/rules\/20712/u
@@ -90,7 +93,9 @@ for (const { name, actors, refused } of [
 ]) {
   test(`check reports a policy whose actors leave out ${name} as blocked, with zero writes`, async (t) => {
     const fixture = await served(t, {
-      policies: [actionsPolicy({ events: ["issues", "pull_request"], actors })],
+      policies: [
+        actionsPolicy({ events: ["issues", "pull_request_target"], actors }),
+      ],
     });
 
     const report = await onboard(repository, "check", fixture);
@@ -129,7 +134,7 @@ for (const { name, policies } of [
     name: "a permissive policy",
     policies: [
       actionsPolicy({
-        events: ["issues", "pull_request"],
+        events: ["issues", "pull_request_target"],
         actors: [
           { id: OPERATOR.id, type: "User" },
           { id: INSTALLATION_ID, type: "IntegrationInstallation" },

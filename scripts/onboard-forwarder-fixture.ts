@@ -25,6 +25,8 @@ export interface ForwarderOptions {
   branches?: Record<string, string | undefined>;
   /** Open pull requests, by head branch. */
   pulls?: string[];
+  /** The repository's visibility as `repos/<repo>` reports it; private by default. */
+  visibility?: "public" | "private";
 }
 
 // Reads answer from the repository's state and writes change it, so a second run sees the first run's writes.
@@ -101,7 +103,11 @@ export function forwarderState(
     // Matched last, and only exactly: every other call on the repository has its own handler above.
     [`repos/${repository}`]: (args: string[]) =>
       args.length === 2 && args[1] === `repos/${repository}`
-        ? { default_branch: "main" }
+        ? {
+            default_branch: "main",
+            private: (options.visibility ?? "private") === "private",
+            visibility: options.visibility ?? "private",
+          }
         : new Error(`unexpected gh call: ${args.join(" ")}`),
   };
   return { files, pulls, handlers };

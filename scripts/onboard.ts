@@ -256,16 +256,23 @@ export async function onboard(
       stopped: true,
     };
   const { mint, labels, forwarder } = assessed;
+  const fixed = await fixPieces(repository, pieces, {
+    gh: deps.gh,
+    mint,
+    labels,
+    dispatchTokenFile: deps.dispatchTokenFile,
+    ...(forwarder.state ? { forwarder: forwarder.state } : {}),
+  });
+  // The command never creates an Actions policy: a missing one is the operator's to add in the browser, so it blocks.
   return {
     repository,
     mode,
-    ...(await fixPieces(repository, pieces, {
-      gh: deps.gh,
-      mint,
-      labels,
-      dispatchTokenFile: deps.dispatchTokenFile,
-      ...(forwarder.state ? { forwarder: forwarder.state } : {}),
-    })),
+    ...fixed,
+    pieces: fixed.pieces.map((piece) => {
+      if (piece.piece === "actions-policy" && piece.status === "missing")
+        piece.status = "blocked";
+      return piece;
+    }),
   };
 }
 
