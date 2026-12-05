@@ -62,7 +62,6 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
     .toSorted();
   assert.deepEqual(rows, forwardedRows());
   assert.ok(section.includes("`scripts/onboard/factory-dispatch.yml`"));
-  assert.doesNotMatch(section, /pull_request_target/u);
   const secret = /secrets\.(\w+)/u.exec(template)?.[1];
   const dispatch = /actions\/workflows\/([\w.-]+)\/dispatches/u.exec(
     template
@@ -71,6 +70,18 @@ test("docs/ci.md's forwarder description agrees with the template", () => {
   assert.ok(secret && dispatch && ref);
   // Prose wraps, so phrases are matched with whitespace runs as single spaces.
   const prose = section.replace(/\s+/gu, " ");
+  // The description may name `pull_request_target` only to say the forwarder does not use it.
+  assert.ok(
+    prose.includes("uses `pull_request`, not `pull_request_target`."),
+    "says the forwarder does not use pull_request_target"
+  );
+  assert.equal(
+    prose
+      .replace(/not `pull_request_target`\./u, "")
+      .match(/`pull_request_target`/gu)?.length,
+    1,
+    "names pull_request_target only to explain why it is not used"
+  );
   assert.ok(prose.includes(`\`${secret}\``), `names ${secret}`);
   assert.ok(prose.includes(`\`${dispatch}\``), `names ${dispatch}`);
   assert.ok(prose.includes(`\`${ref}\``), `names the ref ${ref}`);

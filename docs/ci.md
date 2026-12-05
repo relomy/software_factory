@@ -325,6 +325,16 @@ or runs pull request code. It has no `GITHUB_TOKEN` permissions. It dispatches
 above: `target_repo` is the repository it runs in, read from the workflow
 context, so the template names no repository.
 
+The forwarder uses `pull_request`, not `pull_request_target`. A
+`pull_request_target` forwarder needs a repository Actions policy that allows
+the event and its actors; DK Results' forwarder ended in `startup_failure`
+until such a policy was added (ADR 0013, item 8). Onboarding can check Actions
+policies but not create them. With `pull_request`, a public repository needs
+no policy. The cost: GitHub does not run `pull_request` workflows on a pull
+request with a merge conflict. An `agent:review` label on a conflicted pull
+request starts nothing, and the label stays. Resolve the conflict, then
+re-apply the label.
+
 #### Onboarding
 
 Onboarding a source repository is installing the `relomy-factory` App on it,
