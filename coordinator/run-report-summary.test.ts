@@ -1,0 +1,35 @@
+// The summary section of the run report when the run gave no summary: the wording says the result report was unusable
+// only for a needs-human end on an invalid result. Pure `appendRunReportSummary` calls.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { appendRunReportSummary } from "./run-report-summary.ts";
+
+const unusable =
+  "No summary is available: the model's result report was unusable.";
+const none = "No summary was provided by the run.";
+
+function summary(state: Parameters<typeof appendRunReportSummary>[2]) {
+  const lines: string[] = [];
+  appendRunReportSummary(lines, {}, state);
+  return lines.at(-1);
+}
+
+test("a needs-human end on an invalid result says its result report was unusable", () => {
+  assert.equal(
+    summary({ status: "needs-human", reasonKind: "invalid-result" }),
+    unusable
+  );
+});
+
+test("a needs-human end on another reason kind, or one without a kind, says no summary was provided", () => {
+  assert.equal(
+    summary({ status: "needs-human", reasonKind: "question" }),
+    none
+  );
+  assert.equal(summary({ status: "needs-human" }), none);
+});
+
+test("the summary needs the end's status to read an invalid result", () => {
+  // @ts-expect-error TS2741: a state without its status, on purpose
+  assert.equal(summary({ reasonKind: "invalid-result" }), none);
+});

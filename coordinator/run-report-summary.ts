@@ -10,11 +10,13 @@ export function formatReviewDetails(details: string) {
   return `Review details (model-reported, unverified)\n\n${neutralizeMarkers(details)}`;
 }
 
+// `state` names its status, which the run outcome reads with the reason kind: only a `needs-human` end saves
+// `invalid-result`.
 export function appendRunReportSummary(
   lines: string[],
   model: { summary?: string | null },
   state: {
-    status?: string;
+    status: string;
     reasonKind?: EndDetails["reasonKind"] | null;
     reviewSummary?: string | null;
     reviewDetails?: string | null;
