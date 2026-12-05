@@ -4,11 +4,21 @@ import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./task-validation.ts";
+import type { SetupFailure } from "./sandbox-setup.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind. */
 export interface EndDetails {
   reasonKind?: ReasonKind;
-  [field: string]: unknown;
+  reason?: string;
+  questions?: string[];
+  blocker?: string;
+  findings?: string[];
+  failedStage?: string;
+  error?: string;
+  setupFailure?: SetupFailure;
+  publicationRecovered?: boolean;
+  publicationNeedsAttention?: boolean;
+  unreadableReview?: { error: string; comment: unknown };
 }
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not

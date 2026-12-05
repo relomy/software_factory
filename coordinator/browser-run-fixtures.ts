@@ -31,6 +31,7 @@ import {
   type FileSandbox,
 } from "./browser-run-sandbox-fakes.ts";
 import { gitChildEnv } from "./git-env.ts";
+import type { ReasonKind } from "./reason-kind.ts";
 import {
   createScratchRepo,
   git,
@@ -64,7 +65,7 @@ export interface SavedState {
   error?: string;
   startingCommit: string;
   currentHead: string;
-  reasonKind?: string;
+  reasonKind?: ReasonKind;
   questions?: string[];
   correctionCycles: number;
   publication: { commit: string };
