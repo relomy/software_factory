@@ -1,6 +1,6 @@
 # Testing
 
-This document covers running and writing tests: the unit runner and unit-test time budgets. How each local check works is in [checks.md](checks.md).
+This document covers running and writing tests: the unit runner and unit-test time budgets. How each local check works is in [local-checks.md](local-checks.md).
 
 ## Unit runner
 

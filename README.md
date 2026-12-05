@@ -23,7 +23,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 | [CODING_STANDARDS.md](CODING_STANDARDS.md)                                       | Implementing or reviewing                                 |
 | [docs/ci.md](docs/ci.md)                                                         | Touching workflows or the Mac runner                      |
 | [docs/TESTING.md](docs/TESTING.md)                                               | Running or writing tests                                  |
-| [docs/checks.md](docs/checks.md)                                                 | Changing a local check (lint, hooks, boundaries)          |
+| [docs/local-checks.md](docs/local-checks.md)                                     | Changing a local check (lint, hooks, boundaries)          |
 | [docs/move-proof.md](docs/move-proof.md)                                         | Proving a split or move                                   |
 | [docs/ts-conversion.md](docs/ts-conversion.md)                                   | Converting a leaf `.mjs` to `.ts`                         |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md)                                             | Opening or reviewing a PR                                 |
