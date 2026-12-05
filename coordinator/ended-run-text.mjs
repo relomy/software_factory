@@ -1,5 +1,6 @@
 // Text about an ended run that both the CLI summary (cli-output.ts) and the issue report (report.mjs) print, in one
 // place so neither depends on the other.
+import { readRunOutcome } from "./run-outcome-read.ts";
 
 // A phase that ended after the model committed (it failed, or its result report was unusable: `invalid-result`) left
 // that commit only on the local task branch (`modelWork`). This returns that commit and the commands for it:
@@ -35,7 +36,9 @@ export function quote(value) {
 // only the verdict is missing. The pull request was neither marked ready nor edited, so the note says so; null for any
 // other end.
 export function unreadableReviewNote(state) {
-  if (state.status !== "human-review" || !state.unreadableReview) return null;
+  const outcome = readRunOutcome(state);
+  if (outcome.status !== "human-review" || !outcome.unreadableReview)
+    return null;
   const pullRequest = state.publication?.pullRequest;
   const caveat = "Exit 0 here does not mean the PR is ready.";
   if (!pullRequest)

@@ -1,7 +1,8 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.mjs";
-import { describeEndedRun, exitCodeForStatus } from "./cli-output.ts";
+import { describeEndedRun } from "./cli-output.ts";
+import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import {
@@ -282,10 +283,10 @@ export async function executeAdmittedRun(
       state,
       ...publicationSummary(state),
     });
+  const outcomeExit = exitCodeOf(readRunOutcome(state));
   const exitCode = runError
-    ? exitCodeForStatus(state.status) || 1
-    : exitCodeForStatus(state.status) ||
-      (state.publicationNeedsAttention ? 1 : 0);
+    ? outcomeExit || 1
+    : outcomeExit || (state.publicationNeedsAttention ? 1 : 0);
   lifecycle.record("run-ended", {
     exitCode,
     status: state.status,

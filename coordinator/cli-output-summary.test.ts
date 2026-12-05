@@ -9,7 +9,6 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   describeEndedRun as describeEndedRunInferred,
-  exitCodeForStatus,
   sandcastleWorktree,
 } from "./cli-output.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
@@ -26,19 +25,6 @@ const describeEndedRun = describeEndedRunInferred as (input: {
   options?: unknown;
   runId?: string;
 }) => ReturnType<typeof describeEndedRunInferred>;
-
-for (const [status, code] of [
-  ["human-review", 0],
-  ["readiness-complete", 0],
-  ["triage", 0],
-  ["failed", 1],
-  ["checks-failed", 2],
-  ["needs-human", 3],
-] as const) {
-  test(`end status ${status} exits ${code}`, () => {
-    assert.equal(exitCodeForStatus(status), code);
-  });
-}
 
 const failedState = {
   taskId: "dry-run",

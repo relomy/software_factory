@@ -10,6 +10,7 @@ import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { blockerOf } from "./reason-kind.ts";
 import type { ReasonKind } from "./reason-kind.ts";
+import { readRunOutcome } from "./run-outcome-read.ts";
 
 interface HistoryEntry {
   phase?: string;
@@ -66,17 +67,6 @@ export interface EndedRunOptions {
   branch?: string | null;
 }
 
-// Process exit code per end status; documented in coordinator/README.md. Statuses not listed completed what was asked and exit 0.
-const NON_SUCCESS_EXIT_CODES: Readonly<Record<string, number>> = {
-  failed: 1,
-  "checks-failed": 2,
-  "needs-human": 3,
-};
-
-export function exitCodeForStatus(status: string) {
-  return NON_SUCCESS_EXIT_CODES[status] ?? 0;
-}
-
 // `runId` identifies the execution that just ended (the id its diagnostics record and its state links), as opposed to
 // `taskId`, which names the task across every execution. It is omitted when the caller has no execution to name.
 export function describeEndedRun({
@@ -92,8 +82,11 @@ export function describeEndedRun({
 }) {
   // An `invalid-result` end may run checks after the phase, so the phase that ended the run is not the last entry.
   // An unreadable review that left no commit ends `human-review` and has the same entry.
+  const outcome = readRunOutcome(state);
   const ended =
-    state.reasonKind === "invalid-result" || state.unreadableReview
+    (outcome.status === "needs-human" &&
+      outcome.reasonKind === "invalid-result") ||
+    (outcome.status === "human-review" && outcome.unreadableReview)
       ? (state.history ?? [])
           .filter((entry) => entry.status === "invalid-result")
           .at(-1)

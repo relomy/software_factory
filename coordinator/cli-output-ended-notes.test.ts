@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  describeEndedRun as describeEndedRunInferred,
-  exitCodeForStatus,
-} from "./cli-output.ts";
+import { describeEndedRun as describeEndedRunInferred } from "./cli-output.ts";
+import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 
 // The inferred signature of `describeEndedRun` requires `runId`, which the function omits when it is absent.
 const describeEndedRun = describeEndedRunInferred as (input: {
@@ -63,7 +61,7 @@ function invalidResultSummary({
 test("an invalid-result end exits 3, names the phase, the error and the invalid phase's evidence, and prints the preserve command", () => {
   const head = "3".repeat(40);
   const summary = invalidResultSummary({ head });
-  assert.equal(exitCodeForStatus(summary.status), 3);
+  assert.equal(exitCodeOf(readRunOutcome(summary)), 3);
   assert.equal(summary.phase, "implementation");
   assert.match(
     summary.error!,
@@ -148,7 +146,7 @@ function unreadableReviewSummary({
 test("an unreadable review with a reviewer commit exits 3, names the review phase, the error and its evidence, and prints the preserve command", () => {
   const head = "5".repeat(40);
   const summary = unreadableReviewSummary({ head });
-  assert.equal(exitCodeForStatus(summary.status), 3);
+  assert.equal(exitCodeOf(readRunOutcome(summary)), 3);
   assert.equal(summary.phase, "review");
   assert.match(
     summary.error!,
@@ -167,7 +165,7 @@ test("an unreadable review with a reviewer commit exits 3, names the review phas
 
 test("an unreadable review with no reviewer commit exits 0, carries the unreadable-review note and has nothing to preserve", () => {
   const summary = unreadableReviewSummary({});
-  assert.equal(exitCodeForStatus(summary.status), 0);
+  assert.equal(exitCodeOf(readRunOutcome(summary)), 0);
   assert.equal(summary.phase, "review");
   assert.match(
     summary.note!,

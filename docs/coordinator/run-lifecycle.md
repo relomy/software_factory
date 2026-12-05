@@ -137,7 +137,7 @@ Limits:
 
 Exit codes and status:
 
-- The CLI exit code follows the end status. [coordinator/README.md](../../coordinator/README.md#exit-codes) has the table; `exitCodeForStatus` in `coordinator/cli-output.ts` is the source.
+- The CLI exit code follows the end status. [coordinator/README.md](../../coordinator/README.md#exit-codes) has the table; `exitCodeOf` in `coordinator/run-outcome-read.ts` is the source.
 - The `status` string in the JSON summary is the source of truth.
 
 `needs-human` ends:
