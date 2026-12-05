@@ -43,7 +43,7 @@ export type RunOutcome =
   | { status: "unrecognized"; raw: unknown };
 
 // Each table names every member of its type, so a new status or kind fails typecheck here until it is read.
-const SAVED_STATUSES: Readonly<Record<SavedStatus, true>> = {
+const IS_SAVED_STATUS: Readonly<Record<SavedStatus, true>> = {
   running: true,
   published: true,
   "human-review": true,
@@ -53,6 +53,10 @@ const SAVED_STATUSES: Readonly<Record<SavedStatus, true>> = {
   triage: true,
   "readiness-complete": true,
 };
+/** Every status a saved record can hold, in the order the table above names them. */
+export const SAVED_STATUSES = Object.keys(
+  IS_SAVED_STATUS
+) as readonly SavedStatus[];
 const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   question: true,
   blocked: true,
@@ -65,7 +69,7 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
  * does not know, is `unrecognized`. */
 export function readRunOutcome(record: unknown): RunOutcome {
   const status = savedField(record, "status");
-  if (!isMember(SAVED_STATUSES, status))
+  if (!isMember(IS_SAVED_STATUS, status))
     return { status: "unrecognized", raw: status };
   const reasonKind = savedField(record, "reasonKind");
   switch (status) {
