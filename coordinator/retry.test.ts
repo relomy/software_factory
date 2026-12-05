@@ -139,6 +139,42 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
     assert.equal(retryProblem(state).refusal, refusal);
 });
 
+test("a running, completed or published run is refused with its own wording", () => {
+  for (const [status, message] of [
+    ["running", "A running record cannot be retried"],
+    ["human-review", "A completed run cannot be retried"],
+    ["published", "A published run cannot be retried"],
+  ])
+    assert.deepEqual(retryProblem(record(status)), {
+      refusal: status,
+      message,
+    });
+});
+
+test("an unrecognised, legacy or failed status, or an unrecognised needs-human reason kind, is refused as not retryable", () => {
+  const task = { input: { head: "b".repeat(40), comments: ["new"] } };
+  for (const [state, named] of [
+    [record("completed"), "completed"],
+    [record("constructor"), "constructor"],
+    [{ ...record(), status: 3 }, "3"],
+    [{ ...record(), status: undefined }, "unknown"],
+    [record("triage"), "triage"],
+    [record("readiness-complete"), "readiness-complete"],
+    [record("failed"), "failed"],
+    [record("needs-human"), "needs-human"],
+    [record("needs-human", { reasonKind: "pre-existing" }), "needs-human"],
+    [record("needs-human", { reasonKind: "constructor" }), "needs-human"],
+  ] as const)
+    assert.deepEqual(
+      retryProblem(state as RetryCandidate, { task }),
+      {
+        refusal: "not-retryable",
+        message: `Saved status ${named} is not retryable`,
+      },
+      named
+    );
+});
+
 test("retry refuses malformed setup evidence", () => {
   for (const malformed of [
     true,
