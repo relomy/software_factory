@@ -162,6 +162,12 @@ The point at which a ratchet's allowance reaches zero: its rule becomes an ordin
 
 Every ended run has one status (the CLI exit code is in [coordinator/README.md](coordinator/README.md#exit-codes)).
 
+**End status**:
+The status an ended run saves in its record's `status` field: `human-review`, `needs-human`, `checks-failed`, `failed`, or a legacy `triage` or `readiness-complete`. A record that has not ended holds `running`, and an older record can hold `published`; neither is an End status. The code names it `EndStatus`; the saved field stays `status`.
+
+**Run outcome**:
+What a saved record's end means, read once from its status, its reason kind and whether its review result was unreadable (`coordinator/run-outcome-read.ts`). It answers the exit code and three facts: `failed` (an unsuccessful end: `failed`, `checks-failed`), `needsOperatorAction` (`failed`, `checks-failed`, `needs-human`) and `awaitsHuman` (`needs-human`, `human-review`). A record saved before reason kinds, or with a kind the code does not know, reads as from before reason kinds; a status the code does not know reads as unrecognised and exits 0. It holds no wording: each reader words the outcome itself.
+
 **human-review**:
 The success handoff: the factory finished its own steps and a human takes it from here. It is distinct from `needs-human` (the factory stopped before finishing). One `human-review` end is not a ready pull request: when the review result was unreadable and the reviewer committed nothing, the run still ends `human-review` (the factory published the pull request and its checks passed on the head; only the structured verdict is missing), but the pull request stays draft, the raw review is posted on it as a comment (or kept in the run state when there is no pull request), and exit 0 there does not mean the pull request is ready. An unreadable review result with a reviewer commit ends `needs-human` (`invalid-result`) instead.
 
