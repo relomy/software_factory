@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
+import { buildRunReport } from "./report.mjs";
 
 // One assertion per `finish(..., "needs-human")` call in the engine: the ended state carries the reason
 // kind. Calls that need a published pull request (final checks, reviewer question, invalid PR text) are
@@ -107,6 +108,36 @@ test("a blocked correction ends needs-human with reason kind blocked and keeps i
   assert.equal(state.status, "needs-human");
   assert.equal(state.reasonKind, "blocked");
   assert.equal(state.blocker, blocked.blocker);
+});
+
+// Correction runs here because the hook gate found a bypass, so the ended state records it. The report explains the
+// bypass and then why correction stopped.
+test("the report of a correction that stopped for a human after a hook bypass shows the blocker or the questions", async () => {
+  const hookGate = async () => ({ detected: true, evidence: ["rejected"] });
+  const blockedReport = buildRunReport(
+    await endedState(
+      (phase) => (phase === "correction" ? blocked : undefined),
+      {
+        hookGate,
+      }
+    )
+  );
+  assert.match(blockedReport, /a hook bypass was detected/);
+  assert.match(
+    blockedReport,
+    /This run stopped on a blocker it could not resolve: The pre-commit hook rejects two test files over max-lines\./
+  );
+  assert.doesNotMatch(blockedReport, /product question/);
+
+  const questionReport = buildRunReport(
+    await endedState(
+      (phase) => (phase === "correction" ? question : undefined),
+      { hookGate }
+    )
+  );
+  assert.match(questionReport, /a hook bypass was detected/);
+  assert.match(questionReport, /stopped on a product question/);
+  assert.match(questionReport, /Questions:\n- Which one\?/);
 });
 
 test("a review question without a pull request ends needs-human with reason kind question", async () => {

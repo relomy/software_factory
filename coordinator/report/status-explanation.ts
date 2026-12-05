@@ -8,7 +8,7 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import type { ReasonKind } from "../reason-kind.ts";
+import { isHumanStop, type ReasonKind } from "../reason-kind.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -58,6 +58,9 @@ export function appendStatusExplanation(
 ) {
   if (state.hookBypass?.detected) {
     lines.push(...hookBypassLines(state.hookBypass.evidence));
+    // Correction of the bypass can itself stop for a human; the report then also says why it stopped.
+    if (state.status === "needs-human" && isHumanStop(state.reasonKind))
+      lines.push("", ...needsHumanLines(state.reasonKind, state, model));
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
