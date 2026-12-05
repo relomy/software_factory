@@ -1,8 +1,9 @@
 // The reason kinds a `needs-human` end carries in run state (`reasonKind`), defined in GLOSSARY.md under
 // "needs-human". `finish` (`run-outcome.ts`) accepts only these, the run outcome reads each one and decides its retry
 // eligibility (`run-outcome-read.ts`), the run report words each one in an exhaustive switch
-// (`report/status-explanation.ts`), and `retry-reason-kinds.test.ts` decides whether retry text names each one, so a
-// new kind fails typecheck until it is read, has a retry decision, report wording and retry-text wording.
+// (`report/status-explanation.ts`), and retry text decides whether a retry line names each one (`retry-text.ts`,
+// held to it by `retry-reason-kinds.test.ts`), so a new kind fails typecheck until it is read, has a retry decision,
+// report wording and retry-text wording.
 export type ReasonKind =
   | "question"
   | "blocked"

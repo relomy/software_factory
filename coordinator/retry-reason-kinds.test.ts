@@ -1,7 +1,8 @@
 // Every needs-human reason kind has a decided retry treatment: whether it is a retry basis, and whether the retry
 // report and Actions summary name it (`retry-text.ts`). The run outcome (`run-outcome-read.ts`) decides the basis, so a
-// new kind fails typecheck there; these tests hold retry to it through its entry point. Retry text does not switch over
-// `ReasonKind`, so its table is typed by it: a new kind fails typecheck here until its wording is decided.
+// new kind fails typecheck there; these tests hold retry to it through its entry point. Retry text's table of the kinds
+// it names is typed by `ReasonKind`, and so is the expected wording here: a new kind fails typecheck in both until its
+// wording is decided.
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReasonKind } from "./reason-kind.ts";

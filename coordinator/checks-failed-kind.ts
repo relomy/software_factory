@@ -18,8 +18,11 @@ export interface CheckFacts {
 /** The setup failure an ended record saved, with the commit it ran on. */
 export type SavedSetupFailure = Partial<SetupFailure> & { commit?: string };
 
+/** Every retry basis that a `checks-failed` record's check facts can give. */
+export const CHECK_FACTS_BASES = ["pre-existing", "setup"] as const;
+
 /** A retry basis that a `checks-failed` record's check facts can give. */
-export type CheckFactsBasis = "pre-existing" | "setup";
+export type CheckFactsBasis = (typeof CHECK_FACTS_BASES)[number];
 
 /** The retry basis each `checks-failed` kind names, or null for a kind with no retryable cause. The one map between
  * kinds and bases: an end saves the kind of the basis its facts give, and the run outcome retries a kind on its basis. */
