@@ -51,3 +51,7 @@ Supersedes the interim part of open item 7. The migration finished. `--writer-to
 ## Superseding note 2026-12-04 (#719)
 
 The forwarded-repo registry named in Context is deleted. A repository the App is installed on whose default branch holds a valid `.factory.json` is served, with every operation ([ADR 0015](0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
+
+## Amending note 2026-12-05 (#799)
+
+[ADR 0016](0016-factory-runs-execute-as-the-factory-user.md) amends "the operator account's full access" in Consequences: default-branch workflow code runs with the factory user's full access, not the operator's.

@@ -6,7 +6,7 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 
 ## What the label means
 
-- It describes managed executions in this account's canonical state directory only. It is not global factory status.
+- It describes managed executions in the running user's canonical state directory only. It is not global factory status.
 - **Canonical-only.** "Managed" means the run's state directory is the canonical one (the default, `~/.local/share/software-factory/coordinator/`) by physical identity. An absolute path, relative path, parent traversal (`..`) or ancestor symlink that reaches the same directory is the same directory and shares its lease. A genuinely different `--state-dir` is unmanaged.
 - **Presence may be stale.** A crash, an unreachable GitHub or a lost response leaves the label in place until a later fresh attempt, or until the operator removes it by hand ([manual label repair](#manual-label-repair)).
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.

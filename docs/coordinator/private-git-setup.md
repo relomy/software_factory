@@ -4,7 +4,7 @@ The coordinator can prepare Git dependencies from a checkout's tracked `uv.lock`
 
 ## Provision
 
-Create `~/.config/software-factory/setup-git` with mode `0700` for the account running the coordinator. Put `grants.json` in that directory with mode `0600`. Use lowercase canonical GitHub `owner/repo` keys for the consuming repository and upstream. The coordinator identifies the consuming repository from the original source repository's `origin`.
+Create `~/.config/software-factory/setup-git` with mode `0700` for the factory user, which runs the coordinator ([ADR 0016](../adr/0016-factory-runs-execute-as-the-factory-user.md)). Put `grants.json` in that directory with mode `0600`. Use lowercase canonical GitHub `owner/repo` keys for the consuming repository and upstream. The coordinator identifies the consuming repository from the original source repository's `origin`.
 
 ```json
 {

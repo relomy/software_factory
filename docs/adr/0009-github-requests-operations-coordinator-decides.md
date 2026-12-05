@@ -67,3 +67,7 @@ Review accepts any open pull request whose head and base GitHub confirms are in 
 Each accepted request creates a fresh run pinned to the current PR head while checks and setup come from the current base tip. Explicit source association remains separate from PR text: `review --pr` inherits a verified saved association; `run --review-pr` uses explicit source input. Without one, the run records `missing-association`, takes the lease, and skips managed admission and issue labels. PR text and closing directives never create issue activity.
 
 Review may push fixes only with its expected-SHA guard. For human- and delegate-opened PRs it preserves the full description and draft state; the verdict and verification are in a review comment. Verified factory publications keep their existing body updates and automatic readiness. Eligibility refusals use exit 4 with closed codes `not-open`, `cross-repository` or `unverified-marker`, before lease or run creation. Label-triggered Actions maps only this refusal to a successful explained job; manual dispatch remains red. Operational failures remain exit 1.
+
+## Note 2026-12-05 (#799)
+
+[ADR 0016](0016-factory-runs-execute-as-the-factory-user.md) supersedes this ADR's choice of account: factory runs execute as the factory user, not the operator account. The "operator-account self-hosted runner" and "operator account's full access" wording above is history.
