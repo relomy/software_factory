@@ -53,7 +53,7 @@ export function stoppedForHuman<T extends { result: string }>(
 // The shared shape rules (result-shape.ts) run first; the runner already applies them to the model's block, so a
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
 const ENGINE_RESULTS: Record<string, string[]> = {
-  review: ["reviewed", "approved", "blocking", "question"],
+  review: ["reviewed", "approved", "blocking", "question", "blocked"],
   checks: ["passed", "failed", "question"],
 };
 
@@ -138,10 +138,13 @@ export function normalizeResult(
   if (
     phase === "review" &&
     (value.result === "reviewed" ||
+      value.result === "blocked" ||
       (value.result === "question" && value.reviewedHead === undefined))
   ) {
+    const stop = humanStopOf(phase, value);
     return {
       result: value.result,
+      ...(stop?.result === "blocked" ? { blocker: stop.blocker } : {}),
       ...(value.head !== undefined
         ? { head: requireHead(value.head, "review head") }
         : {}),

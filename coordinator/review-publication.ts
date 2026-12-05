@@ -19,6 +19,7 @@ interface ReviewResult {
   reviewedHead?: string;
   head?: string;
   questions?: string[];
+  blocker?: string;
   findings?: string[];
   prBody?: string;
   prTextError?: string;
@@ -92,7 +93,7 @@ export function makeFinalReview({
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    if (!["reviewed", "question"].includes(review.result)) {
+    if (!["reviewed", "question", "blocked"].includes(review.result)) {
       throw new Error(`Unsupported final review result: ${review.result}`);
     }
     const localQuestionOnReviewedHead =
@@ -108,13 +109,16 @@ export function makeFinalReview({
     const reviewerHead = review.head;
     const reviewerCommit = reviewerHead && reviewerHead !== publishedHead;
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
-    if (review.result === "question") {
+    // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
+    // material criterion it could not verify) and names what stopped it. Neither is published.
+    if (review.result === "question" || review.result === "blocked") {
       if (review.head && !localQuestionOnReviewedHead)
         state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
-        reasonKind: "question",
-        questions: review.questions,
+        ...(review.result === "blocked"
+          ? { reasonKind: "blocked", blocker: review.blocker }
+          : { reasonKind: "question", questions: review.questions }),
         ...(!publish ? { findings: review.findings ?? [] } : {}),
       });
     }

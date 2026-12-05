@@ -33,7 +33,7 @@ Browser profiles and temporary files go to the agent's task-owned `TMPDIR`. The 
 
 ## When the browser is unavailable
 
-Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `question` for a material criterion that stays unverified. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
+Before the model starts, the host launches Chromium in the review sandbox, renders a page and takes a screenshot, under its own 60 second deadline. If the tooling is not provisioned, the launch fails or the deadline passes, the review runs in the model sandbox without the grant. Its prompt carries the primary error (the Playwright error and the browser log line that explains it, not the launch command), asks it to record what it could not verify, and to return `blocked` for a material criterion that stays unverified, with the criterion and the missing evidence as the `blocker`. The coordinator also prints the error on stderr, records it in the phase evidence and keeps the full probe output in `<state-dir>/diagnostics/<task-id>/<task-id>-review-<attempt>-browser-startup.log`.
 
 A setup command that fails in the review sandbox ends the run as any setup failure does, naming the commit that sandbox set up.
 

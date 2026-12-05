@@ -7,7 +7,7 @@ const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question", "blocked"],
   correction: ["implemented", "question", "blocked"],
-  review: ["reviewed", "question"],
+  review: ["reviewed", "question", "blocked"],
 } as const satisfies Record<string, readonly string[]>;
 
 function modelResults(phase: string): readonly string[] | undefined {

@@ -165,7 +165,7 @@ The success handoff: the factory finished its own steps and a human takes it fro
 The run stopped before the factory finished its own steps, at a point where only a human can decide how to continue, and nothing it produced is lost. It is distinct from `failed` (the factory broke or the work did not happen) and from `human-review` (the success handoff, where the factory finished its own steps). Every `needs-human` end carries a reason kind, and the CLI exits 3 for all of them:
 
 - `question`: the model asked a product question that needs a human decision. A blocker it gives with the question is context.
-- `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
+- `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency; in review, an unresolved correctness finding or a material criterion it could not verify) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the pull request text the model returned was missing or unusable, so nothing was published for it: an implementation's title or body (no draft pull request is opened), or the body for a reviewer's commit that changed the pull request.
 - `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).

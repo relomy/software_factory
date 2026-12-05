@@ -46,7 +46,8 @@ test("the reviewer gets the tooling, a loopback fixture server, a private screen
       );
       assert.match(text, /fixture.*flow.*viewport/su);
       assert.match(text, /Open the image and look at it/u);
-      assert.match(text, /material criterion[^.]*unverified[^.]*`question`/u);
+      assert.match(text, /material criterion[^.]*unverified[^.]*`blocked`/u);
+      assert.doesNotMatch(text, /`question`/u);
       assert.doesNotMatch(text, /\{\{/u, "every placeholder is filled");
       assert.equal(mode, 0o700);
       assert.ok(
@@ -100,7 +101,8 @@ test("a browser that fails to start leaves the primary error, an evidence record
     assert.ok(text.includes(PRIMARY), text);
     assert.ok(!text.includes("<launching>"), "bounded, not the whole log");
     assert.match(text, /unverified/u);
-    assert.match(text, /`question`/u);
+    assert.match(text, /`blocked`/u);
+    assert.doesNotMatch(text, /`question`/u);
     assert.deepEqual(
       harness.evidence.flatMap((item) => item.browserValidation ?? []),
       [

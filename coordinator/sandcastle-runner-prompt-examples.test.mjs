@@ -86,6 +86,21 @@ test("every phase prompt's result example is accepted through the real runner an
         /check commands you ran and their results in `details`/u,
         name
       );
+      // A stuck reviewer is blocked; only an ambiguous requirement is a question for a human.
+      assert.match(
+        rendered,
+        /correctness finding is unresolved[^.]*`blocked` result/u,
+        name
+      );
+      assert.match(
+        rendered,
+        /material requirement is ambiguous[^.]*`question` result/u,
+        name
+      );
+      assert.ok(
+        examples.some((example) => example.result === "blocked"),
+        `${name} prompt gives a blocked example`
+      );
     }
     for (const example of examples) {
       const filled = fillPlaceholders(

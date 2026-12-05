@@ -47,8 +47,8 @@ conditional prose.
   CORRECTNESS and STANDARDS stages does not require changing; it now ends the SIMPLIFICATION stage. An HTML comment in the
   template marks it.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
-- No push or pull-request changes; no uncommitted changes; may ask a question.
-- `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed` or `question`).
+- No push or pull-request changes; no uncommitted changes; may ask a question or report a blocker.
+- `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed`, `question` or `blocked`).
 - A reviewer commit includes an updated `prBody`. The implementation owns the read-only PR title, and the reviewer flags a wrong title under "Check before merging" in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Invalid reviewer body text with a commit ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
@@ -79,12 +79,12 @@ conditional prose.
   Still one model call, no subagents, no new gate.
 - The prompt asks for two JSON strings in a `reviewed` result. The review summary (`summary`) opens with whether code changed and the fix count, gives one plain sentence per fix, and lists every unresolved, declined or weakly verified concern under "Check before merging", including material criteria marked `inferred` or `partial`. It omits source locations, passing criteria, command lists and commit IDs. It has no character limit.
 - The review details (`details`) carry `Spec`, `Correctness`, `Standards` and `Simplification`, with evidence and check commands and results. Each finding appears once, with `file:line` and its fixed, declined or unresolved status. Later sections refer back to it. A section with neither findings nor references says "none" and what was checked.
-- An unresolved correctness finding or a material ambiguity uses the existing `question` result. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for either result.
+- An unresolved correctness finding means the reviewer is stuck: it uses the `blocked` result, with the finding as the `blocker`. Only a material ambiguity, which a human must decide, uses the `question` result; when both apply, the reviewer asks the question. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for every result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
 - Review emission guidance adds a complete serialized envelope example and JSON serialization/validation instructions without changing acceptance rules.
-- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the existing `question` result.
+- Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the `blocked` result, with the criterion and the missing evidence as the `blocker`.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 

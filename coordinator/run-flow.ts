@@ -158,12 +158,14 @@ export async function runFlow({
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const review = await phase("review", { head: state.currentHead });
+      // A reviewer that stopped for a human (a question or blocked) may name no reviewed head.
+      const stopped = stoppedForHuman(review);
       if (
-        (review.result !== "question" || review.reviewedHead !== undefined) &&
+        (!stopped || review.reviewedHead !== undefined) &&
         review.reviewedHead !== state.currentHead
       )
         throw new Error("Review identity does not match the current head");
-      if (review.result === "reviewed" || review.result === "question") {
+      if (review.result === "reviewed" || stopped) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
         return await finalReview({ review, publish: false });
       }
