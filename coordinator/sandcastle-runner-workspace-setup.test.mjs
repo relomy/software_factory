@@ -29,7 +29,13 @@ test("a setup that leaves unignored changes is refused as a non-retryable failur
     assert.equal(runner.taskSandboxes, undefined);
     await assert.rejects(stat(worktreePath), { code: "ENOENT" });
     assert.equal(sourceGit("branch", "--list", "factory/native-test"), "");
-    assert.doesNotMatch(sourceGit("worktree", "list"), /worktree/);
+    // Count the entries, not the text: the main worktree's own path may contain "worktree".
+    assert.equal(
+      sourceGit("worktree", "list", "--porcelain")
+        .split("\n")
+        .filter((line) => line.startsWith("worktree ")).length,
+      1
+    );
   } finally {
     await rm(testFixture.root, { recursive: true, force: true });
   }
