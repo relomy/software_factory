@@ -3,12 +3,18 @@
 // proceed, with its `blocker`. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
-const MODEL_RESULTS: Record<string, string[]> = {
+const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question", "blocked"],
   correction: ["implemented", "question", "blocked"],
   review: ["reviewed", "question"],
-};
+} as const satisfies Record<string, readonly string[]>;
+
+function modelResults(phase: string): readonly string[] | undefined {
+  return Object.hasOwn(MODEL_RESULTS, phase)
+    ? MODEL_RESULTS[phase as keyof typeof MODEL_RESULTS]
+    : undefined;
+}
 
 // Any value a phase's result block may hold: what `JSON.parse` returns, and what a runner might return instead.
 export type ResultValue =
@@ -25,7 +31,9 @@ export type ResultValue =
 export function resultShapeError(
   phase: string,
   value: ResultValue,
-  { allowedResults = MODEL_RESULTS[phase] }: { allowedResults?: unknown[] } = {}
+  {
+    allowedResults = modelResults(phase),
+  }: { allowedResults?: readonly unknown[] } = {}
 ) {
   if (!allowedResults) return `Unknown task phase: ${phase}`;
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -83,6 +91,9 @@ export function resultShapeError(
       (typeof value.blocker === "string" && !value.blocker.trim()))
   )
     return `${phase} blocked result needs a non-empty "blocker"`;
+  // `blocked` and `question` are exclusive: a model that needs a decision asks, with the blocker as context.
+  if (value.result === "blocked" && value.questions !== undefined)
+    return `${phase} blocked result cannot carry "questions"; ask a question instead and give the blocker as context`;
   if (value.summary !== undefined && typeof value.summary !== "string")
     return `${phase} summary must be a string`;
   if (

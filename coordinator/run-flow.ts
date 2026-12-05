@@ -3,8 +3,7 @@
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { isHumanStop } from "./reason-kind.ts";
-import { requireHead } from "./task-validation.ts";
+import { requireHead, stoppedForHuman } from "./task-validation.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.ts";
@@ -108,13 +107,13 @@ export async function runFlow({
         state.prTitle = implementation.prTitle;
         state.prBody = implementation.prBody;
       }
-      if (isHumanStop(implementation.result)) {
+      if (stoppedForHuman(implementation)) {
         if (implementation.head) state.currentHead = implementation.head;
         return await finish(
           statePath,
           state,
           "needs-human",
-          humanStop(implementation.result, implementation)
+          humanStop(implementation)
         );
       }
       state.currentHead = requireHead(

@@ -8,13 +8,12 @@ import {
   reportTargets,
   type EndDetails,
 } from "./run-outcome.ts";
-import { isHumanStop } from "./reason-kind.ts";
 import type {
   CheckedPhaseRunner,
   RunnerResult,
 } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { requireHead } from "./task-validation.ts";
+import { requireHead, stoppedForHuman } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.ts";
 import {
   correctionRequest,
@@ -152,9 +151,9 @@ export function makeCheckCorrection({
       head: state.currentHead,
       findings,
     });
-    if (isHumanStop(correction.result)) {
+    if (stoppedForHuman(correction)) {
       return await finish(statePath, state, "needs-human", {
-        ...humanStop(correction.result, correction),
+        ...humanStop(correction),
         findings,
       });
     }

@@ -1,7 +1,7 @@
 // Phase outcome: what the coordinator requires of a phase once the model's result was read, and the model work kept
 // when a phase fails after the model ran. The runner passes its head, working-tree and summary reads as lazy
 // accessors, called at use time so a patched runner method is still the one that runs.
-import { isHumanStop } from "./reason-kind.ts";
+import { humanStopOf } from "./task-validation.ts";
 
 // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
 // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
@@ -40,7 +40,8 @@ export async function finishPhase(
   const narrative = fieldsOf(output, NARRATIVE_FIELDS);
   const afterHead = await readHead();
   const afterStatus = await readWorkingTreeStatus();
-  if (isHumanStop(output.result)) {
+  const stop = humanStopOf(phase, output);
+  if (stop) {
     // A blocked run or a question may end honestly incomplete after edits. Uncommitted edits stay in the worktree and
     // are summarised for the report; they are not a contract violation. Moving the head still needs a recorded commit.
     if (
@@ -48,7 +49,7 @@ export async function finishPhase(
       !result.commits.some((commit) => commit.sha === afterHead)
     ) {
       throw new Error(
-        output.result === "question"
+        stop.result === "question"
           ? `${phase} asked a question after moving the head without a recorded commit`
           : `${phase} reported a blocker after moving the head without a recorded commit`
       );
@@ -57,8 +58,7 @@ export async function finishPhase(
       ? await summarizeUncommittedChanges(afterStatus)
       : undefined;
     return {
-      result: output.result,
-      ...(output.result === "question" ? { questions: output.questions } : {}),
+      ...stop,
       ...(afterHead !== beforeHead ? { head: afterHead } : {}),
       ...narrative,
       ...(diffSummary ? { diffSummary } : {}),

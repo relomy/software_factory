@@ -38,6 +38,43 @@ export function requireHead(value: unknown, name: string) {
   return value;
 }
 
+/** An implementation or correction that stopped for a human, parsed from its result: a `question` with the questions
+ * that need a decision and any blocker as context, or `blocked` with the blocker that stopped it. */
+export type HumanStopResult =
+  | { result: "question"; questions: string[]; blocker?: string }
+  | { result: "blocked"; blocker: string };
+
+// The human stop that a shape-checked implementation or correction result reports, or undefined for any other result.
+// `resultShapeError` has already required a question's questions and a blocked result's blocker, and refused a blocked
+// result that carries questions; the runner (`phase-outcome.mjs`) and `normalizeResult` both parse through here.
+export function humanStopOf(
+  phase: string,
+  value: { result?: unknown; questions?: unknown; blocker?: unknown }
+): HumanStopResult | undefined {
+  const blocker =
+    typeof value.blocker === "string" && value.blocker
+      ? value.blocker
+      : undefined;
+  if (value.result === "question")
+    return {
+      result: "question",
+      questions: requireStrings(value.questions, `${phase} questions`),
+      ...(blocker ? { blocker } : {}),
+    };
+  if (value.result !== "blocked") return undefined;
+  if (!blocker)
+    throw new Error(`${phase} blocked result needs a non-empty "blocker"`);
+  return { result: "blocked", blocker };
+}
+
+// A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`, so it carries
+// that kind's fields.
+export function stoppedForHuman<T extends { result: string }>(
+  phaseResult: T
+): phaseResult is T & HumanStopResult {
+  return isHumanStop(phaseResult.result);
+}
+
 // The shared shape rules (result-shape.ts) run first; the runner already applies them to the model's block, so a
 // rejection here is a runner bug and ends the run `failed`. The `result` values this accepts beyond the model's own.
 const ENGINE_RESULTS: Record<string, string[]> = {
@@ -66,12 +103,10 @@ export function normalizeResult(
         ? { blocker: value.blocker }
         : {}),
     };
-    if (isHumanStop(value.result)) {
+    const stop = humanStopOf(phase, value);
+    if (stop) {
       return {
-        result: value.result,
-        ...(value.result === "question"
-          ? { questions: requireStrings(value.questions, `${phase} questions`) }
-          : {}),
+        ...stop,
         // A question or blocker may follow edits; the head then records the edited commit.
         ...(value.head !== undefined
           ? { head: requireHead(value.head, `${phase} head`) }

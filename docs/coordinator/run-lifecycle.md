@@ -190,7 +190,7 @@ Missing and invalid turns are continued; a valid turn is not.
   - a JSON object;
   - a `result` the phase allows;
   - for a `question`, a non-empty array of non-empty strings in `questions`;
-  - for a `blocked` result (implementation and correction only), a non-empty `blocker`;
+  - for a `blocked` result (implementation and correction only), a non-empty `blocker` and no `questions` (a model that needs a decision asks a question, with the blocker as context);
   - `summary` and `blocker` as strings;
 - in review results, optional `details` as a string, including when the reviewer asks a question;
   - `choices` as an array when present.
