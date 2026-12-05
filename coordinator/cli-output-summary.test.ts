@@ -257,3 +257,21 @@ test("a fixture run has no worktree to clean up", () => {
   assert.equal(summary.worktreePath, null);
   assert.equal(summary.cleanupCommand, null);
 });
+
+test("the ended-run summary's blocker is the blocked end's own, else the implementation's", () => {
+  interface Blockers {
+    blocker?: string;
+    implementationReport?: { blocker: string };
+  }
+  const ended = { taskId: "blocked-task", status: "needs-human" };
+  const blockerOf = (state: Blockers): unknown =>
+    describeEndedRun({ state: { ...ended, ...state }, stateDirectory: "/s" })
+      .blocker;
+  const implementationReport = { blocker: "Implementation blocker." };
+  assert.equal(
+    blockerOf({ blocker: "Correction blocker.", implementationReport }),
+    "Correction blocker."
+  );
+  assert.equal(blockerOf({ implementationReport }), "Implementation blocker.");
+  assert.equal(blockerOf({}), null);
+});

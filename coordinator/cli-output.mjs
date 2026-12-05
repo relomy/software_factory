@@ -57,7 +57,7 @@ export function describeEndedRun({
       null,
     note: unreadableReviewNote(state),
     questions: state.questions ?? [],
-    blocker: state.implementationReport?.blocker ?? null,
+    blocker: state.blocker ?? state.implementationReport?.blocker ?? null,
     evidence,
     continuations: (state.history ?? [])
       .filter((entry) => entry.continuation)
