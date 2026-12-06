@@ -1,16 +1,23 @@
 import { constants } from "node:fs";
-import { chmod, mkdir, open } from "node:fs/promises";
+import { chmod, mkdir, open, rm } from "node:fs/promises";
 import { join } from "node:path";
+
+const HOOK_OUTPUT_TAIL = "push-hook-output-tail.log";
+export const PUSH_OUTPUT_TAIL = "push-output-tail.log";
 
 export async function writeHookOutputTail(
   directory: string | undefined,
   tail: string | undefined
 ) {
-  return await writePrivateOutputTail(
-    directory,
-    "push-hook-output-tail.log",
-    tail
-  );
+  return await writePrivateOutputTail(directory, HOOK_OUTPUT_TAIL, tail);
+}
+
+// Removes an earlier attempt's tails so no unreferenced output stays on disk. `rm` unlinks a symlink itself, never its target.
+export async function removeOutputTails(directory: string | undefined) {
+  if (!directory) return;
+  for (const name of [HOOK_OUTPUT_TAIL, PUSH_OUTPUT_TAIL])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Two fixed files; order does not matter.
+    await rm(join(directory, name), { force: true });
 }
 
 export async function writePrivateOutputTail(
@@ -90,7 +97,8 @@ export function createOutputTail() {
         output = output.replaceAll(secret, REDACTED);
       output = output
         .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
-        .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/giu, `$1${REDACTED}@`)
+        // Userinfo runs to the last `@` in the URL token, so a `/` or `@` inside a password is redacted too.
+        .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)\S*@/giu, `$1${REDACTED}@`)
         // No word boundaries: a token glued to other text is still a token. A stateless `ghs_` token is JWT-like, so `-` and an inner `.` belong to it; a `.` counts only when a token character follows, so a sentence's final period is kept.
         .replace(TOKEN_PATTERN, REDACTED)
         .replace(

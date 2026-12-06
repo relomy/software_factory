@@ -50,3 +50,12 @@ test("the retained UTF-8 tail stays within the byte limit", () => {
   const output = redact(`é${"x".repeat(8191)}`);
   assert.ok(Buffer.byteLength(output) <= 8192);
 });
+
+test("URL userinfo is redacted up to the last @ in the URL", () => {
+  assert.equal(
+    redact(
+      "fatal: https://user:pa/ss@host/path and https://u:p@ss@host/x end@z"
+    ),
+    "fatal: https://[REDACTED]@host/path and https://[REDACTED]@host/x end@z"
+  );
+});
