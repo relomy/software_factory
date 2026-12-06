@@ -23,6 +23,7 @@ import {
 
 test("the budget cancels the transport through its signal and records an unknown effect", (t) =>
   withDirectories(async ({ state }) => {
+    const BUDGET_MS = 50;
     // The budget timer starts before the tracker is built, the facts are loaded and the attempt is saved (file I/O). A
     // real timer can fire before `add` runs, so the test fires the budget itself, from inside `add`.
     t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -34,13 +35,13 @@ test("the budget cancels the transport through its signal and records an unknown
         add: (call) => {
           seen = labelChange(call).signal;
           abortedOnArrival = seen.aborted;
-          t.mock.timers.tick(50);
+          t.mock.timers.tick(BUDGET_MS);
           return never();
         },
       },
     });
     const { activity } = request(state, tracker, {
-      budgetMs: 50,
+      budgetMs: BUDGET_MS,
       bookkeeping: async (diagnostic, save) => {
         diagnostics.push(diagnostic.status);
         return save();
