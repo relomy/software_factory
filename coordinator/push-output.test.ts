@@ -45,3 +45,8 @@ test("every documented prefix keeps being redacted", () => {
       "a [REDACTED] b"
     );
 });
+
+test("the retained UTF-8 tail stays within the byte limit", () => {
+  const output = redact(`é${"x".repeat(8191)}`);
+  assert.ok(Buffer.byteLength(output) <= 8192);
+});

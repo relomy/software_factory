@@ -97,7 +97,15 @@ export function createOutputTail() {
           new RegExp(`${BASIC_CREDENTIAL_PREFIX}[A-Za-z0-9+/_=-]*`, "gu"),
           REDACTED
         );
-      return Buffer.from(output).subarray(-OUTPUT_LIMIT).toString("utf8");
+      const bounded = Buffer.from(output).subarray(-OUTPUT_LIMIT);
+      // Skip a partial UTF-8 character so decoding cannot expand the byte count.
+      let start = 0;
+      while (start < bounded.length && (bounded[start]! & 0xc0) === 0x80)
+        start++;
+      let result = bounded.subarray(start).toString("utf8");
+      while (Buffer.byteLength(result) > OUTPUT_LIMIT)
+        result = result.slice(result.codePointAt(0)! > 0xffff ? 2 : 1);
+      return result;
     },
   };
 }

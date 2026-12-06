@@ -61,9 +61,9 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
         mode: 0o700,
       });
     const diagnosticsDirectory = join(root, "diagnostics", "task");
-    const push = (url = remote, env = {}) =>
+    const push = (url = remote, env = {}, options = []) =>
       runObservedPush({
-        args: ["push", url, "HEAD:refs/heads/factory/diagnostic"],
+        args: ["push", ...options, url, "HEAD:refs/heads/factory/diagnostic"],
         cwd: repo,
         env: {
           ...process.env,
@@ -274,3 +274,9 @@ test("GitHub's refusal of the token's access is a credential rejection", () =>
     ),
     "credential rejection"
   ));
+
+test("a successful observed push returns porcelain stdout", () =>
+  pushFixture({}, async ({ push }) => {
+    const result = await push(undefined, {}, ["--porcelain"]);
+    assert.match(result.stdout, /refs\/heads\/factory\/diagnostic/u);
+  }));

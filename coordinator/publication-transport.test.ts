@@ -1,7 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import { createGitPublisher } from "./publication.ts";
@@ -68,7 +68,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
           assert.ok(error instanceof Error);
           assert.equal(
             error.message,
-            `${reason}; git push; category=process-exit; exit=128`
+            `${reason}; git push; category=process-exit; exit=128; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}`
           );
           assert.equal(controller.signal.reason, error);
           assert.equal(error.cause, undefined);
@@ -76,7 +76,13 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
           return true;
         }
       );
-      await assert.rejects(stat(diagnosticsDirectory), { code: "ENOENT" });
+      assert.match(
+        await readFile(
+          join(diagnosticsDirectory, "push-output-tail.log"),
+          "utf8"
+        ),
+        /fixture-secret-stderr/u
+      );
     } finally {
       process.env.PATH = previous;
     }

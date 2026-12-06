@@ -93,13 +93,17 @@ export async function runObservedPush({
     let oversized = false;
     const outputTail = createOutputTail();
     const stderrTail = createOutputTail();
+    let pushStdout = "";
     const result = await new Promise((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
         env: gitChildEnv(childEnv),
         stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
-      child.stdout.on("data", outputTail.retain);
+      child.stdout.on("data", (chunk) => {
+        outputTail.retain(chunk);
+        pushStdout += chunk.toString();
+      });
       child.stderr.on("data", (chunk) => {
         outputTail.retain(chunk);
         stderrTail.retain(chunk);
@@ -139,7 +143,7 @@ export async function runObservedPush({
         /completed; hook-exit=(?:[1-9]\d*|unknown); hook-signal=(?:none|terminated|killed|interrupted|other)/u.test(
           prePush
         );
-      // The retained tail is hook output (#339). A push that failed after its hook passed leaves transport output unretained.
+      // Keep the combined tail separately when the pre-push hook failed.
       const hookOutputPath = hookFailed
         ? await writeHookOutputTail(
             diagnosticsDirectory,
@@ -160,7 +164,7 @@ export async function runObservedPush({
         reason: hookFailed ? "hook failure" : failureReason(outputTail.text()),
       });
     }
-    return { prePush };
+    return { prePush, stdout: pushStdout };
   } catch (error) {
     // Never retain command errors, arguments, paths, output or a raw cause.
     const code =
