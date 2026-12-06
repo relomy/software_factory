@@ -38,7 +38,13 @@ interface RunTask {
 // with the saved association as its source issue. Everything here is a read; a refusal throws before any lease.
 export async function prepareReview(
   args: string[],
-  { createWriters }: { createWriters: CreateWriters }
+  {
+    createWriters,
+    fetchIssue,
+  }: {
+    createWriters: CreateWriters;
+    fetchIssue: (repo: string, issue: number) => Promise<unknown>;
+  }
 ) {
   const { pullRequest, runArguments } = parseReviewArguments(args);
   const options = parseOptions([
@@ -66,11 +72,26 @@ export async function prepareReview(
     stateDirectory,
   });
   options.branch = provenance.branch;
-  if (provenance.source)
+  let task = reviewTask({ taskId, pullRequest });
+  if (provenance.source) {
     options.sourceIssue = describeSourceIssue(provenance.source);
+    const source = (await fetchIssue(
+      provenance.source.repo,
+      provenance.source.issue
+    )) as {
+      title: string;
+      body?: string | null;
+    };
+    task = { ...task, title: source.title, request: source.body ?? "" };
+  } else {
+    task = {
+      ...task,
+      request: "No source issue is available for this pull request.",
+    };
+  }
   return {
     options,
-    request: { task: reviewTask({ taskId, pullRequest }), writers, provenance },
+    request: { task, writers, provenance },
   };
 }
 

@@ -2,6 +2,7 @@
 // small records a phase's runner writes into the saved run. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
 import { resolve } from "node:path";
+import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { normalizeResult } from "./task-validation.ts";
@@ -39,22 +40,19 @@ export function makePhaseExecution({
     state.reviewDetails = details ?? null;
   };
 
-  // Informational source git notes (refs/remotes/ moved by a fetch): recorded, never a failure.
   const recordSourceGitNotes = async (lines: string[]) => {
     state.sourceGitInformational = [
       ...new Set([...(state.sourceGitInformational ?? []), ...lines]),
     ];
     await persist(statePath, state);
   };
-
-  // How the model sandbox got the repository's git hooks (see sandbox-hooks.mjs): recorded so a commit that ran
-  // without them is never silent.
+  // Hook presence is recorded so a commit that ran without the repository hooks is never silent.
   const recordSandboxHooks = async (outcome: unknown) => {
     state.sandboxHooks = outcome;
     await persist(statePath, state);
   };
 
-  // Whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
+  // Sandcastle output suppression is recorded for diagnosis.
   const recordSandcastleIgnore = async (outcome: unknown) => {
     state.sandcastleIgnore = outcome;
     await persist(statePath, state);
@@ -99,9 +97,11 @@ export function makePhaseExecution({
     try {
       let discussion;
       if (name === "review" && discussionReader) {
-        // Fresh human discussion (issue + PR) for the reviewer; a read failure is recorded, not fatal.
         try {
           discussion = await discussionReader({
+            sourceIssue: isSourceAssociation(state.sourceAssociation)
+              ? state.sourceAssociation
+              : undefined,
             pullRequest: state.publication?.pullRequest,
           });
         } catch (error) {

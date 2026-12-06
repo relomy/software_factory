@@ -37,6 +37,7 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (review.md)
 
+- Directs the reviewer to use coordinator-supplied GitHub context rather than run GitHub commands in the sandbox.
 - `!` branch diff and commit log replaced by instructions to run `git diff` / `git log` from the starting
   commit; `{{BRANCH}}` / `{{TARGET_BRANCH}}` replaced by task args.
 - Added the task request and issue discussion as data blocks.
