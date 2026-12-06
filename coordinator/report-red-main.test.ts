@@ -4,23 +4,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport } from "./report.ts";
 import type { RunReportState } from "./report.ts";
-import type { ChecksFailedRun } from "./report-fixtures.ts";
+import type {
+  BaselineChecks,
+  CheckAttribution,
+  ChecksFailedRun,
+} from "./report-fixtures.ts";
 
 const START = "1".repeat(40);
 const HEAD = "3".repeat(40);
 
-/** A failing check and where it came from, as the run recorded it. */
-interface Attribution {
-  check: string;
-  attribution: string;
-  reason?: string;
-  evidence?: { commit: string };
-}
-
 // A checks-failed run whose last attempt attributes each failing check as given.
 function checksState(
-  attribution: Attribution[],
-  baselineChecks: ChecksFailedRun["baselineChecks"] = { commit: START }
+  attribution: CheckAttribution[],
+  baselineChecks: BaselineChecks = { commit: START }
 ): ChecksFailedRun {
   return {
     taskId: "red-task",
@@ -32,7 +28,7 @@ function checksState(
     history: [],
   };
 }
-const pre = (check: string): Attribution => ({
+const pre = (check: string): CheckAttribution => ({
   check,
   attribution: "pre-existing",
 });
@@ -50,7 +46,7 @@ test("mixed pre-existing and new failures are not reported as main already red",
 });
 
 test("pre-existing and unknown failures are not reported as main already red", () => {
-  const unknown: Attribution = {
+  const unknown: CheckAttribution = {
     check: "test",
     attribution: "unknown",
     reason: "no-baseline",

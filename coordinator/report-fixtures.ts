@@ -31,6 +31,22 @@ export interface ReportRun {
   writerIdentity?: { mode: string };
 }
 
+// A failing check of a checks-failed attempt and where it came from: the recorded attribution, its reason and the
+// evidence the engine recorded for it. The evidence is `unknown` because its shape depends on the reason: a
+// `{ commit }` for some, `{ command, exitCode }` or `{ command, timedOutAfterMs }` for setup failures.
+export interface CheckAttribution {
+  check: string;
+  attribution: string;
+  reason?: string;
+  evidence?: unknown;
+}
+
+// The checks run on the starting commit: its commit and, when recorded, the findings that name its failures.
+export interface BaselineChecks {
+  commit: string;
+  findings?: string[];
+}
+
 // The saved checks-failed run the report tests build: each attempt's failing checks and where each came from, and the
 // baseline on the starting commit. Optional fields are the ones a test omits or deletes.
 export interface ChecksFailedRun {
@@ -39,17 +55,14 @@ export interface ChecksFailedRun {
   startingCommit: string;
   currentHead: string;
   checkAttempts: {
+    // Optional and never set by a test: kept only so the tests' `as RunReportState` casts compile, because the
+    // report's CheckAttempt (`report/verified-facts.ts`) declares `attempt` required.
     attempt?: number;
     head: string;
     result: string;
-    attribution: {
-      check: string;
-      attribution: string;
-      reason?: string;
-      evidence?: unknown;
-    }[];
+    attribution: CheckAttribution[];
   }[];
-  baselineChecks: { commit: string; findings?: string[] };
+  baselineChecks: BaselineChecks;
   history: unknown[];
   publication?: { branch: string };
 }
