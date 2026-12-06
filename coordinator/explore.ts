@@ -9,7 +9,7 @@ import { acquireLease, releaseLease } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
 
-import { createProcessDiagnostics } from "./process-diagnostics.mjs";
+import { createProcessDiagnostics } from "./process-diagnostics.ts";
 import { admitActivity } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import { saveRecordAtomically } from "./save-record.ts";
@@ -29,12 +29,7 @@ import { runExploreInvestigation } from "./explore/investigation.ts";
 import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
 
-// The inferred type of `createProcessDiagnostics`'s `runId` default, a UUID template; an Explore id is a prefixed one.
 type ModelSelection = ParsedExploreOptions["modelSelection"];
-
-type ProcessRunId = NonNullable<
-  Parameters<typeof createProcessDiagnostics>[0]["runId"]
->;
 
 export { createExploreGithub };
 
@@ -99,7 +94,7 @@ export async function runExploreCommand(
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
-      runId: id as ProcessRunId,
+      runId: id,
     });
     lifecycle.record("run-started", { kind: "explore", startingCommit: head });
     state = {
