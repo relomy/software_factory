@@ -85,7 +85,7 @@ The GitHub write access a run holds while it runs: its writer identity plus the 
 _Avoid_: writer access, writer credential (for the whole capability)
 
 **Trusted author**:
-The author of text a model may read: a GitHub `author_association` of OWNER or COLLABORATOR, or the factory's own App (its `<slug>[bot]` login on a Bot account, the run's `github-app` writer identity). Only trusted authors' text reaches a model: comments by anyone else are dropped and reported by author, and a request (an issue or pull request, or the source issue of a review) written by anyone else is refused. An accepted request has its GitHub conversation locked. See [`coordinator/trusted-text.ts`](coordinator/trusted-text.ts).
+The author of text a model may read: a GitHub `author_association` of OWNER or COLLABORATOR, or the factory's own App (its `<slug>[bot]` login on a Bot account, the run's `github-app` writer identity). Only trusted authors' text reaches a model: comments by anyone else are dropped and reported by author, and a request (an issue or pull request, or the source issue of a review) written by anyone else is refused. Once those author checks have passed, the request's GitHub conversation is locked, before managed admission, which may still refuse the owner's own request. A `--no-writers` run has no writer and does not lock; an attended run with a non-App writer locks with its own identity; an App run locks with the App. See [`coordinator/trusted-text.ts`](coordinator/trusted-text.ts).
 _Avoid_: allowed user, collaborator (for the whole set)
 
 ### Phases and checks

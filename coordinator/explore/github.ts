@@ -113,6 +113,10 @@ export async function createExploreGithub({
           (issue.body !== null && typeof issue.body !== "string")
         )
           throw new Error("Unreadable linked issue");
+        // Only trusted authors' text reaches the model: a linked issue written by anyone else is not read (checked
+        // before its comments are fetched), and the comments of anyone else are dropped.
+        const source = `linked issue #${number}`;
+        assertTrustedRequestAuthor(source, restAuthor(issue), trust);
         const everyComment = (await createGhTracker({
           repo: target,
           gh: boundedGh,
@@ -125,10 +129,6 @@ export async function createExploreGithub({
             everyComment.length < issue.comments)
         )
           throw new Error("Incomplete linked discussion");
-        // Only trusted authors' text reaches the model: a linked issue written by anyone else is not read, and the
-        // comments of anyone else are dropped.
-        const source = `linked issue #${number}`;
-        assertTrustedRequestAuthor(source, restAuthor(issue), trust);
         const comments = readTrusted(source, everyComment, trust);
         return { issue, comments };
       }

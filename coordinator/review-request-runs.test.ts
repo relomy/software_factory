@@ -249,7 +249,7 @@ test("a review request is refused by admission while another unresolved record e
         },
       },
     },
-    async ({ created, phases, deps, canonical, args }) => {
+    async ({ created, phases, deps, canonical, args, locked }) => {
       const out = await runCli(args(), deps);
       assert.match(
         thrownMessage(out),
@@ -258,6 +258,9 @@ test("a review request is refused by admission while another unresolved record e
       assert.deepEqual(out.out, []);
       assert.deepEqual(phases, []);
       assert.deepEqual(created, []);
+      // The lock follows the author checks and precedes managed admission: the owner's own request is refused after
+      // its pull request was locked.
+      assert.deepEqual(locked, [7]);
       assert.deepEqual(await reviewRecords(canonical), []);
     }
   ));

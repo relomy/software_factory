@@ -106,8 +106,8 @@ export async function prepareReview(
       request: "No source issue is available for this pull request.",
     };
   }
-  // Every refusal has passed (the pull request's author and its source issue's), so the request is accepted: lock the
-  // pull request's conversation.
+  // The author checks have passed (the pull request's author and its source issue's), so lock the pull request's
+  // conversation. Managed admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
   await lockRequestConversation(writers.tracker, {
     kind: "pull request",
     number: pullRequest,

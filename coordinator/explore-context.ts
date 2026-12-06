@@ -123,7 +123,14 @@ export async function loadExploreReferences({
       });
     } catch (error) {
       if (error instanceof UntrustedAuthorError) {
-        console.error(`Dropped linked reference ${url}: ${error.message}`);
+        // The reference's URL comes from issue text, so only its `owner/repo#n` is echoed.
+        const ref =
+          /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(
+            url
+          );
+        console.error(
+          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`
+        );
         reference.status = "omitted";
         reference.reason =
           "Written by an untrusted author; not read (only an owner, a collaborator or the factory's App is trusted)";

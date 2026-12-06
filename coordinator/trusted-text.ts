@@ -4,8 +4,8 @@
 //
 // An author is trusted when GitHub's `author_association` is OWNER or COLLABORATOR, or when it is the factory's own
 // App. The App's comments carry association NONE, so its identity is the login of the run's `github-app` writer
-// (`<slug>[bot]`, which a user account can never have) on an account GitHub types as a Bot. `gh issue view` has no association for the issue itself, so
-// every path reads the REST shape (`user.login`, `author_association`).
+// (`<slug>[bot]`, which a user account can never have) on an account GitHub types as a Bot. `gh issue view` has no
+// association for the issue itself, so every path reads the REST shape (`user.login`, `author_association`).
 
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "COLLABORATOR"]);
 // A GitHub login, with the `[bot]` suffix an App's account has; anything else is never echoed into a report.

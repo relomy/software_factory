@@ -106,8 +106,9 @@ async function executeRun(
     stateDirectory,
     hostAccess,
   });
-  // Every refusal has passed (the issue's author at admission, a pull request's in `resolveReviewPullRequest`), so the
-  // request is accepted: lock the conversation it was made on (a prepared review locked its pull request already).
+  // The author checks have passed (the issue's author at admission, a pull request's in `resolveReviewPullRequest`), so
+  // lock the conversation the request was made on (a prepared review locked its pull request already). Managed
+  // admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
   if (writers && !request) {
     const number = options.reviewPullRequest ?? options.issue;
     if (number !== undefined)

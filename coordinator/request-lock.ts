@@ -1,7 +1,8 @@
-// Locks an accepted request's conversation, so that only collaborators can comment from then on; the lock never expires
-// and is not undone when the run ends. A failed lock is reported, never a reason to stop: the trusted-text guard
+// Locks a request's conversation, so that only collaborators can comment from then on; the lock never expires and is
+// not undone when the run ends. A failed lock is reported, never a reason to stop: the trusted-text guard
 // (`trusted-text.ts`) is what keeps the run safe, and the lock only narrows who can write more text. Callers lock only
-// once every refusal check has passed: a refused request is not accepted, and its conversation is left alone.
+// once the author checks have passed: a request refused for its author is left alone. Managed admission can still
+// refuse the owner's own request after the lock.
 
 /** The tracker operation this needs. */
 export interface ConversationLocker {

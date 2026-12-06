@@ -80,10 +80,12 @@ test("an Explore request whose issue was written by an untrusted author is refus
   assert.deepEqual(f.locked, []);
 });
 
-// The production adapter's linked-issue read, over a fake `gh` serving a linked issue and its discussion.
+// The production adapter's linked-issue read, over a fake `gh` serving a linked issue and its discussion. The issue
+// reports `commentCount` comments (default: those served), so a larger count makes its discussion incomplete.
 async function linkedIssue(
   author: { login: string; association: string },
-  comments: unknown[]
+  comments: unknown[],
+  commentCount = comments.length
 ) {
   const github = await createExploreGithub({
     repo: "owner/project",
@@ -97,7 +99,7 @@ async function linkedIssue(
               number: 12,
               title: "Prior",
               body: "Evidence",
-              comments: comments.length,
+              comments: commentCount,
               user: { login: author.login },
               author_association: author.association,
             }),
@@ -145,6 +147,24 @@ test("a linked issue written by an untrusted author is not read, and the referen
   const linked = JSON.stringify(f.tasks[0]!.input.linkedContext);
   assert.doesNotMatch(linked, /Evidence/u);
   assert.match(linked, /untrusted author/u);
+  assert.ok(
+    errors.some((line) => /linked issue #12.*mallory/u.test(line)),
+    errors.join("\n")
+  );
+});
+
+test("a linked issue written by an untrusted author is omitted as untrusted even when its discussion is incomplete", async (t) => {
+  const f = await exploreFixture(t);
+  f.comments.push({ body: "See #12 for background." });
+  f.github.getReference = async () =>
+    linkedIssue({ login: "mallory", association: "NONE" }, [], 3);
+  const { code, errors } = await runCapturing(t, () =>
+    main(f.args, f.dependencies)
+  );
+  assert.equal(code, 0);
+  const linked = JSON.stringify(f.tasks[0]!.input.linkedContext);
+  assert.match(linked, /untrusted author/u);
+  assert.doesNotMatch(linked, /could not be loaded/u);
   assert.ok(
     errors.some((line) => /linked issue #12.*mallory/u.test(line)),
     errors.join("\n")

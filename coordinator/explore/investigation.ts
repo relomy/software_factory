@@ -115,7 +115,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   const trust = trustPolicyOf(progress.github.identity);
   const source = `issue #${options.issue}`;
   assertTrustedRequestAuthor(source, restAuthor(issue), trust);
-  // The request is accepted: lock its conversation before reading its comments.
+  // The author check has passed: lock the conversation before reading its comments.
   await bounded(() =>
     lockRequestConversation(progress.github!, {
       kind: "issue",
