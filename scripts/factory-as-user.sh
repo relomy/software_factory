@@ -61,6 +61,12 @@ done
 app_args=(--writer-app-key-file "$FACTORY_APP_KEY_FILE"
   --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG")
 
+# A checkout cloned before the refresh existed cannot refresh itself: refuse with the one-time fix, not a module error.
+if ! as_factory test -f scripts/factory-checkout-refresh.ts; then
+  echo "factory-as-user: the factory user's software_factory checkout at $coordinator_dir has no scripts/factory-checkout-refresh.ts; update it once by hand (see coordinator/README.md, Run as the factory user); nothing ran." >&2
+  exit 1
+fi
+
 # The code below runs from the factory user's checkout, so it must be GitHub's current main.
 if ! as_factory node scripts/factory-checkout-refresh.ts "$coordinator_dir" "${app_args[@]}"; then
   echo "factory-as-user: the factory user's software_factory checkout was not refreshed; nothing ran." >&2

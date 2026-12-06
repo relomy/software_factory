@@ -19,7 +19,8 @@ const factoryHome = "/fixture-factory-home";
 const factoryRoot = `${factoryHome}/.local/share/software-factory/checkouts`;
 
 // Every `sudo` call is recorded, one argument per line after a marker. The stub stands in for the refresh too:
-// FAKE_REFRESH_STATUS and FAKE_REFRESH_MESSAGE make it refuse as the real refresh does.
+// FAKE_REFRESH_STATUS and FAKE_REFRESH_MESSAGE make it refuse as the real refresh does, and FAKE_SCRIPT_STATUS fails the
+// check that the refresh script exists.
 function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   const root = mkdtempSync(join(tmpdir(), "factory-as-user-"));
   const bin = join(root, "bin");
@@ -30,6 +31,8 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
     `#!/bin/sh
 { echo '--call--'; for a in "$@"; do printf '%s\\n' "$a"; done; } >> "${record}"
 case " $* " in
+  *" test -f scripts/factory-checkout-refresh.ts "*)
+    exit "\${FAKE_SCRIPT_STATUS:-0}" ;;
   *" scripts/factory-checkout-refresh.ts "*)
     [ -z "$FAKE_REFRESH_MESSAGE" ] || echo "$FAKE_REFRESH_MESSAGE" >&2
     exit "\${FAKE_REFRESH_STATUS:-0}" ;;
@@ -117,8 +120,8 @@ for (const [command, entry] of [
   test(`${command} fast-forwards the factory user's software_factory checkout with the App writer settings first`, () => {
     const { status, calls, stderr } = run([command, "relomy/dk_results"]);
     assert.equal(status, 0, stderr);
-    assert.equal(calls.length, 2);
-    const [refresh, coordinator] = calls as [string[], string[]];
+    assert.equal(calls.length, 3);
+    const [, refresh, coordinator] = calls as [string[], string[], string[]];
     for (const call of calls) {
       assert.equal(call[call.indexOf("-u") + 1], "factory");
       assert.ok(call.includes(`${factoryRoot}/relomy/software_factory`));
@@ -135,11 +138,28 @@ for (const command of ["explore", "onboard"])
         "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
     });
     assert.equal(status, 1);
-    // Only the refresh ran: no coordinator and no onboarding.
-    assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0]?.slice(calls[0].indexOf("node")), refreshArgs);
+    // Only the script check and the refresh ran: no coordinator and no onboarding.
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1]?.slice(calls[1].indexOf("node")), refreshArgs);
     assert.match(stderr, /clean main checkout/u);
     assert.match(stderr, /software_factory checkout was not refreshed/u);
+    assert.match(stderr, /nothing ran/u);
+  });
+
+for (const command of ["explore", "onboard"])
+  test(`a checkout without the refresh script stops ${command} with the one-time update, before any refresh or command`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
+      FAKE_SCRIPT_STATUS: "1",
+    });
+    assert.equal(status, 1);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0]?.slice(calls[0].indexOf("test")), [
+      "test",
+      "-f",
+      "scripts/factory-checkout-refresh.ts",
+    ]);
+    assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
+    assert.match(stderr, /update it once by hand/u);
     assert.match(stderr, /nothing ran/u);
   });
 
