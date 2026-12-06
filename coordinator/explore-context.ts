@@ -17,16 +17,12 @@ export interface ExploreContext {
   additionalOmissions: number;
 }
 
-interface ReferenceReader {
-  getReference: (url: string) => Promise<unknown>;
-}
-
 export interface ReferenceLoadOptions {
   repo: string;
   head: string;
   issue: { number?: unknown; body?: string | null };
   comments: { body: string }[];
-  github: ReferenceReader;
+  github: { getReference: (url: string) => Promise<unknown> };
   bounded: (read: () => unknown) => unknown;
   context: Pick<ExploreContext, "references" | "additionalOmissions">;
 }

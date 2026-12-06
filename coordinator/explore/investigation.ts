@@ -125,12 +125,12 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   await loadExploreReferences({
     repo,
     head,
-    issue,
-    comments,
+    issue: issue as ReferenceLoadOptions["issue"],
+    comments: comments as ReferenceLoadOptions["comments"],
     github: progress.github as ExploreGithub & ReferenceLoadOptions["github"],
     bounded,
-    context: state.linkedContext,
-  } as ReferenceLoadOptions);
+    context: state.linkedContext as ReferenceLoadOptions["context"],
+  });
   task.input.linkedContext = state.linkedContext;
   save();
   writePrivate(
