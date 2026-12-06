@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { routeImplementRequest } from "./implement-routing.mjs";
+import { routeImplementRequest } from "./implement-routing.ts";
+import type { RouteDecision } from "./implement-routing.ts";
+import type { RetryCandidate } from "./retry.ts";
+
+type Refusal = Extract<RouteDecision, { route: "refuse" }>;
+type RefusalCase = [string, RetryCandidate, string, ReturnType<typeof task>?];
 
 const head = "a".repeat(40);
 const runId = "123e4567-e89b-12d3-a456-426614174000";
-function record(basis, extra = {}) {
+function record(
+  basis: string,
+  extra: Record<string, unknown> = {}
+): RetryCandidate {
   return {
     taskId: "sample-task",
     status: basis === "question" ? "needs-human" : "checks-failed",
@@ -33,7 +41,7 @@ function record(basis, extra = {}) {
     events: [{ type: "diagnostics-linked", runId }, { type: "task-ended" }],
     history: [],
     ...extra,
-  };
+  } as RetryCandidate;
 }
 const task = (comments = ["old", "new"], tip = head) => ({
   input: { head: tip, comments },
@@ -51,7 +59,10 @@ test("routes first, publication recovery before retry rules, and every retry bas
   for (const candidate of [
     publication,
     { ...publication, runNumber: 3 },
-    { ...publication, events: [...publication.events, null] },
+    {
+      ...publication,
+      events: [...publication.events!, null],
+    } as RetryCandidate,
   ])
     assert.deepEqual(
       routeImplementRequest(candidate, { task: task(["old"], head) }),
@@ -71,7 +82,7 @@ test("routes first, publication recovery before retry rules, and every retry bas
 });
 
 test("retry refusals use fixed closed messages", () => {
-  const cases = [
+  const cases: RefusalCase[] = [
     [
       "non-array events",
       record("question", { events: {} }),
@@ -121,13 +132,15 @@ test("retry refusals use fixed closed messages", () => {
     ],
   ];
   for (const [label, saved, code, current = task()] of cases) {
-    const result = routeImplementRequest(saved, { task: current });
+    const result = routeImplementRequest(saved, {
+      task: current,
+    }) as Refusal;
     assert.equal(result.route, "refuse");
     assert.equal(result.code, code, label);
     assert.doesNotMatch(result.message, /\/Users\/|raw error|npm ci/);
   }
   const unchanged = routeImplementRequest(record("question"), {
     task: task(["old"]),
-  });
+  }) as Refusal;
   assert.match(unchanged.message, /post a comment on the issue/);
 });
