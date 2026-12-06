@@ -143,6 +143,67 @@ test("an issue run fetches once, keeps discussion inert, and uses an in-memory t
     assert.deepEqual(saved.request.comments, ["!echo must stay text"]);
   }));
 
+test("--no-writers reads the issue through the session's runner and makes no write call", () =>
+  withRoot(async ({ repository, stateDir }) => {
+    await commitFile(
+      repository,
+      ".factory.json",
+      '{"checks":["true"]}',
+      "seed"
+    );
+    git(
+      repository,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/owner/repo_name.git"
+    );
+    const runners = recordingRunners({
+      implementation: async () => ({
+        result: "implemented",
+        head: "4".repeat(40),
+      }),
+      review: async (context) => ({
+        result: "approved",
+        reviewedHead: context.currentHead,
+      }),
+    });
+    const calls: string[][] = [];
+    await runCli(
+      [
+        "run",
+        "--implement-from-main",
+        "--issue",
+        "7",
+        "--no-writers",
+        "--repo",
+        repository,
+        "--state-dir",
+        stateDir,
+      ],
+      {
+        createWriters: unusedWriters,
+        createPhaseRunner: runners.createPhaseRunner,
+        gh: async (args) => {
+          calls.push(args);
+          return JSON.stringify({ title: "Issue title", body: "Work" });
+        },
+      }
+    );
+    // The session's runner is the only GitHub access: one issue read, and nothing that writes.
+    assert.deepEqual(calls, [
+      [
+        "issue",
+        "view",
+        "7",
+        "--repo",
+        "owner/repo_name",
+        "--json",
+        "title,body,comments,url",
+      ],
+    ]);
+  }));
+
 test("a direct run with no .factory.json at main exits non-zero before any state or runner", () =>
   withRoot(async ({ root, repository, stateDir }) => {
     await commitFile(repository, "f.txt", "x", "seed");

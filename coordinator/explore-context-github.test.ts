@@ -4,6 +4,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createExploreGithub } from "./explore.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 
 interface GhCall {
   args: string[];
@@ -14,26 +15,28 @@ test("production linked reads keep credentials host-side and load complete issue
   const calls: GhCall[] = [];
   const github = await createExploreGithub({
     repo: "owner/project",
-    env: { FACTORY_WRITER_TOKEN: "fixture-secret" },
-    gh: async (args, options) => {
-      calls.push({ args, options });
-      assert.equal(options?.env?.GH_TOKEN, "fixture-secret");
-      if (args[1] === "user") return "writer";
-      if (args[1]?.includes("/contents/"))
+    session: fakeWriterSession({
+      mode: "explicit-credential",
+      token: "fixture-secret",
+      gh: async (args, options) => {
+        calls.push({ args, options });
+        assert.equal(options?.env?.GH_TOKEN, "fixture-secret");
+        if (args[1]?.includes("/contents/"))
+          return JSON.stringify({
+            encoding: "base64",
+            content: Buffer.from("Document text").toString("base64"),
+            size: 13,
+          });
+        if (args.includes("--paginate"))
+          return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
         return JSON.stringify({
-          encoding: "base64",
-          content: Buffer.from("Document text").toString("base64"),
-          size: 13,
+          number: 12,
+          title: "Prior",
+          body: "Evidence",
+          comments: 2,
         });
-      if (args.includes("--paginate"))
-        return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
-      return JSON.stringify({
-        number: 12,
-        title: "Prior",
-        body: "Evidence",
-        comments: 2,
-      });
-    },
+      },
+    }),
   });
   const issue = await github.getReference(
     "https://github.com/other/repo/issues/12"
@@ -60,26 +63,27 @@ test("incomplete linked issue discussion and binary documents are never presente
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const github = await createExploreGithub({
       repo: "owner/project",
-      env: {},
-      gh: async (args) => {
-        if (args[1] === "user") return "writer";
-        if (args.includes("--paginate"))
-          return JSON.stringify([[{ body: "Only first comment" }]]);
-        if (args[1]?.includes("/contents/"))
+      session: fakeWriterSession({
+        mode: "gh-fallback",
+        gh: async (args) => {
+          if (args.includes("--paginate"))
+            return JSON.stringify([[{ body: "Only first comment" }]]);
+          if (args[1]?.includes("/contents/"))
+            return JSON.stringify({
+              encoding: "base64",
+              content: Buffer.from(
+                mode === "binary" ? "a\0b" : "short"
+              ).toString("base64"),
+              size: 100,
+            });
           return JSON.stringify({
-            encoding: "base64",
-            content: Buffer.from(mode === "binary" ? "a\0b" : "short").toString(
-              "base64"
-            ),
-            size: 100,
+            number: 12,
+            title: "Prior",
+            body: "Evidence",
+            comments: 2,
           });
-        return JSON.stringify({
-          number: 12,
-          title: "Prior",
-          body: "Evidence",
-          comments: 2,
-        });
-      },
+        },
+      }),
     });
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await assert.rejects(

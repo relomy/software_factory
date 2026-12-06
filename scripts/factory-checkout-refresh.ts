@@ -9,6 +9,7 @@ import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openRefreshSession } from "../coordinator/cli.ts";
+import { createGhRunner } from "../coordinator/gh.ts";
 import { hostGit } from "../coordinator/host-git.ts";
 import { prepareSourceCheckout } from "./forwarded-request.ts";
 
@@ -45,11 +46,10 @@ async function refresh(
     );
   // The refresh's own session: the App token's only permission is `contents: read` (plus the implied metadata read),
   // enough to fetch.
-  const { gitAccess: access, app } = await openSession([
-    "--repo",
-    checkout,
-    ...writerArgs,
-  ]);
+  const { gitAccess: access, app } = await openSession(
+    ["--repo", checkout, ...writerArgs],
+    { gh: createGhRunner() }
+  );
   if (!access || app?.repository !== FACTORY_REPOSITORY)
     throw new Error(`the App token was not minted for ${FACTORY_REPOSITORY}`);
   await prepare(FACTORY_REPOSITORY, checkout, access);

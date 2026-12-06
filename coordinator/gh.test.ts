@@ -7,69 +7,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  createActivityTracker,
   createGhWriters,
   createImplementationWriters,
-  resolveWriterIdentity,
 } from "./gh.ts";
+import { createExploreGithub } from "./explore.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { fakeGh } from "./gh-fake.ts";
 
-// The parent is untyped JavaScript: its inferred options leave out the properties it reads without a default.
-type IdentityOptions = Parameters<typeof resolveWriterIdentity>[0];
-
-test("writer identity: explicit credential is recorded, with the gh login when resolvable", async () => {
-  const gh = fakeGh({ "api user": "svc-bot\n" });
-  const identity = await resolveWriterIdentity({
-    credential: "tok",
-    gh,
-  } as IdentityOptions);
-  assert.deepEqual(identity, { mode: "explicit-credential", login: "svc-bot" });
-  assert.equal(gh.calls[0]!.env!.GH_TOKEN, "tok");
-});
-
-test("writer identity: no credential falls back to the current gh login, visibly", async () => {
-  const gh = fakeGh({ "api user": "alewando\n" });
-  assert.deepEqual(await resolveWriterIdentity({ gh }), {
-    mode: "gh-fallback",
-    login: "alewando",
-  });
-  assert.equal(gh.calls[0]!.env?.GH_TOKEN, undefined);
-});
-
-test("writer identity: unresolvable login is null, not an error", async () => {
-  const gh = fakeGh({ "api user": new Error("not logged in") });
-  assert.deepEqual(
-    await resolveWriterIdentity({ credential: "  ", gh } as IdentityOptions),
-    {
-      mode: "gh-fallback",
-      login: null,
-    }
-  );
-  assert.deepEqual(
-    await resolveWriterIdentity({
-      credential: { token: "t" },
-      gh,
-    } as IdentityOptions),
-    { mode: "explicit-credential", login: null }
-  );
-});
-
-test("createGhWriters: explicit credential vs gh fallback produce usable writers and identity", async () => {
-  for (const credential of ["tok", undefined]) {
-    const gh = fakeGh({ "api user": "who\n" });
+test("createGhWriters: each mode that writes gives usable writers and the session's identity", async () => {
+  for (const mode of ["explicit-credential", "gh-fallback"] as const) {
+    const session = fakeWriterSession({
+      mode,
+      login: "who",
+      gh: fakeGh({}),
+    });
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     const writers = await createGhWriters({
       repo: "o/r",
       issue: 7,
-      credential,
       repositoryPath: ".",
-      gh,
-    } as Parameters<typeof createGhWriters>[0]);
-    assert.equal(
-      writers.identity.mode,
-      credential ? "explicit-credential" : "gh-fallback"
-    );
-    assert.equal(writers.identity.login, "who");
+      session,
+    });
+    assert.deepEqual(writers.identity, { mode, login: "who" });
     assert.equal(typeof writers.reporter.publish, "function");
     assert.equal(typeof writers.publication.git.publishBranch, "function");
     assert.equal(writers.publication.base, "main");
@@ -77,9 +38,22 @@ test("createGhWriters: explicit credential vs gh fallback produce usable writers
   }
 });
 
+test("a none session cannot build writers, a label tracker or an Explore adapter", () => {
+  // Never called: the proof is that each line below is a type error, which `npm run typecheck` checks.
+  const typeOnly = () => {
+    const session = fakeWriterSession({ mode: "none" });
+    // @ts-expect-error A `none` session offers no write operation: the writers take only a session that can write.
+    void createGhWriters({ repo: "o/r", repositoryPath: ".", session });
+    // @ts-expect-error The label tracker writes labels: it takes only a session that can write.
+    void createActivityTracker({ repo: "o/r", session });
+    // @ts-expect-error The Explore adapter publishes a report: it takes only a session that can write.
+    void createExploreGithub({ repo: "o/r", session });
+  };
+  assert.equal(typeof typeOnly, "function");
+});
+
 test("discussion uses the source repository and PR repository independently", async () => {
   const gh = fakeGh({
-    "api user": "who",
     "repos/source/repo/issues/7/comments": [[{ body: "source comment" }]],
     "repos/source/repo/issues/7": { body: "source body" },
     "repos/o/r/issues/12/comments": [[{ body: "PR comment" }]],
@@ -90,7 +64,7 @@ test("discussion uses the source repository and PR repository independently", as
     repo: "o/r",
     issue: 12,
     repositoryPath: ".",
-    gh,
+    session: fakeWriterSession({ mode: "gh-fallback", gh }),
   });
   assert.deepEqual(
     await writers.discussionReader({
@@ -112,7 +86,7 @@ test("discussion uses the source repository and PR repository independently", as
   );
 });
 
-test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
+test("implementation wiring: identity from the session, repo inferred from origin, PR base main, issue is the report target", async () => {
   const dir = createScratchRepo(await mkdtemp(join(tmpdir(), "wiring-")));
   try {
     execFileSync(
@@ -120,18 +94,13 @@ test("implementation wiring: token from env, repo inferred from origin, PR base 
       ["remote", "add", "origin", "git@github.com:owner/name.git"],
       { cwd: dir }
     );
-    for (const [env, mode] of [
-      [{ FACTORY_WRITER_TOKEN: "t" }, "explicit-credential"],
-      [{}, "gh-fallback"],
-    ]) {
-      const gh = fakeGh({ "api user": "u\n" });
+    for (const mode of ["explicit-credential", "gh-fallback"] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const writers = await createImplementationWriters({
         repositoryPath: dir,
         issue: 5,
-        env,
-        gh,
-      } as Parameters<typeof createImplementationWriters>[0]);
+        session: fakeWriterSession({ mode, gh: fakeGh({}) }),
+      });
       assert.equal(writers.identity.mode, mode);
       assert.deepEqual(
         {

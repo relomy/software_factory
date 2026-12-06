@@ -4,19 +4,18 @@ import { credentialToken } from "../writer-session.ts";
 import { issueLabelOperations } from "./issue-labels.ts";
 import { pullRequestOperations } from "./pull-requests.ts";
 import { createDiscussionReader } from "./discussion.ts";
-import { createGhRunner } from "./command-runner.ts";
 import type { GhCall } from "./issue-labels.ts";
 import type { GhJson } from "./pull-requests.ts";
 import type { GhPages } from "./discussion.ts";
 import type { GhRunner } from "./command-runner.ts";
 
 /**
- * The repository the tracker writes to (`owner/name`, required), the gh runner, and the writer credential (a token
+ * The repository the tracker writes to (`owner/name`, required), the gh runner (the writer session's), and the writer credential (a token
  * or `{ token }`; absent, gh's own login is used).
  */
 interface GhTrackerSettings {
   repo?: string;
-  gh?: GhRunner;
+  gh: GhRunner;
   credential?: unknown;
 }
 
@@ -26,11 +25,7 @@ interface GhIssueComment {
   body?: string;
 }
 
-export function createGhTracker({
-  repo,
-  gh = createGhRunner(),
-  credential,
-}: GhTrackerSettings = {}) {
+export function createGhTracker({ repo, gh, credential }: GhTrackerSettings) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const token = credentialToken(credential);
   const env = token ? { GH_TOKEN: token } : undefined;

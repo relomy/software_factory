@@ -5,25 +5,29 @@ import type { normalizeCreatedTracker } from "./activity.ts";
 import type { ExecutionDeps } from "./execution-inputs.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { observeStatusProcess } from "./status-process.ts";
+import type { ActiveWriterSession } from "./writer-session.ts";
 
 // A `gh` command runner, as `createGhRunner` builds it: it resolves with the command's stdout.
 export type Gh = (
   ...args: Parameters<ReturnType<typeof createGhRunner>>
 ) => Promise<string>;
+/** What `main` hands a GitHub factory: the factory's own options and the run's writer session, the same for all of them. */
+export type WithSession<Options> = Options & { session: ActiveWriterSession };
 export type FetchIssue = (repo: string, issue: number) => Promise<unknown>;
 
 // What a label tracker factory hands back: a bare tracker, or `{ tracker, identity }`.
 type MadeTracker = Parameters<typeof normalizeCreatedTracker>[0];
 
 export interface MainDependencies {
-  createWriters?: CreateWriters;
+  createWriters?: (
+    options: WithSession<Parameters<CreateWriters>[0]>
+  ) => ReturnType<CreateWriters>;
   createPhaseRunner?: ExecutionDeps["createPhaseRunner"];
   createExploreGithub?: typeof createExploreGithub;
   /** Builds the label transport for a source issue: a bare tracker, or `{ tracker, identity }`. */
-  createActivityTracker?: (target: {
-    repo: string;
-    issue?: number;
-  }) => MadeTracker | Promise<MadeTracker>;
+  createActivityTracker?: (
+    target: WithSession<{ repo: string; issue?: number }>
+  ) => MadeTracker | Promise<MadeTracker>;
   gh?: Gh;
   fetchIssue?: FetchIssue;
   reportProcessLifecycle?: boolean;

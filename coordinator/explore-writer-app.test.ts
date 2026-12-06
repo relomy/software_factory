@@ -10,7 +10,6 @@ import test from "node:test";
 import type { TestContext } from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import { createExploreGithub } from "./explore.ts";
 import { exploreFixture, publishArgs } from "./explore-publish-fixtures.ts";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
 import { privateDirectory } from "./writer-session-fixtures.ts";
@@ -54,14 +53,10 @@ function fakeExploreGh(repo: string, login: string, { failPosts = 0 } = {}) {
 test("an attended Explore with no writer configuration posts as the operator's gh login", async (t) => {
   const f = await exploreFixture(t);
   const { gh, calls } = fakeExploreGh("owner/project", "operator");
-  // Attended Explore builds the production adapter with its own default `gh`; bind the fake to it.
-  assert.equal(
-    await main(f.args, {
-      ...f.dependencies,
-      createExploreGithub: (options) => createExploreGithub({ ...options, gh }),
-    }),
-    0
-  );
+  // Attended Explore builds the production adapter over the session, whose runner is the `gh` main is given.
+  const { createExploreGithub: _fixtureAdapter, ...production } =
+    f.dependencies;
+  assert.equal(await main(f.args, { ...production, gh }), 0);
   const saved = await f.saved();
   assert.deepEqual(saved.writerIdentity, {
     mode: "gh-fallback",
@@ -201,11 +196,9 @@ test("a saved Explore report is republished with the App identity by a process t
 test("a report saved under another writer identity is not republished by the App, and the refusal names both", async (t) => {
   const gh = fakeExploreGh("owner/project", "operator", { failPosts: 1 });
   const f = await appExplore(t, undefined, gh);
-  const attended = await main(f.args, {
-    ...f.dependencies,
-    createExploreGithub: (options) =>
-      createExploreGithub({ ...options, gh: gh.gh }),
-  });
+  const { createExploreGithub: _fixtureAdapter, ...production } =
+    f.dependencies;
+  const attended = await main(f.args, { ...production, gh: gh.gh });
   assert.equal(attended, 1);
   const saved = await f.saved();
   assert.deepEqual(saved.writerIdentity, {

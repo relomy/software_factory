@@ -181,7 +181,10 @@ export function dependencies({
 }) {
   return {
     createPhaseRunner: phaseRunner.createPhaseRunner,
-    createActivityTracker: async (request: TransportRequest) => {
+    createActivityTracker: async ({
+      session: _session,
+      ...request
+    }: TransportRequest & { session: unknown }) => {
       built.push(request);
       return {
         tracker,

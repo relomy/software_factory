@@ -17,13 +17,24 @@ import {
 } from "./writer-session/app-session.ts";
 import { isSandboxReadable } from "./writer-session/sandbox-read-roots.ts";
 import type {
+  ActiveWriterIdentity,
+  ActiveWriterSession,
+  NoWriterSession,
   WriterGitAccess,
   WriterIdentity,
   WriterMode,
   WriterSession,
 } from "./writer-session/types.ts";
 
-export type { WriterGitAccess, WriterIdentity, WriterMode, WriterSession };
+export type {
+  ActiveWriterIdentity,
+  ActiveWriterSession,
+  NoWriterSession,
+  WriterGitAccess,
+  WriterIdentity,
+  WriterMode,
+  WriterSession,
+};
 export { isSandboxReadable };
 // The onboarding command's read-only installation lookup (`scripts/onboard.ts`) mints through the same code.
 export { APP_NOT_INSTALLED, mintInstallationToken, parseAppKey };
@@ -82,18 +93,21 @@ function openAttendedSession(
   gh: Gh,
   token: string | undefined
 ): WriterSession {
-  const mode: WriterMode = token
-    ? "explicit-credential"
-    : remaining.includes("--no-writers")
-      ? "none"
-      : "gh-fallback";
+  if (!token && remaining.includes("--no-writers"))
+    return {
+      args: remaining,
+      mode: "none",
+      identity: () => Promise.resolve({ mode: "none" }),
+      gh,
+      secrets: () => [],
+    };
+  const mode = token ? "explicit-credential" : "gh-fallback";
   const bound: Gh = token
     ? (args, options = {}) =>
         gh(args, { ...options, env: { ...options.env, GH_TOKEN: token } })
     : gh;
-  let resolved: WriterIdentity | undefined;
-  const identity = async (): Promise<WriterIdentity> => {
-    if (mode === "none") return { mode };
+  let resolved: ActiveWriterIdentity | undefined;
+  const identity = async (): Promise<ActiveWriterIdentity> => {
     if (resolved) return resolved;
     let login: string | null = null;
     try {
@@ -101,7 +115,7 @@ function openAttendedSession(
     } catch {
       login = null;
     }
-    const found: WriterIdentity = { mode, login };
+    const found: ActiveWriterIdentity = { mode, login };
     if (login) resolved = found;
     return found;
   };

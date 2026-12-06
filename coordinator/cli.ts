@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "./writer-session.ts";
+import type { ActiveWriterSession } from "./writer-session.ts";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -27,7 +28,7 @@ import {
   validateRouteFlagUsage,
   type CliOptions,
 } from "./cli-options.ts";
-import type { MainDependencies } from "./cli-dependencies.ts";
+import type { Gh, MainDependencies } from "./cli-dependencies.ts";
 import type { PhaseCorrelation } from "./execution-inputs.ts";
 import {
   prepareReview,
@@ -41,9 +42,9 @@ import { runWithOptions } from "./cli/run-path.ts";
 export function openRefreshSession(
   args: string[],
   {
-    gh = createGhRunner(),
+    gh,
     fetch = globalThis.fetch,
-  }: Pick<MainDependencies, "gh" | "fetch"> = {}
+  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">
 ) {
   return openWriterSession(["--unattended", ...args], {
     gh,
@@ -53,6 +54,11 @@ export function openRefreshSession(
   });
 }
 
+// The runner of a `main` that was given none: the host entry passes the production runner, and a command that never
+// reaches GitHub never calls this one.
+const noGh: Gh = () =>
+  Promise.reject(new Error("No gh runner was injected into main"));
+
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
 // Workflow fixtures may pin `coordinatorIdentity`; omission retains the engine's real checkout capture.
@@ -61,10 +67,10 @@ export async function main(
   {
     createWriters = createImplementationWriters,
     createPhaseRunner: injectedPhaseRunner,
-    createExploreGithub,
+    createExploreGithub = productionExploreGithub,
     createActivityTracker = createProductionActivityTracker,
-    gh = createGhRunner(),
-    fetchIssue = issueFetcher(gh),
+    gh = noGh,
+    fetchIssue: injectedFetchIssue,
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
@@ -98,40 +104,42 @@ export async function main(
         correlation,
         writerToken
       ));
-  // Until #836 the factories take their old parameters; only the GitHub App session binds them.
-  if (session.mode === "github-app") {
-    const identity = await session.identity();
-    const bind =
-      <Options, Result>(factory: (options: Options) => Result) =>
-      (options: Options) =>
-        factory({
-          ...options,
-          env: { FACTORY_WRITER_TOKEN: writerToken },
-          gh: session.gh,
-          strictIdentity: true,
-          access: hostAccess,
-          // A writer source that establishes its own identity (the GitHub App's bot); no login lookup.
-          identity,
-        });
-    createWriters = bind(createWriters);
-    createActivityTracker = bind(createActivityTracker);
-    createExploreGithub = bind(createExploreGithub ?? productionExploreGithub);
-    fetchIssue = issueFetcher(session.gh);
-  }
+  // Every GitHub factory takes the run's writer session and nothing else writer-related. A `none` session writes
+  // nothing, so no run that reaches a factory holds one.
+  const withSession =
+    <Options extends { session: ActiveWriterSession }, Result>(
+      factory: (options: Options) => Result
+    ) =>
+    (options: Omit<Options, "session">): Result => {
+      if (session.mode === "none")
+        throw new Error("A --no-writers run holds no writer to write with");
+      return factory({ ...options, session } as Options);
+    };
+  // The App session's guarded runner always reads the issue, replacing an injected fetch; otherwise an injected fetch
+  // stands in for the session's runner.
+  const fetchIssue =
+    session.mode === "github-app"
+      ? issueFetcher(session.gh)
+      : (injectedFetchIssue ?? issueFetcher(session.gh));
+  const bound = {
+    createWriters: withSession(createWriters),
+    createActivityTracker: withSession(createActivityTracker),
+    createExploreGithub: withSession(createExploreGithub),
+  };
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
-      createExploreGithub,
+      createExploreGithub: bound.createExploreGithub,
       hostAccess,
     });
   if (args[0] === "review") {
     let prepared;
     try {
       prepared = await prepareReview(args.slice(1), {
-        createWriters,
+        createWriters: bound.createWriters,
         fetchIssue,
       });
     } catch (error) {
@@ -141,9 +149,9 @@ export async function main(
       return 4;
     }
     return runWithOptions(prepared.options, prepared.request, {
-      createWriters,
+      createWriters: bound.createWriters,
       createPhaseRunner,
-      createActivityTracker,
+      createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
       reportProcessLifecycle,
@@ -159,9 +167,9 @@ export async function main(
     routedOptions ?? parseOptions(args.slice(1)),
     undefined,
     {
-      createWriters,
+      createWriters: bound.createWriters,
       createPhaseRunner,
-      createActivityTracker,
+      createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
       reportProcessLifecycle,
@@ -221,6 +229,7 @@ if (
 ) {
   main(process.argv.slice(2), {
     reportProcessLifecycle: true,
+    gh: createGhRunner(),
   }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;

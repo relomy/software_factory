@@ -190,10 +190,7 @@ test("an unattended Explore reference to another repository issues no gh call an
     });
     const github = await createExploreGithub({
       repo: "example/fixture",
-      env: { FACTORY_WRITER_TOKEN: session.secrets()[0] },
-      gh: session.gh,
-      strictIdentity: true,
-      identity: await session.identity(),
+      session,
     });
     const context: {
       references: { status: string }[];
