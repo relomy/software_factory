@@ -1,5 +1,8 @@
-// Reads one agent turn's output into a single result: finds the <factory-result> blocks, parses them and checks the
-// shape the phase promised. The runner owns the messages built from a read; this owns the read itself.
+// Reads one agent turn's output into a single result: finds the result the model gave, parses it and checks the shape
+// the phase promised. The runner owns the messages built from a read; this owns the read itself. A turn whose provider
+// was given the phase's result schema (`result-schema.ts`) ends in one JSON object, `{"report": {...}}`; any other turn
+// is read for its <factory-result> blocks, the way every turn was before the schema was passed.
+import { RESULT_ENVELOPE_KEY, unwrapReport } from "./result-schema.ts";
 import { resultShapeError } from "./result-shape.ts";
 import type { ResultValue } from "./result-shape.ts";
 
@@ -40,10 +43,47 @@ function parsesAsJson(text: string) {
   }
 }
 
+// The final JSON object of an enforced turn, with its raw text, or undefined when the output ends in no object with a
+// `report` member. Codex's output is its earlier messages' prose followed directly by that object, so the object starts
+// at the last `{` from which the rest of the output parses: a `{` inside the object's own strings leaves a rest that
+// does not parse, and a `{` in the prose before it is never reached.
+function findEnforcedObject(stdout: string) {
+  const text = stdout.trimEnd();
+  if (!text.endsWith("}")) return undefined;
+  for (
+    let start = text.lastIndexOf("{");
+    start !== -1;
+    start = start === 0 ? -1 : text.lastIndexOf("{", start - 1)
+  ) {
+    const raw = text.slice(start);
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    return value && typeof value === "object" && RESULT_ENVELOPE_KEY in value
+      ? { raw, value }
+      : undefined;
+  }
+  return undefined;
+}
+
 // Reads one turn's output into exactly one kind: `missing` (no <factory-result> block), `invalid` (several blocks, one
 // whose content is not valid JSON, or JSON that is the wrong shape for `phase`; `error` is the exact text) or `valid`
 // (`output` is the parsed result). `blocks` is the raw text of every block found.
 export function readAgentResult(stdout: string, phase: string) {
+  const enforced = findEnforcedObject(stdout);
+  if (enforced) {
+    const blocks = [enforced.raw];
+    const unwrapped = unwrapReport(enforced.value);
+    if ("error" in unwrapped)
+      return { kind: "invalid", error: unwrapped.error, blocks };
+    const error = resultShapeError(phase, unwrapped.result);
+    return error
+      ? { kind: "invalid", error, blocks }
+      : { kind: "valid", output: unwrapped.result, blocks };
+  }
   const blocks = findResultBlocks(stdout);
   if (blocks.length === 0)
     return {
@@ -100,10 +140,8 @@ export function invalidResultPrompt(read: { error: string; cause?: unknown }) {
     feedback =
       "Unsupported phase result; use a result value allowed by the phase instructions";
   }
-  return String.raw`A <factory-result> block was present but could not be used: ${feedback}. Emit exactly one corrected <factory-result> block, with no other change to the task.
+  return String.raw`Your result could not be used: ${feedback}. Give exactly one corrected result as your final output, in its "report" member, with no other change to the task.
 Do not repeat the review or other task work, make new changes, or replace your report with the example. Preserve the report content, findings, verdict, questions, choices and any required pr* fields. For a review, use summary for the outcome and concerns, and details for the full findings and evidence.
-Use JSON string keys for summary and details. Omit XML field tags such as </summary>. Inside the envelope, the complete JSON object must be followed immediately by </factory-result> apart from whitespace; no extra braces, tags or prose belong there.
-Construct the entire result object with JSON.stringify or an available equivalent (including multiline prose and required PR fields), validate that exact serialization with JSON.parse or an equivalent, then return it unchanged between the envelope tags. Use the phase instructions for required fields and allowed result values.
-Complete valid review envelope example (illustrative content only):
-<factory-result>{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}</factory-result>`;
+Complete valid review output (illustrative content only):
+{"report":{"result":"reviewed","summary":"**Code changed:** 1 fix\n- The warning now clears when polling stops.","details":"Spec\n- The warning clears when polling stops: tested by “stopping polling clears the warning”, which failed without the fix. Fixed at src/polling.ts:57 by resetting the warning.\n\nCorrectness\n- None. Checked repeated stops and timer cleanup.\n\nStandards\n- None. Checked naming and the repository’s test rules.\n\nSimplification\n- None. Checked whether warning resets could share a single path.\n\nChecks: npm test passed.","prSummary":"Clear the warning on stop.","prEvidence":"The regression test failed before the fix and passed afterward.","prMergeDanger":"The change is limited to polling shutdown."}}`;
 }

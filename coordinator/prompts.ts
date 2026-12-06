@@ -47,7 +47,7 @@ const PROMPT_DIRECTORY = join(
 // The one place that defines what the Close step means for the factory. Change it here if the operator
 // decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
 export const CLOSE_STEP =
-  "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
+  "record your summary in the `summary` of your result; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
 
 // The shared `/pr` template tells human authors to write a closing keyword; in a factory run the coordinator's footer
 // owns closure, so the model gets this sentence in its place. Throws if the template's sentence changes, so an edit

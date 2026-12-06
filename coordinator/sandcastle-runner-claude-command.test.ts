@@ -43,3 +43,27 @@ test("the factory's Claude agent captures sessions and carries the task temp dir
     CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
   });
 });
+
+const SCHEMA = { type: "object", properties: { report: { type: "object" } } };
+const enforcedAgent = factoryClaudeAgent(
+  "sonnet",
+  { hostProjectsDir: "/host/projects" },
+  "/task/tmp",
+  TOKEN,
+  SCHEMA
+);
+
+test("an agent given a result schema passes it inline as --json-schema on the first turn and on the resumed one", () => {
+  const flag = ` '--json-schema' '${JSON.stringify(SCHEMA)}'`;
+  const first = enforcedAgent.buildPrintCommand({
+    prompt: "PROMPT",
+    dangerouslySkipPermissions: true,
+  });
+  assert.equal(first.command, `${build().command}${flag}`);
+  const resumed = enforcedAgent.buildPrintCommand({
+    prompt: "AGAIN",
+    dangerouslySkipPermissions: true,
+    resumeSession: "sess-1",
+  });
+  assert.equal(resumed.command, `${build("sess-1").command}${flag}`);
+});

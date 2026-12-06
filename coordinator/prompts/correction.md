@@ -46,4 +46,4 @@ Address only the blocking findings above on the current task branch.
 
 # Done
 
-Output exactly one JSON object inside <factory-result> tags: {"result":"implemented","summary":"...","choices":["..."]} after committing, {"result":"blocked","blocker":"..."} if you are blocked, or {"result":"question","questions":["..."],"blocker":"..."} if a material clarification is needed.
+Give your result as your final output, in its `report` member, as exactly one JSON object: {"result":"implemented","summary":"...","choices":["..."]} after committing, {"result":"blocked","blocker":"..."} if you are blocked, or {"result":"question","questions":["..."],"blocker":"..."} if a material clarification is needed.

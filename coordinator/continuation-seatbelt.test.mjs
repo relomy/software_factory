@@ -57,8 +57,20 @@ function skipReason() {
 
 // `codex exec` ends its first turn without a result block, after writing its session under $CODEX_HOME. `codex exec
 // resume <id>` must find that session there, then commits and reports.
+// Both turns must be able to read the result schema file named by `--output-schema` from inside Seatbelt (#865), and the
+// resumed turn reports it as the final JSON object, `{"report": ...}`.
 const FAKE_CODEX = `#!/bin/sh
 prompt=$(cat)
+schema=""
+previous=""
+for argument in "$@"; do
+  [ "$previous" = "--output-schema" ] && schema="$argument"
+  previous="$argument"
+done
+if [ -z "$schema" ] || ! grep -q '"report"' "$schema"; then
+  echo "result schema unreadable: $schema" >&2
+  exit 1
+fi
 sessions="$CODEX_HOME/sessions/2026/11/11"
 thread=00000000-0000-4000-8000-000000000001
 if [ "$2" = "resume" ]; then
@@ -69,7 +81,7 @@ if [ "$2" = "resume" ]; then
   git add resumed.txt
   git -c user.name=T -c user.email=t@example.com commit -q -m resumed
   summary=$(printf %s "$prompt" | tr -d '"<>')
-  echo '{"type":"item.completed","item":{"type":"agent_message","text":"<factory-result>{\\"result\\":\\"implemented\\",\\"summary\\":\\"'"$summary in $TMPDIR"'\\"}</factory-result>"}}'
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"report\\":{\\"result\\":\\"implemented\\",\\"summary\\":\\"'"$summary in $TMPDIR"'\\"}}"}}'
 else
   mkdir -p "$sessions"
   printf '%s\\n' '{"payload":{"role":"user","content":[{"type":"input_text","text":"first turn"}]}}' > "$sessions/rollout-2026-11-11T00-00-00-$thread.jsonl"
@@ -140,7 +152,7 @@ test(
       // The resumed turn got the follow-up prompt and the same agent TMPDIR as the first.
       assert.match(
         result.summary,
-        /You ended without a factory-result\. Finish the task and emit exactly one factory-result block\. in .*\/runtime\/tmp\/agent-/
+        /You ended without a result\. Finish the task and give exactly one result as your final output, in its `report` member\. in .*\/runtime\/tmp\/agent-/
       );
       assert.equal(continuations.at(-1).evidence.length, 2);
       assert.match(

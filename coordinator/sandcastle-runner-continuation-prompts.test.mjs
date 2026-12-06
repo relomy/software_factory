@@ -138,20 +138,14 @@ for (const malformed of [
         assert.equal(resumePrompts(harness).length, 1);
         assert.ok(resume.prompt.length < 2400);
         assert.doesNotMatch(resume.prompt, /private-marker/);
-        assert.match(resume.prompt, /JSON.stringify/);
-        assert.match(
-          resume.prompt,
-          /JSON string keys for summary and details/u
-        );
+        assert.match(resume.prompt, /"report" member/u);
         assert.match(resume.prompt, /Do not repeat/);
         assert.match(resume.prompt, /pr\* fields/);
         assert.doesNotMatch(resume.prompt, /prTitle/);
         const example = resume.prompt.slice(
-          resume.prompt.lastIndexOf("<factory-result>") +
-            "<factory-result>".length,
-          resume.prompt.lastIndexOf("</factory-result>")
+          resume.prompt.lastIndexOf('{"report":')
         );
-        assert.equal(JSON.parse(example).result, "reviewed");
+        assert.equal(JSON.parse(example).report.result, "reviewed");
         assert.equal(harness.evidence[0].returned.stdout, malformed);
         assert.equal(harness.evidence[1].returned.stdout, stdout);
         assert.equal(harness.evidence[0].resultRead.kind, "invalid");

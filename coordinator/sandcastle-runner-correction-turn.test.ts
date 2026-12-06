@@ -229,10 +229,7 @@ test("an invalid result that survives the Continuation is fixed by the correctio
     assert.equal(result.head, harness.committed);
     assert.equal(result.prTitle, text.prTitle);
     assert.equal(resumePrompts(harness).length, 2);
-    assert.match(
-      prompts(harness)[1] ?? "",
-      /A <factory-result> block was present but could not be used/u
-    );
+    assert.match(prompts(harness)[1] ?? "", /Your result could not be used/u);
     assert.equal(lastContinuation(harness).kind, "invalid");
     assert.equal(harness.corrections.length > 0, true);
     assert.equal(lastCorrection(harness).kind, "invalid-result");

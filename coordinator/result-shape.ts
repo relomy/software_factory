@@ -3,12 +3,35 @@
 // proceed, with its `blocker`. The runner applies it to the model's block before it accepts
 // the turn, so a wrong shape can be resumed with the message below; the engine applies it again to what the runner
 // returned, where a rejection means a runner bug. Implementation PR text has additional engine rules.
-const MODEL_RESULTS = {
+export const MODEL_RESULTS = {
   exploration: ["complete", "inconclusive"],
   implementation: ["implemented", "question", "blocked"],
   correction: ["implemented", "question", "blocked"],
   review: ["reviewed", "question", "blocked"],
 } as const satisfies Record<string, readonly string[]>;
+
+// The non-empty string fields of an exploration result, and of each of its experiments. `result-schema.ts` builds the
+// provider schema from these same lists, so the schema and the check below cannot name different fields.
+export const EXPLORATION_FIELDS = [
+  "question",
+  "reproduction",
+  "findings",
+  "competingExplanations",
+  "solutions",
+  "nextAction",
+  "limitations",
+  "conclusion",
+  "baseline",
+  "missingEvidence",
+] as const;
+export const EXPERIMENT_FIELDS = [
+  "name",
+  "condition",
+  "commands",
+  "changes",
+  "expected",
+  "observed",
+] as const;
 
 function modelResults(phase: string): readonly string[] | undefined {
   return Object.hasOwn(MODEL_RESULTS, phase)
@@ -16,7 +39,7 @@ function modelResults(phase: string): readonly string[] | undefined {
     : undefined;
 }
 
-// Any value a phase's result block may hold: what `JSON.parse` returns, and what a runner might return instead.
+// Any value a phase's result may hold: what `JSON.parse` returns, and what a runner might return instead.
 export type ResultValue =
   | Record<string, unknown>
   | unknown[]
@@ -41,18 +64,7 @@ export function resultShapeError(
   if (!allowedResults.includes(value.result))
     return `Unsupported ${phase} result: ${value.result}`;
   if (phase === "exploration") {
-    for (const key of [
-      "question",
-      "reproduction",
-      "findings",
-      "competingExplanations",
-      "solutions",
-      "nextAction",
-      "limitations",
-      "conclusion",
-      "baseline",
-      "missingEvidence",
-    ]) {
+    for (const key of EXPLORATION_FIELDS) {
       if (typeof value[key] !== "string" || !value[key].trim())
         return `exploration requires non-empty ${key}`;
     }
@@ -61,14 +73,7 @@ export function resultShapeError(
     for (const experiment of value.experiments as Array<
       Record<string, unknown>
     >) {
-      for (const key of [
-        "name",
-        "condition",
-        "commands",
-        "changes",
-        "expected",
-        "observed",
-      ]) {
+      for (const key of EXPERIMENT_FIELDS) {
         if (typeof experiment?.[key] !== "string" || !experiment[key].trim())
           return `exploration experiment requires non-empty ${key}`;
       }

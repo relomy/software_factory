@@ -73,6 +73,9 @@ let prompt=''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x=>pr
 process.stdin.on('end',()=>{
  if(process.env.CLAUDE_CODE_OAUTH_TOKEN !== 'fake-native-canary') process.exit(10);
  if(process.env.CLAUDE_CODE_TMPDIR !== process.env.TMPDIR) process.exit(11);
+ // Every turn, the resumed one included, carries the phase's result schema (#865).
+ const schemaAt=process.argv.indexOf('--json-schema');
+ if(schemaAt<0 || !JSON.parse(process.argv[schemaAt+1]).properties.report) process.exit(14);
  const resumed=process.argv.includes('--resume');
  const dir=path.join(process.env.HOME,'.claude','projects',encodeClaudeProjectPath(process.cwd()));
  fs.mkdirSync(dir,{recursive:true}); const file=path.join(dir,'native-fixture-session.jsonl');
@@ -80,7 +83,7 @@ process.stdin.on('end',()=>{
  const records=[{type:'user',message:{role:'user',content:prompt}},{type:'assistant',message:{role:'assistant',model:'fixture-resolved',content:[]}}];
  fs.appendFileSync(file,records.map(x=>JSON.stringify(x)).join('\\n')+'\\n');
  console.log(JSON.stringify({type:'system',subtype:'init',session_id:'native-fixture-session'}));
- console.log(JSON.stringify({type:'result',is_error:false,result:resumed ? ${JSON.stringify(`<factory-result>${JSON.stringify(phase === "exploration" ? output : { result: "question", questions: ["Fixture product question"] })}</factory-result>`)} : ${JSON.stringify(firstTurn === "missing" ? "Missing result deliberately" : '<factory-result>{"result":"wrong"}</factory-result>')}}));
+ console.log(JSON.stringify({type:'result',is_error:false,result:resumed ? ${JSON.stringify(JSON.stringify({ report: phase === "exploration" ? output : { result: "question", questions: ["Fixture product question"], blocker: null, ...(phase === "review" ? { summary: null, details: null } : {}) } }))} : ${JSON.stringify(firstTurn === "missing" ? "Missing result deliberately" : '{"report":{"result":"wrong"}}')}}));
 });
 `
           );
@@ -202,7 +205,7 @@ process.stdin.on('end',()=>{
             text,
             firstTurn === "missing"
               ? /You ended without/
-              : /corrected <factory-result>/
+              : /Give exactly one corrected result/
           );
           assert.doesNotMatch(text, /fake-native-canary/);
           await runner.close();

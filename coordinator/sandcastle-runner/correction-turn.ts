@@ -26,7 +26,7 @@ export interface CorrectionProblem {
 // The text the model sees for pull request text it must fix. `reason` is coordinator-owned wording that names fields
 // and rules, never model text.
 function pullRequestTextPrompt(reason: string) {
-  return String.raw`The pull request text in your <factory-result> could not be used: ${reason}. Emit exactly one corrected <factory-result> block that keeps the same result, with prTitle, prSummary, prEvidence and prMergeDanger as plain strings (prTitle on one line, no headings or issue-closing directives in the others; the coordinator writes the template headings). Do not repeat the task or make new changes.`;
+  return `The pull request text in your result could not be used: ${reason}. Give exactly one corrected result as your final output, in its \`report\` member, that keeps the same result, with prTitle, prSummary, prEvidence and prMergeDanger as plain strings (prTitle on one line, no headings or issue-closing directives in the others; the coordinator writes the template headings). Do not repeat the task or make new changes.`;
 }
 
 // What, if anything, is wrong with `read` beyond what the Continuation handles. A `missing` result is not corrected: it

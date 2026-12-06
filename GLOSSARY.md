@@ -129,7 +129,7 @@ The phase in which the model fixes `introduced` and `unknown` check failures, ho
 The control that keeps model phases from changing the run repository's git data other than the task branch: read-only mounts prevent, ref snapshots detect. A detected change ends the run `failed`.
 
 **Continuation**:
-The one extra model turn, resumed in the same session, that a phase gets when its result block was missing or invalid.
+The one extra model turn, resumed in the same session, that a phase gets when its result was missing or invalid. Every model phase (implementation, correction, review and exploration) on both providers (Claude and Codex) hands the provider the phase's result schema, on the first turn and the resumed one, so the provider itself refuses a result of the wrong shape and the Continuation is for a result that never came: a turn that ended in prose, or without finishing. A `<factory-result>` block in the output is still read when the turn has no schema-enforced result.
 
 **Correction turn**:
 The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when the pull request text breaks a rule the coordinator cannot normalize, or its result is still invalid after the Continuation. The prompt is the validation error. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
@@ -204,7 +204,7 @@ The run stopped before the factory finished its own steps, at a point where only
 - `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency; in review, an unresolved correctness finding or a material criterion it could not verify) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the pull request text the model returned was missing or unusable even after the **Correction turn**, so nothing was published for it: an implementation's title or body fields (no draft pull request is opened), or the body fields for a reviewer's commit that changed the pull request.
-- `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit). It is retried, without new input, unless the run reached review.
+- `invalid-result`: the model's result was still invalid after the resume (implementation, correction, and review with a reviewer commit). Both providers are given each phase's result schema, so a result of the wrong shape or with an unsupported `result` value is not one the provider returns; the kind remains for a result the provider did not guarantee (for example a final message cut short) and for a turn read without a schema. It is retried, without new input, unless the run reached review.
 
 **checks-failed**:
 The deterministic checks fail in a way correction cannot or may not fix: only `pre-existing` or `unknown` failures remain, the correction budget is spent, or setup fails on the starting commit (main is already red). Nothing is published for it unless a draft pull request already exists, which stays draft. Every `checks-failed` end carries one reason kind, the one that matches how retry treats it, and the CLI exits 2 for all of them:
