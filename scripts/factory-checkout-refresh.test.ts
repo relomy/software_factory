@@ -105,8 +105,12 @@ test("the checkout is fast-forwarded to GitHub's main with an App installation t
     path.endsWith("/access_tokens")
   );
   assert.equal(exchanges.length, 2);
+  // Least privilege: a fetch needs Contents read only, not the Explore request's issue write.
   for (const { body } of exchanges)
-    assert.deepEqual(body?.repositories, ["software_factory"]);
+    assert.deepEqual(body, {
+      repositories: ["software_factory"],
+      permissions: { contents: "read" },
+    });
   assert.deepEqual(app.violations, []);
   for (const token of app.tokens) assert.ok(!errors.join("").includes(token));
 });

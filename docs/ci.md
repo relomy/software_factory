@@ -267,6 +267,7 @@ leaves a skipped dispatch run. The App requests permissions per operation:
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels and reports                                                                                   |
 | `explore`   | Issues: labels and the report. It needs only Contents read                                                                                                               |
+| `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` runs a command                                  |
 | `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body and ready state. Issues: activity labels on an associated source issue |
 
 The App has no Workflows permission, so GitHub rejects a pushed fix that edits

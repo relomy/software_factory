@@ -79,9 +79,9 @@ export async function writerAccess(
   if (app && !fetch)
     throw new Error("The GitHub App writer requires an injected fetch");
   if (!unattended) return { args: remaining };
-  if (!["run", "review", "explore"].includes(args[0]))
+  if (!["run", "review", "explore", "refresh"].includes(args[0]))
     throw new Error(
-      "Writer credential flags apply only to run, review and explore"
+      "Writer credential flags apply only to run, review, explore and refresh"
     );
   if (!app)
     throw new Error(

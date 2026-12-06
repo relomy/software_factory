@@ -41,9 +41,10 @@ async function refresh(
     throw new Error(
       `its origin must be https://github.com/${FACTORY_REPOSITORY}.git`
     );
-  // The forwarded receiver's session: the App token with read access to the repository's contents.
+  // The forwarded receiver's session with the `refresh` operation's permissions: the App token's only permission is
+  // `contents: read` (plus the implied metadata read), enough to fetch.
   const { access, app } = await openSession(
-    ["explore", "--unattended", "--repo", checkout, ...writerArgs],
+    ["refresh", "--unattended", "--repo", checkout, ...writerArgs],
     { forwardedRequest: true }
   );
   if (!access || app?.repository !== FACTORY_REPOSITORY)

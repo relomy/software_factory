@@ -107,7 +107,7 @@ test("App writer flags on unsupported or attended commands, or incomplete, are r
   const withoutUnattended = f.request().filter((arg) => arg !== "--unattended");
   const withoutSlug = f.request().slice(0, -2);
   for (const [args, refusal] of [
-    [f.request("abandon"), /applies only to run, explore and review/u],
+    [f.request("abandon"), /applies only to run, explore, review and refresh/u],
     [withoutUnattended, /requires --unattended/u],
     [
       f.request().slice(0, 8),

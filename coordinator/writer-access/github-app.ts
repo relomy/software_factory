@@ -15,6 +15,8 @@ const IMPLEMENT_PERMISSIONS = {
   issues: "write",
 };
 const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
+// The factory user's checkout refresh (`scripts/factory-checkout-refresh.ts`) only fetches: no issues, no writes.
+const REFRESH_PERMISSIONS = { contents: "read" };
 // A forwarded request's receiver deletes the request label from its target: an issue (Implement, Explore) needs
 // `issues: write`, and a pull request (Review) also `pull_requests: write`.
 const REVIEW_REQUEST_PERMISSIONS = {
@@ -29,6 +31,10 @@ const OPERATION_PERMISSIONS: Record<string, OperationPermissions> = {
   explore: {
     command: REQUEST_PERMISSIONS,
     forwardedRequest: REQUEST_PERMISSIONS,
+  },
+  refresh: {
+    command: REFRESH_PERMISSIONS,
+    forwardedRequest: REFRESH_PERMISSIONS,
   },
   run: {
     command: IMPLEMENT_PERMISSIONS,
@@ -79,7 +85,7 @@ export function githubAppSettings(
       : undefined;
   if (!permissions)
     throw new Error(
-      "The GitHub App writer applies only to run, explore and review"
+      "The GitHub App writer applies only to run, explore, review and refresh"
     );
   if (!/^[A-Za-z0-9.]+$/u.test(clientId))
     throw new Error("--writer-app-client-id must be the App's client ID");
