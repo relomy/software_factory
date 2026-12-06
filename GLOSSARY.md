@@ -80,6 +80,10 @@ An operator's local, audited decision that a stranded execution is retired (`aba
 **Writer identity**:
 The GitHub identity a run writes with: `github-app` (an installation token the run minted for the GitHub App, login `<slug>[bot]`; the writer of every factory run and the only unattended writer), `explicit-credential` (an attended run's `FACTORY_WRITER_TOKEN`) and `gh-fallback` (an attended run's current `gh` login), both only for runs outside the factory user, or `none` (`--no-writers`). It is recorded in run state, the CLI output and the ended-run report, never with the token; see the canonical [writer identity rule](docs/coordinator/writer-identity.md).
 
+**Writer session**:
+The GitHub write access a run holds while it runs: its writer identity plus the means to act as it. It lasts only for the run and is never recorded; a resumed run opens a new one.
+_Avoid_: writer access, writer credential (for the whole capability)
+
 ### Phases and checks
 
 **Setup input**:
