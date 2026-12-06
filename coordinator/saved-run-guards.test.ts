@@ -13,7 +13,7 @@ import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
 import type { PhaseResult } from "./phase-execution-types.ts";
 import { runFlow } from "./run-flow.ts";
-import type { ChangeResult } from "./task-validation.ts";
+import type { ChangeResult } from "./phase-result.ts";
 
 const head = "3".repeat(40);
 const starting = "1".repeat(40);

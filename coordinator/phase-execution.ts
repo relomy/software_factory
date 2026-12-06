@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
-import { normalizeResult } from "./task-validation.ts";
+import { normalizeResult } from "./phase-result.ts";
 import { assertModelSelection } from "./model-selection.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import type {

@@ -2,7 +2,7 @@
 // value and the shape each keeps, and the shapes it rejects. The seam is `normalizeResult`.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeResult } from "./task-validation.ts";
+import { normalizeResult } from "./phase-result.ts";
 
 const head = "a".repeat(40);
 const reviewed = "b".repeat(40);

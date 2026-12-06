@@ -3,7 +3,7 @@
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { checksFailed, finish, humanStop } from "./run-outcome.ts";
-import { stoppedForHuman, type ChangeResult } from "./task-validation.ts";
+import { stoppedForHuman, type ChangeResult } from "./phase-result.ts";
 import { setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.mjs";
 import { publishDraftPullRequest } from "./publication.ts";

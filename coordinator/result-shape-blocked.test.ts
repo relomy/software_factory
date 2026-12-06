@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resultShapeError } from "./result-shape.ts";
-import { normalizeResult } from "./task-validation.ts";
+import { normalizeResult } from "./phase-result.ts";
 
 for (const phase of ["implementation", "correction", "review"])
   test(`${phase}: a blocked result fits with a non-empty blocker, and has an error without one`, () => {

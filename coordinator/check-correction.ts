@@ -14,7 +14,8 @@ import type {
   RunnerResult,
 } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { requireHead, stoppedForHuman } from "./task-validation.ts";
+import { stoppedForHuman } from "./phase-result.ts";
+import { requireHead } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.ts";
 import {
   correctionRequest,

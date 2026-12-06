@@ -3,7 +3,7 @@
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { stoppedForHuman } from "./task-validation.ts";
+import { stoppedForHuman } from "./phase-result.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,

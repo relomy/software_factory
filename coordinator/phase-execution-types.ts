@@ -2,7 +2,7 @@
 // only, so the factory stays under the file limit.
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import type { ChangeResult } from "./task-validation.ts";
+import type { ChangeResult } from "./phase-result.ts";
 
 // What `phase` and the run flow read of a normalized result; the other fields pass through.
 export interface PhaseResult {
