@@ -17,7 +17,7 @@ import {
   outcomeOf,
   scenario,
   taskNamed,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";

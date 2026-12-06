@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { spawnSync } from "node:child_process";
-import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
+import { nativeSandboxOptions } from "./native-sandbox-options.ts";
 import { facts, isSavedRun } from "./observation-fixture.ts";
 
 /** One delivery the Langfuse transport was asked for: endpoint, headers, envelope and abort signal. */

@@ -3,7 +3,7 @@ import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { readCodexActions } from "./codex-actions.mjs";
+import { readCodexActions } from "./codex-actions.ts";
 import { end, exchange, start } from "./codex-actions-fixtures.ts";
 
 async function withRollout(t, lines) {

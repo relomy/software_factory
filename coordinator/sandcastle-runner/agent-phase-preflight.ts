@@ -8,7 +8,7 @@ import {
   createModelFailureCapture,
   retainModelFailure,
 } from "../model-failure-output.ts";
-import { buildPhasePrompt } from "../prompts.mjs";
+import { buildPhasePrompt } from "../prompts.ts";
 import { shellQuote } from "./check-execution.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 
@@ -75,7 +75,7 @@ export async function prepareAgentPhase(
 
   const built = await buildPhasePrompt(
     phase,
-    runner.task,
+    runner.task as Parameters<typeof buildPhasePrompt>[1],
     context,
     runner.checks
   );

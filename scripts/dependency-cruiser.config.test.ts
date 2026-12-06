@@ -255,8 +255,8 @@ test("the fixture phase runner and the test tooling are production code", () => 
   assert.deepEqual(
     violatingImporters(
       {
-        "coordinator/fixture-runner.mjs": leaf,
-        "coordinator/cli.ts": importing("./fixture-runner.mjs"),
+        "coordinator/fixture-runner.ts": leaf,
+        "coordinator/cli.ts": importing("./fixture-runner.ts"),
         "scripts/test-inventory.ts": importing("./test-inventory-run.ts"),
         "scripts/test-inventory-run.ts": importing("./ratchet-fakes.ts"),
         "scripts/ratchet-fakes.ts": leaf,

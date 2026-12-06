@@ -9,8 +9,8 @@ import {
   TASK_ID,
 } from "./execution-run.ts";
 import { recordResolved } from "./activity.ts";
-import { quote } from "./ended-run-text.mjs";
-import { assessOwnership } from "./status-ownership.mjs";
+import { quote } from "./ended-run-text.ts";
+import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 
 export async function inspect({

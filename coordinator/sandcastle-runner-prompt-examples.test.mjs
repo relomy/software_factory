@@ -8,7 +8,7 @@ import {
   invalidResultPrompt,
   readAgentResult,
 } from "./agent-result-reading.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 import {
   fillPlaceholders,
   promptDirectory,

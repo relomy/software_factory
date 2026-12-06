@@ -71,7 +71,7 @@ const allowedTargets = Array.from(
 // `coordinator/test-*` helpers
 // (`coordinator/test-git-env.ts`). `scripts/test-*` is the test tooling
 // itself (`scripts/test-inventory.ts`), so it is production code here. So is
-// `coordinator/fixture-runner.mjs`, the second adapter of the phase runner seam
+// `coordinator/fixture-runner.ts`, the second adapter of the phase runner seam
 // (docs/architecture.md).
 export const testOnlyPath = [
   `\\.test\\.${sourceExtension}$`,

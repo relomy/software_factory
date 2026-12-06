@@ -11,7 +11,7 @@ import {
   savedFailedRun,
   task,
   withEnvironment,
-} from "./engine-run-repository-fixtures.mjs";
+} from "./engine-run-repository-fixtures.ts";
 
 test("a saved independent run is recovered by reopening its recorded repository and resumes at the exact head without a model phase", () =>
   withEnvironment(

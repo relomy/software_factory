@@ -31,7 +31,7 @@ export interface PhaseRunner extends ClosableExecution {
 
 // The context the engine passes to `run`, as a phase runner reads it: phase-execution.ts builds it for a phase, and
 // check-correction.ts for a baseline checks run (`baseline`, with `head` the starting commit). The engine passes more
-// (the task and its identities), and the phase's own inputs; the prompt inputs below are those prompts.mjs reads.
+// (the task and its identities), and the phase's own inputs; the prompt inputs below are those prompts.ts reads.
 export interface PhaseContext {
   signal?: AbortSignal;
   currentHead?: string;

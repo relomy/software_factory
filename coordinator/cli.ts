@@ -9,7 +9,7 @@ import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
 } from "./explore.ts";
-import { FixturePhaseRunner } from "./fixture-runner.mjs";
+import { FixturePhaseRunner } from "./fixture-runner.ts";
 import { defaultStateDirectory } from "./engine.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
 

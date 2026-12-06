@@ -1,5 +1,18 @@
+// What a scripted fixture task answers each phase with; each outcome is the phase's result, kept as the fixture wrote it.
+interface ScriptedOutcomes {
+  implementation?: unknown;
+  checks?: { head?: string }[];
+  reviews?: { reviewedHead?: string }[];
+  corrections?: { fromHead?: string }[];
+}
+
+interface FixtureContext {
+  head?: string;
+  task: { outcomes?: ScriptedOutcomes };
+}
+
 export class FixturePhaseRunner {
-  async run(phase, context) {
+  async run(phase: string, context: FixtureContext) {
     const outcomes = context.task.outcomes;
     if (!outcomes || typeof outcomes !== "object") {
       throw new Error("Fixture task must provide scripted outcomes");
@@ -37,7 +50,7 @@ export class FixturePhaseRunner {
   }
 }
 
-function required(value, phase) {
+function required(value: unknown, phase: string) {
   if (!value || typeof value !== "object")
     throw new Error(`Fixture has no ${phase} outcome`);
   return value;

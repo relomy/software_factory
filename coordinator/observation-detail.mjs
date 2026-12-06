@@ -1,4 +1,4 @@
-import { codexActionNames } from "./codex-actions.mjs";
+import { codexActionNames } from "./codex-actions.ts";
 
 const detailKinds = new Set(["setup", "check", "turn", "action"]);
 export const ordinal = (value) =>

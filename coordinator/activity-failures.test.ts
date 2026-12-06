@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { outcomeOf, scenario } from "./activity-fixtures.mjs";
+import { outcomeOf, scenario } from "./activity-fixtures.ts";
 import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { labelChange, savedRecord } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";

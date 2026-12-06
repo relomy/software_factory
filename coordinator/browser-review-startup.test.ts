@@ -14,7 +14,7 @@ import {
   type AgentRun,
   type FakeSandbox,
 } from "./browser-review-fixtures.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 
 const guidance = (sandbox: FakeSandbox) =>
   sandbox.runs[0]!.promptArgs.browserValidation!;

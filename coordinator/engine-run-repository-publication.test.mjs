@@ -11,7 +11,7 @@ import {
   read,
   task,
   withEnvironment,
-} from "./engine-run-repository-fixtures.mjs";
+} from "./engine-run-repository-fixtures.ts";
 import { gitAt, implemented } from "./engine-fixtures.ts";
 import {
   publicationActivity,

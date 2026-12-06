@@ -11,7 +11,7 @@ import {
   coordinatorIdentity,
   scenario,
   taskNamed,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 import {
   LABEL,
   abandonSaved,

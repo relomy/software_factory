@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 
-// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the tests read.
+// `buildPhasePrompt` types `arguments` as a string record; this is the shape the tests read.
 interface BuiltPrompt {
   template: string;
-  arguments: Record<string, string>;
+  arguments: Record<string, string | null | undefined>;
 }
 
 test("Explore resolves a fresh Codex selection before runner creation", async (t) => {
@@ -173,7 +173,7 @@ test("investigation receives entire issue metadata and retains private runner ev
     async run(_phase, context: PhaseContext) {
       const built: BuiltPrompt = await buildPhasePrompt(
         "exploration",
-        task,
+        task as Parameters<typeof buildPhasePrompt>[1],
         context,
         []
       );

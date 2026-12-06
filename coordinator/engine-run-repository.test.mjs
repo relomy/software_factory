@@ -9,7 +9,7 @@ import {
   read,
   task,
   withEnvironment,
-} from "./engine-run-repository-fixtures.mjs";
+} from "./engine-run-repository-fixtures.ts";
 
 test("a new run initializes its repository once, before any phase, and every phase runs in it", () =>
   withEnvironment(

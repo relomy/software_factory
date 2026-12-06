@@ -7,7 +7,7 @@ import { InvalidResultError } from "../invalid-result-error.ts";
 import {
   capturePromptEvidence,
   unavailablePromptEvidence,
-} from "../prompts.mjs";
+} from "../prompts.ts";
 import { observeResolvedModel } from "../resolved-model-observation.ts";
 
 // The runner members each function reads; the runner class satisfies these structurally.
@@ -126,7 +126,7 @@ export async function captureTurnEvidence(
     (iteration) => iteration.sessionId
   )?.sessionId;
   const promptEvidence = await capturePromptEvidence({
-    built,
+    built: built as Parameters<typeof capturePromptEvidence>[0]["built"],
     sessionId,
     findSession:
       runner.modelSelection.provider === "claude"
