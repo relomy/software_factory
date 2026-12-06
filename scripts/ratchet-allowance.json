@@ -12,9 +12,6 @@
   "coordinator/activity-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/activity-process-child.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-process-fixture.ts": {
     "typescript(no-unsafe-return)": 1
   },
@@ -73,11 +70,11 @@
     "typescript(no-unsafe-return)": 3
   },
   "coordinator/cli-output-summary.test.ts": {
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 4
+    "typescript(no-unsafe-argument)": 1,
+    "typescript(no-unsafe-assignment)": 2
   },
   "coordinator/cli-output.ts": {
-    "typescript(no-unsafe-assignment)": 2
+    "typescript(no-unsafe-assignment)": 1
   },
   "coordinator/cli-recovery-isolation.test.mjs": {
     "typescript-only": 1
@@ -236,12 +233,6 @@
   "coordinator/lease.ts": {
     "typescript(no-unsafe-assignment)": 2
   },
-  "coordinator/model-failure-output.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/model-failure-output.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/model-failure-surfaces.test.mjs": {
     "typescript-only": 1
   },
@@ -275,9 +266,6 @@
   "coordinator/phase-observations.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/phase-outcome.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
@@ -294,20 +282,13 @@
     "typescript-only": 1
   },
   "coordinator/report.ts": {
-    "typescript(no-unsafe-argument)": 2
+    "typescript(no-unsafe-argument)": 1
   },
   "coordinator/resolved-model-observation.ts": {
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/retry-guards.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/review-admission.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 1
-  },
-  "coordinator/review-request.mjs": {
     "typescript-only": 1
   },
   "coordinator/run-admission.ts": {
@@ -356,12 +337,6 @@
     "typescript-only": 1
   },
   "coordinator/sandbox-hooks.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-ignore.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/sandcastle-ignore.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner-agent-preflight.test.mjs": {

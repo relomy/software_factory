@@ -80,7 +80,7 @@ function parseExploreRecord(raw: string): ExploreRecord {
 
 const exploreChild = new URL("./explore-activity-child.mjs", import.meta.url)
   .pathname;
-const engineChild = new URL("./activity-process-child.mjs", import.meta.url)
+const engineChild = new URL("./activity-process-child.ts", import.meta.url)
   .pathname;
 
 export async function withFixture(

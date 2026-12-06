@@ -43,7 +43,10 @@ export type ModelTurn = (options: {
   // `factory-<phase>`.
   name: string;
   agent: { name: string; env?: Record<string, string> };
-  logging: { path: string };
+  logging: {
+    path: string;
+    onAgentStreamEvent?: (event: { type: string; line: string }) => void;
+  };
   promptArgs: Record<string, string>;
 }) => Promise<unknown>;
 

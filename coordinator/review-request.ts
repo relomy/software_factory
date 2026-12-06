@@ -26,11 +26,11 @@ const VALUE_OPTIONS = new Set([
  * Splits `review` arguments into the requested pull request number and the remaining `run` options.
  *   -> { pullRequest, runArguments }
  */
-export function parseReviewArguments(args) {
-  let pullRequest;
-  const runArguments = [];
+export function parseReviewArguments(args: string[]) {
+  let pullRequest: number | undefined;
+  const runArguments: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    const option = args[index];
+    const option = args[index] as string;
     if (option !== "--pr" && !VALUE_OPTIONS.has(option)) {
       throw new Error(
         option.startsWith("--")
@@ -61,6 +61,22 @@ const RUN_MARKER = /<!--[ \t]*software-factory-run:([^\s>]*)[ \t]*-->/giu;
 const SAVED_PULL_REQUEST_URL =
   /^https:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)\/?$/u;
 
+// What a review request reads of a saved run record. The file is untrusted JSON: every field is checked before use,
+// so a missing `publication.pullRequest` is refused there, not here.
+interface SavedRecord {
+  taskId?: string;
+  sourceAssociation?: unknown;
+  publication?: {
+    branch?: string;
+    pullRequest: { number?: number; url?: string };
+  };
+}
+
+// A saved-record read failure; `cause` is the file system or parse error when there is one.
+interface SavedRecordError extends Error {
+  cause?: { code?: string };
+}
+
 /**
  * Validates a review request against the saved run record and returns what the review path needs. Reads only; every
  * refusal throws before any lease-protected work. Identity comes from the saved record and its saved publication
@@ -70,12 +86,6 @@ const SAVED_PULL_REQUEST_URL =
  *   -> { source, branch, factoryOwned, pullRequest }
  * `source` is the saved association; `branch` belongs to the caller's review `taskId`; `pullRequest` is the open pull
  * request; `factoryOwned` is true only when a saved record confirmed it, and the caller copies it onto the pull request.
- * @returns {Promise<{
- *   source: ReturnType<typeof normalizeSourceIssue> | undefined,
- *   branch: string,
- *   factoryOwned: boolean,
- *   pullRequest: Awaited<ReturnType<typeof resolveFactoryPullRequest>> & { factoryOwned?: boolean },
- * }>}
  */
 export async function prepareReviewRequest({
   pullRequest: number,
@@ -83,17 +93,36 @@ export async function prepareReviewRequest({
   tracker,
   repository,
   stateDirectory,
-}) {
+}: {
+  pullRequest: number;
+  taskId: string;
+  tracker: Parameters<typeof resolveFactoryPullRequest>[0]["tracker"];
+  repository: string | undefined;
+  stateDirectory: string;
+}): Promise<{
+  source: ReturnType<typeof normalizeSourceIssue> | undefined;
+  branch: string;
+  factoryOwned: boolean;
+  pullRequest: Awaited<ReturnType<typeof resolveFactoryPullRequest>> & {
+    factoryOwned?: boolean;
+  };
+}> {
   let pr;
   try {
     pr = await resolveFactoryPullRequest({ tracker, number });
   } catch (error) {
-    if (/only an open pull request can be reviewed/u.test(error.message))
-      throw new ReviewRefusal("not-open", error.message);
     if (
-      /only same-repository pull requests can be reviewed/u.test(error.message)
+      /only an open pull request can be reviewed/u.test(
+        (error as Error).message
+      )
     )
-      throw new ReviewRefusal("cross-repository", error.message);
+      throw new ReviewRefusal("not-open", (error as Error).message);
+    if (
+      /only same-repository pull requests can be reviewed/u.test(
+        (error as Error).message
+      )
+    )
+      throw new ReviewRefusal("cross-repository", (error as Error).message);
     throw error;
   }
   const savedTaskId = markedTaskId(pr.body, number);
@@ -104,21 +133,24 @@ export async function prepareReviewRequest({
       factoryOwned: false,
       pullRequest: pr,
     };
-  let saved;
+  let saved: SavedRecord;
   try {
     saved = await readSavedRecord(stateDirectory, savedTaskId);
   } catch (error) {
     if (
-      !error.cause ||
-      error.cause?.code === "ENOENT" ||
-      error.cause instanceof SyntaxError
+      !(error as SavedRecordError).cause ||
+      (error as SavedRecordError).cause?.code === "ENOENT" ||
+      (error as SavedRecordError).cause instanceof SyntaxError
     )
-      throw new ReviewRefusal("unverified-marker", error.message);
+      throw new ReviewRefusal(
+        "unverified-marker",
+        (error as SavedRecordError).message
+      );
     throw error;
   }
   const prefix = `Saved run ${savedTaskId}`;
 
-  let source;
+  let source: ReturnType<typeof normalizeSourceIssue> | undefined;
   try {
     if (saved.sourceAssociation !== undefined)
       source = normalizeSourceIssue(
@@ -170,7 +202,10 @@ export async function prepareReviewRequest({
       "unverified-marker",
       `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`
     );
-  if (!repository || url[1].toLowerCase() !== repository.toLowerCase())
+  if (
+    !repository ||
+    (url[1] as string).toLowerCase() !== repository.toLowerCase()
+  )
     throw new ReviewRefusal(
       "unverified-marker",
       `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`
@@ -195,7 +230,9 @@ export async function prepareReviewRequest({
 }
 
 export class ReviewRefusal extends Error {
-  constructor(code, message) {
+  declare code: string;
+
+  constructor(code: string, message: string) {
     super(message);
     this.name = "ReviewRefusal";
     this.code = code;
@@ -204,13 +241,13 @@ export class ReviewRefusal extends Error {
 
 // A fresh review task id. The caller mints it before reading anything, so writers can be given the task's own diagnostics
 // directory.
-export function newReviewTaskId(pullRequest) {
+export function newReviewTaskId(pullRequest: number) {
   return `review-${pullRequest}-${randomBytes(4).toString("hex")}`;
 }
 
 // The factory run marker names the saved run. Several different markers are ambiguous; a marker that is not a valid
 // task id never reaches a path.
-function markedTaskId(body, number) {
+function markedTaskId(body: string | null | undefined, number: number) {
   const markers = [...(body ?? "").matchAll(RUN_MARKER)];
   const candidates = [
     ...(body ?? "").matchAll(/<!--[ \t]*software-factory-run:/giu),
@@ -235,14 +272,17 @@ function markedTaskId(body, number) {
   return ids[0];
 }
 
-async function readSavedRecord(stateDirectory, taskId) {
-  let saved;
+async function readSavedRecord(
+  stateDirectory: string,
+  taskId: string
+): Promise<SavedRecord> {
+  let saved: SavedRecord | undefined;
   try {
     saved = JSON.parse(
       await readFile(join(stateDirectory, `${taskId}.json`), "utf8")
-    );
+    ) as SavedRecord | undefined;
   } catch (error) {
-    if (error?.code === "ENOENT")
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT")
       throw new Error(
         `There is no saved run record for task ${taskId} in ${stateDirectory}; only a run the factory published can be reviewed`,
         { cause: error }
@@ -260,7 +300,13 @@ async function readSavedRecord(stateDirectory, taskId) {
 }
 
 /** The task the existing review path runs: a fresh review task, never the saved run's. */
-export function reviewTask({ taskId, pullRequest }) {
+export function reviewTask({
+  taskId,
+  pullRequest,
+}: {
+  taskId: string;
+  pullRequest: number;
+}) {
   return {
     id: taskId,
     title: `Review pull request #${pullRequest}`,

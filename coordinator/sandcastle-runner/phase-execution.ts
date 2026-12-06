@@ -2,7 +2,7 @@
 // the agent phases on their way, and the frame of an agent phase around its preflight, its turns and the phase
 // outcome. Private to `coordinator/sandcastle-runner.ts`.
 import { assertModelSelection } from "../model-selection.ts";
-import { attachModelWork, finishPhase } from "../phase-outcome.mjs";
+import { attachModelWork, finishPhase } from "../phase-outcome.ts";
 import { prepareAgentPhase } from "./agent-phase-preflight.ts";
 import { runAgentTurns } from "./agent-turns.ts";
 import { runChecks } from "./check-execution.ts";
@@ -122,7 +122,7 @@ export async function runAgentPhase(
   try {
     return await finishPhase(
       phase,
-      { result, output, beforeHead },
+      { result, output, beforeHead } as Parameters<typeof finishPhase>[1],
       {
         readHead: () => runner.readHead(),
         readWorkingTreeStatus: () => runner.readWorkingTreeStatus(),

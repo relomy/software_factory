@@ -105,7 +105,7 @@ export type HumanStopResult =
   | { result: "blocked"; blocker: string };
 
 // The human stop that `value` reports, or undefined for any other result. Throws the shape error for a malformed one,
-// such as a blocked result that carries questions. The runner's phase outcome (`phase-outcome.mjs`, on the model's
+// such as a blocked result that carries questions. The runner's phase outcome (`phase-outcome.ts`, on the model's
 // output) and the engine's `normalizeResult` parse through here.
 export function humanStopOf(
   phase: string,

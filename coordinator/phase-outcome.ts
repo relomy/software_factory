@@ -3,12 +3,44 @@
 // accessors, called at use time so a patched runner method is still the one that runs.
 import { humanStopOf } from "./result-shape.ts";
 
+// The fields of the model's parsed result that this module reads.
+interface ModelOutput {
+  result?: unknown;
+  questions?: unknown;
+  blocker?: unknown;
+  summary?: unknown;
+  choices?: unknown;
+  details?: unknown;
+  prTitle?: unknown;
+  prBody?: unknown;
+}
+
+interface PhaseReaders {
+  readHead: () => Promise<string>;
+  readWorkingTreeStatus: () => Promise<string>;
+  summarizeUncommittedChanges: (status: string) => Promise<unknown>;
+}
+
+// An error that carries what the model left.
+interface ModelWorkCarrier {
+  sourceGitChanges?: unknown;
+  modelWork?: unknown;
+}
+
 // What the coordinator requires of a phase once the model's result was read: the worktree and head it left,
 // and the result it reports. A throw here is caught by run(), which attaches the model's work to it.
 export async function finishPhase(
-  phase,
-  { result, output, beforeHead },
-  { readHead, readWorkingTreeStatus, summarizeUncommittedChanges }
+  phase: string,
+  {
+    result,
+    output,
+    beforeHead,
+  }: {
+    result: { commits: { sha?: string }[] };
+    output: ModelOutput;
+    beforeHead: string;
+  },
+  { readHead, readWorkingTreeStatus, summarizeUncommittedChanges }: PhaseReaders
 ) {
   if (phase === "exploration") {
     if ((await readHead()) !== beforeHead || result.commits.length > 0)
@@ -90,38 +122,48 @@ export async function finishPhase(
 // when it moved off the phase's starting head. A readable review account or an account rejected by the source
 // git guard can also be kept without a moved head.
 export async function attachModelWork(
-  error,
-  phase,
-  output,
-  beforeHead,
-  { readHead }
+  error: unknown,
+  phase: string,
+  output: unknown,
+  beforeHead: string,
+  { readHead }: Pick<PhaseReaders, "readHead">
 ) {
   if (typeof error !== "object" || error === null) return;
-  const modelWork = await salvageModelWork(phase, output, beforeHead, {
-    readHead,
-  });
+  const modelWork = await salvageModelWork(
+    phase,
+    output as ModelOutput | undefined,
+    beforeHead,
+    {
+      readHead,
+    }
+  );
   if (
     modelWork &&
     (modelWork.head ||
-      error.sourceGitChanges ||
+      (error as ModelWorkCarrier).sourceGitChanges ||
       (phase === "review" &&
         REVIEW_NARRATIVE_FIELDS.some((field) => field in modelWork)))
   )
-    error.modelWork = modelWork;
+    (error as ModelWorkCarrier).modelWork = modelWork;
 }
 
 // The model's own account and the commit it left on the task branch for a phase that failed after the model
 // was invoked. Nothing is claimed that cannot be read: an unparseable result or an unmoved head contributes
 // nothing, and no work at all returns undefined. `output` is the model's parsed result, undefined when the model
 // run threw or its result was not readable.
-async function salvageModelWork(phase, output, beforeHead, { readHead }) {
+async function salvageModelWork(
+  phase: string,
+  output: ModelOutput | undefined,
+  beforeHead: string,
+  { readHead }: Pick<PhaseReaders, "readHead">
+) {
   const narrative = output
     ? fieldsOf(
         output,
         phase === "review" ? [...NARRATIVE_FIELDS, "details"] : NARRATIVE_FIELDS
       )
     : {};
-  let head;
+  let head: string | undefined;
   try {
     const afterHead = await readHead();
     if (afterHead !== beforeHead) head = afterHead;
@@ -135,19 +177,20 @@ async function salvageModelWork(phase, output, beforeHead, { readHead }) {
 // Result fields the runner forwards as written, each with what makes it present. The model's account is typed;
 // pull request text is only checked for presence, because the engine owns the rules for a valid title and body.
 const FORWARDED_FIELDS = {
-  summary: (value) => typeof value === "string",
-  details: (value) => typeof value === "string",
+  summary: (value: unknown) => typeof value === "string",
+  details: (value: unknown) => typeof value === "string",
   choices: Array.isArray,
-  blocker: (value) => typeof value === "string",
-  prTitle: (value) => value !== undefined,
-  prBody: (value) => value !== undefined,
+  blocker: (value: unknown) => typeof value === "string",
+  prTitle: (value: unknown) => value !== undefined,
+  prBody: (value: unknown) => value !== undefined,
 };
-const NARRATIVE_FIELDS = ["summary", "choices", "blocker"];
-const REVIEW_NARRATIVE_FIELDS = ["summary", "details"];
-const PULL_REQUEST_TEXT_FIELDS = ["prTitle", "prBody"];
-const REVIEW_PULL_REQUEST_TEXT_FIELDS = ["prBody"];
+type ForwardedField = keyof typeof FORWARDED_FIELDS;
+const NARRATIVE_FIELDS: ForwardedField[] = ["summary", "choices", "blocker"];
+const REVIEW_NARRATIVE_FIELDS: ForwardedField[] = ["summary", "details"];
+const PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = ["prTitle", "prBody"];
+const REVIEW_PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = ["prBody"];
 
-function fieldsOf(output, names) {
+function fieldsOf(output: ModelOutput, names: ForwardedField[]) {
   return Object.fromEntries(
     names
       .filter((name) => FORWARDED_FIELDS[name](output[name]))

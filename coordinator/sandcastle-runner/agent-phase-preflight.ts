@@ -7,7 +7,7 @@ import { captureRepositorySnapshot } from "../host-git-tool.ts";
 import {
   createModelFailureCapture,
   retainModelFailure,
-} from "../model-failure-output.mjs";
+} from "../model-failure-output.ts";
 import { buildPhasePrompt } from "../prompts.mjs";
 import { shellQuote } from "./check-execution.ts";
 import type { Diagnostics } from "./diagnostics.ts";
@@ -110,7 +110,7 @@ export async function prepareAgentPhase(
     preflightPath.split("/").at(-1)!,
     `${JSON.stringify(boundary, null, 2)}\n`
   );
-  // Each model turn's stderr and JSON event stream; see model-failure-output.mjs.
+  // Each model turn's stderr and JSON event stream; see model-failure-output.ts.
   const failureCapture = createModelFailureCapture();
   const modelLogging = (path: string) => {
     failureCapture.beginTurn();

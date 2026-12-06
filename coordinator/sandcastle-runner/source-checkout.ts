@@ -7,7 +7,7 @@ import {
   describeSandboxHooks,
   provisionSandboxHooks,
 } from "../sandbox-hooks.mjs";
-import { ensureSandcastleIgnore } from "../sandcastle-ignore.mjs";
+import { ensureSandcastleIgnore } from "../sandcastle-ignore.ts";
 import type { Diagnostics } from "./diagnostics.ts";
 
 // The source checkout and the git the workspace runs on it.
@@ -22,7 +22,7 @@ export interface OutcomeRecording {
 }
 type Outcome = ((outcome: unknown) => unknown) | undefined;
 
-// Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.mjs).
+// Records whether the source checkout ignores Sandcastle's own output (see sandcastle-ignore.ts).
 export async function prepareSandcastleIgnore(
   { gitToolPath, sourcePath }: SourceCheckout,
   { taskId, diagnostics }: OutcomeRecording,

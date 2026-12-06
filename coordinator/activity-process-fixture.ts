@@ -23,7 +23,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-const child = new URL("./activity-process-child.mjs", import.meta.url).pathname;
+const child = new URL("./activity-process-child.ts", import.meta.url).pathname;
 export const LABEL = "agent:in-progress";
 
 // A coordinator child process, paused at its file barriers until released.

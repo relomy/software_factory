@@ -7,7 +7,7 @@ import {
   unreadableReviewNote,
 } from "./ended-run-text.mjs";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
-import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";

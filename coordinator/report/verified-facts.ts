@@ -2,7 +2,7 @@
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
-import { describeSandcastleIgnore } from "../sandcastle-ignore.mjs";
+import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
   parseSavedWriterIdentity,
   type WriterIdentity,
