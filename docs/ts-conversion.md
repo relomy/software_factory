@@ -5,11 +5,25 @@ A batch of whole-file renames (a leaf, then the leaves that import only converte
 1. `git mv` each module and its own test file (`<name>.test.mjs` to `<name>.test.ts`) in the same PR. Change nothing else yet.
 2. Rewrite every importer, `.mjs` and `.ts`, plus docs that name the path (`git grep -nE '<name>(\.test)?\.mjs'`). A `.mjs` may import a `.ts` file: Node strips the types.
 3. Stage, then run `npm run ratchet:transfer -- <old>.mjs <new>.ts` once per file ([ratchet-rollout.md](ratchet-rollout.md)) while the rename is still one Git detects. Then type each file with annotations only (erasable syntax: no enums, no parameter properties; change no runtime token), run `npm run ratchet:shrink`, and aim for no entry on the new files. Check `git diff -M --stat origin/main` still shows each file as a rename (`R`).
-4. Typing a function that was `any` flows into its importers, which can then fail `npm run typecheck`. Fix them with erasable edits only (`!` or `as` at the call site) and list each in the PR body. Lint rejects a parameter typed `object` (`quality(no-object-parameters)`): name an interface for it (taking `unknown` and narrowing adds runtime code, which step 3 forbids). A parameter whose type has only optional fields (a weak type) rejects an importer's object that shares none of them (TS2559): write the parameter as `State & object` rather than adding a cast at every importer.
+4. Typing a function that was `any` flows into its importers, which can then fail `npm run typecheck`. Fix them with erasable edits only (`!` or `as` at the call site) and list each in the PR body. Lint rejects a parameter typed `object` (`quality(no-object-parameters)`): name an interface for it (taking `unknown` and narrowing adds runtime code, which step 3 forbids). A parameter whose type has only optional fields (a weak type) rejects an importer's object that shares none of them (TS2559): write the parameter as `State & object` rather than adding a cast at every importer. A single `as` fails with TS2352 when the importer's value has a property whose type is not comparable to the target's, and lint rejects the chained `as unknown as T` (`quality(no-chained-type-assertions)`, which #623 also forbids). Then edit the type annotation of the test fixture instead, or put a single `as` on the one value inside the literal (`branch: null as string | null`): both erase, so step 3 still holds. The edit must be type only (`attempt?: number`, `history: unknown[]`) and the type must stay honest about what the fixture holds. List each such edit in the PR body, with its file and the annotation, beside the `!` and `as` edits.
 5. Prove each pair: `node scripts/test-inventory.ts --base origin/main --strip-types --pair <old>.mjs=<new>.ts` (one `--pair` per module and per test file, then the test files as paths). `RESULT: PASS (N advisory)` is the goal; the PR body justifies each advisory and every `erased non-null assertion` or `erased satisfies`.
 6. Run `npm run lint`, `npm run typecheck`, `npm run docs:paths` and the tests of the renamed files and of their importers. Run `npm run ratchet:shrink` again after the last typing edit, and run `npm run lint -- --committed origin/main` only once the work is committed (it refuses a comparison revision equal to HEAD).
 
 A leaf with no test file of its own adds none: the tests of its importers cover it, and the inventory proof lists no test pair for it. Do not write a test in a conversion PR unless a type edit needs one.
+
+## A state forwarded to several helpers
+
+When a module passes its argument to several helpers whose state types are not exported, type it from their parameters (`Parameters<typeof f>[n]`). Do not intersect those types as they are: an intersection of two types that each have an array field gives `A[] & B[]`, and a method called on it resolves to the first array's signature. A callback then sees only the first element type, so `events.find((event) => event.runId === "r")` fails with TS2339 when `runId` is only in the second. Adding the field to the intersection (`A & B & { events?: Entry[] }`) keeps the failure, because the arrays stay intersected. Omit the field, then give it back as one array of the intersected elements:
+
+```ts
+type A = Parameters<typeof status>[0]; // { events?: { type?: string }[] }
+type B = Parameters<typeof facts>[0]; // { events?: { runId?: string }[] }
+type Entry = NonNullable<A["events"]>[number] &
+  NonNullable<B["events"]>[number];
+type State = Omit<A & B, "events"> & { events?: Entry[] };
+```
+
+`RunReportState`, in the `report` module converted by #634 (PR #814), does this for `history` and `events`, and adds the fields the report reads itself.
 
 ## Conversion tickets
 
