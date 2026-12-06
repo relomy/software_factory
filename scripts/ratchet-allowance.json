@@ -294,12 +294,6 @@
   "coordinator/phase-outcome.mjs": {
     "typescript-only": 1
   },
-  "coordinator/process-diagnostics.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/process-diagnostics.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
@@ -350,11 +344,10 @@
     "quality(no-object-parameters)": 1
   },
   "coordinator/run-execution.ts": {
-    "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 7,
+    "typescript(no-unsafe-assignment)": 5,
     "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 9
+    "typescript(no-unsafe-member-access)": 7
   },
   "coordinator/run-flow-types.ts": {
     "quality(no-object-parameters)": 2
