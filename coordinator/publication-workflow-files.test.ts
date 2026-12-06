@@ -54,10 +54,30 @@ test("workflow path detection includes additions, modifications and deletions bu
       [".github/workflows/ci.yml"]
     );
 
+    git(work, "checkout", "-q", "-b", "rename-task", added);
+    git(work, "mv", ".github/workflows/ci.yml", "moved.yml");
+    git(work, "commit", "-q", "-m", "move workflow outside directory");
+    assert.deepEqual(
+      await publisher.workflowFilesChanged({
+        startingCommit: added,
+        commit: git(work, "rev-parse", "HEAD"),
+      }),
+      [".github/workflows/ci.yml"]
+    );
+
     git(work, "checkout", "-q", "-b", "outside-task", startingCommit);
     await writeFile(join(work, "outside.txt"), "change\n");
     git(work, "add", "-f", "outside.txt");
     git(work, "commit", "-q", "-m", "change other file");
+    await mkdir(join(work, "nested", ".github", "workflows"), {
+      recursive: true,
+    });
+    await writeFile(
+      join(work, "nested", ".github", "workflows", "ci.yml"),
+      "other\n"
+    );
+    git(work, "add", "-f", "nested/.github/workflows/ci.yml");
+    git(work, "commit", "-q", "-m", "change nested path");
     const outside = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
       await publisher.workflowFilesChanged({ startingCommit, commit: outside }),
@@ -144,5 +164,20 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
         "refs/heads/factory/issue-8"
       ),
       ""
+    );
+  }));
+
+test("publication fails closed when its git adapter cannot inspect workflow files", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const head = git(work, "rev-parse", "HEAD");
+    const publisher = createGitPublisher({ repositoryPath: work });
+    const { workflowFilesChanged: _unused, ...gitWithoutGuard } = publisher;
+    await assert.rejects(
+      runTask(task, runner([], head), stateDirectory, {
+        coordinatorIdentity,
+        startFromMain: { repositoryPath: work },
+        publication: { git: gitWithoutGuard, tracker: fakeTracker([]) },
+      }),
+      /Publication requires workflow file detection/u
     );
   }));

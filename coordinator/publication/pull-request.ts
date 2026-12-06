@@ -151,12 +151,13 @@ export async function publishDraftPullRequest({
     ...(recovery ? { recovery } : {}),
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
-  const workflowFiles =
-    (await git.workflowFilesChanged?.({
-      startingCommit: state.startingCommit,
-      commit,
-      runRepository: state.runRepository,
-    })) ?? [];
+  if (!git.workflowFilesChanged)
+    throw new Error("Publication requires workflow file detection");
+  const workflowFiles = await git.workflowFilesChanged({
+    startingCommit: state.startingCommit,
+    commit,
+    runRepository: state.runRepository,
+  });
   if (workflowFiles.length > 0)
     throw new Error(
       `workflow-files-need-human: commit ${commit} changes ${workflowFiles.join(", ")}; the GitHub App cannot write workflow files`

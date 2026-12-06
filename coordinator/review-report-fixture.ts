@@ -75,6 +75,9 @@ export async function runReview(
         assert.ok(resume);
         return "refs/factory/retained";
       },
+      async workflowFilesChanged() {
+        return [];
+      },
       async remoteBranchSha() {
         if (failPreflight) throw preflightError;
         return remote;

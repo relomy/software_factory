@@ -125,21 +125,34 @@ export function appendStatusExplanation(
 
 function workflowFilesNeedHumanLines(state: StatusExplanationState) {
   const commit = state.currentHead ?? "unknown";
+  const repository = state.runRepository?.repositoryPath;
+  const lines = [
+    `The run's checks passed, but publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
+  ];
+  if (state.publication?.branch)
+    lines.push(
+      `The previously published branch ${state.publication.branch} was not updated.`
+    );
+  if (!repository) {
+    lines.push(
+      "Find the commit in the original checkout and publish it under your own GitHub identity."
+    );
+    return lines;
+  }
   const ref = `refs/factory/publication/${commit}`;
-  const repository =
-    state.runRepository?.repositoryPath ?? "<run-repository-path>";
   const branch = `factory/workflow-${commit.slice(0, 12)}`;
-  return [
-    `The run's checks passed, but publication stopped before pushing: commit ${commit} changes a file under .github/workflows/, which the GitHub App cannot write.`,
+  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+  lines.push(
     `The commit is retained at \`${ref}\` in the run repository \`${repository}\`.`,
     "To publish it under your own GitHub identity, fetch that retained ref, push it to a branch, then open a pull request:",
     "",
     "```sh",
-    `git fetch '${repository}' '${ref}:refs/heads/${branch}'`,
-    `git push origin 'refs/heads/${branch}:refs/heads/${branch}'`,
+    `git fetch ${quote(repository)} ${quote(`${ref}:refs/heads/${branch}`)}`,
+    `git push origin ${quote(`refs/heads/${branch}:refs/heads/${branch}`)}`,
     "```",
-    "Then open a pull request from that branch.",
-  ];
+    "Then open a pull request from that branch."
+  );
+  return lines;
 }
 
 // The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is

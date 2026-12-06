@@ -78,6 +78,7 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
   const published = new Map();
   const publication = {
     git: {
+      workflowFilesChanged: async () => [],
       remoteBranchSha: async ({ branch }) => published.get(branch) ?? null,
       publishBranch: async ({ branch, commit }) => {
         published.set(branch, commit);

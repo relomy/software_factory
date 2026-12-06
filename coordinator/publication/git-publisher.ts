@@ -119,10 +119,12 @@ export function createGitPublisher({
         "--diff-merges=separate",
         "--format=",
         "--name-only",
+        "--no-renames",
+        "-z",
         `${startingCommit}..${commit}`
       )
-        .split(/\r?\n/u)
-        .filter((path) => path.includes(".github/workflows/"))
+        .split("\0")
+        .filter((path) => path.startsWith(".github/workflows/"))
         .filter((path, index, paths) => paths.indexOf(path) === index)
         .sort();
     },

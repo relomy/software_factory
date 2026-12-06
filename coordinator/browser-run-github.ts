@@ -35,6 +35,7 @@ export function fakeGitHub(reviewed?: FakePullRequest) {
   };
   const publication = {
     git: {
+      workflowFilesChanged: async () => [],
       remoteBranchSha: async ({ branch }: { branch: string }) =>
         published.get(branch) ?? null,
       publishBranch: async (push: { branch: string; commit: string }) => {
