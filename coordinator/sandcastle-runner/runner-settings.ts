@@ -60,7 +60,7 @@ export interface Options {
   claudeTokenFile?: string;
   checks: string[];
   setup?: unknown[];
-  writerToken?: string;
+  secrets?: () => readonly string[];
   createSetupPreparer?: typeof privateGitSetup;
   diagnosticsDirectory: string;
   runId?: string;
@@ -97,7 +97,7 @@ export type RunnerSettings = Readonly<{
   claudeTokenFile: string | undefined;
   checks: string[];
   setup: string[];
-  writerToken: string | undefined;
+  secrets: () => readonly string[];
   createSetupPreparer: typeof privateGitSetup;
   exploration: boolean;
   runRepository: RunRepository | undefined;
@@ -132,7 +132,7 @@ export function readRunnerSettings({
   claudeTokenFile,
   checks,
   setup = [],
-  writerToken,
+  secrets = () => [],
   createSetupPreparer = privateGitSetup,
   diagnosticsDirectory,
   runId,
@@ -232,7 +232,7 @@ export function readRunnerSettings({
     claudeTokenFile: checksOnly ? undefined : claudeTokenFile,
     checks,
     setup: setup as string[],
-    writerToken,
+    secrets,
     createSetupPreparer,
     exploration,
     runRepository: runRepository as RunRepository | undefined,

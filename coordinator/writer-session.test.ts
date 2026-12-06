@@ -147,3 +147,14 @@ test("an attended identity whose login lookup fails reports no login and is look
   });
   assert.equal(lookups.length, 2);
 });
+
+test("a blank FACTORY_WRITER_TOKEN is no token: the session is the gh fallback", async (t) => {
+  const f = await appFixture(t);
+  const session = await openWriterSession(["run", "--repo", f.repo], {
+    gh: async () => "octo\n",
+    stateDirectory: f.state,
+    env: { FACTORY_WRITER_TOKEN: "  \n" },
+  });
+  assert.equal(session.mode, "gh-fallback");
+  assert.deepEqual(session.secrets(), []);
+});

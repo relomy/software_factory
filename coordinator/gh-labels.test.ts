@@ -47,7 +47,7 @@ test("reading labels follows every page and returns the complete name set", asyn
   const gh = fakeGh({
     "issues/7/labels": [[{ name: "bug" }, { name: LABEL }], [{ name: "x" }]],
   });
-  const tracker = createGhTracker({ repo: "o/r", gh, credential: "tok" });
+  const tracker = createGhTracker({ repo: "o/r", gh });
   const labels = await tracker.readIssueLabels({
     repo: "o/r",
     issue: 7,
@@ -60,7 +60,6 @@ test("reading labels follows every page and returns the complete name set", asyn
     "--paginate",
     "--slurp",
   ]);
-  assert.equal(gh.calls[0]!.env!.GH_TOKEN, "tok");
   assert.equal(gh.calls[0]!.signal, controller.signal);
 });
 
@@ -84,7 +83,7 @@ test("adding names one label that must already exist, appends it, and never repl
     [`repos/o/r/labels/${encoded}`]: { name: LABEL },
     "issues/7/labels --input -": [{ name: LABEL }],
   });
-  const tracker = createGhTracker({ repo: "o/r", gh, credential: "tok" });
+  const tracker = createGhTracker({ repo: "o/r", gh });
   await tracker.addIssueLabel({
     repo: "o/r",
     issue: 7,
@@ -101,7 +100,6 @@ test("adding names one label that must already exist, appends it, and never repl
     "-",
   ]);
   assert.deepEqual(JSON.parse(gh.calls[1]!.input!), { labels: [LABEL] });
-  assert.equal(gh.calls[1]!.env!.GH_TOKEN, "tok");
   assert.equal(gh.calls[1]!.signal, controller.signal);
   assert.equal(
     gh.calls.some((call) => call.args.includes("PUT")),
@@ -133,7 +131,7 @@ test("a label lookup failure drops raw transport fields and nested causes", asyn
     cause: new Error(canary),
   });
   const gh = fakeGh({ [`repos/o/r/labels/${encoded}`]: transportError });
-  const tracker = createGhTracker({ repo: "o/r", gh, credential: canary });
+  const tracker = createGhTracker({ repo: "o/r", gh, secrets: () => [canary] });
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     (error: Error) => {
@@ -219,7 +217,7 @@ test("a label failure never carries the credential in its message", async () => 
   const tracker = createGhTracker({
     repo: "o/r",
     gh,
-    credential: "secret-token-123",
+    secrets: () => ["secret-token-123"],
   });
   await assert.rejects(
     tracker.readIssueLabels({ repo: "o/r", issue: 7 }),
@@ -232,7 +230,6 @@ test("a tracker bound to a mixed-case repository slug serves the lower-cased ass
   const tracker = createGhTracker({
     repo: "Relomy/Repo",
     gh,
-    credential: "tok",
   });
   assert.deepEqual(
     await tracker.readIssueLabels({ repo: "relomy/repo", issue: 7 }),

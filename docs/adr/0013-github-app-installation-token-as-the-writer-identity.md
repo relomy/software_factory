@@ -55,3 +55,7 @@ The forwarded-repo registry named in Context is deleted. A repository the App is
 ## Amending note 2026-12-05 (#799)
 
 [ADR 0016](0016-factory-runs-execute-as-the-factory-user.md) amends "the operator account's full access" in Consequences: default-branch workflow code runs with the factory user's full access, not the operator's.
+
+## Amending note 2026-12-06 ([#833](https://github.com/relomy/software_factory/issues/833))
+
+The "`writerAccess` stays the single seam" decision now reads: the single seam is `openWriterSession`, which opens the run's writer session. The token reaches its consumers through the session (its token-bound `gh` runner, its git header and its `secrets()` list), not as an environment entry, a runner setting or a `writerToken` parameter. `FACTORY_WRITER_TOKEN` is an attended input read only when the session opens, not an internal consumer. Push-hook and setup-output redaction and the setup-PAT refusal read `secrets()`.

@@ -1,6 +1,5 @@
 // The gh tracker: the repository's gh transport under the writer credential, issue comments, and the label, pull
 // request and discussion operations composed over them. Private to `coordinator/gh.ts`.
-import { credentialToken } from "../writer-session.ts";
 import { issueLabelOperations } from "./issue-labels.ts";
 import { pullRequestOperations } from "./pull-requests.ts";
 import { createDiscussionReader } from "./discussion.ts";
@@ -10,13 +9,13 @@ import type { GhPages } from "./discussion.ts";
 import type { GhRunner } from "./command-runner.ts";
 
 /**
- * The repository the tracker writes to (`owner/name`, required), the gh runner (the writer session's), and the writer credential (a token
- * or `{ token }`; absent, gh's own login is used).
+ * The repository the tracker writes to (`owner/name`, required), the gh runner (the writer session's, token already set)
+ * and the session's secrets, which a label failure never carries.
  */
 interface GhTrackerSettings {
   repo?: string;
   gh: GhRunner;
-  credential?: unknown;
+  secrets?: () => readonly string[];
 }
 
 /** An issue comment, as far as the tracker reads it (unvalidated JSON; GitHub sends its body as a string). */
@@ -25,13 +24,14 @@ interface GhIssueComment {
   body?: string;
 }
 
-export function createGhTracker({ repo, gh, credential }: GhTrackerSettings) {
+export function createGhTracker({
+  repo,
+  gh,
+  secrets = () => [],
+}: GhTrackerSettings) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
-  const token = credentialToken(credential);
-  const env = token ? { GH_TOKEN: token } : undefined;
   const call: GhCall = (args, input, signal, operation, activityLabel) =>
     gh(args, {
-      ...(env ? { env } : {}),
       ...(input !== undefined ? { input } : {}),
       ...(signal ? { signal } : {}),
       ...(operation ? { operation, activityLabel } : {}),
@@ -86,7 +86,7 @@ export function createGhTracker({ repo, gh, credential }: GhTrackerSettings) {
   }
 
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
-    issueLabelOperations({ repo, token, call });
+    issueLabelOperations({ repo, secrets, call });
   const {
     findPullRequest,
     getPullRequest,

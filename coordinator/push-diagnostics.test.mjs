@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runObservedPush } from "./push-diagnostics.mjs";
 import { failureReason } from "./push-output.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import {
   createScratchRepo,
   git,
@@ -64,7 +65,7 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
         mode: 0o700,
       });
     const diagnosticsDirectory = join(root, "diagnostics", "task");
-    const push = (url = remote, env = {}, options = []) =>
+    const push = (url = remote, env = {}, options = [], secrets = []) =>
       runObservedPush({
         args: ["push", ...options, url, "HEAD:refs/heads/factory/diagnostic"],
         cwd: repo,
@@ -75,6 +76,7 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
           ...env,
         },
         diagnosticsDirectory,
+        secrets,
       });
     await body({ push, diagnosticsDirectory, repo, remote, root });
   } finally {
@@ -383,3 +385,26 @@ if (args[0] === "push") {
     }
   });
 });
+
+// An opaque token that no prefix pattern matches, so only the session's secrets can redact it.
+for (const mode of ["github-app", "explicit-credential"])
+  test(`a hook tail and a stderr tail holding each secret of a ${mode} session are redacted`, () => {
+    const secrets = fakeWriterSession({
+      mode,
+      token: "opaque-fixture-writer-token",
+    }).secrets();
+    const leak = secrets.map((secret) => `leak: ${secret}\n`).join("");
+    return pushFixture({ prePush: nodeHook(leak, 1) }, async ({ push }) => {
+      const error = await failure(push(undefined, {}, [], secrets));
+      const outputs = await Promise.all(
+        [error.hookOutputPath, error.stderrOutputPath].map((path) =>
+          readFile(path, "utf8")
+        )
+      );
+      for (const output of outputs) {
+        assert.match(output, /leak: \[REDACTED\]/u);
+        for (const secret of secrets)
+          assert.ok(!output.includes(secret), `${secret} survived`);
+      }
+    });
+  });

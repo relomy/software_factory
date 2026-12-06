@@ -7,6 +7,7 @@ import { runTask } from "./engine.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
 import { buildRunReport, createIssueReporter } from "./report.ts";
 import { createProductionPublication } from "./publication.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 
 const coordinatorIdentity = {
   commit: "a".repeat(40),
@@ -69,7 +70,10 @@ test("the gh fallback writer identity is recorded in state and the ended-run rep
   withState(async (dir) => {
     const c = client();
     const writerIdentity = { mode: "gh-fallback", login: "alewando" };
-    const reporter = createIssueReporter({ client: c, allowGhFallback: true });
+    const reporter = createIssueReporter({
+      client: c,
+      session: fakeWriterSession({ mode: "gh-fallback" }),
+    });
     const state = await runTask(task, runner(), dir, {
       coordinatorIdentity,
       writerIdentity,
@@ -119,15 +123,25 @@ test("report names a GitHub App writer by its bot login, not as a gh login", () 
   assert.doesNotMatch(report, /gh login|gh fallback/);
 });
 
-test("fail-closed stays the default; fallback must be explicitly allowed", () => {
+test("the low-level writer factories fail closed on a session that cannot write", () => {
+  const none = fakeWriterSession({ mode: "none" });
   assert.throws(
-    () => createIssueReporter({ client: client() }),
-    /explicit scoped credential/
+    () => createIssueReporter({ client: client(), session: none }),
+    /writer session that can write/
+  );
+  assert.throws(
+    () =>
+      createProductionPublication({
+        repositoryPath: ".",
+        tracker: {},
+        session: none,
+      }),
+    /writer session that can write/
   );
   const publication = createProductionPublication({
     repositoryPath: ".",
     tracker: {},
-    allowGhFallback: true,
+    session: fakeWriterSession({ mode: "gh-fallback" }),
   });
   assert.ok(publication.git);
 });

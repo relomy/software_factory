@@ -13,10 +13,10 @@ export type GhCall = (
   activityLabel?: string
 ) => Promise<string>;
 
-/** What the label operations are built over: the tracker's repository, its credential and its gh call. */
+/** What the label operations are built over: the tracker's repository, the writer secrets to keep out of an error, and its gh call. */
 interface IssueLabelDependencies {
   repo: string;
-  token: string | undefined;
+  secrets: () => readonly string[];
   call: GhCall;
 }
 
@@ -45,7 +45,7 @@ interface GhError {
 
 export function issueLabelOperations({
   repo,
-  token,
+  secrets,
   call,
 }: IssueLabelDependencies) {
   // Issue activity labels: complete observation and one named label added or removed, nothing else. GitHub
@@ -66,8 +66,10 @@ export function issueLabelOperations({
       return await call(args, input, signal, operation, activityLabel);
     } catch (error) {
       // gh stderr must never carry the credential into a diagnostic.
-      if (token && error instanceof Error && error.message.includes(token))
-        error.message = error.message.replaceAll(token, "[redacted]");
+      if (error instanceof Error)
+        for (const secret of [...secrets()].sort((a, b) => b.length - a.length))
+          if (secret && error.message.includes(secret))
+            error.message = error.message.replaceAll(secret, "[redacted]");
       throw error;
     }
   };

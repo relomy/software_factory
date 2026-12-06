@@ -22,6 +22,7 @@ import {
   task,
 } from "./publication-fixtures.ts";
 import type { Call, RunView, TrackerRequest } from "./publication-fixtures.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type CreateRequest = { base: string; body: string };
@@ -248,22 +249,21 @@ test("an existing PR for the run is reused, not duplicated", () =>
     );
   }));
 
-test("production publication fails closed without an explicit credential", () => {
+test("production publication fails closed on a session that cannot write", () => {
   const tracker = fakeTracker([]);
-  for (const credential of [undefined, null, "", "  ", {}, { token: "" }]) {
-    assert.throws(
-      () =>
-        createProductionPublication({
-          credential,
-          repositoryPath: ".",
-          tracker,
-        } as ProductionArgs),
-      /explicit scoped credential/
-    );
-  }
+  assert.throws(
+    () =>
+      createProductionPublication({
+        // @ts-expect-error TS2322: a `none` session, on purpose
+        session: fakeWriterSession({ mode: "none" }),
+        repositoryPath: ".",
+        tracker,
+      }),
+    /writer session that can write/
+  );
   assert.ok(
     createProductionPublication({
-      credential: { token: "t" },
+      session: fakeWriterSession({ mode: "explicit-credential" }),
       repositoryPath: ".",
       tracker,
     } as ProductionArgs).git

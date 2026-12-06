@@ -1,6 +1,6 @@
 // The fail-closed issue writer: one marked report comment per run, reconciled by its marker, written through an
 // injected tracker client already bound to its repository and credential. Private to `coordinator/report.ts`.
-import { requireWriterCredential } from "../writer-session.ts";
+import type { ActiveWriterSession } from "../writer-session.ts";
 import { findByMarker } from "../markers.ts";
 
 /** An issue comment, as far as the reporter reads it. */
@@ -27,9 +27,8 @@ interface IssueReporterClient {
 }
 
 interface IssueReporterOptions {
-  credential?: unknown;
+  session: ActiveWriterSession;
   client?: IssueReporterClient;
-  allowGhFallback?: boolean;
 }
 
 interface ReportPublication {
@@ -45,12 +44,10 @@ export function reportMarker(taskId: string, runId?: string) {
   return `<!-- ${REPORT_MARKER_PREFIX}${taskId}${runId ? `:${runId}` : ""} -->`;
 }
 
-export function createIssueReporter({
-  credential,
-  client,
-  allowGhFallback = false,
-}: IssueReporterOptions = {}) {
-  requireWriterCredential(credential, { allowGhFallback });
+// The writer session says who writes; a `none` session writes nothing, so it is refused.
+export function createIssueReporter({ session, client }: IssueReporterOptions) {
+  if ((session.mode as string) === "none")
+    throw new Error("GitHub writes require a writer session that can write");
   if (
     !client ||
     typeof client.listComments !== "function" ||

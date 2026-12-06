@@ -39,30 +39,12 @@ export { isSandboxReadable };
 // The onboarding command's read-only installation lookup (`scripts/onboard.ts`) mints through the same code.
 export { APP_NOT_INSTALLED, mintInstallationToken, parseAppKey };
 
-export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
+// The one place `FACTORY_WRITER_TOKEN` is read: an attended input only.
+const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 
-// Returns the usable token (string or `{ token }`), or undefined when none was supplied.
-export function credentialToken(credential: unknown) {
-  const token =
-    typeof credential === "string"
-      ? credential
-      : (credential as { token?: unknown } | null | undefined)?.token;
-  return typeof token === "string" && token.trim() !== "" ? token : undefined;
-}
-
-// A missing credential fails closed unless the caller opts in with `allowGhFallback` (operator decision
-// 2026-11-09: issue #1 deferred, so production wiring falls back to the current `gh` identity and records it).
-// Returns the token, or null when the explicit fallback applies.
-export function requireWriterCredential(
-  credential: unknown,
-  { allowGhFallback = false } = {}
-) {
-  const token = credentialToken(credential);
-  if (token) return token;
-  if (allowGhFallback) return null;
-  throw new Error(
-    "GitHub writes require an explicit scoped credential unless the gh fallback is explicitly allowed"
-  );
+// The usable attended token, or undefined when none was supplied (a blank value counts as none).
+function attendedToken(value: string | undefined) {
+  return value !== undefined && value.trim() !== "" ? value : undefined;
 }
 
 const WRITER_FLAGS: Record<string, keyof GithubAppFlags> = {
@@ -167,7 +149,7 @@ export async function openWriterSession(
     return openAttendedSession(
       remaining,
       gh,
-      credentialToken(env[WRITER_TOKEN_ENV])
+      attendedToken(env[WRITER_TOKEN_ENV])
     );
   return openAppSession({
     args,

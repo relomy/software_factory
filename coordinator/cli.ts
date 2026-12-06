@@ -91,7 +91,6 @@ export async function main(
   });
   args = session.args;
   const hostAccess = session.gitAccess;
-  const writerToken = hostAccess ? session.secrets()[0] : undefined;
   const createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]> =
     injectedPhaseRunner ??
     ((options, task, directory, checks, setup, correlation) =>
@@ -102,7 +101,7 @@ export async function main(
         checks,
         setup,
         correlation,
-        writerToken
+        session.secrets
       ));
   // Every GitHub factory takes the run's writer session and nothing else writer-related. A `none` session writes
   // nothing, so no run that reaches a factory holds one.
@@ -188,7 +187,7 @@ export async function makePhaseRunner(
   checks: unknown,
   setup: unknown[],
   correlation: PhaseCorrelation = {},
-  writerToken?: string
+  secrets?: () => readonly string[]
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
@@ -206,7 +205,7 @@ export async function makePhaseRunner(
     claudeTokenFile: options.claudeTokenFile,
     checks: checks as string[],
     setup,
-    writerToken,
+    secrets,
     runId: correlation.runId,
     exploration: options.exploration,
     runRepository: options.runRepository,

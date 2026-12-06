@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createIssueReporter } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 
@@ -159,7 +160,7 @@ export function reportOptions(client: ReturnType<typeof fakeClient>) {
     report: {
       ...target,
       reporter: createIssueReporter({
-        credential: "scoped-test-credential",
+        session: fakeWriterSession({ mode: "explicit-credential" }),
         client,
       } as ReporterOptions),
     },

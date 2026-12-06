@@ -46,29 +46,20 @@ export async function createGhWriters({
 }) {
   const { gh } = session;
   const identity = await session.identity();
-  // The lower-level reporter and publication still take the token (their own rule is restated in #837).
-  const token = session.secrets()[0];
-  const tracker = createGhTracker({ repo, gh, credential: token });
-  const allowGhFallback = !token;
-  const reporter = createIssueReporter({
-    credential: token,
-    client: tracker,
-    allowGhFallback,
-  });
+  const tracker = createGhTracker({ repo, gh, secrets: session.secrets });
+  const reporter = createIssueReporter({ session, client: tracker });
   const closes =
     closesIssue === undefined || closesIssue === null
       ? undefined
       : closingReference({ issue: closesIssue, issueRepo: closesRepo, repo });
   const publication = createProductionPublication({
-    credential: token,
+    session,
     repositoryPath,
     repo,
     remote,
     tracker,
     base,
-    allowGhFallback,
     closes,
-    access: session.gitAccess,
     diagnosticsDirectory,
   });
   const discussionReader = async (request?: {
@@ -78,7 +69,7 @@ export async function createGhWriters({
     if (!request) return tracker.readDiscussion({ issue });
     const source = request.sourceIssue;
     const sourceTracker = source
-      ? createGhTracker({ repo: source.repo, gh, credential: token })
+      ? createGhTracker({ repo: source.repo, gh, secrets: session.secrets })
       : undefined;
     const issueDiscussion = sourceTracker
       ? await sourceTracker.readDiscussion({ issue: source!.issue })
@@ -112,7 +103,7 @@ export async function createActivityTracker({
     tracker: createGhTracker({
       repo,
       gh: session.gh,
-      credential: session.secrets()[0],
+      secrets: session.secrets,
     }),
     identity: await session.identity(),
   };

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { createIssueReporter, reportMarker } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import {
   coordinatorIdentity,
   fakeClient,
@@ -46,7 +47,7 @@ test("a current marked report is left alone and unrelated comments are untouched
   const current = { id: 2, body: `current ${reportMarker("report-task")}` };
   const client = fakeClient([unrelated, current]);
   const reporter = createIssueReporter({
-    credential: "scoped-test-credential",
+    session: fakeWriterSession({ mode: "explicit-credential" }),
     client,
   } as ReporterOptions);
   const result = await reporter.publish({
@@ -154,20 +155,22 @@ test("a report failure is recorded and does not change the run outcome", () =>
     assert.match(state.report!.error!, /tracker down/);
   }));
 
-test("the writer fails closed without an explicit credential and never uses ambient gh", () => {
+test("the writer fails closed on a session that cannot write and never uses ambient gh", () => {
   const client = fakeClient();
-  for (const credential of [undefined, null, "", "   ", {}]) {
-    assert.throws(
-      () => createIssueReporter({ credential, client } as ReporterOptions),
-      /explicit scoped credential/i
-    );
-  }
   assert.throws(
-    () => createIssueReporter({ client } as ReporterOptions),
-    /explicit scoped credential/i
+    () =>
+      createIssueReporter({
+        // @ts-expect-error TS2322: a `none` session, on purpose
+        session: fakeWriterSession({ mode: "none" }),
+        client,
+      }),
+    /writer session that can write/i
   );
   assert.throws(
-    () => createIssueReporter({ credential: "tok" } as ReporterOptions),
+    () =>
+      createIssueReporter({
+        session: fakeWriterSession({ mode: "explicit-credential" }),
+      } as ReporterOptions),
     /client/i
   );
   assert.equal(client.calls.length, 0);

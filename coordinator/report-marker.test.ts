@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createIssueReporter, reportMarker, reportRun } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 
 test("retry reports create a run-specific comment and update only themselves", async () => {
   const oldMarker = reportMarker("task");
@@ -9,7 +10,7 @@ test("retry reports create a run-specific comment and update only themselves", a
   const comments = [{ id: 1, body: `${oldMarker}\noriginal` }];
   const calls: string[] = [];
   const reporter = createIssueReporter({
-    credential: "test",
+    session: fakeWriterSession({ mode: "explicit-credential" }),
     client: {
       listComments: async () => comments,
       createComment: async (_issue, body) => {

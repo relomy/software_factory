@@ -7,6 +7,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { createIssueReporter } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { fakeTracker } from "./activity-typed-fixtures.ts";
 import { parseRecord, runSummary } from "./activity-record-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
@@ -39,7 +40,7 @@ test("a direct issue run in the canonical directory reports activity, saved asso
     });
     const comments: unknown[][] = [];
     const reporter = createIssueReporter({
-      allowGhFallback: true,
+      session: fakeWriterSession({ mode: "gh-fallback" }),
       client: {
         listComments: async () => [],
         createComment: async (target, body) => {

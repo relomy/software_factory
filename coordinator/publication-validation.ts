@@ -47,8 +47,7 @@ export async function validatePublication({
   setupCommands,
   diffBase,
   diagnosticsDirectory,
-  env,
-  writerToken,
+  secrets,
   createSetupPreparer,
   rejectHook,
   git,
@@ -62,8 +61,7 @@ export async function validatePublication({
   setupCommands: string[];
   diffBase?: string;
   diagnosticsDirectory?: string;
-  env: NodeJS.ProcessEnv;
-  writerToken?: string;
+  secrets: () => readonly string[];
   createSetupPreparer: typeof privateGitSetup;
   rejectHook?: (message: string) => Error;
   git: (cwd: string, ...args: string[]) => string;
@@ -131,7 +129,7 @@ export async function validatePublication({
             sourcePath,
             directory: join(root, "inputs"),
             executeGit: createHostGitExecutor(gitTool),
-            writerToken,
+            secrets,
           })({
             cwd: checkout,
             revision: commit,
@@ -204,13 +202,7 @@ export async function validatePublication({
                 output.retain(Buffer.from(record.stdout ?? ""));
                 output.retain(Buffer.from("\n"));
                 output.retain(Buffer.from(record.stderr ?? ""));
-                setupOutput = output
-                  .redacted({
-                    ...env,
-                    FACTORY_WRITER_TOKEN:
-                      writerToken ?? env.FACTORY_WRITER_TOKEN,
-                  })
-                  .trim();
+                setupOutput = output.redacted(secrets()).trim();
               },
             }
           ).catch(async (error: unknown) => {
@@ -254,7 +246,7 @@ export async function validatePublication({
             output.retain(Buffer.from(result.stderr ?? ""));
             const path = await writeHookOutputTail(
               diagnosticsDirectory,
-              output.redacted(env)
+              output.redacted(secrets())
             );
             if (rejectHook)
               throw rejectHook(

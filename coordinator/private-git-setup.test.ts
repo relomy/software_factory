@@ -63,14 +63,14 @@ test("private setup prepares exactly the tracked pin for the matching grant with
   let failFetch = false;
   let failInit = false;
   const makePrepare = (
-    writerToken?: string,
+    secrets = ["unrelated-writer-secret"],
     directory = join(root, "inputs")
   ) =>
     privateGitSetup({
       sourcePath: source,
       directory,
       grantsDirectory,
-      writerToken,
+      secrets: () => secrets,
       executeGit: async (args, options) => {
         if (failInit && args[0] === "init") throw new Error(token);
         const fetch = args.includes("fetch");
@@ -118,7 +118,7 @@ test("private setup prepares exactly the tracked pin for the matching grant with
       ref: "refs/heads/factory/test",
       destination: "https://github.com/fixture/consumer",
       setupCommands: [command],
-      env: {},
+      secrets: () => [],
       createSetupPreparer: ({ directory }) => makePrepare(undefined, directory),
       git,
     });
@@ -134,22 +134,31 @@ test("private setup prepares exactly the tracked pin for the matching grant with
     );
     return message.test(error.message);
   };
-  // The writer credential the session hands over (an App installation token unattended).
-  await assert.rejects(
-    makePrepare(token)(request),
-    /must differ from the GitHub writer credential/u
-  );
-  const previousWriterToken = process.env.FACTORY_WRITER_TOKEN;
-  process.env.FACTORY_WRITER_TOKEN = token;
-  try {
+  // The writer secrets the session hands over (an App installation token unattended): any entry equal to the PAT
+  // refuses it, wherever it sits in the list.
+  for (const secrets of [
+    [token, "Basic aGVhZGVy", "x-access-token:other"],
+    ["other", "Basic aGVhZGVy", token],
+  ])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: each case reads the shared grants directory.
     await assert.rejects(
-      prepare(request),
+      makePrepare(secrets)(request),
       /must differ from the GitHub writer credential/u
     );
-  } finally {
-    if (previousWriterToken === undefined)
-      delete process.env.FACTORY_WRITER_TOKEN;
-    else process.env.FACTORY_WRITER_TOKEN = previousWriterToken;
+  // The ambient `gh` tokens are refused too.
+  for (const name of ["GH_TOKEN", "GITHUB_TOKEN"] as const) {
+    const previous = process.env[name];
+    process.env[name] = token;
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sequential: each case sets a process environment variable.
+      await assert.rejects(
+        prepare(request),
+        /must differ from the GitHub writer credential/u
+      );
+    } finally {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    }
   }
   const grantsFile = join(grantsDirectory, "grants.json");
   await chmod(grantsFile, 0o644);

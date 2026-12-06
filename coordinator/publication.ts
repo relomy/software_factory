@@ -1,7 +1,6 @@
-import { requireWriterCredential } from "./writer-session.ts";
+import type { ActiveWriterSession } from "./writer-session.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { createGitPublisher } from "./publication/git-publisher.ts";
-import type { GitAccess } from "./publication/guarded-git.ts";
 import type { Publication } from "./publication/pull-request.ts";
 import { resolveFactoryPullRequest } from "./publication/factory-pull-request.ts";
 import {
@@ -30,33 +29,35 @@ export {
   unparsedReviewMarker,
 } from "./publication/review-comments.ts";
 
-// Explicitly opting into the gh fallback allows ambient Git credentials.
+// The writer session says who pushes: `github-app` through its guarded access, `explicit-credential` through a git
+// header built from the session's token, `gh-fallback` through ambient Git credentials. A `none` session writes
+// nothing, so it is refused.
 export function createProductionPublication({
-  credential,
+  session,
   repositoryPath,
   repo,
   remote = "origin",
   tracker,
   base,
-  allowGhFallback = false,
   closes,
-  access,
   diagnosticsDirectory,
   createSetupPreparer = privateGitSetup,
 }: {
-  credential?: unknown;
+  session: ActiveWriterSession;
   repositoryPath: string;
   repo?: string;
   remote?: string;
   tracker: Publication["tracker"];
   base?: string;
-  allowGhFallback?: boolean;
   closes?: string;
-  access?: GitAccess;
   diagnosticsDirectory?: string;
   createSetupPreparer?: typeof privateGitSetup;
 }) {
-  const token = requireWriterCredential(credential, { allowGhFallback });
+  if ((session.mode as string) === "none")
+    throw new Error("GitHub writes require a writer session that can write");
+  const access = session.gitAccess;
+  const token =
+    session.mode === "explicit-credential" ? session.secrets()[0] : undefined;
   if (!tracker)
     throw new Error("Production publication requires a tracker implementation");
   const basic = token
@@ -67,7 +68,7 @@ export function createProductionPublication({
     repo,
     remote,
     access,
-    writerToken: token as string | undefined,
+    secrets: session.secrets,
     createSetupPreparer,
     diagnosticsDirectory,
     env: !token

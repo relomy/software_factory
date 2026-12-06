@@ -33,11 +33,16 @@ const STDOUT_LIMIT = 1024 * 1024;
 
 // Only unattended pushes use this adapter. The private pipe contains a bounded
 // protocol, never Git trace; ordinary push output is retained only on failure.
+/**
+ * @param {{ args: string[], cwd: string, env: NodeJS.ProcessEnv, diagnosticsDirectory?: string, secrets?: readonly string[] }} options
+ *   `secrets` is the writer session's list; the retained output tails are redacted against it.
+ */
 export async function runObservedPush({
   args,
   cwd,
   env,
   diagnosticsDirectory,
+  secrets = [],
 }) {
   let directory;
   let prePush = `unknown; ${unknown}`;
@@ -166,13 +171,13 @@ export async function runObservedPush({
       const hookOutputPath = hookFailed
         ? await writeHookOutputTail(
             diagnosticsDirectory,
-            outputTail.redacted(env)
+            outputTail.redacted(secrets)
           )
         : undefined;
       const stderrOutputPath = await writePrivateOutputTail(
         diagnosticsDirectory,
         PUSH_OUTPUT_TAIL,
-        stderrTail.redacted(env)
+        stderrTail.redacted(secrets)
       );
       throw Object.assign(new Error("Git push failed"), {
         code: stdoutOverflow
