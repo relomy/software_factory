@@ -42,7 +42,7 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing. End every stage with its findings, each with `file:line`, or "none" and what you checked. Keep every finding listed whether or not stage 5 fixes it. You are running unattended; no one will reply. Continue through every stage in this session and finish with the <factory-result> block.
 
-Finding bar for correctness: a behavior defect must name a concrete input or state and the wrong result it produces; vague risks are not findings. Only `mishandles` trace rows become findings. `handles it` and `unaffected` rows are evidence only. When unsure whether a problem is real, list it under "Check before merging" and do not change code for it. Missing tests, standards violations and concrete simplifications may still be findings without a wrong runtime result.
+Finding bar (stages 1 to 4): every finding is concrete. A behavior defect names the input or state and the wrong result it produces. A missing test names the behavior left untested. A standards finding cites the rule's file and line, or names the smell from the baseline. A simplification shows the concrete simpler code. Missing tests, standards findings and simplifications need no wrong runtime result. "Might be fragile" or "consider X" is not a finding. When you are unsure whether something is a real problem, it is not a finding: list it under "Check before merging" in `summary` and do not change code for it.
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
@@ -56,7 +56,7 @@ Finding bar for correctness: a behavior defect must name a concrete input or sta
    - Check correctness: edge cases, error handling that hides a failure a maintainer would need to see, and unsafe casts or unchecked assumptions.
    - Check security: injection vulnerabilities, credential leaks, or other security issues.
    - Check that new or changed behavior has tests where the repository's standards or the nature of the change call for them. Do not ask for tests where they are inappropriate (for example documentation, prompt text, or configuration with no executable behavior).
-   - Trace changed values: list each value whose meaning changes, such as a new flag, fallback or made-up value, changed default, new state, or error case. For each, search the whole repository (not only the diff) for where it is produced and read. In the `Correctness` section of `details`, report a short table with columns `value`, `reader`, and `status`. Mark each reader `handles it` and name the test or say `inferred`; `unaffected` with a one-line reason; or `mishandles` with the input and wrong result. Only `mishandles` rows are findings. If no value's meaning changes, include an empty trace table and say no values required tracing.
+   - Trace changed values: list each value whose meaning changes, such as a new flag, fallback or made-up value, changed default, new state, or error case. For each, search the whole repository (not only the diff) for where it is produced and read. In the `Correctness` section of `details`, report a short table with columns `value`, `reader`, and `status`. Mark each reader `handles it` and name the test or say `inferred`; `unaffected` with a one-line reason; or `mishandles` with the input and wrong result. Of the trace rows, only `mishandles` rows become findings; `handles it` and `unaffected` rows are evidence. The edge-case, error-handling, security and missing-test findings above still count. If no value's meaning changes, write "none" and what you checked in place of the table.
 
 3. **STANDARDS: does the change follow the repository's rules and avoid common code smells?**
    - Follow the coding standards in CODING_STANDARDS.md, AGENTS.md or CLAUDE.md, and respect the GLOSSARY and ADRs, for whichever of these exist in the repository. Record each violation and cite the rule's file and line.
@@ -100,7 +100,7 @@ Save redirected check output and temporary logs under the existing `$TMPDIR`, ou
 
 Do not push, merge, or change the pull request; the coordinator re-runs checks on your resulting commit and publishes. Leave no uncommitted changes.
 
-Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. If a correctness finding is unresolved, you are blocked: return the `blocked` result below with that finding as the `blocker`. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
+Do not claim the review complete while a correctness finding is unresolved or a material requirement is ambiguous. A problem you are unsure is real is not a correctness finding: it goes under "Check before merging" with no code change. If a confirmed correctness finding is unresolved, you are blocked: return the `blocked` result below with that finding as the `blocker`. If a material requirement is ambiguous, a human must decide: ask a focused question using the `question` result below. When both apply, ask the question. Either way, list the unresolved findings in `details`.
 
 # REPORT
 
@@ -111,7 +111,7 @@ In `summary`, start with whether you changed code and the number of fixes, for e
 In `details`, use four sections headed `Spec`, `Correctness`, `Standards` and `Simplification`:
 
 - Spec: each criterion with its evidence (`tested` with the test name, `inferred`, `partial`, `missing`, `wrong`), then any negative or uncovered cases and scope creep.
-- Correctness: the changed-value trace table, then correctness, security and missing-test findings, or "none" and what you checked.
+- Correctness: the changed-value trace table (or "none" and what you checked), then correctness, security and missing-test findings, or "none" and what you checked.
 - Standards: repository-rule violations and possible code smells, or "none" and what you checked.
 - Simplification: the findings and the changes made, or "none" and what you checked.
 

@@ -166,33 +166,71 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /`file:line`/u, mode);
     assert.match(preamble, /"none" and what you checked/u, mode);
     assert.match(preamble, /whether or not stage 5 fixes it/u, mode);
-    assert.match(preamble, /Finding bar for correctness/u, mode);
+    // One finding bar, stated once in the preamble, covers stages 1 to 4.
+    assert.match(preamble, /Finding bar \(stages 1 to 4\)/u, mode);
     assert.match(
       preamble,
-      /concrete input or state and the wrong result/u,
+      /behavior defect names the input or state and the wrong result/u,
       mode
     );
     assert.match(
       preamble,
-      /Only `mishandles` trace rows become findings/u,
+      /missing test names the behavior left untested/u,
       mode
     );
     assert.match(
       preamble,
-      /list it under "Check before merging" and do not change code/u,
+      /standards finding cites the rule's file and line/u,
       mode
     );
     assert.match(
       preamble,
-      /Missing tests, standards violations and concrete simplifications may still be findings/u,
+      /simplification shows the concrete simpler code/u,
       mode
     );
-    assert.doesNotMatch(body.SPEC, /Finding bar for correctness/u, mode);
-    assert.doesNotMatch(body.CORRECTNESS, /Finding bar for correctness/u, mode);
-    assert.doesNotMatch(body.STANDARDS, /Finding bar for correctness/u, mode);
-    assert.doesNotMatch(
-      body.SIMPLIFICATION,
-      /Finding bar for correctness/u,
+    assert.match(preamble, /need no wrong runtime result/u, mode);
+    assert.match(
+      preamble,
+      /unsure whether something is a real problem, it is not a finding: list it under "Check before merging"[^.]*do not change code/u,
+      mode
+    );
+    for (const name of [
+      "SPEC",
+      "CORRECTNESS",
+      "STANDARDS",
+      "SIMPLIFICATION",
+      "FIX AND VERIFY",
+    ] satisfies (keyof typeof body)[]) {
+      assert.doesNotMatch(body[name], /Finding bar/u, `${mode}: ${name}`);
+    }
+    // Only trace rows are filtered; other correctness findings still count.
+    assert.doesNotMatch(preamble, /mishandles/u, mode);
+    assert.match(
+      body.CORRECTNESS,
+      /Of the trace rows, only `mishandles` rows become findings/u,
+      mode
+    );
+    assert.match(
+      body.CORRECTNESS,
+      /edge-case, error-handling, security and missing-test findings above still count/u,
+      mode
+    );
+    // An empty trace uses the same "none" form as every stage.
+    assert.match(
+      body.CORRECTNESS,
+      /If no value's meaning changes, write "none" and what you checked/u,
+      mode
+    );
+    assert.doesNotMatch(body.CORRECTNESS, /empty trace table/u, mode);
+    // A confirmed defect left unresolved blocks; doubt goes to "Check before merging".
+    assert.match(
+      template,
+      /confirmed correctness finding is unresolved[^.]*`blocked` result/u,
+      mode
+    );
+    assert.match(
+      template,
+      /A problem you are unsure is real is not a correctness finding[^.]*"Check before merging"/u,
       mode
     );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
