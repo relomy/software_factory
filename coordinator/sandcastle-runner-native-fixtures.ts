@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { fakeSandbox } from "./sandcastle-runner-fakes.ts";
+import { fakeSandbox, noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import type {
   CommandResult,
   FakeSandbox,
@@ -69,7 +69,12 @@ export function nativeRunner(
       extra.createWorktreeImpl ??
       (async (options) => {
         worktreeOptions.push(options);
-        return { worktreePath: "", createSandbox, close: async () => {} };
+        // As a worktree with no path of its own gives the runner: the `cwd` it asked for.
+        return {
+          worktreePath: options.cwd ?? "",
+          createSandbox,
+          close: async () => {},
+        };
       }),
     resolveGitTool: () =>
       execFileSync("sh", ["-c", "command -v git"], {
@@ -144,9 +149,7 @@ export async function realGitRunner({
   const worktreePath = join(testFixture.root, "worktree");
   const sandbox = {
     worktreePath,
-    async run(): Promise<never> {
-      throw new Error("no model turn was scripted for this sandbox");
-    },
+    run: noModelTurnScripted,
     async exec(command: string) {
       const result = spawnSync("sh", ["-c", command], {
         cwd: worktreePath,

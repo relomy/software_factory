@@ -19,7 +19,7 @@ import type {
 // The run options of the forwarding test, which always sets a log file and a stream callback.
 interface LoggedRunOptions extends SandboxRunOptions {
   logging: {
-    type?: string;
+    type?: "file" | "stdout";
     path: string;
     onAgentStreamEvent(event: StreamEvent): void;
   };
