@@ -6,7 +6,7 @@ import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkCommitHooks } from "./hook-gate.mjs";
+import { checkCommitHooks } from "./hook-gate.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 const gitEnv = {
@@ -21,7 +21,7 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "test@example.invalid",
 };
 
-function gitWithHookEnv(cwd, ...args) {
+function gitWithHookEnv(cwd: string, ...args: string[]) {
   return execFileSync("git", args, {
     cwd,
     env: gitEnv,
@@ -30,7 +30,7 @@ function gitWithHookEnv(cwd, ...args) {
   }).trim();
 }
 
-async function withRepo(body) {
+async function withRepo(body: (root: string, base: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
   try {
     createScratchRepo(root);
@@ -43,7 +43,7 @@ async function withRepo(body) {
   }
 }
 
-async function installHook(root, name, script) {
+async function installHook(root: string, name: string, script: string) {
   const dir = join(root, ".git", "hooks");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, name), `#!/bin/sh\n${script}\n`);
@@ -53,7 +53,12 @@ async function installHook(root, name, script) {
 const subjectHook =
   'grep -q "^feat: " "$1" || { echo "subject must start with feat:"; exit 1; }';
 
-async function commitFile(root, file, message, extra = []) {
+async function commitFile(
+  root: string,
+  file: string,
+  message: string,
+  extra: string[] = []
+) {
   await writeFile(join(root, file), `${file}\n`);
   gitWithHookEnv(root, "add", file);
   gitWithHookEnv(root, "commit", "-q", ...extra, "-m", message);
@@ -124,9 +129,9 @@ test("a commit the commit-msg hook rejects is a bypass with evidence", async () 
     const result = await checkCommitHooks({ repositoryPath: root, base, head });
     assert.equal(result.detected, true);
     assert.equal(result.evidence.length, 1);
-    assert.match(result.evidence[0], new RegExp(head));
-    assert.match(result.evidence[0], /commit-msg/);
-    assert.match(result.evidence[0], /subject must start with feat:/);
+    assert.match(result.evidence[0]!, new RegExp(head));
+    assert.match(result.evidence[0]!, /commit-msg/);
+    assert.match(result.evidence[0]!, /subject must start with feat:/);
   });
 });
 
@@ -140,8 +145,8 @@ test("a commit the pre-commit hook rejects on its diff is a bypass", async () =>
     const head = await commitFile(root, "bad.txt", "add bad", ["--no-verify"]);
     const result = await checkCommitHooks({ repositoryPath: root, base, head });
     assert.equal(result.detected, true);
-    assert.match(result.evidence[0], /pre-commit/);
-    assert.match(result.evidence[0], /bad\.txt is forbidden/);
+    assert.match(result.evidence[0]!, /pre-commit/);
+    assert.match(result.evidence[0]!, /bad\.txt is forbidden/);
   });
 });
 
@@ -156,13 +161,15 @@ test("every commit in the range is checked and only the offending one is reporte
       head: bad,
     });
     assert.equal(result.evidence.length, 1);
-    assert.match(result.evidence[0], new RegExp(bad));
-    assert.doesNotMatch(result.evidence[0], new RegExp(good));
+    assert.match(result.evidence[0]!, new RegExp(bad));
+    assert.doesNotMatch(result.evidence[0]!, new RegExp(good));
   });
 });
 
 // Hooks tracked in the tree and pointed at by the source repo's `core.hooksPath`: the model can edit them in its commits.
-async function withTrackedHooks(body) {
+async function withTrackedHooks(
+  body: (root: string, base: string) => Promise<void>
+) {
   await withRepo(async (root) => {
     await mkdir(join(root, ".githooks"), { recursive: true });
     await writeFile(
@@ -188,7 +195,7 @@ test("a model commit that edits a tracked hook is flagged, and the gate still ru
     const head = gitWithHookEnv(root, "rev-parse", "HEAD");
     const result = await checkCommitHooks({ repositoryPath: root, base, head });
     assert.equal(result.detected, true);
-    assert.match(result.evidence[0], /subject must start with feat:/);
+    assert.match(result.evidence[0]!, /subject must start with feat:/);
     assert.deepEqual(result.hookChanges, [
       { commit: head, paths: [".githooks/commit-msg"] },
     ]);
@@ -209,7 +216,7 @@ test("a bypass in a review commit after clean implementation commits is caught",
     });
     assert.equal(result.detected, true);
     assert.equal(result.evidence.length, 1);
-    assert.match(result.evidence[0], new RegExp(review));
+    assert.match(result.evidence[0]!, new RegExp(review));
   });
 });
 

@@ -64,7 +64,7 @@ type TurnsRunner = Parameters<typeof cleanupAgentPhase>[0] &
     sourceGitGuard: () => Promise<{
       around: <T>(
         work: () => Promise<T>,
-        options: { onInformational: unknown }
+        options: { onInformational: (lines: string[]) => unknown }
       ) => Promise<T>;
     }>;
     readClaudeToken: () => Promise<string | undefined>;

@@ -88,7 +88,7 @@ Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the che
 
 ## Source git guard
 
-`coordinator/source-git-guard.mjs` protects the git data of the repository the sandboxes share a `.git` with (the run repository). Sandcastle denies writes to `config`, `hooks/` and `info/`; the guard covers the rest in two layers (rationale: [ADR 0005](../adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
+`coordinator/source-git-guard.ts` protects the git data of the repository the sandboxes share a `.git` with (the run repository). Sandcastle denies writes to `config`, `hooks/` and `info/`; the guard covers the rest in two layers (rationale: [ADR 0005](../adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
 
 - Prevention: `HEAD`, `packed-refs` and `description` are native read-only mounts on both sandboxes (checks run model-authored test code). Sandcastle rejects a mount whose host path is missing, so the guard mounts only files that exist when the run opens; a repository without `packed-refs` gets no prevention for it, and detection still covers it. Automatic gc is disabled in both sandboxes through git's environment config (`GIT_CONFIG_COUNT`, `gc.auto=0`, `maintenance.auto=false`); the operator's own git is unaffected.
 - Detection: before and after every model phase and the whole checks phase, the runner snapshots `git for-each-ref`, the `HEAD` and the parsed `packed-refs` on the host. Any difference other than the task branch ref ends the run `failed`: another `refs/heads/*`, `HEAD`, `refs/tags/*`, any other ref namespace, or an unparseable `packed-refs` (a ref store git can no longer read counts too). Nothing is restored. Writes under `.git/worktrees/<name>/`, `objects` and `logs` are not compared. The full list is in the phase diagnostics file and in the `source-git-diff` run evidence (`sourceGitDiff.path` in run state); `sourceGitChanges` in run state and the report keep the first 10.
@@ -97,7 +97,7 @@ Tests: `coordinator/check-temp-seatbelt.test.mjs` (real Seatbelt) covers the che
 
 For baseline checks, the host creates the baseline worktree and branch before the guard snapshots refs. The guarded region includes sandbox opening, repository setup, checks and sandbox close; host worktree disposal follows it. Native execution retains the baseline worktree and branch under the cleanup policy above. The baseline ref has no exemption: setup, checks and later model phases still cannot change it without detection.
 
-Tests: `coordinator/source-git-guard.test.mjs` (throwaway repositories), `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt), and `scripts/claude-task-acceptance.test.mjs` (production task orchestration with fake native CLI, including baseline setup/check ref tampering).
+Tests: `coordinator/source-git-guard.test.ts` (throwaway repositories), `coordinator/source-git-seatbelt.test.mjs` (real Seatbelt), and `scripts/claude-task-acceptance.test.mjs` (production task orchestration with fake native CLI, including baseline setup/check ref tampering).
 
 ## Git hooks in the model sandbox
 

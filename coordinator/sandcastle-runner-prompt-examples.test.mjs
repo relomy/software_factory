@@ -14,7 +14,7 @@ import {
   promptDirectory,
   resultExamples,
   runWithRealRunner,
-} from "./sandcastle-runner-prompt-example-fixtures.mjs";
+} from "./sandcastle-runner-prompt-example-fixtures.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 
 test("every phase prompt's result example is accepted through the real runner and coordinator, and its PR text reaches the run state", async () => {

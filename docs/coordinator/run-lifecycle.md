@@ -110,7 +110,7 @@ Hook-gate failures:
 Policy:
 
 - Implementation commits follow the repository's commit conventions and bypass no hook (no `--no-verify`, no `core.hooksPath` override).
-- One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `coordinator/check-correction.ts`, implemented by `checkCommitHooks` in `coordinator/hook-gate.mjs`). There is no per-phase gate. `rangeRejected(checks)` returns the correction request the checks and a detected bypass make (`{ findings }`), or null when the range is clean.
+- One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `coordinator/check-correction.ts`, implemented by `checkCommitHooks` in `coordinator/hook-gate.ts`). There is no per-phase gate. `rangeRejected(checks)` returns the correction request the checks and a detected bypass make (`{ findings }`), or null when the range is clean.
 - It runs on every head whose checks passed, before the head is pushed, reviewed or handed off. A head already verified clean is not re-run.
 - A repository with no executable hooks has nothing to bypass.
 

@@ -188,12 +188,6 @@
   "coordinator/fixtures/explore.mjs": {
     "typescript-only": 1
   },
-  "coordinator/hook-gate.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/hook-gate.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/independent-acceptance.mjs": {
     "typescript-only": 1
   },
@@ -333,9 +327,6 @@
   "coordinator/sandcastle-runner-phase-results.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/sandcastle-runner-prompt-example-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/sandcastle-runner-prompt-examples.test.mjs": {
     "typescript-only": 1
   },
@@ -358,12 +349,6 @@
     "typescript-only": 1
   },
   "coordinator/sandcastle-runner.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/source-git-guard.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/source-git-guard.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/source-git-seatbelt.test.mjs": {

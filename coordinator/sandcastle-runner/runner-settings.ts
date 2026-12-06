@@ -9,20 +9,20 @@ import {
   resolveModelSelection,
 } from "../model-selection.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
-import { openSourceGitGuard } from "../source-git-guard.mjs";
+import { openSourceGitGuard } from "../source-git-guard.ts";
 
 // One limit for every setup and check command, so a repo cannot tune it per command. The code that builds the runner
 // may set another with the `commandTimeoutMs` option (the CLI does not; tests do, to time out in milliseconds).
 const COMMAND_TIMEOUT_MS = 5 * 60 * 1000;
 
-// What the runner uses of the guard for the source checkout's git data (see source-git-guard.mjs): the mounts and env
+// What the runner uses of the guard for the source checkout's git data (see source-git-guard.ts): the mounts and env
 // its sandboxes get, and the guarded region around a phase.
 export interface SourceGitGuard {
   readOnlyMounts: unknown[];
   sandboxEnv: Record<string, string>;
   around: <T>(
     work: () => Promise<T>,
-    options: { onInformational?: unknown }
+    options: { onInformational?: (lines: string[]) => unknown }
   ) => Promise<T>;
 }
 

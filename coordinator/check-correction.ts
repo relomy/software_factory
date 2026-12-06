@@ -19,7 +19,7 @@ import {
   correctionRequest,
   runChecksAndAttribute,
 } from "./check-attribution.mjs";
-import type { checkCommitHooks } from "./hook-gate.mjs";
+import type { checkCommitHooks } from "./hook-gate.ts";
 
 export const MAX_CORRECTION_CYCLES = 2;
 

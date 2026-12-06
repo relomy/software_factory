@@ -12,7 +12,7 @@ import {
   type RunInputs,
   type RunRepositoryStart,
 } from "./execution-inputs.ts";
-import { checkCommitHooks } from "./hook-gate.mjs";
+import { checkCommitHooks } from "./hook-gate.ts";
 import { hostGit } from "./host-git.ts";
 import { createLangfuseObserver } from "./observation.mjs";
 import {

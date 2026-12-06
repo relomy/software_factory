@@ -40,7 +40,7 @@ interface BrowserReviewSettings {
   startupTimeoutMs: number;
 }
 
-// What the review runner reads of the source git guard, which `source-git-guard.mjs` leaves untyped.
+// What the review runner reads of the source git guard (`source-git-guard.ts`).
 interface SourceGitGuard {
   around<Result>(
     work: () => Promise<Result>,
