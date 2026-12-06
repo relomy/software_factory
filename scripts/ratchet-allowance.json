@@ -31,7 +31,6 @@
     "typescript-only": 1
   },
   "coordinator/check-correction.ts": {
-    "quality(no-object-parameters)": 1,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-call)": 1,
     "typescript(no-unsafe-member-access)": 4,
@@ -194,9 +193,6 @@
   "coordinator/explore-activity-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-context.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
@@ -313,9 +309,6 @@
   "coordinator/review-admission.ts": {
     "typescript(no-unsafe-argument)": 1,
     "typescript(no-unsafe-assignment)": 1
-  },
-  "coordinator/review-publication.ts": {
-    "quality(no-object-parameters)": 1
   },
   "coordinator/review-request.mjs": {
     "typescript-only": 1

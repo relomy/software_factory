@@ -4,6 +4,29 @@ const MAX_BYTES = 24 * 1024;
 const MAX_REFERENCE_BYTES = 8 * 1024;
 const MAX_CANDIDATES = 20;
 
+interface ExploreReference {
+  url: string;
+  status: string;
+  reason: string;
+  content?: unknown;
+}
+
+export interface ExploreContext {
+  scope: string;
+  references: ExploreReference[];
+  additionalOmissions: number;
+}
+
+export interface ReferenceLoadOptions {
+  repo: string;
+  head: string;
+  issue: { number?: unknown; body?: string | null };
+  comments: { body: string }[];
+  github: { getReference: (url: string) => Promise<unknown> };
+  bounded: (read: () => unknown) => unknown;
+  context: Pick<ExploreContext, "references" | "additionalOmissions">;
+}
+
 export async function loadExploreReferences({
   repo,
   head,
@@ -12,9 +35,9 @@ export async function loadExploreReferences({
   github,
   bounded,
   context,
-}) {
+}: ReferenceLoadOptions) {
   const seen = new Set([`https://github.com/${repo}/issues/${issue.number}`]);
-  const candidates = [];
+  const candidates: string[] = [];
   for (const text of [
     issue.body ?? "",
     ...comments.map((comment) => comment.body),
@@ -45,7 +68,7 @@ export async function loadExploreReferences({
   let attempts = 0;
   let bytes = 0;
   for (const url of candidates) {
-    const reference = {
+    const reference: ExploreReference = {
       url,
       status: "omitted",
       reason:
@@ -67,7 +90,7 @@ export async function loadExploreReferences({
     // unattended failure stops all further GitHub access, so such references are never fetched.
     const [, owner, name] = url.match(
       /^https:\/\/github\.com\/([^/]+)\/([^/]+)\//u
-    );
+    )!;
     if (`${owner}/${name}`.toLowerCase() !== repo.toLowerCase()) {
       reference.status = "out-of-scope";
       reference.reason =
@@ -103,7 +126,7 @@ export async function loadExploreReferences({
   }
 }
 
-export function exploreContextReport(context) {
+export function exploreContextReport(context: ExploreContext) {
   return (
     `\n\n### References read and context limitations\n\n${context.scope}\n\n` +
     (context.references

@@ -3,7 +3,10 @@
 import { join } from "node:path";
 import { lstatSync } from "node:fs";
 import { writePrivate } from "../private-files.ts";
-import { exploreContextReport } from "../explore-context.mjs";
+import {
+  type ExploreContext,
+  exploreContextReport,
+} from "../explore-context.ts";
 
 const EXPLORE_SECTIONS = {
   question: "Question and scope",
@@ -132,11 +135,11 @@ export function createExploreReports({
           )
           .join("\n\n")
       : "No material modified conditions were tested.") +
-    exploreContextReport(state.linkedContext);
+    exploreContextReport(state.linkedContext as ExploreContext);
   const renderDeadlineReport = (draft: ExploreOutput | undefined) =>
     draft
       ? renderReport(draft, "PARTIAL — deadline-terminated")
       : `<!-- software-factory-explore:${id} -->\n## Explore: failure — deadline-terminated\n\nRun: ${id}\nStarting revision: ${head}\nWriter: ${JSON.stringify(state.writerIdentity)}\n\nNo usable partial report was saved before the overall deadline. Investigation stopped; no findings or conclusion are established.` +
-        exploreContextReport(state.linkedContext);
+        exploreContextReport(state.linkedContext as ExploreContext);
   return { retainExperiments, renderReport, renderDeadlineReport };
 }
