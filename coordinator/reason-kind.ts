@@ -3,13 +3,20 @@
 // eligibility (`run-outcome-read.ts`), the run report words each one in an exhaustive switch
 // (`report/status-explanation.ts`), and retry text decides whether a retry line names each one (`retry-text.ts`,
 // held to it by `retry-reason-kinds.test.ts`), so a new kind fails typecheck until it is read, has a retry decision,
-// report wording and retry-text wording.
+// report wording and retry-text wording. A kind that is the factory's fault, not a human decision, is a `FaultKind`.
 export type ReasonKind =
-  | "question"
-  | "blocked"
-  | "correction-exhausted"
-  | "invalid-pr-text"
-  | "invalid-result";
+  "question" | "blocked" | "correction-exhausted" | "invalid-pr-text";
+
+/** What broke when a `failed` end names a fault: the model's result report was unusable after the resume
+ * (`invalid-result`), or a reviewer's pull request body was unusable (`invalid-pr-text`). Saved in the same
+ * `reasonKind` field and defined in GLOSSARY.md under "failed". A `failed` end from a thrown error names none. The run
+ * outcome reads it (`run-outcome-read.ts`); an implementation's unusable PR text is not a fault but a `needs-human`
+ * end of the same name, because a rerun can fix it. */
+export type FaultKind = "invalid-result" | "invalid-pr-text";
+
+/** A `needs-human` record saved before an unusable result ended `failed` can still name `invalid-result`. The run
+ * outcome reads it as the fault it was and retries it like a `failed` end (`run-outcome-read.ts`); nothing writes it. */
+export type SavedNeedsHumanFault = Extract<FaultKind, "invalid-result">;
 
 /** Why a `checks-failed` end ended, one per end, saved in the same `reasonKind` field and defined in GLOSSARY.md under
  * "checks-failed". `finish` requires one for every `checks-failed` end (`run-outcome.ts`), `checksFailedKind` decides

@@ -10,7 +10,7 @@ import type {
   RecoveryState,
 } from "./recovery-classification.ts";
 import type { ExecutionRecord } from "./execution-run.ts";
-import type { ChecksFailedKind, ReasonKind } from "./reason-kind.ts";
+import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import {
   checkFactsBasis,
   setupOnStartingCommit,
@@ -48,7 +48,7 @@ export interface RetryCandidate
   taskId?: string;
   runRepository?: { status?: string; currentHead?: string };
   request?: { comments?: unknown };
-  reasonKind?: ReasonKind | ChecksFailedKind;
+  reasonKind?: ReasonKind | ChecksFailedKind | FaultKind;
   runNumber?: number;
 }
 
@@ -69,7 +69,6 @@ const NEW_INPUT: Readonly<
   "pre-existing": "comment-or-tip",
   setup: "none",
   "invalid-pr-text": "none",
-  "invalid-result": "none",
   failed: "none",
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -162,8 +161,9 @@ export function retryProblem(
       "not-retryable",
       "The saved record has source changes or publication activity"
     );
-  // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text is
-  // a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached review, refused above.
+  // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text from
+  // the implementation is a model mistake a rerun can fix. A reviewer's is a `failed` end that reached review, refused
+  // above, as is an unreadable review.
   // A checks-failed record saved before reason kinds derives its basis from its check and setup facts. A saved setup
   // kind is still checked here: setup failed on the starting commit, which the head still is, before any implementation
   // completed.

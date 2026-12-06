@@ -16,7 +16,6 @@ const RETRY_BASIS: Readonly<Record<string, string | null>> = {
   blocked: "blocked",
   "correction-exhausted": null,
   "invalid-pr-text": "invalid-pr-text",
-  "invalid-result": "invalid-result",
 };
 
 const RETRY_TEXT_REASON = {
@@ -24,7 +23,6 @@ const RETRY_TEXT_REASON = {
   blocked: "blocked",
   "correction-exhausted": "unknown",
   "invalid-pr-text": "invalid-pr-text",
-  "invalid-result": "invalid-result",
 } satisfies Record<ReasonKind, ReasonKind | "unknown">;
 
 const runId = "123e4567-e89b-12d3-a456-426614174000";
@@ -75,21 +73,21 @@ test("a question or blocked retry without a new issue comment is refused for no 
     );
 });
 
-test("an unreadable result retries without a new issue comment and its retry line names it", () => {
+test("an unreadable result ended `failed`: it retries without a new issue comment and its retry line names the status basis", () => {
   const task = { input: { head: "b".repeat(40), comments: [] } };
-  assert.deepEqual(retryProblem(endedRecord("invalid-result"), { task }), {
-    basis: "invalid-result",
-  });
+  const unreadable = {
+    ...endedRecord("question"),
+    status: "failed",
+    reasonKind: "invalid-result" as const,
+  };
+  assert.deepEqual(retryProblem(unreadable, { task }), { basis: "failed" });
   const [line] = retryReportLines({
-    retryOf: { runId, status: "needs-human", reasonKind: "invalid-result" },
-    events: [{ type: "retry", basis: "invalid-result" }],
+    retryOf: { runId, status: "failed", reasonKind: "invalid-result" },
+    events: [{ type: "retry", basis: "failed" }],
     runNumber: 2,
     startingCommit: "a".repeat(40),
   });
-  assert.equal(
-    line,
-    `Retry of run ${runId} (ended needs-human/invalid-result)`
-  );
+  assert.equal(line, `Retry of run ${runId} (ended failed/failed)`);
 });
 
 test("invalid PR text from the implementation retries without a new issue comment; from a review it is refused", () => {

@@ -12,7 +12,6 @@ const runId = "123e4567-e89b-12d3-a456-426614174000";
 // The saved status and reason kind each basis fixture names.
 const ENDS: Record<string, Record<string, string>> = {
   question: { status: "needs-human", reasonKind: "question" },
-  "invalid-result": { status: "needs-human", reasonKind: "invalid-result" },
   failed: { status: "failed" },
   "correction-budget-spent": {
     status: "checks-failed",
@@ -201,7 +200,6 @@ test("a record that needs no new input routes to retry without a new comment", (
     { type: "operator-abandoned" },
   ];
   const cases: Array<[string, RetryCandidate, string]> = [
-    ["invalid-result", record("invalid-result"), "invalid-result"],
     ["failed", record("failed"), "failed"],
     // The source-git-guard stop: dk_results #296.
     [
@@ -258,7 +256,6 @@ test("a record whose end needs new issue input refuses without a new comment, an
 
 test("the cap of 3 runs refuses every new basis, and publication recovery still comes first", () => {
   for (const basis of [
-    "invalid-result",
     "failed",
     "correction-budget-spent",
     "unknown-failures",

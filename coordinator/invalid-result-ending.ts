@@ -18,7 +18,8 @@ interface InvalidResultEndingScope {
   task: { id: string };
 }
 
-// The phases whose result block, still invalid after the resume, ends the run without failing it (`invalid-result`).
+// The phases whose result block, still invalid after the resume, ends the run as a fault of the factory (`failed` with
+// `invalid-result`) without throwing: the git head is kept and checked first.
 const INVALID_RESULT_PHASES = new Set([
   "implementation",
   "correction",
@@ -35,8 +36,9 @@ export function makeInvalidResultEnding({
 }: InvalidResultEndingScope) {
   // The model's result report was unusable after the resume, so a human decides how to continue. The git head, when it
   // moved, is the only thing kept from the phase: it is checked, never corrected, pushed or published. The end is
-  // `invalid-result` after ordinary checks errors, which are recorded on the phase's entry (and shown in
-  // the report), because the model's unusable report, not the checks, is why a human decides.
+  // `failed` (`invalid-result`) after ordinary checks errors, which are recorded on the phase's entry (and shown in
+  // the report), because the model's unusable report, not the checks, is why the run stopped: the factory could not read
+  // it, which is a fault, not a decision for a human.
   const endOnInvalidResult = async (error: InvalidResultError) => {
     if (error.phase === "review") return await endOnUnreadableReview(error);
     if (error.head) {
@@ -62,7 +64,7 @@ export function makeInvalidResultEnding({
         await persist(statePath, state);
       }
     }
-    return await finish(statePath, state, "needs-human", {
+    return await finish(statePath, state, "failed", {
       reasonKind: "invalid-result",
       reason: invalidResultReason(error),
     });
@@ -70,8 +72,9 @@ export function makeInvalidResultEnding({
 
   // A review whose result report was unusable after the resume. The factory's own steps are done on the head the
   // checks passed on, so the end follows git alone: no reviewer commit, and the run still hands off for review
-  // (`human-review`, the PR left as it was); a reviewer commit, and nobody can tell whether the reviewer meant "done"
-  // or "question", so a human decides (`needs-human`, the commit kept local). Either way no final checks, push,
+  // (`human-review`, the PR left as it was, the fault flagged in the run record); a reviewer commit, and nobody can tell
+  // whether the reviewer meant "done" or "question", so the factory cannot continue (`failed`, the commit kept local,
+  // the operator is not asked a question). Either way no final checks, push,
   // PR edit, ready transition or usual review comment happens: they all need the verdict. The raw blocks reach the
   // PR only as the fenced, marker-safe comment of postUnparsedReview.
   const endOnUnreadableReview = async (error: InvalidResultError) => {
@@ -90,7 +93,7 @@ export function makeInvalidResultEnding({
     });
     const unreadableReview = { error: error.resultError, comment };
     if (reviewerCommit)
-      return await finish(statePath, state, "needs-human", {
+      return await finish(statePath, state, "failed", {
         reasonKind: "invalid-result",
         reason: invalidResultReason(error),
         unreadableReview,

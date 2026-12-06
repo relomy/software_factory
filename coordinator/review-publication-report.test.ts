@@ -76,7 +76,7 @@ test("unusable review PR text leaves the summary and unpushed commit in the repo
     prSummary: "Only one of the three fields.",
     summary,
   });
-  assert.equal(status, "needs-human");
+  assert.equal(status, "failed");
   assert.deepEqual(pushes, []);
   assert.deepEqual(comments, []);
   assert.ok(report.includes(summary), report);

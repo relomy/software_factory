@@ -9,6 +9,7 @@ import {
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
+import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 
@@ -36,6 +37,7 @@ export interface EndedRecord {
   reason?: string;
   error?: string;
   failedPhase?: string;
+  automaticRetries?: AutomaticRetry[];
   questions?: string[];
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;
@@ -116,6 +118,10 @@ export function describeEndedRun({
       (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
       null,
     note: unreadableReviewNote(state),
+    // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
+    automaticRetries: (state.automaticRetries ?? []).map(
+      ({ phase, attempt, cause }) => ({ phase, attempt, cause })
+    ),
     questions: state.questions ?? [],
     blocker: blockerOf(state) ?? null,
     evidence,

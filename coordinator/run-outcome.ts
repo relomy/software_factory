@@ -5,14 +5,14 @@ import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import { checksFailedKind } from "./checks-failed-kind.ts";
 import type { CheckFacts } from "./checks-failed-kind.ts";
-import type { ChecksFailedKind, ReasonKind } from "./reason-kind.ts";
+import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`), and so
- * does a `checks-failed` end (`ChecksFailedDetails`). */
+ * does a `checks-failed` end (`ChecksFailedDetails`). A `failed` end names one only for a fault (`FailedDetails`). */
 export interface EndDetails {
-  reasonKind?: ReasonKind | ChecksFailedKind;
+  reasonKind?: ReasonKind | ChecksFailedKind | FaultKind;
   // The phase whose output caused an `invalid-pr-text` end; a record saved before this field came from a review.
   reasonPhase?: "implementation" | "review";
   reason?: string;
@@ -33,12 +33,17 @@ export type NeedsHumanDetails = EndDetails & { reasonKind: ReasonKind };
 /** The details of a `checks-failed` end, which always names its reason kind. */
 export type ChecksFailedDetails = EndDetails & { reasonKind: ChecksFailedKind };
 
+/** The details of a `failed` end that is a fault of the factory (an unusable result or pull request body), which names
+ * its fault kind. A `failed` end from a thrown error names none. */
+export type FailedDetails = EndDetails & { reasonKind?: FaultKind };
+
 /** The status and details `finish` writes. A `needs-human` or `checks-failed` end without a reason kind is a typecheck
  * error, so it can never fall into a no-kind fallback, which is kept only for records saved before kinds existed. */
 export type RunEnd =
   | [status: "needs-human", details: NeedsHumanDetails]
   | [status: "checks-failed", details: ChecksFailedDetails]
-  | [status: "human-review" | "failed", details?: EndDetails];
+  | [status: "failed", details?: FailedDetails]
+  | [status: "human-review", details?: EndDetails];
 
 // The `needs-human` end of an implementation or correction that stopped for a human: `blocked` when it could not
 // proceed, or a `question` with the questions that need a decision. Either always writes `blocker` (`null` when the

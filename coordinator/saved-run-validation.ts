@@ -3,9 +3,11 @@
 // `unknown`. A parser returns a copy that keeps every other field of the record as it was, so the on-disk format is
 // unchanged and a run the coordinator wrote before still loads (no migration).
 
+import { isTransientCause, type AutomaticRetry } from "./transient-fault.ts";
 import {
   anything,
   count,
+  fail,
   fields,
   flag,
   list,
@@ -63,6 +65,20 @@ function historyEntry(value: unknown, at: string) {
     ...(entry.checksError === undefined
       ? {}
       : { checksError: text(entry.checksError, `${at}.checksError`) }),
+  };
+}
+
+// An automatic retry of a transient fault (ADR 0009): the phase and the attempt that failed, the cause, and when.
+function automaticRetry(value: unknown, at: string): AutomaticRetry {
+  const retry = fields(value, at);
+  return {
+    ...retry,
+    phase: text(retry.phase, `${at}.phase`),
+    attempt: count(retry.attempt, `${at}.attempt`),
+    cause: isTransientCause(retry.cause)
+      ? retry.cause
+      : fail(`${at}.cause`, "a transient cause"),
+    at: text(retry.at, `${at}.at`),
   };
 }
 
@@ -153,6 +169,15 @@ function savedRunRecord(value: unknown) {
     checkAttempts: list(run.checkAttempts, "checkAttempts", checkAttempt),
     events: list(run.events, "events", savedEvent),
     reviewedHeads: list(run.reviewedHeads, "reviewedHeads", reviewedHead),
+    ...(run.automaticRetries === undefined
+      ? {}
+      : {
+          automaticRetries: list(
+            run.automaticRetries,
+            "automaticRetries",
+            automaticRetry
+          ),
+        }),
     ...(run.currentPhase === undefined
       ? {}
       : { currentPhase: text(run.currentPhase, "currentPhase") }),

@@ -24,7 +24,7 @@ function invalidResultSummary({
 }) {
   const state = {
     taskId: "dry-run",
-    status: "needs-human",
+    status: "failed",
     reasonKind: "invalid-result",
     reason:
       "The implementation phase's <factory-result> block was still invalid after the resume: Unexpected token",
@@ -61,10 +61,10 @@ function invalidResultSummary({
   });
 }
 
-test("an invalid-result end exits 3, names the phase, the error and the invalid phase's evidence, and prints the preserve command", () => {
+test("an invalid-result end exits 1, names the phase, the error and the invalid phase's evidence, and prints the preserve command", () => {
   const head = "3".repeat(40);
   const summary = invalidResultSummary({ head });
-  assert.equal(exitCodeOf(readRunOutcome(summary)), 3);
+  assert.equal(exitCodeOf(readRunOutcome(summary)), 1);
   assert.equal(summary.phase, "implementation");
   assert.match(
     summary.error!,
@@ -106,7 +106,7 @@ function unreadableReviewSummary({
   const reviewed = "3".repeat(40);
   const state = {
     taskId: "dry-run",
-    status: head ? "needs-human" : "human-review",
+    status: head ? "failed" : "human-review",
     ...(head
       ? {
           reasonKind: "invalid-result",
@@ -153,10 +153,10 @@ function unreadableReviewSummary({
   });
 }
 
-test("an unreadable review with a reviewer commit exits 3, names the review phase, the error and its evidence, and prints the preserve command", () => {
+test("an unreadable review with a reviewer commit exits 1, names the review phase, the error and its evidence, and prints the preserve command", () => {
   const head = "5".repeat(40);
   const summary = unreadableReviewSummary({ head });
-  assert.equal(exitCodeOf(readRunOutcome(summary)), 3);
+  assert.equal(exitCodeOf(readRunOutcome(summary)), 1);
   assert.equal(summary.phase, "review");
   assert.match(
     summary.error!,

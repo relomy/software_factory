@@ -17,7 +17,7 @@ const setupFailure = {
 test("retry eligibility accepts the documented bases", () => {
   const cases: Case[] = [
     [record("needs-human", { reasonKind: "question" }), "question"],
-    [record("needs-human", { reasonKind: "invalid-result" }), "invalid-result"],
+    [record("failed", { reasonKind: "invalid-result" }), "failed"],
     [record("failed"), "failed"],
     ...(["correction-budget-spent", "unknown-failures"] as const).map(
       (reasonKind): Case => [
@@ -301,15 +301,15 @@ const refusalOnly = {
   },
 };
 
-test("a record that ended invalid-result or failed retries without new input", () => {
+test("a record that ended failed, with or without a fault kind, retries without new input", () => {
   for (const state of [
+    record("failed", { reasonKind: "invalid-result" }),
+    // Saved before faults ended `failed`: still retried without new input, on the same basis.
     record("needs-human", { reasonKind: "invalid-result" }),
     record("failed"),
   ])
     for (const task of [moved, commented, reportOnly, { input: {} }])
-      assert.deepEqual(retryProblem(state, { task }), {
-        basis: state.status === "failed" ? "failed" : "invalid-result",
-      });
+      assert.deepEqual(retryProblem(state, { task }), { basis: "failed" });
 });
 
 test("a correction-budget-spent or unknown-failures record needs a new issue comment, not a moved main tip", () => {
@@ -356,10 +356,8 @@ test("abandonment alone does not refuse a retry; the saved outcome decides", () 
     basis: "correction-budget-spent",
   });
   assert.deepEqual(
-    retryProblem(
-      record("needs-human", { reasonKind: "invalid-result", events })
-    ),
-    { basis: "invalid-result" }
+    retryProblem(record("failed", { reasonKind: "invalid-result", events })),
+    { basis: "failed" }
   );
   // Unconfirmed cleanup refuses first, abandoned or not.
   assert.equal(
@@ -391,7 +389,7 @@ test("a source-git-guard stop retries, while publication and review activity sti
 
 test("the cap of 3 runs holds for every basis, and a retried run that ended failed retries below it", () => {
   const records = [
-    record("needs-human", { reasonKind: "invalid-result" }),
+    record("failed", { reasonKind: "invalid-result" }),
     record("failed"),
     record("checks-failed", { reasonKind: "correction-budget-spent" }),
     record("checks-failed", { reasonKind: "unknown-failures" }),

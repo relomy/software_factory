@@ -14,6 +14,7 @@ import {
   type ReviewResult,
 } from "./phase-result.ts";
 import { assertModelSelection } from "./model-selection.ts";
+import { transientCauseOf } from "./transient-fault.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import type {
   HistoryEntry,
@@ -89,6 +90,59 @@ export function makePhaseExecution({
   async function phase(
     name: PhaseName,
     context: PhaseContext = {}
+  ): Promise<PhaseResult> {
+    // Where the phase starts: the attempt it will be and the head it works from, read before it can change either.
+    const attempt =
+      state.history.filter((entry) => entry.phase === name).length + 1;
+    const startHead = context.head ?? state.currentHead;
+    try {
+      return await runPhase(name, context);
+    } catch (error) {
+      const cause = await retryableFault(error, startHead);
+      if (!cause) throw error;
+      // The one automatic retry of a transient fault (ADR 0009): recorded first, the failed attempt and everything else
+      // kept, then the same phase with the same input. It starts no new run, so `runNumber` is untouched.
+      (state.automaticRetries ??= []).push({
+        phase: name,
+        attempt,
+        cause,
+        at: new Date().toISOString(),
+      });
+      await persist(statePath, state);
+      return await runPhase(name, context);
+    }
+  }
+
+  // The cause of a fault this run may retry once, else undefined: a transient cause (a closed list matched at its
+  // origin), no retry spent yet in this run, the run's abort (its deadline) not reached, and a task workspace the phase
+  // left as it found it, so repeating the phase repeats an idempotent step. A phase never writes to GitHub:
+  // publication, the review comment and the report are not phases, so they are never retried here.
+  async function retryableFault(error: unknown, startHead: string) {
+    const cause = transientCauseOf(error);
+    if (!cause || state.automaticRetries?.length || signal?.aborted)
+      return undefined;
+    return (await leftNothingBehind(startHead)) ? cause : undefined;
+  }
+
+  // Whether the run repository's task workspace holds nothing the failed phase made: its head is the phase's starting
+  // head and its worktree is clean. This reads the repository, never the thrown error, because only some error paths
+  // carry the model's work. A run with no run repository has no sandbox work to leave. A repository that cannot be
+  // inspected, or a run with no way to inspect it, is not known to be untouched.
+  async function leftNothingBehind(startHead: string) {
+    const repository = state.runRepository;
+    if (!repository) return true;
+    if (!options.inspectTaskWorkspace) return false;
+    try {
+      const { head, dirty } = await options.inspectTaskWorkspace(repository);
+      return head === startHead && !dirty;
+    } catch {
+      return false;
+    }
+  }
+
+  async function runPhase(
+    name: PhaseName,
+    context: PhaseContext
   ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;

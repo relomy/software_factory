@@ -60,7 +60,7 @@ test("missing pull request text leaves both review parts in the report", async (
     summary,
     details,
   });
-  assert.equal(status, "needs-human");
+  assert.equal(status, "failed");
   assert.deepEqual(comments, []);
   assert.ok(report.includes(labelledReview));
 });

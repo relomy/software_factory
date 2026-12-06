@@ -121,15 +121,15 @@ const rows: Row[] = [
     expected: CHECKS_FAILED,
     retry: NOT_RETRYABLE,
   },
-  ...(
-    ["question", "blocked", "invalid-pr-text", "invalid-result"] as const
-  ).map((reasonKind): Row => ({
-    name: `needs-human ${reasonKind}`,
-    record: { status: "needs-human", reasonKind },
-    outcome: { status: "needs-human", reasonKind },
-    expected: NEEDS_HUMAN,
-    retry: { retry: "eligible", basis: reasonKind },
-  })),
+  ...(["question", "blocked", "invalid-pr-text"] as const).map(
+    (reasonKind): Row => ({
+      name: `needs-human ${reasonKind}`,
+      record: { status: "needs-human", reasonKind },
+      outcome: { status: "needs-human", reasonKind },
+      expected: NEEDS_HUMAN,
+      retry: { retry: "eligible", basis: reasonKind },
+    })
+  ),
   {
     name: "needs-human correction-exhausted",
     record: { status: "needs-human", reasonKind: "correction-exhausted" },
@@ -137,16 +137,41 @@ const rows: Row[] = [
     expected: NEEDS_HUMAN,
     retry: NOT_RETRYABLE,
   },
+  // A factory fault ends `failed` (exit 1), never `needs-human`; the kind names the fault and the retry basis stays
+  // `failed`. A `needs-human` record that names `invalid-result` (saved before the fault status) reads as unknown.
+  ...(["invalid-result", "invalid-pr-text"] as const).map((faultKind): Row => ({
+    name: `failed ${faultKind}`,
+    record: { status: "failed", reasonKind: faultKind },
+    outcome: { status: "failed", faultKind },
+    expected: FAILED,
+    retry: { retry: "eligible", basis: "failed" },
+  })),
   {
-    name: "needs-human invalid-result with an unreadable review",
+    name: "failed invalid-result with an unreadable review",
     record: {
-      status: "needs-human",
+      status: "failed",
       reasonKind: "invalid-result",
       unreadableReview,
     },
+    outcome: { status: "failed", faultKind: "invalid-result" },
+    expected: FAILED,
+    retry: { retry: "eligible", basis: "failed" },
+  },
+  {
+    name: "failed with a reason kind that is not a fault kind",
+    record: { status: "failed", reasonKind: "question" },
+    outcome: { status: "failed" },
+    expected: FAILED,
+    retry: { retry: "eligible", basis: "failed" },
+  },
+  // Saved before faults ended `failed`: still read as an unusable result, and still retried without new input, on the
+  // basis a `failed` end has.
+  {
+    name: "needs-human invalid-result saved before the fault status",
+    record: { status: "needs-human", reasonKind: "invalid-result" },
     outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
-    retry: { retry: "eligible", basis: "invalid-result" },
+    retry: { retry: "eligible", basis: "failed" },
   },
   {
     name: "needs-human saved before reason kinds",

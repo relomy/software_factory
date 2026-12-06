@@ -33,7 +33,7 @@ function unreadableReviewState({
   const reviewed = "3".repeat(40);
   return {
     taskId: "review-task",
-    status: head ? "needs-human" : "human-review",
+    status: head ? "failed" : "human-review",
     ...(head
       ? {
           reasonKind: "invalid-result" as const,
@@ -145,7 +145,7 @@ test("an unreadable review on a PR that is not draft says it was left as it was"
   assert.doesNotMatch(body, /PR left draft/);
 });
 
-test("a needs-human unreadable review with a reviewer commit reports the commit, the PR left as it was, the comment and the commands", () => {
+test("a failed unreadable review with a reviewer commit reports the commit, the PR left as it was, the comment and the commands", () => {
   const head = "5".repeat(40);
   const { raw, error, ...state } = unreadableReviewState({ head });
   const body = buildRunReport(state);
@@ -185,7 +185,7 @@ test("a needs-human unreadable review with a reviewer commit reports the commit,
   );
 });
 
-test("a needs-human unreadable review with no PR says no comment was posted", () => {
+test("a failed unreadable review with no PR says no comment was posted", () => {
   const head = "5".repeat(40);
   const {
     raw,

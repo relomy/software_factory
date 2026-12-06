@@ -117,8 +117,13 @@ test("a retry of a checks-failed run names its basis; another status names only 
       "checks-failed/unknown-failures",
     ],
     [
+      { status: "failed", reasonKind: "invalid-result" },
+      "failed",
+      "failed/failed",
+    ],
+    [
       { status: "needs-human", reasonKind: "invalid-result" },
-      "invalid-result",
+      "failed",
       "needs-human/invalid-result",
     ],
     [
