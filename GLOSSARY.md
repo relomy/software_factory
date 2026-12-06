@@ -204,7 +204,7 @@ The deterministic checks fail in a way correction cannot or may not fix: only `p
 A record saved before these kinds has none, and retry derives its basis from its last check attempt and setup facts as before.
 
 **failed**:
-The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1.
+The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1. The publication failure category `workflow-files-need-human` means checks passed, but the commit changes `.github/workflows/`, which the unattended GitHub App cannot write. The commit is retained in the run repository; the issue report gives the ref and manual publish steps.
 
 **readiness-complete** and **triage**:
 Legacy terminal statuses carried only by old readiness records. No new run produces them; both remain readable and exit 0.

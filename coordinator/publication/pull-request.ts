@@ -8,6 +8,7 @@ import {
   runMarker,
   type PublishTask,
 } from "./pull-request-body.ts";
+import { WorkflowFilesNeedHuman } from "../workflow-files-need-human.ts";
 
 export interface PullRequest {
   number?: number;
@@ -38,6 +39,11 @@ interface PublicationRunRepository {
 }
 
 interface PublicationGit {
+  workflowFilesChanged: (request: {
+    startingCommit: string;
+    commit: string;
+    runRepository?: PublicationRunRepository;
+  }) => Promise<string[]>;
   remoteBranchSha: (request: {
     branch: string;
     runRepository?: PublicationRunRepository;
@@ -146,6 +152,13 @@ export async function publishDraftPullRequest({
     ...(recovery ? { recovery } : {}),
   };
   const setupCommands = state.executionConfig?.setupCommands ?? [];
+  const workflowFiles = await git.workflowFilesChanged({
+    startingCommit: state.startingCommit,
+    commit,
+    runRepository: state.runRepository,
+  });
+  if (workflowFiles.length > 0)
+    throw new WorkflowFilesNeedHuman(commit, workflowFiles);
   // Validation re-runs setup with the diff base the run's sandboxes saw (none when it cannot be determined).
   const runDiffBase = diffBaseOfSavedRun(state);
   const remoteSha = await git.remoteBranchSha({ branch, ...independent });

@@ -11,6 +11,10 @@ import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import {
+  WORKFLOW_FILES_NEED_HUMAN,
+  WorkflowFilesNeedHuman,
+} from "./workflow-files-need-human.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -243,7 +247,11 @@ export async function runFlow({
     }
     // finish() moves currentPhase to "finished"; keep the phase that failed.
     state.failedPhase = state.currentPhase;
-    if (state.currentPhase === "publication" || resumePublication)
+    // A workflow-file refusal pushed nothing and its report gives the manual steps, so publication needs no recovery.
+    if (error instanceof WorkflowFilesNeedHuman) {
+      state.failedStage = WORKFLOW_FILES_NEED_HUMAN;
+      state.publicationNeedsAttention = false;
+    } else if (state.currentPhase === "publication" || resumePublication)
       state.publicationNeedsAttention = true;
     await finish(statePath, state, "failed");
     throw error;
