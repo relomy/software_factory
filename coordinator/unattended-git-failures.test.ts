@@ -34,6 +34,7 @@ for (const [operation, termination, category, exit] of [
       const commit = git(repo, "rev-parse", "HEAD");
       const bin = join(root, "bin");
       const marker = join(root, "transport-count");
+      const diagnosticsDirectory = join(state, "diagnostics", "push-test");
       await mkdir(bin);
       await writeFile(
         join(bin, "git"),
@@ -43,6 +44,7 @@ const args = process.argv.slice(2);
 if (['push', 'ls-remote'].includes(args[0])) {
   require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called\\n');
   console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
+  console.error('Authorization: Bearer synthetic-writer-canary\\nhttps://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.log(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stdout');
   ${termination};
 }
@@ -56,6 +58,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         const publisher = createGitPublisher({
           repositoryPath: repo,
           access: session.access,
+          diagnosticsDirectory,
         });
         const invoke = () =>
           operation === "push"
@@ -70,7 +73,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         await assert.rejects(invoke(), (error: Error) => {
           assert.equal(
             error.message,
-            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? "; pre-push=absent; hook-exit=unknown; hook-signal=unknown" : ""}); no further GitHub calls permitted`
+            `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`
           );
           assert.equal(session.access.signal.reason, error);
           assert.equal(error.cause, undefined);
@@ -81,6 +84,15 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
           );
           return true;
         });
+        if (operation === "push") {
+          const output = await readFile(
+            join(diagnosticsDirectory, "push-output-tail.log"),
+            "utf8"
+          );
+          assert.match(output, /Authorization: \[REDACTED\]/u);
+          assert.match(output, /https:\/\/\[REDACTED\]@github\.com/u);
+          assert.doesNotMatch(output, /synthetic|password|Bearer/u);
+        }
         await assert.rejects(session.gh(["pr", "view"]), /stopped/);
         await assert.rejects(invoke(), /stopped/);
         assert.equal(calls, 0);

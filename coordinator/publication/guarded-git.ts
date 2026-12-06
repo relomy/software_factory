@@ -25,6 +25,7 @@ interface GitFailure {
   code?: unknown;
   reason?: string;
   hookOutputPath?: string;
+  stderrOutputPath?: string;
   prePush?: string;
 }
 
@@ -80,7 +81,7 @@ export function createGuardedGit({
       ...access?.env,
     });
     try {
-      if (args[0] === "push" && access && transport !== "validated-push")
+      if (args[0] === "push" && access)
         return (await runObservedPush({
           args,
           cwd,
@@ -107,14 +108,17 @@ export function createGuardedGit({
           }[(error as GitFailure)?.code as string] ??
           (exit !== "unknown" ? "process-exit" : "command-failure");
         const reason =
-          args[0] === "push" && transport !== "validated-push"
+          args[0] === "push"
             ? (error as GitFailure).reason
             : gitFailureReason(error);
         const diagnostics = (error as GitFailure).hookOutputPath
           ? `; hook-output=${(error as GitFailure).hookOutputPath}`
           : "";
+        const stderrDiagnostics = (error as GitFailure).stderrOutputPath
+          ? `; push-output=${(error as GitFailure).stderrOutputPath}`
+          : "";
         throw access.reject(
-          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${(error as GitFailure).prePush ? `; pre-push=${(error as GitFailure).prePush}` : ""}${diagnostics}`
+          `${reason ? `${reason}; ` : ""}git ${args[0]}; category=${category}; exit=${exit}${(error as GitFailure).prePush ? `; pre-push=${(error as GitFailure).prePush}` : ""}${stderrDiagnostics}${diagnostics}`
         );
       }
       if (transport === "validated-push")

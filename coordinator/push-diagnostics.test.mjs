@@ -6,9 +6,11 @@ import { createServer } from "node:http";
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +23,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 
 const TAIL_FILE = "push-hook-output-tail.log";
+const STDERR_TAIL_FILE = "push-output-tail.log";
 const TOKEN_BODY = "AbCdEfGhIjKlMnOpQrStUvWz0123456789";
 const TOKEN = `ghp_${TOKEN_BODY}`;
 
@@ -61,9 +64,9 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
         mode: 0o700,
       });
     const diagnosticsDirectory = join(root, "diagnostics", "task");
-    const push = (url = remote, env = {}) =>
+    const push = (url = remote, env = {}, options = []) =>
       runObservedPush({
-        args: ["push", url, "HEAD:refs/heads/factory/diagnostic"],
+        args: ["push", ...options, url, "HEAD:refs/heads/factory/diagnostic"],
         cwd: repo,
         env: {
           ...process.env,
@@ -73,7 +76,7 @@ async function pushFixture({ prePush, preReceive } = {}, body) {
         },
         diagnosticsDirectory,
       });
-    await body({ push, diagnosticsDirectory });
+    await body({ push, diagnosticsDirectory, repo, remote, root });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -198,11 +201,11 @@ test("a rejected credential is named when Git reports authentication failure", (
     })
   ));
 
-test("a failed push whose hook passed leaves no output tail file", () =>
+test("a failed push whose hook passed keeps only the redacted stderr tail", () =>
   pushFixture(
     {
       prePush: nodeHook("hook ran fine\n", 0),
-      preReceive: "#!/bin/sh\necho 'rejected by policy' >&2\nexit 1\n",
+      preReceive: `#!/bin/sh\necho 'rejected by policy ${TOKEN}' >&2\nexit 1\n`,
     },
     async ({ push, diagnosticsDirectory }) => {
       const error = await failure(push());
@@ -210,6 +213,30 @@ test("a failed push whose hook passed leaves no output tail file", () =>
       await assert.rejects(readFile(join(diagnosticsDirectory, TAIL_FILE)), {
         code: "ENOENT",
       });
+      assert.equal(
+        error.stderrOutputPath,
+        join(diagnosticsDirectory, STDERR_TAIL_FILE)
+      );
+      const output = await readFile(error.stderrOutputPath, "utf8");
+      assert.match(output, /rejected by policy \[REDACTED\]/u);
+      assertNoFragment(output);
+    }
+  ));
+
+test("a rejected push retains redacted bounded Git stderr", () =>
+  pushFixture(
+    {
+      prePush: nodeHook("", 0),
+      preReceive: `#!/bin/sh\necho 'remote: rejected ${TOKEN} https://user:password@example.invalid/path' >&2\nexit 1\n`,
+    },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.stderrOutputPath, "utf8");
+      assert.ok(Buffer.byteLength(output) <= 8192);
+      assert.match(output, /remote: rejected/u);
+      assert.ok(!output.includes(TOKEN));
+      assert.ok(!output.includes("user:password@"));
+      assert.match(output, /https:\/\/\[REDACTED\]@example\.invalid/u);
     }
   ));
 
@@ -257,3 +284,102 @@ test("GitHub's refusal of the token's access is a credential rejection", () =>
     ),
     "credential rejection"
   ));
+
+test("a successful observed push returns porcelain stdout", () =>
+  pushFixture({}, async ({ push }) => {
+    const result = await push(undefined, {}, ["--porcelain"]);
+    assert.match(result.stdout, /refs\/heads\/factory\/diagnostic/u);
+  }));
+
+test("a rejected push stores no installation token or credential URL", () => {
+  const installation = `ghs_${TOKEN_BODY}`;
+  const credentialUrl = `https://x-access-token:${installation}@github.com/example/fixture.git`;
+  const lines = [
+    `remote: token ${installation}`,
+    `remote: fatal: unable to access '${credentialUrl}/': denied`,
+    `Authorization: Bearer opaque-header-secret https://user:url-secret@github.com/example/fixture.git`,
+  ];
+  return pushFixture(
+    {
+      prePush: nodeHook("", 0),
+      preReceive: nodeHook(`${lines.join("\n")}\n`, 1),
+    },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.stderrOutputPath, "utf8");
+      assert.match(output, /fatal: unable to access/u);
+      assert.match(output, /Authorization: \[REDACTED\]/u);
+      assertNoFragment(output);
+      for (const secret of [
+        "ghs_",
+        "x-access-token",
+        "opaque-header-secret",
+        "Bearer",
+        "url-secret",
+      ])
+        assert.ok(!output.includes(secret), `${secret} survived`);
+    }
+  );
+});
+
+test("each push attempt removes an earlier attempt's output tails", () =>
+  pushFixture(
+    { prePush: nodeHook("hook rejected\n", 1) },
+    async ({ push, diagnosticsDirectory, repo }) => {
+      const error = await failure(push());
+      assert.ok(error.hookOutputPath);
+      assert.ok(error.stderrOutputPath);
+      await writeFile(join(repo, ".hooks", "pre-push"), nodeHook("", 0), {
+        mode: 0o700,
+      });
+      await push();
+      assert.deepEqual(await readdir(diagnosticsDirectory), []);
+    }
+  ));
+
+test("removing an earlier output tail does not follow a symlink", () =>
+  pushFixture({}, async ({ push, diagnosticsDirectory, root }) => {
+    const target = join(root, "outside.log");
+    await writeFile(target, "keep me");
+    await mkdir(diagnosticsDirectory, { recursive: true });
+    await symlink(target, join(diagnosticsDirectory, STDERR_TAIL_FILE));
+    await symlink(target, join(diagnosticsDirectory, TAIL_FILE));
+    await push();
+    assert.deepEqual(await readdir(diagnosticsDirectory), []);
+    assert.equal(await readFile(target, "utf8"), "keep me");
+  }));
+
+test("push stdout beyond execFile's 1 MiB default buffer fails the push", async () => {
+  const marker = "stdout-marker-";
+  await pushFixture({}, async ({ push, diagnosticsDirectory, root }) => {
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    await writeFile(
+      join(bin, "git"),
+      `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === "push") {
+  process.stderr.write("fixture stderr\\n");
+  process.stdout.write(${JSON.stringify(marker)}.repeat(${Math.ceil((1024 * 1024 + 1) / marker.length)}), () => process.exit(0));
+} else {
+  const { spawnSync } = require("node:child_process");
+  process.exit(spawnSync("/usr/bin/git", args, { stdio: "inherit" }).status ?? 1);
+}
+`,
+      { mode: 0o700 }
+    );
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous}`;
+    try {
+      const error = await failure(push());
+      assert.equal(error.code, undefined);
+      assert.ok(!error.message.includes(marker));
+      assert.deepEqual(await readdir(diagnosticsDirectory), [STDERR_TAIL_FILE]);
+      const output = await readFile(error.stderrOutputPath, "utf8");
+      assert.match(output, /fixture stderr/u);
+      assert.ok(!output.includes(marker));
+    } finally {
+      process.env.PATH = previous;
+    }
+  });
+});

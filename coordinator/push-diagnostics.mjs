@@ -16,6 +16,9 @@ import { gitChildEnv } from "./git-env.ts";
 import {
   createOutputTail,
   failureReason,
+  PUSH_OUTPUT_TAIL,
+  removeOutputTails,
+  writePrivateOutputTail,
   writeHookOutputTail,
 } from "./push-output.ts";
 
@@ -25,6 +28,8 @@ const supervisor = fileURLToPath(
   new URL("./push-hook-supervisor.ts", import.meta.url)
 );
 const unknown = "hook-exit=unknown; hook-signal=unknown";
+// execFile's default maxBuffer, which bounded push stdout before pushes were observed here.
+const STDOUT_LIMIT = 1024 * 1024;
 
 // Only unattended pushes use this adapter. The private pipe contains a bounded
 // protocol, never Git trace; ordinary push output is retained only on failure.
@@ -37,6 +42,7 @@ export async function runObservedPush({
   let directory;
   let prePush = `unknown; ${unknown}`;
   try {
+    await removeOutputTails(diagnosticsDirectory);
     const { stdout } = await execFileAsync(
       "git",
       ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
@@ -91,14 +97,34 @@ export async function runObservedPush({
     let wire = "";
     let oversized = false;
     const outputTail = createOutputTail();
+    const stderrTail = createOutputTail();
+    // Stdout is returned to the caller only on success (porcelain status lines); it is never written to a file or a message.
+    const stdoutChunks = [];
+    let stdoutLength = 0;
+    let stdoutOverflow = false;
     const result = await new Promise((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
         env: gitChildEnv(childEnv),
         stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
-      child.stdout.on("data", outputTail.retain);
-      child.stderr.on("data", outputTail.retain);
+      child.stdout.on("data", (chunk) => {
+        outputTail.retain(chunk);
+        if (stdoutOverflow) return;
+        stdoutLength += chunk.length;
+        if (stdoutLength > STDOUT_LIMIT) {
+          // Like execFile's maxBuffer: stop the push and fail it.
+          stdoutOverflow = true;
+          stdoutChunks.length = 0;
+          child.kill();
+          return;
+        }
+        stdoutChunks.push(chunk);
+      });
+      child.stderr.on("data", (chunk) => {
+        outputTail.retain(chunk);
+        stderrTail.retain(chunk);
+      });
       child.stdio[3].on("data", (chunk) => {
         if (oversized) return;
         if (wire.length + chunk.length > 128) {
@@ -128,28 +154,38 @@ export async function runObservedPush({
         prePush = `completed; hook-exit=unknown; hook-signal=${wire.slice(15).trim()}`;
       else if (oversized || wire !== "") prePush = `unknown; ${unknown}`;
     }
-    const failed = result.code !== 0 || result.signal;
+    const failed = result.code !== 0 || result.signal || stdoutOverflow;
     if (failed) {
       const hookFailed =
         /completed; hook-exit=(?:[1-9]\d*|unknown); hook-signal=(?:none|terminated|killed|interrupted|other)/u.test(
           prePush
         );
-      // The retained tail is hook output (#339). A push that failed after its hook passed leaves transport output unretained.
+      // Two tails, both redacted before the 8 KiB cap. Git's stderr tail is kept for every failed push (#797), so a
+      // transport, authentication or remote rejection keeps its cause. The combined stdout and stderr tail is kept
+      // as the hook tail only when the pre-push hook failed (#339), because then the hook's own output explains it.
       const hookOutputPath = hookFailed
         ? await writeHookOutputTail(
             diagnosticsDirectory,
             outputTail.redacted(env)
           )
         : undefined;
+      const stderrOutputPath = await writePrivateOutputTail(
+        diagnosticsDirectory,
+        PUSH_OUTPUT_TAIL,
+        stderrTail.redacted(env)
+      );
       throw Object.assign(new Error("Git push failed"), {
-        code: result.code,
+        code: stdoutOverflow
+          ? "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+          : result.code,
         signal: result.signal,
         prePush,
         hookOutputPath,
+        stderrOutputPath,
         reason: hookFailed ? "hook failure" : failureReason(outputTail.text()),
       });
     }
-    return { prePush };
+    return { prePush, stdout: Buffer.concat(stdoutChunks).toString() };
   } catch (error) {
     // Never retain command errors, arguments, paths, output or a raw cause.
     const code =
@@ -162,6 +198,7 @@ export async function runObservedPush({
       code,
       prePush,
       hookOutputPath: error.hookOutputPath,
+      stderrOutputPath: error.stderrOutputPath,
       reason: error.reason,
     });
   } finally {
