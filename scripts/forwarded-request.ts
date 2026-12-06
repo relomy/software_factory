@@ -5,9 +5,14 @@
 import { appendFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openWriterSession } from "../coordinator/cli.ts";
+import { defaultStateDirectory } from "../coordinator/engine.ts";
+import { createGhRunner } from "../coordinator/gh.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { APP_NOT_INSTALLED } from "../coordinator/writer-access.ts";
+import {
+  APP_NOT_INSTALLED,
+  openWriterSession,
+  type WriterSession,
+} from "../coordinator/writer-session.ts";
 import {
   createMissingCheckout,
   fetchFailureMessage,
@@ -22,6 +27,12 @@ export {
   prepareSourceCheckout,
   standardCheckoutPath,
 };
+
+// Opens the receiver's writer session; the production one passes the production ports (`gh`, `fetch`, state directory).
+export type OpenForwardedSession = (
+  args: string[],
+  options: { forwardedRequest: true }
+) => Promise<WriterSession>;
 
 const operator = "relomy";
 const OPERATIONS = new Set(["implement", "explore", "review"]);
@@ -157,7 +168,7 @@ export async function prepareForwardedRequest(
     FORWARDED_APP_SLUG: slug,
     FACTORY_CODEX_HOME: codexHome,
   }: NodeJS.ProcessEnv,
-  openSession: typeof openWriterSession,
+  openSession: OpenForwardedSession,
   prepare = prepareSourceCheckout
 ) {
   requestLabel(repository, operation);
@@ -204,8 +215,8 @@ export async function prepareForwardedRequest(
       });
     throw error;
   }
-  const { gh, access, app: appSession } = session;
-  if (!gh || !access)
+  const { gh, gitAccess: access, app: appSession } = session;
+  if (!access)
     throw new Error("Forwarded requests require an unattended writer");
   if (appSession?.repository !== repository)
     throw new Error(
@@ -227,7 +238,7 @@ export async function prepareForwardedRequest(
 // its reason there on one line and is returned, so the step and the run fail. Returns undefined otherwise.
 export async function runForwardedRequestStep(
   env: NodeJS.ProcessEnv,
-  openSession: typeof openWriterSession,
+  openSession: OpenForwardedSession,
   prepare = prepareSourceCheckout
 ) {
   const { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = env;
@@ -266,7 +277,14 @@ if (
   process.argv[1] &&
   realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  runForwardedRequestStep(process.env, openWriterSession).then((refusal) => {
+  runForwardedRequestStep(process.env, (args, options) =>
+    openWriterSession(args, {
+      ...options,
+      gh: createGhRunner(),
+      fetch: globalThis.fetch,
+      stateDirectory: defaultStateDirectory(),
+    })
+  ).then((refusal) => {
     if (refusal === undefined) return;
     console.error(refusal);
     process.exitCode = 1;

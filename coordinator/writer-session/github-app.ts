@@ -1,7 +1,7 @@
 // The GitHub App writer source: on the host, sign a short-lived RS256 App JWT with `node:crypto`, look up the App's
 // installation on the run's one repository, and exchange the JWT for an installation token scoped to that
 // repository and the operation's permissions, then read the App bot's user id. Private to
-// `coordinator/writer-access.ts`.
+// `coordinator/writer-session.ts`.
 // No token, JWT, key or response text ever enters an error: failures name only a stage, a closed reason and GitHub's
 // request ID.
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
@@ -275,7 +275,7 @@ export async function mintInstallationToken({
     token,
     expiresAt,
     repository,
-    identity: { mode: "github-app", login },
+    identity: { mode: "github-app" as const, login },
     slug,
     botId,
     // The installation the token came from, as an Actions policy's actors name it (`scripts/onboard/policy.ts`).

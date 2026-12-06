@@ -56,7 +56,7 @@ const IDENTITY = [
 // The publisher reports the result of the hook executed in the sandbox. The hook checks its
 // checkout against the ref update on stdin and forwards the exit status of the fixture tests.
 //   git(cwd, ...args) -> trimmed stdout, throwing on a non-zero exit
-//   createPublisher({ repositoryPath, remote, diagnosticsDirectory }) -> the publication git effect
+//   createPublisher({ repositoryPath, remote, diagnosticsDirectory, secrets }) -> the publication git effect
 export async function runIndependentAcceptance({
   sourcePath,
   directory,
@@ -112,6 +112,8 @@ export async function runIndependentAcceptance({
       repositoryPath: sourcePath,
       remote,
       diagnosticsDirectory,
+      // The harness pushes to a local bare remote with no writer credential, so there is nothing to redact.
+      secrets: () => [],
     });
     const call = {
       branch: name === "approved" ? branch : rejectedBranch,

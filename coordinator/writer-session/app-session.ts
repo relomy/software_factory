@@ -1,28 +1,37 @@
+// The GitHub App writer session: validate an unattended request before any GitHub access, mint the one installation
+// token of the process and bind it to a guarded `gh` runner and guarded git access. Private to
+// `coordinator/writer-session.ts`.
 import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import type { Gh } from "./cli-dependencies.ts";
-import { hostGit, repositorySlug } from "./host-git.ts";
+import type { Gh } from "../cli-dependencies.ts";
+import { hostGit, repositorySlug } from "../host-git.ts";
 import {
   isMissingActivityLabel,
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
   safeApiOperation,
-} from "./writer-failure.ts";
-import { isSandboxReadable } from "./writer-access/sandbox-read-roots.ts";
+} from "../writer-failure.ts";
+import { isSandboxReadable } from "./sandbox-read-roots.ts";
 import {
-  APP_NOT_INSTALLED,
-  githubAppSettings,
   mintInstallationToken,
   parseAppKey,
   type Fetch,
-  type GithubAppFlags,
-} from "./writer-access/github-app.ts";
+  type GithubAppSettings,
+} from "./github-app.ts";
+import type { WriterSession } from "./types.ts";
 
-export { isSandboxReadable };
-// The onboarding command's read-only installation lookup (`scripts/onboard.ts`) mints through the same code.
-export { APP_NOT_INSTALLED, mintInstallationToken, parseAppKey };
+export const WRITER_FLAG_NAMES = {
+  keyFile: "--writer-app-key-file",
+  clientId: "--writer-app-client-id",
+  slug: "--writer-app-slug",
+} as const;
+
+export function secretsOf(token: string) {
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return [token, `Basic ${basic}`, `x-access-token:${token}`];
+}
 
 function assertGitAuth(repositoryPath: string) {
   // GIT_CONFIG redirects `git config` itself, hiding the transport repository's config.
@@ -48,92 +57,23 @@ function assertGitAuth(repositoryPath: string) {
     );
 }
 
-const WRITER_FLAGS: Record<string, keyof GithubAppFlags> = {
-  __proto__: null as never,
-  "--writer-app-key-file": "keyFile",
-  "--writer-app-client-id": "clientId",
-  "--writer-app-slug": "slug",
-};
+const privateOwned = (info: { mode: number; uid: number }) =>
+  !(info.mode & 0o077) && (!process.getuid || info.uid === process.getuid());
 
-// Consume host authentication flags before command parsing. Neither the key path nor the token belongs in
-// runner options, saved execution configuration, or workflow environment variables. Unattended execution writes as
-// the GitHub App (whose API requires an injected `fetch`); attended execution takes no writer flags and keeps
-// `FACTORY_WRITER_TOKEN` or the operator's `gh` login.
-/**
- * `refresh` is the checkout refresh's read-only session (`openRefreshSession`): `args` hold no command, and the
- * permissions are Contents read only. No command line reaches it.
- */
-export interface WriterAccessOptions {
-  gh: Gh;
-  stateDirectory: string;
-  preflight?: ((args: string[]) => void) | undefined;
-  fetch?: Fetch | undefined;
-  forwardedRequest?: boolean | undefined;
-  refresh?: boolean | undefined;
-}
-
-export async function writerAccess(
+// Reads the App key file after the location and ownership checks; every refusal precedes any GitHub call.
+async function readKeyFile(
+  file: string,
   args: string[],
-  {
-    gh,
-    stateDirectory,
-    preflight,
-    fetch,
-    forwardedRequest,
-    refresh,
-  }: WriterAccessOptions
+  stateDirectory: string
 ) {
-  let unattended = false;
-  const flags: GithubAppFlags = {};
-  const remaining: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const name = WRITER_FLAGS[args[i] as string];
-    if (args[i] === "--unattended") unattended = true;
-    else if (name) {
-      flags[name] = args[++i];
-      if (!flags[name] || flags[name].startsWith("--"))
-        throw new Error(`${args[i - 1]} requires a value`);
-    } else remaining.push(args[i]!);
-  }
-  preflight?.(remaining);
-  const app = githubAppSettings(flags, args[0], unattended, {
-    forwardedRequest,
-    refresh,
-  });
-  if (app && !fetch)
-    throw new Error("The GitHub App writer requires an injected fetch");
-  if (!unattended) return { args: remaining };
-  if (!refresh && !["run", "review", "explore"].includes(args[0]!))
-    throw new Error(
-      "Writer credential flags apply only to run, review and explore"
-    );
-  if (!app)
-    throw new Error(
-      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
-    );
-  const file = app.keyFile;
-  if (!args.includes("--repo"))
-    throw new Error("The GitHub App writer requires --repo");
-  for (const flag of [
-    "--repo",
-    "--state-dir",
-    "--codex-home",
-    ...Object.keys(WRITER_FLAGS),
-  ])
-    if (args.filter((arg: string) => arg === flag).length > 1)
-      throw new Error(
-        `Duplicate ${flag} is not allowed with writer credential flags`
-      );
+  const value = (flag: string) => args[args.indexOf(flag) + 1]!;
   const path = await realpath(file);
   const entry = await lstat(file);
   const parent = await stat(dirname(path));
-  const privateOwned = (info: { mode: number; uid: number }) =>
-    !(info.mode & 0o077) && (!process.getuid || info.uid === process.getuid());
   if (!entry.isFile() || entry.isSymbolicLink() || !privateOwned(parent))
     throw new Error(
       "Writer App key file and parent must be owner-only and operator-owned; no symlinks"
     );
-  const value = (flag: string) => args[args.indexOf(flag) + 1]!;
   if (
     await isSandboxReadable(path, [
       stateDirectory,
@@ -149,20 +89,63 @@ export async function writerAccess(
     file,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
   );
-  let text: string;
   try {
     const info = await handle.stat();
     if (!info.isFile() || !privateOwned(info) || !(info.mode & 0o400))
       throw new Error(
         "Writer App key file must be readable, owner-only and operator-owned"
       );
-    text = await handle.readFile("utf8");
+    return await handle.readFile("utf8");
   } finally {
     await handle.close();
   }
-  const key = parseAppKey(text);
-  assertGitAuth(resolve(value("--repo")));
-  const url = hostGit(resolve(value("--repo")), "remote", "get-url", "origin");
+}
+
+export interface AppSessionInput {
+  /** The command line as given, with the writer flags. */
+  args: string[];
+  /** The command line with the writer flags consumed. */
+  remaining: string[];
+  app: GithubAppSettings | undefined;
+  refresh: boolean | undefined;
+  gh: Gh;
+  fetch: Fetch;
+  stateDirectory: string;
+}
+
+export async function openAppSession({
+  args,
+  remaining,
+  app,
+  refresh,
+  gh,
+  fetch,
+  stateDirectory,
+}: AppSessionInput): Promise<WriterSession> {
+  if (!refresh && !["run", "review", "explore"].includes(args[0]!))
+    throw new Error(
+      "Writer credential flags apply only to run, review and explore"
+    );
+  if (!app)
+    throw new Error(
+      "--unattended requires --writer-app-key-file, --writer-app-client-id and --writer-app-slug"
+    );
+  if (!args.includes("--repo"))
+    throw new Error("The GitHub App writer requires --repo");
+  for (const flag of [
+    "--repo",
+    "--state-dir",
+    "--codex-home",
+    ...Object.values(WRITER_FLAG_NAMES),
+  ])
+    if (args.filter((arg: string) => arg === flag).length > 1)
+      throw new Error(
+        `Duplicate ${flag} is not allowed with writer credential flags`
+      );
+  const repo = resolve(args[args.indexOf("--repo") + 1]!);
+  const key = parseAppKey(await readKeyFile(app.keyFile, args, stateDirectory));
+  assertGitAuth(repo);
+  const url = hostGit(repo, "remote", "get-url", "origin");
   if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url.trim()))
     throw new Error(
       "Unattended access requires an HTTPS github.com origin without embedded credentials"
@@ -171,8 +154,8 @@ export async function writerAccess(
   const minted = await mintInstallationToken({
     key,
     settings: app,
-    repository: repositorySlug(resolve(value("--repo")))!,
-    fetch: fetch!,
+    repository: repositorySlug(repo)!,
+    fetch,
   });
   const { token } = minted;
   let stopped = false;
@@ -193,7 +176,7 @@ export async function writerAccess(
       }
     }
   };
-  const reject = (detail: unknown) => {
+  const reject = (detail?: unknown) => {
     stopped = true;
     const safeDetail = typeof detail === "string" ? detail : "";
     const message =
@@ -219,8 +202,8 @@ export async function writerAccess(
     controller.abort(error);
     return error;
   };
-  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
-  const access = {
+  const [, header] = secretsOf(token);
+  const gitAccess = {
     assertActive,
     reject,
     signal: controller.signal,
@@ -239,30 +222,30 @@ export async function writerAccess(
       GIT_CONFIG_KEY_1: "http.extraHeader",
       GIT_CONFIG_VALUE_1: "",
       GIT_CONFIG_KEY_2: "http.https://github.com/.extraHeader",
-      GIT_CONFIG_VALUE_2: `Authorization: Basic ${basic}`,
+      GIT_CONFIG_VALUE_2: `Authorization: ${header}`,
       GIT_CONFIG_KEY_3: "http.followRedirects",
       GIT_CONFIG_VALUE_3: "false",
     },
   };
   return {
     args: remaining,
-    env: { FACTORY_WRITER_TOKEN: token },
-    access,
-    strictIdentity: true,
-    identity: minted.identity,
+    mode: "github-app",
+    identity: () => Promise.resolve(minted.identity),
+    gitAccess,
     // The verified scope and bot attribution.
     app: {
       repository: minted.repository,
       slug: minted.slug,
       botId: minted.botId,
     },
+    secrets: () => secretsOf(token),
     gh: async (
-      commandArgs: string[],
-      { operation: label, activityLabel, ...options }: Parameters<Gh>[1] = {}
+      commandArgs,
+      { operation: label, activityLabel, ...options } = {}
     ) => {
       assertActive();
       try {
-        const result = await gh(commandArgs, {
+        return await gh(commandArgs, {
           ...options,
           env: {
             ...options.env,
@@ -275,7 +258,6 @@ export async function writerAccess(
             GITHUB_ENTERPRISE_TOKEN: "",
           },
         });
-        return result;
       } catch (error) {
         // Only allowlisted metadata crosses this boundary: no raw error, output,
         // endpoint, argument, credential or path is retained, even as a cause.

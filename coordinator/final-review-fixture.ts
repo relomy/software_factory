@@ -127,7 +127,10 @@ export function options(work: string, tracker: FakeTracker, report?: unknown) {
   return {
     coordinatorIdentity,
     startFromMain: { repositoryPath: work },
-    publication: { git: createGitPublisher({ repositoryPath: work }), tracker },
+    publication: {
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+      tracker,
+    },
     ...(report ? { report } : {}),
   };
 }

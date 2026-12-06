@@ -10,7 +10,7 @@ import {
   fakeGithubApp,
   type FakeGithubAppOptions,
 } from "../coordinator/github-app-fake.ts";
-import { privateDirectory } from "../coordinator/writer-access-fixtures.ts";
+import { privateDirectory } from "../coordinator/writer-session-fixtures.ts";
 import {
   forwarderState,
   HEAD,

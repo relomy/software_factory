@@ -161,8 +161,9 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
       const publisher = createGitPublisher({
+        secrets: () => [],
         repositoryPath: repo,
-        access: session.access,
+        access: session.gitAccess,
         diagnosticsDirectory: join(state, "diagnostics", "push-test"),
       });
       const invoke = (): Promise<{ branch: string; prePush?: string }> =>
@@ -221,7 +222,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
               );
             } else assert.doesNotMatch(error.message, /hook-output=/u);
             assert.equal(error.cause, undefined);
-            assert.equal(session.access.signal.reason, error);
+            assert.equal(session.gitAccess.signal.reason, error);
             assert.doesNotMatch(
               error.stack + JSON.stringify(error),
               /synthetic|Authorization|Basic|diagnostic-canary|stderr|stdout/

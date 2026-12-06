@@ -35,6 +35,7 @@ process.exit(result.status ?? 1);
       { mode: 0o700 }
     );
     const publisher = createGitPublisher({
+      secrets: () => [],
       repositoryPath: f.source,
       repo: undefined,
       access: undefined,

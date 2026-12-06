@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport, createIssueReporter } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 
 /** A recorded turn of an unusable result: its error and, when it left one, its evidence path. */
@@ -141,26 +142,26 @@ test("a single raw block is labelled plainly and several are numbered", () => {
 });
 
 test("the issue reporter requires both listComments and createComment at construction", () => {
-  const credential = "tok";
+  const session = fakeWriterSession({ mode: "explicit-credential" });
   assert.throws(
     () =>
       // @ts-expect-error TS2741: a client without listComments, on purpose
-      createIssueReporter({ credential, client: { createComment } }),
+      createIssueReporter({ session, client: { createComment } }),
     /listComments and createComment/
   );
   assert.throws(
     () =>
       // @ts-expect-error TS2741: a client without createComment, on purpose
-      createIssueReporter({ credential, client: { listComments } }),
+      createIssueReporter({ session, client: { listComments } }),
     /listComments and createComment/
   );
 });
 
 test("a fresh publish returns its comment id, or null when the tracker returns none", async () => {
-  const credential = "tok";
+  const session = fakeWriterSession({ mode: "explicit-credential" });
   const body = "report";
   const withId = createIssueReporter({
-    credential,
+    session,
     client: { listComments, createComment },
   });
   assert.deepEqual(await withId.publish({ issue: 1, taskId: "t", body }), {
@@ -168,7 +169,7 @@ test("a fresh publish returns its comment id, or null when the tracker returns n
     commentId: 5,
   });
   const withoutId = createIssueReporter({
-    credential,
+    session,
     client: { listComments, createComment: async () => ({}) },
   });
   assert.deepEqual(await withoutId.publish({ issue: 1, taskId: "t", body }), {

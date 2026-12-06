@@ -37,7 +37,7 @@ the workflow fetches full history. The selector never fetches or changes source 
 Paths mode runs a baseline on existing code, module by module, with no diff:
 
 ```sh
-npm run mutation:paths -- coordinator/credential.ts [more files...]
+npm run mutation:paths -- coordinator/writer-session.ts [more files...]
 ```
 
 It snapshots HEAD exactly as diff mode does (`--head COMMIT` may name another commit)

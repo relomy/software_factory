@@ -22,6 +22,7 @@ import {
   task,
 } from "./publication-fixtures.ts";
 import type { Call, RunView, TrackerRequest } from "./publication-fixtures.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type CreateRequest = { base: string; body: string };
@@ -35,7 +36,7 @@ test("passing checks publish the branch from main and open one draft PR before r
     const order: string[] = [];
     const trackerCalls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(trackerCalls),
     };
     const wrapped = runner(order, head);
@@ -119,7 +120,10 @@ test("invalid implementation PR text blocks before creating a draft", () =>
           coordinatorIdentity,
           startFromMain: { repositoryPath: work },
           publication: {
-            git: createGitPublisher({ repositoryPath: work }),
+            git: createGitPublisher({
+              secrets: () => [],
+              repositoryPath: work,
+            }),
             tracker: fakeTracker(calls),
           },
         }
@@ -164,7 +168,7 @@ test("the created draft PR body closes the source issue when the publication nam
     const head = await commitChange(work, "two\n");
     const calls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(calls),
       closes: "#8",
     };
@@ -210,7 +214,7 @@ test("failed checks publish nothing", () =>
       coordinatorIdentity,
       startFromMain: { repositoryPath: work },
       publication: {
-        git: createGitPublisher({ repositoryPath: work }),
+        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
         tracker: fakeTracker(trackerCalls),
       },
     });
@@ -236,7 +240,7 @@ test("an existing PR for the run is reused, not duplicated", () =>
         coordinatorIdentity,
         startFromMain: { repositoryPath: work },
         publication: {
-          git: createGitPublisher({ repositoryPath: work }),
+          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(trackerCalls, existing),
         },
       }
@@ -248,22 +252,21 @@ test("an existing PR for the run is reused, not duplicated", () =>
     );
   }));
 
-test("production publication fails closed without an explicit credential", () => {
+test("production publication fails closed on a session that cannot write", () => {
   const tracker = fakeTracker([]);
-  for (const credential of [undefined, null, "", "  ", {}, { token: "" }]) {
-    assert.throws(
-      () =>
-        createProductionPublication({
-          credential,
-          repositoryPath: ".",
-          tracker,
-        } as ProductionArgs),
-      /explicit scoped credential/
-    );
-  }
+  assert.throws(
+    () =>
+      createProductionPublication({
+        // @ts-expect-error TS2322: a `none` session, on purpose
+        session: fakeWriterSession({ mode: "none" }),
+        repositoryPath: ".",
+        tracker,
+      }),
+    /writer session that can write/
+  );
   assert.ok(
     createProductionPublication({
-      credential: { token: "t" },
+      session: fakeWriterSession({ mode: "explicit-credential" }),
       repositoryPath: ".",
       tracker,
     } as ProductionArgs).git

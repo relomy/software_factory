@@ -13,7 +13,7 @@ import {
   loadFactoryConfig,
   type ReadFileAtCommit,
 } from "../coordinator/factory-config.ts";
-import type { mintInstallationToken } from "../coordinator/writer-access.ts";
+import type { mintInstallationToken } from "../coordinator/writer-session.ts";
 import { DISPATCH_SECRET } from "./onboard/dispatch-token.ts";
 import { fixPieces } from "./onboard/fix.ts";
 import { assessForwarder } from "./onboard/forwarder.ts";

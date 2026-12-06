@@ -46,6 +46,7 @@ test("prepared Git rewrites preserve prefix-sharing locked Git origins", async (
   );
   const fetches: string[] = [];
   const prepare = privateGitSetup({
+    secrets: () => [],
     sourcePath: source,
     directory: join(root, "inputs"),
     grantsDirectory,

@@ -15,6 +15,7 @@ async function publication(t: Parameters<typeof fixture>[0]) {
   const hooks = join(f.repo, ".git", "hooks");
   const diagnosticsDirectory = join(f.root, "diagnostics");
   const publisher = createGitPublisher({
+    secrets: () => [],
     repositoryPath: f.source,
     repo: undefined,
     access: undefined,

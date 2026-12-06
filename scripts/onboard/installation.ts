@@ -1,13 +1,13 @@
 // The App installation piece of the onboarding command, private to `scripts/onboard.ts`. The App settings are the
 // Software Factory repository variables the factory workflow uses, read with the operator's gh; the lookup is the
-// writer's App token minting (`coordinator/writer-access.ts`).
+// writer's App token minting (`coordinator/writer-session.ts`).
 import type { KeyObject } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   APP_NOT_INSTALLED,
   mintInstallationToken,
   parseAppKey,
-} from "../../coordinator/writer-access.ts";
+} from "../../coordinator/writer-session.ts";
 import type { Fetch, Gh, Mint, Piece } from "../onboard.ts";
 import type { AppActor } from "./policy.ts";
 

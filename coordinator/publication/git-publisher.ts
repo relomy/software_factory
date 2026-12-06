@@ -35,7 +35,7 @@ export function createGitPublisher({
   remote = "origin",
   repo,
   env = {},
-  writerToken = undefined,
+  secrets,
   createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
@@ -44,7 +44,7 @@ export function createGitPublisher({
   remote?: string;
   repo?: string;
   env?: Record<string, string | undefined>;
-  writerToken?: string;
+  secrets: () => readonly string[];
   createSetupPreparer?: typeof privateGitSetup;
   access?: GitAccess;
   diagnosticsDirectory?: string;
@@ -55,6 +55,7 @@ export function createGitPublisher({
     env,
     access,
     diagnosticsDirectory,
+    secrets,
   });
   const intended = async (
     runRepository: GitRunRepository,
@@ -234,8 +235,7 @@ export function createGitPublisher({
         setupCommands,
         diffBase,
         diagnosticsDirectory,
-        env: { ...process.env, ...env, ...access?.env },
-        writerToken,
+        secrets,
         createSetupPreparer,
         rejectHook: access?.reject,
         git: hostGit,

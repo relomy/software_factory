@@ -35,12 +35,15 @@ export function createGuardedGit({
   env,
   access,
   diagnosticsDirectory,
+  secrets,
 }: {
   repositoryPath: string;
   remote: string;
   env: Record<string, string | undefined>;
   access: GitAccess | undefined;
   diagnosticsDirectory: string | undefined;
+  /** The writer session's secrets, for redacting a failed push's output. */
+  secrets: () => readonly string[];
 }) {
   const run = async (
     args: [string, ...string[]],
@@ -87,6 +90,7 @@ export function createGuardedGit({
           cwd,
           env: childEnv,
           diagnosticsDirectory,
+          secrets: secrets(),
         })) as GitResult;
       return await execFileAsync("git", args, { cwd, env: childEnv });
     } catch (error) {

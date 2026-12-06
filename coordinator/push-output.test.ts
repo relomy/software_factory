@@ -13,7 +13,7 @@ const STATELESS = `ghs_123456_${SEGMENTS.join(".")}`;
 function redact(text: string) {
   const tail = createOutputTail();
   tail.retain(Buffer.from(text));
-  return tail.redacted({});
+  return tail.redacted([]);
 }
 
 test("a stateless installation token is redacted whole", () => {

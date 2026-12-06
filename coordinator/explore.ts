@@ -36,7 +36,7 @@ export { createExploreGithub };
 interface ExploreDependencies {
   createPhaseRunner: ExecutionDeps["createPhaseRunner"];
   hostAccess?: { signal: AbortSignal };
-  createExploreGithub?: ExploreRun["createGithub"];
+  createExploreGithub: ExploreRun["createGithub"];
   saveRecord?: ExploreRun["saveRecord"];
   canonicalDirectory?: string;
 }
@@ -46,7 +46,7 @@ export async function runExploreCommand(
   {
     createPhaseRunner,
     hostAccess,
-    createExploreGithub: createGithub = createExploreGithub,
+    createExploreGithub: createGithub,
     // The persistence for the accepted record, label diagnostics and the final-end save: one atomic file replace.
     saveRecord = saveRecordAtomically,
     canonicalDirectory = defaultStateDirectory(),

@@ -8,6 +8,7 @@ import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
 import { createIssueReporter } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 import {
   block,
@@ -115,7 +116,7 @@ test("a review whose result is unreadable after the model committed ends needs-h
         repo: "owner/repo",
         issue: 7,
         reporter: createIssueReporter({
-          credential: "scoped-test-credential",
+          session: fakeWriterSession({ mode: "explicit-credential" }),
           client,
         }),
       },

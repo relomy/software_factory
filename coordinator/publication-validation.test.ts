@@ -10,6 +10,7 @@ import {
   createProductionPublication,
 } from "./publication.ts";
 import { fixture, ref } from "./publication-validation-fixtures.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("publication uses the approved checkout without loading its Sandcastle environment", async (t) => {
@@ -40,25 +41,23 @@ test("publication uses the approved checkout without loading its Sandcastle envi
 test("production publication uses prepared Git config on a read-only setup mount", async (t) => {
   const f = await fixture(t);
   const head = f.commitInRun();
-  const writerToken = "fixture-writer-token";
+  const fixtureToken = "fixture-writer-token";
   const dependencyUrl = "file:///nonexistent/factory-fixture-dependency";
   let preparedDirectory;
   const { git: publisher } = createProductionPublication({
-    credential: { token: writerToken },
+    session: fakeWriterSession({
+      mode: "explicit-credential",
+      token: fixtureToken,
+    }),
     repositoryPath: f.source,
     repo: "example/fixture",
     tracker: {} as Parameters<typeof createProductionPublication>[0]["tracker"],
     base: undefined,
     closes: undefined,
-    access: undefined,
     diagnosticsDirectory: undefined,
-    createSetupPreparer: ({
-      sourcePath,
-      directory,
-      writerToken: activeToken,
-    }) => {
+    createSetupPreparer: ({ sourcePath, directory, secrets }) => {
       assert.equal(sourcePath, f.source);
-      assert.equal(activeToken, writerToken);
+      assert.equal(secrets?.()[0], fixtureToken);
       return async ({ cwd, revision }) => {
         assert.equal(revision, head);
         assert.equal(git(cwd, "rev-parse", "HEAD"), head);
@@ -211,6 +210,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
     },
   };
   const publisher = createGitPublisher({
+    secrets: () => [],
     repositoryPath: repo,
     repo: undefined,
     access,

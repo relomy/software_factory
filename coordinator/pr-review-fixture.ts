@@ -252,7 +252,7 @@ export async function reviewThroughPrompt(
     coordinatorIdentity,
     reviewPullRequest: pullRequest(prHead, comparisonFor()),
     publication: {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([], comments),
     },
   });

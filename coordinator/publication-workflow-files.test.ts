@@ -18,7 +18,10 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("workflow path detection includes additions, modifications, deletions and renames in or out but ignores other paths", () =>
   environment(async ({ work }) => {
-    const publisher = createGitPublisher({ repositoryPath: work });
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
     const startingCommit = git(work, "rev-parse", "main");
     git(work, "checkout", "-q", "-b", "task");
     await mkdir(join(work, ".github", "workflows"), { recursive: true });
@@ -111,7 +114,10 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
     git(work, "commit", "-q", "-m", "add workflow");
     const head = git(work, "rev-parse", "HEAD");
     assert.deepEqual(
-      await createGitPublisher({ repositoryPath: work }).workflowFilesChanged({
+      await createGitPublisher({
+        secrets: () => [],
+        repositoryPath: work,
+      }).workflowFilesChanged({
         startingCommit,
         commit: head,
       }),
@@ -121,7 +127,10 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
     let remoteReads = 0;
     let pushes = 0;
     const workflowChecks: { startingCommit: string; commit: string }[] = [];
-    const publisher = createGitPublisher({ repositoryPath: work });
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
     const publication = {
       git: {
         ...publisher,

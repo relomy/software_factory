@@ -7,6 +7,7 @@ import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import type { RunContext } from "./cli-independent-task-fixtures.ts";
 import { createGitPublisher } from "./publication.ts";
 import { createIssueReporter } from "./report.ts";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 import {
   createScratchRepo,
   git,
@@ -43,6 +44,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
     let failChecks = false;
     let reportResponseLost = true;
     const gitPublisher = createGitPublisher({
+      secrets: () => [],
       repositoryPath: source,
       remote: "fixture",
       repo: undefined,
@@ -86,7 +88,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
       },
     };
     const reporter = createIssueReporter({
-      allowGhFallback: true,
+      session: fakeWriterSession({ mode: "gh-fallback" }),
       client: {
         listComments: async () => comments,
         async createComment(_issue: number, body: string) {

@@ -19,7 +19,10 @@ test("publication refuses a commit that does not descend from the recorded main 
     await commitChange(work, "orphan\n");
     const orphan = git(work, "rev-parse", "HEAD");
     await assert.rejects(
-      createGitPublisher({ repositoryPath: work }).publishBranch({
+      createGitPublisher({
+        secrets: () => [],
+        repositoryPath: work,
+      }).publishBranch({
         branch: "factory/y",
         commit: orphan,
         startingCommit: main,
@@ -35,7 +38,7 @@ test("publication without a recorded starting commit is refused", () =>
     await assert.rejects(
       publishDraftPullRequest({
         publication: {
-          git: createGitPublisher({ repositoryPath: work }),
+          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker([]),
         },
         ...reviewable(head),
@@ -50,7 +53,7 @@ test("a retry after a failed PR create still leaves the remote branch at the com
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     publication.tracker.createDraftPullRequest = async () => {
@@ -95,7 +98,7 @@ test("a recorded publication is not trusted when the remote branch no longer hol
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     const first = await publishDraftPullRequest({
@@ -141,7 +144,10 @@ test("a closed or merged pull request ends in a visible failure and never gets a
       await assert.rejects(
         publishDraftPullRequest({
           publication: {
-            git: createGitPublisher({ repositoryPath: work }),
+            git: createGitPublisher({
+              secrets: () => [],
+              repositoryPath: work,
+            }),
             tracker,
           },
           ...reviewable(head, { startingCommit: main }),

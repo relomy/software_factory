@@ -21,7 +21,7 @@ test("tracker comments: list, create and update use the issue comment API", asyn
     "--method POST repos/o/r/issues/7/comments": { id: 9 },
     "--method PATCH repos/o/r/issues/comments/9": { id: 9 },
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     (await tracker.listComments(7)).map((c) => c.id),
     [1, 2]
@@ -51,7 +51,7 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
     ],
     "pr ready": "",
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     await tracker.findPullRequest({ branch: "factory/t1", marker }),
     { number: 4, url: "u4", draft: false, state: "merged" }
@@ -104,7 +104,7 @@ test("tracker PRs: create draft, find by marker, comment deduped by marker, mark
 
 test("tracker edits only the PR body through gh pr edit", async () => {
   const gh = fakeGh({ "pr edit": "" });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await tracker.updatePullRequest({
     pullRequest: { number: 12 },
     body: "## Summary\ncontent",
@@ -126,7 +126,7 @@ test("tracker review comment is posted when its marker is absent", async () => {
     "issues/12/comments --paginate": [[{ id: 5, body: "unrelated" }]],
     "--method POST repos/o/r/issues/12/comments": { id: 6 },
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     await tracker.postReviewComment({
       pullRequest: { number: 12 },
@@ -151,7 +151,7 @@ test("a repeated final-checks notice leaves one comment through the real tracker
     },
   });
   const publication = {
-    tracker: createGhTracker({ repo: "o/r", gh }),
+    tracker: createGhTracker({ secrets: () => [], repo: "o/r", gh }),
   };
   const state = {
     status: "checks-failed",
@@ -185,7 +185,7 @@ test("a repeated unparsed review leaves one comment through the real tracker, po
   const post = () =>
     postUnparsedReview({
       publication: {
-        tracker: createGhTracker({ repo: "o/r", gh }),
+        tracker: createGhTracker({ secrets: () => [], repo: "o/r", gh }),
       },
       task: { id: "t1" },
       state: { publication: { pullRequest: { number: 12, draft: true } } },
@@ -223,7 +223,7 @@ test("tracker discussion: issue body+comments and PR comments/reviews, factory m
       ],
     ],
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   assert.deepEqual(
     await tracker.readDiscussion({ issue: 7, pullRequest: { number: 12 } }),
     [

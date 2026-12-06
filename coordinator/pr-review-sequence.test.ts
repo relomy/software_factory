@@ -60,7 +60,10 @@ for (const provider of ["codex", "claude"])
             coordinatorIdentity,
             reviewPullRequest: pullRequest(prHead, comparisonFor()),
             publication: {
-              git: createGitPublisher({ repositoryPath: work }),
+              git: createGitPublisher({
+                secrets: () => [],
+                repositoryPath: work,
+              }),
               tracker: fakeTracker(events),
             },
           }
@@ -125,7 +128,7 @@ for (const provider of ["codex", "claude"])
           draft: false,
         },
         publication: {
-          git: createGitPublisher({ repositoryPath: work }),
+          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker,
         },
       });

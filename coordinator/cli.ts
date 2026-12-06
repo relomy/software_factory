@@ -3,7 +3,8 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
+import type { ActiveWriterSession } from "./writer-session.ts";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -27,7 +28,7 @@ import {
   validateRouteFlagUsage,
   type CliOptions,
 } from "./cli-options.ts";
-import type { MainDependencies } from "./cli-dependencies.ts";
+import type { Gh, MainDependencies } from "./cli-dependencies.ts";
 import type { PhaseCorrelation } from "./execution-inputs.ts";
 import {
   prepareReview,
@@ -35,45 +36,28 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 
-// Host entry points share the production App transport here. The command and writer seams accept injected fetch.
-export function openWriterSession(
-  args: string[],
-  {
-    gh = createGhRunner(),
-    fetch = globalThis.fetch,
-    preflight,
-    forwardedRequest,
-  }: Pick<MainDependencies, "gh" | "fetch"> & {
-    preflight?: (args: string[]) => void;
-    forwardedRequest?: boolean;
-  } = {}
-) {
-  return writerAccess(args, {
-    gh,
-    fetch,
-    preflight,
-    forwardedRequest,
-    stateDirectory: defaultStateDirectory(),
-  });
-}
-
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
 // `args` are `--repo <checkout>` and the three `--writer-app-*` flags.
 export function openRefreshSession(
   args: string[],
   {
-    gh = createGhRunner(),
+    gh,
     fetch = globalThis.fetch,
-  }: Pick<MainDependencies, "gh" | "fetch"> = {}
+  }: Required<Pick<MainDependencies, "gh">> & Pick<MainDependencies, "fetch">
 ) {
-  return writerAccess(["--unattended", ...args], {
+  return openWriterSession(["--unattended", ...args], {
     gh,
     fetch,
     refresh: true,
     stateDirectory: defaultStateDirectory(),
   });
 }
+
+// The runner of a `main` that was given none: the host entry passes the production runner, and a command that never
+// reaches GitHub never calls this one.
+const noGh: Gh = () =>
+  Promise.reject(new Error("No gh runner was injected into main"));
 
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
@@ -83,20 +67,21 @@ export async function main(
   {
     createWriters = createImplementationWriters,
     createPhaseRunner: injectedPhaseRunner,
-    createExploreGithub,
+    createExploreGithub = productionExploreGithub,
     createActivityTracker = createProductionActivityTracker,
-    gh = createGhRunner(),
-    fetchIssue = issueFetcher(gh),
+    gh = noGh,
+    fetchIssue: injectedFetchIssue,
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
-    fetch,
+    fetch = globalThis.fetch,
   }: MainDependencies = {}
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await openWriterSession(args, {
     gh,
     fetch,
+    stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
         return;
@@ -105,7 +90,7 @@ export async function main(
     },
   });
   args = session.args;
-  const hostAccess = session.access;
+  const hostAccess = session.gitAccess;
   const createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]> =
     injectedPhaseRunner ??
     ((options, task, directory, checks, setup, correlation) =>
@@ -116,40 +101,67 @@ export async function main(
         checks,
         setup,
         correlation,
-        session.env?.FACTORY_WRITER_TOKEN
+        session.secrets
       ));
-  if (session.gh) {
-    const bind =
-      <Options, Result>(factory: (options: Options) => Result) =>
-      (options: Options) =>
-        factory({
-          ...options,
-          env: session.env,
-          gh: session.gh,
-          strictIdentity: session.strictIdentity,
-          access: hostAccess,
-          // A writer source that establishes its own identity (the GitHub App's bot); no login lookup.
-          identity: session.identity,
-        });
-    createWriters = bind(createWriters);
-    createActivityTracker = bind(createActivityTracker);
-    createExploreGithub = bind(createExploreGithub ?? productionExploreGithub);
-    fetchIssue = issueFetcher(session.gh);
-  }
+  // Every GitHub factory takes the run's writer session and nothing else writer-related. A `none` session writes
+  // nothing, so no run that reaches a factory holds one.
+  const withSession =
+    <Options extends { session: ActiveWriterSession }, Result>(
+      factory: (options: Options) => Result
+    ) =>
+    (options: Omit<Options, "session">): Result => {
+      switch (session.mode) {
+        case "none":
+          throw new Error("A --no-writers run holds no writer to write with");
+        case "github-app":
+        case "explicit-credential":
+        case "gh-fallback":
+          return factory({ ...options, session } as Options);
+        default: {
+          const unhandled: never = session;
+          throw new Error(
+            `Unhandled writer session: ${JSON.stringify(unhandled)}`
+          );
+        }
+      }
+    };
+  // The App session's guarded runner always reads the issue, replacing an injected fetch; otherwise an injected fetch
+  // stands in for the session's runner.
+  const fetchIssue = (() => {
+    switch (session.mode) {
+      case "github-app":
+        return issueFetcher(session.gh);
+      case "explicit-credential":
+      case "gh-fallback":
+      case "none":
+        return injectedFetchIssue ?? issueFetcher(session.gh);
+      default: {
+        const unhandled: never = session;
+        throw new Error(
+          `Unhandled writer session: ${JSON.stringify(unhandled)}`
+        );
+      }
+    }
+  })();
+  const bound = {
+    createWriters: withSession(createWriters),
+    createActivityTracker: withSession(createActivityTracker),
+    createExploreGithub: withSession(createExploreGithub),
+  };
   if (args[0] === "status")
     return runStatusCommand(args.slice(1), { observeProcess });
   if (args[0] === "abandon") return runAbandonCommand(args.slice(1));
   if (args[0] === "explore")
     return runExploreCommand(args.slice(1), {
       createPhaseRunner,
-      createExploreGithub,
+      createExploreGithub: bound.createExploreGithub,
       hostAccess,
     });
   if (args[0] === "review") {
     let prepared;
     try {
       prepared = await prepareReview(args.slice(1), {
-        createWriters,
+        createWriters: bound.createWriters,
         fetchIssue,
       });
     } catch (error) {
@@ -159,9 +171,9 @@ export async function main(
       return 4;
     }
     return runWithOptions(prepared.options, prepared.request, {
-      createWriters,
+      createWriters: bound.createWriters,
       createPhaseRunner,
-      createActivityTracker,
+      createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
       reportProcessLifecycle,
@@ -177,9 +189,9 @@ export async function main(
     routedOptions ?? parseOptions(args.slice(1)),
     undefined,
     {
-      createWriters,
+      createWriters: bound.createWriters,
       createPhaseRunner,
-      createActivityTracker,
+      createActivityTracker: bound.createActivityTracker,
       coordinatorIdentity,
       fetchIssue,
       reportProcessLifecycle,
@@ -198,7 +210,7 @@ export async function makePhaseRunner(
   checks: unknown,
   setup: unknown[],
   correlation: PhaseCorrelation = {},
-  writerToken?: string
+  secrets?: () => readonly string[]
 ) {
   if (options.runner === "fixture") return new FixturePhaseRunner();
   if (options.runner !== "sandcastle")
@@ -216,7 +228,7 @@ export async function makePhaseRunner(
     claudeTokenFile: options.claudeTokenFile,
     checks: checks as string[],
     setup,
-    writerToken,
+    secrets,
     runId: correlation.runId,
     exploration: options.exploration,
     runRepository: options.runRepository,
@@ -239,6 +251,7 @@ if (
 ) {
   main(process.argv.slice(2), {
     reportProcessLifecycle: true,
+    gh: createGhRunner(),
   }).then(
     (exitCode) => {
       if (exitCode !== undefined) process.exitCode = exitCode;

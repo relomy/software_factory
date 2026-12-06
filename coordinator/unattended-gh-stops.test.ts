@@ -26,13 +26,17 @@ for (const [label, status] of [
           );
         },
       });
-      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      const tracker = createGhTracker({
+        secrets: session.secrets,
+        repo: "o/r",
+        gh: session.gh,
+      });
       await assert.rejects(
         tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
         new RegExp(`HTTP status ${status}`)
       );
       await assert.rejects(session.gh(["pr", "view"]), /stopped/u);
-      assert.equal(session.access.signal.aborted, true);
+      assert.equal(session.gitAccess.signal.aborted, true);
     }));
 
 test("real gh 404s on activity label existence reads leave unattended access open", () =>
@@ -50,6 +54,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
       gh: runner,
     });
     const tracker = createGhTracker({
+      secrets: () => [],
       repo: "example/fixture",
       gh: session.gh,
     });
@@ -64,7 +69,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
         }
       );
     }
-    assert.equal(session.access.signal.aborted, false);
+    assert.equal(session.gitAccess.signal.aborted, false);
     await session.gh(["api", "repos/example/fixture/issues/1/comments"]);
   }));
 
@@ -81,7 +86,11 @@ for (const status of [403, 500])
           });
         },
       });
-      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      const tracker = createGhTracker({
+        secrets: session.secrets,
+        repo: "o/r",
+        gh: session.gh,
+      });
       await assert.rejects(
         tracker.addIssueLabel({
           repo: "o/r",
@@ -90,7 +99,7 @@ for (const status of [403, 500])
         }),
         new RegExp(`HTTP status ${status}`)
       );
-      assert.equal(session.access.signal.aborted, true);
+      assert.equal(session.gitAccess.signal.aborted, true);
       await assert.rejects(session.gh(["api", "later call"]), /stopped/u);
     }));
 
@@ -119,6 +128,7 @@ for (const operation of ["add", "remove"])
         },
       });
       const tracker = createGhTracker({
+        secrets: () => [],
         repo: "example/fixture",
         gh: session.gh,
       });
@@ -140,7 +150,7 @@ for (const operation of ["add", "remove"])
           ? /could not be added/
           : /may not be on the issue or may not exist/
       );
-      assert.equal(session.access.signal.aborted, false);
+      assert.equal(session.gitAccess.signal.aborted, false);
       await session.gh(["api", "later call"]);
     }));
 
@@ -157,6 +167,7 @@ test("activity label HTTP 401 still stops unattended access", () =>
       },
     });
     const tracker = createGhTracker({
+      secrets: () => [],
       repo: "example/fixture",
       gh: session.gh,
     });
@@ -168,7 +179,7 @@ test("activity label HTTP 401 still stops unattended access", () =>
       }),
       /HTTP status 401/
     );
-    assert.equal(session.access.signal.aborted, true);
+    assert.equal(session.gitAccess.signal.aborted, true);
   }));
 
 test("an unattended Explore reference to another repository issues no gh call and leaves access active (#232)", () =>
@@ -190,10 +201,7 @@ test("an unattended Explore reference to another repository issues no gh call an
     });
     const github = await createExploreGithub({
       repo: "example/fixture",
-      env: session.env,
-      gh: session.gh,
-      strictIdentity: true,
-      identity: session.identity,
+      session,
     });
     const context: {
       references: { url: string; status: string; reason: string }[];
@@ -214,7 +222,7 @@ test("an unattended Explore reference to another repository issues no gh call an
     );
     assert.ok(calls.every((endpoint) => !endpoint.includes("relomy/other")));
     // A cross-repository reference must not trip the credential-rejection stop.
-    session.access.assertActive();
+    session.gitAccess.assertActive();
     assert.equal(
       await session.gh(["api", "repos/example/fixture/issues/7"]),
       JSON.stringify({ number: 7, title: "Own", body: "x", comments: 0 })

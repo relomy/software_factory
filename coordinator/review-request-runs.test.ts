@@ -19,6 +19,7 @@ import {
   withReviewRequest,
 } from "./review-request-fixture.ts";
 import type { CreateWriters } from "./review-admission.ts";
+import type { WithSession } from "./cli-dependencies.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
@@ -217,7 +218,7 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
         `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
         { mode: 0o700 }
       );
-      // writerAccess refuses an App key under a temporary directory, so it lives in the operator's real home.
+      // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
       const tokenDirectory = await mkdtemp(
         join(operatorHome, ".factory-review-key-test-")
       );
@@ -236,7 +237,9 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
             ? JSON.stringify({ title: "Source issue", body: "Source request" })
             : "fixture-writer",
         // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
-        createWriters: async (options: Parameters<CreateWriters>[0]) => {
+        createWriters: async (
+          options: WithSession<Parameters<CreateWriters>[0]>
+        ) => {
           writers = await createImplementationWriters(options);
           return { ...writers, tracker: (await deps.createWriters()).tracker };
         },

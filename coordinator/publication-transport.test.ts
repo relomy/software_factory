@@ -46,6 +46,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
   const controller = new AbortController();
   const diagnosticsDirectory = join(f.root, "diagnostics");
   const publisher = createGitPublisher({
+    secrets: () => [],
     repositoryPath: f.source,
     repo: undefined,
     diagnosticsDirectory,
@@ -142,6 +143,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
     const controller = new AbortController();
     const diagnosticsDirectory = join(f.root, "diagnostics");
     const publisher = createGitPublisher({
+      secrets: () => [],
       repositoryPath: f.source,
       repo: undefined,
       diagnosticsDirectory,

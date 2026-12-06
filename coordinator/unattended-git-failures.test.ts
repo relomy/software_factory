@@ -56,8 +56,9 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       process.env.PATH = `${bin}:${previous}`;
       try {
         const publisher = createGitPublisher({
+          secrets: () => [],
           repositoryPath: repo,
-          access: session.access,
+          access: session.gitAccess,
           diagnosticsDirectory,
         });
         const invoke = () =>
@@ -75,7 +76,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
             error.message,
             `Unattended GitHub access failed (git ${operation}; category=${category}; exit=${exit}${operation === "push" ? `; pre-push=absent; hook-exit=unknown; hook-signal=unknown; push-output=${join(diagnosticsDirectory, "push-output-tail.log")}` : ""}); no further GitHub calls permitted`
           );
-          assert.equal(session.access.signal.reason, error);
+          assert.equal(session.gitAccess.signal.reason, error);
           assert.equal(error.cause, undefined);
           assert.deepEqual<string[]>(Object.keys(error), []);
           assert.doesNotMatch(
@@ -160,8 +161,9 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         process.env.PATH = `${bin}:${previous.PATH}`;
         process.env.GIT_CONFIG_PARAMETERS = `'credential.helper=${helper}'`;
         const publisher = createGitPublisher({
+          secrets: () => [],
           repositoryPath: repo,
-          access: session.access,
+          access: session.gitAccess,
         });
         await assert.rejects(
           publisher.remoteBranchSha({ branch: "factory/test" }),

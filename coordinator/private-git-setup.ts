@@ -9,7 +9,7 @@ import {
   lockedGitHubOrigin,
   writeSetupGitConfig,
 } from "./locked-git-origins.ts";
-import { isSandboxReadable } from "./writer-access.ts";
+import { isSandboxReadable } from "./writer-session.ts";
 
 const slug = new RegExp(`^${githubSlugPattern}$`);
 const consumerOrigin = new RegExp(
@@ -71,14 +71,14 @@ export function privateGitSetup({
   sourcePath,
   directory,
   executeGit,
-  writerToken,
+  secrets,
   grantsDirectory = join(homedir(), ".config/software-factory/setup-git"),
 }: {
   sourcePath: string;
   directory: string;
   executeGit: (args: string[], options: GitOptions) => Promise<string>;
   grantsDirectory?: string;
-  writerToken?: string;
+  secrets: () => readonly string[];
 }) {
   return async ({ cwd, revision, signal, sandboxRoots = [] }: Request) => {
     const env: GitOptions["env"] = {
@@ -232,8 +232,7 @@ export function privateGitSetup({
           throw setupError(`invalid setup credential for ${request.grant}`);
         if (
           [
-            writerToken,
-            process.env.FACTORY_WRITER_TOKEN?.trim(),
+            ...secrets(),
             process.env.GH_TOKEN,
             process.env.GITHUB_TOKEN,
           ].includes(token)

@@ -182,7 +182,7 @@ export async function reviewPrEnvironment(
       markReady: write("markReady"),
     };
     const createWriters = async () => ({
-      identity: { mode: "gh-fallback", login: null },
+      identity: { mode: "gh-fallback", login: null } as const,
       tracker,
       publication: { git: {}, tracker },
       discussionReader: async () => [],

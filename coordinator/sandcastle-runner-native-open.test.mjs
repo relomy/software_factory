@@ -47,17 +47,17 @@ test("fixture: injected resolver means open() never invokes xcrun", async () => 
   }
 });
 
-test("phase runner gives the active writer token to its host setup preparer", async () => {
+test("phase runner gives the writer secrets to its host setup preparer", async () => {
   const fixture = await nativeFixture();
   const sandbox = setupSandbox(fixture);
   const token = "fixture-writer-token";
   const requests = [];
   const runner = nativeRunner(fixture, async () => sandbox, [], {
-    writerToken: token,
+    secrets: () => [token],
     setup: ["npm ci"],
-    createSetupPreparer: ({ sourcePath, writerToken }) => {
+    createSetupPreparer: ({ sourcePath, secrets }) => {
       assert.equal(sourcePath, fixture.source);
-      assert.equal(writerToken, token);
+      assert.deepEqual(secrets(), [token]);
       return async ({ revision }) => {
         requests.push(revision);
       };

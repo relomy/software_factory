@@ -183,7 +183,7 @@ export class TaskWorkspace<Sandbox> {
           sourcePath: this.#runRepository?.sourcePath ?? this.#sourcePath,
           directory: `${settings.runtimeDirectory}-setup-inputs`,
           executeGit: createHostGitExecutor(gitToolPath),
-          writerToken: settings.writerToken,
+          secrets: settings.secrets,
         }),
         setupTimeoutMs: settings.commandTimeoutMs,
         recordSetup: (record: SetupRecord) =>

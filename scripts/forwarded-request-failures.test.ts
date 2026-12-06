@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { openWriterSession } from "../coordinator/cli.ts";
+import { defaultStateDirectory } from "../coordinator/engine.ts";
 import { createGhRunner } from "../coordinator/gh.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
-import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
+import { openWriterSession } from "../coordinator/writer-session.ts";
+import { writerFixture } from "../coordinator/writer-session-fixtures.ts";
 import { prepareForwardedRequest } from "./forwarded-request.ts";
 
 // Answers the receiver's calls for issue or pull request 5 and fails `FAKE_FAIL_AT` with HTTP 403.
@@ -85,7 +86,12 @@ async function failingRequest(
         FORWARDED_APP_SLUG: app.slug,
       },
       (args, sessionOptions) =>
-        openWriterSession(args, { ...sessionOptions, fetch: app.fetch, gh }),
+        openWriterSession(args, {
+          ...sessionOptions,
+          fetch: app.fetch,
+          gh,
+          stateDirectory: defaultStateDirectory(),
+        }),
       async () => {}
     );
   return {

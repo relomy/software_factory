@@ -76,25 +76,12 @@ export function createOutputTail() {
         : window.subarray(lineBreak + 1).toString("utf8");
     },
     // Redacts the whole window first, then enforces the bound on the redacted text.
-    redacted(env: NodeJS.ProcessEnv) {
-      const authorization = env.GIT_CONFIG_VALUE_2?.replace(
-        /^Authorization:\s*/iu,
-        ""
-      );
-      const credential = authorization?.startsWith("Basic ")
-        ? Buffer.from(authorization.slice(6), "base64")
-            .toString("utf8")
-            .split(":")
-            .slice(1)
-            .join(":")
-        : undefined;
+    // `secrets` is the writer session's list (token, auth header, decoded credential); pattern redaction follows.
+    redacted(secrets: readonly string[]) {
       let output = this.text();
-      for (const secret of [
-        env.FACTORY_WRITER_TOKEN,
-        authorization,
-        credential,
-      ].filter(Boolean) as string[])
-        output = output.replaceAll(secret, REDACTED);
+      // Longest first, so a secret that contains another (the decoded credential holds the token) goes whole.
+      for (const secret of [...secrets].sort((a, b) => b.length - a.length))
+        if (secret) output = output.replaceAll(secret, REDACTED);
       output = output
         .replace(/(Authorization:\s*)[^\r\n]+/giu, `$1${REDACTED}`)
         // Userinfo runs to the last `@` in the URL token, so a `/` or `@` inside a password is redacted too.

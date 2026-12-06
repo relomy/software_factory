@@ -8,7 +8,7 @@ import "./test-git-env.ts";
 import { writeFile, chmod, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -155,7 +155,7 @@ for (const key of [
       git(repo, "config", key, "synthetic-conflict");
       let calls = 0;
       await assert.rejects(
-        writerAccess(args, {
+        openWriterSession(args, {
           gh: async () => {
             calls++;
             throw new Error("unexpected GitHub access");
@@ -167,8 +167,9 @@ for (const key of [
       );
       assert.equal(calls, 0);
       const publisher = createGitPublisher({
+        secrets: () => [],
         repositoryPath: repo,
-        access: session.access,
+        access: session.gitAccess,
       });
       await assert.rejects(
         publisher.remoteBranchSha({ branch: "factory/test" }),
@@ -184,7 +185,7 @@ test("GIT_CONFIG cannot hide repository authentication from unattended preflight
     let calls = 0;
     try {
       await assert.rejects(
-        writerAccess(args, {
+        openWriterSession(args, {
           gh: async () => {
             calls++;
             throw new Error("unexpected GitHub access");
