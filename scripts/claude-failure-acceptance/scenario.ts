@@ -234,8 +234,11 @@ export async function runFailureScenario({
                 title: task.title,
                 body: request,
                 comments: 0,
+                user: { login: "local-acceptance-fixture" },
+                author_association: "OWNER",
               }),
               listComments: async () => [],
+              lockConversation: async () => "locked" as const,
               createComment: async () => {
                 assert.equal(
                   result.close,

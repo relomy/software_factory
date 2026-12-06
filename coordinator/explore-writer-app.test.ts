@@ -38,12 +38,15 @@ function fakeExploreGh(repo: string, login: string, { failPosts = 0 } = {}) {
       return JSON.stringify({ id: 501 });
     }
     if (args.includes("--paginate")) return JSON.stringify([[]]);
+    if (args.includes("PUT")) return "";
     if (args[1] === `repos/${repo}/issues/9`)
       return JSON.stringify({
         number: 9,
         title: "Parser",
         body: "Why?",
         comments: 0,
+        user: { login: "operator" },
+        author_association: "OWNER",
       });
     throw new Error(`unexpected gh call ${args.join(" ")}`);
   };

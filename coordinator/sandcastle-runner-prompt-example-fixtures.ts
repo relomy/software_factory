@@ -205,8 +205,11 @@ export async function runWithRealRunner(
                 number: 9,
                 title: "Startup",
                 body: "Investigate startup",
+                user: { login: "fixture" },
+                author_association: "OWNER",
               }) as ExploreIssue,
             listComments: async () => [],
+            lockConversation: async () => "locked",
             createComment: async (_issue, body) => {
               calls.push(["comment", body]);
               return { id: 1 };

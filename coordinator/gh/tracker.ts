@@ -3,6 +3,7 @@
 import { issueLabelOperations } from "./issue-labels.ts";
 import { pullRequestOperations } from "./pull-requests.ts";
 import { createDiscussionReader } from "./discussion.ts";
+import { conversationLock } from "./conversation-lock.ts";
 import type { GhCall } from "./issue-labels.ts";
 import type { GhJson } from "./pull-requests.ts";
 import type { GhPages } from "./discussion.ts";
@@ -16,6 +17,8 @@ interface GhTrackerSettings {
   repo?: string;
   gh: GhRunner;
   secrets: () => readonly string[];
+  /** The login the run writes as when it writes as the App: the one non-owner author whose text is trusted. */
+  appLogin?: string | undefined;
 }
 
 /** An issue comment, as far as the tracker reads it (unvalidated JSON; GitHub sends its body as a string). */
@@ -24,7 +27,12 @@ interface GhIssueComment {
   body?: string;
 }
 
-export function createGhTracker({ repo, gh, secrets }: GhTrackerSettings) {
+export function createGhTracker({
+  repo,
+  gh,
+  secrets,
+  appLogin,
+}: GhTrackerSettings) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const call: GhCall = (args, input, signal, operation, activityLabel) =>
     gh(args, {
@@ -81,6 +89,7 @@ export function createGhTracker({ repo, gh, secrets }: GhTrackerSettings) {
     return { id: updated?.id ?? id };
   }
 
+  const { lockConversation } = conversationLock({ repo, secrets, call });
   const { readIssueLabels, addIssueLabel, removeIssueLabel } =
     issueLabelOperations({ repo, secrets, call });
   const {
@@ -91,7 +100,12 @@ export function createGhTracker({ repo, gh, secrets }: GhTrackerSettings) {
     postReviewComment,
     markReady,
   } = pullRequestOperations({ repo, call, json, listComments, postComment });
-  const { readDiscussion } = createDiscussionReader({ repo, json, pages });
+  const { readDiscussion } = createDiscussionReader({
+    repo,
+    json,
+    pages,
+    trust: { appLogin },
+  });
   return {
     listComments,
     createComment: async (issue: number, body: string) =>
@@ -108,5 +122,6 @@ export function createGhTracker({ repo, gh, secrets }: GhTrackerSettings) {
     postReviewComment,
     markReady,
     readDiscussion,
+    lockConversation,
   };
 }

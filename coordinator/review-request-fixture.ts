@@ -116,6 +116,8 @@ export interface ReviewRequestFixture {
   prHead: string;
   tracker: FakeTracker;
   created: unknown[];
+  /** The conversations the review request locked, by number. */
+  locked: number[];
   phases: string[];
   deps: ReviewRequestDeps;
   canonical: string;
@@ -190,12 +192,18 @@ export async function withReviewRequest(
       head: prHead,
       baseBranch: "main",
       crossRepository: false,
+      author: { login: "operator", association: "OWNER" },
       body: `Summary\n\n${runMarker(SAVED_ID)}\nCloses #999\n`,
       ...pr,
     };
+    const locked: number[] = [];
     const writeTracker = {
       ...tracker,
       getPullRequest: async () => pullRequest,
+      lockConversation: async ({ number }: { number: number }) => {
+        locked.push(number);
+        return "locked" as const;
+      },
     };
     const created: unknown[] = [];
     const phases: string[] = [];
@@ -231,6 +239,7 @@ export async function withReviewRequest(
       prHead,
       tracker,
       created,
+      locked,
       phases,
       deps,
       canonical,

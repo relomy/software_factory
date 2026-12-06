@@ -101,15 +101,25 @@ export async function withExploreFixture(body) {
               title: "Parser",
               body: "Question",
               comments: 0,
+              user: { login: "operator" },
+              author_association: "OWNER",
             };
           },
           async listComments() {
             return structuredClone(comments);
           },
+          async lockConversation() {
+            return "locked";
+          },
           async createComment(issue, commentBody) {
             if (createComment) await createComment(issue, commentBody);
             published.push(commentBody);
-            const comment = { id: 100 + published.length, body: commentBody };
+            const comment = {
+              id: 100 + published.length,
+              body: commentBody,
+              user: { login: "operator" },
+              author_association: "OWNER",
+            };
             comments.push(comment);
             return structuredClone(comment);
           },

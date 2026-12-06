@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
-import { fixture } from "./unattended-fixture.ts";
+import { fixture, issueReadServer } from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 type Sandbox = NonNullable<SandcastlePhaseRunner["sandbox"]>;
@@ -22,18 +22,15 @@ test("unattended records the App's bot identity and blocks report calls after a 
     const original = console.log;
     console.log = (line: unknown) => output.push(line);
     try {
+      const serve = issueReadServer();
       const code = await main(args, {
         fetch,
         gh: async (argv, options) => {
           assert.ok(options?.env);
           assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
           calls.push(argv);
-          if (argv[0] === "issue")
-            return JSON.stringify({
-              title: "Fixture",
-              body: "Work",
-              comments: [],
-            });
+          const read = serve();
+          if (read !== undefined) return read;
           throw new Error("rejected");
         },
         createPhaseRunner: async (options) => {
@@ -64,7 +61,7 @@ test("unattended records the App's bot identity and blocks report calls after a 
         login: app.login,
       });
       assert.deepEqual(app.violations, []);
-      assert.equal(calls.length, 2); // report comment-list rejected; no login lookup, POST or cleanup GitHub calls
+      assert.equal(calls.length, 3); // the issue and its comments read, then the report comment-list rejected; no login lookup, POST or cleanup GitHub calls
       assert.ok(!JSON.stringify(saved).includes("synthetic-writer-canary"));
       assert.ok(!output.join("").includes("synthetic-writer-canary"));
     } finally {
@@ -78,6 +75,7 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
   test(`a rejected ${operation} blocks every subsequent transport including push`, () =>
     fixture(async ({ args, fetch }) => {
       let calls = 0;
+      const serve = issueReadServer();
       await assert.rejects(
         main(args, {
           fetch,
@@ -85,12 +83,8 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
             calls++;
             assert.ok(options?.env);
             assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
-            if (argv[0] === "issue")
-              return JSON.stringify({
-                title: "Fixture",
-                body: "Work",
-                comments: [],
-              });
+            const read = serve();
+            if (read !== undefined) return read;
             throw new Error("rejected");
           },
           createWriters: async (options) => {
@@ -138,7 +132,7 @@ for (const operation of ["discussion", "labels", "PR", "report"] satisfies (
         }),
         /verified stop/
       );
-      assert.equal(calls, 2);
+      assert.equal(calls, 3);
     }));
 
 test("an unattended question records and reports only the App writer despite ambient credentials", () =>
@@ -149,17 +143,14 @@ test("an unattended question records and reports only the App writer despite amb
     process.env.FACTORY_WRITER_TOKEN = "synthetic-ambient-canary";
     console.log = (line: unknown) => output.push(line);
     try {
+      const serve = issueReadServer();
       const code = await main(args, {
         fetch,
         gh: async (argv, options) => {
           assert.ok(options?.env);
           assert.equal(options.env.GH_TOKEN, "synthetic-writer-canary");
-          if (argv[0] === "issue")
-            return JSON.stringify({
-              title: "Fixture",
-              body: "Work",
-              comments: [],
-            });
+          const read = serve();
+          if (read !== undefined) return read;
           if (argv.includes("POST")) {
             assert.ok(options.input !== undefined);
             const posted: unknown = JSON.parse(options.input);

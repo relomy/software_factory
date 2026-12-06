@@ -1,5 +1,10 @@
 // Resolving an existing factory pull request for a review run. Private to `coordinator/publication.ts`, which
 // re-exports it.
+import {
+  assertTrustedRequestAuthor,
+  type TextAuthor,
+  type TrustPolicy,
+} from "../trusted-text.ts";
 
 interface FactoryPullRequest {
   number: number;
@@ -12,15 +17,20 @@ interface FactoryPullRequest {
   head: string;
   baseBranch: string;
   crossRepository: boolean;
+  /** Who wrote the pull request, and GitHub's association with the repository; absent means untrusted. */
+  author?: TextAuthor;
 }
 
 // Resolves an existing factory pull request for a PR-head run: it must be open, carry a factory run
-// marker, and live on a factory branch. Returns the facts the run records, with the head read now.
+// marker, and live on a factory branch, and be written by a trusted author: its title and body reach the model. Returns
+// the facts the run records, with the head read now.
 //   tracker.getPullRequest({ number }) -> { number, url, draft, state, branch, head, baseBranch, crossRepository, body }
 export async function resolveFactoryPullRequest({
   tracker,
   number,
+  trust,
 }: {
+  trust: TrustPolicy;
   tracker: {
     getPullRequest: (request: {
       number: number;
@@ -37,6 +47,7 @@ export async function resolveFactoryPullRequest({
     throw new Error(
       `Pull request #${number} head is in a different repository or its repository could not be confirmed; only same-repository pull requests can be reviewed`
     );
+  assertTrustedRequestAuthor(`pull request #${number}`, pr.author ?? {}, trust);
   return {
     number: pr.number,
     url: pr.url,

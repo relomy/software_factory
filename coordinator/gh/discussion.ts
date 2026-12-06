@@ -1,5 +1,12 @@
 // The gh tracker's discussion reader: the human discussion the reviewer reads, from the issue and, once it exists,
-// its pull request, without the factory's own marked comments. Private to `coordinator/gh.ts`.
+// its pull request, without the factory's own marked comments and only from trusted authors (`trusted-text.ts`); what
+// is dropped is reported by author. Private to `coordinator/gh.ts`.
+import {
+  keepTrusted,
+  reportDropped,
+  restAuthor,
+  type TrustPolicy,
+} from "../trusted-text.ts";
 import type { GhJson } from "./pull-requests.ts";
 
 const FACTORY_MARKER = "<!-- software-factory-";
@@ -11,6 +18,7 @@ export type GhPages = <T>(path: string) => Promise<T[]>;
 interface GhDiscussionEntry {
   body?: string | null;
   user?: { login?: string } | null;
+  author_association?: string | null;
   path?: string;
   state?: string;
 }
@@ -20,6 +28,8 @@ interface DiscussionDependencies {
   repo: string;
   json: GhJson;
   pages: GhPages;
+  /** Who is trusted besides owners and collaborators: the run's own App identity. */
+  trust: TrustPolicy;
 }
 
 /** The issue and the pull request whose discussion is read; either may be absent. */
@@ -28,18 +38,26 @@ export interface DiscussionRequest {
   pullRequest?: { number?: number } | null;
 }
 
+type Visible = GhDiscussionEntry & { body: string };
+
 export function createDiscussionReader({
   repo,
   json,
   pages,
+  trust,
 }: DiscussionDependencies) {
   const who = (entry: GhDiscussionEntry) => entry.user?.login ?? "unknown";
-  const visible = (
-    entry: GhDiscussionEntry
-  ): entry is GhDiscussionEntry & { body: string } =>
+  const visible = (entry: GhDiscussionEntry): entry is Visible =>
     typeof entry.body === "string" &&
     entry.body.trim() !== "" &&
     !entry.body.includes(FACTORY_MARKER);
+  // The entries of trusted authors that carry text; the rest of one source are dropped and reported together, by
+  // author and never by content.
+  const trusted = (source: string, entries: GhDiscussionEntry[]) => {
+    const { kept, dropped } = keepTrusted(entries, restAuthor, trust);
+    reportDropped(source, dropped);
+    return kept.filter(visible);
+  };
   // Human discussion for the reviewer: the issue and, once it exists, its pull request.
   async function readDiscussion({ issue, pullRequest }: DiscussionRequest) {
     const lines: string[] = [];
@@ -48,43 +66,49 @@ export function createDiscussionReader({
         "api",
         `repos/${repo}/issues/${issue}`,
       ]);
-      if (body && visible(body))
-        lines.push(`issue #${issue} (${who(body)}): ${body.body.trim()}`);
-      for (const comment of await pages<GhDiscussionEntry>(
+      const comments = await pages<GhDiscussionEntry>(
         `repos/${repo}/issues/${issue}/comments`
-      )) {
-        if (visible(comment))
-          lines.push(
-            `issue #${issue} comment (${who(comment)}): ${comment.body.trim()}`
-          );
-      }
+      );
+      const kept = trusted(`issue #${issue}`, [
+        ...(body ? [body] : []),
+        ...comments,
+      ]);
+      for (const entry of kept)
+        lines.push(
+          entry === body
+            ? `issue #${issue} (${who(entry)}): ${entry.body.trim()}`
+            : `issue #${issue} comment (${who(entry)}): ${entry.body.trim()}`
+        );
     }
     if (pullRequest?.number !== undefined) {
       const n = pullRequest.number;
-      for (const comment of await pages<GhDiscussionEntry>(
+      const conversation = await pages<GhDiscussionEntry>(
         `repos/${repo}/issues/${n}/comments`
-      )) {
-        if (visible(comment))
-          lines.push(
-            `pull request #${n} comment (${who(comment)}): ${comment.body.trim()}`
-          );
-      }
-      for (const comment of await pages<GhDiscussionEntry>(
+      );
+      const inline = await pages<GhDiscussionEntry>(
         `repos/${repo}/pulls/${n}/comments`
-      )) {
-        if (visible(comment))
-          lines.push(
-            `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body.trim()}`
-          );
-      }
-      for (const review of await pages<GhDiscussionEntry>(
+      );
+      const reviews = await pages<GhDiscussionEntry>(
         `repos/${repo}/pulls/${n}/reviews`
-      )) {
-        if (visible(review))
+      );
+      const kept = new Set(
+        trusted(`pull request #${n}`, [...conversation, ...inline, ...reviews])
+      );
+      for (const comment of conversation)
+        if (kept.has(comment as Visible))
           lines.push(
-            `pull request #${n} review ${review.state} (${who(review)}): ${review.body.trim()}`
+            `pull request #${n} comment (${who(comment)}): ${comment.body!.trim()}`
           );
-      }
+      for (const comment of inline)
+        if (kept.has(comment as Visible))
+          lines.push(
+            `pull request #${n} inline comment (${who(comment)})${comment.path ? ` on ${comment.path}` : ""}: ${comment.body!.trim()}`
+          );
+      for (const review of reviews)
+        if (kept.has(review as Visible))
+          lines.push(
+            `pull request #${n} review ${review.state} (${who(review)}): ${review.body!.trim()}`
+          );
     }
     return lines;
   }

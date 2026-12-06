@@ -6,6 +6,9 @@ import test from "node:test";
 import { createExploreGithub } from "./explore.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 
+// The issue and comments of these fakes are written by the operator, an owner.
+const operator = { user: { login: "operator" }, author_association: "OWNER" };
+
 interface GhCall {
   args: string[];
   options: { env?: Record<string, string> } | undefined;
@@ -28,12 +31,16 @@ test("production linked reads keep credentials host-side and load complete issue
             size: 13,
           });
         if (args.includes("--paginate"))
-          return JSON.stringify([[{ body: "First" }], [{ body: "Last" }]]);
+          return JSON.stringify([
+            [{ body: "First", ...operator }],
+            [{ body: "Last", ...operator }],
+          ]);
         return JSON.stringify({
           number: 12,
           title: "Prior",
           body: "Evidence",
           comments: 2,
+          ...operator,
         });
       },
     }),
@@ -67,7 +74,9 @@ test("incomplete linked issue discussion and binary documents are never presente
         mode: "gh-fallback",
         gh: async (args) => {
           if (args.includes("--paginate"))
-            return JSON.stringify([[{ body: "Only first comment" }]]);
+            return JSON.stringify([
+              [{ body: "Only first comment", ...operator }],
+            ]);
           if (args[1]?.includes("/contents/"))
             return JSON.stringify({
               encoding: "base64",
@@ -81,6 +90,7 @@ test("incomplete linked issue discussion and binary documents are never presente
             title: "Prior",
             body: "Evidence",
             comments: 2,
+            ...operator,
           });
         },
       }),

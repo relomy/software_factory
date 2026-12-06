@@ -78,17 +78,24 @@ export interface ExploreIssue {
   comments: number;
   number?: unknown;
   pull_request?: unknown;
+  user?: { login?: string | null } | null;
+  author_association?: string | null;
 }
 
 export interface ExploreComment {
   body?: string;
   id?: unknown;
+  user?: { login?: string | null } | null;
+  author_association?: string | null;
 }
 
 export interface ExploreGithub {
   identity?: ActiveWriterIdentity | null;
   getIssue: (issue: number) => Promise<ExploreIssue>;
   listComments: (issue: number) => Promise<ExploreComment[]>;
+  lockConversation: (request: {
+    number: number;
+  }) => Promise<"locked" | "already-locked">;
   createComment: (
     issue: number,
     body: string

@@ -17,8 +17,11 @@ import {
   newReviewTaskId,
   parseReviewArguments,
   prepareReviewRequest,
+  ReviewRefusal,
   reviewTask,
 } from "./review-request.ts";
+import { lockRequestConversation } from "./request-lock.ts";
+import { appLoginOf, UntrustedAuthorError } from "./trusted-text.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
@@ -64,6 +67,11 @@ export async function prepareReview(
     diagnosticsDirectory: resolve(stateDirectory, "diagnostics", taskId),
     closesIssue: undefined,
   });
+  // The request is accepted: lock the pull request's conversation before reading any of it.
+  await lockRequestConversation(
+    writers.tracker as Parameters<typeof lockRequestConversation>[0],
+    { kind: "pull request", number: pullRequest }
+  );
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
@@ -72,6 +80,7 @@ export async function prepareReview(
     >[0]["tracker"],
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
+    trust: { appLogin: appLoginOf(writers.identity) },
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
@@ -80,7 +89,12 @@ export async function prepareReview(
     const source = (await fetchIssue(
       provenance.source.repo,
       provenance.source.issue
-    )) as {
+    ).catch((error: unknown) => {
+      // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
+      throw error instanceof UntrustedAuthorError
+        ? new ReviewRefusal("untrusted-author", error.message)
+        : error;
+    })) as {
       title: string;
       body?: string | null;
     };
@@ -185,6 +199,7 @@ export async function resolveReviewPullRequest({
         taskId: task.id,
         repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
         stateDirectory,
+        trust: { appLogin: appLoginOf(writers!.identity) },
       }));
     reviewPullRequest = provenance.pullRequest;
     reviewPullRequest.factoryOwned = provenance.factoryOwned;

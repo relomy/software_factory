@@ -119,9 +119,18 @@ export async function loadExploreReferences({
         reason: "Loaded in full for investigation",
         content,
       });
-    } catch {
-      reference.status = "inaccessible";
-      reference.reason = "Reference could not be loaded completely";
+    } catch (error) {
+      if ((error as { code?: unknown }).code === "untrusted-author") {
+        console.error(
+          `Dropped linked reference ${url}: ${(error as Error).message}`
+        );
+        reference.status = "omitted";
+        reference.reason =
+          "Written by an untrusted author; not read (only an owner, a collaborator or the factory's App is trusted)";
+      } else {
+        reference.status = "inaccessible";
+        reference.reason = "Reference could not be loaded completely";
+      }
     }
   }
 }

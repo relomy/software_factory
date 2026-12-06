@@ -76,6 +76,7 @@ async function withReview(body) {
       head: prHead,
       baseBranch: "main",
       crossRepository: false,
+      author: { login: "operator", association: "OWNER" },
       body: "Human authored PR description with Closes #999\n",
     };
     const writeTracker = {

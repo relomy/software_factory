@@ -22,6 +22,7 @@ export function fakeGitHub(reviewed?: FakePullRequest) {
       state: "open",
       baseBranch: "main",
       crossRepository: false,
+      author: { login: "operator", association: "OWNER" },
       body: "Unmarked pull request description",
     }),
     findPullRequest: async () => null,

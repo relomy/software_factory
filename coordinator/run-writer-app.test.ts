@@ -46,8 +46,14 @@ test("unattended implementation mints a scoped App token and reports as the bot"
     );
     assert.notEqual(argv[1], "user");
     outbound.push(argv);
-    if (argv[0] === "issue")
-      return JSON.stringify({ title: "Fixture", body: "Work", comments: [] });
+    if (argv.length === 2 && argv[1] === "repos/example/fixture/issues/1")
+      return JSON.stringify({
+        title: "Fixture",
+        body: "Work",
+        html_url: "https://github.com/example/fixture/issues/1",
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
     if (argv[1]?.includes("/labels?"))
       return JSON.stringify([active ? [{ name: "agent:in-progress" }] : []]);
     if (argv[1]?.includes("/labels/agent%3A")) return "{}";
@@ -197,9 +203,15 @@ test("unattended Review reads the PR with a scoped App token and no user lookup"
     }),
     4
   );
+  // The request is accepted (its conversation is read and locked), then the pull request and its author are read.
   assert.deepEqual(
     calls.map((argv) => argv.slice(0, 2)),
-    [["pr", "view"]]
+    [
+      ["api", `repos/${repository}/issues/1`],
+      ["api", "--method"],
+      ["pr", "view"],
+      ["api", `repos/${repository}/issues/1`],
+    ]
   );
   assert.deepEqual(
     app.requests.at(0)?.path,

@@ -52,7 +52,7 @@ for (const [kind, diagnostic, code] of [
     await writeFile(
       join(root, "gh"),
       kind === "main"
-        ? `#!/bin/sh\nprintf '%s\\n' '{"title":"Task","comments":["New comment"]}'\n`
+        ? `#!/bin/sh\ncase "$*" in\n*--paginate*) printf '%s\\n' '[[{"body":"New comment","user":{"login":"relomy"},"author_association":"OWNER"}]]';;\n*) printf '%s\\n' '{"title":"Task","html_url":"https://github.com/owner/repo/issues/1","user":{"login":"relomy"},"author_association":"OWNER"}';;\nesac\n`
         : "#!/bin/sh\necho private-issue-diagnostic >&2\nexit 2\n",
       { mode: 0o700 }
     );

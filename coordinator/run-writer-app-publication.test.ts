@@ -102,8 +102,14 @@ process.exit(result.status ?? 1);
       .update(header)
       .digest("hex");
     calls.push(argv.join(" "));
-    if (argv[0] === "issue")
-      return JSON.stringify({ title, body: "Work", comments: [] });
+    if (argv.length === 2 && argv[1] === "repos/example/fixture/issues/1")
+      return JSON.stringify({
+        title,
+        body: "Work",
+        html_url: "https://github.com/example/fixture/issues/1",
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
     if (argv[0] === "pr") {
       if (argv[1] === "list") {
         if (expiry === "gh")
@@ -127,9 +133,16 @@ process.exit(result.status ?? 1);
         });
     }
     if (argv.includes("POST")) return JSON.stringify({ id: 11 });
+    if (argv.includes("PUT")) return "";
     if (argv.includes("--slurp")) return "[[]]";
     if (/^repos\/example\/fixture\/issues\/\d+$/u.test(argv[1] ?? ""))
-      return JSON.stringify({ title, body: "Work", comments: 0 });
+      return JSON.stringify({
+        title,
+        body: "Work",
+        comments: 0,
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
     assert.fail("Unexpected GitHub command");
   };
   const args =
@@ -238,7 +251,14 @@ test("an expired App token on gh stops implementation with a safe report", async
   assert.match(JSON.stringify(output), /installation token expired/u);
   assert.deepEqual(
     calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
-    ["issue view", "pr list"]
+    [
+      // The issue and its comments, then the lock's read and write, then the publication's search.
+      "api repos/example/fixture/issues/1",
+      "api repos/example/fixture/issues/1/comments",
+      "api repos/example/fixture/issues/1",
+      "api --method",
+      "pr list",
+    ]
   );
 });
 
@@ -269,6 +289,12 @@ test("an expired App token while fetching the Review comparison stops before sta
   assert.equal(saved, "");
   assert.deepEqual(
     calls.map((call) => call.split(" ").slice(0, 2).join(" ")),
-    ["pr view"]
+    [
+      // The lock's read and write, the pull request, then its author.
+      "api repos/example/fixture/issues/7",
+      "api --method",
+      "pr view",
+      "api repos/example/fixture/issues/7",
+    ]
   );
 });

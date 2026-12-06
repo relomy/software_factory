@@ -11,7 +11,11 @@ import { join } from "node:path";
 import { createImplementationWriters } from "./gh.ts";
 import { createGitPublisher } from "./publication.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
-import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
+import {
+  fixture,
+  issueReadServer,
+  unattendedWriterAccess,
+} from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("legacy unattended publication refuses multiple push destinations before transport", () =>
@@ -187,17 +191,15 @@ process.exit(result.status ?? 1);
       process.env.PATH = `${bin}:${previous}`;
       try {
         let calls = 0;
+        const serve = issueReadServer();
         await assert.rejects(
           main(args, {
             fetch,
-            gh: async (argv) => {
+            gh: async () => {
               calls++;
-              assert.equal(argv[0], "issue");
-              return JSON.stringify({
-                title: "Fixture",
-                body: "Work",
-                comments: [],
-              });
+              const read = serve();
+              assert.ok(read !== undefined, "only the issue read is expected");
+              return read;
             },
             createWriters: async (options) => {
               const writers = await createImplementationWriters(options);
@@ -223,7 +225,7 @@ process.exit(result.status ?? 1);
                 writers.tracker.createComment(1, "later report"),
                 /stopped/
               );
-              assert.equal(calls, 1);
+              assert.equal(calls, 2);
               throw new Error("verified git stop");
             },
           }),

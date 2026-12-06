@@ -66,11 +66,18 @@ export const exists = (path: string) =>
   );
 
 // Runs the CLI in-process with its console output captured.
-export async function runCli(args: string[], deps?: MainDeps) {
+/** Runs `main` with its console output silenced; a run's error output is kept in `errors` when a test asks. */
+export async function runCli(
+  args: string[],
+  deps?: MainDeps,
+  { errors }: { errors?: string[] } = {}
+) {
   const log = console.log;
   const error = console.error;
   console.log = () => {};
-  console.error = () => {};
+  console.error = (...line: unknown[]) => {
+    errors?.push(line.join(" "));
+  };
   try {
     const merged = { coordinatorIdentity, ...deps };
     return await main(args, merged);
@@ -172,6 +179,7 @@ export async function reviewPrEnvironment(
       head: reportedPrHead ?? prHead,
       baseBranch: "main",
       crossRepository: false,
+      author: { login: "operator", association: "OWNER" },
       body: "Unmarked pull request description",
     };
     const tracker = {

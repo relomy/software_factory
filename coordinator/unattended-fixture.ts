@@ -24,6 +24,28 @@ import {
 // The token the fake App mints for every unattended fixture run, so stand-in transports can expect it.
 export const SYNTHETIC_APP_TOKEN = "synthetic-writer-canary";
 
+/**
+ * A stand-in `gh` for `run --issue` that serves its two opening calls, the issue and then its comments, written by the
+ * operator, an owner. Every later call gets `undefined`, for the test to answer as it needs. The session's guarded
+ * runner does not pass the call's operation label on, so the calls are told apart by order.
+ */
+export function issueReadServer() {
+  let reads = 0;
+  return () => {
+    reads++;
+    if (reads === 1)
+      return JSON.stringify({
+        title: "Fixture",
+        body: "Work",
+        html_url: "https://github.com/example/fixture/issues/1",
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
+    if (reads === 2) return JSON.stringify([[]]);
+    return undefined;
+  };
+}
+
 /** What each unattended test body receives: the checkout, the App key file, the `run --unattended` arguments and the
  * fake App API's `fetch`, which every writer session of the fixture needs. */
 export interface UnattendedFixture {

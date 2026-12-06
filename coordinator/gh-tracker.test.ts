@@ -199,27 +199,41 @@ test("a repeated unparsed review leaves one comment through the real tracker, po
   assert.equal(comments.length, 1);
 });
 
+// Entries of these fakes are written by an owner, whose text is trusted.
+const owner = { author_association: "OWNER" };
+
 test("tracker discussion: issue body+comments and PR comments/reviews, factory markers excluded", async () => {
   const gh = fakeGh({
     "repos/o/r/issues/7/comments": [
       [
-        { user: { login: "bob" }, body: "use X" },
-        { user: { login: "me" }, body: `${reportMarker("t")} report` },
+        { user: { login: "bob" }, ...owner, body: "use X" },
+        {
+          user: { login: "me" },
+          ...owner,
+          body: `${reportMarker("t")} report`,
+        },
       ],
     ],
-    "repos/o/r/issues/7": { user: { login: "alice" }, body: "issue body" },
-    "issues/12/comments": [[{ user: { login: "carol" }, body: "pr talk" }]],
+    "repos/o/r/issues/7": {
+      user: { login: "alice" },
+      ...owner,
+      body: "issue body",
+    },
+    "issues/12/comments": [
+      [{ user: { login: "carol" }, ...owner, body: "pr talk" }],
+    ],
     "pulls/12/comments": [
-      [{ user: { login: "dave" }, body: "inline", path: "a.js" }],
+      [{ user: { login: "dave" }, ...owner, body: "inline", path: "a.js" }],
     ],
     "pulls/12/reviews": [
       [
         {
           user: { login: "erin" },
+          ...owner,
           body: "needs work",
           state: "CHANGES_REQUESTED",
         },
-        { user: { login: "f" }, body: "", state: "APPROVED" },
+        { user: { login: "f" }, ...owner, body: "", state: "APPROVED" },
       ],
     ],
   });
@@ -233,5 +247,46 @@ test("tracker discussion: issue body+comments and PR comments/reviews, factory m
       "pull request #12 inline comment (dave) on a.js: inline",
       "pull request #12 review CHANGES_REQUESTED (erin): needs work",
     ]
+  );
+});
+
+test("tracker lock: an unlocked conversation is locked with no reason, and a locked one is left alone", async () => {
+  const gh = fakeGh({
+    "--method PUT repos/o/r/issues/7/lock": "",
+    "repos/o/r/issues/7": { number: 7, locked: false },
+    "repos/o/r/issues/8": { number: 8, locked: true },
+  });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
+  assert.equal(await tracker.lockConversation({ number: 7 }), "locked");
+  const put = gh.calls.find((call) => call.args.includes("PUT"));
+  assert.deepEqual(put?.args.slice(0, 4), [
+    "api",
+    "--method",
+    "PUT",
+    "repos/o/r/issues/7/lock",
+  ]);
+  assert.deepEqual(JSON.parse(put!.input!), {});
+  const before = gh.calls.length;
+  assert.equal(await tracker.lockConversation({ number: 8 }), "already-locked");
+  assert.deepEqual(
+    gh.calls.slice(before).map((call) => call.args.join(" ")),
+    ["api repos/o/r/issues/8"]
+  );
+});
+
+test("tracker lock: a failed lock throws, naming no secret", async () => {
+  const gh = fakeGh({
+    "--method PUT": new Error("HTTP 403 token-secret"),
+    "repos/o/r/issues/7": { number: 7, locked: false },
+  });
+  const tracker = createGhTracker({
+    secrets: () => ["token-secret"],
+    repo: "o/r",
+    gh,
+  });
+  await assert.rejects(
+    tracker.lockConversation({ number: 7 }),
+    (error: Error) =>
+      /HTTP 403/u.test(error.message) && !error.message.includes("token-secret")
   );
 });
