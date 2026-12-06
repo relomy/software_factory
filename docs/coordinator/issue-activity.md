@@ -171,7 +171,7 @@ Crash resolution that supported recovery cannot or should not provide ends in an
 - a recorded end: a terminal engine status (a running record is saved as `failed` by `abandon`), or an Explore `terminationReason` with an end time (`endedAt`, the operator's decision time; never rewritten into `finalEndedAt`);
 - a failed abandonment save is never authority, because only a saved event counts.
 
-Missing, corrupt or ambiguous evidence is a refusal, never an inference. Abandonment does not prove processes or cleanup stopped, and label absence afterwards is not proof that no work remains. An abandoned execution is never resumed (both resume paths and `classifyRecovery` refuse it), and direct new work takes a new task id. A retained Explore report can still be published with `explore publish`, which stays publication-only and preserves the abandonment and its audit facts.
+Missing, corrupt or ambiguous evidence is a refusal, never an inference. Abandonment does not prove processes or cleanup stopped, and label absence afterwards is not proof that no work remains. An abandoned execution is never resumed (both resume paths and `classifyRecovery` refuse it), and a reapplied `agent:implement` retries it as a new run of the same task, judged by its saved outcome ([Retry](run-lifecycle.md#retry)). A retained Explore report can still be published with `explore publish`, which stays publication-only and preserves the abandonment and its audit facts.
 
 Old readiness side files are inert and are neither migrated nor deleted. Saved readiness parents remain readable, but cannot be resumed or continued.
 

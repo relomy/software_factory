@@ -16,7 +16,7 @@ const RETRY_BASIS: Readonly<Record<string, string | null>> = {
   blocked: "blocked",
   "correction-exhausted": null,
   "invalid-pr-text": "invalid-pr-text",
-  "invalid-result": null,
+  "invalid-result": "invalid-result",
 };
 
 const RETRY_TEXT_REASON = {
@@ -73,6 +73,23 @@ test("a question or blocked retry without a new issue comment is refused for no 
       },
       kind
     );
+});
+
+test("an unreadable result retries without a new issue comment and its retry line names it", () => {
+  const task = { input: { head: "b".repeat(40), comments: [] } };
+  assert.deepEqual(retryProblem(endedRecord("invalid-result"), { task }), {
+    basis: "invalid-result",
+  });
+  const [line] = retryReportLines({
+    retryOf: { runId, status: "needs-human", reasonKind: "invalid-result" },
+    events: [{ type: "retry", basis: "invalid-result" }],
+    runNumber: 2,
+    startingCommit: "a".repeat(40),
+  });
+  assert.equal(
+    line,
+    `Retry of run ${runId} (ended needs-human/invalid-result)`
+  );
 });
 
 test("invalid PR text from the implementation retries without a new issue comment; from a review it is refused", () => {

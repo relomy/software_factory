@@ -31,8 +31,6 @@ const REFUSAL_MESSAGES = {
     "The implementation is already published; start a new task if more work is needed.",
   "cleanup-unconfirmed":
     "Execution termination is unconfirmed; verify the execution stopped before requesting a new run.",
-  abandoned:
-    "The saved execution was abandoned; start a new task if more work is needed.",
   "unavailable-record":
     "The saved implementation record is not eligible for retry; inspect it on the factory host.",
   "not-retryable":

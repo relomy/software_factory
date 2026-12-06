@@ -83,7 +83,7 @@ export async function resumeOrStartRun({
     const abandonment = operatorAbandonment(state);
     if (abandonment)
       throw new Error(
-        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed and a new deliberate execution needs a new task identity${retained ? `; the ${retained}` : ""}`
+        `Task ${task.id} was abandoned by the operator at ${abandonment.at}; its execution cannot be resumed; reapply \`agent:implement\` to retry under the same task identity, with new issue input if its ended outcome requires it${retained ? `; the ${retained}` : ""}`
       );
     // A changed source issue is refused here, before recovery reopens or changes anything. It is
     // separate from the exact execution-configuration comparison and never part of the run's identity.

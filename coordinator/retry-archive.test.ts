@@ -93,6 +93,23 @@ test("a retry's retryOf names the saved status and the reason kind its basis imp
       "setup",
       "setup",
     ],
+    [
+      record("needs-human", { reasonKind: "invalid-result" }),
+      "invalid-result",
+      "invalid-result",
+    ],
+    // A `failed` record has no reason kind; its basis is the status.
+    [record("failed"), "failed", "failed"],
+    [
+      record("checks-failed", { reasonKind: "correction-budget-spent" }),
+      "correction-budget-spent",
+      "correction-budget-spent",
+    ],
+    [
+      record("checks-failed", { reasonKind: "unknown-failures" }),
+      "unknown-failures",
+      "unknown-failures",
+    ],
   ] as const;
   for (const [index, [saved, basis, reasonKind]] of cases.entries()) {
     const runId = `123e4567-e89b-12d3-a456-42661417410${index}`;

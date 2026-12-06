@@ -137,8 +137,8 @@ async function archivedRunIdExists(
   return false;
 }
 
-// The reason kind a retry basis implies, for `retryOf`. A `checks-failed` basis is derived from the check facts, not
-// from a kind, so it implies none.
+// The reason kind a retry basis implies, for `retryOf`: the eligible basis itself, or none when the record is not
+// eligible. A `checks-failed` record saved before reason kinds derives its basis from the check facts.
 function impliedReasonKind(saved: SavedRecord) {
   const eligibility = retryEligibilityOf(readRunOutcome(saved));
   return eligibility.retry === "eligible" ? eligibility.basis : null;

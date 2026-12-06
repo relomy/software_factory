@@ -14,9 +14,17 @@ const setupFailure = {
   commit: "a".repeat(40),
 };
 
-test("retry eligibility accepts the three documented bases", () => {
+test("retry eligibility accepts the documented bases", () => {
   const cases: Case[] = [
     [record("needs-human", { reasonKind: "question" }), "question"],
+    [record("needs-human", { reasonKind: "invalid-result" }), "invalid-result"],
+    [record("failed"), "failed"],
+    ...(["correction-budget-spent", "unknown-failures"] as const).map(
+      (reasonKind): Case => [
+        record("checks-failed", { reasonKind }),
+        reasonKind,
+      ]
+    ),
     [
       record("checks-failed", {
         checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }],
@@ -62,12 +70,6 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       "not-retryable",
     ],
     [
-      record("checks-failed", {
-        events: [...record().events, { type: "operator-abandoned" }],
-      }),
-      "abandoned",
-    ],
-    [
       record("checks-failed", { cleanupError: "unknown" }),
       "cleanup-unconfirmed",
     ],
@@ -91,11 +93,10 @@ test("retry eligibility refuses unsafe and unsupported saved states with stable 
       "not-retryable",
     ],
     // A reviewer's invalid PR text is refused for reaching review: retry-reason-kinds.test.ts.
-    ...["correction-exhausted", "invalid-result"].map((reasonKind): Case => [
-      record("needs-human", { reasonKind }),
+    [
+      record("needs-human", { reasonKind: "correction-exhausted" }),
       "not-retryable",
-    ]),
-    [record("failed"), "not-retryable"],
+    ],
     ...["final-checks", "publication-recovery-checks"].map(
       (failedStage): Case => [
         record("checks-failed", { failedStage }),
@@ -160,7 +161,6 @@ test("an unrecognised, legacy or failed status, or an unrecognised needs-human r
     [{ ...record(), status: undefined }, "unknown"],
     [record("triage"), "triage"],
     [record("readiness-complete"), "readiness-complete"],
-    [record("failed"), "failed"],
     [record("needs-human"), "needs-human"],
     [record("needs-human", { reasonKind: "pre-existing" }), "needs-human"],
     [record("needs-human", { reasonKind: "constructor" }), "needs-human"],
@@ -216,9 +216,9 @@ test("a checks-failed record with a saved reason kind is retried on the basis it
       "setup",
     ],
     ...(["unknown-failures", "correction-budget-spent"] as const).map(
-      (reasonKind): [RetryCandidate, undefined] => [
+      (reasonKind): [RetryCandidate, string] => [
         record("checks-failed", { ...preExisting, reasonKind }),
-        undefined,
+        reasonKind,
       ]
     ),
   ];
@@ -275,4 +275,126 @@ test("a checks-failed record with an unrecognised reason kind is not retried, wh
       },
       String(reasonKind)
     );
+});
+
+const NO_NEW_INPUT = {
+  refusal: "no-new-input",
+  message:
+    "No new input to act on; post a comment on the issue, then reapply the label",
+};
+// The saved request has no comments. A moved main tip is `b`, a new comment is "new".
+const moved = { input: { head: "b".repeat(40), comments: [] } };
+const commented = { input: { head: "a".repeat(40), comments: ["new"] } };
+const reportOnly = {
+  input: {
+    head: "a".repeat(40),
+    comments: ["<!-- software-factory-run-report:run -->\nA run report"],
+  },
+};
+
+test("a record that ended invalid-result or failed retries without new input", () => {
+  for (const state of [
+    record("needs-human", { reasonKind: "invalid-result" }),
+    record("failed"),
+  ])
+    for (const task of [moved, commented, reportOnly, { input: {} }])
+      assert.deepEqual(retryProblem(state, { task }), {
+        basis: state.status === "failed" ? "failed" : "invalid-result",
+      });
+});
+
+test("a correction-budget-spent or unknown-failures record needs a new issue comment, not a moved main tip", () => {
+  for (const reasonKind of [
+    "correction-budget-spent",
+    "unknown-failures",
+  ] as const) {
+    const state = record("checks-failed", { reasonKind });
+    // A moved tip alone, the factory's own run report, unchanged comments and unreadable comments do not count.
+    for (const task of [
+      moved,
+      reportOnly,
+      { input: { head: "a".repeat(40), comments: [] } },
+      { input: { head: "a".repeat(40) } },
+      undefined,
+    ])
+      assert.deepEqual(retryProblem(state, { task }), NO_NEW_INPUT, reasonKind);
+    assert.deepEqual(
+      retryProblem(state, { task: commented }),
+      { basis: reasonKind },
+      reasonKind
+    );
+  }
+});
+
+test("abandonment alone does not refuse a retry; the saved outcome decides", () => {
+  const events = [...record().events, { type: "operator-abandoned" }];
+  // A running record that was abandoned is saved failed.
+  assert.deepEqual(
+    retryProblem(record("failed", { events }), { task: moved }),
+    {
+      basis: "failed",
+    }
+  );
+  // One that kept an ended outcome keeps that outcome's input rule.
+  const budget = record("checks-failed", {
+    reasonKind: "correction-budget-spent",
+    events,
+  });
+  assert.deepEqual(retryProblem(budget, { task: moved }), NO_NEW_INPUT);
+  assert.deepEqual(retryProblem(budget, { task: commented }), {
+    basis: "correction-budget-spent",
+  });
+  assert.deepEqual(
+    retryProblem(
+      record("needs-human", { reasonKind: "invalid-result", events })
+    ),
+    { basis: "invalid-result" }
+  );
+  // Unconfirmed cleanup refuses first, abandoned or not.
+  assert.equal(
+    retryProblem(record("failed", { events, cleanupError: "unknown" })).refusal,
+    "cleanup-unconfirmed"
+  );
+  // Abandonment does not lift a running, published or completed refusal.
+  for (const status of ["running", "published", "human-review"])
+    assert.equal(retryProblem(record(status, { events })).refusal, status);
+});
+
+test("a source-git-guard stop retries, while publication and review activity still refuse", () => {
+  const sourceGitDiff = { path: "/saved/diff", lines: 3 };
+  assert.deepEqual(retryProblem(record("failed", { sourceGitDiff })), {
+    basis: "failed",
+  });
+  const refused = {
+    refusal: "not-retryable",
+    message: "The saved record has source changes or publication activity",
+  };
+  for (const extra of [
+    { publication: { status: "published" } },
+    { pullRequestReview: {} },
+    { history: [{ phase: "review", status: "completed" }] },
+    { events: [...record().events, { type: "publication-started" }] },
+  ])
+    assert.deepEqual(retryProblem(record("failed", extra)), refused);
+});
+
+test("the cap of 3 runs holds for every basis, and a retried run that ended failed retries below it", () => {
+  const records = [
+    record("needs-human", { reasonKind: "invalid-result" }),
+    record("failed"),
+    record("checks-failed", { reasonKind: "correction-budget-spent" }),
+    record("checks-failed", { reasonKind: "unknown-failures" }),
+  ];
+  for (const state of records) {
+    assert.deepEqual(
+      retryProblem({ ...state, runNumber: 3 }, { task: commented }),
+      { refusal: "cap-reached", message: "A task is limited to 3 total runs" },
+      state.status
+    );
+    assert.equal(
+      retryProblem({ ...state, runNumber: 2 }, { task: commented }).refusal,
+      undefined,
+      state.status
+    );
+  }
 });

@@ -24,16 +24,23 @@ export const CHECK_FACTS_BASES = ["pre-existing", "setup"] as const;
 /** A retry basis that a `checks-failed` record's check facts can give. */
 export type CheckFactsBasis = (typeof CHECK_FACTS_BASES)[number];
 
-/** The retry basis each `checks-failed` kind names, or null for a kind with no retryable cause. The one map between
- * kinds and bases: an end saves the kind of the basis its facts give, and the run outcome retries a kind on its basis. */
+/** A `checks-failed` retry basis a kind names that the check facts cannot give: the retry needs new issue input. */
+export type NewInputBasis = "unknown-failures" | "correction-budget-spent";
+
+/** The retry basis each `checks-failed` kind names. The one map between kinds and bases: an end saves the kind of the
+ * basis its facts give, and the run outcome retries a kind on its basis. `unknown-failures` and
+ * `correction-budget-spent` name themselves, and are retried only on new issue input. */
 export const CHECKS_FAILED_KIND_BASIS: Readonly<
-  Record<ChecksFailedKind, CheckFactsBasis | null>
+  Record<ChecksFailedKind, CheckFactsBasis | NewInputBasis>
 > = {
   "pre-existing": "pre-existing",
   "setup-on-starting-commit": "setup",
-  "unknown-failures": null,
-  "correction-budget-spent": null,
+  "unknown-failures": "unknown-failures",
+  "correction-budget-spent": "correction-budget-spent",
 };
+
+/** Every basis a saved `checks-failed` kind names, which a retry line names too. */
+export const CHECKS_FAILED_BASES = Object.values(CHECKS_FAILED_KIND_BASIS);
 
 /** The kind a `checks-failed` end saves: the kind that names the retry basis its facts give, else
  * `correction-budget-spent` when the correction budget was spent, and otherwise `unknown-failures`, an end with no
@@ -45,7 +52,7 @@ export function checksFailedKind(
   const basis = checkFactsBasis(facts);
   const named = (
     Object.entries(CHECKS_FAILED_KIND_BASIS) as Array<
-      [ChecksFailedKind, CheckFactsBasis | null]
+      [ChecksFailedKind, CheckFactsBasis | NewInputBasis]
     >
   ).find(([, kindBasis]) => basis !== null && kindBasis === basis);
   if (named) return named[0];

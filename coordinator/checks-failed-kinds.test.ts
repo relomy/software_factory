@@ -1,5 +1,6 @@
 // Every way a run ends checks-failed with the fixture runner, the one reason kind it saves, and what retry answers for
-// it. The answers are the ones retry derived from the check facts before checks-failed ends saved a reason kind.
+// it. A record saved before kinds keeps the answer retry derived from the check facts; a saved kind names its own basis
+// (`unknown-failures` and `correction-budget-spent` retry on new issue input).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
@@ -71,12 +72,14 @@ test("unknown failures alone end checks-failed not retryable", async () => {
     })(stateDirectory);
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
-test("a mix of pre-existing and unknown failures ends checks-failed not retryable", async () => {
+test("a mix of pre-existing and unknown failures ends checks-failed, retryable only on its saved kind", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const { state } = await correctionRun({
       checks: {
@@ -94,7 +97,9 @@ test("a mix of pre-existing and unknown failures ends checks-failed not retryabl
         ),
       ["pre-existing", "unknown"]
     );
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
@@ -127,12 +132,14 @@ test("a mix of pre-existing and unknown failures after the correction budget is 
       ["pre-existing", "unknown"]
     );
     assert.equal(state.reasonKind, "unknown-failures");
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
-test("an introduced failure the correction budget cannot fix ends checks-failed not retryable", async () => {
+test("an introduced failure the correction budget cannot fix ends checks-failed, retryable only on its saved kind", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const stillFailing = failing("check-01 lint");
     const { state, calls } = await correctionRun({
@@ -146,7 +153,9 @@ test("an introduced failure the correction budget cannot fix ends checks-failed 
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "correction-budget-spent");
     assert.equal(calls.filter((call) => call === "correction").length, 2);
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
@@ -170,7 +179,7 @@ test("a setup failure in the model sandbox before any phase ends checks-failed r
   });
 });
 
-test("a setup failure in the model sandbox after the implementation completed ends checks-failed not retryable", async () => {
+test("a setup failure in the model sandbox after the implementation completed ends checks-failed, retryable only on its saved kind", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const state = await runTask(
       task,
@@ -195,12 +204,14 @@ test("a setup failure in the model sandbox after the implementation completed en
     assert.partialDeepStrictEqual(state.setupFailure, {
       commit: startingCommit,
     });
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });
 
-test("a browser review setup failure on a later head ends checks-failed not retryable", async () => {
+test("a browser review setup failure on a later head ends checks-failed, retryable only on its saved kind", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const state = await runTask(
       task,
@@ -233,7 +244,7 @@ test("a browser review setup failure on a later head ends checks-failed not retr
   });
 });
 
-test("an operator abort at an introduced check failure ends checks-failed not retryable", async () => {
+test("an operator abort at an introduced check failure ends checks-failed, retryable only on its saved kind", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const aborted = abortedAtFailingChecks();
     const state = await runTask(
@@ -258,7 +269,9 @@ test("an operator abort at an introduced check failure ends checks-failed not re
     assert.equal(state.status, "checks-failed");
     assert.equal(state.reasonKind, "unknown-failures");
     assert.equal(state.correctionCycles, 0);
-    assert.deepEqual(retryAnswer(state), notRetryable);
+    // The saved kind names the basis, which needs a new issue comment (the fixture's task has one); a record saved
+    // before kinds has no derivable basis.
+    assert.deepEqual(retryAnswer(state), { basis: state.reasonKind });
     assert.deepEqual(retryAnswer(withoutReasonKind(state)), notRetryable);
   });
 });

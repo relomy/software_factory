@@ -3,7 +3,7 @@
 // own wording. It also decides the status-and-kind part of retry eligibility. The write side (`finish`) is `run-outcome.ts`.
 import type { ChecksFailedKind, HumanStop, ReasonKind } from "./reason-kind.ts";
 import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
-import type { CheckFactsBasis } from "./checks-failed-kind.ts";
+import type { CheckFactsBasis, NewInputBasis } from "./checks-failed-kind.ts";
 
 /** Every status an ended run saves (the saved field stays `status`), defined in GLOSSARY.md under "End statuses".
  * `triage` and `readiness-complete` are legacy: only old readiness records carry them. */
@@ -154,9 +154,16 @@ export function endedOnInvalidResult(outcome: RunOutcome): boolean {
   );
 }
 
-/** What makes an ended run retryable: a human stop, an implementation's invalid PR text, pre-existing check failures,
- * or setup failing on the starting commit. */
-export type RetryBasis = HumanStop | "invalid-pr-text" | CheckFactsBasis;
+/** What makes an ended run retryable: a human stop, invalid PR text or an unreadable result, a failed end, pre-existing
+ * check failures, setup failing on the starting commit, or a spent correction budget or unattributed check failures
+ * (`NewInputBasis`). */
+export type RetryBasis =
+  | HumanStop
+  | "invalid-pr-text"
+  | "invalid-result"
+  | "failed"
+  | CheckFactsBasis
+  | NewInputBasis;
 
 /** The retry refusals the run outcome decides; retry adds its own refusals that are not about the outcome. */
 export type OutcomeRefusal =
@@ -180,19 +187,18 @@ const NEEDS_HUMAN_RETRY: Readonly<
   blocked: { retry: "eligible", basis: "blocked" },
   "invalid-pr-text": { retry: "eligible", basis: "invalid-pr-text" },
   "correction-exhausted": NOT_RETRYABLE,
-  "invalid-result": NOT_RETRYABLE,
+  "invalid-result": { retry: "eligible", basis: "invalid-result" },
   "before-reason-kinds": NOT_RETRYABLE,
 };
 
-// A checks-failed kind is retried on the basis it names (`CHECKS_FAILED_KIND_BASIS`). One that names no retryable
-// cause, or one this code does not know, is never retried.
+// A checks-failed kind is retried on the basis it names (`CHECKS_FAILED_KIND_BASIS`). One this code does not know is
+// never retried.
 function checksFailedRetry(
   kind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind
 ): RetryEligibility {
   if (kind === "before-reason-kinds") return { retry: "from-check-facts" };
   if (kind === "unrecognized") return NOT_RETRYABLE;
-  const basis = CHECKS_FAILED_KIND_BASIS[kind];
-  return basis ? { retry: "eligible", basis } : NOT_RETRYABLE;
+  return { retry: "eligible", basis: CHECKS_FAILED_KIND_BASIS[kind] };
 }
 
 export function retryEligibilityOf(outcome: RunOutcome): RetryEligibility {
@@ -206,6 +212,7 @@ export function retryEligibilityOf(outcome: RunOutcome): RetryEligibility {
     case "checks-failed":
       return checksFailedRetry(outcome.reasonKind);
     case "failed":
+      return { retry: "eligible", basis: "failed" };
     case "legacy":
     case "unrecognized":
       return NOT_RETRYABLE;

@@ -78,6 +78,16 @@ test("request summary names each routed path with closed facts only", async () =
       },
       /Route: retry of run `11111111-1111-4111-8111-111111111111` \(ended `needs-human`, `question`\), run 2 of 3/,
     ],
+    [
+      {
+        route: "retry",
+        runId: "11111111-1111-4111-8111-111111111111",
+        status: "failed",
+        reason: "failed",
+        runNumber: 3,
+      },
+      /Route: retry of run `11111111-1111-4111-8111-111111111111` \(ended `failed`, `failed`\), run 3 of 3/,
+    ],
     [{ route: "refuse", code: "cap-reached" }, /Route: refused: `cap-reached`/],
     [{ route: "unrecognized" }, /Route: unknown route/],
   ];

@@ -249,7 +249,7 @@ hand in GitHub ([Removing a stale activity label](#removing-a-stale-activity-lab
 | Stranded execution that cannot or should not be recovered        | `abandon`                                       | Local only; see [Abandoning a stranded execution](#abandoning-a-stranded-execution).                                                       |
 | Stale `agent:in-progress` or `agent:needs-attention` label       | edit the labels in GitHub                       | After `status` shows the end, or after `abandon`; see [Removing a stale activity label](#removing-a-stale-activity-label).                 |
 
-A run that was abandoned is never recovered: `--resume-checks` refuses it before anything is reopened. A new deliberate execution needs a new task id.
+A run that was abandoned is never recovered: `--resume-checks` refuses it before anything is reopened. A reapplied `agent:implement` can retry it as a new run of the same task, judged by its saved outcome ([Retry](../docs/coordinator/run-lifecycle.md#retry)).
 
 Refusals (an interruption before the implementation result, a model-sandbox setup failure, a missing run repository) and the full mechanics are in [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#recovery).
 
