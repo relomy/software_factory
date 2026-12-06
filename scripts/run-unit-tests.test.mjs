@@ -27,7 +27,7 @@ const totals = "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n";
 function writePassingFiles(root, count, { slowFirst = false } = {}) {
   return Array.from({ length: count }, (_, index) => {
     const file = join(root, `file-${index}.test.mjs`);
-    const wait = slowFirst && index === 0 ? "await setTimeout(700);" : "";
+    const wait = slowFirst && index === 0 ? "await setTimeout(3000);" : "";
     writeFileSync(
       file,
       `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`
@@ -40,9 +40,39 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function runFixture(testTimeoutMs, env = process.env, denyPs = false) {
-  const childEnv = { ...env };
-  delete childEnv.NODE_TEST_CONTEXT;
+// A copy of the environment for a child process, without the outer runner's
+// test context. Optionally drops NODE_OPTIONS so the nested runner supplies its own.
+function childEnv(env = process.env, { dropNodeOptions = false } = {}) {
+  const copy = { ...env };
+  delete copy.NODE_TEST_CONTEXT;
+  if (dropNodeOptions) delete copy.NODE_OPTIONS;
+  return copy;
+}
+
+function runRunner(files, { env = process.env, dropNodeOptions = false } = {}) {
+  return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
+    env: childEnv(env, { dropNodeOptions }),
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+}
+
+// A passing run prints the totals line, then one slowest-files line, and nothing else.
+function assertTotalsThenSlowest(stdout, expectedTotals = totals) {
+  assert.ok(stdout.startsWith(expectedTotals), stdout);
+  assert.match(
+    stdout.slice(expectedTotals.length),
+    /^slowest files: \d+\.\ds [^\n]+\n$/,
+    stdout
+  );
+}
+
+function runFixture(
+  testTimeoutMs,
+  env = process.env,
+  denyPs = false,
+  files = [hang, failure]
+) {
   return spawnSync(
     process.execPath,
     [
@@ -54,18 +84,27 @@ function runFixture(testTimeoutMs, env = process.env, denyPs = false) {
          suiteTimeoutMs: 2500,
          ${denyPs ? 'listProcesses: () => { throw new Error("spawnSync /bin/ps EPERM"); }' : ""}
        });`,
-      hang,
-      failure,
+      ...files,
     ],
-    { env: childEnv, encoding: "utf8", timeout: 15000 }
+    { env: childEnv(env), encoding: "utf8", timeout: 15000 }
   );
 }
 
 test(
   "reports the assertion and the named test timeout before killing a stalled file",
   { skip: skipWithoutPs },
-  () => {
-    const result = runFixture(1000);
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    // Top-level await is not subject to --test-timeout, so this file takes about
+    // a second on its own, clearly longer than the immediately failing file.
+    const slowFile = join(root, "slow.test.mjs");
+    writeFileSync(
+      slowFile,
+      `import { setTimeout } from "node:timers/promises";\nawait setTimeout(1000);\n`
+    );
+    const slow = relative(process.cwd(), slowFile);
+    const result = runFixture(1000, process.env, false, [slow, failure, hang]);
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.ok(
@@ -83,10 +122,11 @@ test(
     assert.match(
       result.stderr,
       new RegExp(
-        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(slow)}\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
       ),
       result.stderr
     );
+    assert.ok(!result.stdout.includes("slowest files"), result.stdout);
   }
 );
 
@@ -96,28 +136,39 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   const files = writePassingFiles(root, 7, { slowFirst: true });
   // Put the slow file last so the order comes from duration, not argument order.
   files.push(files.shift());
-  const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
-  const result = spawnSync(
-    process.execPath,
-    [fileURLToPath(runner), ...files],
-    {
-      env: childEnv,
-      encoding: "utf8",
-      timeout: 60000,
-    }
-  );
+  const result = runRunner(files);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   const [, line, ...rest] = result.stdout.split("\n");
   assert.deepEqual(rest, [""]);
   const entries = line.replace("slowest files: ", "").split(" · ");
   assert.equal(entries.length, 5, line);
-  assert.match(entries[0], /^\d+\.\ds .*file-0\.test\.mjs$/);
+  // Only the 3 s gap is guaranteed; other files may land anywhere on a loaded host.
+  const slow = entries.find((entry) => entry.endsWith("file-0.test.mjs"));
+  assert.ok(slow, line);
+  assert.ok(Number.parseFloat(slow) >= 3, line);
   const seconds = entries.map((entry) => Number.parseFloat(entry));
   assert.deepEqual(
     seconds,
-    [...seconds].sort((a, b) => b - a)
+    [...seconds].sort((a, b) => b - a),
+    line
+  );
+});
+
+test("a failing run still names the slowest files after the totals", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const failing = join(root, "failing.test.mjs");
+  writeFileSync(
+    failing,
+    `import { test } from "node:test";\ntest("fails", () => { throw new Error("fixture failure"); });\n`
+  );
+  const result = runRunner([failing]);
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stdout);
+  assertTotalsThenSlowest(
+    result.stdout,
+    "tests 1 · pass 0 · fail 1 · skipped 0 · todo 0\n"
   );
 });
 
@@ -129,20 +180,10 @@ test("a passing run prints the totals line and one slowest-files line, with no d
     passing,
     `import { test } from "node:test";\ntest("passes", () => {});\n`
   );
-  const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
-  const result = spawnSync(process.execPath, [fileURLToPath(runner), passing], {
-    env: childEnv,
-    encoding: "utf8",
-    timeout: 60000,
-  });
+  const result = runRunner([passing]);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.stdout.startsWith(totals), result.stdout);
-  assert.match(
-    result.stdout.slice(totals.length),
-    /^slowest files: \d+\.\ds [^\n]+\n$/
-  );
+  assertTotalsThenSlowest(result.stdout);
 });
 
 test("the runner guards fetch in test workers and their Node subprocesses", (t) => {
@@ -178,22 +219,11 @@ test("blocks external fetches and dispatches loopback fetches", async () => {
 });
 `
   );
-  const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
   // The nested runner must supply its own preload even under an outer runner.
-  delete childEnv.NODE_OPTIONS;
-  const result = spawnSync(process.execPath, [fileURLToPath(runner), probe], {
-    env: childEnv,
-    encoding: "utf8",
-    timeout: 60_000,
-  });
+  const result = runRunner([probe], { dropNodeOptions: true });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.stdout.startsWith(totals), result.stdout);
-  assert.match(
-    result.stdout.slice(totals.length),
-    /^slowest files: \d+\.\ds [^\n]+\n$/
-  );
+  assertTotalsThenSlowest(result.stdout);
 });
 
 test("a small host runs two files at a time under a longer suite ceiling", () => {
@@ -246,13 +276,7 @@ test("commits with the supplied identity and keeps fixtures out of /tmp", () => 
 });
 `
   );
-  const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
-  const result = spawnSync(process.execPath, [fileURLToPath(runner), probe], {
-    env: childEnv,
-    encoding: "utf8",
-    timeout: 60000,
-  });
+  const result = runRunner([probe]);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
 });
@@ -284,9 +308,11 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   }
   assert.ifError(result.error);
   assert.equal(result.status, 1);
-  assert.ok(
-    result.stderr.includes(
-      "Unit suite exceeded 2500 ms. Still running: " + hang + " ("
+  // The tree-walk notice follows this line on stderr, so the match ends at the newline.
+  assert.match(
+    result.stderr,
+    new RegExp(
+      `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n`
     ),
     result.stderr
   );

@@ -122,8 +122,12 @@ export async function runUnitTests(
       const durations = slowestFirst(finished).map(
         ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`
       );
+      const header =
+        durations.length > 0
+          ? `Finished files, slowest first:\n${durations.join("\n")}\n`
+          : "";
       console.error(
-        `\n${durations.length > 0 ? `Finished files, slowest first:\n${durations.join("\n")}\n` : ""}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
+        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
       );
       stop();
     }, suiteTimeoutMs);
