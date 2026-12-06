@@ -48,11 +48,6 @@ interface StepEvidence {
   result?: string;
 }
 
-// The real sandbox carries its worktree path; the runner's own Sandbox type does not name it.
-type SandboxWithWorktree = NonNullable<SandcastlePhaseRunner["sandbox"]> & {
-  worktreePath: string;
-};
-
 // What the runner's checks phase resolves to, as far as this check reads it.
 interface ChecksTurn {
   result: string;
@@ -123,10 +118,10 @@ try {
   });
 
   await runner.open(undefined, head);
-  evidence.worktreePath = (runner.sandbox as SandboxWithWorktree).worktreePath;
-  evidence.nestedUnderCheckout = (
-    runner.sandbox as SandboxWithWorktree
-  ).worktreePath.startsWith(`${source}/.sandcastle/worktrees/`);
+  evidence.worktreePath = runner.sandbox!.worktreePath;
+  evidence.nestedUnderCheckout = runner.sandbox!.worktreePath.startsWith(
+    `${source}/.sandcastle/worktrees/`
+  );
   const record = async (name: string, command: string) => {
     const result = await runner!.sandbox!.exec(command);
     evidence.steps.push({
@@ -134,7 +129,7 @@ try {
       command,
       exitCode: result.exitCode,
       stdout: result.stdout.trim(),
-      stderr: (result as typeof result & { stderr: string }).stderr.trim(),
+      stderr: result.stderr.trim(),
     });
     return result;
   };
