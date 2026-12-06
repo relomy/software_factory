@@ -25,13 +25,15 @@ export const DISALLOWED_PROVIDER_ENV = [
   "CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB",
 ];
 
-export async function assertNoApiKeysInSandcastleEnv(repositoryPath) {
+export async function assertNoApiKeysInSandcastleEnv(
+  repositoryPath: string
+): Promise<void> {
   const envFile = join(repositoryPath, ".sandcastle", ".env");
-  let contents;
+  let contents: string;
   try {
     contents = await readFile(envFile, "utf8");
   } catch (error) {
-    if (error?.code === "ENOENT") return;
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
     throw error;
   }
   const keys = new Set(
@@ -47,6 +49,16 @@ export async function assertNoApiKeysInSandcastleEnv(repositoryPath) {
   }
 }
 
+interface ReadClaudeTokenOptions {
+  claudeTokenFile?: string;
+  sourceRepositoryPath?: string;
+  runRepositorySourcePath?: string;
+  runtimeDirectory?: string;
+  cacheDirectory?: string;
+  diagnosticsDirectory?: string;
+  validateOnly?: boolean;
+}
+
 export async function readClaudeToken({
   claudeTokenFile,
   sourceRepositoryPath,
@@ -55,7 +67,7 @@ export async function readClaudeToken({
   cacheDirectory,
   diagnosticsDirectory,
   validateOnly = false,
-} = {}) {
+}: ReadClaudeTokenOptions = {}): Promise<string | undefined> {
   if (!claudeTokenFile)
     throw new Error(
       "Claude requires --claude-token-file pointing to privately provisioned subscription setup-token; no API fallback"
@@ -80,7 +92,7 @@ export async function readClaudeToken({
     runtimeDirectory,
     cacheDirectory,
     diagnosticsDirectory,
-  ].filter(Boolean)) {
+  ].filter(Boolean) as string[]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
     if (containsPath(await realpathOrOriginal(root), path))
       throw new Error(
@@ -113,12 +125,11 @@ export async function readClaudeToken({
   }
 }
 
-/** @param {string} path @returns {Promise<string>} */
-export async function realpathOrOriginal(path) {
+export async function realpathOrOriginal(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (error) {
-    if (error?.code === "ENOENT") return path;
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return path;
     throw error;
   }
 }
