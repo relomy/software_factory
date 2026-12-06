@@ -24,8 +24,6 @@ For an `implemented` result, include a non-empty single-line `prTitle` and non-e
 
 {{prTemplate}}
 
-The template's issue-reference paragraph is written for human authors. Here the coordinator owns closure: mark any other issue you mention with `Refs #N` or `Part of #N`. Issue references stay optional.
-
 # Task
 
 You are RALPH — an autonomous coding agent working through issues one at a time. Your single issue this iteration is the task above.

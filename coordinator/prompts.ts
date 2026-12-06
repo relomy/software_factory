@@ -48,6 +48,23 @@ const PROMPT_DIRECTORY = join(
 // decides otherwise (maps Sandcastle's {{CLOSE_TASK_COMMAND}}).
 export const CLOSE_STEP =
   "record your summary in the <factory-result> block; the coordinator posts the issue report and closes via PR merge. Do not close or comment on the issue yourself.";
+
+// The shared `/pr` template tells human authors to write a closing keyword; in a factory run the coordinator's footer
+// owns closure, so the model gets this sentence in its place. Throws if the template's sentence changes, so an edit
+// to it cannot silently hand the closing keyword back to the model.
+const HUMAN_CLOSING_SENTENCE =
+  "When mentioning an issue, use `Fixes #N`, `Closes #N` or `Resolves #N` if this pull request completes it. Use `Refs #N` or `Part of #N` for a non-closing reference.";
+export const FACTORY_CLOSING_SENTENCE =
+  "The coordinator adds this pull request's closing reference to its footer. When mentioning another issue, use `Refs #N` or `Part of #N`.";
+
+export function factoryPrTemplate(template: string): string {
+  if (!template.includes(HUMAN_CLOSING_SENTENCE))
+    throw new Error(
+      "pr-template.md no longer carries the closing-keyword sentence factoryPrTemplate replaces"
+    );
+  return template.replace(HUMAN_CLOSING_SENTENCE, FACTORY_CLOSING_SENTENCE);
+}
+
 const PHASES = new Set([
   "implementation",
   "correction",
@@ -94,7 +111,9 @@ export async function buildPhasePrompt(
       .map((finding) => `- ${finding}`)
       .join("\n"),
     prTemplate: ["implementation", "review"].includes(phase)
-      ? await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8")
+      ? factoryPrTemplate(
+          await readFile(join(PROMPT_DIRECTORY, "pr-template.md"), "utf8")
+        )
       : undefined,
     currentPrTitle: context.pullRequest?.title ?? "",
     currentPrBody: context.pullRequest?.body ?? "",

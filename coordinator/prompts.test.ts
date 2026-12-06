@@ -11,6 +11,7 @@ import {
   context,
   task,
 } from "./prompts-fixture.ts";
+import { FACTORY_CLOSING_SENTENCE, factoryPrTemplate } from "./prompts.ts";
 import { text as stringAt } from "./shape-parsers.ts";
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
@@ -137,15 +138,27 @@ test("implementation and review prompts include the pinned PR template", async (
   );
 });
 
-test("implementation and review prompts tell the model to mark issue references, not close them", async () => {
+test("implementation and review prompts hand closure to the coordinator and keep issue references optional", async () => {
   for (const phase of ["implementation", "review"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { template } = await buildPhasePrompt(phase, task, context, []);
-    assert.match(
-      template,
-      /coordinator owns closure[^\n]*`Refs #N` or `Part of #N`/u
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
+    const { arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      []
     );
+    const prTemplate = stringAt(args.prTemplate, "prTemplate");
+    assert.ok(prTemplate.includes(FACTORY_CLOSING_SENTENCE), phase);
+    assert.doesNotMatch(prTemplate, /use `Fixes #N`/u, phase);
+    assert.match(prTemplate, /without issue references are fine/u, phase);
   }
+});
+
+test("factoryPrTemplate refuses a template whose closing-keyword sentence changed", () => {
+  assert.throws(
+    () => factoryPrTemplate("## Summary\nUse `Fixes #N` to close.\n"),
+    /closing-keyword sentence/u
+  );
 });
 
 test("implementation prompt starts a behaviour change red", async () => {
