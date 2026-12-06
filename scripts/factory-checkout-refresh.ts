@@ -26,16 +26,18 @@ async function refresh(
   checkout: string,
   writerArgs: string[],
   {
+    git,
     openSession,
     prepare,
   }: {
+    git: typeof hostGit;
     openSession: typeof openWriterSession;
     prepare: typeof prepareSourceCheckout;
   }
 ) {
   // The token is minted for the checkout's origin, so check it names software_factory before any mint.
   if (
-    hostGit(checkout, "remote", "get-url", "origin") !==
+    git(checkout, "remote", "get-url", "origin") !==
     `https://github.com/${FACTORY_REPOSITORY}.git`
   )
     throw new Error(
@@ -55,10 +57,12 @@ async function refresh(
 export async function runFactoryCheckoutRefresh(
   args: string[],
   {
+    git = hostGit,
     openSession = openWriterSession,
     prepare = prepareSourceCheckout,
     writeError,
   }: {
+    git?: typeof hostGit;
     openSession?: typeof openWriterSession;
     prepare?: typeof prepareSourceCheckout;
     writeError: (text: string) => void;
@@ -75,7 +79,7 @@ export async function runFactoryCheckoutRefresh(
     return 2;
   }
   try {
-    await refresh(checkout, writerArgs, { openSession, prepare });
+    await refresh(checkout, writerArgs, { git, openSession, prepare });
   } catch (error) {
     // The writer session's and the fetch's errors never carry the token; git's merge error names no credential.
     writeError(

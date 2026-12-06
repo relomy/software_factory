@@ -155,6 +155,36 @@ test("a checkout whose origin is not software_factory is refused before any toke
   assert.deepEqual(app.tokens, []);
 });
 
+test("the origin is read through the injected git, before any token is minted", async () => {
+  const errors: string[] = [];
+  const reads: string[][] = [];
+  const code = await runFactoryCheckoutRefresh(
+    [
+      "/factory/checkout",
+      "--writer-app-key-file",
+      "/private/key.pem",
+      "--writer-app-client-id",
+      "client",
+      "--writer-app-slug",
+      "slug",
+    ],
+    {
+      git: (path, ...gitArgs) => {
+        reads.push([path, ...gitArgs]);
+        return "https://github.com/relomy/dk_results.git";
+      },
+      openSession: () => assert.fail("no token is minted for another origin"),
+      prepare: () => assert.fail("nothing is fetched for another origin"),
+      writeError: (text) => errors.push(text),
+    }
+  );
+  assert.equal(code, 1);
+  assert.deepEqual(reads, [
+    ["/factory/checkout", "remote", "get-url", "origin"],
+  ]);
+  assert.match(errors.join(""), /relomy\/software_factory/u);
+});
+
 test("a missing checkout path or stray argument is a usage error", async (t) => {
   const { app, checkout, errors, refresh } = await refreshFixture(t);
   assert.equal(await refresh([]), 2);
