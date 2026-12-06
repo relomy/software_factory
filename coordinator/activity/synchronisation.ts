@@ -1,6 +1,7 @@
 // Activity label synchronisation: observe the remote label, apply only the named delta, verify, all inside one budget.
 // Reporting is ancillary: every failure here is contained and never changes how an execution ends.
 import { stat } from "node:fs/promises";
+import type { WriterIdentity } from "../writer-session.ts";
 
 export const ACTIVITY_LABEL = "agent:in-progress";
 export const ATTENTION_LABEL = "agent:needs-attention";
@@ -25,12 +26,6 @@ interface Tracker {
   readIssueLabels(request: LabelRequest): Promise<string[]>;
   addIssueLabel(request: NamedLabelRequest): Promise<unknown>;
   removeIssueLabel(request: NamedLabelRequest): Promise<unknown>;
-}
-
-/** The writer identity of a transport that was built for one run alone. */
-export interface WriterIdentity {
-  mode: string;
-  login?: string | null;
 }
 
 /** What a `createTracker` returns: a bare tracker, or `{ tracker, identity }`. */
@@ -71,9 +66,7 @@ export function normalizeCreatedTracker(
   const { tracker, identity } = made;
   return {
     tracker,
-    ...(identity
-      ? { identity: { mode: identity.mode, login: identity.login ?? null } }
-      : {}),
+    ...(identity ? { identity } : {}),
   };
 }
 

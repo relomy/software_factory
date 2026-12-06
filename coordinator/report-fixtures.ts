@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createIssueReporter } from "./report.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ReasonKind } from "./reason-kind.ts";
+import type { WriterIdentity } from "./writer-session.ts";
 
 export interface Comment {
   id: number;
@@ -28,7 +29,7 @@ export interface ReportRun {
   reportHistory?: { status: string }[];
   implementationReport?: { blocker?: string; diffSummary?: string };
   checkAttempts?: { result: string }[];
-  writerIdentity?: { mode: string };
+  writerIdentity?: WriterIdentity;
 }
 
 // A failing check of a checks-failed attempt and where it came from: the recorded attribution, its reason and the

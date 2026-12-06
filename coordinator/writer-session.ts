@@ -16,6 +16,10 @@ import {
   secretsOf,
 } from "./writer-session/app-session.ts";
 import { isSandboxReadable } from "./writer-session/sandbox-read-roots.ts";
+import {
+  parseSavedWriterIdentity,
+  type SavedWriterIdentity,
+} from "./writer-session/saved-identity.ts";
 import type {
   ActiveWriterIdentity,
   ActiveWriterSession,
@@ -35,7 +39,8 @@ export type {
   WriterMode,
   WriterSession,
 };
-export { isSandboxReadable };
+export { isSandboxReadable, parseSavedWriterIdentity };
+export type { SavedWriterIdentity };
 // The onboarding command's read-only installation lookup (`scripts/onboard.ts`) mints through the same code.
 export { APP_NOT_INSTALLED, mintInstallationToken, parseAppKey };
 
@@ -157,6 +162,10 @@ export async function openWriterSession(
     } else remaining.push(args[i]!);
   }
   preflight?.(remaining);
+  if (unattended && remaining.includes("--no-writers"))
+    throw new Error(
+      "--unattended cannot be combined with --no-writers: an unattended run always writes as the GitHub App"
+    );
   const app = githubAppSettings(flags, args[0], unattended, {
     forwardedRequest,
     refresh,

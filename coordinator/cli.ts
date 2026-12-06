@@ -111,16 +111,39 @@ export async function main(
       factory: (options: Options) => Result
     ) =>
     (options: Omit<Options, "session">): Result => {
-      if (session.mode === "none")
-        throw new Error("A --no-writers run holds no writer to write with");
-      return factory({ ...options, session } as Options);
+      switch (session.mode) {
+        case "none":
+          throw new Error("A --no-writers run holds no writer to write with");
+        case "github-app":
+        case "explicit-credential":
+        case "gh-fallback":
+          return factory({ ...options, session } as Options);
+        default: {
+          const unhandled: never = session;
+          throw new Error(
+            `Unhandled writer session: ${JSON.stringify(unhandled)}`
+          );
+        }
+      }
     };
   // The App session's guarded runner always reads the issue, replacing an injected fetch; otherwise an injected fetch
   // stands in for the session's runner.
-  const fetchIssue =
-    session.mode === "github-app"
-      ? issueFetcher(session.gh)
-      : (injectedFetchIssue ?? issueFetcher(session.gh));
+  const fetchIssue = (() => {
+    switch (session.mode) {
+      case "github-app":
+        return issueFetcher(session.gh);
+      case "explicit-credential":
+      case "gh-fallback":
+      case "none":
+        return injectedFetchIssue ?? issueFetcher(session.gh);
+      default: {
+        const unhandled: never = session;
+        throw new Error(
+          `Unhandled writer session: ${JSON.stringify(unhandled)}`
+        );
+      }
+    }
+  })();
   const bound = {
     createWriters: withSession(createWriters),
     createActivityTracker: withSession(createActivityTracker),

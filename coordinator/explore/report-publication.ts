@@ -7,17 +7,17 @@ import { retainExecutionLease } from "../execution-cleanup.ts";
 import { acquireLease, releaseLease } from "../lease.ts";
 import { resolveModelSelection } from "../model-selection.ts";
 import { writePrivate } from "../private-files.ts";
+import {
+  parseSavedWriterIdentity,
+  type ActiveWriterIdentity,
+  type SavedWriterIdentity,
+} from "../writer-session.ts";
 import { validateExploreTarget } from "./github.ts";
 
 interface PublicationOptions {
   runId?: string;
   stateDir?: string;
   issue: number;
-}
-
-interface WriterIdentity {
-  mode: string;
-  login?: string;
 }
 
 interface PublicationComment {
@@ -41,7 +41,7 @@ interface SavedExploreRun {
   issue: number;
   report: string;
   terminationReason?: string;
-  writerIdentity: WriterIdentity;
+  writerIdentity?: unknown;
   publication: SavedExplorePublication;
 }
 
@@ -50,7 +50,7 @@ interface ListedComment extends PublicationComment {
 }
 
 interface PublicationGithub {
-  identity?: { mode?: string; login?: string | null } | null;
+  identity?: ActiveWriterIdentity | null;
   listComments: (issue: number) => Promise<ListedComment[]>;
   getIssue: (
     issue: number
@@ -65,6 +65,28 @@ type CreatePublicationGithub = (options: {
   repo: string;
   signal: AbortSignal;
 }) => Promise<PublicationGithub>;
+
+// The identity a saved report may be republished under. `none` wrote nothing and an unrecognised saved identity names
+// no writer, so neither has one.
+function republishableIdentity(
+  saved: SavedWriterIdentity
+): ActiveWriterIdentity | undefined {
+  if (saved === "unrecognised") return undefined;
+  switch (saved.mode) {
+    case "none":
+      return undefined;
+    case "github-app":
+    case "explicit-credential":
+    case "gh-fallback":
+      return saved;
+    default: {
+      const unhandled: never = saved;
+      throw new Error(
+        `Unhandled writer identity: ${JSON.stringify(unhandled)}`
+      );
+    }
+  }
+}
 
 export async function publishExploreRun(
   options: PublicationOptions,
@@ -110,15 +132,16 @@ export async function publishExploreRun(
       throw new Error(
         "Saved Explore run does not match the requested repository, issue and run identity"
       );
+    const savedIdentity = republishableIdentity(
+      parseSavedWriterIdentity(state.writerIdentity)
+    );
     if (
       typeof state.report !== "string" ||
       !state.report.startsWith(
         `<!-- software-factory-explore:${state.runId} -->\n`
       ) ||
       state.report.length > 60_000 ||
-      !["explicit-credential", "gh-fallback", "github-app"].includes(
-        state.writerIdentity?.mode
-      ) ||
+      !savedIdentity ||
       ![
         "not-published",
         "publishing",
@@ -171,11 +194,11 @@ export async function publishExploreRun(
           }
           if (
             !existing &&
-            (github.identity?.mode !== state.writerIdentity.mode ||
-              github.identity?.login !== state.writerIdentity.login)
+            (github.identity?.mode !== savedIdentity!.mode ||
+              github.identity?.login !== savedIdentity!.login)
           )
             throw new Error(
-              `Explore publication writer identity changed (saved ${state.writerIdentity.mode} ${state.writerIdentity.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`
+              `Explore publication writer identity changed (saved ${savedIdentity!.mode} ${savedIdentity!.login}, current ${github.identity?.mode} ${github.identity?.login}); restore the saved writer identity before retrying`
             );
           if (!existing) {
             validateExploreTarget(

@@ -225,7 +225,10 @@ export async function runFailureScenario({
           {
             canonicalDirectory: join(root, "unused-canonical"),
             createExploreGithub: async () => ({
-              identity: { mode: "none", login: "local-acceptance-fixture" },
+              identity: {
+                mode: "gh-fallback",
+                login: "local-acceptance-fixture",
+              },
               getIssue: async () => ({
                 number: 1,
                 title: task.title,

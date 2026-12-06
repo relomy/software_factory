@@ -5,6 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { main } from "./cli.ts";
 import { openWriterSession } from "./writer-session.ts";
 import { appFixture } from "./writer-session-fixtures.ts";
 
@@ -146,4 +147,29 @@ test("an attended identity whose login lookup fails reports no login and is look
     login: "octo",
   });
   assert.equal(lookups.length, 2);
+});
+
+const REFUSAL = /--unattended cannot be combined with --no-writers/u;
+
+test("opening a session refuses --unattended --no-writers with the App flags before any gh call or fetch to the App", async (t) => {
+  const f = await appFixture(t);
+  await assert.rejects(
+    f.access([...f.request("run"), "--no-writers"]),
+    REFUSAL
+  );
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.app.requests.length, 0);
+});
+
+test("the CLI refuses run --implement-from-main --no-writers --unattended with the App flags before any gh call or fetch to the App", async (t) => {
+  const f = await appFixture(t);
+  await assert.rejects(
+    main([...f.request("run"), "--implement-from-main", "--no-writers"], {
+      gh: f.gh,
+      fetch: f.app.fetch,
+    }),
+    REFUSAL
+  );
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.app.requests.length, 0);
 });
