@@ -109,7 +109,7 @@ export function appendVerifiedFacts(
             .reverse()
             .find((attempt) => attempt.attempt === check.attempt - 1)
         : undefined;
-    let attemptNote = "";
+    let attemptNote: string;
     const reviewCommit = state.reviewedHeads?.some(
       (review) =>
         review.head === previous?.head &&
