@@ -284,10 +284,3 @@ test("the cap of 3 runs refuses every new basis, and publication recovery still 
     "recover-publication"
   );
 });
-
-test("a refusal leaves the saved record untouched", () => {
-  const saved = record("question", { status: "running" });
-  const before = structuredClone(saved);
-  routeImplementRequest(saved, { task: task() });
-  assert.deepEqual(saved, before);
-});

@@ -56,3 +56,51 @@ test("retry reports create a run-specific comment and update only themselves", a
   assert.notEqual(retryMarker, oldMarker);
   assert.ok(!retryMarker.includes(oldMarker));
 });
+
+test("a retry of a failed run posts its own comment, names the failed basis and leaves the old comment unedited", async () => {
+  const oldMarker = reportMarker("task");
+  const runId = "44444444-4444-4444-8444-444444444444";
+  const comments = [{ id: 1, body: `${oldMarker}\noriginal` }];
+  const calls: string[] = [];
+  const reporter = createIssueReporter({
+    session: fakeWriterSession({ mode: "explicit-credential" }),
+    client: {
+      listComments: async () => comments,
+      createComment: async (_issue, body) => {
+        calls.push("create");
+        const item = { id: 2, body };
+        comments.push(item);
+        return item;
+      },
+      updateComment: async (_issue, id) => {
+        calls.push(`update:${id}`);
+        return { id };
+      },
+    },
+  });
+  const state = {
+    taskId: "task",
+    status: "human-review",
+    retryOf: {
+      runId: "55555555-5555-4555-8555-555555555555",
+      status: "failed",
+      reasonKind: "failed",
+    },
+    runNumber: 2,
+    startingCommit: "a".repeat(40),
+    diagnosticsRunIds: [runId],
+    // A `failed` run saves no reason kind; the retry line names the basis from the retry event.
+    events: [
+      { type: "retry", basis: "failed" },
+      { type: "diagnostics-linked", runId },
+    ],
+  };
+  assert.equal(
+    (await reportRun({ report: { issue: 1, reporter }, state })).status,
+    "published"
+  );
+  assert.deepEqual(calls, ["create"]);
+  assert.equal(comments[0]!.body, `${oldMarker}\noriginal`);
+  assert.ok(comments[1]!.body.startsWith(reportMarker("task", runId)));
+  assert.match(comments[1]!.body, /\(ended failed\/failed\)/u);
+});
