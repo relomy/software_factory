@@ -224,12 +224,6 @@
   "coordinator/invalid-result.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/keychain-probe.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/keychain-probe.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/lease.ts": {
     "typescript(no-unsafe-assignment)": 2
   },
@@ -237,9 +231,6 @@
     "typescript-only": 1
   },
   "coordinator/native-sandbox-options.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/native-worktree-check.mjs": {
     "typescript-only": 1
   },
   "coordinator/observation-detail.mjs": {
@@ -267,12 +258,6 @@
     "typescript-only": 1
   },
   "coordinator/prompts.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/push-diagnostics.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/push-diagnostics.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/readiness-retirement.test.mjs": {

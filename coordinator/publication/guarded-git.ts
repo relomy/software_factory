@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { gitChildEnv } from "../git-env.ts";
 import { appendPushRejections, gitFailureReason } from "../push-output.ts";
-import { runObservedPush } from "../push-diagnostics.mjs";
+import { runObservedPush } from "../push-diagnostics.ts";
 
 const execFileAsync = promisify(execFile);
 

@@ -1,8 +1,8 @@
-// The probe itself runs the real keychain and Seatbelt (node coordinator/keychain-probe.mjs); this covers only how a
+// The probe itself runs the real keychain and Seatbelt (node coordinator/keychain-probe.ts); this covers only how a
 // vector's secret-free facts become a pass or fail, so a reachable credential can never be reported as contained.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classify } from "./keychain-probe.mjs";
+import { classify } from "./keychain-probe.ts";
 
 test("a zero exit that returned bytes is reachable and fails the vector", () => {
   assert.deepEqual(classify({ exitCode: 0, bytes: 40 }), {
