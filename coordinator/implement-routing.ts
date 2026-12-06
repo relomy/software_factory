@@ -10,6 +10,8 @@ import type {
   RetryTask,
 } from "./retry.ts";
 
+// `code?: undefined` on the non-refuse routes lets `needsCurrentTask` read
+// `decision.code` without narrowing on `route` first.
 export type RouteDecision =
   | { route: "first"; code?: undefined }
   | { route: "recover-publication"; code?: undefined }
@@ -63,6 +65,6 @@ export function routeImplementRequest(
     : { route: "retry", basis: result.basis };
 }
 
-export function needsCurrentTask(decision: RouteDecision) {
+export function needsCurrentTask(decision: RouteDecision): boolean {
   return decision.route === "retry" || decision.code === "no-new-input";
 }

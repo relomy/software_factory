@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { routeImplementRequest } from "./implement-routing.ts";
 import type { RouteDecision } from "./implement-routing.ts";
-import type { RetryCandidate } from "./retry.ts";
+import type { RetryCandidate, RetryTask } from "./retry.ts";
 
 type Refusal = Extract<RouteDecision, { route: "refuse" }>;
-type RefusalCase = [string, RetryCandidate, string, ReturnType<typeof task>?];
+type RefusalCase = [string, RetryCandidate, string, RetryTask?];
 
 const head = "a".repeat(40);
 const runId = "123e4567-e89b-12d3-a456-426614174000";
@@ -43,7 +43,7 @@ function record(
     ...extra,
   } as RetryCandidate;
 }
-const task = (comments = ["old", "new"], tip = head) => ({
+const task = (comments = ["old", "new"], tip = head): RetryTask => ({
   input: { head: tip, comments },
 });
 
