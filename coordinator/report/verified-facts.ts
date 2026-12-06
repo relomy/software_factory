@@ -110,24 +110,22 @@ export function appendVerifiedFacts(
             .find((attempt) => attempt.attempt === check.attempt - 1)
         : undefined;
     let attemptNote = "";
-    if (check.attempt !== undefined) {
-      const reviewCommit = state.reviewedHeads?.some(
-        (review) =>
-          review.head === previous?.head &&
-          review.resultHead === check.head &&
-          review.head !== review.resultHead
-      );
-      if (previous?.result === "passed" && previous.head !== check.head) {
-        const reason = reviewCommit
-          ? "re-checked after review commit"
-          : "re-checked";
-        attemptNote = ` (${reason}; attempt ${previous.attempt} passed on ${previous.head})`;
-      } else if (previous?.result === "failed")
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
-      else if (previous)
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
-      else attemptNote = ` (coordinator check attempt ${check.attempt})`;
-    }
+    const reviewCommit = state.reviewedHeads?.some(
+      (review) =>
+        review.head === previous?.head &&
+        review.resultHead === check.head &&
+        review.head !== review.resultHead
+    );
+    if (previous?.result === "passed" && previous.head !== check.head) {
+      const reason = reviewCommit
+        ? "re-checked after review commit"
+        : "re-checked";
+      attemptNote = ` (${reason}; attempt ${previous.attempt} passed on ${previous.head})`;
+    } else if (previous?.result === "failed")
+      attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
+    else if (previous)
+      attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
+    else attemptNote = ` (coordinator check attempt ${check.attempt})`;
     lines.push(
       `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
     );

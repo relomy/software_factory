@@ -39,7 +39,7 @@ test("report names every task commit by the phase that made it, and the final he
     status: "human-review",
     startingCommit: HEAD,
     currentHead: CORRECTED,
-    checkAttempts: [{ head: CORRECTED, result: "passed" }],
+    checkAttempts: [{ attempt: 1, head: CORRECTED, result: "passed" }],
     history: [
       completed("implementation", { result: "implemented", head: IMPLEMENTED }),
       completed("review", {
@@ -68,7 +68,7 @@ test("report names no reviewer commit when the reviewer left the head unchanged"
     status: "human-review",
     startingCommit: HEAD,
     currentHead: NEXT,
-    checkAttempts: [{ head: NEXT, result: "passed" }],
+    checkAttempts: [{ attempt: 1, head: NEXT, result: "passed" }],
     history: [
       completed("implementation", { result: "implemented", head: NEXT }),
       // finalReview() and the runner record the unchanged head as the review result head.

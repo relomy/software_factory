@@ -55,9 +55,7 @@ export interface ChecksFailedRun {
   startingCommit: string;
   currentHead: string;
   checkAttempts: {
-    // Optional and set by no `ChecksFailedRun` value: kept only so the tests' `as RunReportState` casts compile, because the
-    // report's CheckAttempt (`report/verified-facts.ts`) declares `attempt` required.
-    attempt?: number;
+    attempt: number;
     head: string;
     result: string;
     attribution: CheckAttribution[];
