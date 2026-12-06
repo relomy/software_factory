@@ -45,7 +45,7 @@ async function refresh(
     );
   // The refresh's own session: the App token's only permission is `contents: read` (plus the implied metadata read),
   // enough to fetch.
-  const { access, app } = await openSession([
+  const { gitAccess: access, app } = await openSession([
     "--repo",
     checkout,
     ...writerArgs,

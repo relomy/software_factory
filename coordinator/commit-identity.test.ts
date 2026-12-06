@@ -9,8 +9,8 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { gitChildEnv } from "./git-env.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.ts";
-import { writerFixture } from "./writer-access-fixtures.ts";
+import { openWriterSession } from "./writer-session.ts";
+import { writerFixture } from "./writer-session-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const IDENTITY_VARIABLE = /^(?:GIT_AUTHOR_|GIT_COMMITTER_|EMAIL$)/u;
@@ -30,17 +30,18 @@ const unexpectedGh = () => {
 
 test("an attended writer session adds no environment, so it sets no commit author or committer identity", async (t) => {
   const f = await writerFixture(t);
-  const attended = await writerAccess(
+  const attended = await openWriterSession(
     ["explore", "--repo", f.repo, "--issue", "1"],
     { gh: unexpectedGh, stateDirectory: f.state, preflight: undefined }
   );
-  assert.deepEqual(Object.keys(attended), ["args"]);
+  assert.equal(attended.gitAccess, undefined);
+  assert.deepEqual(attended.secrets(), []);
 });
 
 test("the GitHub App writer sets no commit identity: a commit under its git environment keeps the checkout's author and committer", async (t) => {
   const f = await writerFixture(t);
   const app = fakeGithubApp({ installedOn: ["example/fixture"] });
-  const session = await writerAccess(
+  const session = await openWriterSession(
     [
       "explore",
       "--repo",
@@ -62,12 +63,11 @@ test("the GitHub App writer sets no commit identity: a commit under its git envi
       fetch: app.fetch,
     }
   );
-  assert.equal(session.identity?.login, "factory-fixture[bot]");
-  assertNoCommitIdentity(session.env);
-  assertNoCommitIdentity(session.access!.env);
+  assert.equal((await session.identity()).mode, "github-app");
+  assertNoCommitIdentity(session.gitAccess!.env);
   execFileSync("git", ["commit", "--allow-empty", "-qm", "probe"], {
     cwd: f.repo,
-    env: { ...gitChildEnv(), ...session.access!.env },
+    env: { ...gitChildEnv(), ...session.gitAccess!.env },
   });
   assert.equal(
     git(f.repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>"),

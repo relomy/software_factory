@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { credentialToken, requireWriterCredential } from "./credential.ts";
+import { credentialToken, requireWriterCredential } from "./writer-session.ts";
 
 test("credentialToken accepts a string or a { token } object and rejects blank or non-string tokens", () => {
   assert.equal(credentialToken("secret"), "secret");

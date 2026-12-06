@@ -8,13 +8,15 @@ import assert from "node:assert/strict";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
-import { openWriterSession } from "../coordinator/cli.ts";
+import { defaultStateDirectory } from "../coordinator/engine.ts";
 import {
   fakeGithubApp,
   type FakeGithubAppOptions,
 } from "../coordinator/github-app-fake.ts";
-import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
+import { openWriterSession } from "../coordinator/writer-session.ts";
+import { writerFixture } from "../coordinator/writer-session-fixtures.ts";
 import {
+  type OpenForwardedSession,
   prepareForwardedRequest,
   prepareSourceCheckout,
   runForwardedRequestStep,
@@ -106,10 +108,11 @@ export async function forwardedRequest(
     FACTORY_CODEX_HOME: f.root,
     ...overrides,
   });
-  const openSession: typeof openWriterSession = (args, sessionOptions) =>
+  const openSession: OpenForwardedSession = (args, sessionOptions) =>
     openWriterSession(args, {
       ...sessionOptions,
       fetch: app.fetch,
+      stateDirectory: defaultStateDirectory(),
       gh: async (argv, settings) => {
         assert.ok(app.tokens.includes(settings?.env?.GH_TOKEN ?? ""));
         const [, path] = argv;

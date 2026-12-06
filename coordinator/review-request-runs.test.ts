@@ -217,7 +217,7 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
         `#!${process.execPath}\nprocess.stderr.write('hook-tail-marker\\n');\nprocess.exitCode = 1;\n`,
         { mode: 0o700 }
       );
-      // writerAccess refuses an App key under a temporary directory, so it lives in the operator's real home.
+      // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's real home.
       const tokenDirectory = await mkdtemp(
         join(operatorHome, ".factory-review-key-test-")
       );

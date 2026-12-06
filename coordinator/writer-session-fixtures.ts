@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
 import {
   createScratchRepo,
   git,
@@ -84,7 +84,7 @@ export async function appFixture(
     ...appArgs(key),
   ];
   const access = (args = request()) =>
-    writerAccess(args, {
+    openWriterSession(args, {
       gh,
       stateDirectory: f.state,
       preflight: undefined,

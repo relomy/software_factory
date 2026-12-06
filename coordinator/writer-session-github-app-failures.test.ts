@@ -1,13 +1,13 @@
-// The GitHub App writer source behind `writerAccess` fails closed, over a fake GitHub App API (`github-app-fake.ts`):
+// The GitHub App writer source behind `openWriterSession` fails closed, over a fake GitHub App API (`github-app-fake.ts`):
 // a failed App API call stops before any GitHub write, keeps no response text, token or JWT, and tries no other
 // writer identity; a 401 after the token's `expires_at` names the expiry.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openWriterSession } from "./cli.ts";
-import { writerAccess } from "./writer-access.ts";
-import { appFixture } from "./writer-access-fixtures.ts";
+import { openRefreshSession } from "./cli.ts";
+import { openWriterSession } from "./writer-session.ts";
+import { appFixture } from "./writer-session-fixtures.ts";
 
 for (const [name, options, refusal] of [
   [
@@ -95,16 +95,28 @@ test("the App writer is refused before any access when no fetch is injected", as
   const f = await appFixture(t);
   const { gh, state: stateDirectory } = f;
   await assert.rejects(
-    writerAccess(f.request(), { gh, stateDirectory, preflight: undefined }),
+    openWriterSession(f.request(), {
+      gh,
+      stateDirectory,
+      preflight: undefined,
+    }),
     /^Error: The GitHub App writer requires an injected fetch$/u
   );
   assert.deepEqual(f.calls, []);
 });
 
-test("the host entry uses the default fetch when only gh is supplied", async (t) => {
+test("the refresh entry uses the default fetch when only gh is supplied", async (t) => {
   const f = await appFixture(t);
   t.mock.method(globalThis, "fetch", f.app.fetch);
-  const session = await openWriterSession(f.request(), { gh: f.gh });
+  const session = await openRefreshSession(
+    [
+      ...["--repo", f.repo],
+      ...["--writer-app-key-file", f.keyFile],
+      ...["--writer-app-client-id", f.app.clientId],
+      ...["--writer-app-slug", f.app.slug],
+    ],
+    { gh: f.gh }
+  );
   assert.equal(session.app?.repository, "example/fixture");
   assert.deepEqual(f.app.violations, []);
 });
@@ -112,7 +124,7 @@ test("the host entry uses the default fetch when only gh is supplied", async (t)
 test("an unreachable App API fails closed without its error text", async (t) => {
   const f = await appFixture(t);
   await assert.rejects(
-    writerAccess(f.request(), {
+    openWriterSession(f.request(), {
       gh: f.gh,
       stateDirectory: f.state,
       preflight: undefined,
@@ -140,7 +152,7 @@ for (const [name, expiresAt, reason] of [
       installedOn: ["example/fixture"],
       expiresAt,
     });
-    const session = await writerAccess(f.request(), {
+    const session = await openWriterSession(f.request(), {
       gh: unauthorized,
       stateDirectory: f.state,
       preflight: undefined,

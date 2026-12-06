@@ -4,7 +4,7 @@
 //   client.listComments(issue) -> [{ id, body }]
 //   client.createComment(issue, body) -> { id }
 //   client.updateComment(issue, id, body) -> { id }
-// The reporter itself only enforces the writer-credential policy (credential.ts); it never shells out to
+// The reporter itself only enforces the writer-credential policy (`writer-session.ts`); it never shells out to
 // `gh` and never reads ambient credentials.
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";

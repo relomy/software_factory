@@ -57,7 +57,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
     try {
       const publisher = createGitPublisher({
         repositoryPath: repo,
-        access: session.access,
+        access: session.gitAccess,
       });
       await assert.rejects(
         publisher.publishBranch({
@@ -100,7 +100,7 @@ for (const transport of ["fetch", "ls-remote", "push"])
           ],
           {
             cwd: repo,
-            env: { ...process.env, ...session.access.env },
+            env: { ...process.env, ...session.gitAccess.env },
             encoding: "utf8",
           }
         ).trim(),
@@ -125,7 +125,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       try {
         const publisher = createGitPublisher({
           repositoryPath: repo,
-          access: session.access,
+          access: session.gitAccess,
         });
         const head = git(repo, "rev-parse", "HEAD");
         if (transport === "fetch")
@@ -135,7 +135,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
                 repositoryPath: repo,
                 head,
                 baseBranch: "main",
-                access: session.access,
+                access: session.gitAccess,
               }),
             /URL-specific/
           );

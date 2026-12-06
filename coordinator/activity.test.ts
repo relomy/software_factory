@@ -9,7 +9,7 @@ import test from "node:test";
 import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
 import {
   SOURCE,
   coordinatorIdentity,
@@ -149,14 +149,14 @@ test("a missing attention label warns and leaves unattended GitHub access availa
       ["remote", "add", "origin", "https://github.com/o/r.git"],
       { cwd: repo }
     );
-    // writerAccess refuses an App key under a temporary directory, so it lives in the operator's home.
+    // openWriterSession refuses an App key under a temporary directory, so it lives in the operator's home.
     const tokenDirectory = await mkdtemp(
       join(homedir(), ".factory-activity-key-test-")
     );
     try {
       const app = fakeGithubApp({ installedOn: ["o/r"] });
       const keyFile = await app.writeKey(tokenDirectory);
-      const session = await writerAccess(
+      const session = await openWriterSession(
         [
           "run",
           "--repo",
@@ -222,8 +222,8 @@ test("a missing attention label warns and leaves unattended GitHub access availa
         warnings.join(" "),
         /agent:needs-attention.*gh label create agent:needs-attention/u
       );
-      assert.ok(session.access && session.gh);
-      assert.equal(session.access.signal.aborted, false);
+      assert.ok(session.gitAccess && session.gh);
+      assert.equal(session.gitAccess.signal.aborted, false);
       await session.gh(["api", "repos/o/r/issues/7/comments"]);
     } finally {
       await rm(tokenDirectory, { recursive: true, force: true });

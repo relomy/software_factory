@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openRefreshSession } from "../coordinator/cli.ts";
 import { fakeGithubApp } from "../coordinator/github-app-fake.ts";
-import { writerFixture } from "../coordinator/writer-access-fixtures.ts";
+import { writerFixture } from "../coordinator/writer-session-fixtures.ts";
 import {
   FACTORY_REPOSITORY,
   runFactoryCheckoutRefresh,

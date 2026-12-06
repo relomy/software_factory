@@ -1,12 +1,11 @@
 // The Explore GitHub adapter: paged reads, issue text as stdin, the writer identity and its one retry, and
 // linked-reference reads. Private to `coordinator/explore.ts`, which re-exports `createExploreGithub`;
 // `validateExploreTarget` is exported for the sibling modules only.
-import { credentialToken } from "../credential.ts";
+import { credentialToken, WRITER_TOKEN_ENV } from "../writer-session.ts";
 import {
   createGhRunner,
   createGhTracker,
   resolveWriterIdentity,
-  WRITER_TOKEN_ENV,
 } from "../gh.ts";
 import type { normalizeCreatedTracker } from "../activity.ts";
 

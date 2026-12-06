@@ -1,4 +1,4 @@
-import { requireWriterCredential } from "./credential.ts";
+import { requireWriterCredential } from "./writer-session.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import { createGitPublisher } from "./publication/git-publisher.ts";
 import type { GitAccess } from "./publication/guarded-git.ts";

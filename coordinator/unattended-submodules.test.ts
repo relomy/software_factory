@@ -113,7 +113,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         if (transport === "push")
           await createGitPublisher({
             repositoryPath: repo,
-            access: session.access,
+            access: session.gitAccess,
           }).publishBranch({
             branch: "factory/test",
             commit: head,
@@ -125,7 +125,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
               repositoryPath: repo,
               head,
               baseBranch: "main",
-              access: session.access,
+              access: session.gitAccess,
             }).targetTip,
             head
           );

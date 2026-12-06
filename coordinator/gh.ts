@@ -12,7 +12,7 @@ import {
   createProductionPublication,
 } from "./publication.ts";
 import { repositorySlug } from "./host-git.ts";
-import { credentialToken } from "./credential.ts";
+import { credentialToken, WRITER_TOKEN_ENV } from "./writer-session.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
 import { createGhTracker } from "./gh/tracker.ts";
 import type { GhRunner } from "./gh/command-runner.ts";
@@ -152,8 +152,6 @@ export async function createGhWriters({
     report: { repo, issue, reporter },
   };
 }
-
-export const WRITER_TOKEN_ENV = "FACTORY_WRITER_TOKEN";
 
 // The label transport for a run with no report writers (a task-file run): the same credential rule as the writers
 // (FACTORY_WRITER_TOKEN, otherwise the operator's gh login), bound to the source issue's repository. Built lazily

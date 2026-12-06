@@ -1,6 +1,6 @@
-// The GitHub App writer source behind `writerAccess`, over a fake GitHub App API (`github-app-fake.ts`): the token
+// The GitHub App writer source behind `openWriterSession`, over a fake GitHub App API (`github-app-fake.ts`): the token
 // it mints and where that token goes, the identity it establishes, and the refusals before any GitHub access.
-// Its fail-closed GitHub failures are in `writer-access-github-app-failures.test.ts`.
+// Its fail-closed GitHub failures are in `writer-session-github-app-failures.test.ts`.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { appFixture } from "./writer-access-fixtures.ts";
+import { appFixture } from "./writer-session-fixtures.ts";
 
 test("an unattended Explore mints a repository-scoped installation token and writes with it as the App's bot", async (t) => {
   const f = await appFixture(t);
@@ -34,14 +34,13 @@ test("an unattended Explore mints a repository-scoped installation token and wri
     permissions: { contents: "read", issues: "write" },
   });
   const [token] = f.app.tokens;
-  assert.deepEqual(session.identity, {
+  assert.deepEqual(await session.identity(), {
     mode: "github-app",
     login: "factory-fixture[bot]",
   });
-  assert.equal(session.strictIdentity, true);
-  assert.deepEqual(session.env, { FACTORY_WRITER_TOKEN: token });
+  assert.equal(session.secrets()[0], token);
   assert.equal(
-    session.access!.env.GIT_CONFIG_VALUE_2,
+    session.gitAccess!.env.GIT_CONFIG_VALUE_2,
     `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`
   );
   await session.gh!(["api", "repos/example/fixture/issues/1"]);
@@ -171,16 +170,17 @@ test("each writer process mints its own token, so a resumed run never reuses an 
   const resumed = await f.access();
   assert.equal(f.app.tokens.length, 2);
   assert.notEqual(f.app.tokens[0], f.app.tokens[1]);
-  assert.equal(first.env!.FACTORY_WRITER_TOKEN, f.app.tokens[0]);
-  assert.equal(resumed.env!.FACTORY_WRITER_TOKEN, f.app.tokens[1]);
-  assert.deepEqual(resumed.identity, first.identity);
+  assert.equal(first.secrets()[0], f.app.tokens[0]);
+  assert.equal(resumed.secrets()[0], f.app.tokens[1]);
+  assert.deepEqual(await resumed.identity(), await first.identity());
 });
 
 test("an attended request with no App configuration passes through without a credential, App call or gh call", async (t) => {
   const f = await appFixture(t);
   const args = f.request().slice(0, 7);
   const session = await f.access(args);
-  assert.deepEqual(session, { args });
+  assert.deepEqual(session.args, args);
+  assert.equal(session.gitAccess, undefined);
   assert.deepEqual(f.app.requests, []);
   assert.deepEqual(f.calls, []);
 });

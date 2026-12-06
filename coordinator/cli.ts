@@ -3,7 +3,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,
@@ -35,28 +35,6 @@ import {
 } from "./review-admission.ts";
 import { runWithOptions } from "./cli/run-path.ts";
 
-// Host entry points share the production App transport here. The command and writer seams accept injected fetch.
-export function openWriterSession(
-  args: string[],
-  {
-    gh = createGhRunner(),
-    fetch = globalThis.fetch,
-    preflight,
-    forwardedRequest,
-  }: Pick<MainDependencies, "gh" | "fetch"> & {
-    preflight?: (args: string[]) => void;
-    forwardedRequest?: boolean;
-  } = {}
-) {
-  return writerAccess(args, {
-    gh,
-    fetch,
-    preflight,
-    forwardedRequest,
-    stateDirectory: defaultStateDirectory(),
-  });
-}
-
 // The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
 // are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
 // `args` are `--repo <checkout>` and the three `--writer-app-*` flags.
@@ -67,7 +45,7 @@ export function openRefreshSession(
     fetch = globalThis.fetch,
   }: Pick<MainDependencies, "gh" | "fetch"> = {}
 ) {
-  return writerAccess(["--unattended", ...args], {
+  return openWriterSession(["--unattended", ...args], {
     gh,
     fetch,
     refresh: true,
@@ -90,13 +68,14 @@ export async function main(
     reportProcessLifecycle = false,
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
-    fetch,
+    fetch = globalThis.fetch,
   }: MainDependencies = {}
 ) {
   let routedOptions: CliOptions | undefined;
   const session = await openWriterSession(args, {
     gh,
     fetch,
+    stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))
         return;
@@ -105,7 +84,8 @@ export async function main(
     },
   });
   args = session.args;
-  const hostAccess = session.access;
+  const hostAccess = session.gitAccess;
+  const writerToken = hostAccess ? session.secrets()[0] : undefined;
   const createPhaseRunner: NonNullable<MainDependencies["createPhaseRunner"]> =
     injectedPhaseRunner ??
     ((options, task, directory, checks, setup, correlation) =>
@@ -116,20 +96,22 @@ export async function main(
         checks,
         setup,
         correlation,
-        session.env?.FACTORY_WRITER_TOKEN
+        writerToken
       ));
-  if (session.gh) {
+  // Until #836 the factories take their old parameters; only the GitHub App session binds them.
+  if (session.mode === "github-app") {
+    const identity = await session.identity();
     const bind =
       <Options, Result>(factory: (options: Options) => Result) =>
       (options: Options) =>
         factory({
           ...options,
-          env: session.env,
+          env: { FACTORY_WRITER_TOKEN: writerToken },
           gh: session.gh,
-          strictIdentity: session.strictIdentity,
+          strictIdentity: true,
           access: hostAccess,
           // A writer source that establishes its own identity (the GitHub App's bot); no login lookup.
-          identity: session.identity,
+          identity,
         });
     createWriters = bind(createWriters);
     createActivityTracker = bind(createActivityTracker);

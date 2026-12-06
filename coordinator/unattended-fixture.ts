@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.ts";
+import { openWriterSession } from "./writer-session.ts";
 import {
   createScratchRepo,
   git,
@@ -36,15 +36,15 @@ export interface UnattendedFixture {
   app: ReturnType<typeof fakeGithubApp>;
 }
 
-// writerAccess for `run --unattended`, whose session always carries `gh` and `access`; narrowed here once.
+// openWriterSession for `run --unattended`, whose session always carries guarded git access; narrowed here once.
 export async function unattendedWriterAccess(
   args: string[],
-  options: Parameters<typeof writerAccess>[1]
+  options: Parameters<typeof openWriterSession>[1]
 ) {
-  const session = await writerAccess(args, options);
-  const { gh, access } = session;
-  assert.ok(gh && access, "an unattended session has gh and access");
-  return { ...session, gh, access };
+  const session = await openWriterSession(args, options);
+  const { gitAccess } = session;
+  assert.ok(gitAccess, "an unattended session has git access");
+  return { ...session, gitAccess };
 }
 
 // `root` is canonical: macOS tmpdir() is a symlink, and sandboxReadRoots lstat's

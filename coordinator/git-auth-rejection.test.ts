@@ -8,7 +8,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { gitChildEnv } from "./git-env.ts";
 import { gitFailureReason } from "./push-output.ts";
-import { appFixture } from "./writer-access-fixtures.ts";
+import { appFixture } from "./writer-session-fixtures.ts";
 
 const runGit = promisify(execFile);
 
@@ -22,13 +22,13 @@ for (const [operation, ...refs] of [
       installedOn: ["example/fixture"],
       expiresAt: new Date(Date.now() - 1000).toISOString(),
     });
-    const { access } = await fixture.access();
+    const { gitAccess: access } = await fixture.access();
     assert.ok(access);
     const requests: boolean[] = [];
     const server = createServer((req, res) => {
       requests.push(
         req.headers.authorization ===
-          access.env.GIT_CONFIG_VALUE_2.slice("Authorization: ".length)
+          access.env.GIT_CONFIG_VALUE_2!.slice("Authorization: ".length)
       );
       res.writeHead(401, { "WWW-Authenticate": 'Basic realm="fixture"' });
       res.end();

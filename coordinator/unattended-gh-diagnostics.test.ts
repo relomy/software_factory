@@ -82,7 +82,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
           error.message,
           /gh issue view; category=process-exit; exit=7/
         );
-        assert.equal(session.access.signal.reason, error);
+        assert.equal(session.gitAccess.signal.reason, error);
         assert.equal(error.cause, undefined);
         assert.doesNotMatch(
           error.stack + JSON.stringify(error),
@@ -96,7 +96,7 @@ test("unattended diagnostics retain safe operation, exit status and stop reason 
       /stopped after GitHub access failure/
     );
     assert.throws(
-      () => session.access.assertActive(),
+      () => session.gitAccess.assertActive(),
       /stopped after GitHub access failure/
     );
     assert.equal(calls, 1);
@@ -163,7 +163,7 @@ for (const [failure, category] of [
           error.message,
           new RegExp(`gh pr view; category=${category}; exit=unknown`)
         );
-        assert.equal(session.access.signal.reason, error);
+        assert.equal(session.gitAccess.signal.reason, error);
         assert.doesNotMatch(error.stack + JSON.stringify(error), /secret/);
         return true;
       });

@@ -13,7 +13,7 @@ import type { MainDependencies } from "./cli-dependencies.ts";
 import { createExploreGithub } from "./explore.ts";
 import { exploreFixture, publishArgs } from "./explore-publish-fixtures.ts";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
-import { privateDirectory } from "./writer-access-fixtures.ts";
+import { privateDirectory } from "./writer-session-fixtures.ts";
 
 interface GhCall {
   args: string[];

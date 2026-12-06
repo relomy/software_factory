@@ -5,6 +5,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import { createExploreGithub } from "./explore.ts";
 import { exploreFixture } from "./fixtures/explore.mjs";
+import { fakeWriterSession } from "./writer-session-fake.ts";
 
 interface GhCallOptions {
   env?: Record<string, string>;
@@ -35,10 +36,15 @@ test("GitHub adapter loads all pages and publishes issue text as stdin using the
     if (args.includes("POST")) return '{"id":10}';
     return '{"number":9,"title":"Question","body":"Data"}';
   };
+  const session = fakeWriterSession({
+    mode: "explicit-credential",
+    token: "fixture-secret",
+    gh,
+  });
   const github = await createExploreGithub({
     repo: "owner/project",
-    env: { FACTORY_WRITER_TOKEN: "fixture-secret" },
-    gh,
+    env: { FACTORY_WRITER_TOKEN: session.secrets()[0] },
+    gh: session.gh,
   });
   assert.deepEqual(github.identity, {
     mode: "explicit-credential",
