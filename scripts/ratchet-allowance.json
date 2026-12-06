@@ -285,9 +285,6 @@
   "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
-  "coordinator/provider-credentials.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/push-diagnostics.mjs": {
     "typescript-only": 1
   },

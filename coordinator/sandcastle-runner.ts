@@ -19,7 +19,7 @@ import {
   prepareCheckEnvironment,
 } from "./sandcastle-runner/check-execution.ts";
 import { run, runAgentPhase } from "./sandcastle-runner/phase-execution.ts";
-import { readClaudeToken } from "./provider-credentials.mjs";
+import { readClaudeToken } from "./provider-credentials.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 

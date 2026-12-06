@@ -11,7 +11,7 @@ import {
   DISALLOWED_PROVIDER_ENV,
   assertNoApiKeysInSandcastleEnv,
   realpathOrOriginal,
-} from "../provider-credentials.mjs";
+} from "../provider-credentials.ts";
 import { reopenRunRepository } from "../run-repository.ts";
 
 // What `checkHostInputs` reads: the settings, with the workspace's run repository, source path and codex home.

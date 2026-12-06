@@ -1,7 +1,7 @@
 // The checks a task workspace must pass once its sandboxes are open: the expected head, a clean worktree and no
 // provider configuration in the sandbox environment. A failure closes the workspace. Private to
 // `coordinator/sandcastle-runner.ts`; only the task workspace calls it.
-import { DISALLOWED_PROVIDER_ENV } from "../provider-credentials.mjs";
+import { DISALLOWED_PROVIDER_ENV } from "../provider-credentials.ts";
 
 // Sandcastle 0.14.2 and later put the sandbox's own private temporary directory in `CLAUDE_CODE_TMPDIR`. It is a path,
 // not provider configuration, and the agent turn overrides it, so only the other names are refused here.
