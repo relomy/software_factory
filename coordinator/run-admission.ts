@@ -10,7 +10,7 @@ import { repositorySlug } from "./host-git.ts";
 import {
   needsCurrentTask,
   routeImplementRequest,
-} from "./implement-routing.mjs";
+} from "./implement-routing.ts";
 import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";

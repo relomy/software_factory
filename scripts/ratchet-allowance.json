@@ -225,12 +225,6 @@
   "coordinator/hook-gate.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/implement-routing.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/implement-routing.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/independent-acceptance.mjs": {
     "typescript-only": 1
   },
