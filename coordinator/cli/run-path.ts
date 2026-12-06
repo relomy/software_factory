@@ -62,7 +62,8 @@ async function executeRun(
   const admitted = await admitRun(options, request, {
     fetchIssue,
     ...execution,
-    // The writer session is open before admission, so a routing refusal can comment through the run's own writers.
+    // The writer session is opened in `main` before admission; a routing refusal builds the run's writers from it on
+    // demand, so its comment goes through the same session and no other.
     reportRefusal: ({ stateDirectory, ...refusal }) =>
       reportRequestRefusal(
         refusal,
