@@ -71,14 +71,14 @@ export function privateGitSetup({
   sourcePath,
   directory,
   executeGit,
-  secrets = () => [],
+  secrets,
   grantsDirectory = join(homedir(), ".config/software-factory/setup-git"),
 }: {
   sourcePath: string;
   directory: string;
   executeGit: (args: string[], options: GitOptions) => Promise<string>;
   grantsDirectory?: string;
-  secrets?: () => readonly string[];
+  secrets: () => readonly string[];
 }) {
   return async ({ cwd, revision, signal, sandboxRoots = [] }: Request) => {
     const env: GitOptions["env"] = {

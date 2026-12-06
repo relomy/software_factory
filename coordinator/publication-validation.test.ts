@@ -210,6 +210,7 @@ process.exit(spawnSync("/usr/bin/git", args, {stdio: "inherit"}).status ?? 1);
     },
   };
   const publisher = createGitPublisher({
+    secrets: () => [],
     repositoryPath: repo,
     repo: undefined,
     access,

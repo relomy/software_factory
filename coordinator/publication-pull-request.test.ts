@@ -36,7 +36,7 @@ test("passing checks publish the branch from main and open one draft PR before r
     const order: string[] = [];
     const trackerCalls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(trackerCalls),
     };
     const wrapped = runner(order, head);
@@ -120,7 +120,10 @@ test("invalid implementation PR text blocks before creating a draft", () =>
           coordinatorIdentity,
           startFromMain: { repositoryPath: work },
           publication: {
-            git: createGitPublisher({ repositoryPath: work }),
+            git: createGitPublisher({
+              secrets: () => [],
+              repositoryPath: work,
+            }),
             tracker: fakeTracker(calls),
           },
         }
@@ -165,7 +168,7 @@ test("the created draft PR body closes the source issue when the publication nam
     const head = await commitChange(work, "two\n");
     const calls: Call[] = [];
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker(calls),
       closes: "#8",
     };
@@ -211,7 +214,7 @@ test("failed checks publish nothing", () =>
       coordinatorIdentity,
       startFromMain: { repositoryPath: work },
       publication: {
-        git: createGitPublisher({ repositoryPath: work }),
+        git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
         tracker: fakeTracker(trackerCalls),
       },
     });
@@ -237,7 +240,7 @@ test("an existing PR for the run is reused, not duplicated", () =>
         coordinatorIdentity,
         startFromMain: { repositoryPath: work },
         publication: {
-          git: createGitPublisher({ repositoryPath: work }),
+          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
           tracker: fakeTracker(trackerCalls, existing),
         },
       }

@@ -30,6 +30,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
     );
     const taskPath = await writeTask(root, { id: "uv-setup", input: { head } });
     const prepare = privateGitSetup({
+      secrets: () => [],
       sourcePath: repository,
       directory: join(root, "inputs"),
       grantsDirectory: join(root, "absent"),

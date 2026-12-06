@@ -112,6 +112,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       try {
         if (transport === "push")
           await createGitPublisher({
+            secrets: () => [],
             repositoryPath: repo,
             access: session.gitAccess,
           }).publishBranch({

@@ -54,9 +54,9 @@ function attendedToken(value: string | undefined) {
 
 const WRITER_FLAGS: Record<string, keyof GithubAppFlags> = {
   __proto__: null as never,
-  [WRITER_FLAG_NAMES[0]!]: "keyFile",
-  [WRITER_FLAG_NAMES[1]!]: "clientId",
-  [WRITER_FLAG_NAMES[2]!]: "slug",
+  [WRITER_FLAG_NAMES.keyFile]: "keyFile",
+  [WRITER_FLAG_NAMES.clientId]: "clientId",
+  [WRITER_FLAG_NAMES.slug]: "slug",
 };
 
 /**
@@ -80,7 +80,7 @@ function openAttendedSession(
   gh: Gh,
   token: string | undefined
 ): WriterSession {
-  if (!token && remaining.includes("--no-writers"))
+  if (remaining.includes("--no-writers"))
     return {
       args: remaining,
       mode: "none",

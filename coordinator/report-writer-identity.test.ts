@@ -44,6 +44,26 @@ const SAVED: [string, unknown, string][] = [
     "Writer identity: none (--no-writers; no GitHub writes were made)",
   ],
   [
+    "github-app with no login",
+    { mode: "github-app" },
+    "Writer identity: GitHub App installation token (bot login: unknown login)",
+  ],
+  [
+    "github-app with a non-string login",
+    { mode: "github-app", login: 7 },
+    "Writer identity: GitHub App installation token (bot login: unknown login)",
+  ],
+  [
+    "explicit-credential with a non-string login",
+    { mode: "explicit-credential", login: { name: "ci" } },
+    "Writer identity: explicit scoped credential (gh login not resolved)",
+  ],
+  [
+    "gh-fallback with a non-string login",
+    { mode: "gh-fallback", login: 7 },
+    "Writer identity: gh fallback (gh login not resolved)",
+  ],
+  [
     "an unknown mode string",
     { mode: "token-file", login: "operator" },
     "Writer identity: unrecognised writer identity",

@@ -13,7 +13,10 @@ import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 test("initial publication force-replaces a stale remote branch; later updates use an expected-SHA lease", () =>
   environment(async ({ remote, work }) => {
-    const publisher = createGitPublisher({ repositoryPath: work });
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
     const main = git(work, "rev-parse", "main");
     git(work, "checkout", "-q", "-b", "stale");
     const stale = await commitChange(work, "stale\n");
@@ -51,7 +54,10 @@ test("initial publication force-replaces a stale remote branch; later updates us
 
 test("retention survives removing the task branch, and recovery cannot race an independent branch creation", () =>
   environment(async ({ remote, work }) => {
-    const publisher = createGitPublisher({ repositoryPath: work });
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
     const startingCommit = git(work, "rev-parse", "main");
     git(work, "checkout", "-q", "-b", "task");
     const commit = await commitChange(work, "retained\n");
@@ -101,7 +107,7 @@ test("review completion without in-memory publication derives its lease from the
       },
     };
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker,
     };
     const result = await completeReview({
@@ -166,7 +172,7 @@ test("review completion with no remote branch to lease against fails instead of 
     const main = git(work, "rev-parse", "main");
     const head = await commitChange(work, "two\n");
     const publication = {
-      git: createGitPublisher({ repositoryPath: work }),
+      git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
       tracker: fakeTracker([]),
     };
     await assert.rejects(

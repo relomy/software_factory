@@ -160,6 +160,26 @@ test("a blank FACTORY_WRITER_TOKEN is no token: the session is the gh fallback",
   assert.deepEqual(session.secrets(), []);
 });
 
+test("attended --no-writers wins over FACTORY_WRITER_TOKEN: the session is none with no secrets and no gh call", async (t) => {
+  const f = await appFixture(t);
+  const calls: string[][] = [];
+  const session = await openWriterSession(
+    ["run", "--repo", f.repo, "--issue", "1", "--no-writers"],
+    {
+      gh: async (args) => {
+        calls.push(args);
+        return "octo\n";
+      },
+      stateDirectory: f.state,
+      env: { FACTORY_WRITER_TOKEN: ATTENDED_TOKEN },
+    }
+  );
+  assert.equal(session.mode, "none");
+  assert.deepEqual(await session.identity(), { mode: "none" });
+  assert.deepEqual(session.secrets(), []);
+  assert.equal(calls.length, 0);
+});
+
 const REFUSAL = /--unattended cannot be combined with --no-writers/u;
 
 test("opening a session refuses --unattended --no-writers with the App flags before any gh call or fetch to the App", async (t) => {

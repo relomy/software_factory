@@ -190,7 +190,12 @@ test("a missing attention label warns and leaves unattended GitHub access availa
       );
       const { activity, warnings } = activityFor(state, undefined, {
         clearAttention: true,
-        createTracker: () => createGhTracker({ repo: "o/r", gh: session.gh }),
+        createTracker: () =>
+          createGhTracker({
+            secrets: session.secrets,
+            repo: "o/r",
+            gh: session.gh,
+          }),
       });
       const runner = scenario("needs-human");
       let startDetail: unknown;

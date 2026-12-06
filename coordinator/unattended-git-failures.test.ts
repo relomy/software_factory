@@ -56,6 +56,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
       process.env.PATH = `${bin}:${previous}`;
       try {
         const publisher = createGitPublisher({
+          secrets: () => [],
           repositoryPath: repo,
           access: session.gitAccess,
           diagnosticsDirectory,
@@ -160,6 +161,7 @@ process.exit(spawnSync('/usr/bin/git', args, {stdio:'inherit'}).status ?? 1);
         process.env.PATH = `${bin}:${previous.PATH}`;
         process.env.GIT_CONFIG_PARAMETERS = `'credential.helper=${helper}'`;
         const publisher = createGitPublisher({
+          secrets: () => [],
           repositoryPath: repo,
           access: session.gitAccess,
         });

@@ -68,6 +68,7 @@ export async function fixture(
     commitInRun,
     sourceSnapshot,
     publisher: createGitPublisher({
+      secrets: () => [],
       repositoryPath: source,
       diagnosticsDirectory: join(root, "diagnostics"),
     }),

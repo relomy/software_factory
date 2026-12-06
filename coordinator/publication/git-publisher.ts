@@ -35,7 +35,7 @@ export function createGitPublisher({
   remote = "origin",
   repo,
   env = {},
-  secrets = () => [],
+  secrets,
   createSetupPreparer = privateGitSetup,
   access,
   diagnosticsDirectory,
@@ -44,7 +44,7 @@ export function createGitPublisher({
   remote?: string;
   repo?: string;
   env?: Record<string, string | undefined>;
-  secrets?: () => readonly string[];
+  secrets: () => readonly string[];
   createSetupPreparer?: typeof privateGitSetup;
   access?: GitAccess;
   diagnosticsDirectory?: string;

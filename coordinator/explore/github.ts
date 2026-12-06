@@ -11,8 +11,6 @@ interface GhCallOptions {
   signal?: AbortSignal;
 }
 
-type TrackerOptions = Parameters<typeof createGhTracker>[0];
-
 interface ExploreIssue {
   comments: number;
   pull_request?: unknown;
@@ -61,15 +59,14 @@ export async function createExploreGithub({
   session: ActiveWriterSession;
   signal?: AbortSignal;
 }) {
-  const credential = session.secrets()[0];
   // A caller-supplied signal (a label synchronization's own budget) wins over the investigation's.
   const boundedGh = (args: string[], options?: GhCallOptions) =>
     session.gh(args, { ...options, signal: options?.signal ?? signal });
   const tracker = createGhTracker({
     repo,
-    credential,
     gh: boundedGh,
-  } as TrackerOptions);
+    secrets: session.secrets,
+  });
   let identity = await session.identity();
   // A transient lookup failure must not leave a successfully posted report
   // unattributed. Resolve before rendering so saved and posted bodies agree.
@@ -109,9 +106,9 @@ export async function createExploreGithub({
           throw new Error("Unreadable linked issue");
         const comments = (await createGhTracker({
           repo: target,
-          credential,
           gh: boundedGh,
-        } as TrackerOptions).listComments(Number(number))) as LinkedComment[];
+          secrets: session.secrets,
+        }).listComments(Number(number))) as LinkedComment[];
         if (
           !Array.isArray(comments) ||
           comments.some((comment) => typeof comment.body !== "string") ||

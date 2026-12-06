@@ -161,6 +161,7 @@ process.exit(${JSON.stringify(scenario)} === 'after-hook' ? 1 : (result.status ?
       const previous = process.env.PATH;
       process.env.PATH = `${bin}:${previous}`;
       const publisher = createGitPublisher({
+        secrets: () => [],
         repositoryPath: repo,
         access: session.gitAccess,
         diagnosticsDirectory: join(state, "diagnostics", "push-test"),

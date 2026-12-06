@@ -22,11 +22,11 @@ import {
 } from "./github-app.ts";
 import type { WriterSession } from "./types.ts";
 
-export const WRITER_FLAG_NAMES = [
-  "--writer-app-key-file",
-  "--writer-app-client-id",
-  "--writer-app-slug",
-];
+export const WRITER_FLAG_NAMES = {
+  keyFile: "--writer-app-key-file",
+  clientId: "--writer-app-client-id",
+  slug: "--writer-app-slug",
+} as const;
 
 export function secretsOf(token: string) {
   const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
@@ -136,7 +136,7 @@ export async function openAppSession({
     "--repo",
     "--state-dir",
     "--codex-home",
-    ...WRITER_FLAG_NAMES,
+    ...Object.values(WRITER_FLAG_NAMES),
   ])
     if (args.filter((arg: string) => arg === flag).length > 1)
       throw new Error(

@@ -15,7 +15,7 @@ import type { GhRunner } from "./command-runner.ts";
 interface GhTrackerSettings {
   repo?: string;
   gh: GhRunner;
-  secrets?: () => readonly string[];
+  secrets: () => readonly string[];
 }
 
 /** An issue comment, as far as the tracker reads it (unvalidated JSON; GitHub sends its body as a string). */
@@ -24,11 +24,7 @@ interface GhIssueComment {
   body?: string;
 }
 
-export function createGhTracker({
-  repo,
-  gh,
-  secrets = () => [],
-}: GhTrackerSettings) {
+export function createGhTracker({ repo, gh, secrets }: GhTrackerSettings) {
   if (!repo) throw new Error("gh tracker requires a repo (owner/name)");
   const call: GhCall = (args, input, signal, operation, activityLabel) =>
     gh(args, {

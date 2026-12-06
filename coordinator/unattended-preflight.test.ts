@@ -167,6 +167,7 @@ for (const key of [
       );
       assert.equal(calls, 0);
       const publisher = createGitPublisher({
+        secrets: () => [],
         repositoryPath: repo,
         access: session.gitAccess,
       });

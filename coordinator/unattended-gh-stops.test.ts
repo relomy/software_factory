@@ -26,7 +26,11 @@ for (const [label, status] of [
           );
         },
       });
-      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      const tracker = createGhTracker({
+        secrets: session.secrets,
+        repo: "o/r",
+        gh: session.gh,
+      });
       await assert.rejects(
         tracker.addIssueLabel({ repo: "o/r", issue: 7, label }),
         new RegExp(`HTTP status ${status}`)
@@ -50,6 +54,7 @@ test("real gh 404s on activity label existence reads leave unattended access ope
       gh: runner,
     });
     const tracker = createGhTracker({
+      secrets: () => [],
       repo: "example/fixture",
       gh: session.gh,
     });
@@ -81,7 +86,11 @@ for (const status of [403, 500])
           });
         },
       });
-      const tracker = createGhTracker({ repo: "o/r", gh: session.gh });
+      const tracker = createGhTracker({
+        secrets: session.secrets,
+        repo: "o/r",
+        gh: session.gh,
+      });
       await assert.rejects(
         tracker.addIssueLabel({
           repo: "o/r",
@@ -119,6 +128,7 @@ for (const operation of ["add", "remove"])
         },
       });
       const tracker = createGhTracker({
+        secrets: () => [],
         repo: "example/fixture",
         gh: session.gh,
       });
@@ -157,6 +167,7 @@ test("activity label HTTP 401 still stops unattended access", () =>
       },
     });
     const tracker = createGhTracker({
+      secrets: () => [],
       repo: "example/fixture",
       gh: session.gh,
     });

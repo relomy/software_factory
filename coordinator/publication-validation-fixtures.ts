@@ -45,6 +45,7 @@ export async function fixture(t: TestContext) {
     commitInRun,
     runRepository: { repositoryPath: repo, sourcePath: source },
     publisher: createGitPublisher({
+      secrets: () => [],
       repositoryPath: source,
       repo: undefined,
       access: undefined,

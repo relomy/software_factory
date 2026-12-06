@@ -31,7 +31,11 @@ test("only open same-repository pull requests can be reviewed, resolved at their
   };
   const resolve = (pr: unknown) =>
     resolveFactoryPullRequest({
-      tracker: createGhTracker({ repo: "o/r", gh: fakeGh(pr) }),
+      tracker: createGhTracker({
+        secrets: () => [],
+        repo: "o/r",
+        gh: fakeGh(pr),
+      }),
       number: 7,
     });
   assert.deepEqual(await resolve(factoryPr), {

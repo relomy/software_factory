@@ -44,6 +44,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
     let failChecks = false;
     let reportResponseLost = true;
     const gitPublisher = createGitPublisher({
+      secrets: () => [],
       repositoryPath: source,
       remote: "fixture",
       repo: undefined,

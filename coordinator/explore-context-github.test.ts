@@ -96,3 +96,27 @@ test("incomplete linked issue discussion and binary documents are never presente
     );
   }
 });
+
+test("a label failure through the Explore adapter keeps the writer token out of the error", async () => {
+  const token = "fixture-label-secret";
+  const github = await createExploreGithub({
+    repo: "owner/project",
+    session: fakeWriterSession({
+      mode: "explicit-credential",
+      token,
+      gh: async (args) => {
+        if (args[1] === "user") return "operator";
+        throw new Error(`HTTP 500 for token ${token}`);
+      },
+    }),
+  });
+  await assert.rejects(
+    github.addIssueLabel({
+      repo: "owner/project",
+      issue: 9,
+      label: "agent:exploring",
+    }),
+    (error: Error) =>
+      /\[redacted\]/u.test(error.message) && !error.message.includes(token)
+  );
+});

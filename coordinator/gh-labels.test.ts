@@ -47,7 +47,7 @@ test("reading labels follows every page and returns the complete name set", asyn
   const gh = fakeGh({
     "issues/7/labels": [[{ name: "bug" }, { name: LABEL }], [{ name: "x" }]],
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   const labels = await tracker.readIssueLabels({
     repo: "o/r",
     issue: 7,
@@ -66,6 +66,7 @@ test("reading labels follows every page and returns the complete name set", asyn
 test("an observation that is not a complete label list is an error, never an empty set", async () => {
   for (const reply of [{ message: "nope" }, [[{ nameless: true }]], "null"]) {
     const tracker = createGhTracker({
+      secrets: () => [],
       repo: "o/r",
       gh: fakeGh({ "issues/7/labels": reply }),
     });
@@ -83,7 +84,7 @@ test("adding names one label that must already exist, appends it, and never repl
     [`repos/o/r/labels/${encoded}`]: { name: LABEL },
     "issues/7/labels --input -": [{ name: LABEL }],
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await tracker.addIssueLabel({
     repo: "o/r",
     issue: 7,
@@ -114,7 +115,7 @@ test("a missing repository label is reported and never created", async () => {
       { status: 404, exitCode: 1 }
     ),
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await assert.rejects(
     tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     /could not be found or accessed.*not created.*If missing.*gh label create/s
@@ -153,7 +154,7 @@ for (const status of [403, 500])
         { status, exitCode: 1 }
       ),
     });
-    const tracker = createGhTracker({ repo: "o/r", gh });
+    const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
     await assert.rejects(
       tracker.addIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
       (error: Error) => {
@@ -173,7 +174,7 @@ test("a remove 404 says the label may be absent from the issue", async () => {
       { status: 404, exitCode: 1 }
     ),
   });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await assert.rejects(
     tracker.removeIssueLabel({ repo: "o/r", issue: 7, label: LABEL }),
     (error: Error) => {
@@ -189,7 +190,7 @@ test("a remove 404 says the label may be absent from the issue", async () => {
 
 test("removing deletes only the named label with its name encoded", async () => {
   const gh = fakeGh({ [`issues/7/labels/${encoded}`]: [{ name: "bug" }] });
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await tracker.removeIssueLabel({ repo: "o/r", issue: 7, label: LABEL });
   assert.deepEqual(gh.calls[0]!.args, [
     "api",
@@ -202,7 +203,7 @@ test("removing deletes only the named label with its name encoded", async () => 
 
 test("a request for another repository is refused before any GitHub call", async () => {
   const gh = fakeGh();
-  const tracker = createGhTracker({ repo: "o/r", gh });
+  const tracker = createGhTracker({ secrets: () => [], repo: "o/r", gh });
   await assert.rejects(
     tracker.readIssueLabels({ repo: "o/other", issue: 7 }),
     /not o\/other/
@@ -228,6 +229,7 @@ test("a label failure never carries the credential in its message", async () => 
 test("a tracker bound to a mixed-case repository slug serves the lower-cased association, and still refuses another repository", async () => {
   const gh = fakeGh({ "issues/7/labels": [[{ name: "bug" }]] });
   const tracker = createGhTracker({
+    secrets: () => [],
     repo: "Relomy/Repo",
     gh,
   });
