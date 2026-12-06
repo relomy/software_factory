@@ -11,6 +11,13 @@ import {
   type ProcessEventDetails,
 } from "./process-diagnostics.ts";
 
+interface LifecycleLine {
+  event: string;
+  runId: string;
+  signal?: string;
+  exitCode?: number;
+}
+
 test("process diagnostics correlate phase lifecycle events and retain signal and exit details", () => {
   const lines: unknown[] = [];
   const diagnostics = createProcessDiagnostics({
@@ -192,13 +199,13 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
     )
       .trim()
       .split("\n")
-      .map((line) => JSON.parse(line));
+      .map((line) => JSON.parse(line) as LifecycleLine);
     assert.deepEqual(
       events.map(({ event }) => event),
       ["run-started", "signal-received", "run-error", "run-ended"]
     );
-    assert.equal(events[1].signal, "SIGTERM");
-    assert.equal(events.at(-1).exitCode, 1);
+    assert.equal(events[1]!.signal, "SIGTERM");
+    assert.equal(events.at(-1)!.exitCode, 1);
     assert.equal(new Set(events.map(({ runId }) => runId)).size, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
