@@ -2,6 +2,7 @@
 // in each saved terminal status. Not a test file; it holds no assertions.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 type Operation = "read" | "add" | "remove";
 
@@ -60,8 +61,7 @@ export function taskNamed(id: string) {
 export const implemented = (head: string) => ({
   result: "implemented",
   head,
-  prTitle: "feat: update behavior",
-  prBody: "## Summary\nChange",
+  ...prTextFields,
 });
 
 // Scripted outcomes keyed by the terminal status they end in. `calls` records the phases the runner saw.

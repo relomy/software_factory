@@ -82,7 +82,7 @@ export async function prepareAgentPhase(
   const count =
     context.phaseAttempt ?? (runner.phaseCounts.get(phase) ?? 0) + 1;
   runner.phaseCounts.set(phase, count);
-  const { logPath, continuationLogPath, preflightPath } =
+  const { logPath, continuationLogPath, correctionLogPath, preflightPath } =
     runner.diagnostics.phaseFiles(phase, count);
   const sourceBefore = await captureRepositorySnapshot(
     runner.sourceRepositoryPath,
@@ -138,6 +138,7 @@ export async function prepareAgentPhase(
     boundary,
     logPath,
     continuationLogPath,
+    correctionLogPath,
     preflightPath,
     modelLogging,
     invocationFailure,

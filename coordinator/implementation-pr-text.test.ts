@@ -18,16 +18,23 @@ import {
 } from "./final-review-fixture.ts";
 import type { TrackerEvent } from "./final-review-fixture.ts";
 
+const { prTitle: _title, ...textWithoutTitle } = prText;
+const { prEvidence: _evidence, ...textWithoutEvidence } = prText;
 for (const [name, text, error] of [
   [
     "a missing prTitle",
-    { prBody: prText.prBody },
+    textWithoutTitle,
     "Result requires a non-empty prTitle",
   ],
   [
-    "a prBody without a template heading",
-    { ...prText, prBody: "## Summary\nChange\n## Evidence\nBefore and after" },
-    "prBody must include the template heading: Merge Danger",
+    "a missing prEvidence",
+    textWithoutEvidence,
+    "Result requires a non-empty prEvidence",
+  ],
+  [
+    "a prSummary that is only a closing directive",
+    { ...prText, prSummary: "Closes #5" },
+    "Result requires a non-empty prSummary after its issue-closing directives were removed",
   ],
 ] as const)
   test(`an implemented result with ${name} ends invalid-pr-text and the report says so once`, () =>

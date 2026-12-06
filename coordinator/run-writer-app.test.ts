@@ -7,7 +7,7 @@ import test from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import { defaultStateDirectory } from "./engine.ts";
-import { prBody } from "./publication-fixtures.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 import { appFixture } from "./writer-session-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -153,8 +153,8 @@ test("resuming a task's checks mints a new token for the same repository", async
           ? {
               result: "implemented",
               head,
+              ...prTextFields,
               prTitle: "feat(fixture): update fixture",
-              prBody,
             }
           : { result: "failed", findings: ["Still failing"] };
       },

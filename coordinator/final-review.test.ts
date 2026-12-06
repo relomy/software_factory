@@ -19,6 +19,7 @@ import {
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { commentAt, editAt } from "./final-review-calls-fixture.ts";
 import type { PhaseContext } from "./run-task-types.ts";
+import { reviewPrBody } from "./pull-request-text-fixtures.ts";
 import { fields } from "./shape-parsers.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -79,7 +80,7 @@ test("reviewer commits are re-checked, pushed with an expected-SHA lease, commen
     const edit = editAt(events, 1);
     assert.equal(state.prTitle, prText.prTitle);
     assert.equal("title" in edit, false);
-    assert.ok(edit.body.startsWith(reviewPrText.prBody));
+    assert.ok(edit.body.startsWith(reviewPrBody));
     assert.match(
       edit.body,
       new RegExp(

@@ -190,8 +190,9 @@ test("a setup failure in the model sandbox after the implementation completed en
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prBody:
-                "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              prSummary: "Change",
+              prEvidence: "Before and after",
+              prMergeDanger: "Door and scope",
             };
           throw setupFailure();
         },
@@ -222,8 +223,9 @@ test("a browser review setup failure on a later head ends checks-failed, retryab
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prBody:
-                "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              prSummary: "Change",
+              prEvidence: "Before and after",
+              prMergeDanger: "Door and scope",
             };
           if (phase === "checks") return passed;
           throw setupFailure({ commit: context.currentHead });
@@ -256,8 +258,9 @@ test("an operator abort at an introduced check failure ends checks-failed, retry
               result: "implemented",
               head: implemented,
               prTitle: "feat: update behavior",
-              prBody:
-                "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+              prSummary: "Change",
+              prEvidence: "Before and after",
+              prMergeDanger: "Door and scope",
             };
           if (context.baseline) return passed;
           return aborted.failingChecks(failing("check-01 lint"));

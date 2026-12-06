@@ -174,8 +174,9 @@ test("a correction result still invalid ends needs-human with the correction com
         result: "implemented",
         head: modelHead,
         prTitle: "feat: update behavior",
-        prBody:
-          "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+        prSummary: "Change",
+        prEvidence: "Before and after",
+        prMergeDanger: "Door and scope",
       };
     // The starting commit passes, so each failure at the model's heads is introduced (and so correctable).
     if (phase === "checks")

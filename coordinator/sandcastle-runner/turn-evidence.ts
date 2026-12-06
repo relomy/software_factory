@@ -52,7 +52,7 @@ export async function invalidResultError(
     phase,
     read,
     finalEvidence,
-    continuation,
+    earlier,
     commits,
     beforeHead,
     message,
@@ -60,11 +60,8 @@ export async function invalidResultError(
     phase: string;
     read: ResultRead;
     finalEvidence?: Evidence;
-    continuation?: {
-      resumed?: boolean;
-      firstRead: ResultRead;
-      firstEvidence?: Evidence;
-    };
+    // The turns before the last, oldest first: each read with the evidence kept for it.
+    earlier: Array<{ read: ResultRead; evidence?: Evidence }>;
     commits: unknown;
     beforeHead: string;
     message: string;
@@ -86,9 +83,9 @@ export async function invalidResultError(
   return new InvalidResultError({
     phase,
     turns: [
-      ...(continuation?.resumed
-        ? [turn(continuation.firstRead, continuation.firstEvidence)]
-        : []),
+      ...earlier.map(({ read: earlierRead, evidence }) =>
+        turn(earlierRead, evidence)
+      ),
       turn(read, finalEvidence),
     ],
     head,

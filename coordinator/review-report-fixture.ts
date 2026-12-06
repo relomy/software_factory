@@ -6,19 +6,28 @@ import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 import { runTask } from "./engine.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 export const start = "1".repeat(40);
 export const implemented = "3".repeat(40);
 export const edited = "2".repeat(40);
 export const summary = "Fixed the loader's fallback.";
+// The body the pull request already has, and the text fields a reviewer returns to rewrite it.
 export const prBody =
   "## Summary\nChange\n## Evidence\nChecked\n## Merge Danger\nNone";
+export const prText = {
+  prSummary: "Change",
+  prEvidence: "Checked",
+  prMergeDanger: "None",
+};
 
 interface ReviewReply {
   result: "reviewed" | "question" | "blocked";
   reviewedHead?: string;
   head?: string;
-  prBody?: string;
+  prSummary?: string;
+  prEvidence?: string;
+  prMergeDanger?: string;
   summary?: string;
   details?: string;
   questions?: string[];
@@ -134,8 +143,8 @@ export async function runReview(
               return {
                 result: "implemented",
                 head: implemented,
+                ...prTextFields,
                 prTitle: "feat: update loader",
-                prBody,
                 summary: implementationSummary,
               };
             }

@@ -1,0 +1,66 @@
+// The correction turn: the one extra model turn, resumed in the same session, for a failure the coordinator cannot
+// normalize away and that the shape Continuation did not fix. Two causes: the pull request text breaks a rule
+// (`pr-text`), or the result is still `invalid` after the Continuation (`invalid-result`). It is separate from the
+// Continuation, which keeps its own one turn, so a phase has at most two in-session correction turns. Private to
+// `agent-turns.ts`.
+import { invalidResultPrompt } from "../agent-result-reading.ts";
+import { pullRequestTextProblem } from "../pull-request-text.ts";
+import type { Evidence, ResultRead } from "./turn-evidence.ts";
+
+// Set once the phase spent its correction turn.
+export interface Correction {
+  kind: "pr-text" | "invalid-result";
+  reason: string;
+  priorRead: ResultRead;
+  priorEvidence: Evidence | undefined;
+  resumed: boolean;
+}
+
+// Why a turn's read needs the correction turn, and what the model is told.
+export interface CorrectionProblem {
+  kind: Correction["kind"];
+  reason: string;
+  prompt: string;
+}
+
+// The text the model sees for pull request text it must fix. `reason` is coordinator-owned wording that names fields
+// and rules, never model text.
+function pullRequestTextPrompt(reason: string) {
+  return String.raw`The pull request text in your <factory-result> could not be used: ${reason}. Emit exactly one corrected <factory-result> block that keeps the same result, with prTitle, prSummary, prEvidence and prMergeDanger as plain strings (prTitle on one line, no headings or issue-closing directives in the others; the coordinator writes the template headings). Do not repeat the task or make new changes.`;
+}
+
+// What, if anything, is wrong with `read` beyond what the Continuation handles. A `missing` result is not corrected: it
+// stays a plain failure.
+export function correctionProblem(
+  phase: string,
+  read: ResultRead,
+  { required, committed }: { required: boolean; committed: boolean }
+): CorrectionProblem | undefined {
+  if (read.kind === "invalid")
+    return {
+      kind: "invalid-result",
+      reason: read.error,
+      prompt: invalidResultPrompt(read),
+    };
+  if (read.kind !== "valid") return undefined;
+  const reason = pullRequestTextProblem(
+    phase,
+    read.output as Record<string, unknown>,
+    { required, committed }
+  );
+  return reason === undefined
+    ? undefined
+    : { kind: "pr-text", reason, prompt: pullRequestTextPrompt(reason) };
+}
+
+// A correction resume that threw: the read that called for it stays as the cause.
+export function correctionFailure(
+  error: unknown,
+  problem: CorrectionProblem,
+  priorEvidence?: Evidence
+) {
+  const reason = error instanceof Error ? error.message : String(error);
+  return new Error(
+    `Resuming the model for a correction turn failed: ${reason} (previous turn raw output: ${priorEvidence?.absolutePath}; it needed correction: ${problem.reason})`
+  );
+}

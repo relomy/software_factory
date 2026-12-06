@@ -120,7 +120,9 @@ for (const malformed of [
         result: "reviewed",
         summary: "original report",
         prTitle: "fix: retain title",
-        prBody: "original body",
+        prSummary: "original summary",
+        prEvidence: "original evidence",
+        prMergeDanger: "original danger",
       };
       const stdout = `<factory-result>${JSON.stringify(corrected)}</factory-result>`;
       const harness = await continuationHarness({
@@ -131,7 +133,7 @@ for (const malformed of [
         const result = await harness.runner.run("review", harness.context);
         assert.equal(result.summary, corrected.summary);
         assert.equal("prTitle" in result, false);
-        assert.equal(result.prBody, corrected.prBody);
+        assert.equal(result.prSummary, corrected.prSummary);
         const [resume] = resumePrompts(harness);
         assert.equal(resumePrompts(harness).length, 1);
         assert.ok(resume.prompt.length < 2400);
@@ -142,7 +144,7 @@ for (const malformed of [
           /JSON string keys for summary and details/u
         );
         assert.match(resume.prompt, /Do not repeat/);
-        assert.match(resume.prompt, /prBody/);
+        assert.match(resume.prompt, /pr\* fields/);
         assert.doesNotMatch(resume.prompt, /prTitle/);
         const example = resume.prompt.slice(
           resume.prompt.lastIndexOf("<factory-result>") +

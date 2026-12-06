@@ -8,6 +8,11 @@ import {
   type HumanStopResult,
 } from "./result-shape.ts";
 import { isHumanStop } from "./reason-kind.ts";
+import {
+  carriesReviewText,
+  normalizationsField,
+  renderPullRequestText,
+} from "./pull-request-text.ts";
 import type { RunnerResult } from "./runner-result-validation.ts";
 import { requireHead } from "./task-validation.ts";
 
@@ -27,7 +32,14 @@ interface ChangeNarrative {
 export type ChangeResult = ChangeNarrative &
   (
     | (HumanStopResult & { head?: string })
-    | { result: "implemented"; head: string; prTitle?: string; prBody?: string }
+    | {
+        result: "implemented";
+        head: string;
+        prTitle?: string;
+        prBody?: string;
+        /** What the coordinator normalized in the PR text (see `renderPullRequestText`). */
+        prTextNormalizations?: string[];
+      }
     | { result: "invalid-pr-text"; head: string; prTextError: string }
   );
 
@@ -51,9 +63,10 @@ export type ReviewResult = ReviewNarrative &
     | (ReviewerHead & {
         result: "reviewed";
         reviewedHead?: string;
-        /** The pull request body the reviewer rewrote, or why it is invalid. */
+        /** The pull request body the reviewer rewrote, rendered by the coordinator, or why it is invalid. */
         prBody?: string;
         prTextError?: string;
+        prTextNormalizations?: string[];
         findings?: undefined;
       })
     | (ReviewerHead & {
@@ -219,10 +232,15 @@ function normalizeChange(
     return { result: "implemented", head, ...narrative };
   // Invalid PR text is the model's own mechanical error, not a decision: the run flow ends it `invalid-pr-text`.
   try {
+    const { prTitle, prBody, normalizations } = renderPullRequestText(value, {
+      title: true,
+    });
     return {
       result: "implemented",
       head,
-      ...requirePullRequestText(value),
+      prTitle,
+      prBody,
+      ...normalizationsField(normalizations),
       ...narrative,
     };
   } catch (error) {
@@ -269,7 +287,7 @@ function normalizeReview(value: RawResult): ReviewResult {
       ...optionalHead(value),
       ...optionalReviewedHead(value),
       ...narrative,
-      ...(value.prBody !== undefined ? optionalReviewBody(value) : {}),
+      ...(carriesReviewText(value) ? optionalReviewBody(value) : {}),
     };
   if (stop?.result === "question" && value.reviewedHead === undefined)
     return {
@@ -311,38 +329,16 @@ function normalizeReview(value: RawResult): ReviewResult {
   }
 }
 
-function requirePullRequestText(value: Record<string, unknown>) {
-  for (const field of ["prTitle", "prBody"]) {
-    if (typeof value[field] !== "string" || !value[field].trim())
-      throw new Error(`Result requires a non-empty ${field}`);
-  }
-  if (/[\r\n]/u.test(value.prTitle as string))
-    throw new Error("prTitle must be a single line");
-  requirePullRequestBody(value.prBody);
-  return { prTitle: value.prTitle as string, prBody: value.prBody as string };
-}
-
-function requirePullRequestBody(body: unknown) {
-  if (typeof body !== "string" || !body.trim())
-    throw new Error("Result requires a non-empty prBody");
-  if (/<!--[ \t]*software-factory-/iu.test(body))
-    throw new Error("prBody cannot contain coordinator-owned factory markers");
-  if (
-    /^[ \t]*(?:close|fix|resolve)(?:s|d)?[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/imu.test(
-      body
-    )
-  )
-    throw new Error("prBody cannot contain GitHub issue-closing directives");
-  for (const heading of ["Summary", "Evidence", "Merge Danger"]) {
-    if (!new RegExp(`^## ${heading}\\s*$`, "mu").test(body))
-      throw new Error(`prBody must include the template heading: ${heading}`);
-  }
-  return body;
-}
-
+// A reviewer that gives pull request text gives all of it; one that gives none leaves the body as it was.
 function optionalReviewBody(value: Record<string, unknown>) {
   try {
-    return { prBody: requirePullRequestBody(value.prBody) };
+    const { prBody, normalizations } = renderPullRequestText(value, {
+      title: false,
+    });
+    return {
+      prBody,
+      ...normalizationsField(normalizations),
+    };
   } catch (error) {
     return {
       prTextError: error instanceof Error ? error.message : String(error),

@@ -136,6 +136,12 @@ prove a provider. Such work refuses with a new-run instruction; current flags
 cannot supply missing history. No legacy configuration is rewritten, and the
 coordinator revision gate is not relaxed. No crash model restart is added.
 
+## Pull request text and the correction turn
+
+The model writes a `prTitle` and three plain strings, `prSummary`, `prEvidence` and `prMergeDanger`; the coordinator writes the pull request body around them, with the `## Summary`, `## Evidence` and `## Merge Danger` headings, so a body with a missing, extra or reordered heading cannot exist. A reviewer's commit carries the same three strings and no title. The coordinator also normalizes what it safely can, and records it in the run: a multi-line title keeps its first line, and a leftover issue-closing directive line is stripped (closure comes only from the coordinator's own footer).
+
+What it cannot fix (an empty field, a factory marker or template heading inside a field) goes back to the model once, in the same session, before anything is published: the **correction turn**. The same turn covers a result block that is still invalid after the one Continuation. A phase may spend both, and neither counts against the task's three runs. If the correction turn fails too, the run ends `needs-human` with `invalid-pr-text` (or `invalid-result`) as before. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#the-correction-turn).
+
 ## Ended-run output
 
 `run`, `review` and `explore` print one JSON summary when an execution ends. Its `taskId` names the work; its `runId` (the [run ID](../GLOSSARY.md)) identifies the execution that just ended, the same id recorded for it in the saved state's `diagnosticsRunIds` and its `diagnostics/<task>/coordinator-lifecycle.jsonl`. A recovery of the same task prints a new `runId`. A command refused before an execution starts (a lease conflict, a task that already has a saved record, or a `review` request that fails validation) prints only the error, no summary and no `runId`: a saved record that does not name the invocation's run id belongs to another execution and is never printed as this one's result. The factory workflow's Actions summary greps the output for these two keys.

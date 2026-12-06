@@ -10,6 +10,11 @@ import { writePrivate } from "../private-files.ts";
 import { factoryClaudeAgent } from "./claude-agent.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
+  correctionFailure,
+  correctionProblem,
+  type Correction,
+} from "./correction-turn.ts";
+import {
   recordAgentTurnFailure,
   type Continuation,
   type FailureContext,
@@ -50,6 +55,9 @@ interface TurnsContext extends FailureContext {
   observation: unknown;
   signal?: AbortSignal;
   readyForFirstTurn?: () => Promise<void>;
+  // Whether the run publishes, so the model's pull request text must be usable (a run that publishes nothing needs none).
+  requirePullRequestText?: boolean;
+  recordCorrectionTurn?: (record: unknown) => Promise<void>;
   recordSourceGitNotes: (notes: unknown) => void;
 }
 
@@ -92,6 +100,7 @@ export async function runAgentTurns(
     boundary,
     logPath,
     continuationLogPath,
+    correctionLogPath,
     preflightPath,
     modelLogging,
     invocationFailure,
@@ -111,9 +120,64 @@ export async function runAgentTurns(
   let output: unknown;
   // Set when the first turn had no readable result and the model was resumed once (see CONTINUATION_PROMPT).
   let continuation: Continuation | undefined;
+  // Set when the phase also spent its correction turn, after the Continuation if there was one (`correction-turn.ts`).
+  let correction: Correction | undefined;
   // The final turn's evidence record, once captured.
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
+  // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
+  // rule, or a result still invalid after the Continuation), the model's session is resumed once more. Its own budget:
+  // a phase that spent the Continuation still gets it. What stays wrong after it is reported as before.
+  const correctTurn = async (latest: ModelTurn): Promise<ModelTurn> => {
+    const problem = correctionProblem(phase, read, {
+      required: context.requirePullRequestText === true,
+      committed: latest.commits.length > 0,
+    });
+    if (!problem || typeof latest.resume !== "function") return latest;
+    const priorRead = read;
+    const priorEvidence = await captureTurnEvidence(
+      runner,
+      latest,
+      built,
+      context,
+      priorRead
+    );
+    correction = {
+      kind: problem.kind,
+      reason: problem.reason,
+      priorRead,
+      priorEvidence,
+      resumed: false,
+    };
+    await context.recordCorrectionTurn?.({
+      kind: problem.kind,
+      reason: problem.reason,
+      evidence: [priorEvidence?.path],
+    });
+    // The correction is the phase's last turn: after the first turn and, when it ran, the Continuation.
+    const turnNumber = continuation ? 3 : 2;
+    let corrected;
+    try {
+      corrected = await (observeCodexTurn as ObserveTurn)(
+        context.observation,
+        turnNumber,
+        () =>
+          latest.resume!(problem.prompt, {
+            logging: modelLogging(
+              correctionLogPath.replace(/\.log$/, ".raw.log")
+            ),
+          }).catch(invocationFailure),
+        runner.findCodexSession
+      );
+    } catch (error) {
+      if (context.signal?.aborted) throw error;
+      throw correctionFailure(error, problem, priorEvidence);
+    }
+    turn = corrected;
+    read = readAgentResult(corrected.stdout, phase) as ResultRead;
+    correction.resumed = true;
+    return { ...corrected, commits: [...latest.commits, ...corrected.commits] };
+  };
   try {
     agentTempDirectory = await runner.createAgentTempDirectory();
     boundary.agentTempDirectory = agentTempDirectory;
@@ -128,6 +192,7 @@ export async function runAgentTurns(
     if (runner.nativeExecutionStarted) {
       writePrivate(logPath.replace(/\.log$/, ".raw.log"), "");
       writePrivate(continuationLogPath.replace(/\.log$/, ".raw.log"), "");
+      writePrivate(correctionLogPath.replace(/\.log$/, ".raw.log"), "");
     }
     // A turn with no readable result gets one resumed turn inside the same guarded region, so the source git
     // guard, the sandbox (hooks included) and the agent's TMPDIR and env cover it exactly as the first.
@@ -173,7 +238,7 @@ export async function runAgentTurns(
           phase
         ) as ResultRead);
         if (firstRead.kind === "valid" || typeof first.resume !== "function")
-          return first;
+          return await correctTurn(first);
         const firstEvidence = await captureTurnEvidence(
           runner,
           first,
@@ -220,10 +285,10 @@ export async function runAgentTurns(
         read = readAgentResult(resumed.stdout, phase) as ResultRead;
         continuation.resumed = true;
         // Commits made in either turn are the phase's commits.
-        return {
+        return await correctTurn({
           ...resumed,
           commits: [...first.commits, ...resumed.commits],
-        };
+        });
       },
       { onInformational: context.recordSourceGitNotes }
     );
@@ -234,17 +299,27 @@ export async function runAgentTurns(
       context,
       read
     );
+    // With a correction turn, the turn the Continuation resumed is the one the correction answered.
     if (continuation)
       await context.recordContinuation?.({
         kind: continuation.kind,
         reason: continuation.reason,
-        evidence: [continuation.firstEvidence?.path, finalEvidence?.path],
+        evidence: [
+          continuation.firstEvidence?.path,
+          (correction ? correction.priorEvidence : finalEvidence)?.path,
+        ],
+      });
+    if (correction)
+      await context.recordCorrectionTurn?.({
+        kind: correction.kind,
+        reason: correction.reason,
+        evidence: [correction.priorEvidence?.path, finalEvidence?.path],
       });
     // Checked here so an unreadable result is a failure of the guarded region: it keeps the model's commit and
     // names the evidence file that holds the raw output (each turn's, after a continuation).
     if (read.kind !== "valid") {
       const evidence = rawOutputEvidence(
-        continuation?.firstEvidence,
+        continuation?.firstEvidence ?? correction?.priorEvidence,
         finalEvidence
       );
       // A block that is present but unusable ends as the typed outcome; a missing one stays a plain failure.
@@ -253,7 +328,24 @@ export async function runAgentTurns(
           phase,
           read,
           finalEvidence,
-          continuation,
+          earlier: [
+            ...(continuation?.resumed
+              ? [
+                  {
+                    read: continuation.firstRead,
+                    evidence: continuation.firstEvidence,
+                  },
+                ]
+              : []),
+            ...(correction?.resumed
+              ? [
+                  {
+                    read: correction.priorRead,
+                    evidence: correction.priorEvidence,
+                  },
+                ]
+              : []),
+          ],
           commits: result.commits,
           beforeHead,
           message: readFailure(read, evidence).message,
@@ -274,6 +366,7 @@ export async function runAgentTurns(
       turn,
       read,
       continuation,
+      correction,
       output,
       finalEvidence,
     });
@@ -285,7 +378,9 @@ export async function runAgentTurns(
       preflightPath,
       logPath,
       continuationLogPath,
+      correctionLogPath,
       continuation,
+      correction,
       read,
       accepted,
     });

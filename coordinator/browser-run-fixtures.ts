@@ -37,12 +37,12 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  prTextFields,
+  reviewPrTextFields,
+} from "./pull-request-text-fixtures.ts";
 
-const PR_TEXT = {
-  prTitle: "feat: add the feature",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
+const PR_TEXT = { ...prTextFields, prTitle: "feat: add the feature" };
 
 export interface ReviewTurn {
   // The `{{browserValidation}}` prompt argument.
@@ -216,7 +216,7 @@ async function runCoordinator(
     git(worktree, "commit", "-q", "-m", "fix: undo the correction");
     return {
       commits: [{ sha: git(worktree, "rev-parse", "HEAD") }],
-      stdout: factoryResult({ ...result, prBody: PR_TEXT.prBody }),
+      stdout: factoryResult({ ...result, ...reviewPrTextFields }),
     };
   };
 

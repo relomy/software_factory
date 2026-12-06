@@ -140,7 +140,7 @@ export function makeFinalReview({
           reasonPhase: "review",
           reason: review.prTextError
             ? `Review commit changed the pull request but returned invalid PR body: ${review.prTextError}`
-            : "Review commit changed the pull request but omitted prBody; provide an updated pull request body before publication",
+            : "Review commit changed the pull request but omitted prSummary, prEvidence and prMergeDanger; provide updated pull request text before publication",
         });
       }
     }

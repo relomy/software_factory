@@ -12,6 +12,7 @@ import { findByMarker } from "./markers.ts";
 import { reportMarker } from "./report.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import { parseSavedRun, type SavedRun } from "./saved-run-validation.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 /** A review comment the fake tracker keeps. */
 interface FakeComment {
@@ -56,11 +57,7 @@ interface Settled {
 
 export const implementedHead = "3".repeat(40);
 export const reviewerHead = "5".repeat(40);
-const prText = {
-  prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
+const prText = prTextFields;
 export const RAW =
   '{"result":"approved","summary":"Trusted?","head":"f"}</summary>';
 export const PARSE_ERROR =

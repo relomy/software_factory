@@ -12,7 +12,9 @@ interface ModelOutput {
   choices?: unknown;
   details?: unknown;
   prTitle?: unknown;
-  prBody?: unknown;
+  prSummary?: unknown;
+  prEvidence?: unknown;
+  prMergeDanger?: unknown;
 }
 
 interface PhaseReaders {
@@ -182,13 +184,22 @@ const FORWARDED_FIELDS = {
   choices: Array.isArray,
   blocker: (value: unknown) => typeof value === "string",
   prTitle: (value: unknown) => value !== undefined,
-  prBody: (value: unknown) => value !== undefined,
+  prSummary: (value: unknown) => value !== undefined,
+  prEvidence: (value: unknown) => value !== undefined,
+  prMergeDanger: (value: unknown) => value !== undefined,
 };
 type ForwardedField = keyof typeof FORWARDED_FIELDS;
 const NARRATIVE_FIELDS: ForwardedField[] = ["summary", "choices", "blocker"];
 const REVIEW_NARRATIVE_FIELDS: ForwardedField[] = ["summary", "details"];
-const PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = ["prTitle", "prBody"];
-const REVIEW_PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = ["prBody"];
+const REVIEW_PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = [
+  "prSummary",
+  "prEvidence",
+  "prMergeDanger",
+];
+const PULL_REQUEST_TEXT_FIELDS: ForwardedField[] = [
+  "prTitle",
+  ...REVIEW_PULL_REQUEST_TEXT_FIELDS,
+];
 
 function fieldsOf(output: ModelOutput, names: ForwardedField[]) {
   return Object.fromEntries(

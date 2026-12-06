@@ -47,6 +47,9 @@ export interface PhaseContext {
     evidence: unknown
   ): Promise<{ path?: string; absolutePath?: string } | undefined>;
   recordContinuation?: (record: unknown) => Promise<void>;
+  recordCorrectionTurn?: (record: unknown) => Promise<void>;
+  // Whether the run publishes, so the phase's PR text must be usable (the correction turn applies the rules).
+  requirePullRequestText?: boolean;
   recordSourceGitNotes: (notes: unknown) => void;
   recordSandboxHooks?: (outcome: unknown) => unknown;
   recordSandcastleIgnore?: (outcome: unknown) => unknown;

@@ -1,3 +1,5 @@
+import { prTextFields } from "./pull-request-text-fixtures.ts";
+
 export const task = {
   id: "pilot-task",
   title: "Pilot request",
@@ -17,9 +19,7 @@ export const implemented = (
 ) => ({
   result: "implemented",
   head,
-  prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+  ...prTextFields,
   ...extra,
 });
 
