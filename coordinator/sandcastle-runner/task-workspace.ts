@@ -124,7 +124,7 @@ export class TaskWorkspace<Sandbox> {
   // the sandboxes with their setup; then the head, clean and environment checks, which close the workspace on failure.
   async open(
     signal: AbortSignal | undefined,
-    expectedHead: string,
+    expectedHead: string | undefined,
     recorders: WorkspaceRecorders,
     { createWorktree, resolveGitTool, sandboxProvider }: SandboxAdapters
   ) {

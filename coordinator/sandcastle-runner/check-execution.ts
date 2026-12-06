@@ -69,7 +69,7 @@ interface ChecksRunner extends ChecksInRunner {
 interface ChecksInRunner {
   checks: string[];
   commandTimeoutMs: number;
-  task: { input: { head: string } };
+  task: { input: { head?: string } };
   nativeExecutionStarted: boolean;
   prepareCheckEnvironment: (sandbox: CheckSandbox) => Promise<string>;
   execWithDeadline: (

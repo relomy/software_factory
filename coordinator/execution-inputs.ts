@@ -96,7 +96,7 @@ export interface PhaseCorrelation {
 export interface ExecutionDeps {
   createPhaseRunner: (
     options: RunOptions,
-    task: { id: string },
+    task: { id: string; input: { head?: string } },
     stateDirectory: string,
     checks: unknown,
     setup: unknown[],
