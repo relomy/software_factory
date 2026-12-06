@@ -5,7 +5,7 @@ import { persist } from "./run-persistence.ts";
 import { finish, reportTargets } from "./run-outcome.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import { postUnparsedReview } from "./publication.ts";
-import { sourceGitChangesFrom } from "./source-git-guard.mjs";
+import { sourceGitChangesFrom } from "./source-git-guard.ts";
 
 type UnparsedArgs = Parameters<typeof postUnparsedReview>[0];
 

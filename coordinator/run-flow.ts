@@ -5,7 +5,7 @@ import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { checksFailed, finish, humanStop } from "./run-outcome.ts";
 import { stoppedForHuman, type ChangeResult } from "./phase-result.ts";
 import { setupFinding } from "./sandbox-setup.ts";
-import { sourceGitChangesFrom } from "./source-git-guard.mjs";
+import { sourceGitChangesFrom } from "./source-git-guard.ts";
 import { publishDraftPullRequest } from "./publication.ts";
 import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";

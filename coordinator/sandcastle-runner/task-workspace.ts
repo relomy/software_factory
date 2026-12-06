@@ -243,7 +243,7 @@ export class TaskWorkspace<Sandbox> {
     );
   }
 
-  // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
+  // The guard for the source checkout's git data (see source-git-guard.ts), opened once per runner.
   guard() {
     this.#guard ??= this.#settings.openSourceGitGuard({
       git: (args: string[]) =>

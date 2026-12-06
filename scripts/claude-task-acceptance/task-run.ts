@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { runTask } from "../../coordinator/engine.ts";
 import { hostGit } from "../../coordinator/host-git.ts";
 import { initializeRunRepository } from "../../coordinator/run-repository.ts";
-import { checkCommitHooks } from "../../coordinator/hook-gate.mjs";
+import { checkCommitHooks } from "../../coordinator/hook-gate.ts";
 import type {
   RunTaskInput,
   PhaseContext,

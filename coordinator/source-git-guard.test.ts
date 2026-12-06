@@ -5,14 +5,20 @@ import { appendFile, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { openSourceGitGuard } from "./source-git-guard.mjs";
+import { openSourceGitGuard } from "./source-git-guard.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
+type Guard = Awaited<ReturnType<typeof openSourceGitGuard>>;
+// What the guard throws when a phase changed the source repository's git data.
+type GuardFailure = Error & { sourceGitChanges: string[]; cause: Error };
+
 // A throwaway source repo on `main` with a second commit available, and the guard watching it for `factory/t`.
-async function withGuard(body) {
+async function withGuard(
+  body: (fixture: { repo: string; guard: Guard }) => Promise<void>
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "source-guard-")));
   try {
     const repo = createScratchRepo(join(root, "app"));
@@ -29,11 +35,11 @@ async function withGuard(body) {
   }
 }
 
-const changesDuring = async (guard, change) => {
+const changesDuring = async (guard: Guard, change: () => Promise<unknown>) => {
   try {
     await guard.around(change);
   } catch (error) {
-    return error.sourceGitChanges;
+    return (error as GuardFailure).sourceGitChanges;
   }
   return [];
 };
@@ -110,7 +116,7 @@ test("a phase that throws after changing the source reports the change, not its 
         git(repo, "tag", "v1", "main");
         throw new Error("model crashed");
       }),
-      (error) =>
+      (error: GuardFailure) =>
         error.sourceGitChanges.length === 1 &&
         /model crashed/.test(error.cause.message) &&
         /source repository's git data/.test(error.message)
@@ -130,15 +136,15 @@ test("a phase that throws without touching the source keeps its own error", asyn
 });
 
 // What a `git fetch` leaves behind, run as the guarded work, with the informational notes captured.
-async function guarded(guard, work) {
-  const notes = [];
-  let changes = [];
+async function guarded(guard: Guard, work: () => Promise<unknown>) {
+  const notes: string[] = [];
+  let changes: string[] = [];
   try {
     await guard.around(work, {
       onInformational: (lines) => notes.push(...lines),
     });
   } catch (error) {
-    changes = error.sourceGitChanges;
+    changes = (error as GuardFailure).sourceGitChanges;
   }
   return { changes, notes };
 }
@@ -231,7 +237,7 @@ test("the sandbox env disables automatic gc through git's environment config", a
 test("the read-only mounts cover the source git dir's HEAD, packed-refs and description, skipping files that do not exist", async () => {
   await withGuard(async ({ repo, guard }) => {
     const gitDir = join(repo, ".git");
-    const mounts = (g) =>
+    const mounts = (g: Guard) =>
       g.readOnlyMounts.map(({ hostPath, sandboxPath, readonly }) => {
         assert.equal(hostPath, sandboxPath);
         assert.equal(readonly, true);

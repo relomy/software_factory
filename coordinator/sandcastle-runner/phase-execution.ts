@@ -14,7 +14,7 @@ type FinishedPhase = Parameters<typeof finishPhase>[1];
 type Guard = {
   around: <T>(
     work: () => Promise<T>,
-    options: { onInformational: unknown }
+    options: { onInformational: (lines: string[]) => unknown }
   ) => Promise<T>;
 };
 

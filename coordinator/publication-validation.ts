@@ -19,7 +19,7 @@ import {
   createHostGitExecutor,
   resolveCommandLineToolsGit,
 } from "./host-git-tool.ts";
-import { resolveHooksDirectory } from "./hook-gate.mjs";
+import { resolveHooksDirectory } from "./hook-gate.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import {
   createOutputTail,

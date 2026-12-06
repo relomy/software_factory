@@ -29,7 +29,15 @@ const HOOK_CONFIG_PATHS = [
 
 // -> { detected: boolean, evidence: string[], hookChanges: { commit, paths[] }[] }
 // `evidence` has one line per rejected commit and hook; `hookChanges` lists commits that touch hook files or config.
-export async function checkCommitHooks({ repositoryPath, base, head }) {
+export async function checkCommitHooks({
+  repositoryPath,
+  base,
+  head,
+}: {
+  repositoryPath: string;
+  base: string;
+  head: string;
+}) {
   const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
   const startTree = join(scratch, "start");
   let startTreeAdded = false;
@@ -47,7 +55,7 @@ export async function checkCommitHooks({ repositoryPath, base, head }) {
     )
       .split("\n")
       .filter(Boolean);
-    const hookChanges = [];
+    const hookChanges: { commit: string; paths: string[] }[] = [];
     for (const commit of commits) {
       const paths = git(
         repositoryPath,
@@ -73,7 +81,7 @@ export async function checkCommitHooks({ repositoryPath, base, head }) {
     const hooks = ["commit-msg", "pre-commit"].filter((name) =>
       isExecutable(join(hooksDirectory, name))
     );
-    const evidence = [];
+    const evidence: string[] = [];
     for (const commit of commits) {
       for (const name of hooks) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
@@ -105,9 +113,12 @@ export async function checkCommitHooks({ repositoryPath, base, head }) {
 // `core.hooksPath` from the source repository's config, else git's default hooks directory. `configured` says which.
 // `trackedPath` is the repo-relative path when a configured directory lives inside the working tree (so it must be
 // read from the starting commit). `run` is the git runner, `(cwd, ...args) => trimmed stdout`.
-export function resolveHooksDirectory(repositoryPath, run = git) {
+export function resolveHooksDirectory(
+  repositoryPath: string,
+  run: (cwd: string, ...args: string[]) => string = git
+): { configured: boolean; directory: string; trackedPath?: string } {
   const topLevel = run(repositoryPath, "rev-parse", "--show-toplevel");
-  let configured;
+  let configured: string | undefined;
   try {
     configured = run(
       repositoryPath,
@@ -147,6 +158,13 @@ async function runHook({
   hook,
   name,
   configPaths,
+}: {
+  repositoryPath: string;
+  base: string;
+  commit: string;
+  hook: string;
+  name: string;
+  configPaths: string[];
 }) {
   const scratch = await mkdtemp(join(tmpdir(), "factory-hook-gate-"));
   // A detached checkout of the parent with the commit's tree in the index is what `pre-commit` sees mid-commit.
@@ -172,7 +190,7 @@ async function runHook({
           path
         );
     }
-    const args = [];
+    const args: string[] = [];
     if (name === "commit-msg") {
       const messageFile = join(scratch, "COMMIT_EDITMSG");
       await writeFile(
@@ -197,7 +215,7 @@ async function runHook({
   }
 }
 
-function existsAt(cwd, commit, path) {
+function existsAt(cwd: string, commit: string, path: string) {
   try {
     git(cwd, "cat-file", "-e", `${commit}:${path}`);
     return true;
@@ -215,7 +233,7 @@ function hookEnvironment() {
   );
 }
 
-function git(cwd, ...args) {
+function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, {
     cwd,
     env: gitChildEnv(hookEnvironment()),
@@ -224,7 +242,7 @@ function git(cwd, ...args) {
   }).trim();
 }
 
-function isExecutable(path) {
+function isExecutable(path: string) {
   try {
     accessSync(path, constants.X_OK);
     return true;

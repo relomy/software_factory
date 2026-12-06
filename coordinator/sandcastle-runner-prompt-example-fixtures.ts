@@ -6,13 +6,23 @@ import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
 import { runExploreCommand } from "./explore.ts";
 import { gitChildEnv } from "./git-env.ts";
+import type { PhaseContext, RunTaskOptions } from "./run-task-types.ts";
 import { coordinatorIdentity } from "./sandcastle-runner-fixtures.ts";
+
+// The issue an Explore run reads from its tracker.
+type ExploreIssue = Awaited<
+  ReturnType<
+    Awaited<
+      ReturnType<Parameters<typeof runExploreCommand>[1]["createExploreGithub"]>
+    >["getIssue"]
+  >
+>;
 
 export const promptDirectory = join(import.meta.dirname, "prompts");
 
 // The `{"result": ...}` examples a rendered prompt gives the model, as parsed JSON.
-export function resultExamples(prompt) {
-  const examples = [];
+export function resultExamples(prompt: string) {
+  const examples: unknown[] = [];
   for (const match of prompt.matchAll(/\{"result":/gu)) {
     let depth = 0;
     let inString = false;
@@ -34,7 +44,11 @@ export function resultExamples(prompt) {
 
 // Replaces each `...` placeholder with a value a careful model would write. A body needs the PR template's
 // headings, which the prompt itself receives as `prTemplate`, so it is filled from that.
-export function fillPlaceholders(value, key, prTemplate) {
+export function fillPlaceholders(
+  value: unknown,
+  key: string,
+  prTemplate: string
+): unknown {
   if (value === "...") return key === "prBody" ? prTemplate : `filled ${key}`;
   if (Array.isArray(value))
     return value.map((item) => fillPlaceholders(item, key, prTemplate));
@@ -51,15 +65,18 @@ export function fillPlaceholders(value, key, prTemplate) {
 // A writers-on run whose `phaseUnderTest` goes through the real SandcastlePhaseRunner, with the model replaced
 // by `reply` (stdout plus the commit it makes). Every other phase is a fixture, so the engine's own
 // validation sees exactly what the real runner returned.
-export async function runWithRealRunner(phaseUnderTest, reply) {
+export async function runWithRealRunner(
+  phaseUnderTest: string,
+  reply: (context: PhaseContext) => { result: unknown; commit: boolean }
+) {
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
-  let pending;
+  let pending: { result: unknown; commit: boolean } | undefined;
   const model = async () => {
-    const commit = pending.commit ? nextHead() : undefined;
+    const commit = pending!.commit ? nextHead() : undefined;
     if (commit) setHead(commit);
     return {
-      stdout: `<factory-result>${JSON.stringify(pending.result)}</factory-result>`,
+      stdout: `<factory-result>${JSON.stringify(pending!.result)}</factory-result>`,
       commits: commit ? [{ sha: commit }] : [],
       iterations: [{}],
     };
@@ -69,25 +86,32 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
   let real = harness;
   let current = harness.head;
   // A fixture phase's commit and the model's both move the task branch head the sandbox reports.
-  const setHead = (head) => {
+  const setHead = (head: string) => {
     current = head;
     real.sandbox.head = head;
   };
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-real-runner-"));
-  const calls = [];
-  const published = new Map();
+  const calls: unknown[] = [];
+  const published = new Map<string, string>();
   const publication = {
     git: {
       workflowFilesChanged: async () => [],
-      remoteBranchSha: async ({ branch }) => published.get(branch) ?? null,
-      publishBranch: async ({ branch, commit }) => {
+      remoteBranchSha: async ({ branch }: { branch: string }) =>
+        published.get(branch) ?? null,
+      publishBranch: async ({
+        branch,
+        commit,
+      }: {
+        branch: string;
+        commit: string;
+      }) => {
         published.set(branch, commit);
         return { branch, commit };
       },
-    },
+    } as NonNullable<RunTaskOptions["publication"]>["git"],
     tracker: {
       findPullRequest: async () => null,
-      createDraftPullRequest: async (args) => {
+      createDraftPullRequest: async (args: unknown) => {
         calls.push(["create", args]);
         return {
           number: 7,
@@ -95,14 +119,21 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
           draft: true,
         };
       },
-      updatePullRequest: async (args) => calls.push(["edit", args]),
+      updatePullRequest: async (args: unknown) => calls.push(["edit", args]),
       postReviewComment: async () => ({ id: 1 }),
-      markReady: async ({ pullRequest }) => ({ ...pullRequest, draft: false }),
+      markReady: async ({
+        pullRequest,
+      }: {
+        pullRequest: Record<string, unknown>;
+      }) => ({
+        ...pullRequest,
+        draft: false,
+      }),
     },
   };
   let checkRuns = 0;
   const phaseRunner = {
-    async run(phase, context) {
+    async run(phase: string, context: PhaseContext) {
       if (phase === phaseUnderTest) {
         pending = reply(context);
         return real.runner.run(phase, context);
@@ -160,11 +191,12 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
         {
           createExploreGithub: async () => ({
             identity: { mode: "gh-fallback", login: "fixture" },
-            getIssue: async () => ({
-              number: 9,
-              title: "Startup",
-              body: "Investigate startup",
-            }),
+            getIssue: async () =>
+              ({
+                number: 9,
+                title: "Startup",
+                body: "Investigate startup",
+              }) as ExploreIssue,
             listComments: async () => [],
             createComment: async (_issue, body) => {
               calls.push(["comment", body]);
@@ -186,7 +218,9 @@ export async function runWithRealRunner(phaseUnderTest, reply) {
         candidateFile.endsWith(".json")
       );
       return {
-        state: JSON.parse(await readFile(join(stateDirectory, file), "utf8")),
+        state: JSON.parse(
+          await readFile(join(stateDirectory, file!), "utf8")
+        ) as Record<string, unknown>,
         calls,
         exitCode,
       };

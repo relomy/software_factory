@@ -83,8 +83,8 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 
 ## Guards
 
-- Source-git guard (`coordinator/source-git-guard.mjs`): read-only mounts of `HEAD`, `packed-refs` and `description`, plus before-and-after ref snapshots around every model phase and checks phase. Any change beyond the task branch fails the run ([ADR 0005](adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
-- Hook gate (`coordinator/hook-gate.mjs`): re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every model commit before a head is pushed or reviewed. A rejection is corrected within the shared budget ([run-lifecycle.md](coordinator/run-lifecycle.md#hook-gate)).
+- Source-git guard (`coordinator/source-git-guard.ts`): read-only mounts of `HEAD`, `packed-refs` and `description`, plus before-and-after ref snapshots around every model phase and checks phase. Any change beyond the task branch fails the run ([ADR 0005](adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
+- Hook gate (`coordinator/hook-gate.ts`): re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every model commit before a head is pushed or reviewed. A rejection is corrected within the shared budget ([run-lifecycle.md](coordinator/run-lifecycle.md#hook-gate)).
 - Writer boundary: publication setup and the target pre-push hook run in a disposable Seatbelt validation repository. The host pushes the approved commit with the writer credential after validation succeeds ([ADR 0001](adr/0001-publication-setup-and-hook-run-host-side.md)).
 - Result contract: a model turn must end in exactly one valid `<factory-result>` block; a missing or invalid one is resumed once, then ends by phase ([run-lifecycle.md](coordinator/run-lifecycle.md#continuation-after-a-missing-result)).
 

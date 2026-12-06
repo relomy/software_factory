@@ -17,7 +17,7 @@
 import { cp, lstat, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { resolveHooksDirectory } from "./hook-gate.mjs";
+import { resolveHooksDirectory } from "./hook-gate.ts";
 
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }

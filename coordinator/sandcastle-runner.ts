@@ -156,7 +156,7 @@ export class SandcastlePhaseRunner {
     });
   }
 
-  // The guard for the source checkout's git data (see source-git-guard.mjs), opened once per runner.
+  // The guard for the source checkout's git data (see source-git-guard.ts), opened once per runner.
   sourceGitGuard() {
     return this.#workspace.guard();
   }

@@ -12,13 +12,45 @@ import { join } from "node:path";
 // No auto-restore. `git(args)` runs git in the source repository; the caller owns that dependency.
 const REMOTES = "refs/remotes/";
 
+// A parsed `packed-refs`: `raw` is the file text, `refs` maps a name to its line text, `error` is the first line git would reject.
+interface PackedRefs {
+  raw: string | null;
+  refs: Record<string, string>;
+  error?: string;
+}
+
+// The source repository's refs and `HEAD` at one moment. `refs` or `refsError` is set, never both.
+interface Snapshot {
+  head: string | null;
+  packed: PackedRefs;
+  refs?: Record<string, string>;
+  refsError?: string;
+}
+
+// `git(args)` runs git in the source repository and gives its trimmed output.
+type RunGit = (args: string[]) => string | Promise<string>;
+
+// What a failed git call or file read carries.
+interface GitFailure {
+  code?: string;
+  stderr?: unknown;
+  message?: unknown;
+}
+
 /** @returns {string[] | undefined} */
-export function sourceGitChangesFrom(error) {
-  const changes = error?.sourceGitChanges;
+export function sourceGitChangesFrom(error: unknown) {
+  const changes = (error as { sourceGitChanges?: unknown } | null | undefined)
+    ?.sourceGitChanges;
   return Array.isArray(changes) ? changes : undefined;
 }
 
-export async function openSourceGitGuard({ git, taskBranch }) {
+export async function openSourceGitGuard({
+  git,
+  taskBranch,
+}: {
+  git: RunGit;
+  taskBranch: string;
+}) {
   const gitDir = await git(["rev-parse", "--absolute-git-dir"]);
   const commonDir = await git([
     "rev-parse",
@@ -27,7 +59,7 @@ export async function openSourceGitGuard({ git, taskBranch }) {
   ]);
   const taskRef = `refs/heads/${taskBranch}`;
 
-  const snapshot = async () => ({
+  const snapshot = async (): Promise<Snapshot> => ({
     head: await readOrNull(join(gitDir, "HEAD")),
     packed: parsePackedRefs(await readOrNull(join(commonDir, "packed-refs"))),
     ...(await readRefs(git)),
@@ -50,9 +82,14 @@ export async function openSourceGitGuard({ git, taskBranch }) {
       ])
     ).map((path) => ({ hostPath: path, sandboxPath: path, readonly: true })),
 
-    async around(work, { onInformational } = {}) {
+    async around<Result>(
+      work: () => Promise<Result>,
+      {
+        onInformational,
+      }: { onInformational?: (lines: string[]) => unknown } = {}
+    ) {
       const before = await snapshot();
-      let outcome;
+      let outcome: { value?: Result; error?: unknown };
       try {
         outcome = { value: await work() };
       } catch (error) {
@@ -74,30 +111,32 @@ export async function openSourceGitGuard({ git, taskBranch }) {
         );
       }
       if (outcome.error) throw outcome.error;
-      return outcome.value;
+      return outcome.value as Result;
     },
   };
 }
 
 // Sandcastle rejects a mount whose host path is missing; a file that appears later is left to detection.
-async function existing(paths) {
-  const found = [];
+async function existing(paths: string[]) {
+  const found: string[] = [];
   for (const path of paths)
     if ((await stat(path).catch(() => null))?.isFile()) found.push(path);
   return found;
 }
 
-async function readOrNull(path) {
+async function readOrNull(path: string) {
   try {
     return await readFile(path, "utf8");
   } catch (error) {
-    if (error?.code === "ENOENT") return null;
+    if ((error as GitFailure)?.code === "ENOENT") return null;
     throw error;
   }
 }
 
 // A corrupted ref store (a junk packed-refs line) makes git itself fail; that is a finding, not a crash.
-async function readRefs(git) {
+async function readRefs(
+  git: RunGit
+): Promise<{ refs?: Record<string, string>; refsError?: string }> {
   try {
     const output = await git([
       "for-each-ref",
@@ -108,28 +147,30 @@ async function readRefs(git) {
         output
           .split("\n")
           .filter(Boolean)
-          .map((line) => line.split(" "))
+          .map((line) => line.split(" ") as [string, string])
       ),
     };
   } catch (error) {
-    const text = String(error?.stderr ?? error?.message ?? error).trim();
+    const text = String(
+      (error as GitFailure)?.stderr ?? (error as GitFailure)?.message ?? error
+    ).trim();
     return { refsError: text.split("\n")[0] };
   }
 }
 
 // Reads packed-refs into `{ refs, error }`; `refs` maps a name to its line text (peeled lines included), so two
 // parses compare as ref sets, not bytes. Anything git would reject is an `error`, which is always a finding.
-function parsePackedRefs(raw) {
+function parsePackedRefs(raw: string | null): PackedRefs {
   if (raw === null) return { raw, refs: {} };
-  const refs = {};
-  let last;
+  const refs: Record<string, string> = {};
+  let last: string | undefined;
   const lines = raw.split("\n");
   if (lines.at(-1) === "") lines.pop();
   for (const [index, line] of lines.entries()) {
     if (index === 0 && /^# pack-refs with:/u.test(line)) continue;
     const entry = /^[0-9a-f]{40,64} (refs\/\S+)$/u.exec(line);
     if (entry) {
-      last = entry[1];
+      last = entry[1]!;
       refs[last] = line;
     } else if (/^\^[0-9a-f]{40,64}$/u.test(line) && last)
       refs[last] += `\n${line}`;
@@ -138,16 +179,16 @@ function parsePackedRefs(raw) {
   return { raw, refs };
 }
 
-function diffSnapshots(before, after, taskRef) {
-  const changes = [];
-  const informational = [];
+function diffSnapshots(before: Snapshot, after: Snapshot, taskRef: string) {
+  const changes: string[] = [];
+  const informational: string[] = [];
   if (before.refsError || after.refsError) {
     if (before.refsError !== after.refsError)
       changes.push(
         `refs: unreadable ${after.refsError ? `after the phase (${after.refsError})` : "before the phase, readable after"}`
       );
   } else
-    for (const line of diffRefs(before.refs, after.refs, taskRef))
+    for (const line of diffRefs(before.refs!, after.refs!, taskRef))
       (line.startsWith(REMOTES) ? informational : changes).push(line);
   if (before.head !== after.head)
     changes.push(
@@ -157,8 +198,12 @@ function diffSnapshots(before, after, taskRef) {
   return { changes, informational };
 }
 
-function diffRefs(beforeRefs, afterRefs, taskRef) {
-  const changes = [];
+function diffRefs(
+  beforeRefs: Record<string, string>,
+  afterRefs: Record<string, string>,
+  taskRef: string
+) {
+  const changes: string[] = [];
   const names = new Set([
     ...Object.keys(beforeRefs),
     ...Object.keys(afterRefs),
@@ -177,12 +222,16 @@ function diffRefs(beforeRefs, afterRefs, taskRef) {
 
 // Only the parsed ref set matters: a rewrite that differs in `refs/remotes/` lines (or the header) alone is
 // informational, and the loose-or-packed ref comparison above already reports those refs.
-function diffPackedRefs(before, after, taskRef) {
+function diffPackedRefs(
+  before: PackedRefs,
+  after: PackedRefs,
+  taskRef: string
+) {
   if (after.error && after.raw !== before.raw)
     return [`packed-refs: unparseable line: ${after.error}`];
   if (before.error && !after.error)
     return ["packed-refs: unparseable before the phase, readable after"];
-  const guarded = (refs) =>
+  const guarded = (refs: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(refs).filter(
         ([name]) => name !== taskRef && !name.startsWith(REMOTES)
@@ -190,7 +239,7 @@ function diffPackedRefs(before, after, taskRef) {
     );
   const old = guarded(before.refs);
   const now = guarded(after.refs);
-  const diff = [];
+  const diff: string[] = [];
   for (const name of Object.keys(old))
     if (old[name] !== now[name]) diff.push(`- ${old[name]}`);
   for (const name of Object.keys(now))
