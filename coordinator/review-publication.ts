@@ -3,7 +3,7 @@
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { stoppedForHuman } from "./phase-result.ts";
+import { stoppedForHuman, type LoosePhaseResult } from "./phase-result.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,
@@ -14,16 +14,8 @@ import { publicationIntent } from "./recovery-classification.ts";
 
 type CompleteArgs = Parameters<typeof completeReview>[0];
 
-// What the final review reads of the review phase's result; the other fields pass through.
-interface ReviewResult {
-  result: string;
-  reviewedHead?: string;
-  head?: string;
-  questions?: string[];
-  findings?: string[];
-  prBody?: string;
-  prTextError?: string;
-}
+// What the final review reads of the review phase's result.
+type ReviewResult = LoosePhaseResult;
 
 interface FinalReviewScope {
   state: SavedRun;

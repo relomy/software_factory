@@ -2,24 +2,10 @@
 // only, so the factory stays under the file limit.
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import type { ChangeResult } from "./phase-result.ts";
+import type { ChangeResult, LoosePhaseResult } from "./phase-result.ts";
 
-// What `phase` and the run flow read of a normalized result; the other fields pass through.
-export interface PhaseResult {
-  result: string;
-  head?: string;
-  findings?: string[];
-  diagnostics?: string[];
-  questions?: string[];
-  summary?: string;
-  details?: string;
-  choices?: string[];
-  blocker?: string;
-  diffSummary?: string;
-  prTitle?: string;
-  prBody?: string;
-  reviewedHead?: string;
-}
+/** What `phase` and the run flow read of a normalized result: the phase-result module's `LoosePhaseResult`. */
+export type PhaseResult = LoosePhaseResult;
 
 /** `phase` as the run flow calls it. `normalizeResult` returns a `ChangeResult` for an implementation, so the flow
  * reads its tagged kinds (`invalid-pr-text` among them) and the compiler holds it to handling each one. */

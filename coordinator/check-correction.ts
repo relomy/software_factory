@@ -9,12 +9,13 @@ import {
   reportTargets,
   type RunEnd,
 } from "./run-outcome.ts";
-import type {
-  CheckedPhaseRunner,
-  RunnerResult,
-} from "./runner-result-validation.ts";
+import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { stoppedForHuman } from "./phase-result.ts";
+import {
+  stoppedForHuman,
+  type BaselineChecksResult,
+  type LoosePhaseResult,
+} from "./phase-result.ts";
 import { requireHead } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.ts";
 import {
@@ -26,15 +27,9 @@ import type { checkCommitHooks } from "./hook-gate.mjs";
 export const MAX_CORRECTION_CYCLES = 2;
 
 // What the correction group reads of a runner result (`RunnerResult`, checked where the runner returns it) and of a
-// normalized phase result; the other fields pass through.
-type CheckResult = RunnerResult;
-interface PhaseResult {
-  result: string;
-  findings?: string[];
-  head?: string;
-  questions?: string[];
-  blocker?: string;
-}
+// normalized phase result.
+type CheckResult = BaselineChecksResult;
+type PhaseResult = LoosePhaseResult;
 interface AttributedFailure {
   check: string;
   attribution: string;
