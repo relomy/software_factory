@@ -10,6 +10,11 @@ import {
 } from "./unusable-result.ts";
 import { blockerOf, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
+import {
+  WORKFLOW_FILES_NEED_HUMAN,
+  workflowFilesNeedHumanLines,
+  type RefusedRun,
+} from "../workflow-files-need-human.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -22,7 +27,7 @@ interface SetupFailure {
 }
 
 /** The fields of the ended run this paragraph reads. */
-interface StatusExplanationState extends UnusableResultState {
+interface StatusExplanationState extends UnusableResultState, RefusedRun {
   status?: string;
   reasonKind?: ReasonKind | null;
   reasonPhase?: string | null;
@@ -45,8 +50,6 @@ interface StatusExplanationState extends UnusableResultState {
     commit?: string | null;
     branch?: string | null;
   } | null;
-  currentHead?: string;
-  runRepository?: { repositoryPath?: string };
 }
 
 /** What the model reported, as far as this paragraph reads it. */
@@ -81,7 +84,7 @@ export function appendStatusExplanation(
     lines.push(...bypass);
   } else if (
     outcome.status === "failed" &&
-    state.failedStage === "workflow-files-need-human"
+    state.failedStage === WORKFLOW_FILES_NEED_HUMAN
   ) {
     lines.push(...workflowFilesNeedHumanLines(state));
   } else if (technical) {
@@ -121,38 +124,6 @@ export function appendStatusExplanation(
   } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
-}
-
-function workflowFilesNeedHumanLines(state: StatusExplanationState) {
-  const commit = state.currentHead ?? "unknown";
-  const repository = state.runRepository?.repositoryPath;
-  const lines = [
-    `The run's checks passed, but publication of commit ${commit} stopped before pushing: a commit in its history changes a file under .github/workflows/, which the GitHub App cannot write.`,
-  ];
-  if (state.publication?.branch)
-    lines.push(
-      `The previously published branch ${state.publication.branch} was not updated.`
-    );
-  if (!repository) {
-    lines.push(
-      "Find the commit in the original checkout and publish it under your own GitHub identity."
-    );
-    return lines;
-  }
-  const ref = `refs/factory/publication/${commit}`;
-  const branch = `factory/workflow-${commit.slice(0, 12)}`;
-  const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  lines.push(
-    `The commit is retained at \`${ref}\` in the run repository \`${repository}\`.`,
-    "To publish it under your own GitHub identity, fetch that retained ref, push it to a branch, then open a pull request:",
-    "",
-    "```sh",
-    `git fetch ${quote(repository)} ${quote(`${ref}:refs/heads/${branch}`)}`,
-    `git push origin ${quote(`refs/heads/${branch}:refs/heads/${branch}`)}`,
-    "```",
-    "Then open a pull request from that branch."
-  );
-  return lines;
 }
 
 // The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is
