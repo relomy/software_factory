@@ -15,6 +15,7 @@ import {
   resolveReviewPullRequest,
   writeReviewRefusalSummary,
 } from "../review-admission.ts";
+import { reportRequestRefusal } from "../request-refusal.ts";
 import { admitRun } from "../run-admission.ts";
 import { executeAdmittedRun } from "../run-execution.ts";
 
@@ -61,6 +62,22 @@ async function executeRun(
   const admitted = await admitRun(options, request, {
     fetchIssue,
     ...execution,
+    // The writer session is opened in `main` before admission; a routing refusal builds the run's writers from it on
+    // demand, so its comment goes through the same session and no other.
+    reportRefusal: ({ stateDirectory, ...refusal }) =>
+      reportRequestRefusal(
+        refusal,
+        async () =>
+          (
+            await createRunWriters({
+              options,
+              request,
+              task: { id: refusal.taskId, input: {} },
+              stateDirectory,
+              createWriters,
+            })
+          )?.tracker
+      ),
   });
   const { stateDirectory } = admitted;
 

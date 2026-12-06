@@ -49,6 +49,20 @@ const earlyFailures = {
   lease: /lock|lease/i,
 };
 
+// The writer's issue comment transport, as the production tracker offers it: `comments` is what is on the issue.
+function commentTracker(comments = []) {
+  return {
+    comments,
+    tracker: {
+      listComments: async () => comments,
+      createComment: async (issue, body) => {
+        comments.push({ id: comments.length + 1, issue, body });
+        return { id: comments.length };
+      },
+    },
+  };
+}
+
 async function fixture(body, kind) {
   if (Object.hasOwn(earlyFailures, kind)) kind = "question";
   const root = join(
@@ -225,6 +239,7 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
         await writeFile(join(stateDir, "active-task.lock"), "{}");
       const changed = JSON.stringify({ ...JSON.parse(before), runNumber: 3 });
       const summaryPath = join(stateDir, "summary.md");
+      const { tracker, comments } = commentTracker();
       const previous = {
         actions: process.env.GITHUB_ACTIONS,
         summary: process.env.GITHUB_STEP_SUMMARY,
@@ -247,8 +262,7 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
             }),
             createWriters: () => {
               if (kind === "writer") throw new Error("writer failed");
-              if (race || early) return { identity: { mode: "gh-fallback" } };
-              throw new Error("writers must not be created");
+              return { identity: { mode: "gh-fallback" }, tracker };
             },
             createPhaseRunner: async () => {
               if (kind === "runner") throw new Error("runner failed");
@@ -277,8 +291,23 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
           assert.ok(summary.includes(`Route: retry of run \`${oldRun}\``));
           assert.match(summary, /needs-human.*question.*run 2 of 3/);
           assert.doesNotMatch(summary, /Refusal:|writer failed|runner failed/);
+          assert.deepEqual(comments, []);
           return;
         }
+        // The refusal leaves one marked comment on the issue, and its closed code matches the summary's.
+        assert.equal(comments.length, 1);
+        // It goes on the requested issue, and its marker names the saved run it was refused against.
+        assert.equal(comments[0].issue, 1);
+        assert.ok(
+          comments[0].body.includes(
+            `software-factory-request-refusal:${taskId}:${oldRun}:`
+          )
+        );
+        assert.ok(
+          comments[0].body.includes(
+            `Refusal: \`${race ? "cap-reached" : "no-new-input"}\``
+          )
+        );
         assert.ok(
           summary.includes(
             race ? "Refusal: cap-reached" : "Refusal: no-new-input"
@@ -301,3 +330,82 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
         }
       }
     }, kind));
+
+// A `no-new` fixture is refused with `no-new-input`: the saved request's comments are unchanged.
+const refuse = ({ repo, stateDir }, createWriters) =>
+  main(routeArgs(repo, stateDir), {
+    coordinatorIdentity,
+    fetchIssue: async () => ({
+      title: "Task",
+      body: "Do it",
+      comments: ["old comment"],
+    }),
+    createWriters,
+    createPhaseRunner: async () => ({
+      run() {
+        assert.fail("the refused retry must not run a phase");
+      },
+    }),
+  });
+
+async function quietly(body) {
+  const error = console.error;
+  const logged = [];
+  console.error = (message) => logged.push(message);
+  try {
+    return await body(logged);
+  } finally {
+    console.error = error;
+  }
+}
+
+test("a repeated refused request leaves one comment on the issue", () =>
+  fixture(async (paths) => {
+    const { tracker, comments } = commentTracker();
+    const writers = () => ({ identity: { mode: "gh-fallback" }, tracker });
+    await quietly(async () => {
+      await assert.rejects(refuse(paths, writers), /post a comment/);
+      await assert.rejects(refuse(paths, writers), /post a comment/);
+    });
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].issue, 1);
+    assert.match(comments[0].body, /^<!-- software-factory-request-refusal:/u);
+  }, "no-new"));
+
+test("a refused request whose writers cannot open posts nothing and fails with its reason", () =>
+  fixture(async (paths) => {
+    let opened = 0;
+    await quietly(async (logged) => {
+      await assert.rejects(
+        refuse(paths, () => {
+          opened += 1;
+          throw new Error("writer failed");
+        }),
+        /post a comment on the issue/
+      );
+      assert.deepEqual(logged, [
+        "Could not post the request refusal comment on the issue",
+      ]);
+    });
+    // One attempt to open the writers, and no other route to the issue.
+    assert.equal(opened, 1);
+  }, "no-new"));
+
+test("a refusal comment that fails to post is not retried through another write path", () =>
+  fixture(async (paths) => {
+    let posts = 0;
+    const tracker = {
+      listComments: async () => [],
+      createComment: async () => {
+        posts += 1;
+        throw new Error("HTTP status 500");
+      },
+    };
+    await quietly(async () => {
+      await assert.rejects(
+        refuse(paths, () => ({ identity: { mode: "gh-fallback" }, tracker })),
+        /post a comment on the issue/
+      );
+    });
+    assert.equal(posts, 1);
+  }, "no-new"));

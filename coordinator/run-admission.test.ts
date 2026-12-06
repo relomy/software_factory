@@ -11,6 +11,7 @@ const dependencies = {
   fetchIssue: async () => ({ title: "Fixture", body: "Work", comments: [] }),
   setRequestSummary: () => {},
   summarizeInActions: false,
+  reportRefusal: async () => {},
 };
 
 test("an implement admission is a run with its head: the starting commit", () =>
@@ -95,4 +96,63 @@ test("publication recovery admits the saved task without a head", () =>
     assert.equal(admitted.task.id, "saved-task");
     assert.equal(admitted.task.input.head, undefined);
     assert.equal(admitted.resumePublication, true);
+  }));
+
+test("a routing refusal hands its closed facts to the refusal report before it throws", () =>
+  withSource(async ({ source, stateDir }) => {
+    git(
+      source,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/example/fixture"
+    );
+    const options = parseOptions([
+      "--issue",
+      "7",
+      "--repo",
+      source,
+      "--state-dir",
+      stateDir,
+      "--route-saved-state",
+    ]);
+    validateRunOptions(options, { hasRequest: false });
+    const run = "123e4567-e89b-12d3-a456-426614174000";
+    await mkdir(stateDir, { recursive: true });
+    await writeFile(
+      join(stateDir, "github-example-fixture-issue-7.json"),
+      JSON.stringify({
+        taskId: "github-example-fixture-issue-7",
+        status: "running",
+        diagnosticsRunIds: [run],
+        events: [{ type: "diagnostics-linked", runId: run }],
+      })
+    );
+    const order: string[] = [];
+    const reported: unknown[] = [];
+    await assert.rejects(
+      admitRun(options, undefined, {
+        ...dependencies,
+        setRequestSummary: () => order.push("summary"),
+        reportRefusal: async (refusal) => {
+          order.push("report");
+          reported.push(refusal);
+        },
+      }),
+      /already running/u
+    );
+    // The refusal's summary facts are set first; the report is the last thing before the throw.
+    assert.equal(order.at(-1), "report");
+    assert.equal(order.filter((step) => step === "report").length, 1);
+    assert.deepEqual(reported, [
+      {
+        code: "running",
+        message:
+          "The implementation task is already running; inspect its saved state before reapplying the request.",
+        taskId: "github-example-fixture-issue-7",
+        runId: run,
+        issue: 7,
+        stateDirectory: stateDir,
+      },
+    ]);
   }));

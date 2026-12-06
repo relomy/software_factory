@@ -291,6 +291,15 @@ const reportOnly = {
     comments: ["<!-- software-factory-run-report:run -->\nA run report"],
   },
 };
+// The factory's own refusal comment is not operator input: it must not unlock the retry it refused.
+const refusalOnly = {
+  input: {
+    head: "a".repeat(40),
+    comments: [
+      "<!-- software-factory-request-refusal:task:unrecorded:no-new-input -->\nRefused",
+    ],
+  },
+};
 
 test("a record that ended invalid-result or failed retries without new input", () => {
   for (const state of [
@@ -309,10 +318,12 @@ test("a correction-budget-spent or unknown-failures record needs a new issue com
     "unknown-failures",
   ] as const) {
     const state = record("checks-failed", { reasonKind });
-    // A moved tip alone, the factory's own run report, unchanged comments and unreadable comments do not count.
+    // A moved tip alone, the factory's own run report and refusal comment, unchanged comments and unreadable comments
+    // do not count.
     for (const task of [
       moved,
       reportOnly,
+      refusalOnly,
       { input: { head: "a".repeat(40), comments: [] } },
       { input: { head: "a".repeat(40) } },
       undefined,
