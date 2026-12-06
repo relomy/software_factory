@@ -166,7 +166,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     assert.match(preamble, /`file:line`/u, mode);
     assert.match(preamble, /"none" and what you checked/u, mode);
     assert.match(preamble, /whether or not stage 5 fixes it/u, mode);
-    assert.match(preamble, /Finding bar for stages 1 to 4/u, mode);
+    assert.match(preamble, /Finding bar for correctness/u, mode);
     assert.match(
       preamble,
       /concrete input or state and the wrong result/u,
@@ -182,10 +182,19 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
       /list it under "Check before merging" and do not change code/u,
       mode
     );
-    assert.doesNotMatch(body.SPEC, /Finding bar for stages/u, mode);
-    assert.doesNotMatch(body.CORRECTNESS, /Finding bar for stages/u, mode);
-    assert.doesNotMatch(body.STANDARDS, /Finding bar for stages/u, mode);
-    assert.doesNotMatch(body.SIMPLIFICATION, /Finding bar for stages/u, mode);
+    assert.match(
+      preamble,
+      /Missing tests, standards violations and concrete simplifications may still be findings/u,
+      mode
+    );
+    assert.doesNotMatch(body.SPEC, /Finding bar for correctness/u, mode);
+    assert.doesNotMatch(body.CORRECTNESS, /Finding bar for correctness/u, mode);
+    assert.doesNotMatch(body.STANDARDS, /Finding bar for correctness/u, mode);
+    assert.doesNotMatch(
+      body.SIMPLIFICATION,
+      /Finding bar for correctness/u,
+      mode
+    );
     assert.match(body.CORRECTNESS, /Trace changed values/u, mode);
     assert.match(
       body.CORRECTNESS,

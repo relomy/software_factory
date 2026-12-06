@@ -42,7 +42,7 @@ Run `git diff {{baseCommit}}...HEAD` and `git log {{baseCommit}}..HEAD --oneline
 
 Work through the five stages below in order, in this one session. Stages 1 to 4 only read and record findings: make no edits until stage 5. Review once; do not repeat the review after fixing. End every stage with its findings, each with `file:line`, or "none" and what you checked. Keep every finding listed whether or not stage 5 fixes it. You are running unattended; no one will reply. Continue through every stage in this session and finish with the <factory-result> block.
 
-Finding bar for stages 1 to 4: a finding must name a concrete input or state and the wrong result it produces; vague risks and suggestions are not findings. Only `mishandles` trace rows become findings. `handles it` and `unaffected` rows are evidence only. When unsure whether a problem is real, list it under "Check before merging" and do not change code for it.
+Finding bar for correctness: a behavior defect must name a concrete input or state and the wrong result it produces; vague risks are not findings. Only `mishandles` trace rows become findings. `handles it` and `unaffected` rows are evidence only. When unsure whether a problem is real, list it under "Check before merging" and do not change code for it. Missing tests, standards violations and concrete simplifications may still be findings without a wrong runtime result.
 
 1. **SPEC: does the change do what was asked?**
    - Read the diff and commits, then the task request and the discussion above. List every acceptance criterion and requirement the request states or clearly implies.
