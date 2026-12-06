@@ -7,7 +7,7 @@ import { writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { createGhTracker, createGhRunner } from "./gh.ts";
 import { createExploreGithub } from "./explore.ts";
-import { loadExploreReferences } from "./explore-context.mjs";
+import { loadExploreReferences } from "./explore-context.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
 for (const [label, status] of [
@@ -204,7 +204,7 @@ test("an unattended Explore reference to another repository issues no gh call an
       session,
     });
     const context: {
-      references: { status: string }[];
+      references: { url: string; status: string; reason: string }[];
       additionalOmissions: number;
     } = { references: [], additionalOmissions: 0 };
     await loadExploreReferences({

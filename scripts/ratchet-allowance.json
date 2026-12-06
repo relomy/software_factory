@@ -193,9 +193,6 @@
   "coordinator/explore-activity-fixtures.mjs": {
     "typescript-only": 1
   },
-  "coordinator/explore-context.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/explore-evidence.test.mjs": {
     "typescript-only": 1
   },
