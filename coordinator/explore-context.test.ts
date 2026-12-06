@@ -123,7 +123,10 @@ test("aggregate byte and candidate bounds preserve origin discussion while discl
   );
   assert.equal(context.references.length, 20);
   assert.equal(context.additionalOmissions, 5);
-  assert.deepEqual(f.tasks[0]?.input.comments, f.comments.slice(0, -1));
+  assert.deepEqual(
+    f.tasks[0]?.input.comments.map((comment) => comment.body),
+    f.comments.slice(0, -1).map((comment) => comment.body)
+  );
   const [report] = f.published;
   assert.ok(report);
   assert.match(report, /5 additional distinct references omitted/);

@@ -51,6 +51,8 @@ test("a runner that reports readiness is accepted only when it announces the fir
       title: "Parser",
       body: "See https://github.com/owner/project/issues/3",
       comments: 0,
+      user: { login: "operator" },
+      author_association: "OWNER",
     });
     const out = await fixture.run(fixture.args(), seams.dependencies);
     assert.equal(out.code, 0, out.err.join("\n"));
@@ -121,6 +123,8 @@ const PRE_WORK_FAILURES: [string, string, RegExp, PreWorkScript][] = [
           title: "Parser",
           body: "Question",
           comments: 2,
+          user: { login: "operator" },
+          author_association: "OWNER",
         }),
       },
     },
@@ -136,6 +140,8 @@ const PRE_WORK_FAILURES: [string, string, RegExp, PreWorkScript][] = [
           title: "Parser",
           body: "x".repeat(1024 * 1024),
           comments: 0,
+          user: { login: "operator" },
+          author_association: "OWNER",
         }),
       },
     },

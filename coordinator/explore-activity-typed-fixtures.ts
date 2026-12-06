@@ -38,6 +38,7 @@ interface Issue {
 interface Github {
   getIssue: () => Promise<Issue>;
   listComments: () => Promise<unknown[]>;
+  lockConversation: () => Promise<"locked" | "already-locked">;
   createComment: (issue: number, body: string) => Promise<unknown>;
 }
 

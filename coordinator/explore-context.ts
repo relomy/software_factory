@@ -1,3 +1,5 @@
+import { UntrustedAuthorError } from "./trusted-text.ts";
+
 // Linked context has a separate envelope: it never displaces mandatory origin data.
 const MAX_REFERENCES = 5;
 const MAX_BYTES = 24 * 1024;
@@ -119,9 +121,23 @@ export async function loadExploreReferences({
         reason: "Loaded in full for investigation",
         content,
       });
-    } catch {
-      reference.status = "inaccessible";
-      reference.reason = "Reference could not be loaded completely";
+    } catch (error) {
+      if (error instanceof UntrustedAuthorError) {
+        // The reference's URL comes from issue text, so only its `owner/repo#n` is echoed.
+        const ref =
+          /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(
+            url
+          );
+        console.error(
+          `Dropped linked reference ${ref ? `${ref[1]}#${ref[2]}` : "(issue)"}: ${error.message}`
+        );
+        reference.status = "omitted";
+        reference.reason =
+          "Written by an untrusted author; not read (only an owner, a collaborator or the factory's App is trusted)";
+      } else {
+        reference.status = "inaccessible";
+        reference.reason = "Reference could not be loaded completely";
+      }
     }
   }
 }

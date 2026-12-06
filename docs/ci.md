@@ -263,12 +263,12 @@ configuration as DK Results, below, under the
 Actions policy for its forwarding workflow, so an App-written activity label
 leaves a skipped dispatch run. The App requests permissions per operation:
 
-| Operation   | What needs write access                                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels and reports                                                                                   |
-| `explore`   | Issues: labels and the report. It needs only Contents read                                                                                                               |
-| `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` runs a command                                  |
-| `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body and ready state. Issues: activity labels on an associated source issue |
+| Operation   | What needs write access                                                                                                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `implement` | Contents: push the branch. Pull requests: the pull request. Issues: labels, reports and locking the issue's conversation                                                                                          |
+| `explore`   | Issues: labels, the report and locking the issue's conversation. It needs only Contents read                                                                                                                      |
+| `refresh`   | Nothing: Contents read only, to fetch the factory user's `software_factory` checkout before `scripts/factory-as-user.sh` runs a command                                                                           |
+| `review`    | Contents: push fixes to the pull request branch. Pull requests: the request label, comments, body, ready state and locking the pull request's conversation. Issues: activity labels on an associated source issue |
 
 The App has no Workflows permission, so GitHub rejects a pushed fix that edits
 a source repository's workflow files. The Dashboard workflow uses a separate fine-grained

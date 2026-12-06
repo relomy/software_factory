@@ -105,6 +105,9 @@ export function fakeTracker({
   const tracker = {
     labels,
     calls,
+    async lockConversation() {
+      return "locked" as const;
+    },
     async readIssueLabels(request: LabelRequest) {
       calls.push({ operation: "read", ...request });
       await observe?.("read", request);

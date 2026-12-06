@@ -9,8 +9,15 @@ import {
 } from "../explore-context.ts";
 import { hostGit } from "../host-git.ts";
 import { writePrivate } from "../private-files.ts";
+import { lockRequestConversation } from "../request-lock.ts";
 import { resultShapeError } from "../result-shape.ts";
 import { initializeRunRepository } from "../run-repository.ts";
+import {
+  assertTrustedRequestAuthor,
+  readTrusted,
+  restAuthor,
+  trustPolicyOf,
+} from "../trusted-text.ts";
 import { validateExploreTarget } from "./github.ts";
 import type {
   ExploreComment,
@@ -103,15 +110,28 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   state.writerIdentity = progress.github.identity;
   const issue = await bounded(() => progress.github!.getIssue(options.issue));
   validateExploreTarget(issue, options.issue);
-  const comments = await bounded(() =>
+  // Only trusted authors' text reaches the model: an issue written by anyone else is refused, and their comments are
+  // dropped (the completeness check below still counts every comment GitHub holds).
+  const trust = trustPolicyOf(progress.github.identity);
+  const source = `issue #${options.issue}`;
+  assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+  // The author check has passed: lock the conversation before reading its comments.
+  await bounded(() =>
+    lockRequestConversation(progress.github!, {
+      kind: "issue",
+      number: options.issue,
+    })
+  );
+  const everyComment = await bounded(() =>
     progress.github!.listComments(options.issue)
   );
   if (
-    !Array.isArray(comments) ||
-    comments.some((comment) => typeof comment.body !== "string") ||
-    (Number.isInteger(issue.comments) && comments.length < issue.comments)
+    !Array.isArray(everyComment) ||
+    everyComment.some((comment) => typeof comment.body !== "string") ||
+    (Number.isInteger(issue.comments) && everyComment.length < issue.comments)
   )
     throw new Error("Complete originating discussion could not be loaded");
+  const comments = readTrusted(source, everyComment, trust);
   const task: ExploreTask = {
     id,
     title: issue.title,

@@ -2,6 +2,13 @@
 // linked-reference reads. Private to `coordinator/explore.ts`, which re-exports `createExploreGithub`;
 // `validateExploreTarget` is exported for the sibling modules only.
 import { createGhTracker } from "../gh.ts";
+import {
+  assertTrustedRequestAuthor,
+  readTrusted,
+  restAuthor,
+  trustPolicyOf,
+  type RestEntry,
+} from "../trusted-text.ts";
 import type { ActiveWriterSession } from "../writer-session.ts";
 
 interface GhCallOptions {
@@ -11,7 +18,7 @@ interface GhCallOptions {
   signal?: AbortSignal;
 }
 
-interface ExploreIssue {
+interface ExploreIssue extends RestEntry {
   comments: number;
   pull_request?: unknown;
   number?: unknown;
@@ -19,7 +26,7 @@ interface ExploreIssue {
   title?: unknown;
 }
 
-interface LinkedComment {
+interface LinkedComment extends RestEntry {
   body?: unknown;
 }
 
@@ -76,6 +83,7 @@ export async function createExploreGithub({
   }
   if (!identity.login)
     throw new Error("Explore requires an attributable writer identity");
+  const trust = trustPolicyOf(identity);
   return {
     identity,
     getIssue: (issue: number) =>
@@ -83,6 +91,7 @@ export async function createExploreGithub({
         operation: "explore issue read",
       }).then(JSON.parse as (text: string) => ExploreIssue),
     listComments: tracker.listComments,
+    lockConversation: tracker.lockConversation,
     async getReference(url: string) {
       const match =
         /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues\/(\d+)|blob\/([^/]+)\/(.+))$/u.exec(
@@ -104,17 +113,23 @@ export async function createExploreGithub({
           (issue.body !== null && typeof issue.body !== "string")
         )
           throw new Error("Unreadable linked issue");
-        const comments = (await createGhTracker({
+        // Only trusted authors' text reaches the model: a linked issue written by anyone else is not read (checked
+        // before its comments are fetched), and the comments of anyone else are dropped.
+        const source = `linked issue #${number}`;
+        assertTrustedRequestAuthor(source, restAuthor(issue), trust);
+        const everyComment = (await createGhTracker({
           repo: target,
           gh: boundedGh,
           secrets: session.secrets,
         }).listComments(Number(number))) as LinkedComment[];
         if (
-          !Array.isArray(comments) ||
-          comments.some((comment) => typeof comment.body !== "string") ||
-          (Number.isInteger(issue.comments) && comments.length < issue.comments)
+          !Array.isArray(everyComment) ||
+          everyComment.some((comment) => typeof comment.body !== "string") ||
+          (Number.isInteger(issue.comments) &&
+            everyComment.length < issue.comments)
         )
           throw new Error("Incomplete linked discussion");
+        const comments = readTrusted(source, everyComment, trust);
         return { issue, comments };
       }
       const doc = await read<LinkedDocument>(

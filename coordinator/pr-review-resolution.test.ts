@@ -8,12 +8,41 @@ import test from "node:test";
 import { createGhTracker } from "./gh.ts";
 import { resolveFactoryPullRequest, runMarker } from "./publication.ts";
 
-function fakeGh(pr: unknown) {
+// `gh pr view` serves the pull request; the REST issue endpoint serves who wrote it and their association.
+function fakeGh(
+  pr: unknown,
+  author: { login: string; association: string } = {
+    login: "operator",
+    association: "OWNER",
+  }
+) {
   return async (args: string[]) => {
     if (args[0] === "pr" && args[1] === "view") return JSON.stringify(pr);
+    if (args[0] === "api" && args[1] === "repos/o/r/issues/7")
+      return JSON.stringify({
+        user: {
+          login: author.login,
+          type: author.login.endsWith("[bot]") ? "Bot" : "User",
+        },
+        author_association: author.association,
+      });
     throw new Error(`unexpected gh call: ${args.join(" ")}`);
   };
 }
+
+const resolve = (
+  pr: unknown,
+  author?: { login: string; association: string }
+) =>
+  resolveFactoryPullRequest({
+    tracker: createGhTracker({
+      secrets: () => [],
+      repo: "o/r",
+      gh: fakeGh(pr, author),
+    }),
+    number: 7,
+    trust: { appLogin: "relomy-factory[bot]" },
+  });
 
 test("only open same-repository pull requests can be reviewed, resolved at their current head", async () => {
   const head = "9".repeat(40);
@@ -29,15 +58,6 @@ test("only open same-repository pull requests can be reviewed, resolved at their
     title: "feat: review me",
     body: `${runMarker("x")}\nbody`,
   };
-  const resolve = (pr: unknown) =>
-    resolveFactoryPullRequest({
-      tracker: createGhTracker({
-        secrets: () => [],
-        repo: "o/r",
-        gh: fakeGh(pr),
-      }),
-      number: 7,
-    });
   assert.deepEqual(await resolve(factoryPr), {
     number: 7,
     url: "u",
@@ -71,6 +91,38 @@ test("only open same-repository pull requests can be reviewed, resolved at their
     ).branch,
     "feature/y"
   );
+});
+
+test("a pull request is reviewed only when its author is an owner, a collaborator or the factory's App", async () => {
+  const pr = {
+    number: 7,
+    url: "u",
+    isDraft: true,
+    state: "OPEN",
+    headRefName: "factory/x",
+    headRefOid: "9".repeat(40),
+    baseRefName: "main",
+    isCrossRepository: false,
+    title: "feat: review me",
+    body: "body",
+  };
+  for (const author of [
+    { login: "alice", association: "OWNER" },
+    { login: "bob", association: "COLLABORATOR" },
+    { login: "relomy-factory[bot]", association: "NONE" },
+  ])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially.
+    assert.equal((await resolve(pr, author)).number, 7);
+  for (const author of [
+    { login: "mallory", association: "NONE" },
+    { login: "carol", association: "CONTRIBUTOR" },
+    { login: "relomy-factory", association: "NONE" },
+  ])
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations serially.
+    await assert.rejects(
+      resolve(pr, author),
+      new RegExp(`pull request #7 was written by ${author.login}`, "u")
+    );
 });
 
 test("--review-pr requires a repo and a report target or --no-writers", () => {

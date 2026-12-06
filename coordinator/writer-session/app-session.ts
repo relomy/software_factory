@@ -8,6 +8,8 @@ import type { Gh } from "../cli-dependencies.ts";
 import { hostGit, repositorySlug } from "../host-git.ts";
 import {
   isMissingActivityLabel,
+  isRefusedConversationLock,
+  refusedConversationLockError,
   type WriterFailureInput,
   missingActivityLabelError,
   safeWriterFailureReason,
@@ -271,6 +273,11 @@ export async function openAppSession({
           )
         )
           throw missingActivityLabelError();
+        if (
+          !options.signal?.aborted &&
+          isRefusedConversationLock(error as WriterFailureInput, operation)
+        )
+          throw refusedConversationLockError(error as WriterFailureInput);
         throw reject(
           safeWriterFailureReason(error as WriterFailureInput, operation)
         );

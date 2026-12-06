@@ -1,5 +1,10 @@
 import { githubRequestId } from "./github-request-id.ts";
 
+/** The operation labels of a request's conversation lock (`request-lock.ts`), as `gh/conversation-lock.ts` attaches them. */
+export const CONVERSATION_LOCK_OPERATIONS = {
+  read: "read conversation lock",
+  lock: "lock conversation",
+} as const;
 const ACTIVITY_LABEL_OPERATIONS = [
   "activity label existence read",
   "activity label add",
@@ -16,7 +21,12 @@ const API_OPERATION_LABELS = [
   "read pull request",
   "read label events",
   "delete label",
+  // A request's conversation lock (`request-lock.ts`).
+  ...Object.values(CONVERSATION_LOCK_OPERATIONS),
 ];
+// GitHub refusing the lock itself: no permission, a gone or archived conversation, or a conversation it cannot lock.
+// The credential still works, so the run goes on; any other status (401, 5xx, a transport failure) still stops it.
+const REFUSED_LOCK_STATUSES = [403, 404, 410, 422];
 // What a failure's classifier reads from a runner error: every field may be absent or of another type at runtime.
 export interface WriterFailure {
   exitCode?: number;
@@ -43,6 +53,23 @@ export function missingActivityLabelError() {
   return Object.assign(new Error("GitHub returned HTTP status 404"), {
     status: 404,
   });
+}
+export function isRefusedConversationLock(
+  error: WriterFailureInput,
+  operation: string
+) {
+  return (
+    (Object.values(CONVERSATION_LOCK_OPERATIONS) as string[]).includes(
+      operation
+    ) && REFUSED_LOCK_STATUSES.includes(error?.status as number)
+  );
+}
+export function refusedConversationLockError(error: WriterFailureInput) {
+  // oxlint-disable-next-line eslint/preserve-caught-error -- Only the safe status crosses, never the raw error.
+  return Object.assign(
+    new Error(`GitHub returned HTTP status ${error?.status}`),
+    { status: error?.status }
+  );
 }
 export function safeWriterFailureReason(
   error: WriterFailureInput,

@@ -6,6 +6,7 @@ import type {
   WriterIdentity,
 } from "../writer-session.ts";
 import type { ExecutionDeps } from "../execution-inputs.ts";
+import type { RestEntry } from "../trusted-text.ts";
 import type { createExplorePersistence } from "./persistence.ts";
 
 export interface ExploreRunRepository {
@@ -72,7 +73,7 @@ export interface ExploreRunState {
   finalEndedAt?: string;
 }
 
-export interface ExploreIssue {
+export interface ExploreIssue extends RestEntry {
   title?: unknown;
   body?: unknown;
   comments: number;
@@ -80,7 +81,7 @@ export interface ExploreIssue {
   pull_request?: unknown;
 }
 
-export interface ExploreComment {
+export interface ExploreComment extends RestEntry {
   body?: string;
   id?: unknown;
 }
@@ -89,6 +90,9 @@ export interface ExploreGithub {
   identity?: ActiveWriterIdentity | null;
   getIssue: (issue: number) => Promise<ExploreIssue>;
   listComments: (issue: number) => Promise<ExploreComment[]>;
+  lockConversation: (request: {
+    number: number;
+  }) => Promise<"locked" | "already-locked">;
   createComment: (
     issue: number,
     body: string

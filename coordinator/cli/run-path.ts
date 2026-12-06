@@ -16,6 +16,7 @@ import {
   writeReviewRefusalSummary,
 } from "../review-admission.ts";
 import { reportRequestRefusal } from "../request-refusal.ts";
+import { lockRequestConversation } from "../request-lock.ts";
 import { admitRun } from "../run-admission.ts";
 import { executeAdmittedRun } from "../run-execution.ts";
 
@@ -105,6 +106,18 @@ async function executeRun(
     stateDirectory,
     hostAccess,
   });
+  // The author checks have passed (the issue's author at admission, a pull request's in `resolveReviewPullRequest`), so
+  // lock the conversation the request was made on (a prepared review locked its pull request already). Managed
+  // admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
+  if (writers && !request) {
+    const number = options.reviewPullRequest ?? options.issue;
+    if (number !== undefined)
+      await lockRequestConversation(writers.tracker, {
+        kind:
+          options.reviewPullRequest === undefined ? "issue" : "pull request",
+        number,
+      });
+  }
   return executeAdmittedRun(
     { ...admitted, task: resolved.task },
     {

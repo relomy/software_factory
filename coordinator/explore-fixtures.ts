@@ -17,6 +17,9 @@ export interface FixtureGithub {
   listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;
   getReference?: (url: string) => Promise<unknown>;
+  lockConversation: (request: {
+    number: number;
+  }) => Promise<"locked" | "already-locked">;
 }
 
 type GithubOptions = Parameters<typeof createExploreGithub>[0];
@@ -69,8 +72,14 @@ export interface ExploreFixture {
   dependencies: FixtureDependencies;
   github: FixtureGithub;
   published: string[];
+  /** The conversations the run locked, by number. */
+  locked: number[];
   tasks: FixtureTask[];
-  comments: { body: string }[];
+  comments: {
+    body: string;
+    user?: { login: string; type?: string };
+    author_association?: string;
+  }[];
   head: string;
   saved: () => Promise<SavedExploreRun>;
 }

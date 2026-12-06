@@ -196,7 +196,14 @@ test("an unattended Explore reference to another repository issues no gh call an
           throw Object.assign(new Error("Not Found"), { exitCode: 1 });
         return argv.includes("--paginate")
           ? JSON.stringify([[]])
-          : JSON.stringify({ number: 7, title: "Own", body: "x", comments: 0 });
+          : JSON.stringify({
+              number: 7,
+              title: "Own",
+              body: "x",
+              comments: 0,
+              user: { login: "operator" },
+              author_association: "OWNER",
+            });
       },
     });
     const github = await createExploreGithub({
@@ -225,6 +232,13 @@ test("an unattended Explore reference to another repository issues no gh call an
     session.gitAccess.assertActive();
     assert.equal(
       await session.gh(["api", "repos/example/fixture/issues/7"]),
-      JSON.stringify({ number: 7, title: "Own", body: "x", comments: 0 })
+      JSON.stringify({
+        number: 7,
+        title: "Own",
+        body: "x",
+        comments: 0,
+        user: { login: "operator" },
+        author_association: "OWNER",
+      })
     );
   }));

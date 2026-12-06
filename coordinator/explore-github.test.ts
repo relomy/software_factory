@@ -80,7 +80,14 @@ test("a transient writer lookup failure still publishes an attributed report", a
         });
       }
       if (args.includes("--paginate")) return "[[]]";
-      return JSON.stringify({ number: 9, title: "Question", body: "Data" });
+      if (args.includes("PUT")) return "";
+      return JSON.stringify({
+        number: 9,
+        title: "Question",
+        body: "Data",
+        user: { login: "operator" },
+        author_association: "OWNER",
+      });
     },
   };
   assert.equal(await main(f.args, dependencies), 0);

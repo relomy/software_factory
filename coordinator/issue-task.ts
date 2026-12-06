@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-// The fields of `gh issue view --json title,body,comments,url` the task reads.
+// The fields of an issue the task reads: `FetchIssue`'s result (`issue-fetcher.ts`), the REST issue with its trusted comments.
 interface CapturedIssue {
   title: string;
   body?: string | null;
@@ -63,7 +63,7 @@ export function issueTaskId(
   return `${normalized.slice(0, 64 - hash.length - tail.length - 1)}-${hash}${tail}`;
 }
 
-// `gh issue view` also resolves a pull request number; its URL names the kind.
+// The issue endpoint also resolves a pull request number; its URL names the kind.
 function isPullRequest(captured: CapturedIssue | null | undefined): boolean {
   return /^https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/u.test(
     captured?.url ?? ""

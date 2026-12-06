@@ -13,6 +13,24 @@ export type GhCall = (
   activityLabel?: string
 ) => Promise<string>;
 
+/** `call`, with the writer secrets replaced in any failure message: gh stderr must never carry the credential. */
+export function redactingCall(
+  call: GhCall,
+  secrets: () => readonly string[]
+): GhCall {
+  return async (...args) => {
+    try {
+      return await call(...args);
+    } catch (error) {
+      if (error instanceof Error)
+        for (const secret of [...secrets()].sort((a, b) => b.length - a.length))
+          if (secret && error.message.includes(secret))
+            error.message = error.message.replaceAll(secret, "[redacted]");
+      throw error;
+    }
+  };
+}
+
 /** What the label operations are built over: the tracker's repository, the writer secrets to keep out of an error, and its gh call. */
 interface IssueLabelDependencies {
   repo: string;
@@ -51,6 +69,7 @@ export function issueLabelOperations({
   // Issue activity labels: complete observation and one named label added or removed, nothing else. GitHub
   // documents POST .../labels as adding to the existing labels (PUT is the replacing form, never used here) but
   // does not say a missing label is refused, so the label's existence is checked first and it is never created.
+  const redacted = redactingCall(call, secrets);
   const labelCall = async (
     repoName: string,
     args: string[],
@@ -62,16 +81,7 @@ export function issueLabelOperations({
     // GitHub slugs are case-insensitive and the saved association is lower-cased, so the match is too.
     if (String(repoName).toLowerCase() !== repo.toLowerCase())
       throw new Error(`This tracker writes to ${repo}, not ${repoName}`);
-    try {
-      return await call(args, input, signal, operation, activityLabel);
-    } catch (error) {
-      // gh stderr must never carry the credential into a diagnostic.
-      if (error instanceof Error)
-        for (const secret of [...secrets()].sort((a, b) => b.length - a.length))
-          if (secret && error.message.includes(secret))
-            error.message = error.message.replaceAll(secret, "[redacted]");
-      throw error;
-    }
+    return redacted(args, input, signal, operation, activityLabel);
   };
 
   async function readIssueLabels({

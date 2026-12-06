@@ -13,6 +13,7 @@ import {
 import { repositorySlug } from "./host-git.ts";
 import { createGhRunner } from "./gh/command-runner.ts";
 import { createGhTracker } from "./gh/tracker.ts";
+import { trustPolicyOf } from "./trusted-text.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
 import type { DiscussionRequest } from "./gh/discussion.ts";
 
@@ -46,7 +47,13 @@ export async function createGhWriters({
 }) {
   const { gh } = session;
   const identity = await session.identity();
-  const tracker = createGhTracker({ repo, gh, secrets: session.secrets });
+  const trust = trustPolicyOf(identity);
+  const tracker = createGhTracker({
+    repo,
+    gh,
+    secrets: session.secrets,
+    trust,
+  });
   const reporter = createIssueReporter({ session, client: tracker });
   const closes =
     closesIssue === undefined || closesIssue === null
@@ -69,7 +76,12 @@ export async function createGhWriters({
     if (!request) return tracker.readDiscussion({ issue });
     const source = request.sourceIssue;
     const sourceTracker = source
-      ? createGhTracker({ repo: source.repo, gh, secrets: session.secrets })
+      ? createGhTracker({
+          repo: source.repo,
+          gh,
+          secrets: session.secrets,
+          trust,
+        })
       : undefined;
     const issueDiscussion = sourceTracker
       ? await sourceTracker.readDiscussion({ issue: source!.issue })

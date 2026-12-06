@@ -7,27 +7,31 @@ import { quiet, withSource } from "./cli-independent-task-fixtures.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-const ISSUE_VIEW = [
-  "issue",
-  "view",
-  "7",
-  "--repo",
-  "example/fixture",
-  "--json",
-  "title,body,comments,url",
+// The issue read: the issue, then its comments, both through the REST API for each author's association.
+const ISSUE_READ = [
+  ["api", "repos/example/fixture/issues/7"],
+  ["api", "repos/example/fixture/issues/7/comments", "--paginate", "--slurp"],
 ];
 
 type Call = { argv: string[]; token: string | undefined };
 
-// A `gh` runner that serves the issue once and fails every later call, so a run stops right after its issue read.
+// A `gh` runner that serves the issue read and fails every later call, so a run stops right after it.
 function recordingGh() {
   const calls: Call[] = [];
   return {
     calls,
     gh: async (argv: string[], options?: { env?: Record<string, string> }) => {
       calls.push({ argv, token: options?.env?.GH_TOKEN });
-      if (calls.length > 1) throw new Error("stop after the issue read");
-      return JSON.stringify({ title: "Fixture", body: "Work", comments: [] });
+      if (calls.length > ISSUE_READ.length)
+        throw new Error("stop after the issue read");
+      if (argv.includes("--paginate")) return JSON.stringify([[]]);
+      return JSON.stringify({
+        title: "Fixture",
+        body: "Work",
+        html_url: "https://github.com/example/fixture/issues/7",
+        user: { login: "relomy" },
+        author_association: "OWNER",
+      });
     },
   };
 }
@@ -62,7 +66,10 @@ test("without writer access the issue is read through the given gh and an inject
       }),
       /stop after the issue read/u
     );
-    assert.deepEqual(plain.calls, [{ argv: ISSUE_VIEW, token: undefined }]);
+    assert.deepEqual(
+      plain.calls,
+      ISSUE_READ.map((argv) => ({ argv, token: undefined }))
+    );
 
     const injected = recordingGh();
     const fetched: unknown[][] = [];
@@ -119,10 +126,10 @@ test("under writer access the issue is read through the writer gh with the full 
       );
       assert.notEqual(code, 0);
       assert.equal(injectedCalls, 0);
-      assert.deepEqual(recorded.calls[0], {
-        argv: ISSUE_VIEW,
-        token: "synthetic-writer-canary",
-      });
+      assert.deepEqual(
+        recorded.calls.slice(0, ISSUE_READ.length),
+        ISSUE_READ.map((argv) => ({ argv, token: "synthetic-writer-canary" }))
+      );
     } finally {
       await rm(writerRoot, { recursive: true, force: true });
     }

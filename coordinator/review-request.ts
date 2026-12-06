@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { normalizeSourceIssue } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
+import { UntrustedAuthorError, type TrustPolicy } from "./trusted-text.ts";
 import { publicationBranch, resolveFactoryPullRequest } from "./publication.ts";
 
 export const REVIEW_USAGE =
@@ -93,9 +94,12 @@ export async function prepareReviewRequest({
   tracker,
   repository,
   stateDirectory,
+  trust,
 }: {
   pullRequest: number;
   taskId: string;
+  /** Who is trusted besides owners and collaborators: the run's own App identity. */
+  trust: TrustPolicy;
   tracker: Parameters<typeof resolveFactoryPullRequest>[0]["tracker"];
   repository: string | undefined;
   stateDirectory: string;
@@ -109,8 +113,10 @@ export async function prepareReviewRequest({
 }> {
   let pr;
   try {
-    pr = await resolveFactoryPullRequest({ tracker, number });
+    pr = await resolveFactoryPullRequest({ tracker, number, trust });
   } catch (error) {
+    if (error instanceof UntrustedAuthorError)
+      throw new ReviewRefusal("untrusted-author", error.message);
     if (
       /only an open pull request can be reviewed/u.test(
         (error as Error).message

@@ -31,6 +31,9 @@ export const report = {
     "Already resolved for the tested contract; moderate confidence outside that scope.",
 };
 
+// The fixture's issue and comments are written by the operator, an owner, unless a test names another author.
+const operator = { user: { login: "operator" }, author_association: "OWNER" };
+
 export async function exploreFixture(t) {
   const repositoryPath = await mkdtemp(join(tmpdir(), "explore-repo-"));
   t.after(() => rm(repositoryPath, { recursive: true, force: true }));
@@ -49,18 +52,27 @@ export async function exploreFixture(t) {
   ];
   const published = [];
   const tasks = [];
+  const locked = [];
   const github = {
     identity: { mode: "gh-fallback", login: "operator" },
+    async lockConversation({ number }) {
+      locked.push(number);
+      return "locked";
+    },
     async getIssue() {
       return {
         number: 9,
         title: "Parser",
         body: "$(touch forbidden) `bad` {{request}}",
         comments: 1,
+        ...operator,
       };
     },
     async listComments() {
-      return structuredClone(comments);
+      return structuredClone(comments).map((comment) => ({
+        ...operator,
+        ...comment,
+      }));
     },
     async createComment(issue, body) {
       assert.equal(issue, 9);
@@ -103,6 +115,7 @@ export async function exploreFixture(t) {
     published,
     tasks,
     comments,
+    locked,
     head,
     async saved() {
       const file = (await readdir(join(repositoryPath, "state"))).find((name) =>

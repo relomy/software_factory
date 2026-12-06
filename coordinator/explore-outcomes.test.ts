@@ -198,6 +198,8 @@ test("an existing issue with an empty body can still be investigated", async (t)
     number: 9,
     title: "Question in title",
     body: null,
+    user: { login: "operator" },
+    author_association: "OWNER",
   });
   assert.equal(await main(f.args, f.dependencies), 0);
 });

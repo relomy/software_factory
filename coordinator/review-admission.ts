@@ -17,10 +17,21 @@ import {
   newReviewTaskId,
   parseReviewArguments,
   prepareReviewRequest,
+  ReviewRefusal,
   reviewTask,
 } from "./review-request.ts";
+import {
+  lockRequestConversation,
+  type ConversationLocker,
+} from "./request-lock.ts";
+import { trustPolicyOf, UntrustedAuthorError } from "./trusted-text.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
+
+// The writers' tracker is typed by what every run needs of it (locking); a review also reads the pull request.
+const reviewTracker = (writers: Writers) =>
+  writers.tracker as ConversationLocker &
+    Parameters<typeof prepareReviewRequest>[0]["tracker"];
 
 export type CreateWriters = (options: {
   repositoryPath: string;
@@ -67,11 +78,10 @@ export async function prepareReview(
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers.tracker as Parameters<
-      typeof prepareReviewRequest
-    >[0]["tracker"],
+    tracker: reviewTracker(writers),
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
+    trust: trustPolicyOf(writers.identity),
   });
   options.branch = provenance.branch;
   let task = reviewTask({ taskId, pullRequest });
@@ -80,7 +90,12 @@ export async function prepareReview(
     const source = (await fetchIssue(
       provenance.source.repo,
       provenance.source.issue
-    )) as {
+    ).catch((error: unknown) => {
+      // The source issue's title and body reach the model: one written by an untrusted author refuses the review.
+      throw error instanceof UntrustedAuthorError
+        ? new ReviewRefusal("untrusted-author", error.message)
+        : error;
+    })) as {
       title: string;
       body?: string | null;
     };
@@ -91,6 +106,12 @@ export async function prepareReview(
       request: "No source issue is available for this pull request.",
     };
   }
+  // The author checks have passed (the pull request's author and its source issue's), so lock the pull request's
+  // conversation. Managed admission (`assertCanonicalAdmission`) runs later and may still refuse the owner's request.
+  await lockRequestConversation(writers.tracker, {
+    kind: "pull request",
+    number: pullRequest,
+  });
   return {
     options,
     request: { task, writers, provenance },
@@ -178,13 +199,12 @@ export async function resolveReviewPullRequest({
     const provenance =
       request?.provenance ??
       (await prepareReviewRequest({
-        tracker: writers!.tracker as Parameters<
-          typeof prepareReviewRequest
-        >[0]["tracker"],
+        tracker: reviewTracker(writers!),
         pullRequest: options.reviewPullRequest,
         taskId: task.id,
         repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),
         stateDirectory,
+        trust: trustPolicyOf(writers!.identity),
       }));
     reviewPullRequest = provenance.pullRequest;
     reviewPullRequest.factoryOwned = provenance.factoryOwned;

@@ -20,6 +20,7 @@ import {
 } from "./review-request-fixture.ts";
 import type { CreateWriters } from "./review-admission.ts";
 import type { WithSession } from "./cli-dependencies.ts";
+import { UntrustedAuthorError } from "./trusted-text.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 // withReviewRequest points HOME at its fixture while a test runs; the real home is read once, at import.
@@ -124,6 +125,100 @@ test("a review request supplies source issue text to the phase task", () =>
     });
   }));
 
+test("a review of a pull request written by an untrusted author is refused before any model turn", () =>
+  withReviewRequest(
+    { pr: { author: { login: "mallory", association: "NONE" } } },
+    async ({ deps, args, phases, locked }) => {
+      const out = await runCli(args(), deps);
+      assert.equal(out.code, 4);
+      assert.match(
+        out.err.join("\n"),
+        /pull request #7 was written by mallory, who is not an owner, a collaborator or the factory's App/u
+      );
+      assert.deepEqual(phases, []);
+      // A refused request is not accepted, so its conversation is left alone.
+      assert.deepEqual(locked, []);
+    }
+  ));
+
+test("a review of a pull request written by the factory's App still runs", () =>
+  withReviewRequest(
+    {
+      pr: {
+        author: {
+          login: "relomy-factory[bot]",
+          association: "NONE",
+          type: "Bot",
+        },
+      },
+    },
+    async ({ deps, args, phases }) => {
+      const withApp = {
+        ...deps,
+        createWriters: async (
+          ...input: Parameters<typeof deps.createWriters>
+        ) => ({
+          ...(await deps.createWriters(...input)),
+          identity: { mode: "github-app", login: "relomy-factory[bot]" },
+        }),
+      } as typeof deps;
+      const out = await runCli(args(), withApp);
+      assert.equal(out.thrown, undefined);
+      assert.ok(phases.length > 0);
+    }
+  ));
+
+test("a review whose source issue was written by an untrusted author is refused", () =>
+  withReviewRequest({}, async ({ deps, args, phases, locked }) => {
+    const out = await runCli(args(), {
+      ...deps,
+      fetchIssue: async () => {
+        throw new UntrustedAuthorError(
+          "issue #12 was written by mallory, who is not an owner, a collaborator or the factory's App; the factory runs only requests written by trusted authors"
+        );
+      },
+    });
+    assert.equal(out.code, 4);
+    assert.match(out.err.join("\n"), /issue #12 was written by mallory/u);
+    assert.deepEqual(phases, []);
+    assert.deepEqual(locked, []);
+  }));
+
+test("an accepted review request locks the pull request's conversation", () =>
+  withReviewRequest({}, async ({ deps, args, locked }) => {
+    await runCli(args(), deps);
+    assert.deepEqual(locked, [7]);
+  }));
+
+test("a review request goes on when the lock fails, and the failure is reported", () =>
+  withReviewRequest({}, async ({ deps, args, phases }) => {
+    const out = await runCli(args(), {
+      ...deps,
+      createWriters: async (
+        ...input: Parameters<typeof deps.createWriters>
+      ) => {
+        const writers = await deps.createWriters(...input);
+        return {
+          ...writers,
+          tracker: {
+            ...(writers.tracker as object),
+            lockConversation: async () => {
+              throw new Error("GitHub returned HTTP status 403");
+            },
+          },
+        };
+      },
+    });
+    assert.equal(out.thrown, undefined);
+    assert.ok(phases.length > 0);
+    assert.ok(
+      out.err.includes(
+        "Could not lock the conversation of pull request #7 (GitHub returned HTTP status 403); the run continues, and only trusted authors' text reaches the model"
+      ),
+      out.err.join("\n")
+    );
+  }));
+
 test("an unmarked PR review says no source issue is available", () =>
   withReviewRequest({ pr: { body: "ordinary PR" } }, async ({ deps, args }) => {
     let request: string | undefined;
@@ -154,7 +249,7 @@ test("a review request is refused by admission while another unresolved record e
         },
       },
     },
-    async ({ created, phases, deps, canonical, args }) => {
+    async ({ created, phases, deps, canonical, args, locked }) => {
       const out = await runCli(args(), deps);
       assert.match(
         thrownMessage(out),
@@ -163,6 +258,9 @@ test("a review request is refused by admission while another unresolved record e
       assert.deepEqual(out.out, []);
       assert.deepEqual(phases, []);
       assert.deepEqual(created, []);
+      // The lock follows the author checks and precedes managed admission: the owner's own request is refused after
+      // its pull request was locked.
+      assert.deepEqual(locked, [7]);
       assert.deepEqual(await reviewRecords(canonical), []);
     }
   ));
@@ -233,8 +331,17 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
         ...deps,
         fetch: app.fetch,
         gh: async (ghArgs: string[]) =>
-          ghArgs[0] === "issue"
-            ? JSON.stringify({ title: "Source issue", body: "Source request" })
+          ghArgs[0] === "api" && ghArgs[1]?.startsWith("repos/")
+            ? JSON.stringify(
+                ghArgs.includes("--paginate")
+                  ? [[]]
+                  : {
+                      title: "Source issue",
+                      body: "Source request",
+                      user: { login: "operator" },
+                      author_association: "OWNER",
+                    }
+              )
             : "fixture-writer",
         // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
         createWriters: async (

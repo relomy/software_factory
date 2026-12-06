@@ -57,10 +57,20 @@ const deps = {
     identity: { mode: "gh-fallback", login: "operator" },
     ...tracker,
     async getIssue() {
-      return { number: issue, title: "Parser", body: "Question", comments: 0 };
+      return {
+        number: issue,
+        title: "Parser",
+        body: "Question",
+        comments: 0,
+        user: { login: "operator" },
+        author_association: "OWNER",
+      };
     },
     async listComments() {
       return readJson(commentsPath);
+    },
+    async lockConversation() {
+      return "locked";
     },
     async createComment(_issue, body) {
       await barrier("early-save");
