@@ -88,16 +88,20 @@ test("an ended run's summary names each continuation with its reason and both tu
   );
 });
 
-// A repository directory, with Sandcastle's managed worktree directory present or not.
+// A run repository directory, with Sandcastle's managed worktree directory present or not.
 async function summaryFixture({ worktreeOnDisk }: { worktreeOnDisk: boolean }) {
   const root = await mkdtemp(join(tmpdir(), "factory-summary-"));
   const branch = "factory/issue-217-dry";
   const { path } = sandcastleWorktree(root, branch);
   if (worktreeOnDisk) await mkdir(path, { recursive: true });
   const summary = describeEndedRun({
-    state: failedState,
+    state: { ...failedState, runRepository: { repositoryPath: root } },
     stateDirectory: "/state",
-    options: { runner: "sandcastle", repositoryPath: root, branch },
+    options: {
+      runner: "sandcastle",
+      repositoryPath: join(root, "source"),
+      branch,
+    },
   });
   return { root, path, branch, summary };
 }

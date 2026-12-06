@@ -55,6 +55,8 @@ export interface EndedRecord {
   };
   sourceAssociation?: unknown;
   publication?: { commit?: string; pullRequest?: unknown };
+  /** The run's independent repository, which holds its task branch and worktree; absent from a legacy record. */
+  runRepository?: { repositoryPath?: string; taskWorkspace?: string };
   correctionCycles?: unknown;
   currentHead?: string;
   reviewedHeads?: unknown;
@@ -96,9 +98,13 @@ export function describeEndedRun({
   );
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };
-  const target = sandcastleBranchTarget(options);
+  const target = sandcastleBranchTarget(state, options);
   const cleanup = target
-    ? sandcastleWorktree(target.repositoryPath, target.branch)
+    ? sandcastleWorktree(
+        target.runRepositoryPath,
+        target.branch,
+        target.taskWorkspace
+      )
     : undefined;
   return {
     taskId: state.taskId,
@@ -169,27 +175,43 @@ function describeActivity(state: EndedRecord) {
   };
 }
 
-// The Sandcastle branch commands (preserve and cleanup) apply only to a Sandcastle run that names its repository and
-// task branch.
-function sandcastleBranchTarget(options: EndedRunOptions) {
+// The Sandcastle branch commands (preserve and cleanup) apply only to a Sandcastle run that names its source checkout,
+// its task branch and its run repository, where the task branch and worktree live. A record with no run repository
+// (a legacy one) gets no commands: they would name the source checkout, which holds none of the run's work.
+function sandcastleBranchTarget(state: EndedRecord, options: EndedRunOptions) {
   if (options.runner !== "sandcastle") return null;
-  if (!options.repositoryPath || !options.branch) return null;
+  const runRepository = state.runRepository;
+  if (
+    !options.repositoryPath ||
+    !options.branch ||
+    !runRepository?.repositoryPath
+  )
+    return null;
   return {
-    repositoryPath: resolve(options.repositoryPath),
+    sourcePath: resolve(options.repositoryPath),
+    runRepositoryPath: runRepository.repositoryPath,
+    taskWorkspace: runRepository.taskWorkspace,
     branch: options.branch,
   };
 }
 
-// Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->.
-// Sandcastle removes it on close unless it has uncommitted changes, so the removal step is only for a worktree that
-// is on disk now (`retained`); the branch outlives the worktree and is always deleted.
-export function sandcastleWorktree(repositoryPath: string, branch: string) {
-  const path = join(
-    repositoryPath,
-    ".sandcastle",
-    "worktrees",
-    branch.replaceAll("/", "-")
-  );
+// Sandcastle's managed worktree for a named branch lives at <repo>/.sandcastle/worktrees/<branch with / as ->, or at
+// the `taskWorkspace` the run recorded when it opened one. Sandcastle removes it on close unless it has uncommitted
+// changes, so the removal step is only for a worktree that is on disk now (`retained`); the branch outlives the
+// worktree and is always deleted.
+export function sandcastleWorktree(
+  repositoryPath: string,
+  branch: string,
+  taskWorkspace?: string
+) {
+  const path =
+    taskWorkspace ??
+    join(
+      repositoryPath,
+      ".sandcastle",
+      "worktrees",
+      branch.replaceAll("/", "-")
+    );
   const retained = existsSync(path);
   // Independent steps joined by ";" (never "&&") so one step's failure cannot block the next.
   // Removal and branch deletion fail when the worktree or branch is already gone, so they tolerate it with "|| true".

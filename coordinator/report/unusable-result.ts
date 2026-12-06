@@ -40,6 +40,8 @@ export interface UnusableResultState {
     branch?: string;
     runner?: string;
   } | null;
+  /** The run's independent repository, which holds the saved commit; absent from a legacy record. */
+  runRepository?: { repositoryPath?: string };
 }
 
 // The phase whose `<factory-result>` block was still invalid after the resume, as the engine recorded it.
@@ -134,19 +136,26 @@ export function invalidResultLines(state: UnusableResultState) {
   } else if (runner === "sandcastle" && repositoryPath && branch) {
     // The reviewer's commit sits on the published head, so it goes to the pull request's own branch.
     const commands = savedCommitCommands(state, {
-      repositoryPath,
+      sourcePath: repositoryPath,
       branch,
       pushBranch: state.publication?.branch,
-    })!;
+    });
+    if (!commands) {
+      lines.push(
+        "",
+        "The saved run has no run repository, so no command is printed: the commit is not in the source checkout."
+      );
+      return lines;
+    }
     lines.push(
       "",
-      "Keep the commit on a local branch first (the cleanup deletes the task branch):",
+      "Fetch the commit from the run repository into the source checkout and keep it on a local branch there first (the cleanup deletes the task branch; the command fails if that branch already exists):",
       "",
       "```",
       commands.preserve,
       "```",
       "",
-      "Then, to publish it, push it deliberately (the coordinator never does):",
+      "Then, to publish it, push it deliberately from the source checkout (the coordinator never does):",
       "",
       "```",
       commands.push,

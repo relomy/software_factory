@@ -16,9 +16,11 @@ const describeEndedRun = describeEndedRunInferred as (input: {
 function invalidResultSummary({
   head,
   published = false,
+  legacy = false,
 }: {
   head?: string;
   published?: boolean;
+  legacy?: boolean;
 }) {
   const state = {
     taskId: "dry-run",
@@ -46,6 +48,7 @@ function invalidResultSummary({
     ...(published
       ? { publication: { branch: "factory/x", commit: head } }
       : {}),
+    ...(legacy ? {} : { runRepository: { repositoryPath: "/run/repository" } }),
   };
   return describeEndedRun({
     state,
@@ -73,7 +76,7 @@ test("an invalid-result end exits 3, names the phase, the error and the invalid 
   ]);
   assert.equal(
     summary.preserveCommand,
-    `git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
   );
 });
 
@@ -84,6 +87,12 @@ test("an invalid-result end prints no preserve command for a head the remote hol
     null
   );
   assert.equal(invalidResultSummary({}).preserveCommand, null);
+});
+
+test("an invalid-result end with no run repository on record prints no preserve command", () => {
+  const summary = invalidResultSummary({ head: "3".repeat(40), legacy: true });
+  assert.equal(summary.preserveCommand, null);
+  assert.equal(summary.cleanupCommand, null);
 });
 
 // The ended state of a review whose result block was still invalid after the resume.
@@ -106,6 +115,7 @@ function unreadableReviewSummary({
         }
       : {}),
     currentPhase: "finished",
+    runRepository: { repositoryPath: "/run/repository" },
     unreadableReview: {
       error: "Unexpected token",
       comment: pullRequest ? { status: "posted" } : { status: "skipped" },
@@ -158,7 +168,7 @@ test("an unreadable review with a reviewer commit exits 3, names the review phas
   ]);
   assert.equal(
     summary.preserveCommand,
-    `git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
+    `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
   );
   assert.equal(summary.note, null);
 });
