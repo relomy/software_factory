@@ -219,14 +219,13 @@ export async function runObservedPush({
     return { prePush, stdout: Buffer.concat(stdoutChunks).toString() };
   } catch (error) {
     // Never retain command errors, arguments, paths, output or a raw cause.
-    const failureCode = (error as PushFailure).code;
     const code =
-      Number.isInteger(failureCode) &&
-      (failureCode as number) >= 0 &&
-      (failureCode as number) <= 255
-        ? failureCode
-        : ["ENOENT", "EACCES"].includes(failureCode as string)
-          ? failureCode
+      Number.isInteger((error as PushFailure).code) &&
+      ((error as PushFailure).code as number) >= 0 &&
+      ((error as PushFailure).code as number) <= 255
+        ? (error as PushFailure).code
+        : ["ENOENT", "EACCES"].includes((error as PushFailure).code as string)
+          ? (error as PushFailure).code
           : undefined;
     throw Object.assign(new Error("Git push diagnostics failed"), {
       code,
