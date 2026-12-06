@@ -8,7 +8,7 @@ import { buildPhasePrompt } from "./prompts.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 
-// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the tests read.
+// `buildPhasePrompt` types `arguments` as a string record; this is the shape the tests read.
 interface BuiltPrompt {
   template: string;
   arguments: Record<string, string | null | undefined>;

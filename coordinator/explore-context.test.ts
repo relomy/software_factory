@@ -8,7 +8,7 @@ import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { text } from "./shape-parsers.ts";
 
-// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the test reads.
+// `buildPhasePrompt` types `arguments` as a string record; this is the shape the test reads.
 interface BuiltPrompt {
   template: string;
   arguments: { linkedContext?: string };

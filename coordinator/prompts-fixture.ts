@@ -17,7 +17,7 @@ export const context = {
   findings: ["fix {{request}}"],
 };
 
-// `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this view types what the tests read.
+// `buildPhasePrompt` types `arguments` as a string record; this view types what the tests read.
 interface BuiltPrompt {
   promptFile: string;
   template: string;
@@ -38,8 +38,8 @@ export async function buildPhasePrompt(
   );
 }
 
-// `capturePromptEvidence` is untyped JavaScript whose evidence forms hold untyped fields; this view reads each
-// field as `unknown`.
+// `capturePromptEvidence` returns evidence forms whose fields differ by form; this view reads each field as
+// `unknown`.
 export async function capturePromptEvidence(options: {
   built: BuiltPrompt;
   sessionId: string | undefined;

@@ -30,8 +30,6 @@ import { checkOpenedWorkspace } from "./workspace-checks.ts";
 type SetupRecord = Parameters<Diagnostics["writeSetupRecord"]>[0];
 type Guard = ReturnType<RunnerSettings["openSourceGitGuard"]>;
 type Sandboxes = Awaited<ReturnType<typeof openTaskSandboxes>>;
-// `nativeSandboxOptions` infers `never[]` from the `[]` defaults of its paths and mounts, so they are typed so here.
-type PathList = (directory: string, names: string[]) => Promise<never[]>;
 // The phase context's recorders and observation that opening the workspace reports to, as one record.
 export type WorkspaceRecorders = Partial<
   Pick<
@@ -160,10 +158,9 @@ export class TaskWorkspace<Sandbox> {
     try {
       const { readOnlyMounts: sourceGitMounts, sandboxEnv: sourceGitEnv } =
         await this.guard();
-      const workspaceMetadataPaths = await (existingFiles as PathList)(
-        this.#sourcePath,
-        ["pyproject.toml"]
-      );
+      const workspaceMetadataPaths = await existingFiles(this.#sourcePath, [
+        "pyproject.toml",
+      ]);
       const xcrunCachePath = (
         await existingFiles(hostDarwinTempDirectory(), ["xcrun_db"])
       )[0];
@@ -215,7 +212,9 @@ export class TaskWorkspace<Sandbox> {
             hostTemp: scope === "checks",
             workspaceMetadataPaths,
             xcrunCachePath,
-            sourceGitMounts: sourceGitMounts as never[],
+            sourceGitMounts: sourceGitMounts as Parameters<
+              typeof nativeSandboxOptions
+            >[0]["sourceGitMounts"],
             sourceGitEnv,
             originalSourcePath: this.#runRepository?.sourcePath,
             originalSourceCommonDirectory:

@@ -14,6 +14,8 @@ interface OwnershipObservation {
   startedAt?: string | null;
 }
 
+type Observed = OwnershipObservation | null | undefined;
+
 interface OwnershipFacts {
   taskId?: string;
   runId?: string;
@@ -21,7 +23,7 @@ interface OwnershipFacts {
   selected: { event?: string }[];
   lease?: OwnershipLease | null;
   status?: string;
-  observe: (pid: number) => Promise<OwnershipObservation | null | undefined>;
+  observe: (pid: number) => Observed | Promise<Observed>;
 }
 
 export async function assessOwnership({
