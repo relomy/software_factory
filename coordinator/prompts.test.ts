@@ -11,6 +11,7 @@ import {
   context,
   task,
 } from "./prompts-fixture.ts";
+import { FACTORY_CLOSING_SENTENCE, factoryPrTemplate } from "./prompts.ts";
 import { text as stringAt } from "./shape-parsers.ts";
 
 test("each phase maps to its native template file and passes verbatim args", async () => {
@@ -135,6 +136,40 @@ test("implementation and review prompts include the pinned PR template", async (
     implementation.template,
     /target repository's PR-title or commit-subject convention/iu
   );
+});
+
+test("implementation and review prompts hand closure to the coordinator and keep issue references optional", async () => {
+  for (const phase of ["implementation", "review"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
+    const { arguments: args } = await buildPhasePrompt(
+      phase,
+      task,
+      context,
+      []
+    );
+    const prTemplate = stringAt(args.prTemplate, "prTemplate");
+    assert.ok(prTemplate.includes(FACTORY_CLOSING_SENTENCE), phase);
+    assert.doesNotMatch(prTemplate, /use `Fixes #N`/u, phase);
+    assert.match(prTemplate, /without issue references are fine/u, phase);
+  }
+});
+
+test("factoryPrTemplate refuses a template whose closing-keyword sentence changed", () => {
+  assert.throws(
+    () => factoryPrTemplate("## Summary\nUse `Fixes #N` to close.\n"),
+    /closing-keyword sentence/u
+  );
+});
+
+test("implementation prompt starts a behaviour change red", async () => {
+  const { template } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    []
+  );
+  assert.match(template, /behaviour change starts red/u);
+  assert.doesNotMatch(template, /RGR/u);
 });
 
 test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {

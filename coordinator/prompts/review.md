@@ -26,7 +26,7 @@ If your review commit changes the branch, include an updated non-empty string `p
 
 {{prTemplate}}
 
-For `--review-pr`, the prompt shows the existing pull request's read-only title and full body, including its coordinator-owned footer. Return only the model-written body sections in `prBody`; do not copy the footer into your result. The coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. Do not add factory markers or GitHub issue-closing directives to the model-written body.
+For `--review-pr`, the prompt shows the existing pull request's read-only title and full body, including its coordinator-owned footer. Return only the model-written body sections in `prBody`; do not copy the footer into your result. The coordinator preserves the existing footer identity, closing directive, and starting commit, and updates its `Head` to the published commit. The coordinator adds the factory marker and the closing reference.
 
 Existing pull request title:
 {{currentPrTitle}}
