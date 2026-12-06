@@ -91,6 +91,10 @@ test("a setup or open failure keeps the run repository and its worktree, never r
       worktrees,
       providers: [],
       sandbox: {
+        worktreePath: "",
+        async run() {
+          throw new Error("no model turn was scripted for this sandbox");
+        },
         async exec() {
           return { exitCode: 0, stdout: "", stderr: "" };
         },

@@ -160,6 +160,7 @@ async function openHarness({
       if (record.closed) throw new Error("fixture sandbox is closed");
     };
     return {
+      worktreePath: "",
       async exec(command: string) {
         assertOpen();
         record.commands.push(command);
@@ -223,6 +224,7 @@ async function openHarness({
       cacheDirectory: join(root, "cache"),
       runtimeDirectory: join(root, "runtime"),
       createWorktreeImpl: async () => ({
+        worktreePath: "",
         createSandbox,
         close: async () => {},
       }),

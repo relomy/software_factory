@@ -222,7 +222,8 @@ export class TaskWorkspace<Sandbox> {
             diffBase: settings.diffBase,
           }),
       });
-      // `openTaskSandboxes` is untyped JavaScript: its model sandbox reads as `any`.
+      // `openTaskSandboxes` is untyped JavaScript: its model sandbox reads as `any`, so this cast stays until
+      // `task-sandboxes.mjs` is converted (#623). The worktree it opens is typed (`CreateWorktree`, runner-settings.ts).
       this.#sandbox = this.#taskSandboxes.model as Sandbox;
     } finally {
       process.env.PATH = originalPath;

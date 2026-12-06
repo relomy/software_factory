@@ -41,10 +41,27 @@ type ResolveSelection = (options: {
   model?: string;
 }) => Selection;
 
-// Fakes in tests return less than a Sandcastle worktree, so the result is not typed.
+// The worktree `createWorktree` returns, as the runner reads it (`task-sandboxes.mjs` and the runner): the worktree's
+// path, a sandbox on it and the close. A test fake that lacks one of these fails typecheck. Methods, not properties, so
+// Sandcastle's own `Worktree`, whose `createSandbox` takes a `SandboxProvider` and whose `run` takes typed options,
+// stays assignable. What `run` returns is `unknown` here: `agent-turns.ts` reads it as a model turn, and a test fake
+// returns malformed turns on purpose to show that.
+export interface RunnerWorktree {
+  worktreePath: string;
+  createSandbox(options: { sandbox: unknown }): Promise<WorktreeSandbox>;
+  close(): Promise<unknown>;
+}
+export interface WorktreeSandbox {
+  worktreePath: string;
+  exec(
+    command: string
+  ): Promise<{ exitCode: number; stdout: string; stderr: string }>;
+  run(options: never): Promise<unknown>;
+  close(): Promise<unknown>;
+}
 type CreateWorktree = (
   options: Parameters<typeof createWorktree>[0]
-) => Promise<unknown>;
+) => Promise<RunnerWorktree>;
 
 // The task the runner takes. `input` is required: the runner reads it.
 type RunnerTask = {

@@ -42,6 +42,8 @@ export interface ProviderOptions {
 }
 
 interface FixtureSandbox {
+  worktreePath: string;
+  run(options: unknown): Promise<unknown>;
   exec(command: string): Promise<{
     exitCode: number;
     stdout: string;
@@ -148,6 +150,10 @@ export function sourceRunner(
 }
 
 export const cleanSandbox = (head: string): FixtureSandbox => ({
+  worktreePath: "",
+  async run() {
+    throw new Error("no model turn was scripted for this sandbox");
+  },
   async exec(command) {
     if (command === "git rev-parse HEAD")
       return { exitCode: 0, stdout: `${head}\n`, stderr: "" };

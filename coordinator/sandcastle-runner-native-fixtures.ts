@@ -9,6 +9,7 @@ import type {
   CommandResult,
   FakeSandbox,
   RunnerOptions,
+  WorktreeSandbox,
 } from "./sandcastle-runner-fakes.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
@@ -49,7 +50,7 @@ export async function nativeFixture() {
 // adds options, and may replace the fixture worktree with its own `createWorktreeImpl`.
 export function nativeRunner(
   fixture: NativeFixture,
-  createSandbox: () => Promise<unknown>,
+  createSandbox: () => Promise<WorktreeSandbox>,
   worktreeOptions: unknown[] = [],
   extra: Partial<RunnerOptions> = {}
 ) {
@@ -68,7 +69,7 @@ export function nativeRunner(
       extra.createWorktreeImpl ??
       (async (options) => {
         worktreeOptions.push(options);
-        return { createSandbox, close: async () => {} };
+        return { worktreePath: "", createSandbox, close: async () => {} };
       }),
     resolveGitTool: () =>
       execFileSync("sh", ["-c", "command -v git"], {
@@ -142,13 +143,17 @@ export async function realGitRunner({
   const testFixture = await nativeFixture();
   const worktreePath = join(testFixture.root, "worktree");
   const sandbox = {
+    worktreePath,
+    async run(): Promise<never> {
+      throw new Error("no model turn was scripted for this sandbox");
+    },
     async exec(command: string) {
       const result = spawnSync("sh", ["-c", command], {
         cwd: worktreePath,
         encoding: "utf8",
       });
       return {
-        exitCode: result.status,
+        exitCode: result.status ?? 1,
         stdout: result.stdout,
         stderr: result.stderr,
       };

@@ -22,6 +22,10 @@ export type RunnerOptions = ConstructorParameters<
   typeof SandcastlePhaseRunner
 >[0];
 type CreateWorktreeImpl = NonNullable<RunnerOptions["createWorktreeImpl"]>;
+// What a worktree's `createSandbox` hands the runner: a fake that lacks a member the runner reads fails typecheck.
+export type WorktreeSandbox = Awaited<
+  ReturnType<Awaited<ReturnType<CreateWorktreeImpl>>["createSandbox"]>
+>;
 // What the engine hands a phase; the runner reads only part of it.
 export type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
 
@@ -60,6 +64,8 @@ export interface FakeSandbox {
   received: string[];
   commands: string[];
   closes: number;
+  // The worktree the sandbox operates in; a fake has none on disk, so it is empty.
+  worktreePath: string;
   exec: (command: string, options?: ExecOptions) => Promise<CommandResult>;
   run: (options: Parameters<ModelTurn>[0]) => Promise<unknown>;
   close: () => Promise<void>;
@@ -90,6 +96,7 @@ export function fakeSandbox({
     received: [],
     commands: [],
     closes: 0,
+    worktreePath: "",
     async exec(command, options = {}) {
       sandbox.received.push(command);
       if (command === "git rev-parse HEAD") return ok(`${sandbox.head}\n`);
@@ -154,7 +161,7 @@ export function fakeWorktrees(
     const index = created.length - 1;
     events.push(`createWorktree ${index}`);
     return {
-      ...(worktreePath && index === 0 ? { worktreePath } : {}),
+      worktreePath: (index === 0 && worktreePath) || "",
       createSandbox: async ({ sandbox: provided }: { sandbox: unknown }) => {
         const sandbox = sandboxFor(index, opened.length);
         opened.push({ worktree: index, options: provided, sandbox });
