@@ -88,8 +88,18 @@ test("a review request passes the saved association to the review path, so admis
 test("a review request supplies source issue text to the phase task", () =>
   withReviewRequest({}, async ({ deps, args }) => {
     let seen: { title?: string; request?: string } | undefined;
+    let discussionSource: unknown;
     const withIssue = {
       ...deps,
+      createWriters: async (
+        ...input: Parameters<typeof deps.createWriters>
+      ) => ({
+        ...(await deps.createWriters(...input)),
+        discussionReader: async (request: { sourceIssue?: unknown }) => {
+          discussionSource = request.sourceIssue;
+          return [];
+        },
+      }),
       fetchIssue: async (repo: string, issue: number) => {
         assert.equal(repo, "o/r");
         assert.equal(issue, 12);
@@ -97,10 +107,11 @@ test("a review request supplies source issue text to the phase task", () =>
       },
       createPhaseRunner: async () => ({
         async run(
-          _phase: string,
+          phase: string,
           options: { task: { title?: string; request?: string } }
         ) {
           seen = options.task;
+          if (phase === "checks") return { result: "passed" };
           return { result: "failed", findings: ["red"] };
         },
       }),
@@ -108,6 +119,7 @@ test("a review request supplies source issue text to the phase task", () =>
     return runCli(args(), withIssue).then(() => {
       assert.equal(seen?.title, "Original request");
       assert.equal(seen?.request, "Acceptance criteria");
+      assert.deepEqual(discussionSource, { repo: "o/r", issue: 12 });
     });
   }));
 

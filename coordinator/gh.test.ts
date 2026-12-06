@@ -77,6 +77,41 @@ test("createGhWriters: explicit credential vs gh fallback produce usable writers
   }
 });
 
+test("discussion uses the source repository and PR repository independently", async () => {
+  const gh = fakeGh({
+    "api user": "who",
+    "repos/source/repo/issues/7/comments": [[{ body: "source comment" }]],
+    "repos/source/repo/issues/7": { body: "source body" },
+    "repos/o/r/issues/12/comments": [[{ body: "PR comment" }]],
+    "repos/o/r/pulls/12/comments": [[]],
+    "repos/o/r/pulls/12/reviews": [[]],
+  });
+  const writers = await createGhWriters({
+    repo: "o/r",
+    issue: 12,
+    repositoryPath: ".",
+    gh,
+  });
+  assert.deepEqual(
+    await writers.discussionReader({
+      sourceIssue: { repo: "source/repo", issue: 7 },
+      pullRequest: { number: 12 },
+    }),
+    [
+      "issue #7 (unknown): source body",
+      "issue #7 comment (unknown): source comment",
+      "pull request #12 comment (unknown): PR comment",
+    ]
+  );
+  assert.deepEqual(
+    await writers.discussionReader({
+      sourceIssue: undefined,
+      pullRequest: { number: 12 },
+    }),
+    ["pull request #12 comment (unknown): PR comment"]
+  );
+});
+
 test("implementation wiring: token from env, repo inferred from origin, PR base main, issue is the report target", async () => {
   const dir = createScratchRepo(await mkdtemp(join(tmpdir(), "wiring-")));
   try {

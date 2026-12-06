@@ -126,10 +126,23 @@ export async function createGhWriters({
     access,
     diagnosticsDirectory,
   });
-  const discussionReader = ({
-    pullRequest,
-  }: Pick<DiscussionRequest, "pullRequest"> = {}) =>
-    tracker.readDiscussion({ issue, pullRequest });
+  const discussionReader = async (request?: {
+    sourceIssue?: { repo: string; issue: number };
+    pullRequest?: DiscussionRequest["pullRequest"];
+  }) => {
+    if (!request) return tracker.readDiscussion({ issue });
+    const source = request.sourceIssue;
+    const sourceTracker = source
+      ? createGhTracker({ repo: source.repo, gh, credential: token })
+      : undefined;
+    const issueDiscussion = sourceTracker
+      ? await sourceTracker.readDiscussion({ issue: source!.issue })
+      : [];
+    return [
+      ...issueDiscussion,
+      ...(await tracker.readDiscussion({ pullRequest: request.pullRequest })),
+    ];
+  };
   return {
     identity,
     tracker,

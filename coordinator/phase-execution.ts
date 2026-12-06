@@ -99,8 +99,8 @@ export function makePhaseExecution({
       if (name === "review" && discussionReader) {
         try {
           discussion = await discussionReader({
-            issue: isSourceAssociation(state.sourceAssociation)
-              ? state.sourceAssociation.issue
+            sourceIssue: isSourceAssociation(state.sourceAssociation)
+              ? state.sourceAssociation
               : undefined,
             pullRequest: state.publication?.pullRequest,
           });
