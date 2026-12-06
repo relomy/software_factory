@@ -110,14 +110,14 @@ function untouchablePublication(events) {
 }
 
 for (const writers of [false, true]) {
-  test(`an implementation result still invalid after the resume, with a commit (writers ${writers ? "on" : "off"}), ends needs-human with the commit checked and nothing published`, async () => {
+  test(`an implementation result still invalid after the resume, with a commit (writers ${writers ? "on" : "off"}), ends failed with the commit checked and nothing published`, async () => {
     const events = [];
     const { state, saved, phases, checked } = await run(
       implementationInvalid(modelHead),
       writers ? { publication: untouchablePublication(events) } : {}
     );
-    assert.equal(state.status, "needs-human");
-    assert.equal(saved.status, "needs-human");
+    assert.equal(state.status, "failed");
+    assert.equal(saved.status, "failed");
     assert.equal(saved.reasonKind, "invalid-result");
     assert.equal(saved.failedPhase, undefined);
     assert.equal(saved.currentHead, modelHead);
@@ -155,7 +155,7 @@ for (const writers of [false, true]) {
 
 test("an implementation result still invalid with no head move runs no checks and keeps the raw block", async () => {
   const { state, saved, phases } = await run(implementationInvalid(undefined));
-  assert.equal(state.status, "needs-human");
+  assert.equal(state.status, "failed");
   assert.equal(saved.reasonKind, "invalid-result");
   assert.deepEqual(phases, ["implementation"]);
   assert.equal(saved.checkAttempts.length, 0);
@@ -166,7 +166,7 @@ test("an implementation result still invalid with no head move runs no checks an
   assert.equal(saved.implementationReport, undefined);
 });
 
-test("a correction result still invalid ends needs-human with the correction commit as the head, checked once and not corrected again", async () => {
+test("a correction result still invalid ends failed with the correction commit as the head, checked once and not corrected again", async () => {
   const correctionHead = "4".repeat(40);
   const { state, saved, phases, checked } = await run((phase, context) => {
     if (phase === "implementation")
@@ -186,7 +186,7 @@ test("a correction result still invalid ends needs-human with the correction com
     if (phase === "correction")
       throw invalidResult("correction", correctionHead);
   });
-  assert.equal(state.status, "needs-human");
+  assert.equal(state.status, "failed");
   assert.equal(saved.reasonKind, "invalid-result");
   assert.equal(saved.failedPhase, undefined);
   assert.equal(saved.currentHead, correctionHead);
@@ -210,15 +210,15 @@ test("a missing result after the resume ends failed, as an ordinary error", asyn
   assert.equal(saved.failedPhase, "implementation");
 });
 
-test("the checks on the kept head throwing still ends needs-human invalid-result, with the checks error on the entry and the report saying they could not complete", async () => {
+test("the checks on the kept head throwing still ends failed invalid-result, with the checks error on the entry and the report saying they could not complete", async () => {
   const { state, error, saved, phases } = await run((phase) => {
     if (phase === "implementation")
       throw invalidResult("implementation", modelHead);
     if (phase === "checks") throw new Error("checks sandbox crashed");
   });
   assert.equal(error, undefined);
-  assert.equal(state.status, "needs-human");
-  assert.equal(saved.status, "needs-human");
+  assert.equal(state.status, "failed");
+  assert.equal(saved.status, "failed");
   assert.equal(saved.reasonKind, "invalid-result");
   assert.equal(saved.failedPhase, undefined);
   assert.equal(saved.error, undefined);

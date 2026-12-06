@@ -14,9 +14,9 @@ function summary(state: Parameters<typeof appendRunReportSummary>[2]) {
   return lines.at(-1);
 }
 
-test("a needs-human end on an invalid result says its result report was unusable", () => {
+test("a failed end on an invalid result says its result report was unusable", () => {
   assert.equal(
-    summary({ status: "needs-human", reasonKind: "invalid-result" }),
+    summary({ status: "failed", reasonKind: "invalid-result" }),
     unusable
   );
 });

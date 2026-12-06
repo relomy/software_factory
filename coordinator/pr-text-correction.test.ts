@@ -129,7 +129,7 @@ test("a reviewer commit without PR text is sent back once, and ends invalid-pr-t
     ...bare,
     then: bare,
   }));
-  assert.equal(state.status, "needs-human");
+  assert.equal(state.status, "failed");
   assert.equal(state.reasonKind, "invalid-pr-text");
   assert.equal(state.reasonPhase, "review");
   assert.equal(
@@ -192,7 +192,7 @@ test("an invalid result that also survives the correction turn ends invalid-resu
       then: { ...BROKEN_BLOCK, then: BROKEN_BLOCK },
     })
   );
-  assert.equal(state.status, "needs-human");
+  assert.equal(state.status, "failed");
   assert.equal(state.reasonKind, "invalid-result");
   assert.deepEqual(created(calls), []);
   const item = entry(state, "implementation");

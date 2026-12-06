@@ -93,13 +93,9 @@ test("a retry's retryOf names the saved status and the reason kind its basis imp
       "setup",
       "setup",
     ],
-    [
-      record("needs-human", { reasonKind: "invalid-result" }),
-      "invalid-result",
-      "invalid-result",
-    ],
-    // A `failed` record has no reason kind; its basis is the status.
+    // A `failed` record's basis is its status, whether or not it names a fault kind.
     [record("failed"), "failed", "failed"],
+    [record("failed", { reasonKind: "invalid-result" }), "failed", "failed"],
     [
       record("checks-failed", { reasonKind: "correction-budget-spent" }),
       "correction-budget-spent",

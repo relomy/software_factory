@@ -198,7 +198,7 @@ test("only a human-review end is summarized as completed, with the pull request 
   const { stoppedAt, next } = publicationSummary(unreadable);
   assert.deepEqual({ stoppedAt, next }, COMPLETED);
   const invalidResult: Saved = {
-    status: "needs-human",
+    status: "failed",
     reasonKind: "invalid-result",
     failedPhase: "checks",
     unreadableReview: { error: "unreadable", comment: "abc" },

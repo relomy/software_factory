@@ -40,11 +40,10 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   blocked: true,
   "correction-exhausted": false,
   "invalid-pr-text": true,
-  "invalid-result": true,
 };
 
 // The outcomes whose retry line names the retry basis rather than a saved reason kind: a `checks-failed` run names its
-// basis, and a `failed` run, which saves no reason kind, names the basis `failed`.
+// basis, and a `failed` run, whose kind (when it names a fault) is not a retry basis, names the basis `failed`.
 const BASIS_NAMED_STATUSES: ReadonlySet<string> = new Set([
   "checks-failed",
   "failed",

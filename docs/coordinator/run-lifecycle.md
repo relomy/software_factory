@@ -44,7 +44,7 @@ Pull request text, with writers enabled:
 - The coordinator renders the body (`coordinator/pull-request-text.ts`): it writes the `## Summary`, `## Evidence` and `## Merge Danger` headings, in that order, around the three strings, so no model text can supply, omit or reorder them. A reviewer that gives none of the three leaves the body as it was; one that gives some must give all.
 - The coordinator normalizes what it safely can and records it in the history entry's result (`prTextNormalizations`): a multi-line `prTitle` keeps its first line, a field's own leading template heading is dropped, and a line that is an issue-closing directive (`close`, `fix` or `resolve` in any of GitHub's forms, then `#n` or `owner/repo#n`) is stripped. Issue references stay optional.
 - What normalization cannot fix goes to the model once in the same session (the **correction turn**, below): a missing, non-string or empty field (including one left empty by stripping), a factory marker in a field, a template heading inside a field, a title that is empty, and a reviewer commit with no text on a run that publishes.
-- If the correction turn does not fix it, the run ends `needs-human` (`invalid-pr-text`) with no draft pull request. `--no-writers` needs no PR text.
+- If the correction turn does not fix it, the run ends `needs-human` (`invalid-pr-text`) with no draft pull request. A reviewer's unusable body ends `failed` (`invalid-pr-text`), a factory fault. `--no-writers` needs no PR text.
 - The prompt asks the model to follow the repository's title convention; the coordinator hard-codes none.
 - The coordinator owns the factory marker, the optional issue-closing directive and the commit footer; closure comes only from that footer.
 
@@ -226,8 +226,16 @@ The Continuation is not the only in-session turn. After it (or after the first t
 - The budgets are separate: a phase may spend the Continuation and then the correction turn, so at most two in-session turns per run, neither counted against the task's 3-run cap.
 - A **missing** result is not corrected; it stays a failure as above. The phase evidence (`resultRead`) is kept for each turn.
 - The turn is recorded in the history entry as `correctionTurn: { kind, reason, evidence }`, and the report lists it. It writes its own log, `<task>-<phase>-<n>-correction.log`.
-- It applies when the run publishes (`requirePullRequestText`). A turn that a model fixes continues to publication; if it is still wrong, a PR-text failure ends `needs-human` (`invalid-pr-text`) and a still-invalid result takes the `invalid-result` end below, with all three turns in `invalidResult`.
+- It applies when the run publishes (`requirePullRequestText`). A turn that a model fixes continues to publication; if it is still wrong, an implementation's PR-text failure ends `needs-human` (`invalid-pr-text`), a reviewer's ends `failed` (`invalid-pr-text`), and a still-invalid result takes the `invalid-result` end below, with all three turns in `invalidResult`.
 - The engine renders the same text again when it normalizes the result, as a backstop.
+
+### Automatic retry of a transient fault
+
+A model or checks phase that throws a transient fault is run once more inside the same run ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), #858). The retry is made where the phase is run (`coordinator/phase-execution.ts`), and the fault is matched at its origin by `coordinator/transient-fault.ts`: a Node network error code, or a `TransientFaultError` an origin throws for a cause it classified. A message is never matched.
+
+- It happens at most once per run, not after the run's deadline or an abort, and not when the failed phase left model work (`modelWork` or commits) behind. A phase writes nothing to GitHub; publication, the review comment and the report are not phases and are never retried.
+- It is saved before the second attempt in `automaticRetries` (`phase`, the failed `attempt`, `cause`, `at`). The failed attempt stays in `history` with status `failed`, and the retry is its next attempt. No state is reset and `runNumber` is not changed.
+- A second transient fault, and any deterministic fault, end the run `failed` as before. The report and the CLI summary (`automaticRetries`) name the retry.
 
 ### Ends after the resume
 
@@ -241,14 +249,14 @@ Nothing comes from the damaged text.
 
 Implementation and correction:
 
-- The run ends `needs-human` with reason kind `invalid-result`.
+- The run ends `failed` with reason kind `invalid-result` (exit 1). It is a fault of the factory, not a decision for a human.
 - `failedPhase` stays unset. The history entry has status `invalid-result`, with `invalidResult` kept beside the git head as `modelWork` and the commits as `commits`.
 - When the head moved, the configured checks run on it once (recorded in `checkAttempts`) with no correction cycle. Nothing is pushed or published.
 - With no head move there is nothing to check or preserve.
 
 Review (decided from git alone):
 
-- With a reviewer commit, the commit becomes `currentHead` and `modelWork`. The run ends `needs-human` (`invalid-result`) with no checks, push or pull request write other than the raw-block comment.
+- With a reviewer commit, the commit becomes `currentHead` and `modelWork`. The run ends `failed` (`invalid-result`) with no checks, push or pull request write other than the raw-block comment.
 - With no reviewer commit, the run ends `human-review` (exit 0, no reason kind) with `state.unreadableReview` set.
 - In that case the pull request stays draft and is never marked ready, so exit 0 does not mean the pull request is ready (see [GLOSSARY.md](../../GLOSSARY.md#end-statuses)).
 - The report and the CLI summary's `note` say so, and carry the error, the raw review in a fenced block and the evidence paths.
@@ -403,10 +411,9 @@ run. A record with `publication-started` uses publication recovery first and
 never reaches retry rules. Otherwise, a retry starts a new run of the same task
 from the current `main` tip and archives the ended record.
 
-The retryable set is `needs-human` with reason `question`, `blocked`,
-`invalid-pr-text` from the implementation or `invalid-result` from the
-implementation or a correction; `failed`, including a run a source-git guard
-stopped (`sourceGitDiff`); `checks-failed` with reason `pre-existing`,
+The retryable set is `needs-human` with reason `question`, `blocked` or
+`invalid-pr-text` from the implementation; `failed`, including a factory fault
+(`invalid-result`) and a run a source-git guard stopped (`sourceGitDiff`); `checks-failed` with reason `pre-existing`,
 `correction-budget-spent` or `unknown-failures`; and `checks-failed` with reason
 `setup-on-starting-commit`, while the head is still the starting commit and no
 implementation completed (retry checks both again). A `checks-failed` record
@@ -416,8 +423,8 @@ a `running` record saves it `failed`, so it retries; one that kept an ended
 outcome keeps that outcome's input rule. Unconfirmed cleanup refuses first,
 abandoned or not.
 
-These are refused: `correction-exhausted`; `invalid-pr-text` or `invalid-result`
-from a reviewer's commit (the run reached review); a `needs-human` or
+These are refused: `correction-exhausted`; a `failed` end from a review (an
+`invalid-result` or a reviewer's `invalid-pr-text`: the run reached review); a `needs-human` or
 `checks-failed` record saved before reason kinds with no derivable basis, or with
 a kind the code does not know; a status the code does not know; `running`,
 `human-review` and `published`; publication intent, a publication, a pull request
@@ -437,7 +444,7 @@ a new issue comment: one that differs from the saved request's comments. A
 pre-existing-check retry needs a new comment or a moved `main` tip; a moved
 `main` tip alone does not serve the other four. Factory reports do not count as
 comments. A setup failure on the starting commit, an implementation's invalid PR
-text, an `invalid-result` and a `failed` end need no new input. Every retry still
+text and a `failed` end (an `invalid-result` included) need no new input. Every retry still
 needs the explicit request label or a manual dispatch: no event, schedule or run
 state starts one. When the required change is absent, the record is untouched and
 the refusal names the escape hatch: post a comment on the issue, then reapply the

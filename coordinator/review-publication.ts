@@ -135,7 +135,8 @@ export function makeFinalReview({
       if (review.prTextError || !review.prBody) {
         state.currentHead = reviewerHead;
         await persist(statePath, state);
-        return await finish(statePath, state, "needs-human", {
+        // The reviewer's unusable body is a fault of the factory, not a decision for a human.
+        return await finish(statePath, state, "failed", {
           reasonKind: "invalid-pr-text",
           reasonPhase: "review",
           reason: review.prTextError

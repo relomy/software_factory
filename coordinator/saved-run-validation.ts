@@ -66,6 +66,17 @@ function historyEntry(value: unknown, at: string) {
   };
 }
 
+// An automatic retry of a transient fault (ADR 0009): the phase and the attempt that failed, the cause, and when.
+function automaticRetry(value: unknown, at: string) {
+  const retry = fields(value, at);
+  return open(retry, {
+    phase: text(retry.phase, `${at}.phase`),
+    attempt: count(retry.attempt, `${at}.attempt`),
+    cause: text(retry.cause, `${at}.cause`),
+    at: text(retry.at, `${at}.at`),
+  });
+}
+
 function savedEvent(value: unknown, at: string) {
   const event = fields(value, at);
   return open(event, { type: text(event.type, `${at}.type`) });
@@ -153,6 +164,15 @@ function savedRunRecord(value: unknown) {
     checkAttempts: list(run.checkAttempts, "checkAttempts", checkAttempt),
     events: list(run.events, "events", savedEvent),
     reviewedHeads: list(run.reviewedHeads, "reviewedHeads", reviewedHead),
+    ...(run.automaticRetries === undefined
+      ? {}
+      : {
+          automaticRetries: list(
+            run.automaticRetries,
+            "automaticRetries",
+            automaticRetry
+          ),
+        }),
     ...(run.currentPhase === undefined
       ? {}
       : { currentPhase: text(run.currentPhase, "currentPhase") }),

@@ -66,12 +66,12 @@ for (const [name, mode] of withPullRequest) {
     assert.equal(saved.reviewedHeads.length, 0);
   });
 
-  test(`${name}: an unreadable review with a reviewer commit ends needs-human invalid-result, with the commit local and the PR untouched`, async () => {
+  test(`${name}: an unreadable review with a reviewer commit ends failed invalid-result, with the commit local and the PR untouched`, async () => {
     const { state, saved, fake, phases, checked } = await run(
       mode,
       invalidReview(reviewerHead)
     );
-    assert.equal(state?.status, "needs-human");
+    assert.equal(state?.status, "failed");
     assert.equal(saved.reasonKind, "invalid-result");
     assert.equal(saved.failedPhase, undefined);
     assert.equal(saved.currentHead, reviewerHead);
@@ -131,12 +131,12 @@ for (const [name, mode] of withPullRequest) {
     assert.match(comment.body, /second block/);
   });
 
-  test(`${name}: a comment that cannot be written with a reviewer commit is recorded and still ends needs-human invalid-result`, async () => {
+  test(`${name}: a comment that cannot be written with a reviewer commit is recorded and still ends failed invalid-result`, async () => {
     const { state, saved } = await run(mode, invalidReview(reviewerHead), {
       fake: fakePublication({ commentFails: true }),
     });
-    assert.equal(state?.status, "needs-human");
-    assert.equal(saved.status, "needs-human");
+    assert.equal(state?.status, "failed");
+    assert.equal(saved.status, "failed");
     assert.equal(saved.reasonKind, "invalid-result");
     assert.equal(saved.failedPhase, undefined);
     assert.equal(saved.error, undefined);
@@ -180,12 +180,12 @@ test("--no-writers: an unreadable review with no reviewer commit ends human-revi
   assert.deepEqual(entry.invalidResult.blocks, [RAW]);
 });
 
-test("--no-writers: an unreadable review with a reviewer commit ends needs-human invalid-result with no comment and the raw block in state", async () => {
+test("--no-writers: an unreadable review with a reviewer commit ends failed invalid-result with no comment and the raw block in state", async () => {
   const { state, saved, phases } = await run(
     MODES["--no-writers"],
     invalidReview(reviewerHead)
   );
-  assert.equal(state?.status, "needs-human");
+  assert.equal(state?.status, "failed");
   assert.equal(saved.reasonKind, "invalid-result");
   assert.equal(saved.currentHead, reviewerHead);
   assert.equal(phases.filter((phase) => phase === "checks").length, 1);

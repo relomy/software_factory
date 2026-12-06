@@ -14,6 +14,7 @@ import {
   type ReviewResult,
 } from "./phase-result.ts";
 import { assertModelSelection } from "./model-selection.ts";
+import { transientCauseOf } from "./transient-fault.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import type {
   HistoryEntry,
@@ -89,6 +90,41 @@ export function makePhaseExecution({
   async function phase(
     name: PhaseName,
     context: PhaseContext = {}
+  ): Promise<PhaseResult> {
+    try {
+      return await runPhase(name, context);
+    } catch (error) {
+      const cause = retryableFault(error);
+      if (!cause) throw error;
+      // The one automatic retry of a transient fault (ADR 0009): recorded first, the failed attempt and everything else
+      // kept, then the same phase with the same input. It starts no new run, so `runNumber` is untouched.
+      (state.automaticRetries ??= []).push({
+        phase: name,
+        attempt: state.history.findLast((entry) => entry.phase === name)
+          ?.attempt as number,
+        cause,
+        at: new Date().toISOString(),
+      });
+      await persist(statePath, state);
+      return await runPhase(name, context);
+    }
+  }
+
+  // The cause of a fault this run may retry once, else undefined: a transient cause (a closed list matched at its
+  // origin), no retry spent yet in this run, the run's deadline and abort not reached, and a phase that left nothing
+  // behind (no model work, no commit), so repeating it repeats an idempotent step. A phase never writes to GitHub:
+  // publication, the review comment and the report are not phases, so they are never retried here.
+  function retryableFault(error: unknown) {
+    const cause = transientCauseOf(error);
+    if (!cause || state.automaticRetries?.length || signal?.aborted)
+      return undefined;
+    const left = error as { modelWork?: unknown; commits?: unknown[] };
+    return left.modelWork || left.commits?.length ? undefined : cause;
+  }
+
+  async function runPhase(
+    name: PhaseName,
+    context: PhaseContext
   ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;

@@ -71,7 +71,7 @@ test("a review rejected for uncommitted changes keeps both review fields in the 
 
 // The whole chain an operator depends on: the real runner throws after the model ran with a moved head, the engine
 // saves that in its state, and the ended-run report says the reviewer's commit is followed by its unusable result.
-test("a review whose result is unreadable after the model committed ends needs-human and reaches the saved state and the report", async () => {
+test("a review whose result is unreadable after the model committed ends failed and reaches the saved state and the report", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "factory-e2e-state-"));
   const harness = await committedModelHarness(async (_options, committed) => ({
     stdout: '<factory-result>{"result":"approved"}</summary></factory-result>',
@@ -121,7 +121,7 @@ test("a review whose result is unreadable after the model committed ends needs-h
         }),
       },
     });
-    assert.equal(ended.status, "needs-human");
+    assert.equal(ended.status, "failed");
     assert.equal(ended.reasonKind, "invalid-result");
     assert.equal(ended.currentHead, harness.committed);
     const saved = JSON.parse(

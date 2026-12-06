@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport, createIssueReporter } from "./report.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
-import type { ReasonKind } from "./reason-kind.ts";
+import type { FaultKind } from "./reason-kind.ts";
 
 /** A recorded turn of an unusable result: its error and, when it left one, its evidence path. */
 interface Turn {
@@ -27,11 +27,11 @@ interface Publication {
   pullRequest: { number: number; draft: boolean };
 }
 
-/** The saved needs-human run `invalidResultState` builds; tests add a review, a publication and a head. */
+/** The saved failed run `invalidResultState` builds; tests add a review, a publication and a head. */
 interface InvalidResultRun {
   taskId: string;
   status: string;
-  reasonKind: ReasonKind;
+  reasonKind: FaultKind;
   reason: string;
   startingCommit: string;
   currentHead: string;
@@ -57,7 +57,7 @@ const HEAD = "3".repeat(40);
 const listComments = async () => [];
 const createComment = async () => ({ id: 5 });
 
-// A needs-human run whose result block stayed invalid; `turns` are the recorded turn entries.
+// A failed run whose result block stayed invalid; `turns` are the recorded turn entries.
 function invalidResultState({
   turns,
   blocks = ["raw"],
@@ -69,7 +69,7 @@ function invalidResultState({
 }): InvalidResultRun {
   return {
     taskId: "raw-task",
-    status: "needs-human",
+    status: "failed",
     reasonKind: "invalid-result",
     reason: "invalid",
     startingCommit: START,

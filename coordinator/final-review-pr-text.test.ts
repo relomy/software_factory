@@ -44,7 +44,7 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
       options(work, fakeTracker(events))
     );
 
-    assert.equal(state.status, "needs-human");
+    assert.equal(state.status, "failed");
     assert.match(
       text(state.reason, "reason"),
       /omitted prSummary, prEvidence and prMergeDanger/u
@@ -63,7 +63,7 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     );
   }));
 
-test("a reviewer commit with partial PR text ends needs-human without publishing", () =>
+test("a reviewer commit with partial PR text ends failed without publishing", () =>
   environment(async ({ remote, work, stateDirectory }) => {
     const implemented = await commit(work, "two\n");
     const events: TrackerEvent[] = [];
@@ -88,7 +88,7 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
       stateDirectory,
       options(work, fakeTracker(events))
     );
-    assert.equal(state.status, "needs-human");
+    assert.equal(state.status, "failed");
     assert.match(text(state.reason, "reason"), /invalid PR body/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(state.reasonPhase, "review");

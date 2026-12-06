@@ -8,8 +8,9 @@ import {
   unreadableReviewLines,
   type UnusableResultState,
 } from "./unusable-result.ts";
-import { blockerOf, type ReasonKind } from "../reason-kind.ts";
+import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
+import { TRANSIENT_CAUSES } from "../transient-fault.ts";
 import {
   WORKFLOW_FILES_NEED_HUMAN,
   workflowFilesNeedHumanLines,
@@ -29,7 +30,7 @@ interface SetupFailure {
 /** The fields of the ended run this paragraph reads. */
 interface StatusExplanationState extends UnusableResultState, RefusedRun {
   status?: string;
-  reasonKind?: ReasonKind | null;
+  reasonKind?: ReasonKind | FaultKind | null;
   reasonPhase?: string | null;
   reason?: string | null;
   blocker?: string | null;
@@ -37,6 +38,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   error?: unknown;
   questions?: string[];
   failedStage?: string;
+  automaticRetries?: { phase: string; cause: string }[];
   startingCommit?: string;
   publicationRecovered?: boolean;
   hookBypass?: { detected?: boolean; evidence: string[] } | null;
@@ -87,6 +89,8 @@ export function appendStatusExplanation(
     state.failedStage === WORKFLOW_FILES_NEED_HUMAN
   ) {
     lines.push(...workflowFilesNeedHumanLines(state));
+  } else if (outcome.status === "failed" && outcome.faultKind) {
+    lines.push(...faultLines(outcome.faultKind, state));
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(
@@ -124,12 +128,35 @@ export function appendStatusExplanation(
   } else if (outcome.status === "human-review") {
     lines.push("The run finished and is ready for human review.");
   }
+  lines.push(...automaticRetryLines(state, outcome.status === "failed"));
+}
+
+// The wording of a `failed` end that names a fault of the factory: the model's output could not be used, so the factory
+// cannot continue and nothing is asked of a human. Each kind's own detail follows the statement.
+const FACTORY_FAULT =
+  "This run ended as a factory fault, not a question for a human: the factory could not use what the model returned.";
+
+function faultLines(kind: FaultKind, state: StatusExplanationState) {
+  const detail =
+    kind === "invalid-result"
+      ? invalidResultLines(state)
+      : invalidPrTextLines(state);
+  return [FACTORY_FAULT, "", ...detail];
+}
+
+// The wording of an automatic retry, which the run record keeps (ADR 0009): what was retried and, when the run ended
+// `failed`, that the one retry did not help. A cause outside the closed list reads as `unknown`.
+function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
+  return (state.automaticRetries ?? []).flatMap(({ phase, cause }) => [
+    "",
+    `A transient fault (${(TRANSIENT_CAUSES as readonly string[]).includes(cause) ? cause : "unknown"}) in the ${phase} phase was retried automatically once, inside this run.${failed ? " The retry did not help, so the run stopped." : ""}`,
+  ]);
 }
 
 // The wording of a `needs-human` end, one case per reason kind. A kind added to `ReasonKind` without a case here is
 // a typecheck error at `neutralNeedsHumanLines`, not a fall-through to another kind's wording.
 function needsHumanLines(
-  kind: ReasonKind,
+  kind: ReasonKind | FaultKind,
   state: StatusExplanationState,
   model: ModelReport
 ): string[] {
@@ -144,8 +171,9 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
+    // A fault kind on a `needs-human` record (saved before faults ended `failed`) keeps the neutral wording.
     case "invalid-result":
-      return invalidResultLines(state);
+      return [NEEDS_HUMAN];
     default:
       return neutralNeedsHumanLines(kind);
   }

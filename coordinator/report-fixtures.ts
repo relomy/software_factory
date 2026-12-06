@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createIssueReporter } from "./report.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 import type { PhaseContext } from "./run-task-types.ts";
-import type { ReasonKind } from "./reason-kind.ts";
+import type { FaultKind } from "./reason-kind.ts";
 import type { WriterIdentity } from "./writer-session.ts";
 import { prTextFields } from "./pull-request-text-fixtures.ts";
 
@@ -72,7 +72,7 @@ export interface ChecksFailedRun {
 export interface InvalidResultRun {
   taskId: string;
   status: string;
-  reasonKind: ReasonKind;
+  reasonKind: FaultKind;
   reason: string;
   startingCommit: string;
   currentHead: string;
@@ -197,7 +197,7 @@ export async function withState(body: (dir: string) => Promise<void>) {
   }
 }
 
-// An implementation or correction run that ended `needs-human` because the model's result block was still invalid
+// An implementation or correction run that ended `failed` because the model's result block was still invalid
 // after the resume, as the engine records it.
 export function invalidResultState({
   head,
@@ -208,7 +208,7 @@ export function invalidResultState({
     "Unexpected non-whitespace character after JSON at position 3015";
   return {
     taskId: "invalid-task",
-    status: "needs-human",
+    status: "failed",
     reasonKind: "invalid-result",
     reason: `The implementation phase's <factory-result> block was still invalid after the resume: ${error}`,
     startingCommit: "1".repeat(40),

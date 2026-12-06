@@ -144,7 +144,7 @@ Every model phase, implementation, correction, review and exploration, hands its
 
 The model writes a `prTitle` and three plain strings, `prSummary`, `prEvidence` and `prMergeDanger`; the coordinator writes the pull request body around them, with the `## Summary`, `## Evidence` and `## Merge Danger` headings, so a body with a missing, extra or reordered heading cannot exist. A reviewer's commit carries the same three strings and no title. The coordinator also normalizes what it safely can, and records it in the run: a multi-line title keeps its first line, and a leftover issue-closing directive line is stripped (closure comes only from the coordinator's own footer).
 
-What it cannot fix (an empty field, a factory marker or template heading inside a field) goes back to the model once, in the same session, before anything is published: the **correction turn**. The same turn covers a result that is still invalid after the one Continuation. A phase may spend both, and neither counts against the task's three runs. If the correction turn fails too, the run ends `needs-human` with `invalid-pr-text` (or `invalid-result`) as before. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#the-correction-turn).
+What it cannot fix (an empty field, a factory marker or template heading inside a field) goes back to the model once, in the same session, before anything is published: the **correction turn**. The same turn covers a result that is still invalid after the one Continuation. A phase may spend both, and neither counts against the task's three runs. If the correction turn fails too, the run ends `needs-human` with `invalid-pr-text` for the implementation's PR text, and `failed` (a factory fault, `invalid-pr-text` for a reviewer's body or `invalid-result`) otherwise. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#the-correction-turn).
 
 ## Ended-run output
 
@@ -157,7 +157,7 @@ The `status` string in the JSON summary is the source of truth; `exitCodeOf` in 
 | Exit code | End status                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------ |
 | 0         | `human-review`, any completed status (including legacy `readiness-complete` and `triage`)        |
-| 1         | `failed` (also any thrown error)                                                                 |
+| 1         | `failed` (also any thrown error, and a factory fault named in the glossary)                      |
 | 2         | `checks-failed`                                                                                  |
 | 3         | `needs-human` (every reason kind)                                                                |
 | 4         | Review request refused before a run starts (`not-open`, `cross-repository`, `unverified-marker`) |
