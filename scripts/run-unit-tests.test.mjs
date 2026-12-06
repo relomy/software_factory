@@ -147,10 +147,10 @@ test("a passing run names the five slowest files, slowest first", (t) => {
   const slow = entries.find((entry) => entry.endsWith("file-0.test.mjs"));
   assert.ok(slow, line);
   assert.ok(Number.parseFloat(slow) >= 3, line);
-  const seconds = entries.map((entry) => Number.parseFloat(entry));
+  const durationsInSeconds = entries.map((entry) => Number.parseFloat(entry));
   assert.deepEqual(
-    seconds,
-    [...seconds].sort((a, b) => b - a),
+    durationsInSeconds,
+    [...durationsInSeconds].sort((a, b) => b - a),
     line
   );
 });

@@ -91,12 +91,15 @@ export async function runUnitTests(
       }
     );
     const startedAt = new Map();
-    const finished = [];
+    const fileDurations = [];
     runner.on("message", ({ file, active }) => {
       if (active) {
         startedAt.set(file, performance.now());
       } else if (startedAt.has(file)) {
-        finished.push({ file, ms: performance.now() - startedAt.get(file) });
+        fileDurations.push({
+          file,
+          ms: performance.now() - startedAt.get(file),
+        });
         startedAt.delete(file);
       }
     });
@@ -119,7 +122,7 @@ export async function runUnitTests(
           ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`
         )
         .sort();
-      const durations = slowestFirst(finished).map(
+      const durations = slowestFirst(fileDurations).map(
         ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`
       );
       const header =
@@ -136,8 +139,8 @@ export async function runUnitTests(
     process.once("SIGTERM", stop);
     try {
       const [status] = await once(runner, "close");
-      if (!stopped && finished.length > 0) {
-        const slowest = slowestFirst(finished)
+      if (!stopped && fileDurations.length > 0) {
+        const slowest = slowestFirst(fileDurations)
           .slice(0, SLOWEST_SHOWN)
           .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
         console.log(`slowest files: ${slowest.join(" · ")}`);
@@ -158,8 +161,8 @@ export async function runUnitTests(
 // slow file shows up apart from a loaded host.
 const SLOWEST_SHOWN = 5;
 
-function slowestFirst(finished) {
-  return [...finished].sort((a, b) => b.ms - a.ms);
+function slowestFirst(fileDurations) {
+  return [...fileDurations].sort((a, b) => b.ms - a.ms);
 }
 
 function seconds(ms) {
