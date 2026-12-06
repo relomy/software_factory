@@ -12,16 +12,13 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.mjs";
-import { implemented } from "./engine-fixtures.ts";
+import { gitAt, implemented } from "./engine-fixtures.ts";
 import {
   publicationActivity,
   retryAnswer,
   withoutReasonKind,
 } from "./checks-failed-kinds-fixture.ts";
-const gitAt = (head) => ({
-  workflowFilesChanged: async () => [],
-  remoteBranchSha: async () => head,
-});
+
 test("the head being published is recorded durably before the push", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
     let recorded;
@@ -51,7 +48,7 @@ test("the head being published is recorded durably before the push", () =>
           },
           publication: {
             git: {
-              ...gitAt(null),
+              ...gitAt(() => null),
               async publishBranch() {
                 recorded = (await read(stateDirectory)).events.filter(
                   (event) => event.type === "publication-started"
@@ -69,6 +66,7 @@ test("the head being published is recorded durably before the push", () =>
       recorded.map((event) => event.commit),
       [editedHead]
     );
+
     const saved = await read(stateDirectory);
     saved.runNumber = 3;
     const phases = [];
@@ -81,7 +79,7 @@ test("the head being published is recorded durably before the push", () =>
         skipReason: "fixture",
       },
       publication: {
-        git: gitAt(editedHead),
+        git: gitAt(() => editedHead),
         tracker: {
           findPullRequest: async () => ({
             number: 7,
@@ -113,6 +111,7 @@ test("the head being published is recorded durably before the push", () =>
     assert.equal(resumed.publication.commit, editedHead);
     assert.equal(resumed.publication.pullRequest.number, 7);
   }));
+
 test("report recovery verifies the final reviewed commit without writing to the branch or PR", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
     const finalHead = "5".repeat(40);
@@ -128,8 +127,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
       },
       publication: {
         git: {
-          ...gitAt(null),
-          remoteBranchSha: async () => remoteHead,
+          ...gitAt(() => remoteHead),
           async publishBranch({ commit }) {
             assert.equal(recovering, false);
             remoteHead = commit;
@@ -202,6 +200,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
       original.events.find(({ type }) => type === "publication-started").commit,
       editedHead
     );
+
     recovering = true;
     const resume = () =>
       runTask(
@@ -234,6 +233,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.equal(recovered.report.status, "published");
     assert.match(reportBody, new RegExp(finalHead, "u"));
   }));
+
 // The end saves no retryable cause, and retry's answer is the one it derived before checks-failed ends saved a kind.
 test("checks that fail when publication is recovered end checks-failed, not retryable", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
@@ -258,7 +258,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
           initializeRunRepository: ({ record }) => record(metadata),
           publication: {
             git: {
-              ...gitAt(null),
+              ...gitAt(() => null),
               async publishBranch() {
                 throw new Error("push interrupted");
               },
@@ -284,7 +284,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
         resumePublication: true,
         reopenRunRepository: (repository) => repository,
         publication: {
-          git: gitAt(editedHead),
+          git: gitAt(() => editedHead),
           tracker: { findPullRequest: async () => null },
         },
       }

@@ -11,6 +11,10 @@ import { MAX_CORRECTION_CYCLES } from "./check-correction.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import type { RunFlowScope } from "./run-flow-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import {
+  WORKFLOW_FILES_NEED_HUMAN,
+  WorkflowFilesNeedHuman,
+} from "./workflow-files-need-human.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
 
@@ -221,12 +225,7 @@ export async function runFlow({
         })
       );
     }
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    state.error = errorMessage;
-    if (errorMessage.startsWith("workflow-files-need-human:")) {
-      state.failedStage = "workflow-files-need-human";
-      state.publicationNeedsAttention = false;
-    }
+    state.error = error instanceof Error ? error.message : String(error);
     // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
     // run evidence, and the state and report keep a short preview with a pointer to it.
     const changes = sourceGitChangesFrom(error);
@@ -248,10 +247,11 @@ export async function runFlow({
     }
     // finish() moves currentPhase to "finished"; keep the phase that failed.
     state.failedPhase = state.currentPhase;
-    if (
-      (state.currentPhase === "publication" || resumePublication) &&
-      state.failedStage !== "workflow-files-need-human"
-    )
+    // A workflow-file refusal pushed nothing and its report gives the manual steps, so publication needs no recovery.
+    if (error instanceof WorkflowFilesNeedHuman) {
+      state.failedStage = WORKFLOW_FILES_NEED_HUMAN;
+      state.publicationNeedsAttention = false;
+    } else if (state.currentPhase === "publication" || resumePublication)
       state.publicationNeedsAttention = true;
     await finish(statePath, state, "failed");
     throw error;

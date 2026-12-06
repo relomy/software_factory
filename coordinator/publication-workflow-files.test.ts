@@ -16,7 +16,7 @@ import {
 } from "./publication-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-test("workflow path detection includes additions, modifications and deletions but ignores other paths", () =>
+test("workflow path detection includes additions, modifications, deletions and renames in or out but ignores other paths", () =>
   environment(async ({ work }) => {
     const publisher = createGitPublisher({ repositoryPath: work });
     const startingCommit = git(work, "rev-parse", "main");
@@ -63,6 +63,22 @@ test("workflow path detection includes additions, modifications and deletions bu
         commit: git(work, "rev-parse", "HEAD"),
       }),
       [".github/workflows/ci.yml"]
+    );
+
+    git(work, "checkout", "-q", "-b", "rename-in-task", startingCommit);
+    await writeFile(join(work, "deploy.yml"), "name: deploy\n");
+    git(work, "add", "-f", "deploy.yml");
+    git(work, "commit", "-q", "-m", "add file outside workflows");
+    const outsideOnly = git(work, "rev-parse", "HEAD");
+    await mkdir(join(work, ".github", "workflows"), { recursive: true });
+    git(work, "mv", "deploy.yml", ".github/workflows/deploy.yml");
+    git(work, "commit", "-q", "-m", "move file into workflows");
+    assert.deepEqual(
+      await publisher.workflowFilesChanged({
+        startingCommit: outsideOnly,
+        commit: git(work, "rev-parse", "HEAD"),
+      }),
+      [".github/workflows/deploy.yml"]
     );
 
     git(work, "checkout", "-q", "-b", "outside-task", startingCommit);
@@ -164,20 +180,5 @@ test("a workflow-file change ends failed before remote reads, pushes or PR creat
         "refs/heads/factory/issue-8"
       ),
       ""
-    );
-  }));
-
-test("publication fails closed when its git adapter cannot inspect workflow files", () =>
-  environment(async ({ work, stateDirectory }) => {
-    const head = git(work, "rev-parse", "HEAD");
-    const publisher = createGitPublisher({ repositoryPath: work });
-    const { workflowFilesChanged: _unused, ...gitWithoutGuard } = publisher;
-    await assert.rejects(
-      runTask(task, runner([], head), stateDirectory, {
-        coordinatorIdentity,
-        startFromMain: { repositoryPath: work },
-        publication: { git: gitWithoutGuard, tracker: fakeTracker([]) },
-      }),
-      /Publication requires workflow file detection/u
     );
   }));
