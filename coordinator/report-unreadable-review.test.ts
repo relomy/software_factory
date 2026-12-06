@@ -47,6 +47,7 @@ function unreadableReviewState({
       repositoryPath: "/work/repo",
       branch: "factory/issue-37",
     },
+    runRepository: { repositoryPath: "/run/repository" },
     ...(pullRequest
       ? {
           publication: {
@@ -172,7 +173,7 @@ test("a needs-human unreadable review with a reviewer commit reports the commit,
   assert.match(
     body,
     new RegExp(
-      `git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
+      `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-5555555' '${head}'`
     )
   );
   // The push goes to the pull request's own branch, not the task branch's name.

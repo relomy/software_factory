@@ -76,6 +76,7 @@ export interface InvalidResultRun {
   startingCommit: string;
   currentHead: string;
   executionConfig: { runner: string; repositoryPath: string; branch: string };
+  runRepository?: { repositoryPath: string };
   publication?: { commit: string | undefined };
   checkAttempts: {
     attempt: number;
@@ -220,6 +221,7 @@ export function invalidResultState({
       repositoryPath: "/work/repo",
       branch: "factory/issue-37",
     },
+    runRepository: { repositoryPath: "/run/repository" },
     ...(published ? { publication: { commit: head } } : {}),
     checkAttempts: head
       ? [{ attempt: 1, head, result: "passed", findings: [] }]

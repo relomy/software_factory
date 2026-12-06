@@ -153,9 +153,10 @@ Exit codes and status:
 JSON summary, printed by every ended run:
 
 - Contents: the phase (`failedPhase` for failures), error, evidence paths and, for Sandcastle runs, the worktree path and the exact cleanup command.
+- The task branch and its worktree live in the run's own repository (`runRepository.repositoryPath` in run state), not in the source checkout. The worktree path is the recorded `taskWorkspace`, or `<run repository>/.sandcastle/worktrees/<branch with / as ->` before one was recorded. A record with no `runRepository` (a legacy run) prints no worktree path, `preserveCommand` or `cleanupCommand`: there is no fallback to the source checkout ([ADR 0006](../adr/0006-independent-run-repository-no-source-fallback.md)).
 - A failed run also prints its error on stderr.
-- Sandcastle removes a worktree on close unless it has uncommitted changes. The worktree path and its removal step (`git -C <repo> worktree remove --force <worktree> || true`) print only while the worktree is on disk.
-- The cleanup command always ends with `git -C <repo> worktree prune; git -C <repo> branch -D <branch> || true`. The steps are independent, so the branch is deleted even when the worktree is already gone, and a second run succeeds.
+- Sandcastle removes a worktree on close unless it has uncommitted changes. The worktree path and its removal step (`git -C <run repository> worktree remove --force <worktree> || true`) print only while the worktree is on disk.
+- The cleanup command always ends with `git -C <run repository> worktree prune; git -C <run repository> branch -D <branch> || true`. The steps are independent, so the branch is deleted even when the worktree is already gone, and a second run succeeds.
 
 Preserved model work:
 
@@ -164,10 +165,10 @@ Preserved model work:
 - The report shows the commit the model left (for example `Implementation commit` or `Reviewer commit`, marked "(the phase then failed)") and the task branch at that commit.
 - That commit exists only on the local task branch, and the cleanup command's `git branch -D` deletes the branch.
 - So the summary also carries `preserveCommand`, printed before `cleanupCommand`, whenever a failed phase (or an implementation, correction or review phase that ended `invalid-result`) saved a commit the remote does not hold.
-- The command is `git -C <repo> branch <task branch>-saved-<sha7> <saved commit>`, where `<sha7>` is the first seven characters of the saved commit. It makes no remote write.
-- A branch of that name that already exists holds this exact commit.
-- The coordinator never runs it; the operator runs it before the cleanup command.
-- It is not part of the published issue-comment report.
+- The saved commit exists only in the run repository, so the command fetches it into the source checkout and saves it there: `git -C <source checkout> fetch <run repository> <saved commit> && git -C <source checkout> branch <task branch>-saved-<sha7> <saved commit>`, where `<sha7>` is the first seven characters of the saved commit. It makes no remote write.
+- It fails, and leaves the branch where it was, when a branch of that name already exists, whatever commit it holds. The fetch leaves only unreferenced objects behind in that case.
+- The coordinator never runs it; the operator runs it before the cleanup command. Only this operator-run command adds the commit to the source checkout; the run never writes there ([ADR 0006](../adr/0006-independent-run-repository-no-source-fallback.md)).
+- `preserveCommand` is not part of the published issue-comment report, except that the invalid-result and unreadable-review sections print the same preserve command with a `push` command, `git -C <source checkout> push origin <saved commit>:refs/heads/<branch>`. The push runs from the source checkout after the preserve command, because the run repository has no remote. A record with no run repository prints neither and says so.
 
 Source-git guard failures:
 

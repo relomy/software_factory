@@ -184,7 +184,7 @@ test("an implementation invalid-result report says the result report was unusabl
   assert.match(
     body,
     new RegExp(
-      `git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
+      `git -C '/work/repo' fetch '/run/repository' '${head}' && git -C '/work/repo' branch 'factory/issue-37-saved-3333333' '${head}'`
     )
   );
   assert.match(
@@ -218,6 +218,19 @@ test("an invalid-result report for a head the remote already holds prints neithe
   const body = buildRunReport(state);
   assert.doesNotMatch(body, /-saved-|push origin/);
   assert.match(body, /already on the remote/);
+});
+
+test("an invalid-result report for a record with no run repository prints neither command and says why", () => {
+  const head = "3".repeat(40);
+  const {
+    raw: _raw,
+    error: _error,
+    runRepository: _runRepository,
+    ...state
+  } = invalidResultState({ head });
+  const body = buildRunReport(state);
+  assert.doesNotMatch(body, /-saved-|push origin|git -C/);
+  assert.match(body, /no run repository, so no command is printed/);
 });
 
 test("a failed phase still marks its commit as followed by the failed phase", () => {
