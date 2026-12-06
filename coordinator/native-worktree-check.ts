@@ -103,11 +103,15 @@ try {
   const runtimeDirectory = join(root, "runtime");
   const diagnosticsDirectory = join(root, "diagnostics");
   const checkCommand = `node -e "console.log(JSON.stringify({ node: process.version, tmpdir: process.env.TMPDIR }))"`;
+  // Typed as `SandcastlePhaseRunner["task"]` (the strict task the runner's `task` getter returns), not the looser
+  // constructor option: a missing `input` here is a type error. The seed branch comes from `input.head` when no run repository is adopted.
+  const task: SandcastlePhaseRunner["task"] = {
+    id: "native-check",
+    request: "model-free native worktree check",
+    input: { head },
+  };
   runner = new SandcastlePhaseRunner({
-    task: {
-      id: "native-check",
-      request: "model-free native worktree check",
-    },
+    task,
     repositoryPath: source,
     branch: "factory/native-check",
     model: "gpt-6-luna",
