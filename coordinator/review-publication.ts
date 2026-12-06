@@ -126,7 +126,7 @@ export function makeFinalReview({
         ...humanStop(review),
         ...(!publish
           ? {
-              findings: "findings" in review ? (review.findings ?? []) : [],
+              findings: review.findings ?? [],
             }
           : {}),
       });

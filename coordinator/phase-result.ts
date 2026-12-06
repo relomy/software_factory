@@ -35,32 +35,57 @@ export type ChangeResult = ChangeNarrative &
 interface ReviewNarrative {
   summary?: string;
   details?: string;
-  /** The commit the reviewer left, when it changed anything. */
+}
+
+/** The commit the reviewer left, when it changed anything: carried by `reviewed`, `blocked` and `question` only. */
+interface ReviewerHead {
   head?: string;
 }
 
 /** A normalized review result, one variant per branch of `normalizeReview`. The reviewed head is optional for
  * `reviewed`, `blocked` and a `question` without one; it is required for every other result, including a `question`
- * that carries one. */
+ * that carries one. A variant that cannot carry `head` or `findings` declares it `undefined`, so a reader needs no
+ * probe for it. */
 export type ReviewResult = ReviewNarrative &
   (
-    | {
+    | (ReviewerHead & {
         result: "reviewed";
         reviewedHead?: string;
         /** The pull request body the reviewer rewrote, or why it is invalid. */
         prBody?: string;
         prTextError?: string;
-      }
-    | { result: "blocked"; blocker: string; reviewedHead?: string }
-    | { result: "question"; questions: string[]; reviewedHead?: undefined }
-    | {
+        findings?: undefined;
+      })
+    | (ReviewerHead & {
+        result: "blocked";
+        blocker: string;
+        reviewedHead?: string;
+        findings?: undefined;
+      })
+    | (ReviewerHead & {
+        result: "question";
+        questions: string[];
+        reviewedHead?: undefined;
+        findings?: undefined;
+      })
+    | (ReviewerHead & {
         result: "question";
         questions: string[];
         reviewedHead: string;
         findings?: string[];
+      })
+    | {
+        result: "approved";
+        reviewedHead: string;
+        findings?: string[];
+        head?: undefined;
       }
-    | { result: "approved"; reviewedHead: string; findings?: string[] }
-    | { result: "blocking"; reviewedHead: string; findings: string[] }
+    | {
+        result: "blocking";
+        reviewedHead: string;
+        findings: string[];
+        head?: undefined;
+      }
   );
 
 /** A normalized checks result at a head under test. */
@@ -76,23 +101,6 @@ export type BaselineChecksResult = RunnerResult;
 
 /** Every normalized phase result. */
 export type PhaseResult = ChangeResult | ReviewResult | ChecksResult;
-
-// `normalizeResult` returns a review result for the review phase and a checks result for the checks phase; these let the
-// one place that sees a result without its phase's overload (`phase`, where every family shares the history and
-// observation steps) read it as that family.
-export function isReviewResult(
-  phase: PhaseName,
-  _result: PhaseResult
-): _result is ReviewResult {
-  return phase === "review";
-}
-
-export function isChecksResult(
-  phase: PhaseName,
-  _result: PhaseResult
-): _result is ChecksResult {
-  return phase === "checks";
-}
 
 // A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`
 // (`result-shape.ts`), so it carries that kind's fields.
@@ -127,11 +135,8 @@ export function normalizeResult(
   phase: "checks",
   value: RawResult
 ): ChecksResult;
-export function normalizeResult(
-  phase: string,
-  value: RawResult,
-  options?: { requirePullRequest?: boolean }
-): PhaseResult;
+// The implementation takes any string: a saved or fake runner can hand over a phase this engine does not run, and the
+// shape check below rejects it with `Unknown task phase`.
 export function normalizeResult(
   phase: string,
   value: RawResult,
@@ -144,12 +149,24 @@ export function normalizeResult(
   if (phase === "implementation" || phase === "correction")
     return normalizeChange(phase, value, { requirePullRequest });
   if (phase === "checks") return normalizeChecks(value);
-  return normalizeReview(phase, value);
+  if (phase === "review") return normalizeReview(value);
+  throw new Error(`Unknown task phase: ${phase}`);
+}
+
+// The shape check has accepted `passed` or `failed`; the switch is what lets the result type its own union.
+function checksOutcome(result: unknown): ChecksResult["result"] {
+  switch (result) {
+    case "passed":
+    case "failed":
+      return result;
+    default:
+      throw new Error(`Unsupported checks result: ${String(result)}`);
+  }
 }
 
 function normalizeChecks(value: RawResult): ChecksResult {
   return {
-    result: value.result as ChecksResult["result"],
+    result: checksOutcome(value.result),
     ...(value.findings
       ? {
           findings: requireStrings(value.findings, "check findings", {
@@ -218,62 +235,80 @@ function normalizeChange(
   }
 }
 
-function normalizeReview(phase: string, value: RawResult): ReviewResult {
-  if (phase !== "review") throw new Error(`Unknown task phase: ${phase}`);
-  if (
-    value.result === "reviewed" ||
-    value.result === "blocked" ||
-    (value.result === "question" && value.reviewedHead === undefined)
-  ) {
-    const stop = humanStopOf(phase, value);
-    return {
-      result: value.result,
-      ...(stop?.result === "blocked" ? { blocker: stop.blocker } : {}),
-      ...(value.head !== undefined
-        ? { head: requireHead(value.head, "review head") }
-        : {}),
-      ...(value.reviewedHead !== undefined
-        ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") }
-        : {}),
-      ...(typeof value.summary === "string" && value.summary
-        ? { summary: value.summary }
-        : {}),
-      ...(value.result === "reviewed" && value.prBody !== undefined
-        ? optionalReviewBody(value)
-        : {}),
-      ...(typeof value.details === "string" ? { details: value.details } : {}),
-      ...(value.result === "question"
-        ? { questions: requireStrings(value.questions, "review questions") }
-        : {}),
-    } as ReviewResult;
-  }
-  const result = {
-    reviewedHead: requireHead(value.reviewedHead, "reviewed head"),
-    result: value.result,
-    ...(typeof value.details === "string" ? { details: value.details } : {}),
+function optionalHead(value: RawResult) {
+  return value.head !== undefined
+    ? { head: requireHead(value.head, "review head") }
+    : {};
+}
+
+function optionalReviewedHead(value: RawResult) {
+  return value.reviewedHead !== undefined
+    ? { reviewedHead: requireHead(value.reviewedHead, "reviewed head") }
+    : {};
+}
+
+function normalizeReview(value: RawResult): ReviewResult {
+  const stop = humanStopOf("review", value);
+  const narrative = {
     ...(typeof value.summary === "string" && value.summary
       ? { summary: value.summary }
       : {}),
-    ...(value.findings
-      ? {
-          findings: requireStrings(value.findings, "review findings", {
-            allowEmpty: true,
-          }),
-        }
-      : {}),
-    ...(value.result === "question"
-      ? {
-          questions: requireStrings(value.questions, "review questions"),
-          ...(value.head !== undefined
-            ? { head: requireHead(value.head, "review head") }
-            : {}),
-        }
-      : {}),
+    ...(typeof value.details === "string" ? { details: value.details } : {}),
   };
-  if (value.result === "blocking" && !result.findings?.length) {
-    throw new Error("Blocking review must include at least one finding");
+  if (stop?.result === "blocked")
+    return {
+      result: "blocked",
+      blocker: stop.blocker,
+      ...optionalHead(value),
+      ...optionalReviewedHead(value),
+      ...narrative,
+    };
+  if (value.result === "reviewed")
+    return {
+      result: "reviewed",
+      ...optionalHead(value),
+      ...optionalReviewedHead(value),
+      ...narrative,
+      ...(value.prBody !== undefined ? optionalReviewBody(value) : {}),
+    };
+  if (stop?.result === "question" && value.reviewedHead === undefined)
+    return {
+      result: "question",
+      ...optionalHead(value),
+      ...narrative,
+      questions: requireStrings(value.questions, "review questions"),
+    };
+  const reviewedHead = requireHead(value.reviewedHead, "reviewed head");
+  const findings = value.findings
+    ? requireStrings(value.findings, "review findings", { allowEmpty: true })
+    : undefined;
+  switch (value.result) {
+    case "approved":
+      return {
+        result: "approved",
+        reviewedHead,
+        ...narrative,
+        ...(findings ? { findings } : {}),
+      };
+    case "blocking":
+      if (!findings?.length) {
+        throw new Error("Blocking review must include at least one finding");
+      }
+      return { result: "blocking", reviewedHead, findings, ...narrative };
+    case "question": {
+      const questions = requireStrings(value.questions, "review questions");
+      return {
+        result: "question",
+        reviewedHead,
+        questions,
+        ...optionalHead(value),
+        ...narrative,
+        ...(findings ? { findings } : {}),
+      };
+    }
+    default:
+      throw new Error(`Unsupported review result: ${value.result}`);
   }
-  return result as ReviewResult;
 }
 
 function requirePullRequestText(value: Record<string, unknown>) {

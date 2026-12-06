@@ -2,7 +2,15 @@
 // value and the shape each keeps, and the shapes it rejects. The seam is `normalizeResult`.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeResult } from "./phase-result.ts";
+import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
+
+// `normalizeResult` takes a closed phase name by type; these tests also hand it phases the engine does not run, to pin
+// the runtime rejection.
+const normalizeResult = normalizeResultByName as (
+  phase: string,
+  value: { result: string },
+  options?: { requirePullRequest?: boolean }
+) => unknown;
 
 const head = "a".repeat(40);
 const reviewed = "b".repeat(40);

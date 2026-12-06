@@ -6,8 +6,6 @@ import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import {
-  isChecksResult,
-  isReviewResult,
   normalizeResult,
   type ChangeResult,
   type ChecksResult,
@@ -188,21 +186,41 @@ export function makePhaseExecution({
         signal,
         ...context,
       });
-      const result: PhaseResult = normalizeResult(name, rawResult, {
-        requirePullRequest: Boolean(publication),
-      });
+      // Each family is normalized under its own phase name, so the history, the review narrative and the check
+      // attempt below read the family's result without a cast.
+      let result: PhaseResult;
+      let review: ReviewResult | undefined;
+      let checks: ChecksResult | undefined;
+      switch (name) {
+        case "implementation":
+        case "correction":
+          result = normalizeResult(name, rawResult, {
+            requirePullRequest: Boolean(publication),
+          });
+          break;
+        case "review":
+          result = review = normalizeResult(name, rawResult);
+          break;
+        case "checks":
+          result = checks = normalizeResult(name, rawResult);
+          break;
+        default: {
+          const unhandled: never = name;
+          throw new Error(`Unknown task phase: ${String(unhandled)}`);
+        }
+      }
 
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (isReviewResult(name, result)) recordReviewNarrative(result);
-      if (isChecksResult(name, result)) {
+      if (review) recordReviewNarrative(review);
+      if (checks) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
           head: context.head ?? state.currentHead,
-          result: result.result,
-          findings: result.findings ?? [],
-          diagnostics: result.diagnostics ?? [],
+          result: checks.result,
+          findings: checks.findings ?? [],
+          diagnostics: checks.diagnostics ?? [],
           at: historyEntry.completedAt,
         });
       }

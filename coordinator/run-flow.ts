@@ -196,6 +196,10 @@ export async function runFlow({
           break;
         }
         default: {
+          // The old flow pushed the reviewed head and saved it before throwing on an unsupported result; keep that order.
+          state.reviewedHeads.push({ head: state.currentHead });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+          await persist(statePath, state);
           const unhandled: never = review;
           throw new Error(
             `Unsupported review result: ${(unhandled as { result: string }).result}`
