@@ -18,6 +18,9 @@ const wrapper = resolve("scripts/factory-as-user.sh");
 const factoryHome = "/fixture-factory-home";
 const factoryRoot = `${factoryHome}/.local/share/software-factory/checkouts`;
 
+// Every `sudo` call is recorded, one argument per line after a marker. The stub stands in for the refresh too:
+// FAKE_REFRESH_STATUS and FAKE_REFRESH_MESSAGE make it refuse as the real refresh does, FAKE_SCRIPT=absent makes the refresh script missing, and
+// FAKE_SCRIPT_STATUS fails the sudo call that looks for it.
 function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   const root = mkdtempSync(join(tmpdir(), "factory-as-user-"));
   const bin = join(root, "bin");
@@ -25,7 +28,17 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   mkdirSync(bin);
   writeFileSync(
     join(bin, "sudo"),
-    `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${record}"\n`,
+    `#!/bin/sh
+{ echo '--call--'; for a in "$@"; do printf '%s\\n' "$a"; done; } >> "${record}"
+case " $* " in
+  *"echo present"*)
+    [ "\${FAKE_SCRIPT_STATUS:-0}" = 0 ] || { echo "sudo: a password is required" >&2; exit "$FAKE_SCRIPT_STATUS"; }
+    echo "\${FAKE_SCRIPT:-present}"; exit 0 ;;
+  *" scripts/factory-checkout-refresh.ts "*)
+    [ -z "$FAKE_REFRESH_MESSAGE" ] || echo "$FAKE_REFRESH_MESSAGE" >&2
+    exit "\${FAKE_REFRESH_STATUS:-0}" ;;
+esac
+`,
     { mode: 0o755 }
   );
   try {
@@ -40,10 +53,14 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
       },
       encoding: "utf8",
     });
-    const sudoArgs = existsSync(record)
-      ? readFileSync(record, "utf8").trimEnd().split("\n")
-      : undefined;
-    return { ...result, sudoArgs };
+    const calls = existsSync(record)
+      ? readFileSync(record, "utf8")
+          .split("--call--\n")
+          .slice(1)
+          .map((call) => call.trimEnd().split("\n"))
+      : [];
+    // The last call is the command the wrapper ran; undefined when it ran none.
+    return { ...result, calls, sudoArgs: calls.at(-1) };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -87,6 +104,77 @@ test("a coordinator command runs as the factory user in its checkout with the Ap
   ]);
   assert.ok(sudoArgs.includes(`${factoryRoot}/relomy/software_factory`));
 });
+
+const refreshArgs = [
+  "node",
+  "scripts/factory-checkout-refresh.ts",
+  `${factoryRoot}/relomy/software_factory`,
+  "--writer-app-key-file",
+  "/fixture/app key.pem",
+  "--writer-app-client-id",
+  "Iv23fixtureclient",
+  "--writer-app-slug",
+  "fixture-app",
+];
+
+for (const [command, entry] of [
+  ["explore", "coordinator/cli.ts"],
+  ["onboard", "scripts/onboard-cli.ts"],
+] as const)
+  test(`${command} fast-forwards the factory user's software_factory checkout with the App writer settings first`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"]);
+    assert.equal(status, 0, stderr);
+    assert.equal(calls.length, 3);
+    const [, refresh, coordinator] = calls as [string[], string[], string[]];
+    for (const call of calls) {
+      assert.equal(call[call.indexOf("-u") + 1], "factory");
+      assert.ok(call.includes(`${factoryRoot}/relomy/software_factory`));
+    }
+    assert.deepEqual(refresh.slice(refresh.indexOf("node")), refreshArgs);
+    assert.equal(coordinator[coordinator.indexOf("node") + 1], entry);
+  });
+
+for (const command of ["explore", "onboard"])
+  test(`a refused refresh stops ${command} before any command runs, and says why`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
+      FAKE_REFRESH_STATUS: "1",
+      FAKE_REFRESH_MESSAGE:
+        "Forwarded source must be a clean main checkout with its canonical HTTPS origin",
+    });
+    assert.equal(status, 1);
+    // Only the script check and the refresh ran: no coordinator and no onboarding.
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1]?.slice(calls[1].indexOf("node")), refreshArgs);
+    assert.match(stderr, /clean main checkout/u);
+    assert.match(stderr, /software_factory checkout was not refreshed/u);
+    assert.match(stderr, /nothing ran/u);
+  });
+
+for (const command of ["explore", "onboard"]) {
+  test(`a checkout without the refresh script stops ${command} with the one-time update, before any refresh or command`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
+      FAKE_SCRIPT: "absent",
+    });
+    assert.equal(status, 1);
+    // Only the probe ran.
+    assert.equal(calls.length, 1);
+    assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
+    assert.match(stderr, /update it once by hand/u);
+    assert.match(stderr, /nothing ran/u);
+  });
+
+  test(`a failed sudo call stops ${command} as a sudo failure, not as a missing refresh script`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
+      FAKE_SCRIPT_STATUS: "1",
+    });
+    assert.equal(status, 1);
+    assert.equal(calls.length, 1);
+    assert.match(stderr, /password is required/u);
+    assert.match(stderr, /could not run as the factory user/u);
+    assert.doesNotMatch(stderr, /no scripts\/factory-checkout-refresh/u);
+    assert.match(stderr, /nothing ran/u);
+  });
+}
 
 test("a subcommand and the command's own flags pass through before the injected arguments", () => {
   const { sudoArgs } = run([
@@ -143,9 +231,11 @@ test("an unknown command, a --repo override and missing App settings are refused
     [["explore", "relomy/dk_results", "--repo", "/Users/operator/x"], {}],
     [["explore", "relomy/dk_results", "--unattended"], {}],
     [["explore", "relomy/dk_results"], { FACTORY_APP_SLUG: "" }],
+    // The refresh needs the App settings, so onboarding does too.
+    [["onboard", "relomy/dk_results"], { FACTORY_APP_KEY_FILE: "" }],
   ] as [string[], NodeJS.ProcessEnv][]) {
-    const { status, sudoArgs } = run(args, env);
+    const { status, calls } = run(args, env);
     assert.notEqual(status, 0, args.join(" "));
-    assert.equal(sudoArgs, undefined, args.join(" "));
+    assert.deepEqual(calls, [], args.join(" "));
   }
 });

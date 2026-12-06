@@ -5,13 +5,20 @@ import { resolve } from "node:path";
 import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
-import { normalizeResult } from "./task-validation.ts";
+import {
+  normalizeResult,
+  type ChangeResult,
+  type ChecksResult,
+  type PhaseName,
+  type PhaseResult,
+  type ReviewResult,
+} from "./phase-result.ts";
 import { assertModelSelection } from "./model-selection.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import type {
   HistoryEntry,
+  PhaseContext,
   PhaseExecutionScope,
-  PhaseResult,
 } from "./phase-execution-types.ts";
 
 export function makePhaseExecution({
@@ -72,7 +79,17 @@ export function makePhaseExecution({
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };
-  const phase = async (name: string, context: { head?: string } = {}) => {
+  // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
+  function phase(
+    name: "implementation" | "correction",
+    context?: PhaseContext
+  ): Promise<ChangeResult>;
+  function phase(name: "review", context?: PhaseContext): Promise<ReviewResult>;
+  function phase(name: "checks", context?: PhaseContext): Promise<ChecksResult>;
+  async function phase(
+    name: PhaseName,
+    context: PhaseContext = {}
+  ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
     if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
@@ -169,21 +186,41 @@ export function makePhaseExecution({
         signal,
         ...context,
       });
-      const result: PhaseResult = normalizeResult(name, rawResult, {
-        requirePullRequest: Boolean(publication),
-      });
+      // Each family is normalized under its own phase name, so the history, the review narrative and the check
+      // attempt below read the family's result without a cast.
+      let result: PhaseResult;
+      let review: ReviewResult | undefined;
+      let checks: ChecksResult | undefined;
+      switch (name) {
+        case "implementation":
+        case "correction":
+          result = normalizeResult(name, rawResult, {
+            requirePullRequest: Boolean(publication),
+          });
+          break;
+        case "review":
+          result = review = normalizeResult(name, rawResult);
+          break;
+        case "checks":
+          result = checks = normalizeResult(name, rawResult);
+          break;
+        default: {
+          const unhandled: never = name;
+          throw new Error(`Unknown task phase: ${String(unhandled)}`);
+        }
+      }
 
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (name === "review") recordReviewNarrative(result);
-      if (name === "checks") {
+      if (review) recordReviewNarrative(review);
+      if (checks) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
           head: context.head ?? state.currentHead,
-          result: result.result,
-          findings: result.findings ?? [],
-          diagnostics: result.diagnostics ?? [],
+          result: checks.result,
+          findings: checks.findings ?? [],
+          diagnostics: checks.diagnostics ?? [],
           at: historyEntry.completedAt,
         });
       }
@@ -294,7 +331,7 @@ export function makePhaseExecution({
       });
       throw error;
     }
-  };
+  }
 
   return { phase, recordSourceGitNotes, recordRunRepository };
 }

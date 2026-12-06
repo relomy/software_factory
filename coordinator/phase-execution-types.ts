@@ -2,30 +2,27 @@
 // only, so the factory stays under the file limit.
 import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import type { ChangeResult } from "./task-validation.ts";
+import type {
+  ChangeResult,
+  ChecksResult,
+  PhaseResult,
+  ReviewResult,
+} from "./phase-result.ts";
 
-// What `phase` and the run flow read of a normalized result; the other fields pass through.
-export interface PhaseResult {
-  result: string;
+/** What a phase may be given besides its name: the head to work on, and for a correction the findings to fix. */
+export interface PhaseContext {
   head?: string;
   findings?: string[];
-  diagnostics?: string[];
-  questions?: string[];
-  summary?: string;
-  details?: string;
-  choices?: string[];
-  blocker?: string;
-  diffSummary?: string;
-  prTitle?: string;
-  prBody?: string;
-  reviewedHead?: string;
 }
 
-/** `phase` as the run flow calls it. `normalizeResult` returns a `ChangeResult` for an implementation, so the flow
- * reads its tagged kinds (`invalid-pr-text` among them) and the compiler holds it to handling each one. */
+/** `phase` as the callers use it: each closed phase name returns its family's union, so no caller casts. */
 export interface PhaseCall {
-  (name: "implementation", context?: { head?: string }): Promise<ChangeResult>;
-  (name: string, context?: { head?: string }): Promise<PhaseResult>;
+  (
+    name: "implementation" | "correction",
+    context?: PhaseContext
+  ): Promise<ChangeResult>;
+  (name: "review", context?: PhaseContext): Promise<ReviewResult>;
+  (name: "checks", context?: PhaseContext): Promise<ChecksResult>;
 }
 
 // The saved entry of one attempt of one phase: what is known when it starts, and what each outcome adds.

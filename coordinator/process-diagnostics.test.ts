@@ -8,10 +8,18 @@ import { main } from "./cli.ts";
 import {
   createProcessDiagnostics,
   installProcessReporters,
-} from "./process-diagnostics.mjs";
+  type ProcessEventDetails,
+} from "./process-diagnostics.ts";
+
+interface LifecycleLine {
+  event: string;
+  runId: string;
+  signal?: string;
+  exitCode?: number;
+}
 
 test("process diagnostics correlate phase lifecycle events and retain signal and exit details", () => {
-  const lines = [];
+  const lines: unknown[] = [];
   const diagnostics = createProcessDiagnostics({
     diagnosticsDirectory: "/state/diagnostics/task-16",
     taskId: "task-16",
@@ -19,7 +27,7 @@ test("process diagnostics correlate phase lifecycle events and retain signal and
     pid: 123,
     parentPid: 45,
     now: () => "2026-11-11T00:23:06.000Z",
-    append: (_path, line) => lines.push(JSON.parse(line)),
+    append: (_path: string, line: string) => lines.push(JSON.parse(line)),
   });
 
   diagnostics.record("run-started", { phase: "implementation" });
@@ -59,10 +67,11 @@ test("process diagnostics correlate phase lifecycle events and retain signal and
 });
 
 test("process exit reporter records the actual exit code", () => {
-  const events = [];
+  const events: unknown[] = [];
   const processLike = new EventEmitter();
   installProcessReporters(
-    (event, details) => events.push({ event, details }),
+    (event: string, details?: ProcessEventDetails) =>
+      events.push({ event, details }),
     processLike
   );
 
@@ -74,10 +83,11 @@ test("process exit reporter records the actual exit code", () => {
 });
 
 test("uncaught exception monitor records the failure reason without intercepting it", () => {
-  const events = [];
+  const events: unknown[] = [];
   const processLike = new EventEmitter();
   installProcessReporters(
-    (event, details) => events.push({ event, details }),
+    (event: string, details?: ProcessEventDetails) =>
+      events.push({ event, details }),
     processLike
   );
 
@@ -100,7 +110,7 @@ test("uncaught exception monitor records the failure reason without intercepting
 });
 
 test("a diagnostic write failure is reported without throwing into the run", () => {
-  const errors = [];
+  const errors: string[] = [];
   const diagnostics = createProcessDiagnostics({
     diagnosticsDirectory: "/state/diagnostics/task-16",
     taskId: "task-16",
@@ -108,7 +118,7 @@ test("a diagnostic write failure is reported without throwing into the run", () 
     append: () => {
       throw new Error("disk full");
     },
-    onError: (error) => errors.push(error.message),
+    onError: (error: unknown) => errors.push((error as Error).message),
   });
 
   assert.doesNotThrow(() => diagnostics.record("run-started"));
@@ -116,14 +126,14 @@ test("a diagnostic write failure is reported without throwing into the run", () 
 });
 
 test("process reporters can end one run's exception reporting without changing another run", () => {
-  const events = [];
+  const events: unknown[] = [];
   const processLike = new EventEmitter();
   const stopFirst = installProcessReporters(
-    (event) => events.push(["first", event]),
+    (event: string) => events.push(["first", event]),
     processLike
   );
   installProcessReporters(
-    (event) => events.push(["second", event]),
+    (event: string) => events.push(["second", event]),
     processLike
   );
 
@@ -153,15 +163,15 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
       })
     );
 
-    let markRunnerStarted;
-    const runnerStarted = new Promise((resolve) => {
+    let markRunnerStarted: () => void;
+    const runnerStarted = new Promise<void>((resolve) => {
       markRunnerStarted = resolve;
     });
     const running = main(
       ["run", "--task", taskPath, "--state-dir", stateDirectory],
       {
         createPhaseRunner: async () => ({
-          async run(_phase, { signal }) {
+          async run(_phase: string, { signal }: { signal: AbortSignal }) {
             markRunnerStarted();
             return await new Promise((_resolve, reject) => {
               signal.addEventListener("abort", () => reject(signal.reason), {
@@ -189,13 +199,13 @@ test("the CLI records a handled SIGTERM against the run and its terminal error",
     )
       .trim()
       .split("\n")
-      .map((line) => JSON.parse(line));
+      .map((line) => JSON.parse(line) as LifecycleLine);
     assert.deepEqual(
       events.map(({ event }) => event),
       ["run-started", "signal-received", "run-error", "run-ended"]
     );
-    assert.equal(events[1].signal, "SIGTERM");
-    assert.equal(events.at(-1).exitCode, 1);
+    assert.equal(events[1]!.signal, "SIGTERM");
+    assert.equal(events.at(-1)!.exitCode, 1);
     assert.equal(new Set(events.map(({ runId }) => runId)).size, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
