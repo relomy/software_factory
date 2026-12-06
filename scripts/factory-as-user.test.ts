@@ -28,22 +28,25 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
     `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${record}"\n`,
     { mode: 0o755 }
   );
-  const result = spawnSync("bash", [wrapper, ...args], {
-    env: {
-      PATH: `${bin}:${process.env.PATH}`,
-      FACTORY_USER_HOME: factoryHome,
-      FACTORY_APP_KEY_FILE: "/fixture/app key.pem",
-      FACTORY_APP_CLIENT_ID: "Iv23fixtureclient",
-      FACTORY_APP_SLUG: "fixture-app",
-      ...env,
-    },
-    encoding: "utf8",
-  });
-  const sudoArgs = existsSync(record)
-    ? readFileSync(record, "utf8").trimEnd().split("\n")
-    : undefined;
-  rmSync(root, { recursive: true, force: true });
-  return { ...result, sudoArgs };
+  try {
+    const result = spawnSync("bash", [wrapper, ...args], {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        FACTORY_USER_HOME: factoryHome,
+        FACTORY_APP_KEY_FILE: "/fixture/app key.pem",
+        FACTORY_APP_CLIENT_ID: "Iv23fixtureclient",
+        FACTORY_APP_SLUG: "fixture-app",
+        ...env,
+      },
+      encoding: "utf8",
+    });
+    const sudoArgs = existsSync(record)
+      ? readFileSync(record, "utf8").trimEnd().split("\n")
+      : undefined;
+    return { ...result, sudoArgs };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 const appArgs = [
