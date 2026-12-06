@@ -132,7 +132,7 @@ export async function runUnitTests(
 }
 
 // Fixtures put their repositories under TMPDIR and their writer App keys under HOME.
-// The writer key guard rejects /tmp and /var/tmp (coordinator/writer-access.mjs),
+// The writer key guard rejects /tmp and /var/tmp (coordinator/writer-access.ts),
 // and the checks sandbox mounts /tmp writable, which it refuses to overlap with a
 // source repository. macOS tmpdir() is a per-user /var/folders path, so the root can
 // live there. Linux tmpdir() is /tmp, so the root has to live in the account's real

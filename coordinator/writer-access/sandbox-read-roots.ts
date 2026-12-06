@@ -1,4 +1,4 @@
-// The sandbox read roots a writer credential file must stay outside. Private to `coordinator/writer-access.mjs`,
+// The sandbox read roots a writer credential file must stay outside. Private to `coordinator/writer-access.ts`,
 // which re-exports `isSandboxReadable`.
 import fs, { readdir, realpath } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";

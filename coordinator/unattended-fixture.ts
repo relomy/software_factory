@@ -15,7 +15,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import {
   createScratchRepo,
   git,

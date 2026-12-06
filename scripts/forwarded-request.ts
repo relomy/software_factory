@@ -7,7 +7,7 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openWriterSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
-import { APP_NOT_INSTALLED } from "../coordinator/writer-access.mjs";
+import { APP_NOT_INSTALLED } from "../coordinator/writer-access.ts";
 import {
   createMissingCheckout,
   fetchFailureMessage,
@@ -32,7 +32,7 @@ function requestLabel(repository: string, operation: string) {
   return `agent:${operation}`;
 }
 
-// `operation` names the call in a failure, from the writer session's fixed list (`coordinator/writer-failure.mjs`).
+// `operation` names the call in a failure, from the writer session's fixed list (`coordinator/writer-failure.ts`).
 type RunGh = (
   args: string[],
   options?: { operation: string }

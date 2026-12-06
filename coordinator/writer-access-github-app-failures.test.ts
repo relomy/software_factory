@@ -6,7 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openWriterSession } from "./cli.ts";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import { appFixture } from "./writer-access-fixtures.ts";
 
 for (const [name, options, refusal] of [

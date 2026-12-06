@@ -3,7 +3,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import {
   createExploreGithub as productionExploreGithub,
   runExploreCommand,

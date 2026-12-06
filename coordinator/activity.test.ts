@@ -9,7 +9,7 @@ import test from "node:test";
 import { runTask } from "./engine.ts";
 import { createGhTracker } from "./gh.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import {
   SOURCE,
   coordinatorIdentity,

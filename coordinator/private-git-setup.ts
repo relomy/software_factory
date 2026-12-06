@@ -9,7 +9,7 @@ import {
   lockedGitHubOrigin,
   writeSetupGitConfig,
 } from "./locked-git-origins.ts";
-import { isSandboxReadable } from "./writer-access.mjs";
+import { isSandboxReadable } from "./writer-access.ts";
 
 const slug = new RegExp(`^${githubSlugPattern}$`);
 const consumerOrigin = new RegExp(
