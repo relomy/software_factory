@@ -22,6 +22,24 @@ function fixture(name) {
   );
 }
 
+const totals = "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n";
+
+function writePassingFiles(root, count, { slowFirst = false } = {}) {
+  return Array.from({ length: count }, (_, index) => {
+    const file = join(root, `file-${index}.test.mjs`);
+    const wait = slowFirst && index === 0 ? "await setTimeout(700);" : "";
+    writeFileSync(
+      file,
+      `import { test } from "node:test";\nimport { setTimeout } from "node:timers/promises";\ntest("passes", async () => { ${wait} });\n`
+    );
+    return file;
+  });
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function runFixture(testTimeoutMs, env = process.env, denyPs = false) {
   const childEnv = { ...env };
   delete childEnv.NODE_TEST_CONTEXT;
@@ -62,16 +80,48 @@ test(
       ),
       result.stderr
     );
-    assert.ok(
-      result.stderr.endsWith(
-        `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
+    assert.match(
+      result.stderr,
+      new RegExp(
+        `\\nFinished files, slowest first:\\n  \\d+\\.\\ds  ${escapeRegExp(failure)}\\nUnit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
       ),
       result.stderr
     );
   }
 );
 
-test("a passing run prints only the totals line, with no dot progress", (t) => {
+test("a passing run names the five slowest files, slowest first", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = writePassingFiles(root, 7, { slowFirst: true });
+  // Put the slow file last so the order comes from duration, not argument order.
+  files.push(files.shift());
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(runner), ...files],
+    {
+      env: childEnv,
+      encoding: "utf8",
+      timeout: 60000,
+    }
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const [, line, ...rest] = result.stdout.split("\n");
+  assert.deepEqual(rest, [""]);
+  const entries = line.replace("slowest files: ", "").split(" · ");
+  assert.equal(entries.length, 5, line);
+  assert.match(entries[0], /^\d+\.\ds .*file-0\.test\.mjs$/);
+  const seconds = entries.map((entry) => Number.parseFloat(entry));
+  assert.deepEqual(
+    seconds,
+    [...seconds].sort((a, b) => b - a)
+  );
+});
+
+test("a passing run prints the totals line and one slowest-files line, with no dot progress", (t) => {
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const passing = join(root, "passing.test.mjs");
@@ -88,9 +138,10 @@ test("a passing run prints only the totals line, with no dot progress", (t) => {
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    result.stdout,
-    "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n"
+  assert.ok(result.stdout.startsWith(totals), result.stdout);
+  assert.match(
+    result.stdout.slice(totals.length),
+    /^slowest files: \d+\.\ds [^\n]+\n$/
   );
 });
 
@@ -138,9 +189,10 @@ test("blocks external fetches and dispatches loopback fetches", async () => {
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(
-    result.stdout,
-    "tests 1 · pass 1 · fail 0 · skipped 0 · todo 0\n"
+  assert.ok(result.stdout.startsWith(totals), result.stdout);
+  assert.match(
+    result.stdout.slice(totals.length),
+    /^slowest files: \d+\.\ds [^\n]+\n$/
   );
 });
 
@@ -234,7 +286,7 @@ test("the suite deadline kills the primary process group when ps fails", (t) => 
   assert.equal(result.status, 1);
   assert.ok(
     result.stderr.includes(
-      `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
+      "Unit suite exceeded 2500 ms. Still running: " + hang + " ("
     ),
     result.stderr
   );
@@ -264,9 +316,9 @@ test(
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.ok(
-      result.stderr.endsWith(
-        `Unit suite exceeded 2500 ms. Still running: ${hang}\n`
-      ),
+      new RegExp(
+        `Unit suite exceeded 2500 ms. Still running: ${escapeRegExp(hang)} \\(\\d+\\.\\ds\\)\\n$`
+      ).test(result.stderr),
       result.stderr
     );
     if (isRunning(pid)) await setTimeout(250);
