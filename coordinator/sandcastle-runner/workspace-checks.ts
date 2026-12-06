@@ -20,7 +20,7 @@ interface OpenedWorkspace {
 
 interface Expectation {
   signal: AbortSignal | undefined;
-  expectedHead: string;
+  expectedHead: string | undefined;
   // A reopened run repository's workspace, which is never cleaned, reset or discarded.
   reopened: boolean;
   setupCommands: number;

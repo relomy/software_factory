@@ -46,9 +46,27 @@ type CreateWorktree = (
   options: Parameters<typeof createWorktree>[0]
 ) => Promise<unknown>;
 
-// What the coordinator passes to the runner; the members without `?` are validated below.
+// The task the runner takes. `input` is required: the runner reads it.
+type RunnerTask = {
+  id: string;
+  request?: unknown;
+  // Optional because, with a run repository adopted, the runner seeds from `expectedHead` (the saved state's
+  // `currentHead`), and publication-recovery tasks leave `input.head` unset. With neither `head` nor
+  // `expectedHead`, `workspace-checks.ts` throws; the `origin/<branch>` fallback in `ensureLocalBranch` does not
+  // rescue that.
+  input: { head?: string };
+};
+
+type TaskWithRequest = RunnerTask & { request: string };
+
+function hasNonBlankRequest(task: RunnerTask): task is TaskWithRequest {
+  return typeof task.request === "string" && task.request.trim().length > 0;
+}
+
+// What the coordinator passes to the runner. `readRunnerSettings` validates the required members below; of `task` it
+// checks only `request`.
 export interface Options {
-  task: { id: string; request?: unknown; input?: { head: string } };
+  task: RunnerTask;
   // The run's diff base (coordinator/diff-base.ts), which every sandbox's commands see; none leaves it unset.
   diffBase?: string;
   repositoryPath: string | undefined;
@@ -81,7 +99,7 @@ export interface Options {
 // The settings value, read-only. `sourceRepositoryPath` and `codexHome` are as the options gave them, resolved: the task
 // workspace adopts a run repository in place of the first and replaces the second by its real path when it opens.
 export type RunnerSettings = Readonly<{
-  task: { id: string; request: string; input: { head: string } };
+  task: TaskWithRequest;
   diffBase: string | undefined;
   sourceRepositoryPath: string;
   runtimeDirectory: string;
@@ -149,7 +167,7 @@ export function readRunnerSettings({
   requiresTerminationConfirmation = () => false,
   openSourceGitGuard: openGuard = openSourceGitGuard,
 }: Options) {
-  if (typeof task.request !== "string" || task.request.trim().length === 0) {
+  if (!hasNonBlankRequest(task)) {
     throw new Error("Sandcastle execution requires a non-empty task.request");
   }
   if (
@@ -216,8 +234,7 @@ export function readRunnerSettings({
     sandboxSessionsDir: sessions,
   };
   return Object.freeze({
-    // Validated above (`request`); the other members are as the caller built them.
-    task: task as RunnerSettings["task"],
+    task,
     diffBase,
     sourceRepositoryPath,
     runtimeDirectory: runtime,

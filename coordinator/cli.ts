@@ -205,7 +205,7 @@ const commandUsage = (usage: string) =>
 
 export async function makePhaseRunner(
   options: CliOptions & { exploration?: boolean; runRepository?: unknown },
-  task: { id: string },
+  task: { id: string; input: { head?: string } },
   stateDirectory: string,
   checks: unknown,
   setup: unknown[],
