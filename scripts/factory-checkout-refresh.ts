@@ -1,0 +1,105 @@
+// `node scripts/factory-checkout-refresh.ts <checkout> --writer-app-key-file <path> --writer-app-client-id <id>
+// --writer-app-slug <slug>`: the factory user's own checkout of relomy/software_factory, fast-forwarded to GitHub's
+// `main` before `scripts/factory-as-user.sh` runs a command from it. The factory user has no `gh` login (ADR 0016), so
+// the fetch uses an App installation token minted for software_factory, through the forwarded receiver's writer
+// session and source checkout preparation (`scripts/forwarded-request.ts`). A checkout with local changes, off `main`,
+// with another origin or whose `main` cannot be fast-forwarded is refused and left as it was. Exit code 0 when
+// refreshed, 1 when refused, 2 for a usage error. The token is never printed.
+import { realpathSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
+import { openWriterSession } from "../coordinator/cli.ts";
+import { hostGit } from "../coordinator/host-git.ts";
+import { prepareSourceCheckout } from "./forwarded-request.ts";
+
+export const FACTORY_REPOSITORY = "relomy/software_factory";
+
+const USAGE =
+  "Usage: node scripts/factory-checkout-refresh.ts <checkout> --writer-app-key-file <path> --writer-app-client-id <id> --writer-app-slug <slug>\n";
+const WRITER_FLAGS = [
+  "--writer-app-key-file",
+  "--writer-app-client-id",
+  "--writer-app-slug",
+];
+
+async function refresh(
+  checkout: string,
+  writerArgs: string[],
+  {
+    openSession,
+    prepare,
+  }: {
+    openSession: typeof openWriterSession;
+    prepare: typeof prepareSourceCheckout;
+  }
+) {
+  // The token is minted for the checkout's origin, so check it names software_factory before any mint.
+  if (
+    hostGit(checkout, "remote", "get-url", "origin") !==
+    `https://github.com/${FACTORY_REPOSITORY}.git`
+  )
+    throw new Error(
+      `its origin must be https://github.com/${FACTORY_REPOSITORY}.git`
+    );
+  // The forwarded receiver's session: the App token with read access to the repository's contents.
+  const { access, app } = await openSession(
+    ["explore", "--unattended", "--repo", checkout, ...writerArgs],
+    { forwardedRequest: true }
+  );
+  if (!access || app?.repository !== FACTORY_REPOSITORY)
+    throw new Error(`the App token was not minted for ${FACTORY_REPOSITORY}`);
+  await prepare(FACTORY_REPOSITORY, checkout, access);
+}
+
+export async function runFactoryCheckoutRefresh(
+  args: string[],
+  {
+    openSession = openWriterSession,
+    prepare = prepareSourceCheckout,
+    writeError,
+  }: {
+    openSession?: typeof openWriterSession;
+    prepare?: typeof prepareSourceCheckout;
+    writeError: (text: string) => void;
+  }
+) {
+  const [checkout, ...writerArgs] = args;
+  if (
+    !checkout ||
+    !isAbsolute(checkout) ||
+    writerArgs.length !== WRITER_FLAGS.length * 2 ||
+    WRITER_FLAGS.some((flag) => !writerArgs.includes(flag))
+  ) {
+    writeError(USAGE);
+    return 2;
+  }
+  try {
+    await refresh(checkout, writerArgs, { openSession, prepare });
+  } catch (error) {
+    // The writer session's and the fetch's errors never carry the token; git's merge error names no credential.
+    writeError(
+      `Refused to refresh the factory user's software_factory checkout at ${checkout}: ${error instanceof Error ? error.message : "refresh failed"}\n`
+    );
+    return 1;
+  }
+  return 0;
+}
+
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  runFactoryCheckoutRefresh(process.argv.slice(2), {
+    writeError: (text) => process.stderr.write(text),
+  }).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    () => {
+      process.stderr.write(
+        "Refused to refresh the factory user's software_factory checkout\n"
+      );
+      process.exitCode = 1;
+    }
+  );
+}

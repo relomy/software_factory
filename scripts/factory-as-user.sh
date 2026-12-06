@@ -3,7 +3,9 @@
 #   scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [the command's own arguments...]
 # It resolves the factory user's checkout of <owner/repo>, runs the coordinator from the factory user's
 # checkout of relomy/software_factory through `sudo -u factory`, and always appends the unattended App writer
-# arguments, so a manual run publishes as the App bot. It runs nothing as the operator.
+# arguments, so a manual run publishes as the App bot. Before any command it fast-forwards that software_factory
+# checkout with an App installation token (scripts/factory-checkout-refresh.ts), and runs nothing when the refresh is
+# refused. It runs nothing as the operator.
 # Settings (not credentials), read from the operator's environment: FACTORY_APP_KEY_FILE (the key's path as the
 # factory user sees it), FACTORY_APP_CLIENT_ID and FACTORY_APP_SLUG.
 set -euo pipefail
@@ -37,27 +39,37 @@ checkouts="$factory_home/.local/share/software-factory/checkouts"
 coordinator_dir="$checkouts/relomy/software_factory"
 tool_path=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
-# Run "$@" in the coordinator checkout as the factory user, with a fixed PATH.
-run_as_factory() {
-  exec sudo -n -u factory -H env "PATH=$tool_path" \
+# Run "$@" in the coordinator checkout as the factory user, with a fixed PATH. The script's exit status is the last
+# command's.
+as_factory() {
+  sudo -n -u factory -H env "PATH=$tool_path" \
     sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" "$@"
 }
 
-if [ "$command" = onboard ]; then
-  run_as_factory node scripts/onboard-cli.ts "$repository" "$@"
+if [ "$command" != onboard ]; then
+  for argument in "$@"; do
+    case "$argument" in
+      --repo | --repo=* | --unattended | --writer-app-* | --no-writers)
+        refuse "'$argument' is set by the wrapper and cannot be passed."
+        ;;
+    esac
+  done
 fi
-
-for argument in "$@"; do
-  case "$argument" in
-    --repo | --repo=* | --unattended | --writer-app-* | --no-writers)
-      refuse "'$argument' is set by the wrapper and cannot be passed."
-      ;;
-  esac
-done
 for name in FACTORY_APP_KEY_FILE FACTORY_APP_CLIENT_ID FACTORY_APP_SLUG; do
   [ -n "${!name:-}" ] || refuse "$name is not set."
 done
+app_args=(--writer-app-key-file "$FACTORY_APP_KEY_FILE"
+  --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG")
 
-run_as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
-  --unattended --writer-app-key-file "$FACTORY_APP_KEY_FILE" \
-  --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG"
+# The code below runs from the factory user's checkout, so it must be GitHub's current main.
+if ! as_factory node scripts/factory-checkout-refresh.ts "$coordinator_dir" "${app_args[@]}"; then
+  echo "factory-as-user: the factory user's software_factory checkout was not refreshed; nothing ran." >&2
+  exit 1
+fi
+
+if [ "$command" = onboard ]; then
+  as_factory node scripts/onboard-cli.ts "$repository" "$@"
+else
+  as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
+    --unattended "${app_args[@]}"
+fi
