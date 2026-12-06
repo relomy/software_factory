@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir, userInfo } from "node:os";
 import { join, relative, sep } from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 const reporter = fileURLToPath(
@@ -89,10 +90,18 @@ export async function runUnitTests(
         stdio: ["inherit", "inherit", "inherit", "ipc"],
       }
     );
-    const activeFiles = new Set();
+    const startedAt = new Map();
+    const fileDurations = [];
     runner.on("message", ({ file, active }) => {
-      if (active) activeFiles.add(file);
-      else activeFiles.delete(file);
+      if (active) {
+        startedAt.set(file, performance.now());
+      } else if (startedAt.has(file)) {
+        fileDurations.push({
+          file,
+          ms: performance.now() - startedAt.get(file),
+        });
+        startedAt.delete(file);
+      }
     });
 
     let stopped = false;
@@ -107,11 +116,21 @@ export async function runUnitTests(
     }
 
     deadline = setTimeout(() => {
-      const running = [...activeFiles]
-        .map((file) => relative(process.cwd(), file))
+      const now = performance.now();
+      const running = [...startedAt]
+        .map(
+          ([file, start]) => `${displayPath(file)} (${seconds(now - start)})`
+        )
         .sort();
+      const durations = slowestFirst(fileDurations).map(
+        ({ file, ms }) => `  ${seconds(ms)}  ${displayPath(file)}`
+      );
+      const header =
+        durations.length > 0
+          ? `Finished files, slowest first:\n${durations.join("\n")}\n`
+          : "";
       console.error(
-        `\nUnit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
+        `\n${header}Unit suite exceeded ${suiteTimeoutMs} ms. Still running: ${running.join(", ") || "(no test files reported)"}`
       );
       stop();
     }, suiteTimeoutMs);
@@ -120,6 +139,12 @@ export async function runUnitTests(
     process.once("SIGTERM", stop);
     try {
       const [status] = await once(runner, "close");
+      if (!stopped && fileDurations.length > 0) {
+        const slowest = slowestFirst(fileDurations)
+          .slice(0, SLOWEST_SHOWN)
+          .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
+        console.log(`slowest files: ${slowest.join(" · ")}`);
+      }
       return stopped ? 1 : (status ?? 1);
     } finally {
       process.removeListener("SIGINT", stop);
@@ -129,6 +154,23 @@ export async function runUnitTests(
     clearTimeout(deadline);
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+// Wall time per test file, from the reporter's dequeue and complete messages.
+// A green run names the slowest few; a timeout lists every finished file, so a
+// slow file shows up apart from a loaded host.
+const SLOWEST_SHOWN = 5;
+
+function slowestFirst(fileDurations) {
+  return [...fileDurations].sort((a, b) => b.ms - a.ms);
+}
+
+function seconds(ms) {
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function displayPath(file) {
+  return relative(process.cwd(), file);
 }
 
 // Fixtures put their repositories under TMPDIR and their writer App keys under HOME.
