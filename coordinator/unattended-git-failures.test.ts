@@ -43,6 +43,7 @@ const {spawnSync} = require('node:child_process');
 const args = process.argv.slice(2);
 if (['push', 'ls-remote'].includes(args[0])) {
   require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'called\\n');
+  console.error('Authorization: Bearer synthetic-writer-canary https://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.error('Authorization: Bearer synthetic-writer-canary\\nhttps://user:password@github.com/diagnostic-canary /Users/diagnostic-canary/operator');
   console.log(process.env.GIT_CONFIG_VALUE_2 + ' diagnostic-canary stdout');
   ${termination};
