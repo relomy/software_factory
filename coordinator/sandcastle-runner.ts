@@ -172,7 +172,7 @@ export class SandcastlePhaseRunner {
       cacheDirectory: this.#settings.cacheDirectory,
       diagnosticsDirectory: this.diagnosticsDirectory,
       validateOnly,
-    } as Parameters<typeof readClaudeToken>[0]);
+    });
   }
 
   async nativeFailure(

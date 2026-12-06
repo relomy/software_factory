@@ -49,7 +49,7 @@ export async function assertNoApiKeysInSandcastleEnv(
   }
 }
 
-export interface ReadClaudeTokenOptions {
+interface ReadClaudeTokenOptions {
   claudeTokenFile?: string;
   sourceRepositoryPath?: string;
   runRepositorySourcePath?: string;
