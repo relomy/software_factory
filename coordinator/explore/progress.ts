@@ -1,12 +1,11 @@
 // The shared context of an Explore run's lifecycle: the locals that the investigation, the failure handler and the
 // finalization read, and the progress holder that the investigation writes and the other two read afterwards. Types
 // only, apart from `createProgress`. Private to `coordinator/explore.ts`.
+import type {
+  ActiveWriterIdentity,
+  WriterIdentity,
+} from "../writer-session.ts";
 import type { createExplorePersistence } from "./persistence.ts";
-
-interface WriterIdentity {
-  mode: string;
-  login?: string | null;
-}
 
 export interface ExploreRunRepository {
   status?: string;
@@ -86,7 +85,7 @@ export interface ExploreComment {
 }
 
 export interface ExploreGithub {
-  identity?: WriterIdentity | null;
+  identity?: ActiveWriterIdentity | null;
   getIssue: (issue: number) => Promise<ExploreIssue>;
   listComments: (issue: number) => Promise<ExploreComment[]>;
   createComment: (

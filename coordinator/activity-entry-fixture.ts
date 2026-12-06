@@ -188,7 +188,7 @@ export function dependencies({
       built.push(request);
       return {
         tracker,
-        identity: { mode: "gh-fallback", login: "operator" },
+        identity: { mode: "gh-fallback", login: "operator" } as const,
       };
     },
     createWriters: async () => {

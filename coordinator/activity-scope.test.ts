@@ -189,7 +189,7 @@ test("the saved writer identity stays in state and a skipped run's output identi
   withDirectories(async ({ state }) => {
     const tracker = fakeTracker();
     const { activity } = activityFor(state, tracker);
-    const writerIdentity = { mode: "gh-fallback", login: "operator" };
+    const writerIdentity = { mode: "gh-fallback", login: "operator" } as const;
     await run("human-review", state, { activity, writerIdentity });
     const saved = await savedRecord(state, "activity-task");
     assert.deepEqual(saved.writerIdentity, writerIdentity);

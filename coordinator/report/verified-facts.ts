@@ -3,12 +3,10 @@
 // each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.mjs";
-
-/** The identity the run's GitHub writes used, as the run recorded it. */
-interface WriterIdentity {
-  mode: string;
-  login?: string | null;
-}
+import {
+  parseSavedWriterIdentity,
+  type WriterIdentity,
+} from "../writer-session.ts";
 
 /** A recorded phase, as far as this section reads it. */
 interface VerifiedFactsEntry {
@@ -49,7 +47,8 @@ interface CheckAttempt {
 
 /** The fields of the ended run this section reads. */
 interface VerifiedFactsState {
-  writerIdentity?: WriterIdentity | null;
+  /** The identity the run's GitHub writes used, as the run recorded it: any JSON value, read by the saved parser. */
+  writerIdentity?: unknown;
   startingCommit?: string;
   currentHead?: string;
   executionConfig?: { runner?: string; branch?: string } | null;
@@ -218,13 +217,32 @@ function unknownReasonText(
   }
 }
 
-function describeWriterIdentity({ mode, login }: WriterIdentity) {
-  if (mode === "none")
-    return "Writer identity: none (--no-writers; no GitHub writes were made)";
-  if (mode === "github-app")
-    return `Writer identity: GitHub App installation token (bot login: ${login})`;
-  const gh = login ? `gh login: ${login}` : "gh login not resolved";
-  if (mode === "explicit-credential")
-    return `Writer identity: explicit scoped credential (${gh})`;
-  return `Writer identity: gh fallback (${login ? "current " : ""}${gh})`;
+function describeWriterIdentity(saved: unknown) {
+  const identity = parseSavedWriterIdentity(saved);
+  if (identity === "unrecognised")
+    return "Writer identity: unrecognised writer identity";
+  return describeKnownWriterIdentity(identity);
+}
+
+function describeKnownWriterIdentity(identity: WriterIdentity) {
+  switch (identity.mode) {
+    case "none":
+      return "Writer identity: none (--no-writers; no GitHub writes were made)";
+    case "github-app":
+      return `Writer identity: GitHub App installation token (bot login: ${identity.login})`;
+    case "explicit-credential":
+      return `Writer identity: explicit scoped credential (${ghLogin(identity.login)})`;
+    case "gh-fallback":
+      return `Writer identity: gh fallback (${identity.login ? "current " : ""}${ghLogin(identity.login)})`;
+    default: {
+      const unhandled: never = identity;
+      throw new Error(
+        `Unhandled writer identity: ${JSON.stringify(unhandled)}`
+      );
+    }
+  }
+}
+
+function ghLogin(login: string | null) {
+  return login ? `gh login: ${login}` : "gh login not resolved";
 }

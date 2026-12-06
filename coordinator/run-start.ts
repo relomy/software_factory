@@ -2,6 +2,7 @@
 // target, the writer identity, and the starting commit or the reviewed pull request. `runTask` calls it where this code was
 // written, under its lease and cleanup.
 import { persist } from "./run-persistence.ts";
+import type { WriterIdentity } from "./writer-session.ts";
 import {
   linkDiagnostics,
   reportRecoveries,
@@ -26,7 +27,7 @@ export interface SeedOptions {
   retryEnded?: boolean;
   resumePublication?: boolean;
   diagnosticsRunId?: string;
-  writerIdentity?: { mode: unknown; login?: string | null };
+  writerIdentity?: WriterIdentity;
   reviewPullRequest?: ReviewedPullRequest;
 }
 
@@ -65,7 +66,8 @@ export async function seedRun(
     // `none` (--no-writers) is recorded explicitly rather than left absent.
     state.writerIdentity = {
       mode: writerIdentity.mode,
-      login: writerIdentity.login ?? null,
+      login:
+        writerIdentity.mode === "none" ? null : (writerIdentity.login ?? null),
     };
     await persist(statePath, state);
   }

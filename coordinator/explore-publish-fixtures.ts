@@ -1,6 +1,7 @@
 import type { TestContext } from "node:test";
 import { join } from "node:path";
 import type { MainDependencies } from "./cli-dependencies.ts";
+import type { ActiveWriterIdentity } from "./writer-session.ts";
 import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
 
 interface FixtureComment {
@@ -11,7 +12,7 @@ interface FixtureComment {
 interface SavedExploreRun {
   runId: string;
   report: string;
-  writerIdentity: { mode: string; login: string };
+  writerIdentity: ActiveWriterIdentity;
   executionConfig?: unknown;
   cleanupError: string;
   terminationReason: string;
@@ -28,7 +29,7 @@ interface ExploreFixture {
   args: string[];
   dependencies: MainDependencies;
   github: {
-    identity: { mode: string; login: string };
+    identity: ActiveWriterIdentity;
     getIssue: () => Promise<{
       number: number;
       title: string;

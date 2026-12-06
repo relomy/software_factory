@@ -4,6 +4,7 @@
 import type { TestContext } from "node:test";
 import type { MainDependencies } from "./cli-dependencies.ts";
 import type { createExploreGithub } from "./explore.ts";
+import type { ActiveWriterIdentity } from "./writer-session.ts";
 import { exploreFixture as untypedExploreFixture } from "./fixtures/explore.mjs";
 import { fields, list, text } from "./shape-parsers.ts";
 
@@ -11,7 +12,7 @@ import { fields, list, text } from "./shape-parsers.ts";
 // because the tests deliberately return malformed values (a missing issue, a comment without an id). The fake has no
 // `getReference`; a test that reads linked references adds one.
 export interface FixtureGithub {
-  identity: { mode: string; login: string | null };
+  identity: ActiveWriterIdentity;
   getIssue: (issue: number) => Promise<unknown>;
   listComments: (issue: number) => Promise<unknown[]>;
   createComment: (issue: number, body: string) => Promise<unknown>;

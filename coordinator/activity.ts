@@ -26,8 +26,8 @@ import {
   synchronizeActivity,
   type MadeTracker,
   type SavedDiagnostic,
-  type WriterIdentity,
 } from "./activity/synchronisation.ts";
+import type { WriterIdentity } from "./writer-session.ts";
 
 export {
   assertSourceAssociation,

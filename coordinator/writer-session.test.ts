@@ -5,6 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { main } from "./cli.ts";
 import { openWriterSession } from "./writer-session.ts";
 import { appFixture } from "./writer-session-fixtures.ts";
 
@@ -157,4 +158,29 @@ test("a blank FACTORY_WRITER_TOKEN is no token: the session is the gh fallback",
   });
   assert.equal(session.mode, "gh-fallback");
   assert.deepEqual(session.secrets(), []);
+});
+
+const REFUSAL = /--unattended cannot be combined with --no-writers/u;
+
+test("opening a session refuses --unattended --no-writers with the App flags before any gh call or fetch to the App", async (t) => {
+  const f = await appFixture(t);
+  await assert.rejects(
+    f.access([...f.request("run"), "--no-writers"]),
+    REFUSAL
+  );
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.app.requests.length, 0);
+});
+
+test("the CLI refuses run --implement-from-main --no-writers --unattended with the App flags before any gh call or fetch to the App", async (t) => {
+  const f = await appFixture(t);
+  await assert.rejects(
+    main([...f.request("run"), "--implement-from-main", "--no-writers"], {
+      gh: f.gh,
+      fetch: f.app.fetch,
+    }),
+    REFUSAL
+  );
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.app.requests.length, 0);
 });
