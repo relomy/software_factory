@@ -10,6 +10,7 @@ import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
 import { RUN_UUID, TASK_ID } from "./execution-run.ts";
 import { retryReportLines } from "./retry-text.ts";
+import type { RetriedRecord } from "./retry-text.ts";
 import { appendRunReportSummary } from "./run-report-summary.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
 import {
@@ -22,7 +23,60 @@ import { appendVerifiedFacts } from "./report/verified-facts.ts";
 
 export { REPORT_MARKER_PREFIX, reportMarker, createIssueReporter };
 
-function reportRunId(state) {
+/** Where a run's report goes: kept in state, or published to an issue through the injected reporter. */
+export interface ReportTarget {
+  local?: boolean;
+  issue: unknown;
+  reporter: ReturnType<typeof createIssueReporter>;
+}
+
+type StatusState = Parameters<typeof appendStatusExplanation>[1];
+type FactsState = Parameters<typeof appendVerifiedFacts>[1];
+
+/** A recorded phase: what each section reads of it, and what the report reads itself. */
+type ReportEntry = NonNullable<StatusState["history"]>[number] &
+  NonNullable<FactsState["history"]>[number] & {
+    error?: string;
+    continuation?: { kind: string; reason: string };
+    modelObservations?: unknown[];
+  };
+
+/** The fields of the ended run the report reads itself; its sections read the rest. */
+interface ReportFields {
+  taskId: string;
+  diagnosticsRunIds?: unknown[];
+  events?: { type?: string; base?: string; commit?: string; runId?: unknown }[];
+  publicationNeedsAttention?: boolean;
+  implementationReport?: {
+    choices?: string[];
+    diffSummary?: string | null;
+    summary?: string | null;
+    edited?: boolean;
+  } | null;
+  executionConfig?: {
+    modelSelection?: { provider: string; model: string };
+  } | null;
+  history?: ReportEntry[];
+  sourceGitChanges?: string[];
+  sourceGitDiff?: { path: string; lines: number };
+  sourceGitInformational?: string[];
+  sandboxHooks?: { outcome: string; [detail: string]: unknown } | null;
+  sandcastleIgnore?: { outcome: string; [detail: string]: unknown } | null;
+  findings?: string[];
+}
+
+/** An ended run: a retried record saves `retryOf` and `runNumber` together. */
+export type RunReportState = Omit<
+  StatusState &
+    FactsState &
+    Parameters<typeof appendRunReportSummary>[2] &
+    ReportFields,
+  "history" | "events"
+> &
+  ReportFields &
+  ({ retryOf?: null } | Omit<RetriedRecord, "events">);
+
+function reportRunId(state: RunReportState) {
   if (!state.retryOf) return undefined;
   // Recovery links its own diagnostics after the retry's initial execution.
   const ids = Array.isArray(state.diagnosticsRunIds)
@@ -46,7 +100,13 @@ function reportRunId(state) {
 }
 
 // Publishes at most one report for an ended run; failures are recorded, never thrown.
-export async function reportRun({ report, state }) {
+export async function reportRun({
+  report,
+  state,
+}: {
+  report: ReportTarget;
+  state: RunReportState;
+}) {
   try {
     const runId = reportRunId(state);
     const body = renderRunReport(state, reportMarker(state.taskId, runId));
@@ -69,11 +129,11 @@ export async function reportRun({ report, state }) {
   }
 }
 
-export function buildRunReport(state) {
+export function buildRunReport(state: RunReportState) {
   return renderRunReport(state, reportMarker(state.taskId, reportRunId(state)));
 }
 
-function renderRunReport(state, marker) {
+function renderRunReport(state: RunReportState, marker: string) {
   const outcome = readRunOutcome(state);
   if (state.publicationNeedsAttention && outcome.status !== "human-review")
     return [
@@ -96,7 +156,7 @@ function renderRunReport(state, marker) {
     ...(state.executionConfig?.modelSelection
       ? [
           `Requested model: ${state.executionConfig.modelSelection.provider} / ${state.executionConfig.modelSelection.model}`,
-          `Resolved model observations: ${JSON.stringify((state.history ?? []).some((entry) => entry.modelObservations?.length) ? state.history.flatMap((entry) => entry.modelObservations ?? []) : "unknown")}`,
+          `Resolved model observations: ${JSON.stringify((state.history ?? []).some((entry) => entry.modelObservations?.length) ? state.history!.flatMap((entry) => entry.modelObservations ?? []) : "unknown")}`,
           "",
         ]
       : []),
@@ -170,7 +230,7 @@ function renderRunReport(state, marker) {
 }
 
 // What the model's first turn lacked: no block at all, or a block whose content could not be used.
-function continuationCause(kind) {
+function continuationCause(kind: string) {
   return kind === "invalid"
     ? "its <factory-result> block could not be used"
     : "its turn had no <factory-result> block";

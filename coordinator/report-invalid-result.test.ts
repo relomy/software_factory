@@ -3,7 +3,8 @@
 // Pure `buildRunReport` calls on recorded states.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import { invalidResultState } from "./report-fixtures.ts";
 
 test("the report words a needs-human end by its reason kind", () => {
@@ -82,8 +83,8 @@ test("a needs-human end with a reason kind the report does not know gets neutral
     taskId: "kind-task",
     status: "needs-human",
     events: [],
-    reasonKind: "hand-edited-kind",
-  });
+    reasonKind: "hand-edited-kind" as string,
+  } as RunReportState);
   assert.match(body, /This run stopped and needs a human\./);
   assert.doesNotMatch(body, /product question/i);
 });
@@ -97,9 +98,12 @@ test("a question record saved before ends kept their own blocker reads the imple
     questions: ["Which format?"],
     implementationReport: { blocker: "Implementation blocker." },
   };
-  assert.match(buildRunReport(base), /Blocker: Implementation blocker\./);
+  assert.match(
+    buildRunReport(base as RunReportState),
+    /Blocker: Implementation blocker\./
+  );
   assert.doesNotMatch(
-    buildRunReport({ ...base, blocker: null }),
+    buildRunReport({ ...base, blocker: null } as RunReportState),
     /Implementation blocker/
   );
 });
@@ -127,7 +131,7 @@ test("a continuation line says what the model's turn lacked and quotes the actua
       kind: "missing",
       reason: "Agent output contained no <factory-result> block",
       evidence: [],
-    })
+    }) as RunReportState
   );
   assert.match(
     missing,
@@ -136,7 +140,7 @@ test("a continuation line says what the model's turn lacked and quotes the actua
   const reason =
     "Unexpected non-whitespace character after JSON at position 2674 (line 2 column 2674)";
   const invalid = buildRunReport(
-    phases({ kind: "invalid", reason, evidence: [] })
+    phases({ kind: "invalid", reason, evidence: [] }) as RunReportState
   );
   assert.match(
     invalid,

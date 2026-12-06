@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { reviewMarker } from "./publication.ts";
-import { reportMarker } from "./report.mjs";
+import { reportMarker } from "./report.ts";
 import {
   edited,
   prBody,

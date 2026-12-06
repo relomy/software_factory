@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findByMarker } from "./markers.ts";
-import { reportMarker } from "./report.mjs";
+import { reportMarker } from "./report.ts";
 import { unparsedReviewMarker } from "./publication.ts";
 import { text } from "./shape-parsers.ts";
 import {

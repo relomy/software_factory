@@ -306,11 +306,8 @@
   "coordinator/reason-kind.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/report-marker.test.ts": {
-    "typescript(no-unsafe-member-access)": 4
-  },
-  "coordinator/report.mjs": {
-    "typescript-only": 1
+  "coordinator/report.ts": {
+    "typescript(no-unsafe-argument)": 2
   },
   "coordinator/resolved-model-observation.ts": {
     "typescript(no-unsafe-assignment)": 1,
@@ -350,10 +347,6 @@
     "typescript(no-unsafe-argument)": 2,
     "typescript(no-unsafe-assignment)": 3,
     "typescript(no-unsafe-member-access)": 6
-  },
-  "coordinator/run-outcome.ts": {
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/run-persistence.ts": {
     "typescript(no-unsafe-argument)": 3,
@@ -547,19 +540,12 @@
   "scripts/pr-issue-references.test.mjs": {
     "typescript-only": 1
   },
-  "scripts/ratchet-count-cli.test.ts": {
-    "typescript(no-unsafe-member-access)": 1
-  },
-  "scripts/ratchet-count-rules.test.ts": {
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 2
-  },
   "scripts/ratchet-new-entries-cli.test.ts": {
     "quality(no-object-parameters)": 1
   },
   "scripts/ratchet-transfer.test.ts": {
     "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-member-access)": 6,
+    "typescript(no-unsafe-member-access)": 4,
     "typescript(no-unsafe-return)": 1
   },
   "scripts/ratchet-typescript.test.ts": {

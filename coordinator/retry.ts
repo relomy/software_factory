@@ -4,7 +4,7 @@ import {
 } from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
-import { REPORT_MARKER_PREFIX } from "./report.mjs";
+import { REPORT_MARKER_PREFIX } from "./report.ts";
 import { isHumanStop } from "./reason-kind.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { OutcomeRefusal, RetryBasis } from "./run-outcome-read.ts";

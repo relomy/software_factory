@@ -2,8 +2,10 @@
 // and a failure whose attribution is unknown. Pure `buildRunReport` calls on recorded states.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import { HEAD, NEXT } from "./report-fixtures.ts";
+import type { ChecksFailedRun } from "./report-fixtures.ts";
 
 test("contradictory model counts remain unverified beside the recorded passing check", () => {
   const summary = "Sandbox suite reported 3 errors; checks failed.";
@@ -12,7 +14,7 @@ test("contradictory model counts remain unverified beside the recorded passing c
     status: "human-review",
     implementationReport: { summary },
     checkAttempts: [{ result: "passed", head: NEXT }],
-  });
+  } as RunReportState);
   const label = "Implementation summary (model-reported, unverified)";
   assert.ok(body.includes(`${label}\n\n${summary}`));
   assert.ok(body.split("\n").includes(`- Checks passed for commit ${NEXT}`));
@@ -116,7 +118,10 @@ test("a numbered check without a predecessor reports its attempt number", () => 
 });
 
 // A checks-failed state whose only failure is unknown for the given reason, as the engine records it.
-function unknownState(reason: string | undefined, evidence: unknown) {
+function unknownState(
+  reason: string | undefined,
+  evidence: unknown
+): ChecksFailedRun {
   return {
     taskId: "unknown-task",
     status: "checks-failed",
@@ -163,7 +168,9 @@ test("an unknown failure is reported in plain words with its reason and evidence
     ],
   ];
   for (const [reason, evidence, line] of expected) {
-    const body = buildRunReport(unknownState(reason, evidence));
+    const body = buildRunReport(
+      unknownState(reason, evidence) as RunReportState
+    );
     assert.ok(body.includes(line), `${reason}: ${line}\n${body}`);
     assert.doesNotMatch(body, /Main is already red|main is red/i);
     assert.doesNotMatch(body, /verified by re-running/);
@@ -174,7 +181,7 @@ test("a recorded unknown attribution without a reason still reports as unknown",
   const state = unknownState(undefined, undefined);
   delete state.checkAttempts[0]!.attribution[0]!.reason;
   delete state.checkAttempts[0]!.attribution[0]!.evidence;
-  const body = buildRunReport(state);
+  const body = buildRunReport(state as RunReportState);
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
 });
 
@@ -182,7 +189,9 @@ test("a recorded unknown attribution without a reason still reports as unknown",
 // no reason.
 test("a recorded baseline-question reason reports as unknown with no reason", () => {
   const body = buildRunReport(
-    unknownState("baseline-question", { commit: "1".repeat(40) })
+    unknownState("baseline-question", {
+      commit: "1".repeat(40),
+    }) as RunReportState
   );
   assert.match(body, /- Failing check check-02: unknown at commit 3{40}$/m);
   assert.doesNotMatch(body, /asked a question/u);

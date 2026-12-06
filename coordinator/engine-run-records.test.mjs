@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 import { task, coordinatorIdentity } from "./engine-fixtures.ts";
 
 test("the Sandcastle ignore outcome is recorded in state", async () => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 
 test("workflow publication refusal reports passing checks, retained commit and manual publishing steps", () => {
   const commit = "a".repeat(40);
@@ -13,7 +14,7 @@ test("workflow publication refusal reports passing checks, retained commit and m
     startingCommit: "b".repeat(40),
     runRepository: { repositoryPath: "/runs/workflow-task.git" },
     checkAttempts: [{ attempt: 1, head: commit, result: "passed" }],
-  });
+  } as RunReportState);
   assert.match(body, /checks passed/);
   assert.match(body, /\.github\/workflows[\s\S]*GitHub App cannot write/);
   assert.match(body, new RegExp(`refs/factory/publication/${commit}`));

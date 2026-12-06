@@ -1,6 +1,6 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
 // question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
-// to `coordinator/report.mjs`.
+// to `coordinator/report.ts`.
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
 import {

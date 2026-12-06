@@ -6,7 +6,8 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import {
   commit,
   environment,
@@ -55,7 +56,7 @@ for (const [name, text, error] of [
       assert.equal(state.currentHead, implemented);
       assert.deepEqual(events, []);
 
-      const report = buildRunReport(state);
+      const report = buildRunReport(state as RunReportState);
       assert.match(
         report,
         /The pull request title or body the implementation returned was missing or unusable\./u
@@ -100,7 +101,7 @@ test("the report words invalid PR text by the saved phase, and a record without 
     ...base,
     reasonPhase: "implementation",
     history: review,
-  });
+  } as RunReportState);
   assert.match(fromImplementation, implementationWording);
   assert.doesNotMatch(fromImplementation, /reviewer's commit/u);
 
@@ -108,11 +109,14 @@ test("the report words invalid PR text by the saved phase, and a record without 
     ...base,
     reasonPhase: "review",
     history: implementation,
-  });
+  } as RunReportState);
   assert.match(fromReview, reviewerWording);
   assert.doesNotMatch(fromReview, /implementation returned/u);
 
-  const older = buildRunReport({ ...base, history: implementation });
+  const older = buildRunReport({
+    ...base,
+    history: implementation,
+  } as RunReportState);
   assert.match(older, reviewerWording);
   assert.doesNotMatch(older, /implementation returned/u);
 });

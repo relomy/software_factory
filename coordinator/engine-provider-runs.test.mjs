@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { selectedTask } from "./model-selection-fixtures.ts";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 for (const provider of ["codex", "claude"])

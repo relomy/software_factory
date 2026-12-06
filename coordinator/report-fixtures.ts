@@ -1,9 +1,10 @@
 // Shared fixtures of the `report*.test.ts` files: a coordinator identity, heads, a task, a fake tracker client, the
-// report options, a fake engine runner, a temporary state directory and an invalid-result run. Not a test file.
+// report options, a fake engine runner, a temporary state directory, an invalid-result run and a checks-failed run.
+// Not a test file.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createIssueReporter } from "./report.mjs";
+import { createIssueReporter } from "./report.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 
@@ -14,7 +15,7 @@ export interface Comment {
 type Call = [kind: string, issue: number, id?: number];
 // A phase override of a fake runner: what the phase returns, or throws, for the context the engine passed.
 export type PhaseFake = (context: PhaseContext) => unknown;
-// `report.mjs` is untyped, so TypeScript reads the reporter's options from its `= {}` default.
+// The reporter's options, read from the parameter of `createIssueReporter`.
 export type ReporterOptions = Parameters<typeof createIssueReporter>[0];
 
 // What the report tests read of the saved run `runTask` returns, which the engine types as `{}`.
@@ -28,6 +29,42 @@ export interface ReportRun {
   implementationReport?: { blocker?: string; diffSummary?: string };
   checkAttempts?: { result: string }[];
   writerIdentity?: { mode: string };
+}
+
+// A failing check of a checks-failed attempt and where it came from: the recorded attribution, its reason and the
+// evidence the engine recorded for it. The evidence is `unknown` because its shape depends on the reason: a
+// `{ commit }` for some, `{ command, exitCode }` or `{ command, timedOutAfterMs }` for setup failures.
+export interface CheckAttribution {
+  check: string;
+  attribution: string;
+  reason?: string;
+  evidence?: unknown;
+}
+
+// The checks run on the starting commit: its commit and, when recorded, the findings that name its failures.
+export interface BaselineChecks {
+  commit: string;
+  findings?: string[];
+}
+
+// The saved checks-failed run the report tests build: each attempt's failing checks and where each came from, and the
+// baseline on the starting commit. Optional fields are the ones a test omits or deletes.
+export interface ChecksFailedRun {
+  taskId: string;
+  status: string;
+  startingCommit: string;
+  currentHead: string;
+  checkAttempts: {
+    // Optional and set by no `ChecksFailedRun` value: kept only so the tests' `as RunReportState` casts compile, because the
+    // report's CheckAttempt (`report/verified-facts.ts`) declares `attempt` required.
+    attempt?: number;
+    head: string;
+    result: string;
+    attribution: CheckAttribution[];
+  }[];
+  baselineChecks: BaselineChecks;
+  history: unknown[];
+  publication?: { branch: string };
 }
 
 // The saved run `invalidResultState` builds; tests change its check attempts and its history entry.

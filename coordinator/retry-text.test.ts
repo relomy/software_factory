@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { retryReportLines } from "./retry-text.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 
 const state = {
   taskId: "task",
@@ -115,7 +116,7 @@ test("a retry of a checks-failed run names its basis; another status names only 
 });
 
 test("retry lines lead the report without including archived model text", () => {
-  const body = buildRunReport(state);
+  const body = buildRunReport(state as RunReportState);
   assert.match(body, /Retry of run/);
   assert.match(body, /Run 2 of 3/);
   assert.ok(body.indexOf("Retry of run") < body.indexOf("## Factory run"));

@@ -3,7 +3,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGhTracker } from "./gh.ts";
-import { reportMarker } from "./report.mjs";
+import { reportMarker } from "./report.ts";
 import {
   notifyFinalChecksFailed,
   postUnparsedReview,

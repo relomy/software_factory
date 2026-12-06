@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
 // Out of scope of #623: a separate split spec covers these and their tests.
-export const OUT_OF_SCOPE = ["coordinator/report.mjs"];
+export const OUT_OF_SCOPE: readonly string[] = [];
 
 // #623 leaves files over this many estimated tokens for a later decision. The
 // lint budget is 5,000 (`ts-standard/max-llm-tokens`); typing grew converted

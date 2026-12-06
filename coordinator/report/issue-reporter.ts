@@ -1,5 +1,5 @@
 // The fail-closed issue writer: one marked report comment per run, reconciled by its marker, written through an
-// injected tracker client already bound to its repository and credential. Private to `coordinator/report.mjs`.
+// injected tracker client already bound to its repository and credential. Private to `coordinator/report.ts`.
 import { requireWriterCredential } from "../credential.ts";
 import { findByMarker } from "../markers.ts";
 

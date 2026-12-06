@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { createIssueReporter, reportMarker } from "./report.mjs";
+import { createIssueReporter, reportMarker } from "./report.ts";
 import {
   coordinatorIdentity,
   fakeClient,

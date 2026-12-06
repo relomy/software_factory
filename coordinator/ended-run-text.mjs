@@ -1,4 +1,4 @@
-// Text about an ended run that both the CLI summary (cli-output.ts) and the issue report (report.mjs) print, in one
+// Text about an ended run that both the CLI summary (cli-output.ts) and the issue report (report.ts) print, in one
 // place so neither depends on the other.
 import { readRunOutcome } from "./run-outcome-read.ts";
 
