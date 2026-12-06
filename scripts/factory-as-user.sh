@@ -62,7 +62,12 @@ app_args=(--writer-app-key-file "$FACTORY_APP_KEY_FILE"
   --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG")
 
 # A checkout cloned before the refresh existed cannot refresh itself: refuse with the one-time fix, not a module error.
-if ! as_factory test -f scripts/factory-checkout-refresh.ts; then
+# The probe always exits 0, so a failure here is sudo or the checkout directory, not a missing script.
+if ! script=$(as_factory sh -c 'if [ -f "$1" ]; then echo present; else echo absent; fi' sh scripts/factory-checkout-refresh.ts); then
+  echo "factory-as-user: could not run as the factory user in $coordinator_dir (sudo -n -u factory failed, or the checkout is missing); nothing ran." >&2
+  exit 1
+fi
+if [ "$script" != present ]; then
   echo "factory-as-user: the factory user's software_factory checkout at $coordinator_dir has no scripts/factory-checkout-refresh.ts; update it once by hand (see coordinator/README.md, Run as the factory user); nothing ran." >&2
   exit 1
 fi

@@ -1,14 +1,14 @@
 // `node scripts/factory-checkout-refresh.ts <checkout> --writer-app-key-file <path> --writer-app-client-id <id>
 // --writer-app-slug <slug>`: the factory user's own checkout of relomy/software_factory, fast-forwarded to GitHub's
 // `main` before `scripts/factory-as-user.sh` runs a command from it. The factory user has no `gh` login (ADR 0016), so
-// the fetch uses an App installation token minted for software_factory, through the forwarded receiver's writer
-// session and source checkout preparation (`scripts/forwarded-request.ts`). A checkout with local changes, off `main`,
+// the fetch uses an App installation token minted for software_factory with Contents read only (`openRefreshSession`),
+// through the forwarded receiver's source checkout preparation (`scripts/forwarded-request.ts`). A checkout with local changes, off `main`,
 // with another origin or whose `main` cannot be fast-forwarded is refused and left as it was. Exit code 0 when
 // refreshed, 1 when refused, 2 for a usage error. The token is never printed.
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openWriterSession } from "../coordinator/cli.ts";
+import { openRefreshSession } from "../coordinator/cli.ts";
 import { hostGit } from "../coordinator/host-git.ts";
 import { prepareSourceCheckout } from "./forwarded-request.ts";
 
@@ -31,7 +31,7 @@ async function refresh(
     prepare,
   }: {
     git: typeof hostGit;
-    openSession: typeof openWriterSession;
+    openSession: typeof openRefreshSession;
     prepare: typeof prepareSourceCheckout;
   }
 ) {
@@ -43,12 +43,13 @@ async function refresh(
     throw new Error(
       `its origin must be https://github.com/${FACTORY_REPOSITORY}.git`
     );
-  // The forwarded receiver's session with the `refresh` operation's permissions: the App token's only permission is
-  // `contents: read` (plus the implied metadata read), enough to fetch.
-  const { access, app } = await openSession(
-    ["refresh", "--unattended", "--repo", checkout, ...writerArgs],
-    { forwardedRequest: true }
-  );
+  // The refresh's own session: the App token's only permission is `contents: read` (plus the implied metadata read),
+  // enough to fetch.
+  const { access, app } = await openSession([
+    "--repo",
+    checkout,
+    ...writerArgs,
+  ]);
   if (!access || app?.repository !== FACTORY_REPOSITORY)
     throw new Error(`the App token was not minted for ${FACTORY_REPOSITORY}`);
   await prepare(FACTORY_REPOSITORY, checkout, access);
@@ -58,12 +59,12 @@ export async function runFactoryCheckoutRefresh(
   args: string[],
   {
     git = hostGit,
-    openSession = openWriterSession,
+    openSession = openRefreshSession,
     prepare = prepareSourceCheckout,
     writeError,
   }: {
     git?: typeof hostGit;
-    openSession?: typeof openWriterSession;
+    openSession?: typeof openRefreshSession;
     prepare?: typeof prepareSourceCheckout;
     writeError: (text: string) => void;
   }

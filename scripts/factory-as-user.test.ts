@@ -19,8 +19,8 @@ const factoryHome = "/fixture-factory-home";
 const factoryRoot = `${factoryHome}/.local/share/software-factory/checkouts`;
 
 // Every `sudo` call is recorded, one argument per line after a marker. The stub stands in for the refresh too:
-// FAKE_REFRESH_STATUS and FAKE_REFRESH_MESSAGE make it refuse as the real refresh does, and FAKE_SCRIPT_STATUS fails the
-// check that the refresh script exists.
+// FAKE_REFRESH_STATUS and FAKE_REFRESH_MESSAGE make it refuse as the real refresh does, FAKE_SCRIPT=absent makes the refresh script missing, and
+// FAKE_SCRIPT_STATUS fails the sudo call that looks for it.
 function run(args: string[], env: NodeJS.ProcessEnv = {}) {
   const root = mkdtempSync(join(tmpdir(), "factory-as-user-"));
   const bin = join(root, "bin");
@@ -31,8 +31,9 @@ function run(args: string[], env: NodeJS.ProcessEnv = {}) {
     `#!/bin/sh
 { echo '--call--'; for a in "$@"; do printf '%s\\n' "$a"; done; } >> "${record}"
 case " $* " in
-  *" test -f scripts/factory-checkout-refresh.ts "*)
-    exit "\${FAKE_SCRIPT_STATUS:-0}" ;;
+  *"echo present"*)
+    [ "\${FAKE_SCRIPT_STATUS:-0}" = 0 ] || { echo "sudo: a password is required" >&2; exit "$FAKE_SCRIPT_STATUS"; }
+    echo "\${FAKE_SCRIPT:-present}"; exit 0 ;;
   *" scripts/factory-checkout-refresh.ts "*)
     [ -z "$FAKE_REFRESH_MESSAGE" ] || echo "$FAKE_REFRESH_MESSAGE" >&2
     exit "\${FAKE_REFRESH_STATUS:-0}" ;;
@@ -146,22 +147,31 @@ for (const command of ["explore", "onboard"])
     assert.match(stderr, /nothing ran/u);
   });
 
-for (const command of ["explore", "onboard"])
+for (const command of ["explore", "onboard"]) {
   test(`a checkout without the refresh script stops ${command} with the one-time update, before any refresh or command`, () => {
+    const { status, calls, stderr } = run([command, "relomy/dk_results"], {
+      FAKE_SCRIPT: "absent",
+    });
+    assert.equal(status, 1);
+    // Only the probe ran.
+    assert.equal(calls.length, 1);
+    assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
+    assert.match(stderr, /update it once by hand/u);
+    assert.match(stderr, /nothing ran/u);
+  });
+
+  test(`a failed sudo call stops ${command} as a sudo failure, not as a missing refresh script`, () => {
     const { status, calls, stderr } = run([command, "relomy/dk_results"], {
       FAKE_SCRIPT_STATUS: "1",
     });
     assert.equal(status, 1);
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0]?.slice(calls[0].indexOf("test")), [
-      "test",
-      "-f",
-      "scripts/factory-checkout-refresh.ts",
-    ]);
-    assert.match(stderr, /has no scripts\/factory-checkout-refresh\.ts/u);
-    assert.match(stderr, /update it once by hand/u);
+    assert.match(stderr, /password is required/u);
+    assert.match(stderr, /could not run as the factory user/u);
+    assert.doesNotMatch(stderr, /no scripts\/factory-checkout-refresh/u);
     assert.match(stderr, /nothing ran/u);
   });
+}
 
 test("a subcommand and the command's own flags pass through before the injected arguments", () => {
   const { sudoArgs } = run([

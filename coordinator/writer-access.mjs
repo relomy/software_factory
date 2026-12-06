@@ -56,11 +56,13 @@ const WRITER_FLAGS = {
 // the GitHub App (whose API requires an injected `fetch`); attended execution takes no writer flags and keeps
 // `FACTORY_WRITER_TOKEN` or the operator's `gh` login.
 /** @param {string[]} args
- * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch, forwardedRequest?: boolean }} options
+ * @param {{ gh: import("./cli-dependencies.ts").Gh, stateDirectory: string, preflight?: (args: string[]) => void, fetch?: import("./writer-access/github-app.ts").Fetch, forwardedRequest?: boolean, refresh?: boolean }} options
+ * `refresh` is the checkout refresh's read-only session (`openRefreshSession`): `args` hold no command, and the
+ * permissions are Contents read only. No command line reaches it.
  */
 export async function writerAccess(
   args,
-  { gh, stateDirectory, preflight, fetch, forwardedRequest }
+  { gh, stateDirectory, preflight, fetch, forwardedRequest, refresh }
 ) {
   let unattended = false;
   const flags = {};
@@ -75,13 +77,16 @@ export async function writerAccess(
     } else remaining.push(args[i]);
   }
   preflight?.(remaining);
-  const app = githubAppSettings(flags, args[0], unattended, forwardedRequest);
+  const app = githubAppSettings(flags, args[0], unattended, {
+    forwardedRequest,
+    refresh,
+  });
   if (app && !fetch)
     throw new Error("The GitHub App writer requires an injected fetch");
   if (!unattended) return { args: remaining };
-  if (!["run", "review", "explore", "refresh"].includes(args[0]))
+  if (!refresh && !["run", "review", "explore"].includes(args[0]))
     throw new Error(
-      "Writer credential flags apply only to run, review, explore and refresh"
+      "Writer credential flags apply only to run, review and explore"
     );
   if (!app)
     throw new Error(

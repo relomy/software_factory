@@ -8,6 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { main } from "./cli.ts";
 import { appFixture } from "./writer-access-fixtures.ts";
 
 test("an unattended Explore mints a repository-scoped installation token and writes with it as the App's bot", async (t) => {
@@ -102,12 +103,39 @@ test("a missing, unreadable, empty, invalid or misplaced App key is refused befo
   assert.deepEqual(f.calls, []);
 });
 
+test("the checkout refresh is no coordinator command: a command line naming it mints nothing", async (t) => {
+  const f = await appFixture(t);
+  await assert.rejects(
+    f.access(f.request("refresh")),
+    /applies only to run, explore and review/u
+  );
+  await assert.rejects(
+    main(f.request("refresh"), { gh: f.gh, fetch: f.app.fetch }),
+    /applies only to run, explore and review/u
+  );
+  assert.deepEqual(f.app.requests, []);
+  assert.deepEqual(f.calls, []);
+});
+
+for (const command of ["run", "explore", "review"])
+  test(`an unattended ${command} still mints its own permissions, never the refresh's`, async (t) => {
+    const f = await appFixture(t);
+    await f.access(f.request(command));
+    assert.deepEqual(
+      f.app.requests.find(({ path }) => path.endsWith("/access_tokens"))?.body
+        ?.permissions,
+      command === "explore"
+        ? { contents: "read", issues: "write" }
+        : { contents: "write", pull_requests: "write", issues: "write" }
+    );
+  });
+
 test("App writer flags on unsupported or attended commands, or incomplete, are refused before any access", async (t) => {
   const f = await appFixture(t);
   const withoutUnattended = f.request().filter((arg) => arg !== "--unattended");
   const withoutSlug = f.request().slice(0, -2);
   for (const [args, refusal] of [
-    [f.request("abandon"), /applies only to run, explore, review and refresh/u],
+    [f.request("abandon"), /applies only to run, explore and review/u],
     [withoutUnattended, /requires --unattended/u],
     [
       f.request().slice(0, 8),
