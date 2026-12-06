@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createIssueReporter, reportMarker, reportRun } from "./report.mjs";
+import { createIssueReporter, reportMarker, reportRun } from "./report.ts";
 
 test("retry reports create a run-specific comment and update only themselves", async () => {
   const oldMarker = reportMarker("task");

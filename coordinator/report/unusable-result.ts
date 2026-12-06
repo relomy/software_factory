@@ -1,6 +1,6 @@
 // The ended-run report's section for a result report that stayed invalid after the resume, and for a review whose
 // result was unreadable: the raw blocks as evidence, the head the model left and how to keep it. Private to
-// `coordinator/report.mjs`.
+// `coordinator/report.ts`.
 import {
   savedCommitCommands,
   unreadableReviewNote,

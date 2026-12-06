@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 
 // One assertion per `finish(..., "needs-human")` call in the engine: the ended state carries the reason
 // kind. Calls that need a published pull request (final checks, reviewer question, invalid PR text) are

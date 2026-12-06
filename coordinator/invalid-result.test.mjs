@@ -6,7 +6,7 @@ import test from "node:test";
 import { runTask } from "./engine.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { describeEndedRun } from "./cli-output.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 
 // The engine seam of #107: a fake runner throws the runner's typed error, and the run's ended state is read back.
 

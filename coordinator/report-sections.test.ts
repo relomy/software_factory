@@ -2,7 +2,8 @@
 // construction and fresh publish.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport, createIssueReporter } from "./report.mjs";
+import { buildRunReport, createIssueReporter } from "./report.ts";
+import type { ReasonKind } from "./reason-kind.ts";
 
 /** A recorded turn of an unusable result: its error and, when it left one, its evidence path. */
 interface Turn {
@@ -29,7 +30,7 @@ interface Publication {
 interface InvalidResultRun {
   taskId: string;
   status: string;
-  reasonKind: string;
+  reasonKind: ReasonKind;
   reason: string;
   startingCommit: string;
   currentHead: string;

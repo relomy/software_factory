@@ -10,7 +10,7 @@ import {
   runMarker,
   unparsedReviewMarker,
 } from "./publication.ts";
-import { buildRunReport, reportMarker } from "./report.mjs";
+import { buildRunReport, reportMarker } from "./report.ts";
 import { invalidResultState } from "./report-fixtures.ts";
 
 // A review whose result block was still invalid after the resume, as the engine records it. `head` is a reviewer
@@ -36,7 +36,7 @@ function unreadableReviewState({
     status: head ? "needs-human" : "human-review",
     ...(head
       ? {
-          reasonKind: "invalid-result",
+          reasonKind: "invalid-result" as const,
           reason: `The review phase's <factory-result> block was still invalid after the resume: ${error}`,
         }
       : {}),

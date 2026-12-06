@@ -5,7 +5,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import {
   FIXED,
   fakeClient,
@@ -48,7 +49,7 @@ test("report names every task commit by the phase that made it, and the final he
       }),
       completed("correction", { result: "implemented", head: CORRECTED }),
     ],
-  });
+  } as RunReportState);
   const commits = body
     .split("\n")
     .filter((line) => /^- \w+ commit: /.test(line));
@@ -77,7 +78,7 @@ test("report names no reviewer commit when the reviewer left the head unchanged"
         head: NEXT,
       }),
     ],
-  });
+  } as RunReportState);
   assert.doesNotMatch(body, /Reviewer commit/);
 });
 
@@ -213,9 +214,9 @@ test("a fixture run has no task branch to report", () => {
     status: "failed",
     error: "x",
     startingCommit: HEAD,
-    executionConfig: { runner: "fixture", branch: null },
+    executionConfig: { runner: "fixture", branch: null as string | null },
     history: [],
-  });
+  } as RunReportState);
   assert.doesNotMatch(body, /Task branch/);
 });
 

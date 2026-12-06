@@ -6,7 +6,7 @@
 //
 // All gh access goes through an injected command runner `gh(args, { env, input }) -> stdout`, so tests
 // use a fake and never reach GitHub.
-import { createIssueReporter } from "./report.mjs";
+import { createIssueReporter } from "./report.ts";
 import {
   closingReference,
   createProductionPublication,

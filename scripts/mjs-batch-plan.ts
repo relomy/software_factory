@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 
 // Out of scope of #623: a separate split spec covers these and their tests.
-export const OUT_OF_SCOPE = ["coordinator/report.mjs"];
+export const OUT_OF_SCOPE: readonly string[] = [];
 
 // #623 leaves files over 230 lines for a later decision.
 export const DEFAULT_MAX_LINES = 230;

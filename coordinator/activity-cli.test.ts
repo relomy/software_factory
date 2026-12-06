@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { createIssueReporter } from "./report.mjs";
+import { createIssueReporter } from "./report.ts";
 import { fakeTracker } from "./activity-typed-fixtures.ts";
 import { parseRecord, runSummary } from "./activity-record-fixtures.ts";
 import { fields } from "./shape-parsers.ts";

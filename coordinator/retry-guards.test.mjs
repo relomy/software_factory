@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { retryProblem } from "./retry.ts";
-import { REPORT_MARKER_PREFIX } from "./report.mjs";
+import { REPORT_MARKER_PREFIX } from "./report.ts";
 
 const head = "a".repeat(40);
 function record(basis, extra = {}) {

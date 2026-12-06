@@ -9,7 +9,7 @@ import {
   unparsedReviewMarker,
 } from "./publication.ts";
 import { findByMarker, neutralizeMarkers } from "./markers.ts";
-import { reportMarker } from "./report.mjs";
+import { reportMarker } from "./report.ts";
 
 type Call = [string, { body: string }];
 type NoticeArgs = Parameters<typeof notifyFinalChecksFailed>[0];

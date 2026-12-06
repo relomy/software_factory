@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createIssueReporter } from "./report.mjs";
+import { createIssueReporter } from "./report.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 
@@ -14,7 +14,7 @@ export interface Comment {
 type Call = [kind: string, issue: number, id?: number];
 // A phase override of a fake runner: what the phase returns, or throws, for the context the engine passed.
 export type PhaseFake = (context: PhaseContext) => unknown;
-// `report.mjs` is untyped, so TypeScript reads the reporter's options from its `= {}` default.
+// The reporter's options, read from the parameter of `createIssueReporter`.
 export type ReporterOptions = Parameters<typeof createIssueReporter>[0];
 
 // What the report tests read of the saved run `runTask` returns, which the engine types as `{}`.

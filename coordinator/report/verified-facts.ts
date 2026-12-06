@@ -1,6 +1,6 @@
 // The ended-run report's "Verified facts" section: the writer identity, the commits and branches, the sandbox hook
 // and ignore outcomes, the publication, the last check attempt with its attribution and the last completed review,
-// each read from the run record, never from the model's text. Private to `coordinator/report.mjs`.
+// each read from the run record, never from the model's text. Private to `coordinator/report.ts`.
 import { describeSandboxHooks } from "../sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.mjs";
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { runTask } from "./engine.ts";
-import { createIssueReporter } from "./report.mjs";
+import { createIssueReporter } from "./report.ts";
 import { task } from "./sandcastle-runner-fixtures.ts";
 import {
   block,

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 import type { PhaseContext, RunTaskOptions } from "./run-task-types.ts";
 import {
   FIXED,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { reviewMarker } from "./publication.ts";
-import { reportMarker, reportRun } from "./report.mjs";
+import { reportMarker, reportRun } from "./report.ts";
 import { implemented, runReview, start } from "./review-report-fixture.ts";
 
 const taskId = "review-summary";

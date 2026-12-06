@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { buildPhasePrompt } from "./prompts.mjs";
-import { buildRunReport, createIssueReporter } from "./report.mjs";
+import { buildRunReport, createIssueReporter } from "./report.ts";
 import { createProductionPublication } from "./publication.ts";
 
 const coordinatorIdentity = {

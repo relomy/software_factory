@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 const implementedHead = "3".repeat(40);

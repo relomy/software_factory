@@ -2,7 +2,8 @@
 // every failure is pre-existing on the starting commit.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 
 const START = "1".repeat(40);
 const HEAD = "3".repeat(40);
@@ -21,9 +22,14 @@ interface ChecksRun {
   status: string;
   startingCommit: string;
   currentHead: string;
-  checkAttempts: { head: string; result: string; attribution: Attribution[] }[];
+  checkAttempts: {
+    attempt?: number;
+    head: string;
+    result: string;
+    attribution: Attribution[];
+  }[];
   baselineChecks: { commit: string; findings?: string[] };
-  history: never[];
+  history: unknown[];
   publication?: { branch: string };
 }
 
@@ -49,7 +55,10 @@ const pre = (check: string): Attribution => ({
 
 test("mixed pre-existing and new failures are not reported as main already red", () => {
   const body = buildRunReport(
-    checksState([pre("lint"), { check: "test", attribution: "new" }])
+    checksState([
+      pre("lint"),
+      { check: "test", attribution: "new" },
+    ]) as RunReportState
   );
   assert.doesNotMatch(body, /Main is already red/);
   assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
@@ -63,7 +72,9 @@ test("pre-existing and unknown failures are not reported as main already red", (
     reason: "no-baseline",
     evidence: { commit: START },
   };
-  const body = buildRunReport(checksState([pre("lint"), unknown]));
+  const body = buildRunReport(
+    checksState([pre("lint"), unknown]) as RunReportState
+  );
   assert.doesNotMatch(body, /Main is already red/);
   assert.match(body, /- Failing check lint: pre-existing at commit 3{40}/);
   assert.match(body, /- Failing check test: unknown at commit 3{40}/);
@@ -71,7 +82,7 @@ test("pre-existing and unknown failures are not reported as main already red", (
 
 test("all pre-existing failures report main already red with unique check names and the starting commit", () => {
   const body = buildRunReport(
-    checksState([pre("lint"), pre("lint"), pre("test")])
+    checksState([pre("lint"), pre("lint"), pre("test")]) as RunReportState
   );
   assert.ok(
     body.includes(
@@ -87,7 +98,10 @@ test("all pre-existing failures report main already red with unique check names 
 
 test("baseline findings, when recorded, name the failures on the starting commit", () => {
   const body = buildRunReport(
-    checksState([pre("lint")], { commit: START, findings: ["lint: rule x"] })
+    checksState([pre("lint")], {
+      commit: START,
+      findings: ["lint: rule x"],
+    }) as RunReportState
   );
   assert.match(body, /Failing on the starting commit:\n- lint: rule x\n/);
   assert.doesNotMatch(body, /\n- lint\n/);
@@ -96,7 +110,7 @@ test("baseline findings, when recorded, name the failures on the starting commit
 test("a published run on a red main is told only to fix main", () => {
   const state = checksState([pre("lint")]);
   state.publication = { branch: "factory/red-task" };
-  const body = buildRunReport(state);
+  const body = buildRunReport(state as RunReportState);
   assert.match(body, /^Fix main, then re-run\.$/m);
   assert.doesNotMatch(body, /No changes were published/);
 });

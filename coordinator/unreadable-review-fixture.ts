@@ -9,7 +9,7 @@ import { runTask } from "./engine.ts";
 import { coordinatorIdentity, task } from "./engine-fixtures.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { findByMarker } from "./markers.ts";
-import { reportMarker } from "./report.mjs";
+import { reportMarker } from "./report.ts";
 import type { RunTaskOptions } from "./run-task-types.ts";
 import { parseSavedRun, type SavedRun } from "./saved-run-validation.ts";
 

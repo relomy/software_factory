@@ -14,7 +14,8 @@ import {
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
-import { buildRunReport } from "./report.mjs";
+import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import { uvFetchDiagnostic } from "./uv-fetch-fixture.ts";
 import { openRecordedSetup, recorder } from "./task-sandboxes-fixtures.mjs";
 
@@ -89,7 +90,7 @@ test("run summarizes an ungranted uv Git fetch failure with only the canonical G
     assert.deepEqual(saved.findings, [
       `setup exited with code 1: ${command}\n${summary.error}`,
     ]);
-    const report = buildRunReport(saved);
+    const report = buildRunReport(saved as RunReportState);
     assert.match(report, /uv sync --locked --all-groups.*exit code 1/u);
     assert.ok(report.includes(summary.error ?? ""));
     assert.match(report, /Check dependency access, then retry/u);
