@@ -49,7 +49,7 @@ The branch the run commits its work on. Implementation runs derive it from the t
 Identifies a logical unit of coordinator work and its saved state. A task can have multiple runs.
 
 **Retry**:
-A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status (`needs-human` question or blocked, `needs-human` invalid PR text from the implementation, or `checks-failed` with only pre-existing failures or a setup failure on the starting commit), when something changed that could change the outcome, or the prior run ended because setup failed on the starting commit or its implementation returned invalid PR text. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs.
+A new run of the same task, started by reapplying `agent:implement` (or a manual dispatch of `implement`) after a run that ended before publication with a retryable status: `needs-human` (`question`, `blocked`, `invalid-pr-text` from the implementation, or `invalid-result`), `failed`, or `checks-failed` (`pre-existing`, `setup-on-starting-commit`, `correction-budget-spent` or `unknown-failures`), including an abandoned record judged by its saved outcome. A question, blocked, `correction-budget-spent` or `unknown-failures` end needs a new issue comment first (`pre-existing` needs a comment or a moved `main` tip); the others need no new input. It starts from the current `main` tip, archives the ended record and never reopens the ended run; reopening is recovery. It may later be seeded from the archived run's commits. A task has at most 3 runs, and a retried run that ends `failed` is itself retryable below that cap.
 _Avoid_: re-run, new attempt
 
 **Run ID**:
@@ -198,20 +198,20 @@ The run stopped before the factory finished its own steps, at a point where only
 - `blocked`: the model could not proceed (a failing check or hook it could not fix, missing context, an external dependency; in review, an unresolved correctness finding or a material criterion it could not verify) and reported the blocker; no decision was asked. When both apply, the model asks the question instead. It is retried like a `question`.
 - `correction-exhausted`: a hook bypass that correction could not fix within its budget.
 - `invalid-pr-text`: the pull request text the model returned was missing or unusable, so nothing was published for it: an implementation's title or body (no draft pull request is opened), or the body for a reviewer's commit that changed the pull request.
-- `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit).
+- `invalid-result`: the model's result block was still invalid after the resume (implementation, correction, and review with a reviewer commit). It is retried, without new input, unless the run reached review.
 
 **checks-failed**:
 The deterministic checks fail in a way correction cannot or may not fix: only `pre-existing` or `unknown` failures remain, the correction budget is spent, or setup fails on the starting commit (main is already red). Nothing is published for it unless a draft pull request already exists, which stays draft. Every `checks-failed` end carries one reason kind, the one that matches how retry treats it, and the CLI exits 2 for all of them:
 
 - `pre-existing`: no stage failed and every failure of the last check attempt was pre-existing. It is retried.
 - `setup-on-starting-commit`: setup failed on the starting commit before any implementation completed, and the head is still that commit. It is retried.
-- `correction-budget-spent`: the correction budget was spent with failures still to correct.
-- `unknown-failures`: no retryable cause was established. It covers unknown failures, a mix of pre-existing and unknown failures, a failure at a stage (final checks, publication recovery checks), a setup failure on any other commit or after the implementation, and an abort before the budget was spent.
+- `correction-budget-spent`: the correction budget was spent with failures still to correct. It is retried once a new issue comment arrives.
+- `unknown-failures`: no retryable cause was established. It covers unknown failures, a mix of pre-existing and unknown failures, a failure at a stage (final checks, publication recovery checks), a setup failure on any other commit or after the implementation, and an abort before the budget was spent. It is retried once a new issue comment arrives.
 
 A record saved before these kinds has none, and retry derives its basis from its last check attempt and setup facts as before.
 
 **failed**:
-The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1. The publication failure category `workflow-files-need-human` means checks passed, but the commit changes `.github/workflows/`, which the unattended GitHub App cannot write. The commit is retained in the run repository; the issue report gives the ref and manual publish steps.
+The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1. The publication failure category `workflow-files-need-human` means checks passed, but the commit changes `.github/workflows/`, which the unattended GitHub App cannot write. The commit is retained in the run repository; the issue report gives the ref and manual publish steps. A `failed` end is retried without new input, including one a source-git guard stopped; the `workflow-files-need-human` category routes to publication recovery instead.
 
 **readiness-complete** and **triage**:
 Legacy terminal statuses carried only by old readiness records. No new run produces them; both remain readable and exit 0.

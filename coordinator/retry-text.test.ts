@@ -103,7 +103,23 @@ test("a retry of a checks-failed run names its basis; another status names only 
     [
       { status: "failed", reasonKind: "question" },
       "question",
-      "unknown/unknown",
+      "failed/unknown",
+    ],
+    [{ status: "failed", reasonKind: null }, "failed", "failed/failed"],
+    [
+      { status: "checks-failed", reasonKind: "correction-budget-spent" },
+      "correction-budget-spent",
+      "checks-failed/correction-budget-spent",
+    ],
+    [
+      { status: "checks-failed", reasonKind: "unknown-failures" },
+      "unknown-failures",
+      "checks-failed/unknown-failures",
+    ],
+    [
+      { status: "needs-human", reasonKind: "invalid-result" },
+      "invalid-result",
+      "needs-human/invalid-result",
     ],
     [
       { status: "constructor", reasonKind: "question" },

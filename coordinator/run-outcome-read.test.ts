@@ -88,13 +88,16 @@ const rows: Row[] = [
     record: { status: "failed" },
     outcome: { status: "failed" },
     expected: FAILED,
-    retry: NOT_RETRYABLE,
+    retry: { retry: "eligible", basis: "failed" },
   },
   ...(
     [
       ["pre-existing", { retry: "eligible", basis: "pre-existing" }],
-      ["unknown-failures", NOT_RETRYABLE],
-      ["correction-budget-spent", NOT_RETRYABLE],
+      ["unknown-failures", { retry: "eligible", basis: "unknown-failures" }],
+      [
+        "correction-budget-spent",
+        { retry: "eligible", basis: "correction-budget-spent" },
+      ],
       ["setup-on-starting-commit", { retry: "eligible", basis: "setup" }],
     ] as const
   ).map(([reasonKind, retry]): Row => ({
@@ -118,26 +121,19 @@ const rows: Row[] = [
     expected: CHECKS_FAILED,
     retry: NOT_RETRYABLE,
   },
-  ...(["question", "blocked", "invalid-pr-text"] as const).map(
-    (reasonKind): Row => ({
-      name: `needs-human ${reasonKind}`,
-      record: { status: "needs-human", reasonKind },
-      outcome: { status: "needs-human", reasonKind },
-      expected: NEEDS_HUMAN,
-      retry: { retry: "eligible", basis: reasonKind },
-    })
-  ),
+  ...(
+    ["question", "blocked", "invalid-pr-text", "invalid-result"] as const
+  ).map((reasonKind): Row => ({
+    name: `needs-human ${reasonKind}`,
+    record: { status: "needs-human", reasonKind },
+    outcome: { status: "needs-human", reasonKind },
+    expected: NEEDS_HUMAN,
+    retry: { retry: "eligible", basis: reasonKind },
+  })),
   {
     name: "needs-human correction-exhausted",
     record: { status: "needs-human", reasonKind: "correction-exhausted" },
     outcome: { status: "needs-human", reasonKind: "correction-exhausted" },
-    expected: NEEDS_HUMAN,
-    retry: NOT_RETRYABLE,
-  },
-  {
-    name: "needs-human invalid-result",
-    record: { status: "needs-human", reasonKind: "invalid-result" },
-    outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
     retry: NOT_RETRYABLE,
   },
@@ -150,7 +146,7 @@ const rows: Row[] = [
     },
     outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
-    retry: NOT_RETRYABLE,
+    retry: { retry: "eligible", basis: "invalid-result" },
   },
   {
     name: "needs-human saved before reason kinds",

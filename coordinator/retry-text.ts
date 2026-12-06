@@ -1,4 +1,4 @@
-import { CHECK_FACTS_BASES } from "./checks-failed-kind.ts";
+import { CHECKS_FAILED_BASES } from "./checks-failed-kind.ts";
 import { COMMIT, RUN_UUID } from "./execution-run.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
@@ -43,8 +43,8 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   "invalid-result": true,
 };
 
-// The reasons a retry line names, by the outcome of the run it retried; a `checks-failed` run names its retry basis.
-// Any other outcome is named `unknown`.
+// The reasons a retry line names, by the outcome of the run it retried; a `checks-failed` run names its retry basis, and
+// a `failed` run, which saves no reason kind, names the basis `failed`. Any other outcome is named `unknown`.
 const NAMED_REASONS: Partial<
   Record<RunOutcome["status"], ReadonlySet<unknown>>
 > = {
@@ -53,7 +53,8 @@ const NAMED_REASONS: Partial<
       (kind) => NAMES_REASON_KIND[kind as ReasonKind]
     )
   ),
-  "checks-failed": new Set(CHECK_FACTS_BASES),
+  "checks-failed": new Set(CHECKS_FAILED_BASES),
+  failed: new Set(["failed"]),
 };
 
 export function closedRetryFacts({
@@ -83,10 +84,11 @@ export function savedRetryFacts(state: RetriedRecord) {
   return {
     runId: previous.runId,
     status: previous.status,
-    reason:
-      readRunOutcome(previous).status === "checks-failed"
-        ? retryEvent?.basis
-        : previous.reasonKind,
+    reason: ["checks-failed", "failed"].includes(
+      readRunOutcome(previous).status
+    )
+      ? retryEvent?.basis
+      : previous.reasonKind,
     runNumber: state.runNumber,
     previousImplementationEdited:
       retryEvent?.previousImplementationEdited === true,

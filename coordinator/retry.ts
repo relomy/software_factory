@@ -1,11 +1,7 @@
-import {
-  operatorAbandonment,
-  publicationIntent,
-} from "./recovery-classification.ts";
+import { publicationIntent } from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.ts";
-import { isHumanStop } from "./reason-kind.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { OutcomeRefusal, RetryBasis } from "./run-outcome-read.ts";
 import type {
@@ -25,7 +21,6 @@ import type { CheckFacts } from "./checks-failed-kind.ts";
 export type RetryRefusalCode =
   | OutcomeRefusal
   | "cleanup-unconfirmed"
-  | "abandoned"
   | "unavailable-record"
   | "cap-reached"
   | "no-new-input";
@@ -61,6 +56,21 @@ export interface RetryTask {
   input?: { head?: string; comments?: unknown };
 }
 
+// What new input each retry basis needs, in a table that names every basis. `comment`: an issue comment that differs
+// from the saved request's. `comment-or-tip`: a comment or a moved `main` tip. `none`: no new input.
+const NEW_INPUT: Readonly<
+  Record<RetryBasis, "none" | "comment" | "comment-or-tip">
+> = {
+  question: "comment",
+  blocked: "comment",
+  "correction-budget-spent": "comment",
+  "unknown-failures": "comment",
+  "pre-existing": "comment-or-tip",
+  setup: "none",
+  "invalid-pr-text": "none",
+  "invalid-result": "none",
+  failed: "none",
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 // The wording of each refusal the run outcome decides before retry's own checks.
 const OUTCOME_REFUSALS = {
@@ -109,8 +119,6 @@ export function retryProblem(
       "cleanup-unconfirmed",
       "Execution termination is unconfirmed"
     );
-  if (operatorAbandonment(state))
-    return refusal("abandoned", "An abandoned record cannot be retried");
   if (
     state?.kind === "explore" ||
     !isSourceAssociation(state?.sourceAssociation) ||
@@ -139,7 +147,6 @@ export function retryProblem(
   )
     return refusal("unavailable-record", "Retry requires a valid saved run id");
   if (
-    state?.sourceGitDiff ||
     publicationIntent(state) ||
     state?.publication ||
     state?.pullRequestReview ||
@@ -149,6 +156,8 @@ export function retryProblem(
       "not-retryable",
       "The saved record has source changes or publication activity"
     );
+  // An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
+  // (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
   // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text is
   // a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached review, refused above.
   // A checks-failed record saved before reason kinds derives its basis from its check and setup facts. A saved setup
@@ -165,15 +174,13 @@ export function retryProblem(
     );
   if ((state.runNumber ?? 1) >= 3)
     return refusal("cap-reached", "A task is limited to 3 total runs");
-  // Neither a setup failure on the starting commit nor invalid PR text needs new input to retry.
-  if (basis !== "setup" && basis !== "invalid-pr-text") {
+  const input = NEW_INPUT[basis];
+  if (input !== "none") {
     const changed = commentsChanged(state, task);
     if (
       changed === null ||
-      (isHumanStop(basis) && !changed) ||
-      (basis === "pre-existing" &&
-        !changed &&
-        task?.input?.head === state.startingCommit)
+      (!changed &&
+        (input === "comment" || task?.input?.head === state.startingCommit))
     )
       return refusal(
         "no-new-input",

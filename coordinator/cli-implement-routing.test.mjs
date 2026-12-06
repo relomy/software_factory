@@ -38,6 +38,11 @@ const routeArgs = (repo, stateDir) => [
   "--codex-home",
   join(stateDir, "codex"),
 ];
+const ENDED_STATUS = {
+  question: "needs-human",
+  "pre-existing": "checks-failed",
+  failed: "failed",
+};
 const earlyFailures = {
   writer: /writer failed/,
   runner: /runner failed/,
@@ -78,14 +83,18 @@ async function fixture(body, kind) {
         taskId,
         status: ["question", "no-new", "race"].includes(kind)
           ? "needs-human"
-          : "checks-failed",
+          : kind === "failed"
+            ? "failed"
+            : "checks-failed",
         ...(["question", "no-new", "race"].includes(kind)
           ? { reasonKind: "question" }
-          : {
-              checkAttempts: [
-                { attribution: [{ attribution: "pre-existing" }] },
-              ],
-            }),
+          : kind === "failed"
+            ? {}
+            : {
+                checkAttempts: [
+                  { attribution: [{ attribution: "pre-existing" }] },
+                ],
+              }),
         sourceAssociation: { repo: "owner/repo", issue: 1 },
         runRepository: {
           status: "initialized",
@@ -114,7 +123,7 @@ async function fixture(body, kind) {
   }
 }
 
-for (const kind of ["question", "pre-existing"])
+for (const kind of ["question", "pre-existing", "failed"])
   test(`route-saved-state archives ${kind} and starts a current-config retry`, () =>
     fixture(async ({ repo, stateDir, taskId, head, oldRuntime }) => {
       let runnerOptions;
@@ -132,7 +141,7 @@ for (const kind of ["question", "pre-existing"])
             title: "Task",
             body: "Do it",
             comments:
-              kind === "pre-existing"
+              kind === "pre-existing" || kind === "failed"
                 ? ["old comment"]
                 : ["old comment", "new comment"],
           }),
@@ -180,10 +189,7 @@ for (const kind of ["question", "pre-existing"])
       assert.deepEqual(saved.executionConfig.checkCommands, ["true"]);
       assert.equal(saved.executionConfig.factoryConfigCommit, head);
       assert.equal(saved.startingCommit, head);
-      assert.equal(
-        saved.retryOf.status,
-        kind === "question" ? "needs-human" : "checks-failed"
-      );
+      assert.equal(saved.retryOf.status, ENDED_STATUS[kind]);
       const runtime = runStorageDirectory({
         stateDirectory: stateDir,
         taskId,
@@ -204,10 +210,7 @@ for (const kind of ["question", "pre-existing"])
       const archivedState = JSON.parse(
         await readFile(join(stateDir, "archive", taskId, archived[0]), "utf8")
       );
-      assert.equal(
-        archivedState.status,
-        kind === "question" ? "needs-human" : "checks-failed"
-      );
+      assert.equal(archivedState.status, ENDED_STATUS[kind]);
     }, kind));
 
 const refusals = ["no-new", "unmoved-main", "race"];

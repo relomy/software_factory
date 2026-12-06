@@ -90,7 +90,6 @@ const REQUEST_NEXT_ACTION: Record<string, string> = {
   published: "Start a new task if more work is needed.",
   "cleanup-unconfirmed":
     "Verify the execution and all children stopped before requesting again.",
-  abandoned: "Start a new task if more work is needed.",
   "unavailable-record": "Inspect the saved record on the factory host.",
   "routing-input-unavailable":
     "Inspect the routing diagnostic on the factory host.",

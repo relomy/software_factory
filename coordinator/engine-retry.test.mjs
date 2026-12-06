@@ -241,3 +241,75 @@ test("retryEnded option guards run before acquiring a lease", async (t) => {
     }),
   ]);
 });
+
+test("a failed run that a source-git guard stopped retries: archived byte for byte, started from the current main tip", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "engine-retry-failed-"));
+  const source = await mkdtemp(join(tmpdir(), "engine-retry-failed-source-"));
+  t.after(async () => {
+    await rm(directory, { recursive: true, force: true });
+    await rm(source, { recursive: true, force: true });
+  });
+  createScratchRepo(source);
+  await writeFile(join(source, "file"), "main\n");
+  git(source, "add", ".");
+  git(source, "commit", "-q", "-m", "main");
+  const startingCommit = git(source, "rev-parse", "main");
+  await writeFile(join(source, "file"), "main moved\n");
+  git(source, "commit", "-q", "-am", "main moved");
+  const tip = git(source, "rev-parse", "main");
+  assert.notEqual(tip, startingCommit);
+  const old = {
+    taskId: task.id,
+    status: "failed",
+    failedPhase: "implementation",
+    sourceAssociation: { repo: "owner/repo", issue: 296 },
+    runRepository: { status: "initialized" },
+    request: { title: "Retry", request: "Do work", comments: [] },
+    startingCommit,
+    currentHead: startingCommit,
+    diagnosticsRunIds: [runId],
+    events: [{ type: "diagnostics-linked", runId }, { type: "task-ended" }],
+    history: [],
+    sourceGitDiff: { path: "/old/run/diff", lines: 4 },
+  };
+  const bytes = `${JSON.stringify(old, null, 2)}\n`;
+  const statePath = join(directory, `${task.id}.json`);
+  await writeFile(statePath, bytes, { mode: 0o600 });
+  // No new issue comment: a failed run needs no new input.
+  const state = await runTask(
+    { ...task, input: { comments: [] } },
+    {
+      async run() {
+        return { result: "question", questions: ["Need a decision"] };
+      },
+    },
+    directory,
+    {
+      coordinatorIdentity: identity,
+      startFromMain: { repositoryPath: source },
+      retryEnded: true,
+      diagnosticsRunId: newRunId,
+    }
+  );
+  assert.equal(
+    await readFile(
+      join(directory, "archive", task.id, `${runId}.json`),
+      "utf8"
+    ),
+    bytes
+  );
+  assert.equal(state.taskId, task.id);
+  assert.equal(state.startingCommit, tip);
+  assert.equal(state.runNumber, 2);
+  assert.equal(state.retryOf.status, "failed");
+  assert.equal(state.retryOf.runId, runId);
+  assert.equal(state.sourceGitDiff, undefined);
+  assert.ok(
+    state.events.some(
+      (event) =>
+        event.type === "retry" &&
+        event.fromRunId === runId &&
+        event.basis === "failed"
+    )
+  );
+});

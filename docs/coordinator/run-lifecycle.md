@@ -385,26 +385,50 @@ run. A record with `publication-started` uses publication recovery first and
 never reaches retry rules. Otherwise, a retry starts a new run of the same task
 from the current `main` tip and archives the ended record.
 
-The retryable set is `needs-human` with reason `question` or `blocked`;
-`needs-human` with reason `invalid-pr-text` from the implementation; `checks-failed` with
-reason `pre-existing`; and `checks-failed` with reason `setup-on-starting-commit`,
-while the head is still the starting commit and no implementation completed (retry
-checks both again). A `checks-failed` record saved before reason kinds derives its
-basis from its last check attempt and setup facts, as before. `checks-failed` with
-reason `unknown-failures` or `correction-budget-spent`, or a kind the code does not
-know, `failed`, `correction-exhausted`, `invalid-result`, `invalid-pr-text`
-from a reviewer's commit (the run reached review), running,
-human-review, published, abandoned, publication activity, or unconfirmed
-cleanup are refused. A task has at most three total runs; a retry that ends
-`failed` counts toward the cap and is not itself retryable. Recovery for that
-run is through the host CLI (`--resume-checks` where supported) or `abandon`.
+The retryable set is `needs-human` with reason `question`, `blocked`,
+`invalid-pr-text` from the implementation or `invalid-result` from the
+implementation or a correction; `failed`, including a run a source-git guard
+stopped (`sourceGitDiff`); `checks-failed` with reason `pre-existing`,
+`correction-budget-spent` or `unknown-failures`; and `checks-failed` with reason
+`setup-on-starting-commit`, while the head is still the starting commit and no
+implementation completed (retry checks both again). A `checks-failed` record
+saved before reason kinds derives its basis from its last check attempt and setup
+facts, as before. An abandoned record is judged by its saved outcome: abandoning
+a `running` record saves it `failed`, so it retries; one that kept an ended
+outcome keeps that outcome's input rule. Unconfirmed cleanup refuses first,
+abandoned or not.
 
-A question or blocked retry needs a new issue comment; a pre-existing-check retry needs a
-new comment or a moved `main` tip. Factory reports do not count as comments. A
-setup failure on the starting commit and an implementation's invalid PR text need no new input. When the required
-change is absent, the record is untouched and the refusal names the escape
-hatch: post a comment on the issue, then reapply the label. Refusals preserve
-the live record and retained runtime data.
+These are refused: `correction-exhausted`; `invalid-pr-text` or `invalid-result`
+from a reviewer's commit (the run reached review); a `needs-human` or
+`checks-failed` record saved before reason kinds with no derivable basis, or with
+a kind the code does not know; a status the code does not know; `running`,
+`human-review` and `published`; publication intent, a publication, a pull request
+review or a `review` history entry (a `failed` end with category
+`workflow-files-need-human` has `publication-started`, so it routes to
+publication recovery, not retry); unconfirmed cleanup; and every
+`unavailable-record` check. A retry starts a new run repository and leaves the
+old one untouched, which is why a `sourceGitDiff` alone does not refuse it.
+
+A task has at most three total runs. A retried run that ends `failed` counts
+toward the cap and is itself retryable until the cap is reached, at which point
+the refusal is `cap-reached`. Recovery for a run is otherwise through the host
+CLI (`--resume-checks` where supported) or `abandon`.
+
+A question, blocked, `correction-budget-spent` or `unknown-failures` retry needs
+a new issue comment: one that differs from the saved request's comments. A
+pre-existing-check retry needs a new comment or a moved `main` tip; a moved
+`main` tip alone does not serve the other four. Factory reports do not count as
+comments. A setup failure on the starting commit, an implementation's invalid PR
+text, an `invalid-result` and a `failed` end need no new input. Every retry still
+needs the explicit request label or a manual dispatch: no event, schedule or run
+state starts one. When the required change is absent, the record is untouched and
+the refusal names the escape hatch: post a comment on the issue, then reapply the
+label. Refusals preserve the live record and retained runtime data.
+
+The retry line names the ended run as "Retry of run <id> (ended
+<status>/<reason>)". A `checks-failed` or `failed` run names its retry
+basis as the reason (`failed/failed`), and the archive's `retryOf.reasonKind`
+holds the basis.
 
 ### `--resume-checks`
 
