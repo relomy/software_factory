@@ -1,7 +1,7 @@
 // Plans the `.mjs` to `.ts` conversion batches of #623: lists the remaining
-// tracked `.mjs` files in dependency layers, with line counts, and pairs each
-// module with its own test file (`<name>.mjs` with `<name>.test.mjs`), since
-// docs/ts-conversion.md renames them together.
+// tracked `.mjs` files in dependency layers, with estimated token counts, and
+// pairs each module with its own test file (`<name>.mjs` with
+// `<name>.test.mjs`), since docs/ts-conversion.md renames them together.
 //
 // A unit is a module with its own test, a module without one, or a test file
 // with no module of that name. Layer 0 units import no `.mjs` outside the unit;
@@ -9,7 +9,7 @@
 // that imports an excluded file, or sits in an import cycle, gets no layer and
 // is listed with the files it waits on.
 //
-// Usage: node scripts/mjs-batch-plan.ts [--max-lines <n>]
+// Usage: node scripts/mjs-batch-plan.ts [--max-tokens <n>]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
@@ -17,12 +17,15 @@ import { dirname, join, normalize } from "node:path";
 // Out of scope of #623: a separate split spec covers these and their tests.
 export const OUT_OF_SCOPE = ["coordinator/report.mjs"];
 
-// #623 leaves files over 230 lines for a later decision.
-export const DEFAULT_MAX_LINES = 230;
+// #623 leaves files over this many estimated tokens for a later decision. The
+// lint budget is 5,000 (`ts-standard/max-llm-tokens`); typing grew converted
+// files by 1.3056x at the 90th percentile (#827), and 5,000 / 1.3056 = 3,829,
+// rounded down to 3,800.
+export const DEFAULT_MAX_TOKENS = 3800;
 
 export interface PlannedFile {
   path: string;
-  lines: number;
+  tokens: number;
 }
 
 export interface Unit {
@@ -54,7 +57,7 @@ export interface Plan {
 }
 
 export interface PlanOptions {
-  maxLines?: number;
+  maxTokens?: number;
   outOfScope?: readonly string[];
 }
 
@@ -67,10 +70,16 @@ export function parseImports(source: string): string[] {
     .filter((specifier) => /^\.\.?\//.test(specifier));
 }
 
-export function countLines(source: string): number {
-  if (source === "") return 0;
-  const breaks = source.split("\n").length - 1;
-  return source.endsWith("\n") ? breaks : breaks + 1;
+/**
+ * The 5,000-token budget's estimate: `ceil(sum of trimmed line lengths / 4)`.
+ * Mirrors `ts-standard/max-llm-tokens` (`node_modules/ts-standard/oxlint-plugin.js`),
+ * which is not importable; keep the two in step.
+ */
+export function estimateTokens(source: string): number {
+  const length = source
+    .split(/\r\n|[\r\n]/)
+    .reduce((sum, line) => sum + line.trim().length, 0);
+  return Math.ceil(length / 4);
 }
 
 const isTest = (path: string) => /\.test\.(?:mjs|ts)$/.test(path);
@@ -87,15 +96,18 @@ function resolveImports(path: string, source: string): string[] {
  */
 export function planBatches(
   sources: ReadonlyMap<string, string>,
-  { maxLines = DEFAULT_MAX_LINES, outOfScope = OUT_OF_SCOPE }: PlanOptions = {}
+  {
+    maxTokens = DEFAULT_MAX_TOKENS,
+    outOfScope = OUT_OF_SCOPE,
+  }: PlanOptions = {}
 ): Plan {
   const imports = new Map<string, string[]>();
   for (const [path, source] of sources) {
     imports.set(path, resolveImports(path, source));
   }
   const modules = [...sources.keys()].filter((path) => path.endsWith(".mjs"));
-  const lines = new Map(
-    modules.map((path) => [path, countLines(sources.get(path) ?? "")])
+  const tokens = new Map(
+    modules.map((path) => [path, estimateTokens(sources.get(path) ?? "")])
   );
   const excluded: ExcludedFile[] = [];
   const unitOf = new Map<string, string[]>();
@@ -106,14 +118,16 @@ export function planBatches(
     const files = isTest(path) || !sources.has(test) ? [path] : [path, test];
     const reasons = files.flatMap((file) => {
       if (outOfScope.includes(file)) return [`${file}: out of scope of #623`];
-      const count = lines.get(file) ?? 0;
-      return count > maxLines ? [`${file}: over ${maxLines} lines`] : [];
+      const fileTokens = tokens.get(file) ?? 0;
+      return fileTokens > maxTokens
+        ? [`${file}: over ${maxTokens} estimated tokens`]
+        : [];
     });
     if (reasons.length) {
       for (const file of files) {
         excluded.push({
           path: file,
-          lines: lines.get(file) ?? 0,
+          tokens: tokens.get(file) ?? 0,
           reason: reasons.join("; "),
         });
       }
@@ -132,7 +146,7 @@ export function planBatches(
       .map(([path]) => path);
     const module = files.find((file) => !isTest(file));
     return {
-      files: files.map((path) => ({ path, lines: lines.get(path) ?? 0 })),
+      files: files.map((path) => ({ path, tokens: tokens.get(path) ?? 0 })),
       kind: files.length === 2 ? "pair" : module ? "module" : "test",
       testOnly:
         module !== undefined &&
@@ -183,7 +197,7 @@ export function planBatches(
 }
 
 function describeFiles(files: PlannedFile[]): string {
-  return files.map(({ path, lines }) => `${path} (${lines})`).join(" + ");
+  return files.map(({ path, tokens }) => `${path} (${tokens})`).join(" + ");
 }
 
 function describeUnit(unit: Unit): string {
@@ -195,21 +209,21 @@ function describeUnit(unit: Unit): string {
   return `  ${describeFiles(unit.files)} [${notes.join(", ")}]`;
 }
 
-const totalLines = (units: Unit[]) =>
+const totalTokens = (units: Unit[]) =>
   units.reduce(
     (sum, unit) =>
-      sum + unit.files.reduce((count, file) => count + file.lines, 0),
+      sum + unit.files.reduce((unitSum, file) => unitSum + file.tokens, 0),
     0
   );
 
 export function formatPlan({ layers, waiting, excluded }: Plan): string {
   const sections = layers.map((units, layer) => [
-    `layer ${layer}: ${units.length} units, ${totalLines(units)} lines`,
+    `layer ${layer}: ${units.length} units, ${totalTokens(units)} tokens`,
     ...units.map((unit) => describeUnit(unit)),
   ]);
   if (waiting.length) {
     sections.push([
-      `not layered: ${waiting.length} units, ${totalLines(waiting)} lines`,
+      `not layered: ${waiting.length} units, ${totalTokens(waiting)} tokens`,
       ...waiting.map(
         (unit) => `${describeUnit(unit)} waits on ${unit.waitsOn.join(", ")}`
       ),
@@ -224,18 +238,18 @@ export function formatPlan({ layers, waiting, excluded }: Plan): string {
   return `${sections.map((lines) => lines.join("\n")).join("\n\n")}\n`;
 }
 
-export function parseMaxLines(argv: readonly string[]): number {
-  if (!argv.length) return DEFAULT_MAX_LINES;
+export function parseMaxTokens(argv: readonly string[]): number {
+  if (!argv.length) return DEFAULT_MAX_TOKENS;
   const [flag, value] = argv;
-  const maxLines = Number(value);
+  const maxTokens = Number(value);
   if (
-    flag !== "--max-lines" ||
+    flag !== "--max-tokens" ||
     argv.length !== 2 ||
-    !Number.isInteger(maxLines)
+    !Number.isInteger(maxTokens)
   ) {
-    throw new Error("usage: node scripts/mjs-batch-plan.ts [--max-lines <n>]");
+    throw new Error("usage: node scripts/mjs-batch-plan.ts [--max-tokens <n>]");
   }
-  return maxLines;
+  return maxTokens;
 }
 
 /** Tracked `.mjs` and `.ts` sources of the repository at `root`. */
@@ -257,7 +271,7 @@ if (import.meta.main) {
   process.stdout.write(
     formatPlan(
       planBatches(readTrackedSources(root), {
-        maxLines: parseMaxLines(process.argv.slice(2)),
+        maxTokens: parseMaxTokens(process.argv.slice(2)),
       })
     )
   );
