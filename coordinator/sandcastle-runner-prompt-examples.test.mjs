@@ -25,7 +25,7 @@ test("every phase prompt's result example is accepted through the real runner an
     if (
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       (await readFile(join(promptDirectory, file), "utf8")).includes(
-        "<factory-result>"
+        '{"result":'
       )
     )
       phases.push(file.slice(0, -".md".length));
@@ -156,11 +156,9 @@ test("every phase prompt's result example is accepted through the real runner an
 
 test("the invalid-result continuation's review example preserves both review fields through the real runner and coordinator", async () => {
   const prompt = invalidResultPrompt({ error: "Agent output was invalid" });
-  const envelope = prompt.match(
-    /^<factory-result>.*<\/factory-result>$/mu
-  )?.[0];
-  assert.ok(envelope);
-  const read = readAgentResult(envelope, "review");
+  const output = prompt.match(/^\{"report":.*\}$/mu)?.[0];
+  assert.ok(output);
+  const read = readAgentResult(output, "review");
   assert.equal(read.kind, "valid", read.error);
 
   const { state } = await runWithRealRunner("review", () => ({

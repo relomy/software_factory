@@ -136,11 +136,15 @@ prove a provider. Such work refuses with a new-run instruction; current flags
 cannot supply missing history. No legacy configuration is rewritten, and the
 coordinator revision gate is not relaxed. No crash model restart is added.
 
+## Result schema
+
+Every model phase, implementation, correction, review and exploration, hands its provider a JSON Schema for the final result, on the first turn and on the resumed one. Both providers are enforced: Claude through `--json-schema` and Codex through `--output-schema <file>`, each passed in the agent's `extraArgs` (`sandcastle-runner/agent-turns.ts`, `sandcastle-runner/claude-agent.ts`). Nothing patches Sandcastle ([ADR 0002](../docs/adr/0002-sandcastle-is-the-execution-layer.md)). The Codex schema file is written into the phase's task-owned agent `TMPDIR`, which the sandbox already mounts ([ADR 0004](../docs/adr/0004-tmp-is-mounted-only-on-the-checks-sandbox.md) is unchanged). `result-schema.ts` generates one schema per phase from the lists `resultShapeError` checks, and `result-schema.test.ts` fails when a schema-valid result does not pass it. The model's result is the `report` member of the final JSON object (neither provider accepts a top-level `oneOf`), and the runner reads it with `readAgentResult`. [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result) has the details and what each provider does with a result that does not fit.
+
 ## Pull request text and the correction turn
 
 The model writes a `prTitle` and three plain strings, `prSummary`, `prEvidence` and `prMergeDanger`; the coordinator writes the pull request body around them, with the `## Summary`, `## Evidence` and `## Merge Danger` headings, so a body with a missing, extra or reordered heading cannot exist. A reviewer's commit carries the same three strings and no title. The coordinator also normalizes what it safely can, and records it in the run: a multi-line title keeps its first line, and a leftover issue-closing directive line is stripped (closure comes only from the coordinator's own footer).
 
-What it cannot fix (an empty field, a factory marker or template heading inside a field) goes back to the model once, in the same session, before anything is published: the **correction turn**. The same turn covers a result block that is still invalid after the one Continuation. A phase may spend both, and neither counts against the task's three runs. If the correction turn fails too, the run ends `needs-human` with `invalid-pr-text` (or `invalid-result`) as before. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#the-correction-turn).
+What it cannot fix (an empty field, a factory marker or template heading inside a field) goes back to the model once, in the same session, before anything is published: the **correction turn**. The same turn covers a result that is still invalid after the one Continuation. A phase may spend both, and neither counts against the task's three runs. If the correction turn fails too, the run ends `needs-human` with `invalid-pr-text` (or `invalid-result`) as before. Details: [run-lifecycle.md](../docs/coordinator/run-lifecycle.md#the-correction-turn).
 
 ## Ended-run output
 

@@ -1,5 +1,6 @@
 // The guarded region of an agent phase: the first model turn, the one resumed turn when its result was unreadable, the
 // acceptance of the result and the failure handling, inside the source git guard. Private to `sandcastle-runner.ts`.
+import { join } from "node:path";
 import { codex } from "@ai-hero/sandcastle";
 import {
   invalidResultPrompt,
@@ -7,6 +8,7 @@ import {
 } from "../agent-result-reading.ts";
 import { observeCodexTurn } from "../phase-observations.mjs";
 import { writePrivate } from "../private-files.ts";
+import { phaseResultSchema } from "../result-schema.ts";
 import { factoryClaudeAgent } from "./claude-agent.ts";
 import { cleanupAgentPhase } from "./agent-phase-cleanup.ts";
 import {
@@ -35,10 +37,14 @@ import {
 } from "./turn-evidence.ts";
 
 const PHASE_TIMEOUT_SECONDS = 600;
-// The one follow-up a phase gets when the model's turn had no <factory-result> block. Sandcastle resumes the
-// model's own session with it, so the model keeps its context; a second Sandcastle iteration would start fresh.
+// The Codex schema file's name, in the agent's temporary directory: the one place the sandbox lets the model's process
+// read what the coordinator writes for it (ADR 0004).
+const RESULT_SCHEMA_FILE = "result-schema.json";
+// The one follow-up a phase gets when the model's turn had no result. Sandcastle resumes the model's own session with
+// it, so the model keeps its context; a second Sandcastle iteration would start fresh. The provider still holds the
+// resumed turn to the result schema, so the follow-up only asks for the result, not for a format.
 const CONTINUATION_PROMPT =
-  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
+  "You ended without a result. Finish the task and give exactly one result as your final output, in its `report` member.";
 
 // What a model turn returned: its output, the commits it made and, for a provider that can, how to resume it.
 interface ModelTurn extends Turn {
@@ -125,6 +131,10 @@ export async function runAgentTurns(
   // The final turn's evidence record, once captured.
   let finalEvidence: Evidence | undefined;
   let agentTempDirectory: string | undefined;
+  // What the provider holds the model's final result to; see `result-schema.ts`.
+  const resultSchema = phaseResultSchema(phase);
+  // Codex reads its schema from a file, written once for both turns; Claude takes it inline.
+  let codexSchemaPath: string | undefined;
   // The correction turn: when the turn just read has a failure the coordinator cannot normalize (PR text breaking a
   // rule, or a result still invalid after the Continuation), the model's session is resumed once more. Its own budget:
   // a phase that spent the Continuation still gets it. What stays wrong after it is reported as before.
@@ -181,6 +191,10 @@ export async function runAgentTurns(
   try {
     agentTempDirectory = await runner.createAgentTempDirectory();
     boundary.agentTempDirectory = agentTempDirectory;
+    if (resultSchema && runner.modelSelection.provider !== "claude") {
+      codexSchemaPath = join(agentTempDirectory, RESULT_SCHEMA_FILE);
+      writePrivate(codexSchemaPath, JSON.stringify(resultSchema));
+    }
     await runner.probeAgentSandbox(agentTempDirectory);
     boundary.modelInvoked = true;
     await context.readyForFirstTurn?.();
@@ -212,11 +226,15 @@ export async function runAgentTurns(
                         runner.model,
                         runner.claudeSessionStorage,
                         agentTempDirectory!,
-                        (await runner.readClaudeToken())!
+                        (await runner.readClaudeToken())!,
+                        resultSchema
                       )
                     : codex(runner.model, {
                         captureSessions: true,
                         sessionStorage: runner.codexSessionStorage,
+                        ...(codexSchemaPath
+                          ? { extraArgs: ["--output-schema", codexSchemaPath] }
+                          : {}),
                         ...(agentTempDirectory
                           ? { env: agentTempEnvironment(agentTempDirectory) }
                           : {}),

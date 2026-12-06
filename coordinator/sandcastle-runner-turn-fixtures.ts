@@ -148,9 +148,8 @@ export const resumePrompts = (harness: { calls: Call[] }) =>
 export const IMPLEMENTED =
   '<factory-result>{"result":"implemented","summary":"Added the loader."}</factory-result>';
 export const CONTINUATION_PROMPT =
-  "You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.";
-export const BLOCK_PRESENT_PROMPT =
-  /A <factory-result> block was present but could not be used/;
+  "You ended without a result. Finish the task and give exactly one result as your final output, in its `report` member.";
+export const BLOCK_PRESENT_PROMPT = /Your result could not be used/;
 
 export const block = (json: string) =>
   `<factory-result>${json}</factory-result>`;

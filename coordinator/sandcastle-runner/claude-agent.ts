@@ -1,16 +1,22 @@
 // The Claude agent of a phase turn. Private to `coordinator/sandcastle-runner.ts`.
 import { claudeCode } from "@ai-hero/sandcastle";
+import type { ResultSchema } from "../result-schema.ts";
 import { agentTempEnvironment } from "./agent-phase-preflight.ts";
 
 // The Claude agent every phase turn runs: unattended under Seatbelt, with the task-owned temporary directory and the
-// subscription token in its provider env only.
+// subscription token in its provider env only. With a `resultSchema`, Claude must end the turn with a result that
+// fits it; Sandcastle appends the flag to the resumed turn's command as well.
 export function factoryClaudeAgent(
   model: string,
   sessionStorage: { hostProjectsDir: string },
   agentTempDirectory: string,
-  token: string
+  token: string,
+  resultSchema?: ResultSchema
 ) {
   return claudeCode(model, {
+    ...(resultSchema
+      ? { extraArgs: ["--json-schema", JSON.stringify(resultSchema)] }
+      : {}),
     captureSessions: true,
     sessionStorage,
     permissionMode: "bypassPermissions",

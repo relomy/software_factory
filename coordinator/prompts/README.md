@@ -29,9 +29,9 @@ conditional prose.
 - Step 3 uses the reviewer's `red` term ("a behaviour change starts red") in place of Sandcastle's RGR wording.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
-- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.ts`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
+- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.ts`: record the summary in the result's `summary`; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
 - Blocked rule: report the blocker in the result instead of commenting on the issue.
-- "Done" `<promise>COMPLETE</promise>` replaced by one `<factory-result>` JSON block
+- "Done" `<promise>COMPLETE</promise>` replaced by one result, the `report` member of the final output the provider's result schema describes (#865)
   (`implemented` with summary/choices, `blocked` with blocker, or `question` with questions and an optional blocker).
   `blocked` (the model could not proceed) and `question` (a human decision is needed) are exclusive; when both apply,
   the model asks the question and gives the blocker as context. `correction.md` offers the same three results.
@@ -51,7 +51,7 @@ conditional prose.
   template marks it.
 - "Run tests and type checking" replaced by the `{{checks}}` from the source repository's `.factory.json`.
 - No push or pull-request changes; no uncommitted changes; may ask a question or report a blocker.
-- `<promise>COMPLETE</promise>` replaced by one `<factory-result>` block (`reviewed`, `question` or `blocked`).
+- `<promise>COMPLETE</promise>` replaced by one result in the final output's `report` member (`reviewed`, `question` or `blocked`).
 - A reviewer commit includes updated `prSummary`, `prEvidence` and `prMergeDanger` (all three or none), rendered into the body by the coordinator. The implementation owns the read-only PR title, and the reviewer flags a wrong title under "Check before merging" in `summary`. The coordinator updates the footer's `Head`; model-written text cannot contain coordinator markers or GitHub closing directives. Reviewer text that is still invalid after the correction turn, with a commit, ends `needs-human` before publication.
 - Single-pass restructure (experiment context #44): the Sandcastle process (understand,
   improve, check correctness, balance, standards, preserve) is reordered into stages in one model call and one
@@ -77,7 +77,7 @@ conditional prose.
   run the test, restore); a new test that also passes on the base is a finding, and the criterion is `inferred`. Every stage
   ends with its findings, each with `file:line`, or "none" and what was checked; findings are listed whether or not stage 5
   fixes them, and `details` carries them all with `file:line`. Each STANDARDS finding cites the repository rule
-  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the `<factory-result>` block (in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
+  (file and line) or names the smell from the baseline. The preamble also says the run is unattended and the reviewer must continue through every stage and finish with the result as the final output (in the #78 dogfood run the reviewer ended its turn with an interim message at the stage 4/5 boundary, leaving no result). Reason: one review stopped after noticing a test that passed on the
   old code, and the rescue review missed that gap and reported "no violations or smells" without naming anything checked.
   Still one model call, no subagents, no new gate.
 - The prompt asks for two JSON strings in a `reviewed` result. The review summary (`summary`) opens with whether code changed and the fix count, gives one plain sentence per fix, and lists every unresolved, declined or weakly verified concern under "Check before merging", including material criteria marked `inferred` or `partial`. It omits source locations, passing criteria, command lists and commit IDs. It has no character limit.
@@ -88,24 +88,24 @@ conditional prose.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 
-- Review emission guidance adds a complete serialized envelope example and JSON serialization/validation instructions without changing acceptance rules.
+- Review emission guidance carries a complete illustrative final output. Before #865 it also carried `JSON.stringify` / `JSON.parse` serialization instructions for the `<factory-result>` envelope; the provider's result schema now fixes the syntax, so they were dropped (acceptance rules unchanged).
 - Browser validation (#482): `review.md` carries a `{{browserValidation}}` argument after the branch diff. It is empty except in an opted-in review, standalone or inside an implementation run (#483) ([browser-validation.md](../../docs/coordinator/browser-validation.md)), so other reviews do not mention a browser. The coordinator fills it from `review-browser.md`, or from `review-browser-unavailable.md` with the primary startup error when the browser cannot start. Both have no upstream counterpart and are not phase templates: `browser-guidance.ts` substitutes their placeholders, because Sandcastle substitutes a prompt argument once. Browser evidence and limitations go in `details`. An unverified material criterion uses the `blocked` result, with the criterion and the missing evidence as the `blocker`.
 
 ## Continuation prompts (no Sandcastle counterpart, #76, #103)
 
-The runner reads each turn into one of three outcomes: **missing** (no `<factory-result>` block), **invalid** (a block is present but its content is not valid JSON or is the wrong shape for the phase, or the turn has several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
-the model's own session once with a short follow-up. The texts live in `sandcastle-runner/agent-turns.ts` (`CONTINUATION_PROMPT`) and `agent-result-reading.ts` (`invalidResultPrompt`), not in a
+Every model phase passes its provider the phase's result schema on every turn (#865; see the "Result schema" section of [coordinator/README.md](../README.md#result-schema)), so a turn ends in a final JSON object whose `report` member is the result. The runner reads each turn into one of three outcomes: **missing** (no such object, and no `<factory-result>` block either), **invalid** (a result is present but its `report` is not an object or it is the wrong shape for the phase, or, for a turn read without a schema, a block whose content is not valid JSON or a turn with several blocks) or **valid**. When a turn is missing or invalid, the coordinator resumes
+the model's own session once with a short follow-up, which the provider holds to the same schema. The texts live in `sandcastle-runner/agent-turns.ts` (`CONTINUATION_PROMPT`) and `agent-result-reading.ts` (`invalidResultPrompt`), not in a
 template file, and are not templated. A **missing** result gets:
 
-> You ended without a <factory-result>. Finish the task and emit exactly one <factory-result> block.
+> You ended without a result. Finish the task and give exactly one result as your final output, in its `report` member.
 
-An **invalid** result gets serialization guidance and a complete illustrative review envelope with `summary` and `details`. Both are JSON string keys. The guidance asks for `JSON.stringify` and validation of the exact serialization, with only the JSON object inside the envelope. The phase instructions govern required fields and allowed results. The continuation preserves report content, verdict, questions and PR fields and forbids repeating task work or making new changes.
+An **invalid** result gets a short instruction to give one corrected result in the `report` member, with no repeated task work, and a complete illustrative review output with `summary` and `details`. The serialization guidance (`JSON.stringify`, a validated serialization, no XML field tags) is gone: the provider enforces the JSON syntax now, so only the content rules remain for the model to follow. The phase instructions govern required fields and allowed results. The follow-up preserves report content, verdict, questions and PR fields and forbids repeating task work or making new changes.
 
-The prompt retains safe JSON trailing-content offsets and static validation feedback. Parser errors that may quote output and unsupported model-supplied result values are replaced by bounded generic feedback in the instruction only. Exact original errors remain in `continuation.reason` and phase evidence (`resultRead`), along with full raw output. No suffix is normalized, no malformed result is accepted, and the one-turn limit is unchanged. Native Sandcastle output-helper integration is a separate follow-up: its extraction and retry semantics differ from this reader and must not delay this feedback improvement.
+The prompt retains static validation feedback and the safe JSON trailing-content offsets (kept for a turn read without a schema). Parser errors that may quote output and unsupported model-supplied result values are replaced by bounded generic feedback in the instruction only. Exact original errors remain in `continuation.reason` and phase evidence (`resultRead`), along with full raw output. No suffix is normalized, no malformed result is accepted, and the one-turn limit is unchanged. Native Sandcastle output-helper integration (`Output.object`) stays out: its extraction is a tag read from stdout, not a provider schema, and its retry semantics differ from this reader.
 
 ### The correction turn (#864)
 
-After the Continuation, a phase whose turn still has a failure the coordinator cannot normalize gets one more resumed turn, with its own budget: pull request text that breaks a rule, or a result still invalid after the Continuation. The text lives in `sandcastle-runner/correction-turn.ts`, not in a template file. For PR text it names the failing rule (coordinator-owned wording, never model text) and asks for one corrected `<factory-result>` with the same result and no new work; for an invalid result it is `invalidResultPrompt` again. A missing result is not corrected.
+After the Continuation, a phase whose turn still has a failure the coordinator cannot normalize gets one more resumed turn, with its own budget: pull request text that breaks a rule, or a result still invalid after the Continuation. The text lives in `sandcastle-runner/correction-turn.ts`, not in a template file. For PR text it names the failing rule (coordinator-owned wording, never model text) and asks for one corrected result with the same result value and no new work; for an invalid result it is `invalidResultPrompt` again. A missing result is not corrected.
 
 The turn is recorded in run state (see "Continuation after a missing result" in [run-lifecycle.md](../../docs/coordinator/run-lifecycle.md#continuation-after-a-missing-result)). End statuses (`needs-human` and its reason kinds, `human-review`, `failed`) are defined in [GLOSSARY.md](../../GLOSSARY.md).
 

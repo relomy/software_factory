@@ -264,7 +264,7 @@ test("review prompt asks for red tests, listed findings and cited standards, in 
     // Unattended: the reviewer must not stop at an interim message.
     assert.match(
       preamble,
-      /You are running unattended; no one will reply\. Continue through every stage in this session and finish with the <factory-result> block\./u,
+      /You are running unattended; no one will reply\. Continue through every stage in this session and finish with your result as your final output\./u,
       mode
     );
 

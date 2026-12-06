@@ -23,6 +23,9 @@ const SECTIONS = [
   { field: "prMergeDanger", heading: "Merge Danger" },
 ] as const;
 
+/** The result fields that hold the three template sections, in the order the body renders them. */
+export const PULL_REQUEST_SECTION_FIELDS = SECTIONS.map(({ field }) => field);
+
 const CLOSING_DIRECTIVE =
   /^[ \t]*(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))[ \t]+(?:#[0-9]+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[0-9]+)(?:\s|$)/iu;
 const TEMPLATE_HEADING = /^[ \t]*## (?:Summary|Evidence|Merge Danger)[ \t]*$/iu;
