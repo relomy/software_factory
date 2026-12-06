@@ -1,6 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import { issueNeedsAttention } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
+import { closedRefusalCode, REQUEST_NEXT_ACTION } from "./request-refusal.ts";
 import { closedRetryFacts } from "./retry-text.ts";
 
 /** What a summary reads of one label sync's saved outcome. */
@@ -82,22 +83,6 @@ export async function writePublicationSummary({
   );
 }
 
-const REQUEST_NEXT_ACTION: Record<string, string> = {
-  "no-new-input": "Post a comment on the issue, then reapply the label.",
-  "cap-reached": "Start a new task if more work is needed.",
-  running: "Inspect the saved execution on the factory host.",
-  "human-review": "Continue from the human review handoff.",
-  published: "Start a new task if more work is needed.",
-  "cleanup-unconfirmed":
-    "Verify the execution and all children stopped before requesting again.",
-  "unavailable-record": "Inspect the saved record on the factory host.",
-  "routing-input-unavailable":
-    "Inspect the routing diagnostic on the factory host.",
-  "not-retryable": "Inspect the saved outcome on the factory host.",
-  "publication-recovery":
-    "Inspect the saved publication outcome on the factory host.",
-};
-
 /** The closed request facts; the callers pass partial records (route and code only, or a retry's run facts). */
 interface RequestFacts {
   code?: string;
@@ -121,9 +106,7 @@ export async function writeRequestSummary({
   append = appendFile,
 }: RequestSummary) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
-  const refusal = Object.hasOwn(REQUEST_NEXT_ACTION, code!)
-    ? code!
-    : "not-retryable";
+  const refusal = closedRefusalCode(code);
   const routeLine = requestRouteLine({
     route,
     code,
@@ -164,8 +147,7 @@ function requestRouteLine({
     } = closedRetryFacts({ runId, status, reason, runNumber });
     return `retry of run \`${id}\` (ended \`${endedStatus}\`, \`${endedReason}\`), run ${count} of 3`;
   }
-  if (route === "refuse")
-    return `refused: \`${Object.hasOwn(REQUEST_NEXT_ACTION, code!) ? code : "not-retryable"}\``;
+  if (route === "refuse") return `refused: \`${closedRefusalCode(code)}\``;
   return "unknown route";
 }
 

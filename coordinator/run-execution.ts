@@ -5,6 +5,7 @@ import { describeEndedRun } from "./cli-output.ts";
 import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
+import { executionRun } from "./execution-run.ts";
 import {
   readSavedState,
   resolveRepositoryPath,
@@ -23,6 +24,7 @@ import {
   publicationSummary,
   retainedPublicationCommit,
 } from "./publication-summary.ts";
+import { reportRequestRefusal } from "./request-refusal.ts";
 import { RetryRefusal } from "./retry.ts";
 import { savedRetryFacts } from "./retry-text.ts";
 import type { RunAdmission } from "./run-admission.ts";
@@ -33,8 +35,9 @@ import {
 } from "./run-repository.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
-// One non-null assertion, a link the types cannot express (a guard would be new behaviour):
-// `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`).
+// Two non-null assertions, links the types cannot express (a guard would be new behaviour):
+// `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
+// `options.issue!` in a retry refusal (a retry is routed from `--issue`).
 export async function executeAdmittedRun(
   {
     task,
@@ -225,6 +228,19 @@ export async function executeAdmittedRun(
     });
     if (retryEnded && error instanceof RetryRefusal) {
       setRequestSummary({ route: "refuse", code: error.code });
+      // The saved record a lease-time refusal names is read again: it is the one that changed under the request.
+      const refusedRun = await readSavedState(stateDirectory, task.id)
+        .then((record) => executionRun(record ?? {}, task.id).runId)
+        .catch(() => null);
+      await reportRequestRefusal(
+        {
+          code: error.code,
+          taskId: task.id,
+          runId: refusedRun,
+          issue: options.issue!,
+        },
+        async () => writers?.tracker
+      );
       throw error;
     }
     // The engine persists a failed state before rethrowing, and links this invocation's run id into it once it has

@@ -221,7 +221,10 @@ Without a saved record, the
 request is a first implementation. An eligible ended run starts a fresh retry
 from the current `main` tip; its old record is archived. The retry rules and
 fixed refusal reasons are in [Retry](../docs/coordinator/run-lifecycle.md#retry).
-An ineligible request is refused and its record is preserved. Publication
+An ineligible request is refused, its record is preserved, and one factory-marked
+comment on the issue gives the refusal code, reason and next action (not posted again
+for the same request; if the writer cannot post it, only the failed run's summary
+records the refusal). Publication
 recovery keeps its existing refusal wording and ignores retry limits and new
 input requirements. The Actions workflow makes no automatic retries.
 

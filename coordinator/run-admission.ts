@@ -14,6 +14,7 @@ import {
 import { issueTaskId, taskFromIssue } from "./issue-task.ts";
 import { publicationBranch } from "./publication.ts";
 import { retainedPublicationCommit } from "./publication-summary.ts";
+import type { RequestRefusalFacts } from "./request-refusal.ts";
 import {
   publicationNeedsOperator,
   publicationRecoveryProblem,
@@ -52,11 +53,12 @@ export type Admission = Omit<RunAdmission, "task"> &
   );
 
 // Mutates `options` (`branch`); returning an immutable result instead is design debt.
-// Three non-null assertions, each a link the types cannot express across separate values (a
+// Five non-null assertions, each a link the types cannot express across separate values (a
 // runtime guard would be new behaviour): `resolvedRepository!` twice (`--recover-publication` and `--route-saved-state`
 // both require `--issue`, which sets `resolvedRepository`: validateRunOptions, validateRouteFlagUsage; the issue fetch
-// runs only under `--issue`), and `options.task!` (a run with no prebuilt `request` and no `--issue` has `--task`:
-// validateRunOptions refuses it otherwise).
+// runs only under `--issue`), `recoveryTaskId!` and `options.issue!` in the refusal (`--route-saved-state` sets both),
+// and `options.task!` (a run with no prebuilt `request` and no `--issue` has `--task`: validateRunOptions refuses it
+// otherwise).
 export async function admitRun(
   options: RunOptions,
   request: { task: AdmittedTask } | undefined,
@@ -64,10 +66,15 @@ export async function admitRun(
     fetchIssue,
     setRequestSummary,
     summarizeInActions,
+    reportRefusal,
   }: {
     fetchIssue: (repo: string, issue: number) => Promise<unknown>;
     setRequestSummary: (facts: unknown) => void;
     summarizeInActions: boolean;
+    // Leaves the refusal's issue comment (see `reportRequestRefusal`); it never throws.
+    reportRefusal: (
+      refusal: RequestRefusalFacts & { stateDirectory: string }
+    ) => Promise<unknown>;
   }
 ): Promise<Admission> {
   // Keep closed fallback facts until the route is known. Errors still propagate to the CLI.
@@ -116,6 +123,14 @@ export async function admitRun(
     }
     if (requestRoute.route === "refuse") {
       setRequestSummary(requestRoute);
+      await reportRefusal({
+        code: requestRoute.code,
+        message: requestRoute.message,
+        taskId: recoveryTaskId!,
+        runId: executionRun(savedRecord, recoveryTaskId).runId,
+        issue: options.issue!,
+        stateDirectory,
+      });
       throw new Error(requestRoute.message);
     }
   }

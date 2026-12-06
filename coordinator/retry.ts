@@ -2,6 +2,7 @@ import { publicationIntent } from "./recovery-classification.ts";
 import { executionRun, TASK_ID } from "./execution-run.ts";
 import { isSourceAssociation } from "./activity.ts";
 import { REPORT_MARKER_PREFIX } from "./report.ts";
+import { REFUSAL_MARKER_PREFIX } from "./request-refusal.ts";
 import { readRunOutcome, retryEligibilityOf } from "./run-outcome-read.ts";
 import type { OutcomeRefusal, RetryBasis } from "./run-outcome-read.ts";
 import type {
@@ -96,7 +97,10 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
   if (!Array.isArray(saved) || !Array.isArray(current)) return null;
   const filtered = (comments: unknown[]) =>
     comments.filter(
-      (body) => typeof body === "string" && !body.includes(REPORT_MARKER_PREFIX)
+      (body) =>
+        typeof body === "string" &&
+        !body.includes(REPORT_MARKER_PREFIX) &&
+        !body.includes(REFUSAL_MARKER_PREFIX)
     );
   return (
     JSON.stringify(filtered(saved).sort()) !==

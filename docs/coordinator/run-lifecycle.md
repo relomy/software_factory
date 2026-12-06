@@ -424,7 +424,10 @@ text, an `invalid-result` and a `failed` end need no new input. Every retry stil
 needs the explicit request label or a manual dispatch: no event, schedule or run
 state starts one. When the required change is absent, the record is untouched and
 the refusal names the escape hatch: post a comment on the issue, then reapply the
-label. Refusals preserve the live record and retained runtime data.
+label. Refusals preserve the live record and retained runtime data. A routing refusal
+also leaves one factory-marked comment on the issue with its code, reason and next
+action (`coordinator/request-refusal.ts`, [ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md)),
+skipped when the same request already has one. That comment is not new input.
 
 The retry line names the ended run as "Retry of run <id> (ended
 <status>/<reason>)". A `checks-failed` or `failed` run names its retry
