@@ -10,3 +10,26 @@ A batch of whole-file renames (a leaf, then the leaves that import only converte
 6. Run `npm run lint`, `npm run typecheck`, `npm run docs:paths` and the tests of the renamed files and of their importers. Run `npm run ratchet:shrink` again after the last typing edit, and run `npm run lint -- --committed origin/main` only once the work is committed (it refuses a comparison revision equal to HEAD).
 
 A leaf with no test file of its own adds none: the tests of its importers cover it, and the inventory proof lists no test pair for it. Do not write a test in a conversion PR unless a type edit needs one.
+
+## Conversion tickets
+
+A ticket for a conversion that a spec chose, not the planner, points its criteria at steps 1–6 above instead of restating them: restated, they drift (#773 asked for "no test edited", which contradicts steps 1 and 4: the module's own test file moves to `.ts`, and importers take erasable `!` or `as`). "No behaviour change" is proved by step 5 (`test-inventory --strip-types`, `RESULT: PASS`), not by "no test edited"; a spec's "the suite passes unchanged" means that proof plus a green suite.
+
+Before writing the ticket, run `node scripts/mjs-batch-plan.ts` and look up each of its files. A unit the planner holds back is split first, in its own ticket or commit ([Splitting before converting](#splitting-before-converting)); the usual reason is `over 230 lines`, which leaves no room for the annotations. A file that `waits on` an untyped `.mjs` stays untyped at that import: name the ratchet entry the ticket expects (for example `no-unsafe-assignment` on the converted file) rather than "no entry".
+
+## Splitting before converting
+
+A file the planner excludes as `over 230 lines` is split along a seam in a commit of its own, before any rename; the conversion's step 5 then takes that commit as `--base`. Doing it the other way round costs a patch, reset and reapply cycle (#773).
+
+1. Move the part that leaves into a new `.ts` file, named for what it tests. A new `.mjs` file cannot get a `typescript-only` entry, so the new file is TypeScript from the start.
+2. The pre-commit hook typechecks, so the split commit must compile on its own. The new file calls the module, which is still JavaScript, and TypeScript infers its signature from the body (an optional-looking argument can be required). Add a temporary assertion at the call site, `as Parameters<typeof fn>[0]`; the conversion types the module and removes it.
+3. A fixture that both files use moves to its own file, `<name>-fixture.ts`, and both files import it. Duplicating it fails the move proof (an added token has no source token). Prove it as a pair of the old file and the fixture file, selecting what moved with `--symbol`.
+4. Prove the split before committing it. Select the moved tests by title with `--test`, one pair per new file, and the fixture by name with `--symbol`:
+
+```sh
+node scripts/test-inventory.ts --base <ref before the split> --strip-types \
+  --pair <old>.test.mjs=<new>.test.ts --test '<title>' --test '<title>' \
+  --pair <old>.test.mjs=<name>-fixture.ts --symbol <fixture const> --symbol <fixture function>
+```
+
+`RESULT: PASS` lists the added fixture import and exports, and the imports the remainder of `<old>.test.mjs` no longer needs, as tolerated. `8e02e32c` split `retry.test.mjs` this way (three archive tests, and `id` and `record` as the fixture). [move-proof.md](move-proof.md) lists the options.
