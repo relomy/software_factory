@@ -15,6 +15,9 @@ const IMPLEMENT_PERMISSIONS = {
   issues: "write",
 };
 const REQUEST_PERMISSIONS = { contents: "read", issues: "write" };
+// The factory user's checkout refresh (`scripts/factory-checkout-refresh.ts`) only fetches: no issues, no writes. It is
+// not a coordinator command: only `openRefreshSession` selects it, never a command line or a forwarded request.
+const REFRESH_PERMISSIONS = { contents: "read" };
 // A forwarded request's receiver deletes the request label from its target: an issue (Implement, Explore) needs
 // `issues: write`, and a pull request (Review) also `pull_requests: write`.
 const REVIEW_REQUEST_PERMISSIONS = {
@@ -63,7 +66,7 @@ export function githubAppSettings(
   { keyFile, clientId, slug }: GithubAppFlags,
   command: string | undefined,
   unattended: boolean,
-  forwardedRequest = false
+  { forwardedRequest = false, refresh = false } = {}
 ): GithubAppSettings | undefined {
   if (keyFile === undefined && clientId === undefined && slug === undefined)
     return undefined;
@@ -73,8 +76,9 @@ export function githubAppSettings(
     );
   if (!unattended)
     throw new Error("The GitHub App writer requires --unattended");
-  const permissions =
-    command && Object.hasOwn(OPERATION_PERMISSIONS, command)
+  const permissions = refresh
+    ? { command: REFRESH_PERMISSIONS, forwardedRequest: REFRESH_PERMISSIONS }
+    : command && Object.hasOwn(OPERATION_PERMISSIONS, command)
       ? OPERATION_PERMISSIONS[command]
       : undefined;
   if (!permissions)

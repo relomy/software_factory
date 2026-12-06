@@ -57,6 +57,24 @@ export function openWriterSession(
   });
 }
 
+// The checkout refresh's session (`scripts/factory-checkout-refresh.ts`), the only caller: the App token's permissions
+// are Contents read only. It is not a coordinator command, so `main` and the forwarded receiver can never select it.
+// `args` are `--repo <checkout>` and the three `--writer-app-*` flags.
+export function openRefreshSession(
+  args: string[],
+  {
+    gh = createGhRunner(),
+    fetch = globalThis.fetch,
+  }: Pick<MainDependencies, "gh" | "fetch"> = {}
+) {
+  return writerAccess(["--unattended", ...args], {
+    gh,
+    fetch,
+    refresh: true,
+    stateDirectory: defaultStateDirectory(),
+  });
+}
+
 // Resolves to the process exit code. `createWriters` and `createPhaseRunner` are the injectable seams
 // (GitHub writers and the phase runner); the defaults are the production adapters.
 // Workflow fixtures may pin `coordinatorIdentity`; omission retains the engine's real checkout capture.

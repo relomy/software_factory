@@ -102,15 +102,16 @@ for (const repository of [
     assert.ok(!existsSync(join(home, ".local")));
   });
 
-test("an unknown operation is refused before any checkout or GitHub call", async (t) => {
-  const { app, run, calls, home } = await request(t, {
-    operation: "abandon",
-    origin: null,
+for (const operation of ["abandon", "refresh"])
+  test(`an unknown operation ${JSON.stringify(operation)} is refused before any checkout or GitHub call`, async (t) => {
+    const { app, run, calls, home } = await request(t, {
+      operation,
+      origin: null,
+    });
+    await assert.rejects(run, /Unsupported forwarded factory request/u);
+    assert.deepEqual([calls, app.requests], [[], []]);
+    assert.ok(!existsSync(join(home, ".local")));
   });
-  await assert.rejects(run, /Unsupported forwarded factory request/u);
-  assert.deepEqual([calls, app.requests], [[], []]);
-  assert.ok(!existsSync(join(home, ".local")));
-});
 
 test("the workflow step fails a refused request with its one-line reason in the step summary and no outputs", async (t) => {
   const { app, step, outputFile, summaryFile, calls } = await request(t, {
