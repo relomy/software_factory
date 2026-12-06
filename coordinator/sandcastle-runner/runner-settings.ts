@@ -51,7 +51,7 @@ type RunnerTask = {
   id: string;
   request?: unknown;
   // Optional because, with a run repository adopted, the runner seeds from `expectedHead` (the saved state's
-  // `currentHead`), and publication-recovery and review tasks leave `input.head` unset. With neither `head` nor
+  // `currentHead`), and publication-recovery tasks leave `input.head` unset. With neither `head` nor
   // `expectedHead`, `workspace-checks.ts` throws; the `origin/<branch>` fallback in `ensureLocalBranch` does not
   // rescue that.
   input: { head?: string };
