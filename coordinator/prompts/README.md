@@ -10,8 +10,6 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (implementation.md)
 
-- Added guidance to prefer changing a script already called by CI for CI behavior requests; the unattended App cannot publish workflow-file changes.
-
 - Kept the RALPH persona line; the second sentence names the single task.
 - Removed the `RALPH:` commit prefix requirement:
   the prefix conflicted with a source repository's commit-msg hook, and the model resolved the conflict by bypassing hooks (#25).
