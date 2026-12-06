@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRunReport } from "./report.ts";
 import type { RunReportState } from "./report.ts";
+import type { ChecksFailedRun } from "./report-fixtures.ts";
 
 const START = "1".repeat(40);
 const HEAD = "3".repeat(40);
@@ -16,28 +17,11 @@ interface Attribution {
   evidence?: { commit: string };
 }
 
-/** The saved checks-failed run `checksState` builds; a test adds a publication. */
-interface ChecksRun {
-  taskId: string;
-  status: string;
-  startingCommit: string;
-  currentHead: string;
-  checkAttempts: {
-    attempt?: number;
-    head: string;
-    result: string;
-    attribution: Attribution[];
-  }[];
-  baselineChecks: { commit: string; findings?: string[] };
-  history: unknown[];
-  publication?: { branch: string };
-}
-
 // A checks-failed run whose last attempt attributes each failing check as given.
 function checksState(
   attribution: Attribution[],
-  baselineChecks: ChecksRun["baselineChecks"] = { commit: START }
-): ChecksRun {
+  baselineChecks: ChecksFailedRun["baselineChecks"] = { commit: START }
+): ChecksFailedRun {
   return {
     taskId: "red-task",
     status: "checks-failed",

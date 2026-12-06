@@ -5,6 +5,7 @@ import test from "node:test";
 import { buildRunReport } from "./report.ts";
 import type { RunReportState } from "./report.ts";
 import { HEAD, NEXT } from "./report-fixtures.ts";
+import type { ChecksFailedRun } from "./report-fixtures.ts";
 
 test("contradictory model counts remain unverified beside the recorded passing check", () => {
   const summary = "Sandbox suite reported 3 errors; checks failed.";
@@ -117,31 +118,10 @@ test("a numbered check without a predecessor reports its attempt number", () => 
 });
 
 // A checks-failed state whose only failure is unknown for the given reason, as the engine records it.
-/** The saved checks-failed run `unknownState` builds; its attempts record no attempt number. */
-interface UnknownRun {
-  taskId: string;
-  status: string;
-  startingCommit: string;
-  currentHead: string;
-  checkAttempts: {
-    attempt?: number;
-    head: string;
-    result: string;
-    attribution: {
-      check: string;
-      attribution: string;
-      reason: string | undefined;
-      evidence: unknown;
-    }[];
-  }[];
-  baselineChecks: { commit: string };
-  history: unknown[];
-}
-
 function unknownState(
   reason: string | undefined,
   evidence: unknown
-): UnknownRun {
+): ChecksFailedRun {
   return {
     taskId: "unknown-task",
     status: "checks-failed",

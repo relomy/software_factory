@@ -1,5 +1,6 @@
 // Shared fixtures of the `report*.test.ts` files: a coordinator identity, heads, a task, a fake tracker client, the
-// report options, a fake engine runner, a temporary state directory and an invalid-result run. Not a test file.
+// report options, a fake engine runner, a temporary state directory, an invalid-result run and a checks-failed run.
+// Not a test file.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +29,29 @@ export interface ReportRun {
   implementationReport?: { blocker?: string; diffSummary?: string };
   checkAttempts?: { result: string }[];
   writerIdentity?: { mode: string };
+}
+
+// The saved checks-failed run the report tests build: each attempt's failing checks and where each came from, and the
+// baseline on the starting commit. Optional fields are the ones a test omits or deletes.
+export interface ChecksFailedRun {
+  taskId: string;
+  status: string;
+  startingCommit: string;
+  currentHead: string;
+  checkAttempts: {
+    attempt?: number;
+    head: string;
+    result: string;
+    attribution: {
+      check: string;
+      attribution: string;
+      reason?: string;
+      evidence?: unknown;
+    }[];
+  }[];
+  baselineChecks: { commit: string; findings?: string[] };
+  history: unknown[];
+  publication?: { branch: string };
 }
 
 // The saved run `invalidResultState` builds; tests change its check attempts and its history entry.
