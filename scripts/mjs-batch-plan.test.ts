@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  countLines,
+  estimateTokens,
   formatPlan,
   parseImports,
-  parseMaxLines,
+  parseMaxTokens,
   planBatches,
 } from "./mjs-batch-plan.ts";
 
-const lines = (count: number) => "x;\n".repeat(count);
+// Each line is four characters, so `count` lines estimate to `count` tokens.
+const tokens = (count: number) => "abcd\n".repeat(count);
 
 const paths = (units: { files: { path: string }[] }[]) =>
   units.map((unit) => unit.files.map((file) => file.path));
@@ -32,10 +33,12 @@ test("reads static, re-export, side-effect and dynamic relative imports", () => 
   ]);
 });
 
-test("counts lines with and without a final newline", () => {
-  assert.equal(countLines(""), 0);
-  assert.equal(countLines("a\nb\n"), 2);
-  assert.equal(countLines("a\nb"), 2);
+test("estimates tokens as the lint rule does: ceil of trimmed line lengths over 4", () => {
+  assert.equal(estimateTokens(""), 0);
+  assert.equal(estimateTokens("abcd\n"), 1);
+  assert.equal(estimateTokens("abcde"), 2);
+  // Indentation and trailing blanks are not counted; \r\n, \r and \n all end a line.
+  assert.equal(estimateTokens("    abcd\n\tefgh  \r\n  ij\rkl\n\n"), 3);
 });
 
 test("pairs a module with its own test and layers units by their .mjs imports", () => {
@@ -75,13 +78,13 @@ test("excludes out-of-scope and long files with their pair, and holds back their
     new Map([
       ["c/report.mjs", "export {};\n"],
       ["c/report.test.mjs", 'import "./report.mjs";\n'],
-      ["c/long.mjs", lines(5)],
+      ["c/long.mjs", tokens(12)],
       ["c/long.test.mjs", 'import "./long.mjs";\n'],
       ["c/user.mjs", 'import "./report.mjs";\nimport "./long.mjs";\n'],
       ["c/a.mjs", 'import "./b.mjs";\n'],
       ["c/b.mjs", 'import "./a.mjs";\n'],
     ]),
-    { maxLines: 4, outOfScope: ["c/report.mjs", "c/report.test.mjs"] }
+    { maxTokens: 11, outOfScope: ["c/report.mjs", "c/report.test.mjs"] }
   );
   assert.deepEqual(plan.layers, []);
   assert.deepEqual(
@@ -93,60 +96,90 @@ test("excludes out-of-scope and long files with their pair, and holds back their
     ]
   );
   assert.deepEqual(plan.excluded, [
-    { path: "c/long.mjs", lines: 5, reason: "c/long.mjs: over 4 lines" },
-    { path: "c/long.test.mjs", lines: 1, reason: "c/long.mjs: over 4 lines" },
+    {
+      path: "c/long.mjs",
+      tokens: 12,
+      reason: "c/long.mjs: over 11 estimated tokens",
+    },
+    {
+      path: "c/long.test.mjs",
+      tokens: 5,
+      reason: "c/long.mjs: over 11 estimated tokens",
+    },
     {
       path: "c/report.mjs",
-      lines: 1,
+      tokens: 3,
       reason:
         "c/report.mjs: out of scope of #623; c/report.test.mjs: out of scope of #623",
     },
     {
       path: "c/report.test.mjs",
-      lines: 1,
+      tokens: 6,
       reason:
         "c/report.mjs: out of scope of #623; c/report.test.mjs: out of scope of #623",
     },
   ]);
 });
 
-test("formats layers, waiting units and exclusions with line counts", () => {
+test("cuts off by estimated tokens, not lines", () => {
   const plan = planBatches(
     new Map([
-      ["a.mjs", lines(2)],
+      // 1 line, 9 tokens: dense, over the cut-off.
+      ["dense.mjs", "x".repeat(36)],
+      // 9 lines, 5 tokens: many short lines, under it.
+      ["spread.mjs", "ab\n".repeat(9)],
+    ]),
+    { maxTokens: 8, outOfScope: [] }
+  );
+  assert.deepEqual(plan.layers.map(paths), [[["spread.mjs"]]]);
+  assert.deepEqual(plan.excluded, [
+    {
+      path: "dense.mjs",
+      tokens: 9,
+      reason: "dense.mjs: over 8 estimated tokens",
+    },
+  ]);
+});
+
+test("formats layers, waiting units and exclusions with token estimates", () => {
+  const plan = planBatches(
+    new Map([
+      ["a.mjs", tokens(2)],
       ["a.test.mjs", 'import "./a.mjs";\n'],
       ["b.mjs", 'import "./c.mjs";\n'],
-      ["c.mjs", lines(9)],
+      ["c.mjs", tokens(9)],
     ]),
-    { maxLines: 5, outOfScope: [] }
+    { maxTokens: 5, outOfScope: [] }
   );
   assert.equal(
     formatPlan(plan),
     [
-      "layer 0: 1 units, 3 lines",
-      "  a.mjs (2) + a.test.mjs (1) [0 importers]",
+      "layer 0: 1 units, 7 tokens",
+      "  a.mjs (2) + a.test.mjs (5) [0 importers]",
       "",
-      "not layered: 1 units, 1 lines",
-      "  b.mjs (1) [0 importers] waits on c.mjs",
+      "not layered: 1 units, 5 tokens",
+      "  b.mjs (5) [0 importers] waits on c.mjs",
       "",
       "excluded: 1 files",
-      "  c.mjs (9): c.mjs: over 5 lines",
+      "  c.mjs (9): c.mjs: over 5 estimated tokens",
       "",
     ].join("\n")
   );
 });
 
-test("reads --max-lines and rejects anything else", () => {
-  assert.equal(parseMaxLines([]), 230);
-  assert.equal(parseMaxLines(["--max-lines", "200"]), 200);
+test("reads --max-tokens and rejects anything else", () => {
+  assert.equal(parseMaxTokens([]), 3800);
+  assert.equal(parseMaxTokens(["--max-tokens", "2000"]), 2000);
   for (const argv of [
-    ["--max-lines"],
-    ["--max-lines", "x"],
+    ["--max-tokens"],
+    ["--max-tokens", "x"],
+    ["--max-tokens", "2000", "extra"],
+    ["--max-lines", "230"],
     ["--other", "1"],
   ]) {
     assert.throws(
-      () => parseMaxLines(argv),
-      /usage: node scripts\/mjs-batch-plan\.ts/
+      () => parseMaxTokens(argv),
+      /usage: node scripts\/mjs-batch-plan\.ts \[--max-tokens <n>\]/
     );
   }
 });
