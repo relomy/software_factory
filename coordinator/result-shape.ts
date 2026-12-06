@@ -39,7 +39,7 @@ function modelResults(phase: string): readonly string[] | undefined {
     : undefined;
 }
 
-// Any value a phase's result block may hold: what `JSON.parse` returns, and what a runner might return instead.
+// Any value a phase's result may hold: what `JSON.parse` returns, and what a runner might return instead.
 export type ResultValue =
   | Record<string, unknown>
   | unknown[]

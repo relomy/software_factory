@@ -1,5 +1,5 @@
 // How a model turn ends up as retained evidence, and how an unreadable result is reported: the failure errors for a
-// turn whose result block could not be read, the evidence for each turn, and the invalid-result outcome. Private to
+// turn whose result could not be read, the evidence for each turn, and the invalid-result outcome. Private to
 // `coordinator/sandcastle-runner.ts`.
 import { findClaudeSessionOnHost } from "@ai-hero/sandcastle";
 import { resultReadEvidence } from "../agent-result-reading.ts";
@@ -44,7 +44,7 @@ interface TurnEvidenceRunner {
   findCodexSession: (id: string) => Promise<unknown>;
 }
 
-// The outcome for a result block that was still invalid after the resume. The head is git's, claimed only when it
+// The outcome for a result that was still invalid after the resume. The head is git's, claimed only when it
 // moved off the phase's starting head; the commits are the ones the sandbox recorded. Nothing comes from the blocks.
 export async function invalidResultError(
   runner: InvalidResultRunner,

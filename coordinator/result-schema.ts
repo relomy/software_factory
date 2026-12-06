@@ -25,10 +25,12 @@ export const RESULT_ENVELOPE_KEY = "report";
 const text: ResultSchema = { type: "string" };
 // Non-empty after trimming, as `resultShapeError` and the pull request text rules read it.
 const nonBlank: ResultSchema = { type: "string", pattern: "\\S" };
-const nullable = (schema: ResultSchema): ResultSchema => ({
-  ...schema,
-  type: [schema.type, "null"],
-});
+// Takes a schema with a single `type` name; an array `type` would nest.
+const nullable = (schema: ResultSchema): ResultSchema => {
+  if (typeof schema.type !== "string")
+    throw new Error("nullable needs a schema with a single type name");
+  return { ...schema, type: [schema.type, "null"] };
+};
 const textList: ResultSchema = { type: "array", items: text };
 const questions: ResultSchema = {
   type: "array",
