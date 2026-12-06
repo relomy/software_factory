@@ -50,7 +50,7 @@ interface PushExit {
 
 // The fields of a failure thrown above or by a helper that the catch below reads.
 interface PushFailure {
-  code?: number;
+  code?: number | string | null;
   hookOutputPath?: string;
   stderrOutputPath?: string;
   reason?: string;
@@ -219,13 +219,14 @@ export async function runObservedPush({
     return { prePush, stdout: Buffer.concat(stdoutChunks).toString() };
   } catch (error) {
     // Never retain command errors, arguments, paths, output or a raw cause.
+    const failureCode = (error as PushFailure).code;
     const code =
-      Number.isInteger((error as PushFailure).code) &&
-      (error as PushFailure).code! >= 0 &&
-      (error as PushFailure).code! <= 255
-        ? (error as PushFailure).code
-        : ["ENOENT", "EACCES"].includes((error as NodeJS.ErrnoException).code!)
-          ? (error as NodeJS.ErrnoException).code
+      Number.isInteger(failureCode) &&
+      (failureCode as number) >= 0 &&
+      (failureCode as number) <= 255
+        ? failureCode
+        : ["ENOENT", "EACCES"].includes(failureCode as string)
+          ? failureCode
           : undefined;
     throw Object.assign(new Error("Git push diagnostics failed"), {
       code,

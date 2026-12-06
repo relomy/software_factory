@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
+type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
+
 const argv = process.argv.slice(2);
 const outputIndex = argv.indexOf("--output");
 const outputPath =
@@ -137,10 +139,17 @@ try {
     "pwd && cat package.json && git rev-parse HEAD"
   );
   const versions = await record("tools", "which node && node --version");
-  const checks = (await runner.run("checks", {
+  const checks = await (
+    runner as SandcastlePhaseRunner & {
+      run(
+        phase: "checks",
+        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+      ): Promise<ChecksTurn>;
+    }
+  ).run("checks", {
     checkAttempt: 1,
     currentHead: head,
-  } as Parameters<SandcastlePhaseRunner["run"]>[1])) as ChecksTurn;
+  });
   const checkStdout = await readFile(
     join(diagnosticsDirectory, checks.diagnostics[0]!),
     "utf8"

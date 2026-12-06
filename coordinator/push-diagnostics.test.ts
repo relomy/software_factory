@@ -3,6 +3,7 @@ import test from "node:test";
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   mkdir,
   mkdtemp,
@@ -214,7 +215,7 @@ async function withHttpRemote(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     await body(
-      `http://127.0.0.1:${(server.address() as { port: number }).port}/example/fixture.git`
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/example/fixture.git`
     );
   } finally {
     await new Promise((resolve) => server.close(resolve));
