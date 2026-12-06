@@ -24,9 +24,14 @@ import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
-type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] & Exec;
+type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] &
+  Exec & {
+    worktreePath: string;
+  };
 interface Exec {
-  exec: (command: string) => Promise<{ exitCode: number; stdout: string }>;
+  exec: (
+    command: string
+  ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
 }
 
 export class SandcastlePhaseRunner {
