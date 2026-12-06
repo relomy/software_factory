@@ -9,8 +9,8 @@ import type { PhaseContext } from "./run-task-types.ts";
 import { createFileBarrier } from "./file-barrier.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-const shared = process.env.ACTIVITY_SHARED as string;
-const name = process.env.ACTIVITY_NAME as string;
+const shared = process.env.ACTIVITY_SHARED!;
+const name = process.env.ACTIVITY_NAME!;
 const barriers = new Set(
   (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean)
 );
@@ -78,7 +78,7 @@ const deps: MainDependencies = {
       if (phase === "implementation") {
         await barrier("accepted");
         const repository = context.runRepository!.repositoryPath;
-        git(repository, "checkout", "-q", options.branch as string);
+        git(repository, "checkout", "-q", options.branch!);
         git(repository, "commit", "-q", "--allow-empty", "-m", "feat: x");
         return {
           result: "implemented",

@@ -21,7 +21,6 @@ import {
 } from "./review-request.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
-type ReviewTracker = Parameters<typeof prepareReviewRequest>[0]["tracker"];
 
 export type CreateWriters = (options: {
   repositoryPath: string;
@@ -68,7 +67,9 @@ export async function prepareReview(
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers.tracker as ReviewTracker,
+    tracker: writers.tracker as Parameters<
+      typeof prepareReviewRequest
+    >[0]["tracker"],
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
   });
@@ -177,7 +178,9 @@ export async function resolveReviewPullRequest({
     const provenance =
       request?.provenance ??
       (await prepareReviewRequest({
-        tracker: writers!.tracker as ReviewTracker,
+        tracker: writers!.tracker as Parameters<
+          typeof prepareReviewRequest
+        >[0]["tracker"],
         pullRequest: options.reviewPullRequest,
         taskId: task.id,
         repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),

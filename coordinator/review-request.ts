@@ -30,7 +30,7 @@ export function parseReviewArguments(args: string[]) {
   let pullRequest: number | undefined;
   const runArguments: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
-    const option = args[index] as string;
+    const option = args[index]!;
     if (option !== "--pr" && !VALUE_OPTIONS.has(option)) {
       throw new Error(
         option.startsWith("--")
@@ -74,7 +74,7 @@ interface SavedRecord {
 
 // A saved-record read failure; `cause` is the file system or parse error when there is one.
 interface SavedRecordError extends Error {
-  cause?: { code?: string };
+  cause?: Error & { code?: string };
 }
 
 /**
@@ -202,10 +202,7 @@ export async function prepareReviewRequest({
       "unverified-marker",
       `${prefix}: publication.pullRequest.url names pull request #${url[2]} but publication.pullRequest.number is ${savedPullRequest.number}`
     );
-  if (
-    !repository ||
-    (url[1] as string).toLowerCase() !== repository.toLowerCase()
-  )
+  if (!repository || url[1]!.toLowerCase() !== repository.toLowerCase())
     throw new ReviewRefusal(
       "unverified-marker",
       `${prefix}: publication.pullRequest.url names repository ${url[1]}, not ${repository} (the --repo origin)`

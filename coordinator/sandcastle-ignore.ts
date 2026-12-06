@@ -66,5 +66,5 @@ const LINES: Record<string, (result: { outcome?: string }) => string> = {
 
 // One line for the run summary and report.
 export function describeSandcastleIgnore(result: { outcome?: string }) {
-  return LINES[result.outcome as string]!(result);
+  return LINES[result.outcome!]!(result);
 }

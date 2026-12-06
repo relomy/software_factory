@@ -10,6 +10,7 @@ import type { PhaseContext } from "../run-task-types.ts";
 import type { WorkspaceRecorders } from "./task-workspace.ts";
 
 type Selection = { provider: string; model: string };
+type FinishedPhase = Parameters<typeof finishPhase>[1];
 type Guard = {
   around: <T>(
     work: () => Promise<T>,
@@ -122,7 +123,11 @@ export async function runAgentPhase(
   try {
     return await finishPhase(
       phase,
-      { result, output, beforeHead } as Parameters<typeof finishPhase>[1],
+      {
+        result: result as FinishedPhase["result"],
+        output: output as FinishedPhase["output"],
+        beforeHead,
+      },
       {
         readHead: () => runner.readHead(),
         readWorkingTreeStatus: () => runner.readWorkingTreeStatus(),
