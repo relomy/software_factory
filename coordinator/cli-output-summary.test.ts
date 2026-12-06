@@ -12,7 +12,7 @@ import {
   sandcastleWorktree,
 } from "./cli-output.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
-import { describeSandcastleIgnore } from "./sandcastle-ignore.mjs";
+import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import {
   createScratchRepo,
   git,

@@ -3,7 +3,7 @@
 // the head the reviewer left, as a review question does.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { finishPhase } from "./phase-outcome.mjs";
+import { finishPhase } from "./phase-outcome.ts";
 
 const beforeHead = "a".repeat(40);
 const movedHead = "b".repeat(40);

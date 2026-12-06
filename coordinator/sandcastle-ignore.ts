@@ -10,13 +10,21 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // The first line makes the file ignore itself, so it never shows as untracked either.
+type GitRunner = (cwd: string, ...args: string[]) => string;
+
 const CONTENTS = ".gitignore\n.env\nlogs/\nworktrees/\n";
 
 // -> { outcome: "created" | "present" | "present-incomplete" }
 // Host-side, before the first sandbox or worktree of a repository. Never overwrites an existing file: when one
 // exists but does not ignore `.sandcastle/worktrees/`, it is left alone and the gap is warned about on stderr.
 // `git` is `(cwd, ...args) => trimmed stdout`, throwing (with the exit `status`) on a non-zero exit.
-export async function ensureSandcastleIgnore({ repositoryPath, git }) {
+export async function ensureSandcastleIgnore({
+  repositoryPath,
+  git,
+}: {
+  repositoryPath: string;
+  git: GitRunner;
+}) {
   const file = join(repositoryPath, ".sandcastle", ".gitignore");
   if (!existsSync(file)) {
     await mkdir(join(repositoryPath, ".sandcastle"), { recursive: true });
@@ -25,7 +33,7 @@ export async function ensureSandcastleIgnore({ repositoryPath, git }) {
       await writeFile(file, CONTENTS, { flag: "wx" });
       return { outcome: "created" };
     } catch (error) {
-      if (error?.code !== "EEXIST") throw error;
+      if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") throw error;
     }
   }
   if (worktreesIgnored(repositoryPath, git)) return { outcome: "present" };
@@ -35,17 +43,17 @@ export async function ensureSandcastleIgnore({ repositoryPath, git }) {
 }
 
 // `git check-ignore -q` exits 1 for "not ignored"; any other failure is a real error.
-function worktreesIgnored(repositoryPath, git) {
+function worktreesIgnored(repositoryPath: string, git: GitRunner) {
   try {
     git(repositoryPath, "check-ignore", "-q", ".sandcastle/worktrees/");
     return true;
   } catch (error) {
-    if (error?.status === 1) return false;
+    if ((error as { status?: number })?.status === 1) return false;
     throw error;
   }
 }
 
-const LINES = {
+const LINES: Record<string, (result: { outcome?: string }) => string> = {
   created: () =>
     "Sandcastle ignore: created .sandcastle/.gitignore (ignores itself, .env, logs/ and worktrees/)",
   present: () =>
@@ -57,6 +65,6 @@ const LINES = {
 };
 
 // One line for the run summary and report.
-export function describeSandcastleIgnore(result) {
-  return LINES[result.outcome](result);
+export function describeSandcastleIgnore(result: { outcome?: string }) {
+  return LINES[result.outcome!]!(result);
 }

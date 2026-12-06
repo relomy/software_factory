@@ -15,20 +15,20 @@ import test from "node:test";
 import {
   describeSandcastleIgnore,
   ensureSandcastleIgnore,
-} from "./sandcastle-ignore.mjs";
+} from "./sandcastle-ignore.ts";
 import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-async function repository(t) {
+async function repository(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), "factory-sandcastle-ignore-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   createScratchRepo(root);
   return root;
 }
 
-const ignorePath = (root) => join(root, ".sandcastle", ".gitignore");
+const ignorePath = (root: string) => join(root, ".sandcastle", ".gitignore");
 
 test("a repository with no .sandcastle creates the self-ignoring file, and git then sees nothing under .sandcastle/", async (t) => {
   const root = await repository(t);

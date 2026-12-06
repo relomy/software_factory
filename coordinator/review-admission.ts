@@ -18,7 +18,7 @@ import {
   parseReviewArguments,
   prepareReviewRequest,
   reviewTask,
-} from "./review-request.mjs";
+} from "./review-request.ts";
 
 type Provenance = Awaited<ReturnType<typeof prepareReviewRequest>>;
 
@@ -67,7 +67,9 @@ export async function prepareReview(
   const provenance = await prepareReviewRequest({
     pullRequest,
     taskId,
-    tracker: writers.tracker,
+    tracker: writers.tracker as Parameters<
+      typeof prepareReviewRequest
+    >[0]["tracker"],
     repository: repositorySlugOrUndefined(repositoryPath),
     stateDirectory,
   });
@@ -176,7 +178,9 @@ export async function resolveReviewPullRequest({
     const provenance =
       request?.provenance ??
       (await prepareReviewRequest({
-        tracker: writers!.tracker,
+        tracker: writers!.tracker as Parameters<
+          typeof prepareReviewRequest
+        >[0]["tracker"],
         pullRequest: options.reviewPullRequest,
         taskId: task.id,
         repository: repositorySlugOrUndefined(resolve(options.repositoryPath)),

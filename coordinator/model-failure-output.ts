@@ -6,11 +6,19 @@ import { errorExcerpt, errorMessageText } from "./error-output.ts";
 
 const EXCERPT_HEADING = "\nModel output excerpt:\n";
 
+// The fields of a stream line that `eventErrorText` reads.
+interface StreamErrorEvent {
+  type?: string;
+  // Also a bare string in some streams; `eventErrorText` reads that case first.
+  error?: { message?: string; data?: { message?: string } };
+  message?: string;
+}
+
 // The message of an `error` or `turn.failed` event, read the way Sandcastle's own parser reads it, else the line.
-function eventErrorText(line) {
-  let parsed;
+function eventErrorText(line: string): string | null {
+  let parsed: StreamErrorEvent | null | undefined;
   try {
-    parsed = JSON.parse(line);
+    parsed = JSON.parse(line) as StreamErrorEvent | null | undefined;
   } catch {
     return null;
   }
@@ -30,7 +38,9 @@ export function createModelFailureCapture() {
     beginTurn() {
       turn = { stream: "", errors: "" };
     },
-    onAgentStreamEvent(event) {
+    onAgentStreamEvent(
+      event: { type?: string; line?: unknown } | null | undefined
+    ) {
       if (event?.type !== "raw" || typeof event.line !== "string") return;
       const line = event.line.replace(/\n$/u, "");
       turn.stream = errorExcerpt(`${turn.stream}${line}\n`);
@@ -45,7 +55,7 @@ export function createModelFailureCapture() {
   };
 }
 
-function alreadyIn(message, output) {
+function alreadyIn(message: string, output: string) {
   return output
     .split("\n")
     .filter(Boolean)
@@ -56,7 +66,11 @@ function alreadyIn(message, output) {
 // output to the error's own message (bounded, keeping the end). The error object stays the same object, so its
 // class and properties, and so how the engine classifies it, are untouched. Nothing here may throw: it runs
 // while the original failure is propagating.
-export async function retainModelFailure(error, capture, writeDiagnostic) {
+export async function retainModelFailure(
+  error: unknown,
+  capture: { output(): string },
+  writeDiagnostic: (contents: string) => unknown
+) {
   const stderr = errorMessageText(error);
   const output = capture.output();
   if (!stderr && !output) return;

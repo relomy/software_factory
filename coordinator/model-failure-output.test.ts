@@ -14,6 +14,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
+import type { PhaseContext } from "./run-task-types.ts";
+import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { withoutClaudeCodeTmpdir } from "./test-claude-env.ts";
 
@@ -21,16 +23,19 @@ const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...";
 const usageEvent = (message = USAGE) =>
   JSON.stringify({ type: "error", error: { data: { message } } });
-const raw = (options, line) =>
-  options.logging.onAgentStreamEvent({ type: "raw", line });
+const raw = (options: Parameters<ModelTurn>[0], line: string) =>
+  options.logging.onAgentStreamEvent!({ type: "raw", line });
 const BAD_BLOCK =
   '<factory-result>{"result":"question","questions":["Which?"]}}</factory-result>';
 
-async function failure(harness, phase = "implementation") {
+async function failure(
+  harness: Awaited<ReturnType<typeof agentPhaseHarness>>,
+  phase = "implementation"
+): Promise<Error> {
   try {
-    await harness.runner.run(phase, harness.context);
+    await harness.runner.run(phase, harness.context as PhaseContext);
   } catch (error) {
-    return error;
+    return error as Error;
   }
   assert.fail("the phase should have failed");
 }
@@ -87,7 +92,10 @@ test("a failed resume names only the resumed turn's output, not the first turn's
     return {
       stdout: BAD_BLOCK,
       commits: [],
-      resume: async (_prompt, resumeOptions) => {
+      resume: async (
+        _prompt: string,
+        resumeOptions: Parameters<ModelTurn>[0]
+      ) => {
         raw(resumeOptions, usageEvent(USAGE));
         throw new Error(BANNER);
       },
@@ -191,7 +199,7 @@ test("a long stream keeps only the bounded end, in the message and the diagnosti
       ),
       "utf8"
     );
-    const stream = text.split("stdout stream:\n")[1];
+    const stream = text.split("stdout stream:\n")[1] as string;
     assert.ok(stream.length <= ERROR_EXCERPT_LIMIT);
     assert.ok(stream.trimEnd().endsWith(ending));
   } finally {

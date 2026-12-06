@@ -4,33 +4,36 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
+import type { MainDependencies } from "./cli-dependencies.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 import { createFileBarrier } from "./file-barrier.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-const shared = process.env.ACTIVITY_SHARED;
-const name = process.env.ACTIVITY_NAME;
+const shared = process.env.ACTIVITY_SHARED!;
+const name = process.env.ACTIVITY_NAME!;
 const barriers = new Set(
   (process.env.ACTIVITY_BARRIERS ?? "").split(",").filter(Boolean)
 );
 const labelsPath = join(shared, "labels.json");
-const log = (operation) =>
+const log = (operation: string) =>
   appendFileSync(join(shared, "calls.log"), `${name} ${operation}\n`);
 
 const barrier = createFileBarrier({ shared, name, points: barriers });
 
-const readLabels = () => JSON.parse(readFileSync(labelsPath, "utf8"));
+const readLabels = (): string[] =>
+  JSON.parse(readFileSync(labelsPath, "utf8")) as string[];
 const tracker = {
   async readIssueLabels() {
     log("read");
     return readLabels();
   },
-  async addIssueLabel({ label }) {
+  async addIssueLabel({ label }: { label: string }) {
     log("add");
     const labels = readLabels();
     if (!labels.includes(label)) labels.push(label);
     writeFileSync(labelsPath, JSON.stringify(labels));
   },
-  async removeIssueLabel({ label }) {
+  async removeIssueLabel({ label }: { label: string }) {
     await barrier("final-sync");
     log("remove");
     writeFileSync(
@@ -42,17 +45,20 @@ const tracker = {
 
 const createActivityTracker = async () => {
   log("tracker");
-  return { tracker, identity: { mode: "gh-fallback", login: "operator" } };
+  return {
+    tracker,
+    identity: { mode: "gh-fallback" as const, login: "operator" },
+  };
 };
 
-const deps = {
+const deps: MainDependencies = {
   coordinatorIdentity,
   createActivityTracker,
   fetchIssue: async () => ({ title: "Add it", body: "Please", comments: [] }),
   createWriters: async () => {
     log("writers");
     return {
-      identity: { mode: "gh-fallback", login: "operator" },
+      identity: { mode: "gh-fallback" as const, login: "operator" },
       tracker,
       report: {
         repo: "o/r",
@@ -68,11 +74,11 @@ const deps = {
     };
   },
   createPhaseRunner: async (options) => ({
-    async run(phase, context) {
+    async run(phase: string, context: PhaseContext) {
       if (phase === "implementation") {
         await barrier("accepted");
-        const repository = context.runRepository.repositoryPath;
-        git(repository, "checkout", "-q", options.branch);
+        const repository = context.runRepository!.repositoryPath;
+        git(repository, "checkout", "-q", options.branch!);
         git(repository, "commit", "-q", "--allow-empty", "-m", "feat: x");
         return {
           result: "implemented",

@@ -21,7 +21,7 @@ import {
   createGhRunner,
   createImplementationWriters,
 } from "./gh.ts";
-import { REVIEW_USAGE, ReviewRefusal } from "./review-request.mjs";
+import { REVIEW_USAGE, ReviewRefusal } from "./review-request.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import {
   parseOptions,
