@@ -137,6 +137,28 @@ test("implementation and review prompts include the pinned PR template", async (
   );
 });
 
+test("implementation and review prompts tell the model to mark issue references, not close them", async () => {
+  for (const phase of ["implementation", "review"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
+    const { template } = await buildPhasePrompt(phase, task, context, []);
+    assert.match(
+      template,
+      /coordinator owns closure[^\n]*`Refs #N` or `Part of #N`/u
+    );
+  }
+});
+
+test("implementation prompt starts a behaviour change red", async () => {
+  const { template } = await buildPhasePrompt(
+    "implementation",
+    task,
+    context,
+    []
+  );
+  assert.match(template, /behaviour change starts red/u);
+  assert.doesNotMatch(template, /RGR/u);
+});
+
 test("implementation and correction prompts forbid bypassing hooks and say what to do on rejection", async () => {
   for (const phase of ["implementation", "correction"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
