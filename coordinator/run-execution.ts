@@ -1,6 +1,6 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
 import { resolve } from "node:path";
-import { writePublicationSummary } from "./actions-summary.mjs";
+import { writePublicationSummary } from "./actions-summary.ts";
 import { describeEndedRun } from "./cli-output.ts";
 import { exitCodeOf, readRunOutcome } from "./run-outcome-read.ts";
 import { runTask } from "./engine.ts";

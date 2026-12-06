@@ -2,12 +2,6 @@
   "coordinator/abandon.mjs": {
     "typescript-only": 1
   },
-  "coordinator/actions-summary.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/actions-summary.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-admission.test.mjs": {
     "typescript-only": 1
   },
@@ -328,7 +322,7 @@
   },
   "coordinator/run-admission.ts": {
     "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 12,
+    "typescript(no-unsafe-assignment)": 11,
     "typescript(no-unsafe-member-access)": 8
   },
   "coordinator/run-cleanup.ts": {
