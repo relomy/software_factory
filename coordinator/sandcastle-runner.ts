@@ -23,7 +23,8 @@ import { readClaudeToken } from "./provider-credentials.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
-// The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn.
+// The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn,
+// and `worktreePath` for the worktree the sandbox operates in.
 type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] &
   Exec & {
     worktreePath: string;
