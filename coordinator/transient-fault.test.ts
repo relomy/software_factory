@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isTransientCause,
   TRANSIENT_CAUSES,
   TransientFaultError,
   transientCauseOf,
@@ -58,4 +59,11 @@ test("a message that reads like a transient fault, an unknown code and a non-err
   assert.equal(transientCauseOf({ code: "ECONNRESET" }), undefined);
   assert.equal(transientCauseOf("ECONNRESET"), undefined);
   assert.equal(transientCauseOf(undefined), undefined);
+});
+
+test("isTransientCause accepts exactly the closed list", () => {
+  for (const cause of TRANSIENT_CAUSES)
+    assert.equal(isTransientCause(cause), true);
+  for (const value of ["timeout", "", undefined, null, 3, "toString"])
+    assert.equal(isTransientCause(value), false, String(value));
 });

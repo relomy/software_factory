@@ -304,6 +304,8 @@ const refusalOnly = {
 test("a record that ended failed, with or without a fault kind, retries without new input", () => {
   for (const state of [
     record("failed", { reasonKind: "invalid-result" }),
+    // Saved before faults ended `failed`: still retried without new input, on the same basis.
+    record("needs-human", { reasonKind: "invalid-result" }),
     record("failed"),
   ])
     for (const task of [moved, commented, reportOnly, { input: {} }])

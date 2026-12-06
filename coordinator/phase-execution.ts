@@ -91,17 +91,20 @@ export function makePhaseExecution({
     name: PhaseName,
     context: PhaseContext = {}
   ): Promise<PhaseResult> {
+    // Where the phase starts: the attempt it will be and the head it works from, read before it can change either.
+    const attempt =
+      state.history.filter((entry) => entry.phase === name).length + 1;
+    const startHead = context.head ?? state.currentHead;
     try {
       return await runPhase(name, context);
     } catch (error) {
-      const cause = retryableFault(error);
+      const cause = await retryableFault(error, startHead);
       if (!cause) throw error;
       // The one automatic retry of a transient fault (ADR 0009): recorded first, the failed attempt and everything else
       // kept, then the same phase with the same input. It starts no new run, so `runNumber` is untouched.
       (state.automaticRetries ??= []).push({
         phase: name,
-        attempt: state.history.findLast((entry) => entry.phase === name)
-          ?.attempt as number,
+        attempt,
         cause,
         at: new Date().toISOString(),
       });
@@ -111,15 +114,30 @@ export function makePhaseExecution({
   }
 
   // The cause of a fault this run may retry once, else undefined: a transient cause (a closed list matched at its
-  // origin), no retry spent yet in this run, the run's deadline and abort not reached, and a phase that left nothing
-  // behind (no model work, no commit), so repeating it repeats an idempotent step. A phase never writes to GitHub:
+  // origin), no retry spent yet in this run, the run's abort (its deadline) not reached, and a task workspace the phase
+  // left as it found it, so repeating the phase repeats an idempotent step. A phase never writes to GitHub:
   // publication, the review comment and the report are not phases, so they are never retried here.
-  function retryableFault(error: unknown) {
+  async function retryableFault(error: unknown, startHead: string) {
     const cause = transientCauseOf(error);
     if (!cause || state.automaticRetries?.length || signal?.aborted)
       return undefined;
-    const left = error as { modelWork?: unknown; commits?: unknown[] };
-    return left.modelWork || left.commits?.length ? undefined : cause;
+    return (await leftNothingBehind(startHead)) ? cause : undefined;
+  }
+
+  // Whether the run repository's task workspace holds nothing the failed phase made: its head is the phase's starting
+  // head and its worktree is clean. This reads the repository, never the thrown error, because only some error paths
+  // carry the model's work. A run with no run repository has no sandbox work to leave. A repository that cannot be
+  // inspected, or a run with no way to inspect it, is not known to be untouched.
+  async function leftNothingBehind(startHead: string) {
+    const repository = state.runRepository;
+    if (!repository) return true;
+    if (!options.inspectTaskWorkspace) return false;
+    try {
+      const { head, dirty } = await options.inspectTaskWorkspace(repository);
+      return head === startHead && !dirty;
+    } catch {
+      return false;
+    }
   }
 
   async function runPhase(

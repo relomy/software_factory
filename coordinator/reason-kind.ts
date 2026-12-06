@@ -14,6 +14,10 @@ export type ReasonKind =
  * end of the same name, because a rerun can fix it. */
 export type FaultKind = "invalid-result" | "invalid-pr-text";
 
+/** A `needs-human` record saved before an unusable result ended `failed` can still name `invalid-result`. The run
+ * outcome reads it as the fault it was and retries it like a `failed` end (`run-outcome-read.ts`); nothing writes it. */
+export type SavedNeedsHumanFault = Extract<FaultKind, "invalid-result">;
+
 /** Why a `checks-failed` end ended, one per end, saved in the same `reasonKind` field and defined in GLOSSARY.md under
  * "checks-failed". `finish` requires one for every `checks-failed` end (`run-outcome.ts`), `checksFailedKind` decides
  * it (`checks-failed-kind.ts`), and the run outcome reads each one and decides its retry eligibility

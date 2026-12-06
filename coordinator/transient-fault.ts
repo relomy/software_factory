@@ -13,6 +13,22 @@ export const TRANSIENT_CAUSES = [
 
 export type TransientCause = (typeof TRANSIENT_CAUSES)[number];
 
+/** Whether a saved or thrown value is one of the closed causes. */
+export function isTransientCause(value: unknown): value is TransientCause {
+  return (
+    typeof value === "string" &&
+    (TRANSIENT_CAUSES as readonly string[]).includes(value)
+  );
+}
+
+/** One automatic retry, as the run state saves it: the phase and the attempt that failed, the cause, and when. */
+export interface AutomaticRetry {
+  phase: string;
+  attempt: number;
+  cause: TransientCause;
+  at: string;
+}
+
 /** An error an origin throws once it has classified its failure as a transient cause. */
 export class TransientFaultError extends Error {
   readonly transientCause: TransientCause;

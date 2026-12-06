@@ -43,7 +43,7 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
 };
 
 // The outcomes whose retry line names the retry basis rather than a saved reason kind: a `checks-failed` run names its
-// basis, and a `failed` run, whose kind (when it names a fault) is not a retry basis, names the basis `failed`.
+// basis, and a `failed` run names the basis `failed`: a fault kind it may carry is a reason, not a retry basis.
 const BASIS_NAMED_STATUSES: ReadonlySet<string> = new Set([
   "checks-failed",
   "failed",
@@ -54,11 +54,13 @@ const BASIS_NAMED_STATUSES: ReadonlySet<string> = new Set([
 const NAMED_REASONS: Partial<
   Record<RunOutcome["status"], ReadonlySet<unknown>>
 > = {
-  "needs-human": new Set(
-    Object.keys(NAMES_REASON_KIND).filter(
+  // A `needs-human` record saved with `invalid-result`, before faults ended `failed`, is still named.
+  "needs-human": new Set([
+    ...Object.keys(NAMES_REASON_KIND).filter(
       (kind) => NAMES_REASON_KIND[kind as ReasonKind]
-    )
-  ),
+    ),
+    "invalid-result",
+  ]),
   "checks-failed": new Set(CHECKS_FAILED_BASES),
   failed: new Set(["failed"]),
 };

@@ -43,12 +43,26 @@ export interface HistoryEntry {
   modelWork?: unknown;
 }
 
+/** What the run repository's task workspace holds: the head its task ref points at and whether its worktree is dirty. */
+export interface TaskWorkspaceState {
+  head: string;
+  dirty: boolean;
+}
+
+/** Reads the task workspace of a saved run repository, from the repository itself. */
+export type TaskWorkspaceInspector = (
+  repository: NonNullable<SavedRun["runRepository"]>
+) => TaskWorkspaceState | Promise<TaskWorkspaceState>;
+
 export interface PhaseExecutionScope {
   state: SavedRun;
   statePath: string;
   stateDirectory: string;
   task: { id: string };
-  options: { modelSelection?: unknown };
+  options: {
+    modelSelection?: unknown;
+    inspectTaskWorkspace?: TaskWorkspaceInspector;
+  };
   phaseRunner: CheckedPhaseRunner;
   discussionReader?: (request: {
     sourceIssue?: { repo: string; issue: number };

@@ -6,6 +6,7 @@ import type {
   FaultKind,
   HumanStop,
   ReasonKind,
+  SavedNeedsHumanFault,
 } from "./reason-kind.ts";
 import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
 import type { CheckFactsBasis, NewInputBasis } from "./checks-failed-kind.ts";
@@ -38,7 +39,10 @@ export type RunOutcome =
   | { status: "running" }
   | { status: "published" }
   | { status: "human-review"; unreadableReview: boolean }
-  | { status: "needs-human"; reasonKind: ReasonKind | BeforeReasonKinds }
+  | {
+      status: "needs-human";
+      reasonKind: ReasonKind | SavedNeedsHumanFault | BeforeReasonKinds;
+    }
   | {
       status: "checks-failed";
       reasonKind: ChecksFailedKind | BeforeReasonKinds | UnrecognizedKind;
@@ -68,6 +72,10 @@ const REASON_KINDS: Readonly<Record<ReasonKind, true>> = {
   "correction-exhausted": true,
   "invalid-pr-text": true,
 };
+// What a saved `needs-human` record may name: a reason kind, or the fault it named before faults ended `failed`.
+const SAVED_NEEDS_HUMAN_KINDS: Readonly<
+  Record<ReasonKind | SavedNeedsHumanFault, true>
+> = { ...REASON_KINDS, "invalid-result": true };
 const FAULT_KINDS: Readonly<Record<FaultKind, true>> = {
   "invalid-result": true,
   "invalid-pr-text": true,
@@ -96,7 +104,7 @@ export function readRunOutcome(record: unknown): RunOutcome {
     case "needs-human":
       return {
         status,
-        reasonKind: isMember(REASON_KINDS, reasonKind)
+        reasonKind: isMember(SAVED_NEEDS_HUMAN_KINDS, reasonKind)
           ? reasonKind
           : "before-reason-kinds",
       };
@@ -160,7 +168,11 @@ export function outcomeFacts(outcome: RunOutcome): {
 /** The end ran into a result report the coordinator could not read (`invalid-result`), so no model summary or phase
  * result stands for it. */
 export function endedOnInvalidResult(outcome: RunOutcome): boolean {
-  return outcome.status === "failed" && outcome.faultKind === "invalid-result";
+  return (
+    (outcome.status === "failed" && outcome.faultKind === "invalid-result") ||
+    (outcome.status === "needs-human" &&
+      outcome.reasonKind === "invalid-result")
+  );
 }
 
 /** What makes an ended run retryable: a human stop, invalid PR text from the implementation, a failed end (a fault of
@@ -184,12 +196,17 @@ export type RetryEligibility =
 
 const NOT_RETRYABLE = { retry: "refused", refusal: "not-retryable" } as const;
 const NEEDS_HUMAN_RETRY: Readonly<
-  Record<ReasonKind | BeforeReasonKinds, RetryEligibility>
+  Record<
+    ReasonKind | SavedNeedsHumanFault | BeforeReasonKinds,
+    RetryEligibility
+  >
 > = {
   question: { retry: "eligible", basis: "question" },
   blocked: { retry: "eligible", basis: "blocked" },
   "invalid-pr-text": { retry: "eligible", basis: "invalid-pr-text" },
   "correction-exhausted": NOT_RETRYABLE,
+  // Saved before faults ended `failed`: retried without new input, on the basis a `failed` end has.
+  "invalid-result": { retry: "eligible", basis: "failed" },
   "before-reason-kinds": NOT_RETRYABLE,
 };
 

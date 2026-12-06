@@ -233,7 +233,7 @@ The Continuation is not the only in-session turn. After it (or after the first t
 
 A model or checks phase that throws a transient fault is run once more inside the same run ([ADR 0009](../adr/0009-github-requests-operations-coordinator-decides.md), #858). The retry is made where the phase is run (`coordinator/phase-execution.ts`), and the fault is matched at its origin by `coordinator/transient-fault.ts`: a Node network error code, or a `TransientFaultError` an origin throws for a cause it classified. A message is never matched.
 
-- It happens at most once per run, not after the run's deadline or an abort, and not when the failed phase left model work (`modelWork` or commits) behind. A phase writes nothing to GitHub; publication, the review comment and the report are not phases and are never retried.
+- It happens at most once per run, not after the run's deadline or an abort, and not when the failed phase left the run repository's task workspace changed. That is read from git, whatever the error carries: a moved task head or a dirty worktree is model work, and a workspace that cannot be read is not known to be clean. A phase writes nothing to GitHub; publication, the review comment and the report are not phases and are never retried.
 - It is saved before the second attempt in `automaticRetries` (`phase`, the failed `attempt`, `cause`, `at`). The failed attempt stays in `history` with status `failed`, and the retry is its next attempt. No state is reset and `runNumber` is not changed.
 - A second transient fault, and any deterministic fault, end the run `failed` as before. The report and the CLI summary (`automaticRetries`) name the retry.
 

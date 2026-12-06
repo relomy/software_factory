@@ -9,6 +9,7 @@ import {
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
+import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 
@@ -36,7 +37,7 @@ export interface EndedRecord {
   reason?: string;
   error?: string;
   failedPhase?: string;
-  automaticRetries?: { phase: string; attempt: number; cause: string }[];
+  automaticRetries?: AutomaticRetry[];
   questions?: string[];
   blocker?: string | null;
   implementationReport?: { blocker?: string | null } | null;

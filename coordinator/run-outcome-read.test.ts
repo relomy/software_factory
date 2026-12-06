@@ -164,12 +164,14 @@ const rows: Row[] = [
     expected: FAILED,
     retry: { retry: "eligible", basis: "failed" },
   },
+  // Saved before faults ended `failed`: still read as an unusable result, and still retried without new input, on the
+  // basis a `failed` end has.
   {
     name: "needs-human invalid-result saved before the fault status",
     record: { status: "needs-human", reasonKind: "invalid-result" },
-    outcome: { status: "needs-human", reasonKind: "before-reason-kinds" },
+    outcome: { status: "needs-human", reasonKind: "invalid-result" },
     expected: NEEDS_HUMAN,
-    retry: NOT_RETRYABLE,
+    retry: { retry: "eligible", basis: "failed" },
   },
   {
     name: "needs-human saved before reason kinds",

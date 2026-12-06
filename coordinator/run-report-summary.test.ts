@@ -21,6 +21,13 @@ test("a failed end on an invalid result says its result report was unusable", ()
   );
 });
 
+test("a needs-human end saved with an invalid result before faults ended failed says the same", () => {
+  assert.equal(
+    summary({ status: "needs-human", reasonKind: "invalid-result" }),
+    unusable
+  );
+});
+
 test("a needs-human end on another reason kind, or one without a kind, says no summary was provided", () => {
   assert.equal(
     summary({ status: "needs-human", reasonKind: "question" }),

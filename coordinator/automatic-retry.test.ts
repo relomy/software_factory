@@ -41,10 +41,16 @@ async function run(
     signal,
     publish = false,
     setup = async () => "",
+    inspectTaskWorkspace,
   }: {
     signal?: AbortSignal;
     publish?: boolean;
     setup?: (work: string) => Promise<string>;
+    // What the run repository's task workspace holds when a phase fails: given, the run has a run repository.
+    inspectTaskWorkspace?: (repository: { currentHead: string }) => {
+      head: string;
+      dirty: boolean;
+    };
   } = {}
 ) {
   let result:
@@ -89,6 +95,25 @@ async function run(
         // Without writers nothing is pushed or opened; the report still goes to the capturing reporter.
         ...(publish ? {} : { publication: undefined }),
         ...(signal ? { signal } : {}),
+        ...(inspectTaskWorkspace
+          ? {
+              inspectTaskWorkspace,
+              async initializeRunRepository({
+                startingCommit,
+                record,
+              }: {
+                startingCommit: string;
+                record: (metadata: Record<string, unknown>) => Promise<unknown>;
+              }) {
+                await record({
+                  version: 1,
+                  repositoryPath: "/run/repository",
+                  currentHead: startingCommit,
+                  status: "initialized",
+                });
+              },
+            }
+          : {}),
       }
     ).then(
       (state) => ({ state: state as Record<string, unknown> }),
@@ -222,13 +247,67 @@ test("a run past its deadline is not retried", async () => {
   assert.equal(saved.automaticRetries, undefined);
 });
 
-test("a phase that left model work is not retried", async () => {
-  const { saved, phases } = await run((phase) => {
-    if (phase === "implementation")
-      throw Object.assign(reset(), { modelWork: { head: "2".repeat(40) } });
-    return { result: "passed" };
+// The run repository's task workspace is the source of truth for what a failed phase left behind, whatever the thrown
+// error carries: a moved head or a dirty worktree is model work, so the phase is not repeated.
+for (const [name, after] of [
+  [
+    "a head that moved off the phase's starting head",
+    () => ({ head: "2".repeat(40), dirty: false }),
+  ],
+  [
+    "a dirty worktree",
+    (repository: { currentHead: string }) => ({
+      head: repository.currentHead,
+      dirty: true,
+    }),
+  ],
+] as const)
+  test(`a transient fault is not retried after ${name}, though the error carries no commits`, async () => {
+    const { saved, phases } = await run(
+      (phase) => {
+        if (phase === "implementation") throw reset();
+        return { result: "passed" };
+      },
+      { inspectTaskWorkspace: after }
+    );
+    assert.equal(saved.status, "failed");
+    assert.equal(
+      phases.filter((phase) => phase === "implementation").length,
+      1
+    );
+    assert.equal(saved.automaticRetries, undefined);
   });
-  assert.equal(saved.status, "failed");
+
+test("a transient fault is retried when the task workspace is where the phase started", async () => {
+  let calls = 0;
+  const { saved, phases } = await run(
+    (phase) => {
+      if (phase === "implementation" && ++calls === 1) throw reset();
+      return { result: "passed" };
+    },
+    {
+      inspectTaskWorkspace: (repository) => ({
+        head: repository.currentHead,
+        dirty: false,
+      }),
+    }
+  );
+  assert.equal(phases.filter((phase) => phase === "implementation").length, 2);
+  assert.equal((saved.automaticRetries as unknown[]).length, 1);
+});
+
+test("a transient fault is not retried when the task workspace cannot be read", async () => {
+  const { saved, phases } = await run(
+    (phase) => {
+      if (phase === "implementation") throw reset();
+      return { result: "passed" };
+    },
+    {
+      inspectTaskWorkspace: () => {
+        throw new Error("git failed");
+      },
+    }
+  );
   assert.equal(phases.filter((phase) => phase === "implementation").length, 1);
   assert.equal(saved.automaticRetries, undefined);
 });

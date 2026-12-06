@@ -33,6 +33,7 @@ import {
   reconcileRunRepository,
   reopenRunRepository,
 } from "./run-repository.ts";
+import { parseRecordedRunRepository } from "./saved-run-validation.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import { issueActivity } from "./source-association-request.ts";
 // Two non-null assertions, links the types cannot express (a guard would be new behaviour):
@@ -171,6 +172,23 @@ export async function executeAdmittedRun(
               restoreTaskRef: true,
             })
           : reconcileRunRepository(metadata, { git: hostGit }),
+      // What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
+      // whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
+      inspectTaskWorkspace: (repository: unknown) => {
+        const { repositoryPath, taskRef, taskWorkspace } =
+          parseRecordedRunRepository(repository);
+        return {
+          head: hostGit(repositoryPath, "rev-parse", taskRef),
+          dirty:
+            taskWorkspace !== undefined &&
+            hostGit(
+              taskWorkspace,
+              "status",
+              "--porcelain",
+              "--untracked-files=all"
+            ) !== "",
+        };
+      },
       intervention: options.intervention,
       ...(writers
         ? {

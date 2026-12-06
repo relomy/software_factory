@@ -10,7 +10,7 @@ import {
 } from "./unusable-result.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
-import { TRANSIENT_CAUSES } from "../transient-fault.ts";
+import { isTransientCause, type AutomaticRetry } from "../transient-fault.ts";
 import {
   WORKFLOW_FILES_NEED_HUMAN,
   workflowFilesNeedHumanLines,
@@ -38,7 +38,7 @@ interface StatusExplanationState extends UnusableResultState, RefusedRun {
   error?: unknown;
   questions?: string[];
   failedStage?: string;
-  automaticRetries?: { phase: string; cause: string }[];
+  automaticRetries?: AutomaticRetry[];
   startingCommit?: string;
   publicationRecovered?: boolean;
   hookBypass?: { detected?: boolean; evidence: string[] } | null;
@@ -149,7 +149,7 @@ function faultLines(kind: FaultKind, state: StatusExplanationState) {
 function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
   return (state.automaticRetries ?? []).flatMap(({ phase, cause }) => [
     "",
-    `A transient fault (${(TRANSIENT_CAUSES as readonly string[]).includes(cause) ? cause : "unknown"}) in the ${phase} phase was retried automatically once, inside this run.${failed ? " The retry did not help, so the run stopped." : ""}`,
+    `A transient fault (${isTransientCause(cause) ? cause : "unknown"}) in the ${phase} phase was retried automatically once, inside this run.${failed ? " The retry did not help, so the run stopped." : ""}`,
   ]);
 }
 
@@ -171,9 +171,9 @@ function needsHumanLines(
       return state.hookBypass?.detected ? [] : [NEEDS_HUMAN];
     case "invalid-pr-text":
       return invalidPrTextLines(state);
-    // A fault kind on a `needs-human` record (saved before faults ended `failed`) keeps the neutral wording.
+    // Saved before an unusable result ended `failed`: the same wording as the fault it was.
     case "invalid-result":
-      return [NEEDS_HUMAN];
+      return faultLines(kind, state);
     default:
       return neutralNeedsHumanLines(kind);
   }

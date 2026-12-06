@@ -200,6 +200,18 @@ test("an implementation invalid-result report says the result report was unusabl
   assert.match(body, /Nothing was pushed or published/);
 });
 
+test("a needs-human record saved with invalid-result before faults ended failed gets the same wording and raw block", () => {
+  const { raw, error, ...state } = invalidResultState({
+    head: "3".repeat(40),
+  });
+  const body = buildRunReport({ ...state, status: "needs-human" });
+  assert.match(body, /factory fault, not a question for a human/);
+  assert.match(body, /the model's result report was unusable/i);
+  assert.ok(body.includes(`Error: ${error}`));
+  assert.ok(body.includes(raw));
+  assert.doesNotMatch(body, /product question|needs a human/i);
+});
+
 test("an invalid-result report with no head move says there is nothing to check or preserve", () => {
   const { raw, error: _error, ...state } = invalidResultState();
   const body = buildRunReport(state);

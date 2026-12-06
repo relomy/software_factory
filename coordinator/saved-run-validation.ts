@@ -3,9 +3,11 @@
 // `unknown`. A parser returns a copy that keeps every other field of the record as it was, so the on-disk format is
 // unchanged and a run the coordinator wrote before still loads (no migration).
 
+import { isTransientCause, type AutomaticRetry } from "./transient-fault.ts";
 import {
   anything,
   count,
+  fail,
   fields,
   flag,
   list,
@@ -67,14 +69,17 @@ function historyEntry(value: unknown, at: string) {
 }
 
 // An automatic retry of a transient fault (ADR 0009): the phase and the attempt that failed, the cause, and when.
-function automaticRetry(value: unknown, at: string) {
+function automaticRetry(value: unknown, at: string): AutomaticRetry {
   const retry = fields(value, at);
-  return open(retry, {
+  return {
+    ...retry,
     phase: text(retry.phase, `${at}.phase`),
     attempt: count(retry.attempt, `${at}.attempt`),
-    cause: text(retry.cause, `${at}.cause`),
+    cause: isTransientCause(retry.cause)
+      ? retry.cause
+      : fail(`${at}.cause`, "a transient cause"),
     at: text(retry.at, `${at}.at`),
-  });
+  };
 }
 
 function savedEvent(value: unknown, at: string) {

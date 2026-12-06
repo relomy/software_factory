@@ -87,6 +87,7 @@ export type RunTaskOptions = RunModeOptions &
     hookGate?: Parameters<typeof makeCheckCorrection>[0]["hookGate"];
     initializeRunRepository?: RunFlowScope["initializeRunRepository"];
     reopenRunRepository?: ResumeRequest["reopenRunRepository"];
+    inspectTaskWorkspace?: PhaseExecutionScope["options"]["inspectTaskWorkspace"];
     activity?: ActivityRequest;
     coordinatorIdentity?: unknown;
     executionConfig?: ExecutionConfig;
