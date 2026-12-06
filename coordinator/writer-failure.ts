@@ -17,11 +17,25 @@ const API_OPERATION_LABELS = [
   "read label events",
   "delete label",
 ];
-export function isMissingActivityLabel(error, operation, label) {
+// What a failure's classifier reads from a runner error: every field may be absent or of another type at runtime.
+export interface WriterFailure {
+  exitCode?: number;
+  code?: string;
+  status?: number;
+  message?: string;
+  requestId?: unknown;
+}
+export type WriterFailureInput = WriterFailure | null | undefined;
+
+export function isMissingActivityLabel(
+  error: WriterFailureInput,
+  operation: string,
+  label: string | undefined
+) {
   return (
     writerFailureReason(error) === "HTTP status 404" &&
     ACTIVITY_LABEL_OPERATIONS.includes(operation) &&
-    ["agent:in-progress", "agent:needs-attention"].includes(label)
+    ["agent:in-progress", "agent:needs-attention"].includes(label as string)
   );
 }
 export function missingActivityLabelError() {
@@ -30,21 +44,27 @@ export function missingActivityLabelError() {
     status: 404,
   });
 }
-export function safeWriterFailureReason(error, operation) {
+export function safeWriterFailureReason(
+  error: WriterFailureInput,
+  operation: string
+) {
   const exit =
     Number.isInteger(error?.exitCode) &&
-    error.exitCode >= 0 &&
-    error.exitCode <= 255
-      ? error.exitCode
+    error!.exitCode! >= 0 &&
+    error!.exitCode! <= 255
+      ? error!.exitCode
       : "unknown";
   const category =
-    {
-      __proto__: null,
-      ENOENT: "unavailable",
-      EACCES: "unavailable",
-      ETIMEDOUT: "timeout",
-      ABORT_ERR: "aborted",
-    }[error?.code] ?? (exit !== "unknown" ? "process-exit" : "command-failure");
+    (
+      {
+        __proto__: null as never,
+        ENOENT: "unavailable",
+        EACCES: "unavailable",
+        ETIMEDOUT: "timeout",
+        ABORT_ERR: "aborted",
+      } as Record<string, string | undefined>
+    )[error?.code as string] ??
+    (exit !== "unknown" ? "process-exit" : "command-failure");
   const reason = writerFailureReason(error);
   if (reason === undefined)
     return `gh ${operation}; category=${category}; exit=${exit}`;
@@ -62,21 +82,26 @@ const COMMAND_OPERATIONS = [
   "pr ready",
 ];
 
-export function safeApiOperation(commandArgs, label) {
+export function safeApiOperation(
+  commandArgs: string[],
+  label: string | undefined
+) {
   const operation = `${commandArgs[0]} ${commandArgs[1]}`;
   if (COMMAND_OPERATIONS.includes(operation)) return operation;
   if (commandArgs[0] !== "api") return "command";
   // A call site's constant label, never the endpoint or any runtime input.
-  return API_OPERATION_LABELS.includes(label) ? label : "api request";
+  return API_OPERATION_LABELS.includes(label as string)
+    ? (label as string)
+    : "api request";
 }
 
 // Extract only a closed reason category from a GitHub command failure.
-export function writerFailureReason(error) {
+export function writerFailureReason(error: WriterFailureInput) {
   const status =
     Number.isInteger(error?.status) &&
-    error.status >= 100 &&
-    error.status <= 599
-      ? error.status
+    error!.status! >= 100 &&
+    error!.status! <= 599
+      ? error!.status
       : undefined;
   if (status !== undefined) return `HTTP status ${status}`;
   if (

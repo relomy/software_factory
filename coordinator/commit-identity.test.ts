@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { gitChildEnv } from "./git-env.ts";
 import { fakeGithubApp } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import { writerFixture } from "./writer-access-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 

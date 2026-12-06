@@ -473,12 +473,6 @@
   "coordinator/task-sandboxes.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/writer-access.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/writer-failure.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/writer-identity.test.mjs": {
     "typescript-only": 1
   },

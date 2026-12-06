@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { fakeGithubApp, type FakeGithubAppOptions } from "./github-app-fake.ts";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import {
   createScratchRepo,
   git,

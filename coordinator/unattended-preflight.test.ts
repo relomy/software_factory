@@ -8,7 +8,7 @@ import "./test-git-env.ts";
 import { writeFile, chmod, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writerAccess } from "./writer-access.mjs";
+import { writerAccess } from "./writer-access.ts";
 import { createGitPublisher } from "./publication.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
