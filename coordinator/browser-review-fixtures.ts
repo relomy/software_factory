@@ -160,6 +160,7 @@ async function openHarness({
       if (record.closed) throw new Error("fixture sandbox is closed");
     };
     return {
+      worktreePath: fixture.source,
       async exec(command: string) {
         assertOpen();
         record.commands.push(command);
@@ -222,7 +223,9 @@ async function openHarness({
       diagnosticsDirectory: join(stateDirectory, "diagnostics", taskId),
       cacheDirectory: join(root, "cache"),
       runtimeDirectory: join(root, "runtime"),
-      createWorktreeImpl: async () => ({
+      createWorktreeImpl: async (options) => ({
+        // As a worktree with no path of its own gives the runner: the `cwd` it asked for.
+        worktreePath: options.cwd ?? fixture.source,
         createSandbox,
         close: async () => {},
       }),

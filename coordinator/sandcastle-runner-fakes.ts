@@ -15,13 +15,17 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
-import type { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import type {
+  SandcastlePhaseRunner,
+  WorktreeSandbox,
+} from "./sandcastle-runner.ts";
 import { createScratchRepo } from "../scripts/test-support/scratch-git-repo.ts";
 
 export type RunnerOptions = ConstructorParameters<
   typeof SandcastlePhaseRunner
 >[0];
 type CreateWorktreeImpl = NonNullable<RunnerOptions["createWorktreeImpl"]>;
+export type { WorktreeSandbox };
 // What the engine hands a phase; the runner reads only part of it.
 export type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
 
@@ -60,9 +64,17 @@ export interface FakeSandbox {
   received: string[];
   commands: string[];
   closes: number;
+  // The worktree the sandbox operates in. `fakeWorktrees` sets it to the path it gave the worktree; a sandbox opened any
+  // other way keeps this placeholder, which is not a directory on disk.
+  worktreePath: string;
   exec: (command: string, options?: ExecOptions) => Promise<CommandResult>;
   run: (options: Parameters<ModelTurn>[0]) => Promise<unknown>;
   close: () => Promise<void>;
+}
+
+// A sandbox's `run` when a test scripted no model turn for it.
+export async function noModelTurnScripted(): Promise<never> {
+  throw new Error("no model turn was scripted for this sandbox");
 }
 
 const ok = (stdout = ""): CommandResult => ({
@@ -90,6 +102,7 @@ export function fakeSandbox({
     received: [],
     commands: [],
     closes: 0,
+    worktreePath: "/fake/worktree",
     async exec(command, options = {}) {
       sandbox.received.push(command);
       if (command === "git rev-parse HEAD") return ok(`${sandbox.head}\n`);
@@ -109,7 +122,7 @@ export function fakeSandbox({
       return ok(command.includes(" zsh -c ") ? "factory-heredoc-probe\n" : "");
     },
     async run(options) {
-      if (!run) throw new Error("no model turn was scripted for this sandbox");
+      if (!run) return await noModelTurnScripted();
       return await run(options);
     },
     async close() {
@@ -153,10 +166,14 @@ export function fakeWorktrees(
     });
     const index = created.length - 1;
     events.push(`createWorktree ${index}`);
+    // What the runner gets when a worktree has no path of its own: the `cwd` it asked for, as `task-sandboxes.mjs` reads
+    // `worktreePath ?? cwd`. `""` stands in only when a test passes no `cwd` either.
+    const path = (index === 0 && worktreePath) || options.cwd || "";
     return {
-      ...(worktreePath && index === 0 ? { worktreePath } : {}),
+      worktreePath: path,
       createSandbox: async ({ sandbox: provided }: { sandbox: unknown }) => {
         const sandbox = sandboxFor(index, opened.length);
+        if (path) sandbox.worktreePath = path;
         opened.push({ worktree: index, options: provided, sandbox });
         events.push(`createSandbox ${index}`);
         return sandbox;

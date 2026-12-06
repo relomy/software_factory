@@ -11,6 +11,7 @@ import {
 } from "./run-repository.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import {
   createScratchRepo,
   git,
@@ -42,6 +43,8 @@ export interface ProviderOptions {
 }
 
 interface FixtureSandbox {
+  worktreePath: string;
+  run(options: unknown): Promise<unknown>;
   exec(command: string): Promise<{
     exitCode: number;
     stdout: string;
@@ -148,6 +151,8 @@ export function sourceRunner(
 }
 
 export const cleanSandbox = (head: string): FixtureSandbox => ({
+  worktreePath: "/fake/worktree",
+  run: noModelTurnScripted,
   async exec(command) {
     if (command === "git rev-parse HEAD")
       return { exitCode: 0, stdout: `${head}\n`, stderr: "" };

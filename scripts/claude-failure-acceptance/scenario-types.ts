@@ -2,11 +2,7 @@
 // Types only, so the scenario stays under the file limit.
 import type { SandcastlePhaseRunner } from "../../coordinator/sandcastle-runner.ts";
 import type { PhaseContext } from "../../coordinator/run-task-types.ts";
-import type {
-  FailureEvidence,
-  ObservedWorktree,
-  StreamEvent,
-} from "./native-probes.ts";
+import type { FailureEvidence, StreamEvent } from "./native-probes.ts";
 
 export type RunnerOptions = ConstructorParameters<
   typeof SandcastlePhaseRunner
@@ -44,9 +40,7 @@ export interface FailureScenario {
     options: RunnerOptions,
     emit: (event: StreamEvent) => void
   ): ScenarioRunner;
-  nativeCreateWorktree?: (
-    ...args: Parameters<NonNullable<RunnerOptions["createWorktreeImpl"]>>
-  ) => Promise<ObservedWorktree>;
+  nativeCreateWorktree?: NonNullable<RunnerOptions["createWorktreeImpl"]>;
 }
 
 // The harness result, written to harness.json and printed.

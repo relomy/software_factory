@@ -18,7 +18,11 @@ import type {
 
 // The run options of the forwarding test, which always sets a log file and a stream callback.
 interface LoggedRunOptions extends SandboxRunOptions {
-  logging: { path: string; onAgentStreamEvent(event: StreamEvent): void };
+  logging: {
+    type?: "file" | "stdout";
+    path: string;
+    onAgentStreamEvent(event: StreamEvent): void;
+  };
 }
 
 test("normalized credential remains private and readable through awaited cleanup, then is removed", async (t) => {

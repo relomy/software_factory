@@ -13,6 +13,7 @@ import {
   type ProviderOptions,
   type WorktreeOptions,
 } from "./run-repository-phases-fixture.ts";
+import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import { fields } from "./shape-parsers.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -91,6 +92,8 @@ test("a setup or open failure keeps the run repository and its worktree, never r
       worktrees,
       providers: [],
       sandbox: {
+        worktreePath: "/fake/worktree",
+        run: noModelTurnScripted,
         async exec() {
           return { exitCode: 0, stdout: "", stderr: "" };
         },

@@ -9,6 +9,7 @@ import {
 import {
   readRunnerSettings,
   type RunnerSettings,
+  type WorktreeSandbox,
 } from "./sandcastle-runner/runner-settings.ts";
 import {
   TaskWorkspace,
@@ -24,11 +25,20 @@ import type { PhaseContext } from "./run-task-types.ts";
 import type { runAgentTurns } from "./sandcastle-runner/agent-turns.ts";
 
 // The sandbox as the runner uses it: `exec` for git and checks, `run` for a model turn,
-// and `worktreePath` for the worktree the sandbox operates in.
-type Sandbox = Parameters<typeof runAgentTurns>[0]["sandbox"] &
-  Exec & {
-    worktreePath: string;
-  };
+// `worktreePath` for the worktree the sandbox operates in and `close`, which `task-sandboxes.mjs` calls on close.
+// `AssertAssignable` makes typecheck fail here when the runner's sandbox stops being assignable to the sandbox the test
+// fakes are typed as (`WorktreeSandbox`, runner-settings.ts). A type only: nothing is emitted.
+type AssertAssignable<Actual extends Expected, Expected> = Actual;
+type Sandbox = AssertAssignable<
+  Parameters<typeof runAgentTurns>[0]["sandbox"] &
+    Exec & {
+      worktreePath: string;
+      close(): Promise<unknown>;
+    },
+  WorktreeSandbox
+>;
+// The sandbox a test fake hands the runner, for the fakes, which may not reach into `sandcastle-runner/`.
+export type { WorktreeSandbox };
 interface Exec {
   exec: (
     command: string

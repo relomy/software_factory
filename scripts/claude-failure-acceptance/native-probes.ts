@@ -137,15 +137,20 @@ export function errorKind(error: unknown) {
 // Instrument the existing native worktree seam, preserving the native sandbox,
 // agent, return value, abort signal and close. A tool request proves model activity,
 // not successful tool completion, launch timing, or descendant termination.
-export function observeWorktrees<Args extends unknown[]>(
-  create: (...args: Args) => Promise<ObservedWorktree>,
+export function observeWorktrees<
+  Args extends unknown[],
+  Worktree extends ObservedWorktree,
+>(
+  create: (...args: Args) => Promise<Worktree>,
   onEvent: (event: StreamEvent) => void,
   trustedProbe?: TrustedProbe
 ) {
   return async (...args: Args) => {
     const worktree = await create(...args);
-    const open = worktree.createSandbox.bind(worktree);
-    worktree.createSandbox = async (...options: unknown[]) => {
+    // The same object, read as the narrow type this wrapper patches; the caller keeps its own worktree type.
+    const observed: ObservedWorktree = worktree;
+    const open = observed.createSandbox.bind(observed);
+    observed.createSandbox = async (...options: unknown[]) => {
       const sandbox = await open(...options);
       const run = sandbox.run.bind(sandbox);
       sandbox.run = (callOptions: SandboxRunOptions) => {
