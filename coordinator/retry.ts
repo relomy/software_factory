@@ -104,6 +104,8 @@ function commentsChanged(state: RetryCandidate, task: RetryTask | undefined) {
   );
 }
 
+// An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
+// (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
 export function retryProblem(
   state: RetryCandidate,
   { task }: { task?: RetryTask } = {}
@@ -156,8 +158,6 @@ export function retryProblem(
       "not-retryable",
       "The saved record has source changes or publication activity"
     );
-  // An abandoned record is judged by its saved outcome like any other, and so is one a source-git guard stopped
-  // (`sourceGitDiff`): a retry starts a new run repository and leaves the old one untouched.
   // A blocked run retries exactly like a question; the basis keeps the kind so the retry names it. Invalid PR text is
   // a model mistake a rerun can fix. Only the implementation's reaches here: a reviewer's reached review, refused above.
   // A checks-failed record saved before reason kinds derives its basis from its check and setup facts. A saved setup

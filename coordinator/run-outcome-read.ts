@@ -3,7 +3,7 @@
 // own wording. It also decides the status-and-kind part of retry eligibility. The write side (`finish`) is `run-outcome.ts`.
 import type { ChecksFailedKind, HumanStop, ReasonKind } from "./reason-kind.ts";
 import { CHECKS_FAILED_KIND_BASIS } from "./checks-failed-kind.ts";
-import type { CheckFactsBasis, InputBasis } from "./checks-failed-kind.ts";
+import type { CheckFactsBasis, NewInputBasis } from "./checks-failed-kind.ts";
 
 /** Every status an ended run saves (the saved field stays `status`), defined in GLOSSARY.md under "End statuses".
  * `triage` and `readiness-complete` are legacy: only old readiness records carry them. */
@@ -156,14 +156,14 @@ export function endedOnInvalidResult(outcome: RunOutcome): boolean {
 
 /** What makes an ended run retryable: a human stop, invalid PR text or an unreadable result, a failed end, pre-existing
  * check failures, setup failing on the starting commit, or a spent correction budget or unattributed check failures
- * (`InputBasis`). */
+ * (`NewInputBasis`). */
 export type RetryBasis =
   | HumanStop
   | "invalid-pr-text"
   | "invalid-result"
   | "failed"
   | CheckFactsBasis
-  | InputBasis;
+  | NewInputBasis;
 
 /** The retry refusals the run outcome decides; retry adds its own refusals that are not about the outcome. */
 export type OutcomeRefusal =

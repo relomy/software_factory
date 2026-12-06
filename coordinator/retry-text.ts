@@ -43,8 +43,15 @@ const NAMES_REASON_KIND: Readonly<Record<ReasonKind, boolean>> = {
   "invalid-result": true,
 };
 
-// The reasons a retry line names, by the outcome of the run it retried; a `checks-failed` run names its retry basis, and
-// a `failed` run, which saves no reason kind, names the basis `failed`. Any other outcome is named `unknown`.
+// The outcomes whose retry line names the retry basis rather than a saved reason kind: a `checks-failed` run names its
+// basis, and a `failed` run, which saves no reason kind, names the basis `failed`.
+const BASIS_NAMED_STATUSES: ReadonlySet<string> = new Set([
+  "checks-failed",
+  "failed",
+]);
+
+// The reasons a retry line names, by the outcome of the run it retried (see `BASIS_NAMED_STATUSES`). Any other outcome
+// is named `unknown`.
 const NAMED_REASONS: Partial<
   Record<RunOutcome["status"], ReadonlySet<unknown>>
 > = {
@@ -84,9 +91,7 @@ export function savedRetryFacts(state: RetriedRecord) {
   return {
     runId: previous.runId,
     status: previous.status,
-    reason: ["checks-failed", "failed"].includes(
-      readRunOutcome(previous).status
-    )
+    reason: BASIS_NAMED_STATUSES.has(readRunOutcome(previous).status)
       ? retryEvent?.basis
       : previous.reasonKind,
     runNumber: state.runNumber,

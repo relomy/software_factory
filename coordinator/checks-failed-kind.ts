@@ -25,13 +25,13 @@ export const CHECK_FACTS_BASES = ["pre-existing", "setup"] as const;
 export type CheckFactsBasis = (typeof CHECK_FACTS_BASES)[number];
 
 /** A `checks-failed` retry basis a kind names that the check facts cannot give: the retry needs new issue input. */
-export type InputBasis = "unknown-failures" | "correction-budget-spent";
+export type NewInputBasis = "unknown-failures" | "correction-budget-spent";
 
 /** The retry basis each `checks-failed` kind names. The one map between kinds and bases: an end saves the kind of the
  * basis its facts give, and the run outcome retries a kind on its basis. `unknown-failures` and
  * `correction-budget-spent` name themselves, and are retried only on new issue input. */
 export const CHECKS_FAILED_KIND_BASIS: Readonly<
-  Record<ChecksFailedKind, CheckFactsBasis | InputBasis>
+  Record<ChecksFailedKind, CheckFactsBasis | NewInputBasis>
 > = {
   "pre-existing": "pre-existing",
   "setup-on-starting-commit": "setup",
@@ -52,7 +52,7 @@ export function checksFailedKind(
   const basis = checkFactsBasis(facts);
   const named = (
     Object.entries(CHECKS_FAILED_KIND_BASIS) as Array<
-      [ChecksFailedKind, CheckFactsBasis | InputBasis]
+      [ChecksFailedKind, CheckFactsBasis | NewInputBasis]
     >
   ).find(([, kindBasis]) => basis !== null && kindBasis === basis);
   if (named) return named[0];
