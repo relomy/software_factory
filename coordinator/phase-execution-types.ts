@@ -53,6 +53,7 @@ export interface PhaseExecutionScope {
   options: { modelSelection?: unknown };
   phaseRunner: CheckedPhaseRunner;
   discussionReader?: (request: {
+    issue?: number;
     pullRequest: NonNullable<SavedRun["publication"]>["pullRequest"];
   }) => Promise<unknown>;
   publication: unknown;

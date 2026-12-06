@@ -85,6 +85,51 @@ test("a review request passes the saved association to the review path, so admis
     assert.match(out.out.join("\n"), new RegExp(`"taskId": "${id}"`, "u"));
   }));
 
+test("a review request supplies source issue text to the phase task", () =>
+  withReviewRequest({}, async ({ deps, args }) => {
+    let seen: { title?: string; request?: string } | undefined;
+    const withIssue = {
+      ...deps,
+      fetchIssue: async (repo: string, issue: number) => {
+        assert.equal(repo, "o/r");
+        assert.equal(issue, 12);
+        return { title: "Original request", body: "Acceptance criteria" };
+      },
+      createPhaseRunner: async () => ({
+        async run(
+          _phase: string,
+          options: { task: { title?: string; request?: string } }
+        ) {
+          seen = options.task;
+          return { result: "failed", findings: ["red"] };
+        },
+      }),
+    };
+    return runCli(args(), withIssue).then(() => {
+      assert.equal(seen?.title, "Original request");
+      assert.equal(seen?.request, "Acceptance criteria");
+    });
+  }));
+
+test("an unmarked PR review says no source issue is available", () =>
+  withReviewRequest({ pr: { body: "ordinary PR" } }, async ({ deps, args }) => {
+    let request: string | undefined;
+    const withoutIssue = {
+      ...deps,
+      createPhaseRunner: async () => ({
+        async run(_phase: string, options: { task: { request?: string } }) {
+          request = options.task.request;
+          return { result: "failed", findings: ["red"] };
+        },
+      }),
+    };
+    await runCli(args(), withoutIssue);
+    assert.equal(
+      request,
+      "No source issue is available for this pull request."
+    );
+  }));
+
 test("a review request is refused by admission while another unresolved record exists", () =>
   withReviewRequest(
     {
@@ -174,7 +219,10 @@ test("review --pr gives its writers the review task's diagnostics directory, so 
       const unattended = {
         ...deps,
         fetch: app.fetch,
-        gh: async () => "fixture-writer",
+        gh: async (ghArgs: string[]) =>
+          ghArgs[0] === "issue"
+            ? JSON.stringify({ title: "Source issue", body: "Source request" })
+            : "fixture-writer",
         // Real writers (so the real publisher), reading the pull request through the fixture's tracker.
         createWriters: async (options: Parameters<CreateWriters>[0]) => {
           writers = await createImplementationWriters(options);
