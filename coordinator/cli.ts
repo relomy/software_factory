@@ -148,7 +148,10 @@ export async function main(
   if (args[0] === "review") {
     let prepared;
     try {
-      prepared = await prepareReview(args.slice(1), { createWriters });
+      prepared = await prepareReview(args.slice(1), {
+        createWriters,
+        fetchIssue,
+      });
     } catch (error) {
       if (!(error instanceof ReviewRefusal)) throw error;
       console.error(error.message);

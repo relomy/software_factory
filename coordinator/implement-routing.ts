@@ -3,6 +3,24 @@ import {
   publicationRecoveryProblem,
 } from "./recovery-classification.ts";
 import { retryProblem } from "./retry.ts";
+import type {
+  RetryBasis,
+  RetryCandidate,
+  RetryRefusalCode,
+  RetryTask,
+} from "./retry.ts";
+
+// `code?: undefined` on the non-refuse routes lets `needsCurrentTask` read
+// `decision.code` without narrowing on `route` first.
+export type RouteDecision =
+  | { route: "first"; code?: undefined }
+  | { route: "recover-publication"; code?: undefined }
+  | { route: "retry"; basis: RetryBasis; code?: undefined }
+  | {
+      route: "refuse";
+      code: RetryRefusalCode | "publication-recovery";
+      message: string;
+    };
 
 const REFUSAL_MESSAGES = {
   running:
@@ -25,7 +43,10 @@ const REFUSAL_MESSAGES = {
     "No new input to act on; post a comment on the issue, then reapply the label.",
 };
 
-export function routeImplementRequest(saved, { task } = {}) {
+export function routeImplementRequest(
+  saved?: RetryCandidate,
+  { task }: { task?: RetryTask } = {}
+): RouteDecision {
   if (saved === undefined) return { route: "first" };
   if (publicationIntent(saved)) {
     const message = publicationRecoveryProblem(saved);
@@ -44,6 +65,6 @@ export function routeImplementRequest(saved, { task } = {}) {
     : { route: "retry", basis: result.basis };
 }
 
-export function needsCurrentTask(decision) {
+export function needsCurrentTask(decision: RouteDecision): boolean {
   return decision.route === "retry" || decision.code === "no-new-input";
 }

@@ -222,8 +222,8 @@ importers:
         specifier: 0.8.7
         version: 0.8.7
       ts-standard:
-        specifier: github:relomy/ts-standard#v0.3.0
-        version: https://codeload.github.com/relomy/ts-standard/tar.gz/de37e5a80d2107e3fd3c81513d4e242ad1384534(@nkzw/oxlint-config@4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008)))(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(prettier@3.10.0)(typescript@7.0.2)
+        specifier: github:relomy/ts-standard#v0.4.0
+        version: https://codeload.github.com/relomy/ts-standard/tar.gz/9e03f6d5bef482ebf4f5bfd11d13e3188344c3a4(@nkzw/oxlint-config@4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008)))(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(prettier@3.10.0)(typescript@7.0.2)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -1514,9 +1514,9 @@ packages:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/de37e5a80d2107e3fd3c81513d4e242ad1384534:
-    resolution: {gitHosted: true, integrity: sha512-7Ux+hmsrWo1+hNyrIBKw+Mf9rNeVpe4RtoQjFjgubP+rJ0P6qmXe3/5cz68iAfBN/yTAAH6KGouWyyYN8uxfPA==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/de37e5a80d2107e3fd3c81513d4e242ad1384534}
-    version: 0.3.0
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/9e03f6d5bef482ebf4f5bfd11d13e3188344c3a4:
+    resolution: {gitHosted: true, integrity: sha512-v3tDpE2t2up9iHPbBa90RSgYdi+obHd6vddf811m0xADwgYkbriMNWVYfX5pQPqfuj8Vh+L52PJ4b/7aXi7gqg==, tarball: https://codeload.github.com/relomy/ts-standard/tar.gz/9e03f6d5bef482ebf4f5bfd11d13e3188344c3a4}
+    version: 0.4.0
     peerDependencies:
       '@nkzw/oxlint-config': 4.1.0
       oxlint: 1.94.0
@@ -2720,7 +2720,7 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/de37e5a80d2107e3fd3c81513d4e242ad1384534(@nkzw/oxlint-config@4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008)))(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(prettier@3.10.0)(typescript@7.0.2):
+  ts-standard@https://codeload.github.com/relomy/ts-standard/tar.gz/9e03f6d5bef482ebf4f5bfd11d13e3188344c3a4(@nkzw/oxlint-config@4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008)))(oxlint-tsgolint@7.0.2008)(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))(prettier@3.10.0)(typescript@7.0.2):
     dependencies:
       '@nkzw/oxlint-config': 4.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))
       oxlint: 1.94.0(oxlint-tsgolint@7.0.2008)

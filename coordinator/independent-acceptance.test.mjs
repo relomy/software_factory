@@ -52,6 +52,7 @@ function hooklessPublisher(f, skipFor) {
   return (publisher) => {
     const real = createGitPublisher(publisher);
     return {
+      workflowFilesChanged: real.workflowFilesChanged,
       remoteBranchSha: real.remoteBranchSha,
       async publishBranch(call) {
         const { branch, commit, runRepository } = call;

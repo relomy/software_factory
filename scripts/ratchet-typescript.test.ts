@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
-  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -220,22 +219,4 @@ test("report lists live JavaScript paths independently of Allowance entries", (t
     violations: 4,
     paths: ["a.cjs", "b.js", "c.jsx", "d.mjs"],
   });
-});
-
-test("a conversion transfers a max-lines Allowance and drops typescript-only", (t) => {
-  const { cwd, git, write, run } = fixture(t);
-  const maxLines = "eslint(max-lines)";
-  write("old.mjs", "// existing comment\n".repeat(301));
-  write(allowance, JSON.stringify({ "old.mjs": { [rule]: 1, [maxLines]: 1 } }));
-  git("add", "old.mjs", allowance);
-  git("commit", "-qm", "grandfather old JavaScript");
-  git("mv", "old.mjs", "new.ts");
-  const transfer = run("--transfer", "old.mjs", "new.ts");
-  assert.equal(transfer.status, 0, transfer.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(cwd, allowance), "utf8")), {
-    "new.ts": { [maxLines]: 1 },
-  });
-  git("add", allowance);
-  const checked = run("--staged");
-  assert.equal(checked.status, 0, checked.stderr);
 });

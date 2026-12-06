@@ -23,6 +23,7 @@ type Writers = NonNullable<RunTaskOptions["publication"]>;
 
 /** The branch writes the fake git makes; it retains no commit. */
 interface FakeGit {
+  workflowFilesChanged: () => Promise<string[]>;
   remoteBranchSha: (request: { branch: string }) => Promise<string | null>;
   publishBranch: (request: {
     branch: string;
@@ -101,6 +102,9 @@ export function fakePublication({
     remote,
     publication: {
       git: {
+        async workflowFilesChanged() {
+          return [];
+        },
         async remoteBranchSha({ branch }) {
           return remote.get(branch) ?? null;
         },

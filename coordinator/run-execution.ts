@@ -18,7 +18,7 @@ import { createLangfuseObserver } from "./observation.mjs";
 import {
   createProcessDiagnostics,
   installProcessReporters,
-} from "./process-diagnostics.mjs";
+} from "./process-diagnostics.ts";
 import {
   publicationSummary,
   retainedPublicationCommit,
@@ -88,7 +88,7 @@ export async function executeAdmittedRun(
     throw error;
   }
   const removeUncaughtReporter = reportProcessLifecycle
-    ? installProcessReporters((event: string, details: object | undefined) =>
+    ? installProcessReporters((event, details) =>
         lifecycle.record(event, details)
       )
     : () => {};

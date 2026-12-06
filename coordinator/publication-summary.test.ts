@@ -215,3 +215,17 @@ const COMPLETED = {
   stoppedAt: "completed",
   next: "See the pull request for the outcome.",
 };
+
+test("a workflow-file refusal is summarized as stopped at branch publication, with manual publishing next", () => {
+  const { stoppedAt, next } = publicationSummary({
+    status: "failed",
+    failedPhase: "publication",
+    failedStage: "workflow-files-need-human",
+    publicationNeedsAttention: false,
+  });
+  assert.match(
+    stoppedAt ?? "",
+    /^branch publication: .*\.github\/workflows\//u
+  );
+  assert.match(next, /retained commit .*steps in the issue report/u);
+});

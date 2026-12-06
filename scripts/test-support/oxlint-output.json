@@ -2,9 +2,9 @@
   "diagnostics": [
     {
       "message": "File has too many lines (490).",
-      "code": "eslint(max-lines)",
+      "code": "test/count",
       "severity": "error",
-      "url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/max-lines.html",
+      "url": "https://oxc.rs/docs/guide/usage/linter/rules/ts-standard/max-llm-tokens.html",
       "help": "Maximum allowed is 300.",
       "filename": "coordinator/review-request.test.mjs",
       "labels": [

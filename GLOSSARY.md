@@ -91,6 +91,9 @@ One stage of a run, executed through the phase runner: implementation, checks, r
 **Phase attempt**:
 One recorded execution of a phase within a run. A continuation to repair its result remains part of that attempt; recovery is a distinct invocation of the same run.
 
+**Phase result**:
+The normalized result of one phase attempt: a closed kind per phase family (change, review, checks), distinct from the result block the model writes. The engine normalizes what the runner returned into it. The baseline is not a phase result.
+
 **Browser validation**:
 Reviewer-directed interaction with a running application in a browser to assess user-facing behavior and gather evidence for the review.
 
@@ -159,7 +162,7 @@ _Avoid_: baseline (that term means the checks re-run on the starting commit)
 
 **Allowance**:
 The checked-in count of violations a ratchet tolerates, per file and rule. It only ever shrinks: fixing violations never requires editing it, and it is tightened separately after the fix reaches the default branch.
-A count-valued rule (one whose violation carries a per-file count, such as `eslint(max-lines)`) lists its exempt files with the entry `1`: the entry is an exemption, compared against the same file at the merge-base, and the file fails when its count grew.
+A count-valued rule (one whose violation carries a per-file count, such as `test/count`) lists its exempt files with the entry `1`: the entry is an exemption, compared against the same file at the merge-base, and the file fails when its count grew.
 _Avoid_: baseline, grandfather list
 
 **Rollout**:
@@ -204,7 +207,7 @@ The deterministic checks fail in a way correction cannot or may not fix: only `p
 A record saved before these kinds has none, and retry derives its basis from its last check attempt and setup facts as before.
 
 **failed**:
-The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1.
+The factory broke or the work did not happen: a thrown error, a phase that failed, a guard that tripped, or a missing result after the resume. The CLI exits 1. The publication failure category `workflow-files-need-human` means checks passed, but the commit changes `.github/workflows/`, which the unattended GitHub App cannot write. The commit is retained in the run repository; the issue report gives the ref and manual publish steps.
 
 **readiness-complete** and **triage**:
 Legacy terminal statuses carried only by old readiness records. No new run produces them; both remain readable and exit 0.

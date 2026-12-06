@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
 import { privateGitSetup } from "../private-git-setup.ts";
 import { validatePublication } from "../publication-validation.ts";
+import { workflowPaths } from "../workflow-files-need-human.ts";
 import { createGuardedGit, type GitAccess } from "./guarded-git.ts";
 
 function assertPublicationDestination(destination: string) {
@@ -103,6 +104,28 @@ export function createGitPublisher({
     return destination;
   };
   return {
+    async workflowFilesChanged({
+      startingCommit,
+      commit,
+      runRepository,
+    }: {
+      startingCommit: string;
+      commit: string;
+      runRepository?: GitRunRepository;
+    }) {
+      const repository = runRepository?.repositoryPath ?? repositoryPath;
+      const changed = hostGit(
+        repository,
+        "log",
+        "--diff-merges=separate",
+        "--format=",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        `${startingCommit}..${commit}`
+      );
+      return workflowPaths(changed.split("\0"));
+    },
     async retainCommit({
       runRepository,
       commit,

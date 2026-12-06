@@ -12,7 +12,7 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.mjs";
-import { implemented } from "./engine-fixtures.ts";
+import { gitAt, implemented } from "./engine-fixtures.ts";
 import {
   publicationActivity,
   retryAnswer,
@@ -48,7 +48,7 @@ test("the head being published is recorded durably before the push", () =>
           },
           publication: {
             git: {
-              remoteBranchSha: async () => null,
+              ...gitAt(() => null),
               async publishBranch() {
                 recorded = (await read(stateDirectory)).events.filter(
                   (event) => event.type === "publication-started"
@@ -79,7 +79,7 @@ test("the head being published is recorded durably before the push", () =>
         skipReason: "fixture",
       },
       publication: {
-        git: { remoteBranchSha: async () => editedHead },
+        git: gitAt(() => editedHead),
         tracker: {
           findPullRequest: async () => ({
             number: 7,
@@ -127,7 +127,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
       },
       publication: {
         git: {
-          remoteBranchSha: async () => remoteHead,
+          ...gitAt(() => remoteHead),
           async publishBranch({ commit }) {
             assert.equal(recovering, false);
             remoteHead = commit;
@@ -258,7 +258,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
           initializeRunRepository: ({ record }) => record(metadata),
           publication: {
             git: {
-              remoteBranchSha: async () => null,
+              ...gitAt(() => null),
               async publishBranch() {
                 throw new Error("push interrupted");
               },
@@ -284,7 +284,7 @@ test("checks that fail when publication is recovered end checks-failed, not retr
         resumePublication: true,
         reopenRunRepository: (repository) => repository,
         publication: {
-          git: { remoteBranchSha: async () => editedHead },
+          git: gitAt(() => editedHead),
           tracker: { findPullRequest: async () => null },
         },
       }

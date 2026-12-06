@@ -33,9 +33,9 @@ test("failure output places one hint after failures and summary", () => {
   ]);
   assert.equal(
     output,
-    "src/a.ts:4:2: eslint(max-lines): new violation\n" +
+    "src/a.ts:4:2: test/count: new violation\n" +
       "ratchet: 1 check failure(s)\n" +
-      "ratchet hint: Split along seams; see CODING_STANDARDS.md ‘Splitting files’. Do not add an allowance entry."
+      "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md."
   );
 });
 
@@ -59,7 +59,7 @@ test("growth and renamed growth give concise transfer guidance once", () => {
   assert.match(output, /docs\/ratchet-rollout\.md#transfer-shrink-report/);
 });
 
-test("non max-lines rules use the rollout fallback and hint kinds deduplicate", () => {
+test("non count-rule rules use the rollout fallback and hint kinds deduplicate", () => {
   const output = formatRatchetFailures([
     violation("src/a.ts", "made-up/rule"),
     violation("src/b.ts", "made-up/rule"),
@@ -76,15 +76,15 @@ test("full and file-list scopes format both failure kinds identically", () => {
   const full = runRatchet({
     mode: "check",
     sources,
-    allowance: { "src/new.ts": { "eslint(max-lines)": 2 } },
-    baseAllowance: { "src/new.ts": { "eslint(max-lines)": 1 } },
+    allowance: { "src/new.ts": { "test/count": 2 } },
+    baseAllowance: { "src/new.ts": { "test/count": 1 } },
   });
   const scoped = runRatchet({
     mode: "check",
     files: ["src/new.ts", "src/other.ts"],
     sources,
-    allowance: { "src/new.ts": { "eslint(max-lines)": 2 } },
-    baseAllowance: { "src/new.ts": { "eslint(max-lines)": 1 } },
+    allowance: { "src/new.ts": { "test/count": 2 } },
+    baseAllowance: { "src/new.ts": { "test/count": 1 } },
   });
   const output = formatRatchetFailures(full.failures);
   assert.equal(formatRatchetFailures(scoped.failures), output);
@@ -123,7 +123,7 @@ test("the hint block stays under 1100 characters in the worst case", () => {
     to: `packages/some/long/directory/${n}-new-module.ts`,
   }));
   const allowance = Object.fromEntries(
-    renames.map(({ from }) => [from, { "eslint(max-lines)": 2 }])
+    renames.map(({ from }) => [from, { "test/count": 2 }])
   );
   const worst = hintBlock(
     formatRatchetFailures(
@@ -142,7 +142,7 @@ test("the hint block stays under 1100 characters in the worst case", () => {
 
 test("a lone new violation on a renamed grandfathered file gets the transfer hint", () => {
   const rename = { from: "src/old.ts", to: "src/new.ts" };
-  const allowance = { "src/old.ts": { "eslint(max-lines)": 2 } };
+  const allowance = { "src/old.ts": { "test/count": 2 } };
   const output = formatRatchetFailures(
     [violation("src/new.ts")],
     [rename],
@@ -153,11 +153,11 @@ test("a lone new violation on a renamed grandfathered file gets the transfer hin
   );
   assert.match(output, /docs\/ratchet-rollout\.md#transfer-shrink-report/);
   assert.equal(output.match(/ratchet:transfer/g)?.length, 1);
-  assert.doesNotMatch(output, /Split along seams/);
+  assert.match(output, /Renamed, not transferred/);
   assert.ok(output.indexOf("ratchet: 1 check") < output.indexOf("transfer --"));
   const plain = formatRatchetFailures([violation("src/new.ts")], [rename], {});
   assert.doesNotMatch(plain, /ratchet:transfer/);
-  assert.match(plain, /Split along seams/);
+  assert.match(plain, /docs\/ratchet-rollout\.md/);
 });
 
 test("hints key off the failure kind, not the message text", () => {
@@ -171,33 +171,14 @@ test("passing output has no hints", () => {
   assert.equal(formatRatchetFailures([]), "");
 });
 
-test("a grown max-lines allowance points at the seam folders for its file", () => {
+test("a grown count-rule allowance uses the generic growth hint", () => {
   const output = formatRatchetFailures([growth("coordinator/publication.ts")]);
   const lines = output.split("\n");
   assert.equal(
     lines[0],
-    "coordinator/publication.ts:1:1: eslint(max-lines): allowance grew from 2 to 3"
+    "coordinator/publication.ts:1:1: test/count: allowance grew from 2 to 3"
   );
   assert.match(hintBlock(output), /An allowance cannot grow/);
-  assert.ok(
-    lines.includes(
-      "  Make room by splitting along a seam: a public module (passes Design checks) or a private module in coordinator/publication/ (imported only by coordinator/publication.ts)."
-    )
-  );
-  assert.ok(
-    lines.includes(
-      "  Parent exports stay unchanged. See CODING_STANDARDS.md#splitting-files."
-    )
-  );
-});
-
-test("a grown max-lines allowance on a test file points at test seams, not a folder", () => {
-  const output = formatRatchetFailures([
-    growth("coordinator/publication.test.mjs"),
-  ]);
-  assert.match(output, /splitting coordinator\/publication\.test\.mjs along/);
-  assert.doesNotMatch(output, /publication\.test\//);
-  assert.doesNotMatch(output, /Parent exports/);
 });
 
 test("a grown allowance for another rule gets no seam pointer", () => {

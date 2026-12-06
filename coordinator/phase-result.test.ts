@@ -1,0 +1,566 @@
+// Normalization of a phase's result, one table per phase family (change, review, checks): every accepted `result`
+// value and the shape each keeps, and the shapes it rejects. The seam is `normalizeResult`.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
+
+// `normalizeResult` takes a closed phase name by type; these tests also hand it phases the engine does not run, to pin
+// the runtime rejection.
+const normalizeResult = normalizeResultByName as (
+  phase: string,
+  value: { result: string },
+  options?: { requirePullRequest?: boolean }
+) => unknown;
+
+const head = "a".repeat(40);
+const reviewed = "b".repeat(40);
+const prBody =
+  "## Summary\nDoes a thing.\n\n## Evidence\nTests.\n\n## Merge Danger\nNone.";
+
+interface Accepted {
+  name: string;
+  value: { result: string; [key: string]: unknown };
+  expected: object;
+  options?: { requirePullRequest?: boolean };
+}
+interface Rejected {
+  name: string;
+  value: unknown;
+  message: string | RegExp;
+  options?: { requirePullRequest?: boolean };
+}
+
+function tables(
+  phase: string,
+  accepted: Accepted[],
+  rejected: Rejected[]
+): void {
+  for (const { name, value, expected, options } of accepted)
+    test(`${phase}: accepts ${name}`, () => {
+      assert.deepEqual(
+        normalizeResult(
+          phase,
+          value as { result: string },
+          options as { requirePullRequest?: boolean }
+        ),
+        expected
+      );
+    });
+  for (const { name, value, message, options } of rejected)
+    test(`${phase}: rejects ${name}`, () => {
+      assert.throws(
+        () => normalizeResult(phase, value as { result: string }, options),
+        { message }
+      );
+    });
+}
+
+for (const phase of ["implementation", "correction"])
+  tables(
+    phase,
+    [
+      {
+        name: "implemented with its head",
+        value: { result: "implemented", head },
+        expected: { result: "implemented", head },
+      },
+      {
+        name: "implemented with only its non-empty narrative",
+        value: {
+          result: "implemented",
+          head,
+          summary: "Did it.",
+          choices: ["A over B"],
+          blocker: "Slow CI.",
+          diffSummary: "ignored when implemented",
+          findings: ["ignored"],
+        },
+        expected: {
+          result: "implemented",
+          head,
+          summary: "Did it.",
+          choices: ["A over B"],
+          blocker: "Slow CI.",
+        },
+      },
+      {
+        name: "implemented with empty narrative fields dropped",
+        value: { result: "implemented", head, summary: "", choices: [] },
+        expected: { result: "implemented", head },
+      },
+      {
+        name: "blocked without a head",
+        value: { result: "blocked", blocker: "Hook rejects." },
+        expected: { result: "blocked", blocker: "Hook rejects." },
+      },
+      {
+        name: "blocked with the edited head and a diff summary",
+        value: {
+          result: "blocked",
+          blocker: "Hook rejects.",
+          head,
+          diffSummary: "Edited two files.",
+        },
+        expected: {
+          result: "blocked",
+          blocker: "Hook rejects.",
+          head,
+          diffSummary: "Edited two files.",
+        },
+      },
+      {
+        name: "a question without a head",
+        value: { result: "question", questions: ["Which?"] },
+        expected: { result: "question", questions: ["Which?"] },
+      },
+      {
+        name: "a question with context and the edited head",
+        value: {
+          result: "question",
+          questions: ["Which?"],
+          blocker: "Two are documented.",
+          head,
+        },
+        expected: {
+          result: "question",
+          questions: ["Which?"],
+          blocker: "Two are documented.",
+          head,
+        },
+      },
+      ...(phase === "implementation"
+        ? [
+            {
+              name: "implemented with valid PR text when a pull request is required",
+              value: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                prBody,
+              },
+              expected: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                prBody,
+              },
+              options: { requirePullRequest: true },
+            },
+            {
+              name: "invalid PR text as invalid-pr-text when a pull request is required",
+              value: { result: "implemented", head, prTitle: "feat: thing" },
+              expected: {
+                result: "invalid-pr-text",
+                head,
+                prTextError: "Result requires a non-empty prBody",
+              },
+              options: { requirePullRequest: true },
+            },
+            {
+              name: "a missing PR title as invalid-pr-text when a pull request is required",
+              value: { result: "implemented", head, summary: "Did it." },
+              expected: {
+                result: "invalid-pr-text",
+                head,
+                prTextError: "Result requires a non-empty prTitle",
+                summary: "Did it.",
+              },
+              options: { requirePullRequest: true },
+            },
+          ]
+        : [
+            {
+              name: "implemented without PR text even when a pull request is required",
+              value: { result: "implemented", head },
+              expected: { result: "implemented", head },
+              options: { requirePullRequest: true },
+            },
+          ]),
+    ],
+    [
+      {
+        name: "a review-only result",
+        value: { result: "reviewed", head },
+        message: `Unsupported ${phase} result: reviewed`,
+      },
+      {
+        name: "an unknown result",
+        value: { result: "done", head },
+        message: `Unsupported ${phase} result: done`,
+      },
+      {
+        name: "a non-object",
+        value: "implemented",
+        message: `${phase} phase must return a structured object`,
+      },
+      {
+        name: "an array",
+        value: [],
+        message: `${phase} phase must return a structured object`,
+      },
+      {
+        name: "implemented without a head",
+        value: { result: "implemented" },
+        message: `${phase} head must be a full 40- or 64-character lowercase Git object id`,
+      },
+      {
+        name: "implemented with a short head",
+        value: { result: "implemented", head: "abc123" },
+        message: new RegExp(`^${phase} head must be a full 40- or 64`),
+      },
+      {
+        name: "a question without questions",
+        value: { result: "question" },
+        message: `${phase} question result has no "questions" array`,
+      },
+      {
+        name: "a question with an empty questions array",
+        value: { result: "question", questions: [] },
+        message: `${phase} questions is an empty array; a question needs at least one question`,
+      },
+      {
+        name: "blocked without a blocker",
+        value: { result: "blocked" },
+        message: `${phase} blocked result needs a non-empty "blocker"`,
+      },
+      {
+        name: "a question with a malformed head",
+        value: { result: "question", questions: ["Which?"], head: "nope" },
+        message: new RegExp(`^${phase} head must be a full 40- or 64`),
+      },
+      {
+        name: "choices that are not an array",
+        value: { result: "implemented", head, choices: "A" },
+        message: `${phase} choices must be an array`,
+      },
+      {
+        name: "choices with an empty string",
+        value: { result: "implemented", head, choices: [""] },
+        message: `${phase} choices must be a non-empty array of non-empty strings`,
+      },
+      {
+        name: "a summary that is not a string",
+        value: { result: "implemented", head, summary: 3 },
+        message: `${phase} summary must be a string`,
+      },
+    ]
+  );
+
+tables(
+  "review",
+  [
+    {
+      name: "reviewed without a reviewed head",
+      value: { result: "reviewed" },
+      expected: { result: "reviewed" },
+    },
+    {
+      name: "reviewed with a reviewed head, the head it left and its review text",
+      value: {
+        result: "reviewed",
+        reviewedHead: reviewed,
+        head,
+        summary: "**No code changed**",
+        details: "Correctness\n- fine",
+        findings: ["ignored on a reviewed result"],
+        blocker: "ignored on a reviewed result",
+      },
+      expected: {
+        result: "reviewed",
+        head,
+        reviewedHead: reviewed,
+        summary: "**No code changed**",
+        details: "Correctness\n- fine",
+      },
+    },
+    {
+      name: "reviewed with a valid PR body",
+      value: { result: "reviewed", prBody },
+      expected: { result: "reviewed", prBody },
+    },
+    {
+      name: "reviewed with an invalid PR body as a PR text error",
+      value: { result: "reviewed", prBody: "no headings" },
+      expected: {
+        result: "reviewed",
+        prTextError: "prBody must include the template heading: Summary",
+      },
+    },
+    {
+      name: "blocked without a reviewed head",
+      value: { result: "blocked", blocker: "Unresolved." },
+      expected: { result: "blocked", blocker: "Unresolved." },
+    },
+    {
+      name: "blocked with a reviewed head, a head and review text",
+      value: {
+        result: "blocked",
+        blocker: "Unresolved.",
+        reviewedHead: reviewed,
+        head,
+        summary: "s",
+        details: "d",
+      },
+      expected: {
+        result: "blocked",
+        blocker: "Unresolved.",
+        head,
+        reviewedHead: reviewed,
+        summary: "s",
+        details: "d",
+      },
+    },
+    {
+      name: "a question without a reviewed head, with no blocker kept",
+      value: {
+        result: "question",
+        questions: ["Which?"],
+        blocker: "context",
+        head,
+        details: "d",
+      },
+      expected: {
+        result: "question",
+        head,
+        details: "d",
+        questions: ["Which?"],
+      },
+    },
+    {
+      name: "a bare question without a reviewed head",
+      value: { result: "question", questions: ["Which?"] },
+      expected: { result: "question", questions: ["Which?"] },
+    },
+    {
+      name: "a question with a reviewed head, keeping the head, findings and review text",
+      value: {
+        result: "question",
+        questions: ["Which?"],
+        reviewedHead: reviewed,
+        head,
+        findings: ["f"],
+        summary: "s",
+        details: "d",
+      },
+      expected: {
+        result: "question",
+        reviewedHead: reviewed,
+        details: "d",
+        summary: "s",
+        findings: ["f"],
+        questions: ["Which?"],
+        head,
+      },
+    },
+    {
+      name: "a question with only a reviewed head",
+      value: {
+        result: "question",
+        questions: ["Which?"],
+        reviewedHead: reviewed,
+      },
+      expected: {
+        result: "question",
+        reviewedHead: reviewed,
+        questions: ["Which?"],
+      },
+    },
+    {
+      name: "approved with its reviewed head and no findings",
+      value: { result: "approved", reviewedHead: reviewed },
+      expected: { result: "approved", reviewedHead: reviewed },
+    },
+    {
+      name: "approved with an empty findings array, review text and no head",
+      value: {
+        result: "approved",
+        reviewedHead: reviewed,
+        findings: [],
+        head,
+        summary: "s",
+        details: "d",
+        prBody,
+      },
+      expected: {
+        result: "approved",
+        reviewedHead: reviewed,
+        details: "d",
+        summary: "s",
+        findings: [],
+      },
+    },
+    {
+      name: "blocking with findings",
+      value: {
+        result: "blocking",
+        reviewedHead: reviewed,
+        findings: ["Double charge."],
+      },
+      expected: {
+        result: "blocking",
+        reviewedHead: reviewed,
+        findings: ["Double charge."],
+      },
+    },
+  ],
+  [
+    {
+      name: "approved without a reviewed head",
+      value: { result: "approved" },
+      message:
+        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+    },
+    {
+      name: "blocking without a reviewed head",
+      value: { result: "blocking", findings: ["f"] },
+      message:
+        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+    },
+    {
+      name: "a question with a malformed reviewed head",
+      value: { result: "question", questions: ["Which?"], reviewedHead: "x" },
+      message:
+        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+    },
+    {
+      name: "reviewed with a malformed reviewed head",
+      value: { result: "reviewed", reviewedHead: "x" },
+      message:
+        "reviewed head must be a full 40- or 64-character lowercase Git object id",
+    },
+    {
+      name: "blocking without findings",
+      value: { result: "blocking", reviewedHead: reviewed },
+      message: "Blocking review must include at least one finding",
+    },
+    {
+      name: "blocking with an empty findings array",
+      value: { result: "blocking", reviewedHead: reviewed, findings: [] },
+      message: "Blocking review must include at least one finding",
+    },
+    {
+      name: "findings with an empty string",
+      value: { result: "approved", reviewedHead: reviewed, findings: [""] },
+      message: "review findings must be an array of non-empty strings",
+    },
+    {
+      name: "a question without questions",
+      value: { result: "question" },
+      message: 'review question result has no "questions" array',
+    },
+    {
+      name: "blocked without a blocker",
+      value: { result: "blocked" },
+      message: 'review blocked result needs a non-empty "blocker"',
+    },
+    {
+      name: "blocked that also asks questions",
+      value: { result: "blocked", blocker: "b", questions: ["q"] },
+      message: /^review blocked result cannot carry "questions"/,
+    },
+    {
+      name: "an implementation result",
+      value: { result: "implemented", head },
+      message: "Unsupported review result: implemented",
+    },
+    {
+      name: "a checks result",
+      value: { result: "passed" },
+      message: "Unsupported review result: passed",
+    },
+    {
+      name: "a non-object",
+      value: null,
+      message: "review phase must return a structured object",
+    },
+    {
+      name: "details that are not a string",
+      value: { result: "reviewed", details: 3 },
+      message: "review details must be a string",
+    },
+    {
+      name: "a malformed head on a reviewed result",
+      value: { result: "reviewed", head: "x" },
+      message:
+        "review head must be a full 40- or 64-character lowercase Git object id",
+    },
+  ]
+);
+
+tables(
+  "checks",
+  [
+    {
+      name: "passed",
+      value: { result: "passed" },
+      expected: { result: "passed" },
+    },
+    {
+      name: "failed with findings and diagnostics",
+      value: {
+        result: "failed",
+        findings: ["lint"],
+        diagnostics: ["line 3"],
+        head,
+      },
+      expected: {
+        result: "failed",
+        findings: ["lint"],
+        diagnostics: ["line 3"],
+      },
+    },
+    {
+      name: "empty findings and diagnostics arrays",
+      value: { result: "passed", findings: [], diagnostics: [] },
+      expected: { result: "passed", findings: [], diagnostics: [] },
+    },
+    {
+      name: "diagnostics that are not an array, dropped",
+      value: { result: "failed", diagnostics: "oops" },
+      expected: { result: "failed" },
+    },
+  ],
+  [
+    {
+      name: "a model-only result",
+      value: { result: "implemented" },
+      message: "Unsupported checks result: implemented",
+    },
+    {
+      name: "an unknown result",
+      value: { result: "skipped" },
+      message: "Unsupported checks result: skipped",
+    },
+    {
+      name: "a non-object",
+      value: undefined,
+      message: "checks phase must return a structured object",
+    },
+    {
+      name: "findings that are not an array",
+      value: { result: "failed", findings: "lint" },
+      message: "check findings must be an array of non-empty strings",
+    },
+    {
+      name: "findings with an empty string",
+      value: { result: "failed", findings: [""] },
+      message: "check findings must be an array of non-empty strings",
+    },
+    {
+      name: "diagnostics with a non-string",
+      value: { result: "failed", diagnostics: [3] },
+      message: "check diagnostics must be an array of non-empty strings",
+    },
+  ]
+);
+
+test("normalizeResult rejects a phase that is not a run phase", () => {
+  assert.throws(() => normalizeResult("deploy", { result: "passed" }), {
+    message: "Unknown task phase: deploy",
+  });
+  assert.throws(
+    () => normalizeResult("exploration", { result: "complete" }),
+    (error: Error) =>
+      /^exploration requires non-empty question$/.test(error.message)
+  );
+});

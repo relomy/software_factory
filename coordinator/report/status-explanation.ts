@@ -10,6 +10,11 @@ import {
 } from "./unusable-result.ts";
 import { blockerOf, type ReasonKind } from "../reason-kind.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
+import {
+  WORKFLOW_FILES_NEED_HUMAN,
+  workflowFilesNeedHumanLines,
+  type RefusedRun,
+} from "../workflow-files-need-human.ts";
 
 /** A setup command that failed in the model sandbox, as the engine recorded it. */
 interface SetupFailure {
@@ -22,7 +27,7 @@ interface SetupFailure {
 }
 
 /** The fields of the ended run this paragraph reads. */
-interface StatusExplanationState extends UnusableResultState {
+interface StatusExplanationState extends UnusableResultState, RefusedRun {
   status?: string;
   reasonKind?: ReasonKind | null;
   reasonPhase?: string | null;
@@ -77,6 +82,11 @@ export function appendStatusExplanation(
     );
   } else if (bypass.length > 0) {
     lines.push(...bypass);
+  } else if (
+    outcome.status === "failed" &&
+    state.failedStage === WORKFLOW_FILES_NEED_HUMAN
+  ) {
+    lines.push(...workflowFilesNeedHumanLines(state));
   } else if (technical) {
     // The error can carry model output, so it is untrusted: marker-neutralized, bounded after that, and fenced.
     const error = errorExcerpt(

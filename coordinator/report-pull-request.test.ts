@@ -26,6 +26,7 @@ interface PullRequest {
 // The engine types the publication's `git` as a weak type with only `retainCommit`, which this fake does not have.
 type FakePublication = NonNullable<RunTaskOptions["publication"]> & {
   git: {
+    workflowFilesChanged(): Promise<string[]>;
     remoteBranchSha(args: Branch): Promise<string | null>;
     publishBranch(args: Branch & { commit: string }): Promise<unknown>;
   };
@@ -35,6 +36,9 @@ function publicationFor(events: unknown[][] = []): FakePublication {
   const remote = new Map<string, string>();
   return {
     git: {
+      async workflowFilesChanged() {
+        return [];
+      },
       async remoteBranchSha({ branch }: Branch) {
         return remote.get(branch) ?? null;
       },

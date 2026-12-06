@@ -37,6 +37,7 @@ conditional prose.
 
 ## Deviations from the Sandcastle text (review.md)
 
+- Directs the reviewer to use coordinator-supplied GitHub context rather than run GitHub commands in the sandbox.
 - `!` branch diff and commit log replaced by instructions to run `git diff` / `git log` from the starting
   commit; `{{BRANCH}}` / `{{TARGET_BRANCH}}` replaced by task args.
 - Added the task request and issue discussion as data blocks.
@@ -79,7 +80,9 @@ conditional prose.
   Still one model call, no subagents, no new gate.
 - The prompt asks for two JSON strings in a `reviewed` result. The review summary (`summary`) opens with whether code changed and the fix count, gives one plain sentence per fix, and lists every unresolved, declined or weakly verified concern under "Check before merging", including material criteria marked `inferred` or `partial`. It omits source locations, passing criteria, command lists and commit IDs. It has no character limit.
 - The review details (`details`) carry `Spec`, `Correctness`, `Standards` and `Simplification`, with evidence and check commands and results. Each finding appears once, with `file:line` and its fixed, declined or unresolved status. Later sections refer back to it. A section with neither findings nor references says "none" and what was checked.
-- An unresolved correctness finding means the reviewer is stuck: it uses the `blocked` result, with the finding as the `blocker`. Only a material ambiguity, which a human must decide, uses the `question` result; when both apply, the reviewer asks the question. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for every result.
+- Correctness traces each value whose meaning changes through its producers and every repository reader, reporting `handles it`, `unaffected` or `mishandles` in a short `details` table, or "none" and what was checked. Of the trace rows only `mishandles` rows become findings; the stage's other correctness findings are unaffected (#780).
+- One finding bar, stated once in `review.md`'s preamble, applies to stages 1 to 4: every finding is concrete, and uncertainty goes to "Check before merging" without a code change (#780).
+- An unresolved confirmed correctness finding means the reviewer is stuck: it uses the `blocked` result, with the finding as the `blocker`. Only a material ambiguity, which a human must decide, uses the `question` result; when both apply, the reviewer asks the question. Include both review fields when there are findings to report. The coordinator accepts both fields as optional for every result.
 - The `--review-pr` title and body are passed separately from discussion (`readDiscussion` still reads comments
   and reviews only), preserving the distinction between PR metadata and human discussion.
 

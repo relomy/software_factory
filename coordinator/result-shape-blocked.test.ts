@@ -3,7 +3,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resultShapeError } from "./result-shape.ts";
-import { normalizeResult } from "./task-validation.ts";
+import { normalizeResult as normalizeResultByName } from "./phase-result.ts";
+
+// `normalizeResult` takes a closed phase name by type; these tests also hand it phases the engine does not run, to pin
+// the runtime rejection.
+const normalizeResult = normalizeResultByName as (
+  phase: string,
+  value: { result: string; [key: string]: unknown },
+  options?: { requirePullRequest?: boolean }
+) => unknown;
 
 for (const phase of ["implementation", "correction", "review"])
   test(`${phase}: a blocked result fits with a non-empty blocker, and has an error without one`, () => {

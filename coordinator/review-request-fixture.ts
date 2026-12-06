@@ -200,6 +200,10 @@ export async function withReviewRequest(
     const created: unknown[] = [];
     const phases: string[] = [];
     const deps: ReviewRequestDeps = {
+      fetchIssue: async () => ({
+        title: "Source issue",
+        body: "Source request",
+      }),
       createWriters: async () => ({
         identity: { mode: "gh-fallback", login: "operator" },
         tracker: writeTracker,

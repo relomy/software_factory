@@ -41,26 +41,29 @@ esac
 `,
     { mode: 0o755 }
   );
-  const result = spawnSync("bash", [wrapper, ...args], {
-    env: {
-      PATH: `${bin}:${process.env.PATH}`,
-      FACTORY_USER_HOME: factoryHome,
-      FACTORY_APP_KEY_FILE: "/fixture/app key.pem",
-      FACTORY_APP_CLIENT_ID: "Iv23fixtureclient",
-      FACTORY_APP_SLUG: "fixture-app",
-      ...env,
-    },
-    encoding: "utf8",
-  });
-  const calls = existsSync(record)
-    ? readFileSync(record, "utf8")
-        .split("--call--\n")
-        .slice(1)
-        .map((call) => call.trimEnd().split("\n"))
-    : [];
-  rmSync(root, { recursive: true, force: true });
-  // The last call is the command the wrapper ran; undefined when it ran none.
-  return { ...result, calls, sudoArgs: calls.at(-1) };
+  try {
+    const result = spawnSync("bash", [wrapper, ...args], {
+      env: {
+        PATH: `${bin}:${process.env.PATH}`,
+        FACTORY_USER_HOME: factoryHome,
+        FACTORY_APP_KEY_FILE: "/fixture/app key.pem",
+        FACTORY_APP_CLIENT_ID: "Iv23fixtureclient",
+        FACTORY_APP_SLUG: "fixture-app",
+        ...env,
+      },
+      encoding: "utf8",
+    });
+    const calls = existsSync(record)
+      ? readFileSync(record, "utf8")
+          .split("--call--\n")
+          .slice(1)
+          .map((call) => call.trimEnd().split("\n"))
+      : [];
+    // The last call is the command the wrapper ran; undefined when it ran none.
+    return { ...result, calls, sudoArgs: calls.at(-1) };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 const appArgs = [

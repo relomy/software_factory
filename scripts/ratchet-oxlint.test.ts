@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { oxlintSource, parseOxlintJson } from "./ratchet-oxlint.ts";
 
-// Captured from `oxlint --format json`, trimmed to one max-lines error, one
+// Captured from `oxlint --format json`, trimmed to one count-rule error, one
 // warning and one error.
 const captured = readFileSync(
   join(import.meta.dirname, "test-support", "oxlint-output.json"),
@@ -15,7 +15,7 @@ test("parses captured oxlint JSON, warnings and errors alike", () => {
   assert.deepEqual(parseOxlintJson(captured), [
     {
       file: "coordinator/review-request.test.mjs",
-      rule: "eslint(max-lines)",
+      rule: "test/count",
       line: 490,
       column: 7,
       message: "File has too many lines (490).",

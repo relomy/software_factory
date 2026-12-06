@@ -11,8 +11,7 @@ import {
   fixture,
   lines,
   ok,
-  rule as maxLines,
-} from "./test-support/ratchet-count-fixture.ts";
+} from "./test-support/ratchet-rule-fixture.ts";
 
 const only = "typescript-only";
 const sloppy = "eslint(eqeqeq)";
@@ -27,10 +26,7 @@ function oldMjs(
 ) {
   const repo = fixture(t);
   repo.write("old.mjs", content);
-  repo.write(
-    allowance,
-    entries({ "big.ts": { [maxLines]: 1 }, "old.mjs": rules })
-  );
+  repo.write(allowance, entries({ "old.mjs": rules }));
   repo.git("add", ".");
   repo.git("commit", "-qm", "grandfather old.mjs");
   repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
@@ -38,23 +34,6 @@ function oldMjs(
     JSON.parse(readFileSync(join(repo.cwd, allowance), "utf8"));
   return { ...repo, base: repo.git("rev-parse", "HEAD"), stored };
 }
-
-test("one transfer after a rename to .ts moves max-lines and drops typescript-only", (t) => {
-  const { git, run, stored, base } = oldMjs(t, lines(301), {
-    [only]: 1,
-    [maxLines]: 1,
-  });
-  git("mv", "old.mjs", "new.ts");
-  const transfer = run("--transfer", "old.mjs", "new.ts");
-  assert.equal(transfer.status, 0, transfer.stderr);
-  assert.equal(stored()["old.mjs"], undefined);
-  assert.deepEqual(stored()["new.ts"], { [maxLines]: 1 });
-  git("add", allowance);
-  ok(run("--staged"));
-  ok(run());
-  git("commit", "-qm", "convert old.mjs");
-  ok(run("--committed", base));
-});
 
 test("one transfer converts a file whose only entry is typescript-only", (t) => {
   const { git, run, stored, base } = oldMjs(t, "export const a = 1;\n", {
@@ -91,7 +70,7 @@ test("sole typescript-only transfer refuses a dissimilar delete and add before w
   assert.equal(readFileSync(path, "utf8"), before);
   // The later checks cannot see the pairing: a hand-deleted entry passes, so the
   // transfer-time refusal is the only enforcement.
-  writeFileSync(path, entries({ "big.ts": { [maxLines]: 1 } }));
+  writeFileSync(path, entries({}));
   git("add", allowance);
   ok(run("--staged"));
   git("commit", "-qm", "delete old module and add unrelated TypeScript");
@@ -128,36 +107,16 @@ test("sole typescript-only transfer refuses the same file", (t) => {
 });
 
 test("transfer carries every other rule's entry to the new path", (t) => {
-  const { git, run, stored } = oldMjs(t, twoViolations(301), {
+  const { git, run, stored } = oldMjs(t, twoViolations(2), {
     [only]: 1,
-    [maxLines]: 1,
     [sloppy]: 2,
   });
   git("mv", "old.mjs", "new.ts");
   const transfer = run("--transfer", "old.mjs", "new.ts");
   assert.equal(transfer.status, 0, transfer.stderr);
   assert.match(transfer.stdout, /Transferred old\.mjs to new\.ts/);
-  assert.deepEqual(stored()["new.ts"], { [maxLines]: 1, [sloppy]: 2 });
+  assert.deepEqual(stored()["new.ts"], { [sloppy]: 2 });
   assert.equal(stored()["old.mjs"], undefined);
   git("add", allowance);
   ok(run("--staged"));
-});
-
-test("a rename Git does not detect is not rescued by transfer", (t) => {
-  const { git, run, write } = oldMjs(t, lines(301), {
-    [only]: 1,
-    [maxLines]: 1,
-  });
-  git("mv", "old.mjs", "new.ts");
-  write("new.ts", lines(400, "rewritten"));
-  const transfer = run("--transfer", "old.mjs", "new.ts");
-  assert.equal(transfer.status, 0, transfer.stderr);
-  assert.match(transfer.stdout, /Git must detect .* as a rename/);
-  git("add", "new.ts", allowance);
-  const staged = run("--staged");
-  assert.equal(staged.status, 1, staged.stderr);
-  assert.match(
-    staged.stderr,
-    /new\.ts:1:1: eslint\(max-lines\): allowance grew/
-  );
 });

@@ -6,6 +6,7 @@ import {
 } from "./recovery-classification.ts";
 import { reopenRunRepository } from "./run-repository.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
+import { WORKFLOW_FILES_NEED_HUMAN } from "./workflow-files-need-human.ts";
 
 interface PublicationState {
   currentHead?: string;
@@ -60,6 +61,13 @@ export function publicationSummary(state: PublicationState) {
         recoverability === "available" && !publicationRecoveryProblem(state)
           ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
           : "Inspect the saved run and restore retained storage if needed before requesting recovery.",
+    };
+  if (state.failedStage === WORKFLOW_FILES_NEED_HUMAN)
+    return {
+      stoppedAt:
+        "branch publication: the commit changes .github/workflows/, which the GitHub App cannot write",
+      recoverability,
+      next: "Publish the retained commit under your own GitHub identity with the steps in the issue report.",
     };
   const stoppedAt =
     state.failedPhase ?? state.failedStage ?? state.history?.at(-1)?.phase;

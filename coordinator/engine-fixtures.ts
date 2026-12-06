@@ -23,6 +23,12 @@ export const implemented = (
   ...extra,
 });
 
+// A publication git adapter whose commits change no workflow file and whose remote branch is at the head `remote` reads.
+export const gitAt = (remote: () => string | null | undefined) => ({
+  workflowFilesChanged: async (): Promise<string[]> => [],
+  remoteBranchSha: async () => remote() ?? null,
+});
+
 // A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
 // unspent (what --resume-checks continues) comes from an operator abort at the failing check.
 export function abortedAtFailingChecks() {
