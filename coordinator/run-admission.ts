@@ -1,6 +1,6 @@
 // Run admission: what `run` checks and reads before a run starts (the saved record, its route, the task and its starting commit). Hides where the task comes from and which refusals (ADR 0007) and retries (ADR 0010) apply.
 import { resolve } from "node:path";
-import { writePublicationSummary } from "./actions-summary.mjs";
+import { writePublicationSummary } from "./actions-summary.ts";
 import { issueNeedsAttention } from "./activity.ts";
 import type { RunOptions } from "./cli-options.ts";
 import { defaultStateDirectory, loadTask, resolveMainTip } from "./engine.ts";

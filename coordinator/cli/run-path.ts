@@ -1,6 +1,6 @@
 // The run path shared by `run` and `review`: admission, execution inputs, writers, the review pull request and
 // the admitted run, with the Actions request summary around it. Private to `coordinator/cli.ts`.
-import { writeRequestSummary } from "../actions-summary.mjs";
+import { writeRequestSummary } from "../actions-summary.ts";
 import { ReviewRefusal } from "../review-request.mjs";
 import { validateRunOptions, type CliOptions } from "../cli-options.ts";
 import type {

@@ -3,11 +3,11 @@ import test from "node:test";
 import {
   writePublicationSummary,
   writeRequestSummary,
-} from "./actions-summary.mjs";
+} from "./actions-summary.ts";
 
 test("the Actions summary tells the operator to remove stale labels in GitHub even after the writer stops", async () => {
   const path = "summary.md";
-  let summary;
+  let summary!: string;
   await writePublicationSummary({
     taskId: "github-owner-repo-issue-29",
     state: {
@@ -22,7 +22,7 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
           detail: "secret credential",
         },
       },
-    },
+    } as Parameters<typeof writePublicationSummary>[0]["state"],
     stoppedAt: "branch or draft pull request publication",
     recoverability: "available",
     next: "Resolve the blocker, then reapply agent:implement.",
@@ -50,7 +50,7 @@ test("the Actions summary tells the operator to remove stale labels in GitHub ev
 });
 
 test("route refusal summary contains only the closed code and next action", async () => {
-  let summary;
+  let summary!: string;
   await writeRequestSummary({
     code: "no-new-input",
     env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },
@@ -64,7 +64,7 @@ test("route refusal summary contains only the closed code and next action", asyn
 });
 
 test("request summary names each routed path with closed facts only", async () => {
-  const cases = [
+  const cases: Array<[Record<string, unknown>, RegExp]> = [
     [{ route: "first" }, /Route: first implementation/],
     [{ route: "recover-publication" }, /Route: publication recovery/],
     [
@@ -83,7 +83,7 @@ test("request summary names each routed path with closed facts only", async () =
   ];
   await Promise.all(
     cases.map(async ([args, expected]) => {
-      let summary;
+      let summary!: string;
       await writeRequestSummary({
         ...args,
         env: { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: "summary.md" },

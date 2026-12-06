@@ -3,6 +3,40 @@ import { issueNeedsAttention } from "./activity.ts";
 import { TASK_ID } from "./execution-run.ts";
 import { closedRetryFacts } from "./retry-text.ts";
 
+/** What a summary reads of one label sync's saved outcome. */
+interface SyncFacts {
+  operation?: string;
+  status?: string;
+}
+
+/** What `writePublicationSummary` reads of a saved state. */
+interface PublicationSummaryState {
+  publicationNeedsAttention?: unknown;
+  status?: string;
+  cleanupError?: unknown;
+  activity?: {
+    managesAttention?: unknown;
+    policy?: string;
+    sync?: SyncFacts;
+    attentionSync?: SyncFacts;
+  } | null;
+}
+
+/** The arguments both writers share: where the summary goes, injected by tests. */
+interface SummaryTarget {
+  env?: NodeJS.ProcessEnv;
+  append?: (path: string, data: string) => Promise<unknown>;
+}
+
+interface PublicationSummary extends SummaryTarget {
+  taskId?: unknown;
+  state?: PublicationSummaryState | null;
+  stoppedAt?: string;
+  recoverability?: string;
+  next?: string;
+  needsAttention?: boolean;
+}
+
 // Use closed workflow facts. Error strings, paths, report bodies and check output belong in private evidence.
 export async function writePublicationSummary({
   taskId,
@@ -13,7 +47,7 @@ export async function writePublicationSummary({
   needsAttention = issueNeedsAttention(state),
   env = process.env,
   append = appendFile,
-}) {
+}: PublicationSummary) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
   const removal = state?.activity?.sync;
   const attention = state?.activity?.attentionSync;
@@ -48,7 +82,7 @@ export async function writePublicationSummary({
   );
 }
 
-const REQUEST_NEXT_ACTION = {
+const REQUEST_NEXT_ACTION: Record<string, string> = {
   "no-new-input": "Post a comment on the issue, then reapply the label.",
   "cap-reached": "Start a new task if more work is needed.",
   running: "Inspect the saved execution on the factory host.",
@@ -65,11 +99,18 @@ const REQUEST_NEXT_ACTION = {
     "Inspect the saved publication outcome on the factory host.",
 };
 
-/**
- * @param {object} request The closed request facts (`code`, `route`, `runId`, `status`, `reason`, `runNumber`); the callers pass partial records (route and code only, or a retry's run facts).
- * @param {NodeJS.ProcessEnv} [request.env] The environment to read `GITHUB_ACTIONS` and `GITHUB_STEP_SUMMARY` from; tests inject it.
- * @param {(path: string, data: string) => Promise<unknown>} [request.append] Appends to the summary file; tests inject it.
- */
+/** The closed request facts; the callers pass partial records (route and code only, or a retry's run facts). */
+interface RequestFacts {
+  code?: string;
+  route?: string;
+  runId?: unknown;
+  status?: string;
+  reason?: string | null;
+  runNumber?: unknown;
+}
+
+type RequestSummary = RequestFacts & SummaryTarget;
+
 export async function writeRequestSummary({
   code,
   route,
@@ -79,10 +120,10 @@ export async function writeRequestSummary({
   runNumber,
   env = process.env,
   append = appendFile,
-}) {
+}: RequestSummary) {
   if (env.GITHUB_ACTIONS !== "true" || !env.GITHUB_STEP_SUMMARY) return;
-  const refusal = Object.hasOwn(REQUEST_NEXT_ACTION, code)
-    ? code
+  const refusal = Object.hasOwn(REQUEST_NEXT_ACTION, code!)
+    ? code!
     : "not-retryable";
   const routeLine = requestRouteLine({
     route,
@@ -104,7 +145,14 @@ export async function writeRequestSummary({
   );
 }
 
-function requestRouteLine({ route, code, runId, status, reason, runNumber }) {
+function requestRouteLine({
+  route,
+  code,
+  runId,
+  status,
+  reason,
+  runNumber,
+}: RequestFacts) {
   if (route === undefined && code) route = "refuse";
   if (route === "first") return "first implementation";
   if (route === "recover-publication") return "publication recovery";
@@ -118,10 +166,10 @@ function requestRouteLine({ route, code, runId, status, reason, runNumber }) {
     return `retry of run \`${id}\` (ended \`${endedStatus}\`, \`${endedReason}\`), run ${count} of 3`;
   }
   if (route === "refuse")
-    return `refused: \`${Object.hasOwn(REQUEST_NEXT_ACTION, code) ? code : "not-retryable"}\``;
+    return `refused: \`${Object.hasOwn(REQUEST_NEXT_ACTION, code!) ? code : "not-retryable"}\``;
   return "unknown route";
 }
 
-function confirmed(sync) {
-  return ["confirmed", "unchanged"].includes(sync.status);
+function confirmed(sync: SyncFacts) {
+  return ["confirmed", "unchanged"].includes(sync.status as string);
 }
