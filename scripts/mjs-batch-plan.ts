@@ -1,7 +1,7 @@
 // Plans the `.mjs` to `.ts` conversion batches of #623: lists the remaining
-// tracked `.mjs` files in dependency layers, with estimated token counts, and pairs each
-// module with its own test file (`<name>.mjs` with `<name>.test.mjs`), since
-// docs/ts-conversion.md renames them together.
+// tracked `.mjs` files in dependency layers, with estimated token counts, and
+// pairs each module with its own test file (`<name>.mjs` with
+// `<name>.test.mjs`), since docs/ts-conversion.md renames them together.
 //
 // A unit is a module with its own test, a module without one, or a test file
 // with no module of that name. Layer 0 units import no `.mjs` outside the unit;
@@ -118,8 +118,8 @@ export function planBatches(
     const files = isTest(path) || !sources.has(test) ? [path] : [path, test];
     const reasons = files.flatMap((file) => {
       if (outOfScope.includes(file)) return [`${file}: out of scope of #623`];
-      const count = tokens.get(file) ?? 0;
-      return count > maxTokens
+      const fileTokens = tokens.get(file) ?? 0;
+      return fileTokens > maxTokens
         ? [`${file}: over ${maxTokens} estimated tokens`]
         : [];
     });
@@ -212,7 +212,7 @@ function describeUnit(unit: Unit): string {
 const totalTokens = (units: Unit[]) =>
   units.reduce(
     (sum, unit) =>
-      sum + unit.files.reduce((count, file) => count + file.tokens, 0),
+      sum + unit.files.reduce((unitSum, file) => unitSum + file.tokens, 0),
     0
   );
 

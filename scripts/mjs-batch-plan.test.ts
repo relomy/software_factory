@@ -9,7 +9,7 @@ import {
 } from "./mjs-batch-plan.ts";
 
 // Each line is four characters, so `count` lines estimate to `count` tokens.
-const tokens = (count: number) => "abcd\n".repeat(count);
+const tokenText = (count: number) => "abcd\n".repeat(count);
 
 const paths = (units: { files: { path: string }[] }[]) =>
   units.map((unit) => unit.files.map((file) => file.path));
@@ -78,7 +78,7 @@ test("excludes out-of-scope and long files with their pair, and holds back their
     new Map([
       ["c/report.mjs", "export {};\n"],
       ["c/report.test.mjs", 'import "./report.mjs";\n'],
-      ["c/long.mjs", tokens(12)],
+      ["c/long.mjs", tokenText(12)],
       ["c/long.test.mjs", 'import "./long.mjs";\n'],
       ["c/user.mjs", 'import "./report.mjs";\nimport "./long.mjs";\n'],
       ["c/a.mjs", 'import "./b.mjs";\n'],
@@ -144,10 +144,10 @@ test("cuts off by estimated tokens, not lines", () => {
 test("formats layers, waiting units and exclusions with token estimates", () => {
   const plan = planBatches(
     new Map([
-      ["a.mjs", tokens(2)],
+      ["a.mjs", tokenText(2)],
       ["a.test.mjs", 'import "./a.mjs";\n'],
       ["b.mjs", 'import "./c.mjs";\n'],
-      ["c.mjs", tokens(9)],
+      ["c.mjs", tokenText(9)],
     ]),
     { maxTokens: 5, outOfScope: [] }
   );
