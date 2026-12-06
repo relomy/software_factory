@@ -129,22 +129,6 @@ export function appendVerifiedFacts(
     );
 }
 
-// What follows a commit of a phase that did not complete, by the phase's recorded status.
-const PHASE_END_NOTES: Record<string, string> = {
-  failed: " (the phase then failed)",
-  "invalid-result": " (its result report was then unusable)",
-};
-
-const COMMIT_LABELS: Record<string, string> = {
-  implementation: "Implementation",
-  correction: "Correction",
-  review: "Reviewer",
-};
-
-// Every commit the run's phases made, in order, from the recorded phase results, and the last of them. A reviewer
-// commit is a review result head that differs from the head the review looked at (an unchanged head is recorded
-// for writers-on runs too). A phase that failed after the model committed (the source git guard fires after the
-// model finished) keeps that work as `modelWork`; it is reported as a commit of that phase.
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */
 function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
   const previous =
@@ -172,6 +156,22 @@ function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
   return `${attemptText}, after attempt ${previous.attempt} ${previous.result} on ${previous.head}`;
 }
 
+// What follows a commit of a phase that did not complete, by the phase's recorded status.
+const PHASE_END_NOTES: Record<string, string> = {
+  failed: " (the phase then failed)",
+  "invalid-result": " (its result report was then unusable)",
+};
+
+const COMMIT_LABELS: Record<string, string> = {
+  implementation: "Implementation",
+  correction: "Correction",
+  review: "Reviewer",
+};
+
+// Every commit the run's phases made, in order, from the recorded phase results, and the last of them. A reviewer
+// commit is a review result head that differs from the head the review looked at (an unchanged head is recorded
+// for writers-on runs too). A phase that failed after the model committed (the source git guard fires after the
+// model finished) keeps that work as `modelWork`; it is reported as a commit of that phase.
 function taskCommits(state: VerifiedFactsState) {
   const lines: string[] = [];
   let head = state.startingCommit;
