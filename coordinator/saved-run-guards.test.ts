@@ -11,9 +11,13 @@ import { makeCheckCorrection } from "./check-correction.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
 import { makeInvalidResultEnding } from "./invalid-result-ending.ts";
 import { makePhaseExecution } from "./phase-execution.ts";
-import type { PhaseResult } from "./phase-execution-types.ts";
 import { runFlow } from "./run-flow.ts";
-import type { ChangeResult } from "./task-validation.ts";
+import type {
+  ChangeResult,
+  ChecksResult,
+  PhaseResult,
+  ReviewResult,
+} from "./phase-result.ts";
 
 const head = "3".repeat(40);
 const starting = "1".repeat(40);
@@ -56,7 +60,7 @@ test("attributed failures with no recorded check attempt are refused, not writte
       statePath,
       publication: undefined,
       // The head's checks fail but record no attempt: the phase that records one never ran.
-      phase: async () => ({ result: "failed", findings: ["check-01 failed"] }),
+      phase: failedChecks,
       phaseObservation: () => undefined,
       recordSourceGitNotes: async () => {},
     });
@@ -169,9 +173,23 @@ test("run repository metadata the run could not be reopened from is refused when
   });
 });
 
+// The head's checks fail with one finding; no other phase runs.
+function failedChecks(
+  name: "implementation" | "correction"
+): Promise<ChangeResult>;
+function failedChecks(name: "review"): Promise<ReviewResult>;
+function failedChecks(name: "checks"): Promise<ChecksResult>;
+async function failedChecks(name: string): Promise<PhaseResult> {
+  assert.equal(name, "checks");
+  return { result: "failed", findings: ["check-01 failed"] };
+}
+
 // A recovery runs only the checks phase, and they pass.
-function checksOnly(name: "implementation"): Promise<ChangeResult>;
-function checksOnly(name: string): Promise<PhaseResult>;
+function checksOnly(
+  name: "implementation" | "correction"
+): Promise<ChangeResult>;
+function checksOnly(name: "review"): Promise<ReviewResult>;
+function checksOnly(name: "checks"): Promise<ChecksResult>;
 async function checksOnly(name: string): Promise<PhaseResult> {
   assert.equal(name, "checks");
   return { result: "passed" };

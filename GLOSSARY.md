@@ -91,6 +91,9 @@ One stage of a run, executed through the phase runner: implementation, checks, r
 **Phase attempt**:
 One recorded execution of a phase within a run. A continuation to repair its result remains part of that attempt; recovery is a distinct invocation of the same run.
 
+**Phase result**:
+The normalized result of one phase attempt: a closed kind per phase family (change, review, checks), distinct from the result block the model writes. The engine normalizes what the runner returned into it. The baseline is not a phase result.
+
 **Browser validation**:
 Reviewer-directed interaction with a running application in a browser to assess user-facing behavior and gather evidence for the review.
 

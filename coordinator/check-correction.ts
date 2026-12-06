@@ -9,12 +9,11 @@ import {
   reportTargets,
   type RunEnd,
 } from "./run-outcome.ts";
-import type {
-  CheckedPhaseRunner,
-  RunnerResult,
-} from "./runner-result-validation.ts";
+import type { PhaseCall } from "./phase-execution-types.ts";
+import type { CheckedPhaseRunner } from "./runner-result-validation.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
-import { requireHead, stoppedForHuman } from "./task-validation.ts";
+import { stoppedForHuman, type BaselineChecksResult } from "./phase-result.ts";
+import { requireHead } from "./task-validation.ts";
 import { notifyFinalChecksFailed } from "./publication.ts";
 import {
   correctionRequest,
@@ -24,16 +23,8 @@ import type { checkCommitHooks } from "./hook-gate.mjs";
 
 export const MAX_CORRECTION_CYCLES = 2;
 
-// What the correction group reads of a runner result (`RunnerResult`, checked where the runner returns it) and of a
-// normalized phase result; the other fields pass through.
-type CheckResult = RunnerResult;
-interface PhaseResult {
-  result: string;
-  findings?: string[];
-  head?: string;
-  questions?: string[];
-  blocker?: string;
-}
+// What the correction group reads of a runner result (`RunnerResult`, checked where the runner returns it).
+type CheckResult = BaselineChecksResult;
 interface AttributedFailure {
   check: string;
   attribution: string;
@@ -57,7 +48,7 @@ interface CheckCorrectionScope {
   signal?: AbortSignal;
   hookGate?: (range: HookRange) => ReturnType<typeof checkCommitHooks>;
   publication: unknown;
-  phase: (name: string, context?: object) => Promise<PhaseResult>;
+  phase: PhaseCall;
   phaseObservation: (phase: string, attempt: number | undefined) => unknown;
   recordSourceGitNotes: (lines: string[]) => Promise<void>;
 }
