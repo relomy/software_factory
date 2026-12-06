@@ -1,0 +1,63 @@
+#!/bin/bash
+# The operator's wrapper: run a coordinator command, or onboarding, as the factory user.
+#   scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [the command's own arguments...]
+# It resolves the factory user's checkout of <owner/repo>, runs the coordinator from the factory user's
+# checkout of relomy/software_factory through `sudo -u factory`, and always appends the unattended App writer
+# arguments, so a manual run publishes as the App bot. It runs nothing as the operator.
+# Settings (not credentials), read from the operator's environment: FACTORY_APP_KEY_FILE (the key's path as the
+# factory user sees it), FACTORY_APP_CLIENT_ID and FACTORY_APP_SLUG.
+set -euo pipefail
+
+usage() {
+  echo "Usage: scripts/factory-as-user.sh <run|explore|review|onboard> <owner/repo> [arguments...]" >&2
+}
+refuse() {
+  echo "factory-as-user: $1" >&2
+  usage
+  exit 2
+}
+
+[ "$#" -ge 2 ] || refuse "a command and owner/repo are required."
+command=$1
+repository=$2
+shift 2
+
+case "$command" in
+  run | explore | review | onboard) ;;
+  *) refuse "unknown command '$command'." ;;
+esac
+
+# owner/repo only: two plain GitHub names, never a path.
+if ! [[ "$repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || [[ "$repository" =~ (^|/)\.\.?(/|$) ]]; then
+  refuse "expected owner/repo, not a path or another form."
+fi
+
+factory_home=${FACTORY_USER_HOME:-/Users/factory}
+checkouts="$factory_home/.local/share/software-factory/checkouts"
+coordinator_dir="$checkouts/relomy/software_factory"
+tool_path=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+
+# Run "$@" in the coordinator checkout as the factory user, with a fixed PATH.
+run_as_factory() {
+  exec sudo -n -u factory -H env "PATH=$tool_path" \
+    sh -c 'cd "$1" && shift && exec "$@"' sh "$coordinator_dir" "$@"
+}
+
+if [ "$command" = onboard ]; then
+  run_as_factory node scripts/onboard-cli.ts "$repository" "$@"
+fi
+
+for argument in "$@"; do
+  case "$argument" in
+    --repo | --repo=* | --unattended | --writer-app-* | --no-writers)
+      refuse "'$argument' is set by the wrapper and cannot be passed."
+      ;;
+  esac
+done
+for name in FACTORY_APP_KEY_FILE FACTORY_APP_CLIENT_ID FACTORY_APP_SLUG; do
+  [ -n "${!name:-}" ] || refuse "$name is not set."
+done
+
+run_as_factory node coordinator/cli.ts "$command" "$@" --repo "$checkouts/$repository" \
+  --unattended --writer-app-key-file "$FACTORY_APP_KEY_FILE" \
+  --writer-app-client-id "$FACTORY_APP_CLIENT_ID" --writer-app-slug "$FACTORY_APP_SLUG"

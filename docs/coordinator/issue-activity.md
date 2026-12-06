@@ -6,7 +6,7 @@ A direct `run --issue` execution, a manual task, an explicitly associated PR rev
 
 ## What the label means
 
-- It describes managed executions in this account's canonical state directory only. It is not global factory status.
+- It describes managed executions in the running user's canonical state directory only. It is not global factory status.
 - **Canonical-only.** "Managed" means the run's state directory is the canonical one (the default, `~/.local/share/software-factory/coordinator/`) by physical identity. An absolute path, relative path, parent traversal (`..`) or ancestor symlink that reaches the same directory is the same directory and shares its lease. A genuinely different `--state-dir` is unmanaged.
 - **Presence may be stale.** A crash, an unreachable GitHub or a lost response leaves the label in place until a later fresh attempt, or until the operator removes it by hand ([manual label repair](#manual-label-repair)).
 - **Absence proves nothing.** It does not show that no work exists, that the process or its descendants stopped, or that another host or unmanaged run is idle.
@@ -37,7 +37,7 @@ node coordinator/cli.ts run --issue 123 --repo /path/to/project --runner sandcas
 
 The normalized source repository and issue (`sourceAssociation` in run state) come only from `--issue`; task names, titles, text, report destinations and pull request numbers never supply it. It is saved independently of where reports go, so a different report destination does not change which issue is labeled.
 
-Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): the GitHub App unattended; attended, `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
+Writers follow the established rule ([docs/coordinator/writer-identity.md](writer-identity.md)): the GitHub App for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the operator's `gh` login. The writer mode and resolvable login are recorded in run state and the ended-run report. The label is changed host-side; the credential never enters a model environment, a shell expansion or a saved diagnostic.
 
 The GitHub operations are: list the issue's labels (all pages), check that the repository label exists, add the named label (`POST .../issues/{n}/labels` with `{"labels":["agent:in-progress"]}`, which appends) and remove the named label (`DELETE .../issues/{n}/labels/agent%3Ain-progress`). The token needs Issues (or Pull requests) write access to the repository. A 404 on the repository-label existence read is reported with its `gh label create` command and does not close unattended GitHub access. A 404 on add includes setup guidance; a 404 on remove may mean the label is absent from the issue. Other GitHub failures keep their existing behavior.
 

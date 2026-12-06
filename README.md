@@ -33,7 +33,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 ## Layout
 
 - `coordinator/`: the CLI, engine, adapters and their tests; `prompts/` holds the runtime prompts.
-- `scripts/`: CI helpers, the commit-subject hook and the one-time `create-factory-account.sh` macOS account setup.
+- `scripts/`: CI helpers and the commit-subject hook.
 - `docs/`: documentation indexed above.
 - `.github/workflows/`: CI and Mac runner workflows.
 

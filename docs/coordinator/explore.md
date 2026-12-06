@@ -30,7 +30,7 @@ The JSON output and the private `<run-id>.json` record expose three fields separ
 
 The record also carries `finalEndedAt`: the end fact saved atomically with the final outcome after the runner closed and the retained head was captured. It is not an outcome, not the actual process-stop time, and not a claim that cleanup or publication succeeded; `normal`, `deadline` and the other terminations are saved earlier or later without it. A record without it is unresolved ([issue-activity.md](issue-activity.md#explore)).
 
-Complete and inconclusive results exit 0 only with normal termination and successful publication. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot unattended; attended, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
+Complete and inconclusive results exit 0 only with normal termination and successful publication. All other ends exit 1. Reports include the starting commit and the writer identity: the GitHub App's bot for every factory run; for an attended run outside the factory user, `FACTORY_WRITER_TOKEN` when supplied, otherwise the recorded operator `gh` fallback.
 
 Run context, returned model output, prompt evidence and lifecycle diagnostics are retained privately beneath the state directory.
 
