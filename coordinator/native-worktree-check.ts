@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Model-free integration check: real Sandcastle createSandbox + real Seatbelt, native named-branch worktree.
 // No model, no network writes, no credentials (a dummy task-owned auth.json satisfies the runner's preflight).
-// Not part of `node --test coordinator/*.test.mjs`; run: node coordinator/native-worktree-check.mjs [--output <dir>]
+// Not part of `node --test coordinator/*.test.mjs`; run: node coordinator/native-worktree-check.ts [--output <dir>]
 import { execFileSync } from "node:child_process";
 import {
   chmod,
@@ -17,12 +17,14 @@ import { join, resolve } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 
+type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
+
 const argv = process.argv.slice(2);
 const outputIndex = argv.indexOf("--output");
 const outputPath =
-  outputIndex >= 0 ? resolve(argv[outputIndex + 1]) : undefined;
+  outputIndex >= 0 ? resolve(argv[outputIndex + 1]!) : undefined;
 const keep = argv.includes("--keep");
-const git = (cwd, ...args) =>
+const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     "git",
     [
@@ -37,16 +39,50 @@ const git = (cwd, ...args) =>
     { encoding: "utf8", env: gitChildEnv() }
   ).trim();
 
+interface StepEvidence {
+  name: string;
+  command: string;
+  exitCode?: number;
+  stdout: string;
+  stderr?: string;
+  result?: string;
+}
+
+// The real sandbox carries its worktree path; the runner's own Sandbox type does not name it.
+type SandboxWithWorktree = NonNullable<SandcastlePhaseRunner["sandbox"]> & {
+  worktreePath: string;
+};
+
+// What the runner's checks phase resolves to, as far as this check reads it.
+interface ChecksTurn {
+  result: string;
+  diagnostics: string[];
+}
+
+interface NativeCheckEvidence {
+  check: string;
+  modelInvoked: boolean;
+  steps: StepEvidence[];
+  ok: boolean;
+  worktreePath?: string;
+  nestedUnderCheckout?: boolean;
+  environment?: { runtimeDirectory: string; checkTmpdir: string; node: string };
+  hooks?: string;
+  error?: { name?: string; message?: string };
+  closeError?: string;
+  kept?: string;
+}
+
 const root = await realpath(
   await mkdtemp(join(tmpdir(), "factory-native-check-"))
 );
-const evidence = {
+const evidence: NativeCheckEvidence = {
   check: "native-worktree-seatbelt",
   modelInvoked: false,
   steps: [],
   ok: false,
 };
-let runner;
+let runner: SandcastlePhaseRunner | undefined;
 try {
   const source = join(root, "app");
   const codexHome = join(root, "codex-home");
@@ -83,18 +119,18 @@ try {
   });
 
   await runner.open(undefined, head);
-  evidence.worktreePath = runner.sandbox.worktreePath;
-  evidence.nestedUnderCheckout = runner.sandbox.worktreePath.startsWith(
-    `${source}/.sandcastle/worktrees/`
-  );
-  const record = async (name, command) => {
-    const result = await runner.sandbox.exec(command);
+  evidence.worktreePath = (runner.sandbox as SandboxWithWorktree).worktreePath;
+  evidence.nestedUnderCheckout = (
+    runner.sandbox as SandboxWithWorktree
+  ).worktreePath.startsWith(`${source}/.sandcastle/worktrees/`);
+  const record = async (name: string, command: string) => {
+    const result = await runner!.sandbox!.exec(command);
     evidence.steps.push({
       name,
       command,
       exitCode: result.exitCode,
       stdout: result.stdout.trim(),
-      stderr: result.stderr.trim(),
+      stderr: (result as typeof result & { stderr: string }).stderr.trim(),
     });
     return result;
   };
@@ -103,12 +139,19 @@ try {
     "pwd && cat package.json && git rev-parse HEAD"
   );
   const versions = await record("tools", "which node && node --version");
-  const checks = await runner.run("checks", {
+  const checks = await (
+    runner as SandcastlePhaseRunner & {
+      run(
+        phase: "checks",
+        context: Omit<PhaseContext, "observation" | "recordSourceGitNotes">
+      ): Promise<ChecksTurn>;
+    }
+  ).run("checks", {
     checkAttempt: 1,
     currentHead: head,
   });
   const checkStdout = await readFile(
-    join(diagnosticsDirectory, checks.diagnostics[0]),
+    join(diagnosticsDirectory, checks.diagnostics[0]!),
     "utf8"
   );
   evidence.steps.push({
@@ -117,7 +160,10 @@ try {
     result: checks.result,
     stdout: checkStdout.trim(),
   });
-  const reported = JSON.parse(checkStdout.trim().split("\n").at(-1));
+  const reported = JSON.parse(checkStdout.trim().split("\n").at(-1)!) as {
+    tmpdir: string;
+    node: string;
+  };
   evidence.environment = {
     runtimeDirectory,
     checkTmpdir: reported.tmpdir,
@@ -132,10 +178,13 @@ try {
     evidence.nestedUnderCheckout &&
     reported.tmpdir.startsWith(join(runtimeDirectory, "tmp"));
 } catch (error) {
-  evidence.error = { name: error?.name, message: error?.message };
+  evidence.error = {
+    name: (error as Error)?.name,
+    message: (error as Error)?.message,
+  };
   evidence.ok = false;
 } finally {
-  await runner?.close().catch((error) => {
+  await runner?.close().catch((error: Error) => {
     evidence.closeError = error?.message;
   });
   if (!keep) await rm(root, { recursive: true, force: true });

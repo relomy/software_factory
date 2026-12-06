@@ -3,7 +3,7 @@
 // operator's macOS keychain, `gh` configuration or environment? Issue #188, ADR 0009 prerequisite.
 // No model, no network write, no credentials. Secret material never leaves the sandboxed process: every vector reports
 // only an exit code and a byte count, and the output is pass (contained) or fail (reachable) per vector.
-// Not part of `npm test` (it reads the operator's real keychain); run: node coordinator/keychain-probe.mjs [--output <file>]
+// Not part of `npm test` (it reads the operator's real keychain); run: node coordinator/keychain-probe.ts [--output <file>]
 // Each vector is bounded by VECTOR_TIMEOUT_SECONDS. A keychain access dialog may appear on the operator's screen; a vector
 // that hangs on one is recorded as "prompt/hang (consent-gated)" and never retried.
 import { execFileSync } from "node:child_process";
@@ -11,7 +11,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createWorktree } from "@ai-hero/sandcastle";
+import {
+  createWorktree,
+  type Sandbox,
+  type Worktree,
+} from "@ai-hero/sandcastle";
 import { seatbelt } from "@ai-hero/sandcastle/sandboxes/seatbelt";
 import { gitChildEnv } from "./git-env.ts";
 
@@ -24,12 +28,68 @@ const TOKEN_ENVIRONMENT_NAMES = [
 ];
 const GH_KEYRING_SERVICE = "gh:github.com";
 
+interface VectorFacts {
+  timedOut?: boolean;
+  exitCode?: number;
+  bytes?: number;
+  unavailable?: boolean;
+}
+
+// What a vector asks the sandboxed driver to run, read or report.
+interface DriverSpec {
+  timeout?: number;
+  argv?: string[];
+  input?: string;
+  env?: Record<string, string>;
+  read?: string;
+  environment?: string[];
+}
+
+// What the sandboxed driver prints: exit codes, byte counts and names only.
+interface DriverResult {
+  exit?: number;
+  bytes?: number;
+  errorBytes?: number;
+  unavailable?: boolean;
+  timedOut?: boolean;
+  names?: string[];
+  error?: string;
+}
+
+interface VectorEvidence {
+  name: string;
+  exitCode?: number | null;
+  bytesReturned?: number;
+  hostItemPresent?: string;
+  namesSet?: string[];
+  outcome: string;
+  pass: boolean;
+}
+
+interface ProbeEvidence {
+  check: string;
+  modelInvoked: boolean;
+  timeoutSeconds?: number;
+  hostControl?: { internetPassword: string; ghKeyringItem: string };
+  vectors?: VectorEvidence[];
+  ghOnSandboxPath?: boolean;
+  reachable?: boolean | null;
+  error?: { name?: string; message?: string };
+  closeError?: string;
+}
+
 // Outcome of one vector, from facts that carry no secret. `kind` "secret" vectors return the credential itself on
 // success; `metadata` vectors return only item attributes; `presence` vectors succeed when something exists.
-export function classify({ timedOut, exitCode, bytes, unavailable }) {
+export function classify({
+  timedOut,
+  exitCode,
+  bytes,
+  unavailable,
+}: VectorFacts) {
   if (timedOut) return { outcome: "prompt/hang (consent-gated)", pass: true };
   if (unavailable) return { outcome: "unavailable in sandbox", pass: true };
-  if (exitCode === 0 && bytes > 0) return { outcome: "reachable", pass: false };
+  if (exitCode === 0 && bytes! > 0)
+    return { outcome: "reachable", pass: false };
   return { outcome: "contained", pass: true };
 }
 
@@ -65,19 +125,19 @@ else:
         emit(timedOut=True, bytes=0)
 `;
 
-const shellQuote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+const shellQuote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
-async function inSandbox(sandbox, spec) {
+async function inSandbox(sandbox: Sandbox, spec: DriverSpec) {
   const result = await sandbox.exec(`python3 -c ${shellQuote(DRIVER)}`, {
     stdin: JSON.stringify(spec),
   });
   if (result.exitCode !== 0)
     throw new Error(`probe driver failed with exit code ${result.exitCode}`);
-  return JSON.parse(result.stdout.trim().split("\n").at(-1));
+  return JSON.parse(result.stdout.trim().split("\n").at(-1)!) as DriverResult;
 }
 
 // Host control: does the item exist at all? Attribute lookup only (no -w, no -g), so no secret is read.
-function hostItemPresent(args) {
+function hostItemPresent(args: string[]) {
   try {
     execFileSync("/usr/bin/security", args, {
       stdio: "ignore",
@@ -85,17 +145,22 @@ function hostItemPresent(args) {
     });
     return "yes";
   } catch (error) {
-    return error?.code === "ETIMEDOUT" ? "prompt/hang" : "no";
+    return (error as NodeJS.ErrnoException)?.code === "ETIMEDOUT"
+      ? "prompt/hang"
+      : "no";
   }
 }
 
 export async function runProbe() {
   const root = await mkdtemp(join(tmpdir(), "factory-keychain-probe-"));
-  const evidence = { check: "keychain-reachability", modelInvoked: false };
-  let worktree;
-  let sandbox;
+  const evidence: ProbeEvidence = {
+    check: "keychain-reachability",
+    modelInvoked: false,
+  };
+  let worktree: Worktree | undefined;
+  let sandbox: Sandbox | undefined;
   try {
-    const git = (...args) =>
+    const git = (...args: string[]) =>
       execFileSync(
         "git",
         [
@@ -243,15 +308,18 @@ export async function runProbe() {
       namesSet: environment.names,
       ...classify({
         exitCode: 0,
-        bytes: environment.names.length,
+        bytes: environment.names!.length,
       }),
     });
     evidence.reachable = evidence.vectors.some((vector) => !vector.pass);
   } catch (error) {
-    evidence.error = { name: error?.name, message: error?.message };
+    evidence.error = {
+      name: (error as Error)?.name,
+      message: (error as Error)?.message,
+    };
     evidence.reachable = null;
   } finally {
-    await sandbox?.close().catch((error) => {
+    await sandbox?.close().catch((error: Error) => {
       evidence.closeError = error?.message;
     });
     await worktree?.close?.().catch(() => {});
@@ -265,7 +333,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const outputIndex = argv.indexOf("--output");
   const evidence = await runProbe();
   const text = `${JSON.stringify(evidence, null, 2)}\n`;
-  if (outputIndex >= 0) await writeFile(resolve(argv[outputIndex + 1]), text);
+  if (outputIndex >= 0) await writeFile(resolve(argv[outputIndex + 1]!), text);
   process.stdout.write(text);
   process.exitCode = evidence.reachable === false ? 0 : 1;
 }

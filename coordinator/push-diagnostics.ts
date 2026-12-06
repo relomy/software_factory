@@ -23,7 +23,7 @@ import {
 } from "./push-output.ts";
 
 const execFileAsync = promisify(execFile);
-const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 const supervisor = fileURLToPath(
   new URL("./push-hook-supervisor.ts", import.meta.url)
 );
@@ -33,18 +33,37 @@ const STDOUT_LIMIT = 1024 * 1024;
 
 // Only unattended pushes use this adapter. The private pipe contains a bounded
 // protocol, never Git trace; ordinary push output is retained only on failure.
-/**
- * @param {{ args: string[], cwd: string, env: NodeJS.ProcessEnv, diagnosticsDirectory?: string, secrets?: readonly string[] }} options
- *   `secrets` is the writer session's list; the retained output tails are redacted against it.
- */
+// The retained output tails are redacted against `secrets`, the writer session's list.
+interface ObservedPushOptions {
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  diagnosticsDirectory?: string;
+  secrets?: readonly string[];
+}
+
+// What the push child's `error` and `close` events resolve to.
+interface PushExit {
+  code?: number | string | null;
+  signal?: NodeJS.Signals | null;
+}
+
+// The fields of a failure thrown above or by a helper that the catch below reads.
+interface PushFailure {
+  code?: number | string | null;
+  hookOutputPath?: string;
+  stderrOutputPath?: string;
+  reason?: string;
+}
+
 export async function runObservedPush({
   args,
   cwd,
   env,
   diagnosticsDirectory,
   secrets = [],
-}) {
-  let directory;
+}: ObservedPushOptions) {
+  let directory: string | undefined;
   let prePush = `unknown; ${unknown}`;
   try {
     await removeOutputTails(diagnosticsDirectory);
@@ -54,12 +73,17 @@ export async function runObservedPush({
       { cwd, env: gitChildEnv(env) }
     );
     const hooks = resolve(cwd, stdout.trim());
-    const executable = async (path) => {
+    const executable = async (path: string) => {
       try {
         await access(path, constants.X_OK);
         return (await stat(path)).isFile();
       } catch (error) {
-        if (["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) return false;
+        if (
+          ["ENOENT", "ENOTDIR", "EACCES"].includes(
+            (error as NodeJS.ErrnoException).code!
+          )
+        )
+          return false;
         throw error;
       }
     };
@@ -104,16 +128,16 @@ export async function runObservedPush({
     const outputTail = createOutputTail();
     const stderrTail = createOutputTail();
     // Stdout is returned to the caller only on success (porcelain status lines); it is never written to a file or a message.
-    const stdoutChunks = [];
+    const stdoutChunks: Buffer[] = [];
     let stdoutLength = 0;
     let stdoutOverflow = false;
-    const result = await new Promise((resolveResult) => {
+    const result = await new Promise<PushExit>((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
         env: gitChildEnv(childEnv),
         stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
-      child.stdout.on("data", (chunk) => {
+      child.stdout!.on("data", (chunk: Buffer) => {
         outputTail.retain(chunk);
         if (stdoutOverflow) return;
         stdoutLength += chunk.length;
@@ -126,11 +150,11 @@ export async function runObservedPush({
         }
         stdoutChunks.push(chunk);
       });
-      child.stderr.on("data", (chunk) => {
+      child.stderr!.on("data", (chunk: Buffer) => {
         outputTail.retain(chunk);
         stderrTail.retain(chunk);
       });
-      child.stdio[3].on("data", (chunk) => {
+      child.stdio[3]!.on("data", (chunk: Buffer) => {
         if (oversized) return;
         if (wire.length + chunk.length > 128) {
           oversized = true;
@@ -139,7 +163,9 @@ export async function runObservedPush({
         }
         wire += chunk.toString("ascii");
       });
-      child.on("error", (error) => resolveResult({ code: error.code }));
+      child.on("error", (error) =>
+        resolveResult({ code: (error as NodeJS.ErrnoException).code })
+      );
       child.on("close", (code, signal) => resolveResult({ code, signal }));
     });
     if (present) {
@@ -194,17 +220,19 @@ export async function runObservedPush({
   } catch (error) {
     // Never retain command errors, arguments, paths, output or a raw cause.
     const code =
-      Number.isInteger(error.code) && error.code >= 0 && error.code <= 255
-        ? error.code
-        : ["ENOENT", "EACCES"].includes(error.code)
-          ? error.code
+      Number.isInteger((error as PushFailure).code) &&
+      ((error as PushFailure).code as number) >= 0 &&
+      ((error as PushFailure).code as number) <= 255
+        ? (error as PushFailure).code
+        : ["ENOENT", "EACCES"].includes((error as PushFailure).code as string)
+          ? (error as PushFailure).code
           : undefined;
     throw Object.assign(new Error("Git push diagnostics failed"), {
       code,
       prePush,
-      hookOutputPath: error.hookOutputPath,
-      stderrOutputPath: error.stderrOutputPath,
-      reason: error.reason,
+      hookOutputPath: (error as PushFailure).hookOutputPath,
+      stderrOutputPath: (error as PushFailure).stderrOutputPath,
+      reason: (error as PushFailure).reason,
     });
   } finally {
     if (directory)
