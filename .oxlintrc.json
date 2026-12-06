@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   // Shared rules, categories, type-aware settings and the anti-slop plugin come
   // from ts-standard (a pinned tag). The ratchet (scripts/ratchet-cli.ts) reads
-  // only this raw file and does not follow extends, so eslint/max-lines and the
+  // only this raw file and does not follow extends, so ts-standard/max-llm-tokens and the
   // five typed rules stay here, literally.
   "extends": ["./node_modules/ts-standard/oxlintrc.json"],
   // extends does not inherit plugins or env reliably; repeat them here.
@@ -16,9 +16,8 @@
     { "name": "standards", "specifier": "./scripts/standards-rules.ts" }
   ],
   "rules": {
-    // Enforced through the ratchet (scripts/ratchet-cli.ts): blank and comment
-    // lines count, tests included.
-    "eslint/max-lines": ["error", { "max": 300 }],
+    // Repeat the shared rule locally so the ratchet sees it in this raw config.
+    "ts-standard/max-llm-tokens": "error",
     // Named here so the ratchet sees it introduced (it reads this raw file, not
     // extends); the shared config also enables it. Existing hits are grandfathered.
     "quality/no-object-parameters": "error",

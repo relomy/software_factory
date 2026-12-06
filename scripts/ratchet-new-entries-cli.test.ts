@@ -9,7 +9,7 @@ import {
   entries,
   fixture,
   ok,
-} from "./test-support/ratchet-count-fixture.ts";
+} from "./test-support/ratchet-rule-fixture.ts";
 
 const call = "typescript(no-unsafe-member-access)";
 const only = "typescript-only";
@@ -31,7 +31,7 @@ function converting(t: Parameters<typeof fixture>[0]) {
   repo.write("old.mjs", unsafe);
   repo.write(
     allowance,
-    entries({ "big.ts": { "eslint(max-lines)": 1 }, "old.mjs": { [only]: 1 } })
+    entries({ "big.ts": { "test/count": 1 }, "old.mjs": { [only]: 1 } })
   );
   repo.git("add", ".");
   repo.git("commit", "-qm", "grandfather old.mjs");
@@ -104,7 +104,7 @@ const baseConfig = {
   plugins: ["eslint", "typescript"],
   options: { typeAware: true },
   ignorePatterns: ["node_modules/**"],
-  rules: { "eslint/max-lines": ["error", { max: 300 }] },
+  rules: {},
 };
 const typedOverride = {
   files: ["**/*.ts"],

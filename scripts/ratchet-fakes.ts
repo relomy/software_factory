@@ -2,7 +2,7 @@
 // that honours the file scope like a real one.
 import type { Source, Violation } from "./ratchet.ts";
 
-export const rule = "eslint(max-lines)";
+export const rule = "test/count";
 
 // Position and message are irrelevant to the rules under test.
 export function v(file: string, ruleId = rule): Violation {

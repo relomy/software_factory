@@ -1,11 +1,8 @@
-import { posix } from "node:path";
 import type { Allowance, Failure } from "./ratchet.ts";
 import { typescriptRule } from "./ratchet-typescript.ts";
 
 type Rename = { from: string; to: string };
 
-const maxLinesHint =
-  "ratchet hint: Split along seams; see CODING_STANDARDS.md ‘Splitting files’. Do not add an allowance entry.";
 const genericHint =
   "ratchet hint: Follow the rollout procedure in docs/ratchet-rollout.md.";
 const growthHint =
@@ -17,34 +14,6 @@ export const transferNote =
   "Git must detect the move as a rename (similarity threshold) in the staged index and in the pull request comparison; --transfer cannot override that.";
 const transferDoc = "docs/ratchet-rollout.md#transfer-shrink-report";
 const maxTransfers = 3;
-const maxLinesRule = "eslint(max-lines)";
-const ruleHints = new Map([[maxLinesRule, maxLinesHint]]);
-
-// Moment-of-need pointer for a max-lines allowance that grew: the rules stay
-// in CODING_STANDARDS.md; the check only names the folder for this file.
-function splitHint(files: readonly string[]): string {
-  const shown = files.slice(0, maxTransfers);
-  const isTest = (file: string) => /\.test$/.test(posix.parse(file).name);
-  const lines = shown.map((file) => {
-    const { dir, name } = posix.parse(file);
-    if (isTest(file)) {
-      return `  Make room by moving tests into the test file of the module they cover, or splitting ${file} along the source module's seams.`;
-    }
-    const folder = dir === "" ? `${name}/` : `${dir}/${name}/`;
-    return `  Make room by splitting along a seam: a public module (passes Design checks) or a private module in ${folder} (imported only by ${file}).`;
-  });
-  const more =
-    files.length > shown.length
-      ? [`  (+${files.length - shown.length} more files)`]
-      : [];
-  return [
-    ...lines,
-    ...more,
-    shown.every(isTest)
-      ? "  See CODING_STANDARDS.md#splitting-files."
-      : "  Parent exports stay unchanged. See CODING_STANDARDS.md#splitting-files.",
-  ].join("\n");
-}
 
 // A new violation on the target of a rename whose source still holds an
 // allowance entry is a grandfathered file that was moved without a transfer.
@@ -77,7 +46,6 @@ function hints(
   allowance: Allowance
 ): string[] {
   const kinds = new Set<string>();
-  const grownFiles = new Set<string>();
   const moves = new Map<string, Rename>();
   for (const failure of failures) {
     if (failure.rule === typescriptRule) {
@@ -93,15 +61,12 @@ function hints(
     if (move) kinds.add("transfer");
     else if (failure.kind === "growth") {
       kinds.add("growth");
-      if (failure.rule === maxLinesRule) grownFiles.add(failure.file);
-    } else if (ruleHints.has(failure.rule)) kinds.add(failure.rule);
-    else kinds.add("generic");
+    } else kinds.add("generic");
   }
   return [...kinds].map((kind) => {
     if (kind === typescriptRule)
       return "ratchet hint: Remove the added TypeScript-only allowance entry and use TypeScript at the new code path.";
     if (kind === "count") return countHint;
-    if (ruleHints.has(kind)) return ruleHints.get(kind)!;
     if (kind === "transfer") return transferHint([...moves.values()]);
     if (kind === "growth") {
       const hint = failures.some(
@@ -111,9 +76,7 @@ function hints(
       )
         ? `${growthHint} If renamed, run npm run ratchet:transfer -- <from> <to>.`
         : growthHint;
-      return grownFiles.size > 0
-        ? `${hint}\n${splitHint([...grownFiles])}`
-        : hint;
+      return hint;
     }
     return genericHint;
   });

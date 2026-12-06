@@ -1,7 +1,7 @@
 // Ratchet source one: oxlint. Parses `oxlint --format json` and reports every
 // diagnostic as a violation, whatever its severity: the ratchet treats warnings
 // exactly like errors. The rule id is oxlint's own code, for example
-// `eslint(max-lines)`. The runner is injected so tests need no oxlint.
+// `test/count`. The runner is injected so tests need no oxlint.
 import type { Source, Violation } from "./ratchet.ts";
 import { isAbsolute, relative } from "node:path";
 

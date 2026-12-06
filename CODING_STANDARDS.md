@@ -15,13 +15,13 @@ Vocabulary: `codebase-design` skill (module, interface, seam, adapter, depth, le
 
 ## Splitting files
 
-Split a file past the 300-line limit along seams, and name each new file for its responsibility. The PR body classifies each new file as one of:
+Keep each file within ts-standard’s 5,000 estimated LLM-token budget; split along a concept, not by size, and name each new file for its responsibility. The PR body classifies each new file as one of:
 
 - **Public module**: other files import it. It passes the Design checks above.
 - **Private module**: lives in a folder named for its parent (`coordinator/publication/review-comments.ts` beside `coordinator/publication.ts`) and is imported only by that parent and its tests. Its depth is judged with the parent's interface, so it may be small. <!-- docs-paths: ignore-next-line -->
 - Flag a split that changes the parent's exports.
 - Flag a public module whose functions take the parent's state as several parameters; make it private or leave the code in place.
-- Prefer one deep typed file within the 300-line limit to several shallow modules.
+- Prefer one deep typed file within the 5,000 estimated LLM-token budget to several shallow modules.
 - Keep behaviour unchanged: a split is a move plus import updates, with no behaviour change in the same commit.
 - Prove every split or move with `node scripts/test-inventory.ts` (usage: `--help`; rules and examples: [docs/move-proof.md](docs/move-proof.md)). The pass condition is `RESULT: PASS`; put the output, or the `--summary` output, in the PR.
 - Prove a move into a file that already exists at the base ref, such as a function moved into its only caller, with `--into-existing` after its `--pair`: `--pair <from>=<into> --symbol <name> --into-existing`. The moved symbols are compared with their counterparts at head, and the rest of the destination with itself at the base ref. The destination may only add the imports the moved code needs and drop its import of the moved symbol. Do not add a `--pair <into>=<into>`.
@@ -35,7 +35,7 @@ Split a file past the 300-line limit along seams, and name each new file for its
 - Flag a conversion to TypeScript that rides inside a feature PR; a needed conversion lands as its own PR first, following [docs/ts-conversion.md](docs/ts-conversion.md).
 - Write commit and PR-title subjects as `type(scope): lowercase imperative summary`, optional ` (#N)` suffix.
 - Flag a behaviour change without a test written first.
-- Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.3.0` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `eslint/max-lines` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
+- Lint, typecheck and prettier settings come from `ts-standard` at tag `v0.4.0` (`github:relomy/ts-standard`); its README holds the rules and adoption guidance. `.oxlintrc.json` keeps `ts-standard/max-llm-tokens` and the five typed `no-unsafe-*` rules locally, because the ratchet reads that raw file and does not follow `extends`. Flag a change that moves them into the shared config or weakens them.
 - Flag a unit test that uses temporary state other than temporary git repos and fixture runners at the coordinator seam.
 - Flag a unit test that touches the network or a real model.
 - Flag custom factory machinery where a native Sandcastle mechanism exists (templates, native prompt files, env and sandbox options), and a deviation from the upstream templates not recorded in `coordinator/prompts/README.md`.
@@ -52,4 +52,4 @@ A failing check blocks the commit or CI, so reviewers skip these.
 - Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `pnpm install --frozen-lockfile --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
 - A split folder's modules are private to its parent file and the parent's tests (#504); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.
 - Import cycles: oxlint `import/no-cycle`, from `ts-standard`, through `npm run lint`.
-- Every `any` value: the ratchet, `scripts/ratchet-cli.ts`. The 300-line limit is an ordinary lint error (graduated 2026-12-04). A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).
+- Every `any` value: the ratchet, `scripts/ratchet-cli.ts`. The 5,000 estimated LLM-token budget is an ordinary lint error (graduated 2026-12-04). A move that forces `any` follows [docs/ratchet-rollout.md](docs/ratchet-rollout.md#type-aware-rules).
