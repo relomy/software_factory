@@ -9,6 +9,7 @@ import { fakeWriterSession } from "./writer-session-fake.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { ReasonKind } from "./reason-kind.ts";
 import type { WriterIdentity } from "./writer-session.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 export interface Comment {
   id: number;
@@ -122,11 +123,7 @@ export const task = {
   request: "Do it",
   input: { head: HEAD },
 };
-export const prText = {
-  prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
+export const prText = prTextFields;
 export const target = { repo: "owner/repo", issue: 7 };
 
 // Fake tracker client: simulated publication only, never touches GitHub or `gh`.

@@ -38,6 +38,8 @@ type ReportEntry = NonNullable<StatusState["history"]>[number] &
   NonNullable<FactsState["history"]>[number] & {
     error?: string;
     continuation?: { kind: string; reason: string };
+    correctionTurn?: { kind: string; reason: string };
+    result?: { prTextNormalizations?: string[] };
     modelObservations?: unknown[];
   };
 
@@ -224,6 +226,14 @@ function renderRunReport(state: RunReportState, marker: string) {
       lines.push(
         `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${entry.continuation.reason}).`
       );
+    if (entry.correctionTurn)
+      lines.push(
+        `  - The model was resumed once more to correct ${correctionCause(entry.correctionTurn.kind)} (${entry.correctionTurn.reason}).`
+      );
+    for (const normalization of entry.result?.prTextNormalizations ?? [])
+      lines.push(
+        `  - The coordinator normalized the pull request text: ${normalization}.`
+      );
   }
   if (!state.history?.length) lines.push("- none");
   return `${lines.join("\n")}\n`;
@@ -234,4 +244,11 @@ function continuationCause(kind: string) {
   return kind === "invalid"
     ? "its <factory-result> block could not be used"
     : "its turn had no <factory-result> block";
+}
+
+// What the correction turn was for: pull request text that broke a rule, or a result still invalid after the Continuation.
+function correctionCause(kind: string) {
+  return kind === "pr-text"
+    ? "its pull request text"
+    : "its <factory-result> block, which was still unusable";
 }

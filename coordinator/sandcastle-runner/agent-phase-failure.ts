@@ -2,6 +2,7 @@
 // work so far and the evidence for the turn the phase ended in. Private to `coordinator/sandcastle-runner.ts`.
 import { attachModelWork } from "../phase-outcome.ts";
 import { unavailablePromptEvidence } from "../prompts.ts";
+import type { Correction } from "./correction-turn.ts";
 import {
   captureLastTurnEvidence,
   type Evidence,
@@ -21,6 +22,7 @@ export interface Continuation {
 // The phase context members the failure handling reads; the coordinator passes more.
 export interface FailureContext {
   recordContinuation?: (record: unknown) => Promise<void>;
+  recordCorrectionTurn?: (record: unknown) => Promise<void>;
   captureEvidence?: (evidence: unknown) => Promise<Evidence | undefined>;
 }
 
@@ -47,6 +49,7 @@ interface FailureState {
   turn: Turn | undefined;
   read: ResultRead | undefined;
   continuation: Continuation | undefined;
+  correction: Correction | undefined;
   output: unknown;
   finalEvidence: Evidence | undefined;
 }
@@ -68,6 +71,7 @@ export async function recordAgentTurnFailure(
     turn,
     read,
     continuation,
+    correction,
     output,
     finalEvidence,
   } = state;
@@ -79,7 +83,31 @@ export async function recordAgentTurnFailure(
     await attachModelWork(error, phase, output, beforeHead, {
       readHead: () => runner.readHead(),
     });
-    if (continuation) {
+    if (correction) {
+      // The correction turn is the last one: its evidence is the turn if it returned, else a marker. The turn the
+      // Continuation resumed, if any, is the one it answered.
+      finalEvidence ??= await captureLastTurnEvidence(
+        runner,
+        correction.resumed ? turn : undefined,
+        built,
+        context,
+        read
+      );
+      await context.recordCorrectionTurn?.({
+        kind: correction.kind,
+        reason: correction.reason,
+        evidence: [correction.priorEvidence?.path, finalEvidence?.path],
+      });
+      if (continuation)
+        await context.recordContinuation?.({
+          kind: continuation.kind,
+          reason: continuation.reason,
+          evidence: [
+            continuation.firstEvidence?.path,
+            correction.priorEvidence?.path,
+          ],
+        });
+    } else if (continuation) {
       // The phase ended inside or after the resumed turn: its evidence is the turn if it returned, else a marker.
       finalEvidence ??= await captureLastTurnEvidence(
         runner,

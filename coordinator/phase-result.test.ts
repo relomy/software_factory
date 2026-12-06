@@ -14,8 +14,14 @@ const normalizeResult = normalizeResultByName as (
 
 const head = "a".repeat(40);
 const reviewed = "b".repeat(40);
+const prText = {
+  prSummary: "Does a thing.",
+  prEvidence: "Tests.",
+  prMergeDanger: "None.",
+};
+// What the coordinator renders from `prText`.
 const prBody =
-  "## Summary\nDoes a thing.\n\n## Evidence\nTests.\n\n## Merge Danger\nNone.";
+  "## Summary\n\nDoes a thing.\n\n## Evidence\n\nTests.\n\n## Merge Danger\n\nNone.\n";
 
 interface Accepted {
   name: string;
@@ -136,7 +142,7 @@ for (const phase of ["implementation", "correction"])
                 result: "implemented",
                 head,
                 prTitle: "feat: thing",
-                prBody,
+                ...prText,
               },
               expected: {
                 result: "implemented",
@@ -148,11 +154,71 @@ for (const phase of ["implementation", "correction"])
             },
             {
               name: "invalid PR text as invalid-pr-text when a pull request is required",
-              value: { result: "implemented", head, prTitle: "feat: thing" },
+              value: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                ...prText,
+                prEvidence: "",
+              },
               expected: {
                 result: "invalid-pr-text",
                 head,
-                prTextError: "Result requires a non-empty prBody",
+                prTextError: "Result requires a non-empty prEvidence",
+              },
+              options: { requirePullRequest: true },
+            },
+            {
+              name: "a multi-line PR title by keeping its first line, and records it",
+              value: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing\n\nmore text",
+                ...prText,
+              },
+              expected: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                prBody,
+                prTextNormalizations: ["prTitle: kept its first line only"],
+              },
+              options: { requirePullRequest: true },
+            },
+            {
+              name: "a leftover issue-closing directive by stripping it, and records it",
+              value: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                ...prText,
+                prSummary: "Does a thing.\nCloses #5",
+              },
+              expected: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                prBody,
+                prTextNormalizations: [
+                  'prSummary: stripped the issue-closing directive "Closes #5"',
+                ],
+              },
+              options: { requirePullRequest: true },
+            },
+            {
+              name: "a field that is only an issue-closing directive as invalid-pr-text",
+              value: {
+                result: "implemented",
+                head,
+                prTitle: "feat: thing",
+                ...prText,
+                prEvidence: "Fixes #5",
+              },
+              expected: {
+                result: "invalid-pr-text",
+                head,
+                prTextError:
+                  "Result requires a non-empty prEvidence after its issue-closing directives were removed",
               },
               options: { requirePullRequest: true },
             },
@@ -275,16 +341,41 @@ tables(
     },
     {
       name: "reviewed with a valid PR body",
-      value: { result: "reviewed", prBody },
+      value: { result: "reviewed", ...prText },
       expected: { result: "reviewed", prBody },
     },
     {
-      name: "reviewed with an invalid PR body as a PR text error",
-      value: { result: "reviewed", prBody: "no headings" },
+      name: "reviewed with a stray prTitle by ignoring it",
+      value: { result: "reviewed", prTitle: "ignored", ...prText },
+      expected: { result: "reviewed", prBody },
+    },
+    {
+      name: "reviewed with only some of the PR text fields as a PR text error",
+      value: { result: "reviewed", prSummary: "Does a thing." },
       expected: {
         result: "reviewed",
-        prTextError: "prBody must include the template heading: Summary",
+        prTextError: "Result requires a non-empty prEvidence",
       },
+    },
+    {
+      name: "reviewed with a closing directive by stripping it, and records it",
+      value: {
+        result: "reviewed",
+        ...prText,
+        prMergeDanger: "None.\nresolves #9",
+      },
+      expected: {
+        result: "reviewed",
+        prBody,
+        prTextNormalizations: [
+          'prMergeDanger: stripped the issue-closing directive "resolves #9"',
+        ],
+      },
+    },
+    {
+      name: "reviewed with the old prBody field alone, which is not PR text",
+      value: { result: "reviewed", prBody: "## Summary\nx" },
+      expected: { result: "reviewed" },
     },
     {
       name: "blocked without a reviewed head",
@@ -379,7 +470,7 @@ tables(
         head,
         summary: "s",
         details: "d",
-        prBody,
+        ...prText,
       },
       expected: {
         result: "approved",

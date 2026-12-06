@@ -16,12 +16,12 @@ import {
   coordinatorIdentity,
   environment,
   fakeTracker,
-  prBody,
   reviewable,
   runner,
   task,
 } from "./publication-fixtures.ts";
 import type { Call, RunView, TrackerRequest } from "./publication-fixtures.ts";
+import { prTextBody } from "./pull-request-text-fixtures.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -69,7 +69,7 @@ test("passing checks publish the branch from main and open one draft PR before r
       ([kind]) => kind === "create"
     )![1] as CreateRequest;
     assert.equal(create.base, "main");
-    assert.ok(create.body.startsWith(prBody));
+    assert.ok(create.body.startsWith(prTextBody));
     assert.match(
       create.body,
       /<!-- software-factory-run:issue-8 -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u
@@ -86,23 +86,32 @@ test("passing checks publish the branch from main and open one draft PR before r
     );
   }));
 
+const goodText = {
+  prTitle: "feat: title",
+  prSummary: "Change",
+  prEvidence: "Before and after",
+  prMergeDanger: "Door and scope",
+};
+
 test("invalid implementation PR text blocks before creating a draft", () =>
   environment(async ({ work, stateDirectory }) => {
     const head = await commitChange(work, "two\n");
-    for (const [invalidIndex, invalid] of [
-      { prTitle: "", prBody },
-      { prTitle: "feat: title", prBody: "## Summary\nmissing sections" },
-      { prTitle: "feat: title", prBody: undefined },
-      { prTitle: undefined, prBody },
-      { prTitle: 7, prBody },
-      { prTitle: "feat: title", prBody: 7 },
-      { prTitle: "feat: title\nCloses #123", prBody },
-      { prTitle: "feat: title", prBody: `${prBody}\nCloses #123` },
-      {
-        prTitle: "feat: title",
-        prBody: `${prBody}\n<!-- software-factory-run:spoof -->`,
-      },
-    ].entries()) {
+    for (const [invalidIndex, [invalid, message]] of (
+      [
+        [{ prTitle: "" }, /prTitle/u],
+        [{ prTitle: undefined }, /prTitle/u],
+        [{ prTitle: 7 }, /prTitle/u],
+        [{ prSummary: undefined }, /prSummary/u],
+        [{ prEvidence: "" }, /prEvidence/u],
+        [{ prMergeDanger: 7 }, /prMergeDanger/u],
+        [{ prSummary: "Closes #123" }, /prSummary.*closing directives/u],
+        [
+          { prEvidence: "x\n<!-- software-factory-run:spoof -->" },
+          /prEvidence.*factory markers/u,
+        ],
+        [{ prSummary: "x\n## Evidence\ny" }, /prSummary.*heading/u],
+      ] as Array<[Record<string, unknown>, RegExp]>
+    ).entries()) {
       const calls: Call[] = [];
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       const state: RunView = await runTask(
@@ -110,7 +119,7 @@ test("invalid implementation PR text blocks before creating a draft", () =>
         {
           async run(phase: string) {
             if (phase === "implementation")
-              return { result: "implemented", head, ...invalid };
+              return { result: "implemented", head, ...goodText, ...invalid };
             if (phase === "checks") return { result: "passed" };
             return { result: "reviewed", head };
           },
@@ -130,13 +139,52 @@ test("invalid implementation PR text blocks before creating a draft", () =>
       );
       assert.equal(state.status, "needs-human");
       assert.equal(state.reasonKind, "invalid-pr-text");
-      assert.match(state.reason ?? "", /prTitle|prBody/u);
+      assert.match(state.reason ?? "", message);
       assert.equal(state.questions, undefined);
       assert.equal(
         calls.some(([kind]) => kind === "create"),
         false
       );
     }
+  }));
+
+test("a multi-line title and a leftover closing directive are normalized and the run publishes", () =>
+  environment(async ({ work, stateDirectory }) => {
+    const head = await commitChange(work, "two\n");
+    const calls: Call[] = [];
+    const state: RunView = await runTask(
+      task,
+      {
+        async run(phase: string) {
+          if (phase === "implementation")
+            return {
+              result: "implemented",
+              head,
+              ...goodText,
+              prTitle: "feat: title\nCloses #123",
+              prSummary: "Change\nCloses #123",
+            };
+          if (phase === "checks") return { result: "passed" };
+          return { result: "reviewed", head };
+        },
+      },
+      stateDirectory,
+      {
+        coordinatorIdentity,
+        startFromMain: { repositoryPath: work },
+        publication: {
+          git: createGitPublisher({ secrets: () => [], repositoryPath: work }),
+          tracker: fakeTracker(calls),
+        },
+      }
+    );
+    assert.notEqual(state.reasonKind, "invalid-pr-text");
+    const create = calls.find(
+      ([kind]) => kind === "create"
+    )![1] as CreateRequest & { title: string };
+    assert.equal(create.title, "feat: title");
+    assert.doesNotMatch(create.body, /#123/u);
+    assert.ok(create.body.startsWith(prTextBody));
   }));
 
 test("no-writers implementation does not require PR text", () =>
@@ -196,12 +244,7 @@ test("failed checks publish nothing", () =>
       ) {
         if (context.baseline) return { result: "passed" };
         if (phase === "implementation")
-          return {
-            result: "implemented",
-            head,
-            prTitle: "feat: do it",
-            prBody,
-          };
+          return { result: "implemented", head, ...goodText };
         if (phase === "correction")
           return {
             result: "implemented",

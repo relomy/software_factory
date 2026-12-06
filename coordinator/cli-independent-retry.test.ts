@@ -158,8 +158,9 @@ test("an Implement request retries a rejected push and reconciles lost responses
                 result: "implemented",
                 head,
                 prTitle: "feat: do it",
-                prBody:
-                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+                prSummary: "Change",
+                prEvidence: "Before and after",
+                prMergeDanger: "Door and scope",
               };
             }
             assert.equal(phase, "checks");

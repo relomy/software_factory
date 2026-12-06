@@ -4,7 +4,7 @@ import { reviewMarker } from "./publication.ts";
 import { reportMarker } from "./report.ts";
 import {
   edited,
-  prBody,
+  prText,
   runReview,
   start,
   summary,
@@ -42,7 +42,7 @@ test("a failed ready transition still records the review comment as posted", asy
 
 test("failed final checks leave both review parts in the report", async () => {
   const { comments, report, status } = await runReview(
-    { result: "reviewed", head: edited, prBody, summary, details },
+    { result: "reviewed", head: edited, ...prText, summary, details },
     { failChecks: true }
   );
   assert.equal(status, "checks-failed");

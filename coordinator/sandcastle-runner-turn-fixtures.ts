@@ -47,12 +47,15 @@ export async function committedModelHarness(
 
 // Runs a model phase whose first turn is `first()` and whose resumed turn, if one is asked for, is `resumed()`.
 // Each returns the turn's stdout and commits; `moveHead` makes the task branch head the model's commit.
+// A `corrected` turn is what the resumed turn's own resume returns: the correction turn, a third model turn.
 export async function continuationHarness({
   first,
   resumed,
+  corrected,
 }: {
   first: (helpers: TurnHelpers) => TurnParts;
   resumed: (helpers: TurnHelpers) => TurnParts;
+  corrected?: (helpers: TurnHelpers) => TurnParts;
 }) {
   const committed = "9".repeat(40);
   const calls: Call[] = [];
@@ -77,7 +80,24 @@ export async function continuationHarness({
           () => true,
           () => false
         );
-        return turn(resumed({ moveHead, committed }));
+        return {
+          ...turn(resumed({ moveHead, committed })),
+          ...(corrected
+            ? {
+                resume: async (
+                  correctionPrompt: string,
+                  correctionOptions: unknown
+                ) => {
+                  calls.push({
+                    kind: "resume",
+                    prompt: correctionPrompt,
+                    resumeOptions: correctionOptions,
+                  });
+                  return turn(corrected({ moveHead, committed }));
+                },
+              }
+            : {}),
+        };
       },
     };
   });
@@ -96,7 +116,15 @@ export async function continuationHarness({
   const continuations: unknown[] = [];
   harness.context.recordContinuation = async (continuation) =>
     continuations.push(structuredClone(continuation));
-  return Object.assign(harness, { committed, calls, continuations });
+  const corrections: unknown[] = [];
+  harness.context.recordCorrectionTurn = async (correction) =>
+    corrections.push(structuredClone(correction));
+  return Object.assign(harness, {
+    committed,
+    calls,
+    continuations,
+    corrections,
+  });
 }
 
 // Reviewers' real stdout for one turn each; see coordinator/fixtures/invalid-result.

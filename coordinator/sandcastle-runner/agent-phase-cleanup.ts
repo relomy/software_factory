@@ -26,7 +26,9 @@ interface CleanupState {
   preflightPath: string;
   logPath: string;
   continuationLogPath: string;
+  correctionLogPath: string;
   continuation: { firstRead: { kind: string }; resumed: boolean } | undefined;
+  correction: { resumed: boolean } | undefined;
   read: { kind: string } | undefined;
   accepted: boolean;
 }
@@ -41,7 +43,9 @@ export async function cleanupAgentPhase(
     preflightPath,
     logPath,
     continuationLogPath,
+    correctionLogPath,
     continuation,
+    correction,
     read,
     accepted,
   }: CleanupState
@@ -74,6 +78,7 @@ export async function cleanupAgentPhase(
         : read?.kind === "valid",
     ],
     [continuationLogPath, continuation?.resumed && read?.kind === "valid"],
+    [correctionLogPath, correction?.resumed && read?.kind === "valid"],
   ] as const) {
     const rawPath = path.replace(/\.log$/, ".raw.log");
     // oxlint-disable-next-line eslint/no-await-in-loop -- Keep sandbox commands and diagnostic writes ordered within the shared execution.
@@ -109,6 +114,7 @@ export async function cleanupAgentPhase(
   }
   await chmodIfPresent(logPath);
   await chmodIfPresent(continuationLogPath);
+  await chmodIfPresent(correctionLogPath);
   // Sandcastle copied the session onto the host; it holds the prompt and the model's output.
   await makeTreePrivate(
     runner.modelSelection.provider === "claude"

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   edited,
   implemented,
-  prBody,
+  prText,
   runReview,
 } from "./review-report-fixture.ts";
 
@@ -52,7 +52,7 @@ test("an unreadable resumed review clears the previous narrative", async () => {
 
 test("resuming failed final checks clears the unpushed claim before uncertain publication", async () => {
   const { firstReport, report, pushes, saved } = await runReview(
-    { ...first, head: edited, prBody },
+    { ...first, head: edited, ...prText },
     { mode: "implementation", failChecks: true, resume: "push-error" }
   );
   assert.ok(firstReport?.includes(`Reviewer commit ${edited} was not pushed.`));

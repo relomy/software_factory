@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   edited,
-  prBody,
+  prText,
   runReview,
   start,
   summary,
@@ -27,7 +27,13 @@ test("a review rejected by the source Git guard keeps both review parts in the r
 
 test("a publication preflight error leaves the unpushed reviewer commit in the report", async () => {
   const { report, comments, pushes } = await runReview(
-    { result: "reviewed", reviewedHead: start, head: edited, prBody, summary },
+    {
+      result: "reviewed",
+      reviewedHead: start,
+      head: edited,
+      ...prText,
+      summary,
+    },
     { failPreflight: true }
   );
   assert.match(report, /## Factory run stopped-review: failed/u);
@@ -45,7 +51,7 @@ test("failed final checks report the review summary and unpushed commit outside 
       result: "reviewed",
       reviewedHead: start,
       head: edited,
-      prBody,
+      ...prText,
       summary,
     },
     { failChecks: true }
@@ -67,7 +73,7 @@ test("unusable review PR text leaves the summary and unpushed commit in the repo
     result: "reviewed",
     reviewedHead: start,
     head: edited,
-    prBody: "This body has no template headings.",
+    prSummary: "Only one of the three fields.",
     summary,
   });
   assert.equal(status, "needs-human");
@@ -90,7 +96,7 @@ for (const [step, failure] of [
         result: "reviewed",
         reviewedHead: start,
         head: edited,
-        prBody,
+        ...prText,
         summary,
       },
       failure

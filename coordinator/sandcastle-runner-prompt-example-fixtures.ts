@@ -7,6 +7,7 @@ import { runTask } from "./engine.ts";
 import { runExploreCommand } from "./explore.ts";
 import { gitChildEnv } from "./git-env.ts";
 import type { PhaseContext, RunTaskOptions } from "./run-task-types.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 import { coordinatorIdentity } from "./sandcastle-runner-fixtures.ts";
 
 // The issue an Explore run reads from its tracker.
@@ -42,21 +43,16 @@ export function resultExamples(prompt: string) {
   return examples;
 }
 
-// Replaces each `...` placeholder with a value a careful model would write. A body needs the PR template's
-// headings, which the prompt itself receives as `prTemplate`, so it is filled from that.
-export function fillPlaceholders(
-  value: unknown,
-  key: string,
-  prTemplate: string
-): unknown {
-  if (value === "...") return key === "prBody" ? prTemplate : `filled ${key}`;
+// Replaces each `...` placeholder with a value a careful model would write.
+export function fillPlaceholders(value: unknown, key?: string): unknown {
+  if (value === "...") return `filled ${key}`;
   if (Array.isArray(value))
-    return value.map((item) => fillPlaceholders(item, key, prTemplate));
+    return value.map((item) => fillPlaceholders(item, key));
   if (value && typeof value === "object")
     return Object.fromEntries(
       Object.entries(value).map(([name, item]) => [
         name,
-        fillPlaceholders(item, name, prTemplate),
+        fillPlaceholders(item, name),
       ])
     );
   return value;
@@ -65,22 +61,35 @@ export function fillPlaceholders(
 // A writers-on run whose `phaseUnderTest` goes through the real SandcastlePhaseRunner, with the model replaced
 // by `reply` (stdout plus the commit it makes). Every other phase is a fixture, so the engine's own
 // validation sees exactly what the real runner returned.
+// A reply is the model's turn: its result (or raw `stdout`, to script an unreadable block), whether it commits, and
+// the turn that answers a resume of it (the Continuation, then the correction turn).
+export interface ModelReply {
+  result?: unknown;
+  stdout?: string;
+  commit: boolean;
+  then?: ModelReply;
+}
+
 export async function runWithRealRunner(
   phaseUnderTest: string,
-  reply: (context: PhaseContext) => { result: unknown; commit: boolean }
+  reply: (context: PhaseContext) => ModelReply
 ) {
   let advances = 1;
   const nextHead = () => String(advances++).repeat(40);
-  let pending: { result: unknown; commit: boolean } | undefined;
-  const model = async () => {
-    const commit = pending!.commit ? nextHead() : undefined;
+  let pending: ModelReply | undefined;
+  const turnFor = (turn: ModelReply): Record<string, unknown> => {
+    const commit = turn.commit ? nextHead() : undefined;
     if (commit) setHead(commit);
     return {
-      stdout: `<factory-result>${JSON.stringify(pending!.result)}</factory-result>`,
+      stdout:
+        turn.stdout ??
+        `<factory-result>${JSON.stringify(turn.result)}</factory-result>`,
       commits: commit ? [{ sha: commit }] : [],
       iterations: [{}],
+      ...(turn.then ? { resume: async () => turnFor(turn.then!) } : {}),
     };
   };
+  const model = async () => turnFor(pending!);
   const harness = await agentPhaseHarness(model);
   // The harness whose runner runs the phase under test; Explore builds its own runner for the task it made.
   let real = harness;
@@ -144,8 +153,8 @@ export async function runWithRealRunner(
         return {
           result: "implemented",
           head: current,
+          ...prTextFields,
           prTitle: "fixture: implementation title",
-          prBody: "## Summary\nx\n## Evidence\nx\n## Merge Danger\nx",
         };
       }
       if (phase === "checks") {

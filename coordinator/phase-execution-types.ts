@@ -34,6 +34,7 @@ export interface HistoryEntry {
   modelObservations?: unknown[];
   evidence?: unknown[];
   continuation?: { resumed?: boolean };
+  correctionTurn?: unknown;
   result?: PhaseResult;
   completedAt?: string;
   error?: string;

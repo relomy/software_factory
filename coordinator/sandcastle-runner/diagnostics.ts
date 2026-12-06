@@ -52,6 +52,10 @@ export function createDiagnostics({
         directory,
         `${attempt(phase, count)}-continuation.log`
       ),
+      correctionLogPath: join(
+        directory,
+        `${attempt(phase, count)}-correction.log`
+      ),
       preflightPath: join(
         directory,
         `${id}-${phase}-attempt-${padded(count, 3)}-preflight.json`

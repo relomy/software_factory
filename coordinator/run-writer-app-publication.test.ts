@@ -7,7 +7,10 @@ import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import type { MainDependencies } from "./cli-dependencies.ts";
-import { prBody } from "./publication-fixtures.ts";
+import {
+  prTextFields,
+  reviewPrTextFields,
+} from "./pull-request-text-fixtures.ts";
 import { appFixture } from "./writer-session-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -144,14 +147,19 @@ process.exit(result.status ?? 1);
       async run(phase: string) {
         if (phase === "implementation") {
           head = await edit();
-          return { result: "implemented", head, prTitle: title, prBody };
+          return {
+            result: "implemented",
+            head,
+            ...prTextFields,
+            prTitle: title,
+          };
         }
         if (phase === "checks") return { result: "passed" };
         return {
           result: "reviewed",
           reviewedHead: head,
           ...(command === "review"
-            ? { head: await edit("reviewed feature\n"), prBody }
+            ? { head: await edit("reviewed feature\n"), ...reviewPrTextFields }
             : {}),
         };
       },

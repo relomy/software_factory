@@ -11,6 +11,10 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  prTextFields,
+  reviewPrTextFields,
+} from "./pull-request-text-fixtures.ts";
 
 /** The work repository, its bare remote and the state directory of one test. */
 interface Environment {
@@ -63,16 +67,8 @@ export const task = {
   request: "r",
   input: {},
 };
-export const prText = {
-  prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
-export const reviewPrText = {
-  prTitle: "feat: tighten behavior",
-  prBody:
-    "## Summary\nUpdated change\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
+export const prText = prTextFields;
+export const reviewPrText = reviewPrTextFields;
 
 export async function environment(
   body: (environment: Environment) => Promise<void>

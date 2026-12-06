@@ -32,8 +32,9 @@ test("the head being published is recorded durably before the push", () =>
                 result: "implemented",
                 head: editedHead,
                 prTitle: "feat: update behavior",
-                prBody:
-                  "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+                prSummary: "Change",
+                prEvidence: "Before and after",
+                prMergeDanger: "Door and scope",
               };
             return { result: "passed", reviewedHead: context.currentHead };
           },
@@ -167,8 +168,9 @@ test("report recovery verifies the final reviewed commit without writing to the 
     };
     const prText = {
       prTitle: "feat: update behavior",
-      prBody:
-        "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+      prSummary: "Change",
+      prEvidence: "Before and after",
+      prMergeDanger: "Door and scope",
     };
     const original = await runTask(
       task,

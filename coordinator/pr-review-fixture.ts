@@ -14,6 +14,7 @@ import {
 } from "../scripts/test-support/scratch-git-repo.ts";
 import type { PhaseContext } from "./run-task-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 /** The pull request review and publication of a saved PR-head run, which the saved-run type leaves unchecked. */
 interface ReviewedRun {
@@ -161,11 +162,7 @@ export const pullRequest = (head: string, comparison: ReviewComparison) => ({
   baseBranch: comparison.targetBranch,
   comparison,
 });
-export const prText = {
-  prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
-};
+export const prText = prTextFields;
 
 /** The context fields a PR-head review runner reads; the engine passes them to the checks and review phases. */
 export interface ReviewContext {

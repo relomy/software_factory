@@ -8,6 +8,7 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import { prTextFields } from "./pull-request-text-fixtures.ts";
 
 // Shared by the publication tests that run against a real temporary Git repository.
 type PublishState = Parameters<typeof publishDraftPullRequest>[0]["state"];
@@ -108,7 +109,12 @@ export function runner(order: string[], head: string) {
     async run(phase: string, context: { currentHead: string }) {
       order.push(phase);
       if (phase === "implementation")
-        return { result: "implemented", head, prTitle: "feat: do it", prBody };
+        return {
+          result: "implemented",
+          head,
+          ...prTextFields,
+          prTitle: "feat: do it",
+        };
       if (phase === "checks") return { result: "passed" };
       return { result: "reviewed", head: context.currentHead };
     },

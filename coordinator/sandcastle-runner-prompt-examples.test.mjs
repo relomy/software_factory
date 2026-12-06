@@ -9,6 +9,7 @@ import {
   readAgentResult,
 } from "./agent-result-reading.ts";
 import { buildPhasePrompt } from "./prompts.ts";
+import { renderPullRequestText } from "./pull-request-text.ts";
 import {
   fillPlaceholders,
   promptDirectory,
@@ -103,16 +104,12 @@ test("every phase prompt's result example is accepted through the real runner an
       );
     }
     for (const example of examples) {
-      const filled = fillPlaceholders(
-        example,
-        undefined,
-        built.arguments.prTemplate
-      );
+      const filled = fillPlaceholders(example);
       const label = `${name} ${JSON.stringify(example)}`;
       // The engine reads PR text only from an implementation and a review commit, so correction's example has none.
       if (phase === "correction")
         assert.ok(
-          !("prTitle" in example) && !("prBody" in example),
+          !("prTitle" in example) && !("prSummary" in example),
           `${label} carries no PR text`
         );
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -120,7 +117,7 @@ test("every phase prompt's result example is accepted through the real runner an
         result: filled,
         commit:
           filled.result === "implemented" ||
-          (phase === "review" && filled.prBody !== undefined),
+          (phase === "review" && filled.prSummary !== undefined),
       }));
       if (phase === "exploration") {
         assert.equal(state.investigationOutcome, filled.result, label);
@@ -140,13 +137,18 @@ test("every phase prompt's result example is accepted through the real runner an
         assert.equal(state.reviewSummary, filled.summary, label);
         assert.equal(state.reviewDetails, filled.details, label);
       }
-      if (phase === "review" && filled.prBody !== undefined) {
+      if (phase === "review" && filled.prSummary !== undefined) {
         // A review edits the body only; the implementation title stays.
-        assert.equal(state.prBody, filled.prBody, label);
+        assert.equal(
+          state.prBody,
+          renderPullRequestText(filled, { title: false }).prBody,
+          label
+        );
         assert.equal(state.prTitle, "fixture: implementation title", label);
       } else if (filled.prTitle !== undefined) {
-        assert.equal(state.prTitle, filled.prTitle, label);
-        assert.equal(state.prBody, filled.prBody, label);
+        const text = renderPullRequestText(filled, { title: true });
+        assert.equal(state.prTitle, text.prTitle, label);
+        assert.equal(state.prBody, text.prBody, label);
       }
     }
   }
@@ -170,7 +172,10 @@ test("the invalid-result continuation's review example preserves both review fie
   assert.match(state.reviewDetails, /^Spec\n/u);
   assert.equal(state.reviewSummary, read.output.summary);
   assert.equal(state.reviewDetails, read.output.details);
-  assert.equal(state.prBody, read.output.prBody);
+  assert.equal(
+    state.prBody,
+    renderPullRequestText(read.output, { title: false }).prBody
+  );
 });
 
 test("a reviewer commit's PR text passes through the real runner into the run state and the PR edit", async () => {
@@ -178,7 +183,9 @@ test("a reviewer commit's PR text passes through the real runner into the run st
     result: {
       result: "reviewed",
       summary: "Tightened it",
-      prBody: "## Summary\nr\n## Evidence\nr\n## Merge Danger\nr",
+      prSummary: "r",
+      prEvidence: "r",
+      prMergeDanger: "r",
     },
     commit: true,
   }));
@@ -186,5 +193,5 @@ test("a reviewer commit's PR text passes through the real runner into the run st
   assert.equal(state.prTitle, "fixture: implementation title");
   const edit = calls.find(([kind]) => kind === "edit");
   assert.equal("title" in edit[1], false);
-  assert.match(edit[1].body, /## Summary\nr\n/u);
+  assert.match(edit[1].body, /## Summary\n\nr\n/u);
 });

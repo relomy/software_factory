@@ -26,8 +26,9 @@ const implemented = (head) => ({
   result: "implemented",
   head,
   prTitle: "feat: update behavior",
-  prBody:
-    "## Summary\nChange\n## Evidence\nBefore and after\n## Merge Danger\nDoor and scope",
+  prSummary: "Change",
+  prEvidence: "Before and after",
+  prMergeDanger: "Door and scope",
 });
 
 async function endedState(script, options = {}) {

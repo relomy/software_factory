@@ -19,6 +19,7 @@ import {
 } from "./final-review-fixture.ts";
 import type { TrackerEvent } from "./final-review-fixture.ts";
 import { editAt } from "./final-review-calls-fixture.ts";
+import { reviewPrBody } from "./pull-request-text-fixtures.ts";
 import { fields, text } from "./shape-parsers.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
@@ -44,7 +45,10 @@ test("a reviewer commit without updated PR text ends blocked before publishing i
     );
 
     assert.equal(state.status, "needs-human");
-    assert.match(text(state.reason, "reason"), /omitted prBody/u);
+    assert.match(
+      text(state.reason, "reason"),
+      /omitted prSummary, prEvidence and prMergeDanger/u
+    );
     assert.doesNotMatch(text(state.reason, "reason"), /prTitle/u);
     assert.equal(state.reasonKind, "invalid-pr-text");
     assert.equal(state.reasonPhase, "review");
@@ -73,7 +77,8 @@ test("a reviewer commit with partial PR text ends needs-human without publishing
         return {
           result: "reviewed",
           head: reviewed,
-          prBody: "## Summary\nUpdated\n## Evidence\nEvidence only",
+          prSummary: "Updated",
+          prEvidence: "Evidence only",
         };
       },
     };
@@ -128,7 +133,7 @@ for (const [name, prTitle] of [
         events.findIndex((event) => event[0] === "edit")
       );
       assert.equal("title" in edit, false);
-      assert.ok(edit.body.startsWith(reviewPrText.prBody));
+      assert.ok(edit.body.startsWith(reviewPrBody));
     }));
 
 test("a reviewer question survives malformed optional PR text", () =>
@@ -142,8 +147,8 @@ test("a reviewer question survives malformed optional PR text", () =>
         return {
           result: "question",
           questions: ["Which behavior should win?"],
-          prTitle: reviewPrText.prTitle,
-          prBody: "malformed",
+          prTitle: "feat: tighten behavior",
+          prSummary: "",
         };
       },
     };

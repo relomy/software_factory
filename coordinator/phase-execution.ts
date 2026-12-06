@@ -177,6 +177,12 @@ export function makePhaseExecution({
           historyEntry.continuation = continuation;
           await persist(statePath, state);
         },
+        // The model was resumed once more for a failure it could fix in-session (PR text, an unfixed invalid result).
+        recordCorrectionTurn: async (correctionTurn: unknown) => {
+          historyEntry.correctionTurn = correctionTurn;
+          await persist(statePath, state);
+        },
+        requirePullRequestText: Boolean(publication),
         recordSourceGitNotes,
         recordSandboxHooks,
         recordSandcastleIgnore,

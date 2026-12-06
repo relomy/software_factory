@@ -40,10 +40,13 @@ The model's view of the request:
 
 Pull request text, with writers enabled:
 
-- An `implemented` result includes a one-line `prTitle` and a `prBody` with the `/pr` headings.
+- An `implemented` result includes a `prTitle` and three plain strings, `prSummary`, `prEvidence` and `prMergeDanger`, one per `/pr` template section. A reviewer's `reviewed` result that changes the branch carries the same three strings and no title.
+- The coordinator renders the body (`coordinator/pull-request-text.ts`): it writes the `## Summary`, `## Evidence` and `## Merge Danger` headings, in that order, around the three strings, so no model text can supply, omit or reorder them. A reviewer that gives none of the three leaves the body as it was; one that gives some must give all.
+- The coordinator normalizes what it safely can and records it in the history entry's result (`prTextNormalizations`): a multi-line `prTitle` keeps its first line, a field's own leading template heading is dropped, and a line that is an issue-closing directive (`close`, `fix` or `resolve` in any of GitHub's forms, then `#n` or `owner/repo#n`) is stripped. Issue references stay optional.
+- What normalization cannot fix goes to the model once in the same session (the **correction turn**, below): a missing, non-string or empty field (including one left empty by stripping), a factory marker in a field, a template heading inside a field, a title that is empty, and a reviewer commit with no text on a run that publishes.
+- If the correction turn does not fix it, the run ends `needs-human` (`invalid-pr-text`) with no draft pull request. `--no-writers` needs no PR text.
 - The prompt asks the model to follow the repository's title convention; the coordinator hard-codes none.
-- Missing or invalid text ends `needs-human` (`invalid-pr-text`) with no draft pull request. `--no-writers` needs no PR text.
-- The coordinator owns the factory marker, the optional issue-closing directive and the commit footer. It rejects model-written bodies that contain factory markers or issue-closing directives.
+- The coordinator owns the factory marker, the optional issue-closing directive and the commit footer; closure comes only from that footer.
 
 ## Check attribution
 
@@ -196,7 +199,7 @@ Missing and invalid turns are continued; a valid turn is not.
   - `summary` and `blocker` as strings;
 - in review results, optional `details` as a string, including when the reviewer asks a question or is blocked;
   - `choices` as an array when present.
-- Implementation results own `prTitle`; reviewed results may update only `prBody`.
+- Implementation results own `prTitle`; reviewed results may update only the body, through `prSummary`, `prEvidence` and `prMergeDanger`.
 - The engine's `normalizeResult` applies the same function to what the runner returns. A rejection there is a runner bug and the run ends `failed` without a resume.
 - Each turn's phase evidence keeps what was read as `resultRead: { kind, error, blocks }`. `error` is the exact text (the `JSON.parse` message, the validation message, or how many blocks were found); `blocks` is the raw text of every block.
 
@@ -212,9 +215,19 @@ Missing and invalid turns are continued; a valid turn is not.
 - Commits from either turn count as the phase's commits. The result is read from the resumed turn's output only.
 - The idle timeout (`PHASE_TIMEOUT_SECONDS`, 600) applies per turn, so a phase with a resumed turn can take about twice as long.
 
+### The correction turn
+
+The Continuation is not the only in-session turn. After it (or after the first turn, when it was not needed), the runner asks whether the turn just read has a failure the coordinator cannot normalize: pull request text that breaks a rule (`pr-text`, `coordinator/pull-request-text.ts`), or a result that is still **invalid** after the Continuation (`invalid-result`). If so, the same session is resumed once more, with the validation error as the prompt (`coordinator/sandcastle-runner/correction-turn.ts`), before the run ends and before any GitHub write.
+
+- The budgets are separate: a phase may spend the Continuation and then the correction turn, so at most two in-session turns per run, neither counted against the task's 3-run cap.
+- A **missing** result is not corrected; it stays a failure as above. The phase evidence (`resultRead`) is kept for each turn.
+- The turn is recorded in the history entry as `correctionTurn: { kind, reason, evidence }`, and the report lists it. It writes its own log, `<task>-<phase>-<n>-correction.log`.
+- It applies when the run publishes (`requirePullRequestText`). A turn that a model fixes continues to publication; if it is still wrong, a PR-text failure ends `needs-human` (`invalid-pr-text`) and a still-invalid result takes the `invalid-result` end below, with all three turns in `invalidResult`.
+- The engine renders the same text again when it normalizes the result, as a backstop.
+
 ### Ends after the resume
 
-A resumed turn that is still **invalid** makes the runner reject with `InvalidResultError` (`coordinator/invalid-result-error.ts`). The error carries:
+A result that is still **invalid** after the Continuation and the correction turn makes the runner reject with `InvalidResultError` (`coordinator/invalid-result-error.ts`). The error carries:
 
 - the phase;
 - each turn's read (kind, exact error text, raw blocks, evidence path);
