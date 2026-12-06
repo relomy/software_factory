@@ -3,7 +3,8 @@
 // defined, after the saved run is loaded.
 import { persist } from "./run-persistence.ts";
 import { finish, humanStop } from "./run-outcome.ts";
-import { stoppedForHuman, type LoosePhaseResult } from "./phase-result.ts";
+import type { ReviewResult } from "./phase-result.ts";
+import type { PhaseCall } from "./phase-execution-types.ts";
 import type { SavedRun } from "./saved-run-resume.ts";
 import {
   publicationBranch,
@@ -14,13 +15,10 @@ import { publicationIntent } from "./recovery-classification.ts";
 
 type CompleteArgs = Parameters<typeof completeReview>[0];
 
-// What the final review reads of the review phase's result.
-type ReviewResult = LoosePhaseResult;
-
 interface FinalReviewScope {
   state: SavedRun;
   statePath: string;
-  phase: (name: string, context?: object) => Promise<ReviewResult>;
+  phase: PhaseCall;
   // The ended run when the checks end it, otherwise undefined.
   finalChecks: (request: { covered: boolean }) => Promise<SavedRun | undefined>;
   publication: unknown;
@@ -79,14 +77,31 @@ export function makeFinalReview({
     publish?: boolean;
   } = {}) => {
     review ??= await phase("review", { head: publishedHead });
+    // A missing reviewed head passes here, for every result, though the review phase's type requires one for all but
+    // `reviewed`, `blocked` and a question without one. The run flow's review switch throws on a missing reviewed head
+    // for those results; whether the two should agree is decided in #789 (③). Until then this stays as it is.
     if (
       review.reviewedHead !== undefined &&
       review.reviewedHead !== publishedHead
     ) {
       throw new Error("Review identity does not match the published head");
     }
-    if (!["reviewed", "question", "blocked"].includes(review.result)) {
-      throw new Error(`Unsupported final review result: ${review.result}`);
+    // The final review ends or publishes only for these three results; a verdict (`approved`, `blocking`) is not one.
+    // A new review result fails typecheck here until it is placed in one of the two groups.
+    switch (review.result) {
+      case "reviewed":
+      case "question":
+      case "blocked":
+        break;
+      case "approved":
+      case "blocking":
+        throw new Error(`Unsupported final review result: ${review.result}`);
+      default: {
+        const unhandled: never = review;
+        throw new Error(
+          `Unsupported final review result: ${(unhandled as { result: string }).result}`
+        );
+      }
     }
     const localQuestionOnReviewedHead =
       !publish &&
@@ -103,13 +118,17 @@ export function makeFinalReview({
     state.unpushedReviewCommit = reviewerCommit ? reviewerHead : undefined;
     // A question needs a human decision; a blocked reviewer could not finish (an unresolved correctness finding, a
     // material criterion it could not verify) and names what stopped it. Neither is published.
-    if (stoppedForHuman(review)) {
+    if (review.result === "question" || review.result === "blocked") {
       if (review.head && !localQuestionOnReviewedHead)
         state.currentHead = review.head;
       await persist(statePath, state);
       return await finish(statePath, state, "needs-human", {
         ...humanStop(review),
-        ...(!publish ? { findings: review.findings ?? [] } : {}),
+        ...(!publish
+          ? {
+              findings: "findings" in review ? (review.findings ?? []) : [],
+            }
+          : {}),
       });
     }
     if (reviewerCommit && publish) {

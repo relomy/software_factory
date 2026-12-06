@@ -155,40 +155,53 @@ export async function runFlow({
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
       const review = await phase("review", { head: state.currentHead });
-      // A reviewer that stopped for a human (a question or blocked) may name no reviewed head.
+      // The reviewed head is required here for every result but a question or blocked that names none, so a `reviewed`
+      // result without one throws. The final review (`review-publication.ts`) lets a missing reviewed head pass for
+      // every result. Whether the two should agree is decided in #789 (③); until then both stay as they are.
       const stopped = stoppedForHuman(review);
       if (
         (!stopped || review.reviewedHead !== undefined) &&
         review.reviewedHead !== state.currentHead
       )
         throw new Error("Review identity does not match the current head");
-      if (review.result === "reviewed" || stopped) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finalReview({ review, publish: false });
-      }
-      state.reviewedHeads.push({ head: state.currentHead });
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-      await persist(statePath, state);
+      // A new review result fails typecheck at the `never` below until the flow handles it.
+      switch (review.result) {
+        case "reviewed":
+        case "question":
+        case "blocked":
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+          return await finalReview({ review, publish: false });
+        case "approved":
+        case "blocking": {
+          state.reviewedHeads.push({ head: state.currentHead });
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+          await persist(statePath, state);
 
-      if (review.result === "approved") {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finish(statePath, state, "human-review", {
-          findings: [],
-        });
-      }
-      if (review.result !== "blocking") {
-        throw new Error(`Unsupported review result: ${review.result}`);
-      }
-      if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-        return await finish(statePath, state, "human-review", {
-          findings: review.findings ?? [],
-        });
-      }
+          if (review.result === "approved") {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+            return await finish(statePath, state, "human-review", {
+              findings: [],
+            });
+          }
+          if (state.correctionCycles >= MAX_CORRECTION_CYCLES) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+            return await finish(statePath, state, "human-review", {
+              findings: review.findings,
+            });
+          }
 
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
-      const ended = await correct(review.findings ?? []);
-      if (ended) return ended;
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Complete the current state transition before checking or correcting its successor.
+          const ended = await correct(review.findings);
+          if (ended) return ended;
+          break;
+        }
+        default: {
+          const unhandled: never = review;
+          throw new Error(
+            `Unsupported review result: ${(unhandled as { result: string }).result}`
+          );
+        }
+      }
     }
     // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
   } catch (caught: any) {

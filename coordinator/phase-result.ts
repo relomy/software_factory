@@ -77,17 +77,22 @@ export type BaselineChecksResult = RunnerResult;
 /** Every normalized phase result. */
 export type PhaseResult = ChangeResult | ReviewResult | ChecksResult;
 
-type KeysOfUnion<T> = T extends T ? keyof T : never;
+// `normalizeResult` returns a review result for the review phase and a checks result for the checks phase; these let the
+// one place that sees a result without its phase's overload (`phase`, where every family shares the history and
+// observation steps) read it as that family.
+export function isReviewResult(
+  phase: PhaseName,
+  _result: PhaseResult
+): _result is ReviewResult {
+  return phase === "review";
+}
 
-/** `PhaseResult` as the callers that predate the closed unions read it: `result` is any string, and each variant also
- * lets a field it does not carry be read, as `undefined`. The three loose declarations alias it until the consumers switch on the variants. */
-export type LoosePhaseResult = Loosen<PhaseResult, KeysOfUnion<PhaseResult>>;
-
-type Loosen<V, K extends PropertyKey> = V extends V
-  ? Omit<V, "result"> & { result: string } & {
-      [P in Exclude<K, keyof V>]?: undefined;
-    }
-  : never;
+export function isChecksResult(
+  phase: PhaseName,
+  _result: PhaseResult
+): _result is ChecksResult {
+  return phase === "checks";
+}
 
 // A normalized phase result that stopped for a human. `normalizeResult` parsed it with `humanStopOf`
 // (`result-shape.ts`), so it carries that kind's fields.

@@ -5,13 +5,22 @@ import { resolve } from "node:path";
 import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
-import { normalizeResult } from "./phase-result.ts";
+import {
+  isChecksResult,
+  isReviewResult,
+  normalizeResult,
+  type ChangeResult,
+  type ChecksResult,
+  type PhaseName,
+  type PhaseResult,
+  type ReviewResult,
+} from "./phase-result.ts";
 import { assertModelSelection } from "./model-selection.ts";
 import { parseRunRepository } from "./saved-run-validation.ts";
 import type {
   HistoryEntry,
+  PhaseContext,
   PhaseExecutionScope,
-  PhaseResult,
 } from "./phase-execution-types.ts";
 
 export function makePhaseExecution({
@@ -72,7 +81,17 @@ export function makePhaseExecution({
     state.runRepository.taskWorkspace = path;
     await persist(statePath, state);
   };
-  const phase = async (name: string, context: { head?: string } = {}) => {
+  // One overload per family, as `PhaseCall` states them; the implementation returns the union of them.
+  function phase(
+    name: "implementation" | "correction",
+    context?: PhaseContext
+  ): Promise<ChangeResult>;
+  function phase(name: "review", context?: PhaseContext): Promise<ReviewResult>;
+  function phase(name: "checks", context?: PhaseContext): Promise<ChecksResult>;
+  async function phase(
+    name: PhaseName,
+    context: PhaseContext = {}
+  ): Promise<PhaseResult> {
     const modelSelection =
       state.executionConfig?.modelSelection ?? options.modelSelection ?? null;
     if (name !== "checks" && state.executionConfig?.runner === "sandcastle")
@@ -176,8 +195,8 @@ export function makePhaseExecution({
       historyEntry.status = "completed";
       historyEntry.result = result;
       historyEntry.completedAt = new Date().toISOString();
-      if (name === "review") recordReviewNarrative(result);
-      if (name === "checks") {
+      if (isReviewResult(name, result)) recordReviewNarrative(result);
+      if (isChecksResult(name, result)) {
         state.checkAttempts.push({
           attempt: state.checkAttempts.length + 1,
           head: context.head ?? state.currentHead,
@@ -294,7 +313,7 @@ export function makePhaseExecution({
       });
       throw error;
     }
-  };
+  }
 
   return { phase, recordSourceGitNotes, recordRunRepository };
 }
