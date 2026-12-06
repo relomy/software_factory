@@ -102,36 +102,11 @@ export function appendVerifiedFacts(
   if (pullRequest)
     lines.push(`- Pull request: ${pullRequest.url ?? pullRequest.number}`);
   const check = state.checkAttempts?.at(-1);
-  if (check) {
-    const previous =
-      check.attempt > 1
-        ? [...(state.checkAttempts ?? [])]
-            .reverse()
-            .find((attempt) => attempt.attempt === check.attempt - 1)
-        : undefined;
-    let attemptNote = "";
-    if (check.attempt !== undefined) {
-      const reviewCommit = state.reviewedHeads?.some(
-        (review) =>
-          review.head === previous?.head &&
-          review.resultHead === check.head &&
-          review.head !== review.resultHead
-      );
-      if (previous?.result === "passed" && previous.head !== check.head) {
-        const reason = reviewCommit
-          ? "re-checked after review commit"
-          : "re-checked";
-        attemptNote = ` (${reason}; attempt ${previous.attempt} passed on ${previous.head})`;
-      } else if (previous?.result === "failed")
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after failed attempt ${previous.attempt})`;
-      else if (previous)
-        attemptNote = ` (coordinator check attempt ${check.attempt}, after attempt ${previous.attempt} ${previous.result} on ${previous.head})`;
-      else attemptNote = ` (coordinator check attempt ${check.attempt})`;
-    }
+  if (check)
     lines.push(
-      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head}${attemptNote}`
+      `- Checks ${check.result === "passed" ? "passed" : check.result} for commit ${check.head} (${checkAttemptNote(state, check)})`
     );
-  } else lines.push("- Checks were not run.");
+  else lines.push("- Checks were not run.");
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const {
@@ -152,6 +127,33 @@ export function appendVerifiedFacts(
     lines.push(
       `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`
     );
+}
+
+/** How the last check attempt relates to the attempt before it, for the "Checks" line. */
+function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
+  const previous =
+    check.attempt > 1
+      ? [...(state.checkAttempts ?? [])]
+          .reverse()
+          .find((attempt) => attempt.attempt === check.attempt - 1)
+      : undefined;
+  const attemptText = `coordinator check attempt ${check.attempt}`;
+  if (!previous) return attemptText;
+  if (previous.result === "passed" && previous.head !== check.head) {
+    const reviewCommit = state.reviewedHeads?.some(
+      (review) =>
+        review.head === previous.head &&
+        review.resultHead === check.head &&
+        review.head !== review.resultHead
+    );
+    const reason = reviewCommit
+      ? "re-checked after review commit"
+      : "re-checked";
+    return `${reason}; attempt ${previous.attempt} passed on ${previous.head}`;
+  }
+  if (previous.result === "failed")
+    return `${attemptText}, after failed attempt ${previous.attempt}`;
+  return `${attemptText}, after attempt ${previous.attempt} ${previous.result} on ${previous.head}`;
 }
 
 // What follows a commit of a phase that did not complete, by the phase's recorded status.

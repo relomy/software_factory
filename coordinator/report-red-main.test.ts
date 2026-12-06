@@ -23,7 +23,7 @@ function checksState(
     status: "checks-failed",
     startingCommit: START,
     currentHead: HEAD,
-    checkAttempts: [{ head: HEAD, result: "failed", attribution }],
+    checkAttempts: [{ attempt: 1, head: HEAD, result: "failed", attribution }],
     baselineChecks,
     history: [],
   };

@@ -13,11 +13,17 @@ test("contradictory model counts remain unverified beside the recorded passing c
     taskId: "truthful-report",
     status: "human-review",
     implementationReport: { summary },
-    checkAttempts: [{ result: "passed", head: NEXT }],
+    checkAttempts: [{ attempt: 1, result: "passed", head: NEXT }],
   } as RunReportState);
   const label = "Implementation summary (model-reported, unverified)";
   assert.ok(body.includes(`${label}\n\n${summary}`));
-  assert.ok(body.split("\n").includes(`- Checks passed for commit ${NEXT}`));
+  assert.ok(
+    body
+      .split("\n")
+      .includes(
+        `- Checks passed for commit ${NEXT} (coordinator check attempt 1)`
+      )
+  );
 });
 
 test("later passing check attempt explains a re-check after a passing attempt", () => {
@@ -129,6 +135,7 @@ function unknownState(
     currentHead: "3".repeat(40),
     checkAttempts: [
       {
+        attempt: 1,
         head: "3".repeat(40),
         result: "failed",
         attribution: [
