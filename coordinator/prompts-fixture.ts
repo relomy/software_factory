@@ -3,7 +3,7 @@
 import {
   buildPhasePrompt as build,
   capturePromptEvidence as capture,
-} from "./prompts.mjs";
+} from "./prompts.ts";
 
 export const task = {
   id: "prompt-test",
@@ -30,7 +30,12 @@ export async function buildPhasePrompt(
   promptContext: unknown,
   checks: string[]
 ): Promise<BuiltPrompt> {
-  return build(phase, promptTask, promptContext, checks);
+  return build(
+    phase,
+    promptTask as Parameters<typeof build>[1],
+    promptContext as Parameters<typeof build>[2],
+    checks
+  );
 }
 
 // `capturePromptEvidence` is untyped JavaScript whose evidence forms hold untyped fields; this view reads each
@@ -40,5 +45,5 @@ export async function capturePromptEvidence(options: {
   sessionId: string | undefined;
   findSession: (id: string) => Promise<{ path: string | undefined }>;
 }): Promise<Record<string, unknown>> {
-  return capture(options);
+  return capture(options as Parameters<typeof capture>[0]);
 }

@@ -6,7 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import test from "node:test";
-import { outcomeOf } from "./activity-fixtures.mjs";
+import { outcomeOf } from "./activity-fixtures.ts";
 import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { runSummary } from "./activity-record-fixtures.ts";
 import { text } from "./shape-parsers.ts";

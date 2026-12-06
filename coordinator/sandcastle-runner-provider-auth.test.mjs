@@ -5,7 +5,7 @@ import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
-import { nativeSandboxOptions } from "./native-sandbox-options.mjs";
+import { nativeSandboxOptions } from "./native-sandbox-options.ts";
 import {
   nativeFixture,
   nativeRunner,

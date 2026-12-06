@@ -6,7 +6,7 @@ import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { main } from "./cli.ts";
 import { runTask, loadTask } from "./engine.ts";
-import { FixturePhaseRunner } from "./fixture-runner.mjs";
+import { FixturePhaseRunner } from "./fixture-runner.ts";
 const root = process.cwd();
 test("run --task fixture exits with its review question and saves no readiness mode", async () => {
   const directory = await mkdtemp(join(tmpdir(), "retirement-cli-fixture-"));

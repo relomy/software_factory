@@ -14,7 +14,7 @@ import {
   outcomeOf,
   scenario,
   taskNamed,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 
 export const LABEL = "agent:in-progress";
 export const never = (): Promise<never> => new Promise(() => {});

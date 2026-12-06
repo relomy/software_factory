@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "./cli.ts";
-import { fakeTracker } from "./activity-fixtures.mjs";
+import { fakeTracker } from "./activity-fixtures.ts";
 import { report } from "./fixtures/explore.mjs";
 import {
   createScratchRepo,

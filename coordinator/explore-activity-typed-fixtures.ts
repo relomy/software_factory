@@ -4,7 +4,7 @@ import type { runExploreCommand } from "./explore.ts";
 import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 import { withExploreFixture as untypedWithExploreFixture } from "./explore-activity-fixtures.mjs";
 
 type Operation = "read" | "add" | "remove";

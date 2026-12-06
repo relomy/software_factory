@@ -4,7 +4,7 @@
 import {
   savedCommitCommands,
   unreadableReviewNote,
-} from "../ended-run-text.mjs";
+} from "../ended-run-text.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
 
 /** An unusable `<factory-result>`, as the engine recorded it: the error, every raw block and each turn's evidence. */

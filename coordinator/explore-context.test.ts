@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { exploreFixture, linkedContext } from "./explore-fixtures.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 import { text } from "./shape-parsers.ts";
 
 // `buildPhasePrompt` is untyped JavaScript that builds `arguments` as `{}`; this is the shape the test reads.
@@ -47,7 +47,7 @@ test("Explore reads first-hop references from the full discussion and discloses 
   assert.deepEqual((await f.saved()).linkedContext, context);
   const prompt: BuiltPrompt = await buildPhasePrompt(
     "exploration",
-    f.tasks[0],
+    f.tasks[0]!,
     {},
     []
   );

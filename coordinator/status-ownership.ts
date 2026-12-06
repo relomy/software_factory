@@ -1,3 +1,29 @@
+interface OwnershipLease {
+  taskId?: string;
+  pid?: number;
+  acquiredAt?: string;
+}
+
+interface OwnershipStart {
+  pid?: number;
+  at?: string;
+}
+
+interface OwnershipObservation {
+  exists?: boolean | null;
+  startedAt?: string | null;
+}
+
+interface OwnershipFacts {
+  taskId?: string;
+  runId?: string;
+  start?: OwnershipStart | null;
+  selected: { event?: string }[];
+  lease?: OwnershipLease | null;
+  status?: string;
+  observe: (pid: number) => Promise<OwnershipObservation | null | undefined>;
+}
+
 export async function assessOwnership({
   taskId,
   runId,
@@ -6,23 +32,23 @@ export async function assessOwnership({
   lease,
   status,
   observe,
-}) {
+}: OwnershipFacts) {
   let confidence = "unknown";
-  const reasons = [];
+  const reasons: string[] = [];
   if (!runId) reasons.push("Latest execution cannot be uniquely correlated");
   if (!start)
     reasons.push("Correlated process start evidence is missing or ambiguous");
   if (!lease || lease.taskId !== taskId)
     reasons.push("Matching lease is unavailable");
   if (start && lease?.taskId === taskId) {
-    if (start.pid !== lease.pid) {
+    if (start.pid !== lease!.pid) {
       confidence = "contradictory";
       reasons.push("Lease and diagnostics identify different processes");
-    } else if (Number.isInteger(lease.pid) && lease.pid > 0) {
-      const observation = await observe(lease.pid);
+    } else if (Number.isInteger(lease!.pid) && lease!.pid! > 0) {
+      const observation = await observe(lease!.pid!);
       const processStart = Date.parse(observation?.startedAt ?? "");
       const eventStart = Date.parse(start.at ?? "");
-      const leaseTime = Date.parse(lease.acquiredAt ?? "");
+      const leaseTime = Date.parse(lease!.acquiredAt ?? "");
       if (observation?.exists !== true)
         reasons.push(
           observation?.exists === false
@@ -46,7 +72,7 @@ export async function assessOwnership({
   }
   if (
     selected.some((record) =>
-      ["run-ended", "process-exit"].includes(record.event)
+      ["run-ended", "process-exit"].includes(record.event!)
     ) &&
     status === "running"
   ) {

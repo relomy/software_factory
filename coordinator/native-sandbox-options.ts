@@ -6,6 +6,28 @@ import { join, resolve } from "node:path";
 import { diffBaseEnv } from "./diff-base.ts";
 import { containsPath } from "./run-repository.ts";
 
+// A host path made visible inside the sandbox at `sandboxPath`; read-only when `readonly` is set.
+interface SandboxMount {
+  hostPath: string;
+  sandboxPath: string;
+  readonly?: boolean;
+}
+
+// What one sandbox's options are built from: the run's directories, the source checkout's guarded mounts and env.
+interface NativeSandboxFacts {
+  codexHome?: string;
+  cacheDirectory: string;
+  runtimeDirectory: string;
+  hostTemp?: boolean;
+  workspaceMetadataPaths?: string[];
+  xcrunCachePath?: string;
+  sourceGitMounts?: SandboxMount[];
+  sourceGitEnv?: Record<string, string>;
+  originalSourcePath?: string;
+  originalSourceCommonDirectory?: string;
+  diffBase?: string;
+}
+
 // The per-user Darwin temp directory, where xcrun keeps its cache; "/nonexistent" off macOS so nothing is found.
 export function hostDarwinTempDirectory() {
   try {
@@ -17,8 +39,8 @@ export function hostDarwinTempDirectory() {
   }
 }
 
-export async function existingFiles(directory, names) {
-  const found = [];
+export async function existingFiles(directory: string, names: string[]) {
+  const found: string[] = [];
   for (const name of names) {
     const path = join(directory, name);
     if (
@@ -36,7 +58,7 @@ export async function existingFiles(directory, names) {
 // pnpm 12 takes its store lock files under XDG_RUNTIME_DIR when it is an owner-only directory, else under /tmp,
 // which ADR 0004 denies to every sandbox but checks. A private directory inside the already-writable runtime mount
 // keeps /tmp denied and adds no mount.
-export function xdgRuntimeDirectory(runtimeDirectory) {
+export function xdgRuntimeDirectory(runtimeDirectory: string) {
   return join(runtimeDirectory, "xdg-runtime");
 }
 
@@ -52,8 +74,11 @@ export function nativeSandboxOptions({
   originalSourcePath,
   originalSourceCommonDirectory,
   diffBase = "",
-}) {
-  const options = {
+}: NativeSandboxFacts) {
+  const options: {
+    env: Record<string, string>;
+    mounts: SandboxMount[];
+  } = {
     env: {
       ...sourceGitEnv,
       // The run's diff base, one constant per run, so every scope gets the same value; unset when the run has none.
@@ -100,7 +125,7 @@ export function nativeSandboxOptions({
         !mount.readonly &&
         [originalSourcePath, originalSourceCommonDirectory]
           .filter(Boolean)
-          .some((source) => containsPath(path, source))
+          .some((source) => containsPath(path, source!))
       )
         throw new Error(
           `Sandbox write grant includes original source: ${path}`

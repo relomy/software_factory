@@ -4,7 +4,7 @@
 import {
   fakeTracker as untypedFakeTracker,
   operations as untypedOperations,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 import { withCanonical as untypedWithCanonical } from "./activity-repair-fixtures.mjs";
 
 type Operation = "read" | "add" | "remove";

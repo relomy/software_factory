@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { codexActions } from "./codex-actions.mjs";
+import { codexActions } from "./codex-actions.ts";
 import {
   call,
   completed,
@@ -12,8 +12,10 @@ import {
   withItem,
 } from "./codex-actions-fixtures.ts";
 
-const read = (records, window = { start, end }) =>
-  codexActions(records, window);
+const read = (
+  records: Parameters<typeof codexActions>[0],
+  window = { start, end }
+) => codexActions(records, window);
 
 test("a matched Codex command exports its reviewed name and observed result interval", () => {
   assert.deepEqual(
@@ -46,10 +48,10 @@ test("ambiguous completion never supplies command identity or exit code", () => 
     record(completed, 11, "event_msg"),
     record(output, 15),
   ]);
-  assert.equal(actions[0].action, "unknown");
-  assert.equal(actions[0].outcome, "unknown");
-  assert.equal(actions[0].exitCode, undefined);
-  assert.equal(actions[0].timing, "call-to-result");
+  assert.equal(actions[0]!.action, "unknown");
+  assert.equal(actions[0]!.outcome, "unknown");
+  assert.equal(actions[0]!.exitCode, undefined);
+  assert.equal(actions[0]!.timing, "call-to-result");
 });
 
 test("a continuation window excludes prior calls and leaves missing results unknown", () => {
@@ -59,10 +61,10 @@ test("a continuation window excludes prior calls and leaves missing results unkn
     record(call, 5),
   ]);
   assert.equal(actions.length, 1);
-  assert.equal(actions[0].sequence, 1);
-  assert.equal(actions[0].outcome, "unknown");
-  assert.equal(actions[0].timing, "unknown");
-  assert.equal(actions[0].end, actions[0].start);
+  assert.equal(actions[0]!.sequence, 1);
+  assert.equal(actions[0]!.outcome, "unknown");
+  assert.equal(actions[0]!.timing, "unknown");
+  assert.equal(actions[0]!.end, actions[0]!.start);
 });
 
 for (const [name, changes] of [
@@ -88,12 +90,12 @@ for (const [name, changes] of [
   test(`${name} leaves the action unverified`, () => {
     const { actions } = read([
       record(call, 5),
-      record(withItem(changes), 10, "event_msg"),
+      record(withItem(changes as Record<string, unknown>), 10, "event_msg"),
       record(output, 15),
     ]);
-    assert.equal(actions[0].action, "unknown");
-    assert.equal(actions[0].outcome, "unknown");
-    assert.equal(actions[0].exitCode, undefined);
+    assert.equal(actions[0]!.action, "unknown");
+    assert.equal(actions[0]!.outcome, "unknown");
+    assert.equal(actions[0]!.exitCode, undefined);
   });
 
 test("a call without an output is never verified even with a completion", () => {
@@ -101,8 +103,8 @@ test("a call without an output is never verified even with a completion", () => 
     record(call, 5),
     record(completed, 10, "event_msg"),
   ]);
-  assert.equal(actions[0].outcome, "unknown");
-  assert.equal(actions[0].timing, "unknown");
+  assert.equal(actions[0]!.outcome, "unknown");
+  assert.equal(actions[0]!.timing, "unknown");
 });
 
 test("a failed command keeps its exit code and a single-quoted call form still matches", () => {
@@ -117,16 +119,16 @@ test("a failed command keeps its exit code and a single-quoted call form still m
     record(withItem({ status: "failed", exit_code: 2 }), 10, "event_msg"),
     record(output, 15),
   ]);
-  assert.equal(actions[0].action, "acceptance-check");
-  assert.equal(actions[0].outcome, "failed");
-  assert.equal(actions[0].exitCode, 2);
+  assert.equal(actions[0]!.action, "acceptance-check");
+  assert.equal(actions[0]!.outcome, "failed");
+  assert.equal(actions[0]!.exitCode, 2);
 });
 
 test("a verified command with no reviewed name keeps its outcome but exports no name", () => {
   const { actions } = read(exchange("c1", "echo private-argument", 5));
-  assert.equal(actions[0].action, "unknown");
-  assert.equal(actions[0].outcome, "completed");
-  assert.equal(actions[0].exitCode, 0);
+  assert.equal(actions[0]!.action, "unknown");
+  assert.equal(actions[0]!.outcome, "completed");
+  assert.equal(actions[0]!.exitCode, 0);
 });
 
 test("repeated reviewed commands are each sequenced without implying a retry", () => {
@@ -153,8 +155,8 @@ test("a repeated call ID makes the first action unknown and adds no action", () 
     record(output, 15),
   ]);
   assert.equal(actions.length, 1);
-  assert.equal(actions[0].action, "unknown");
-  assert.equal(actions[0].outcome, "unknown");
+  assert.equal(actions[0]!.action, "unknown");
+  assert.equal(actions[0]!.outcome, "unknown");
   assert.equal(partial, false);
 });
 
@@ -165,11 +167,11 @@ test("a repeated output for one call ID makes the action unknown", () => {
     record(output, 15),
     record(output, 16),
   ]);
-  assert.equal(actions[0].outcome, "unknown");
+  assert.equal(actions[0]!.outcome, "unknown");
 });
 
 test("exec calls beyond the 32-action cap are dropped and the turn is partial", () => {
-  const records = [];
+  const records: ReturnType<typeof record>[] = [];
   for (let index = 0; index < 40; index++)
     records.push(...exchange(`call-${index}`, "npm test", 2 + index * 10));
   const { actions, partial } = read(records);
@@ -182,7 +184,7 @@ test("exec calls beyond the 32-action cap are dropped and the turn is partial", 
 });
 
 test("exactly 32 exec calls fit without marking the turn partial", () => {
-  const records = [];
+  const records: ReturnType<typeof record>[] = [];
   for (let index = 0; index < 32; index++)
     records.push(...exchange(`call-${index}`, "npm test", 2 + index * 10));
   const { actions, partial } = read(records);

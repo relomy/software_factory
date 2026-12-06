@@ -2,6 +2,44 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The task a prompt is built for, and the phase context it reads: only the fields the templates use.
+interface PromptTask {
+  id: string;
+  title?: string | null;
+  request?: string | null;
+  input: {
+    issue?: unknown;
+    linkedContext?: unknown;
+    head?: string;
+    comments?: unknown[];
+  };
+}
+
+interface PromptContext {
+  draftDirectory?: string;
+  evidenceDirectory?: string;
+  reviewBase?: string;
+  startingCommit?: string;
+  currentHead?: string;
+  discussion?: unknown[];
+  findings?: unknown[];
+  pullRequest?: { title?: string; body?: string };
+  browserValidation?: string;
+}
+
+type PromptArguments = Record<string, string | null | undefined>;
+
+// A prompt as `buildPhasePrompt` returns it: the template file, its text and the arguments it references.
+interface BuiltPrompt {
+  phase: string;
+  promptFile: string;
+  template: string;
+  arguments: PromptArguments;
+}
+
+// Finds the provider's native session record for a session id.
+type SessionFinder = (sessionId: string) => Promise<unknown>;
+
 const PROMPT_DIRECTORY = join(
   dirname(fileURLToPath(import.meta.url)),
   "prompts"
@@ -20,10 +58,15 @@ const PHASES = new Set([
 // Phase prompts are Sandcastle native prompt files. The runner hands `promptFile` and `promptArgs`
 // to Sandcastle, which substitutes {{name}} once and never expands or executes argument text
 // (validated model-free in native-templating.test.ts). Only arguments the template references are passed.
-export async function buildPhasePrompt(phase, task, context, checks) {
+export async function buildPhasePrompt(
+  phase: string,
+  task: PromptTask,
+  context: PromptContext,
+  checks?: string[] | null
+) {
   if (!PHASES.has(phase))
     throw new Error(`No prompt template for phase ${phase}`);
-  const available = {
+  const available: PromptArguments = {
     taskId: task.id,
     draftDirectory: context.draftDirectory ?? "",
     evidenceDirectory: context.evidenceDirectory ?? "",
@@ -61,9 +104,9 @@ export async function buildPhasePrompt(phase, task, context, checks) {
   const promptFile = join(PROMPT_DIRECTORY, `${phase}.md`);
   const template = await readFile(promptFile, "utf8");
   const referenced = new Set(
-    [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1])
+    [...template.matchAll(/\{\{\s*(\w+)\s*\}\}/gu)].map((match) => match[1]!)
   );
-  const args = {};
+  const args: PromptArguments = {};
   for (const key of referenced) {
     if (!Object.hasOwn(available, key))
       throw new Error(`Prompt template references unknown argument ${key}`);
@@ -72,13 +115,24 @@ export async function buildPhasePrompt(phase, task, context, checks) {
   return { phase, promptFile, template, arguments: args };
 }
 
-function nativeUserInputs(jsonl) {
-  const texts = [];
+// One line of a provider session record: a message, or a wrapper that carries it as `message` or `payload`.
+interface SessionMessage {
+  role?: string;
+  content?: string | { text?: unknown }[];
+}
+
+interface SessionEntry extends SessionMessage {
+  message?: SessionMessage;
+  payload?: SessionMessage;
+}
+
+function nativeUserInputs(jsonl: string) {
+  const texts: string[] = [];
   for (const line of jsonl.split("\n")) {
     if (!line.trim()) continue;
-    let entry;
+    let entry: SessionEntry | null | undefined;
     try {
-      entry = JSON.parse(line);
+      entry = JSON.parse(line) as SessionEntry | null;
     } catch {
       continue;
     }
@@ -97,8 +151,16 @@ function nativeUserInputs(jsonl) {
 
 // Prefer the native provider session record when it is attributable through the session id and its user
 // input contains the verbatim request; otherwise retain the template and verbatim arguments and say so.
-export async function capturePromptEvidence({ built, sessionId, findSession }) {
-  const fallback = (reason) => ({
+export async function capturePromptEvidence({
+  built,
+  sessionId,
+  findSession,
+}: {
+  built: BuiltPrompt;
+  sessionId?: string | null;
+  findSession: SessionFinder;
+}) {
+  const fallback = (reason: string) => ({
     form: "template-and-arguments",
     template: built.template,
     arguments: built.arguments,
@@ -106,9 +168,9 @@ export async function capturePromptEvidence({ built, sessionId, findSession }) {
   });
   if (!sessionId)
     return fallback("no provider session id was returned for this attempt");
-  let found;
+  let found: { path?: string } | null | undefined;
   try {
-    found = await findSession(sessionId);
+    found = (await findSession(sessionId)) as typeof found;
   } catch (error) {
     return fallback(
       `native session lookup failed: ${error instanceof Error ? error.message : String(error)}`
@@ -141,6 +203,6 @@ export async function capturePromptEvidence({ built, sessionId, findSession }) {
   };
 }
 
-export function unavailablePromptEvidence(reason) {
+export function unavailablePromptEvidence(reason: string) {
   return { form: "unavailable", reason };
 }

@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTask } from "./engine.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 import { resolveReviewComparison } from "./review-comparison.ts";
 import { createGitPublisher, runMarker } from "./publication.ts";
 import {

@@ -1,6 +1,43 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 
+// A Codex rollout record, as far as the action reader looks at it.
+interface CodexItem {
+  type?: string;
+  command?: unknown[];
+  source?: string;
+  status?: string;
+  exit_code?: number;
+}
+
+interface CodexPayload {
+  type?: string;
+  name?: string;
+  call_id?: string;
+  input?: string;
+  item?: CodexItem;
+}
+
+interface CodexRecord {
+  timestamp?: string;
+  type?: string;
+  payload?: CodexPayload;
+}
+
+interface CodexWindow {
+  start: string;
+  end: string;
+}
+
+// An `exec` call in the window, with the completion and the output matched to it so far.
+interface PendingCall {
+  call: CodexPayload;
+  at: string | undefined;
+  completions: CodexItem[];
+  output?: string;
+  ambiguous?: boolean;
+}
+
 const maxBytes = 4 * 1024 * 1024;
 const maxActions = 32;
 export const codexActionNames = [
@@ -21,7 +58,7 @@ const commands = new Map([
 ]);
 
 // Reads at most the last 4 MiB, skipping lines that are not JSON. Either shortfall makes the result partial.
-export async function readCodexActions(path, window) {
+export async function readCodexActions(path: string, window: CodexWindow) {
   let file;
   try {
     file = await open(
@@ -37,17 +74,17 @@ export async function readCodexActions(path, window) {
     // A tail window begins inside a line that cannot be parsed.
     if (position > 0) lines.shift();
     let skipped = false;
-    const records = [];
+    const records: CodexRecord[] = [];
     for (const line of lines) {
       if (!line.trim()) continue;
       try {
-        records.push(JSON.parse(line));
+        records.push(JSON.parse(line) as CodexRecord);
       } catch {
         skipped = true;
       }
     }
     const reaches =
-      Date.parse(records[0]?.timestamp) <= Date.parse(window.start);
+      Date.parse(records[0]?.timestamp as string) <= Date.parse(window.start);
     const result = codexActions(records, window);
     return {
       actions: result.actions,
@@ -60,15 +97,15 @@ export async function readCodexActions(path, window) {
   }
 }
 
-export function codexActions(records, window) {
+export function codexActions(records: CodexRecord[], window: CodexWindow) {
   const start = Date.parse(window.start);
   const end = Date.parse(window.end);
-  const calls = new Map();
-  let current;
+  const calls = new Map<string, PendingCall>();
+  let current: PendingCall | undefined;
   // Set when a tool call in the window is not reported: over the cap, not exec, or without a usable call ID.
   let partial = false;
   for (const record of records) {
-    const at = Date.parse(record?.timestamp);
+    const at = Date.parse(record?.timestamp as string);
     if (!Number.isFinite(at) || at < start || at > end) continue;
     const payload = record.payload;
     if (
@@ -82,7 +119,7 @@ export function codexActions(records, window) {
         continue;
       }
       if (calls.has(payload.call_id)) {
-        calls.get(payload.call_id).ambiguous = true;
+        calls.get(payload.call_id)!.ambiguous = true;
         continue;
       }
       if (calls.size >= maxActions) {
@@ -104,10 +141,10 @@ export function codexActions(records, window) {
       record.type === "response_item" &&
       payload?.type === "custom_tool_call_output"
     ) {
-      const match = calls.get(payload.call_id);
+      const match = calls.get(payload.call_id!);
       if (!match) continue;
-      if (match.output || at < Date.parse(match.at)) match.ambiguous = true;
-      else match.output = record.timestamp;
+      if (match.output || at < Date.parse(match.at!)) match.ambiguous = true;
+      else match.output = record.timestamp!;
     }
   }
   const actions = Array.from(calls.values(), (entry, index) => {
@@ -124,10 +161,10 @@ export function codexActions(records, window) {
       (entry.call.input.includes(JSON.stringify(command)) ||
         (!command.includes("'") &&
           entry.call.input.includes("'" + command + "'"))) &&
-      ["completed", "failed"].includes(item.status) &&
+      ["completed", "failed"].includes(item.status!) &&
       Number.isInteger(item.exit_code) &&
-      item.exit_code >= 0 &&
-      item.exit_code <= 255;
+      item.exit_code! >= 0 &&
+      item.exit_code! <= 255;
     return {
       sequence: index + 1,
       action: verified ? (commands.get(command) ?? "unknown") : "unknown",

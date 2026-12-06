@@ -7,6 +7,18 @@ import { spawnSync } from "node:child_process";
 
 import { main } from "./cli.ts";
 
+// The fields of the `status --json` report these tests read.
+interface StatusOutput {
+  tasks: {
+    runId?: string;
+    group: string;
+    ownership: { confidence: string };
+    activity: { at: string };
+    reasons: string[];
+    errors: unknown[];
+  }[];
+}
+
 test("correlates ownership to the selected run and preserves contradictory evidence", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
   try {
@@ -52,9 +64,9 @@ test("correlates ownership to the selected run and preserves contradictory evide
         }),
       ].join("\n")
     );
-    const output = [];
+    const output: string[] = [];
     const original = console.log;
-    console.log = (line) => output.push(line);
+    console.log = (line: string) => output.push(line);
     try {
       assert.equal(
         await main(["status", "--state-dir", directory, "--json"], {
@@ -65,13 +77,14 @@ test("correlates ownership to the selected run and preserves contradictory evide
         }),
         0
       );
-      const task = JSON.parse(output.pop()).tasks[0];
+      const task = (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!;
       assert.equal(task.runId, "new");
       assert.equal(task.group, "Potentially in flight");
       assert.equal(task.ownership.confidence, "corroborated");
       assert.equal(task.activity.at, "2026-01-01T00:00:02Z");
       assert.equal(
         await main(["status", "--state-dir", directory, "--json"], {
+          // @ts-expect-error TS2322: an existence the probe cannot confirm, with a start time, on purpose
           observeProcess: () => ({
             exists: null,
             startedAt: "2026-01-01T00:00:00Z",
@@ -79,7 +92,7 @@ test("correlates ownership to the selected run and preserves contradictory evide
         }),
         0
       );
-      const unobserved = JSON.parse(output.pop()).tasks[0];
+      const unobserved = (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!;
       assert.equal(unobserved.group, "Needs attention");
       assert.equal(unobserved.ownership.confidence, "unknown");
       assert.equal(
@@ -91,8 +104,8 @@ test("correlates ownership to the selected run and preserves contradictory evide
         }),
         0
       );
-      const raw = output.pop();
-      const reused = JSON.parse(raw).tasks[0];
+      const raw = output.pop()!;
+      const reused = (JSON.parse(raw) as StatusOutput).tasks[0]!;
       assert.equal(reused.group, "Needs attention");
       assert.equal(reused.ownership.confidence, "contradictory");
       assert.doesNotMatch(raw, /secret-token/);
@@ -125,7 +138,8 @@ test("correlates ownership to the selected run and preserves contradictory evide
         0
       );
       assert.equal(
-        JSON.parse(output.pop()).tasks[0].ownership.confidence,
+        (JSON.parse(output.pop()!) as StatusOutput).tasks[0]!.ownership
+          .confidence,
         "contradictory"
       );
     } finally {
@@ -160,14 +174,14 @@ test("partial diagnostics retain valid activity and lease errors mark affected t
       { encoding: "utf8" }
     );
     assert.equal(result.status, 1);
-    const output = JSON.parse(result.stdout);
-    assert.equal(output.tasks[0].activity.at, "2026-01-01T00:00:00Z");
-    assert.equal(output.tasks[0].group, "Needs attention");
+    const output = JSON.parse(result.stdout) as StatusOutput;
+    assert.equal(output.tasks[0]!.activity.at, "2026-01-01T00:00:00Z");
+    assert.equal(output.tasks[0]!.group, "Needs attention");
     assert.match(
-      output.tasks[0].reasons.join("; "),
+      output.tasks[0]!.reasons.join("; "),
       /Inspection is incomplete/
     );
-    assert.equal(output.tasks[0].errors.length, 2);
+    assert.equal(output.tasks[0]!.errors.length, 2);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

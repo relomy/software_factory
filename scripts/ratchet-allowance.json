@@ -9,9 +9,6 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 2
   },
-  "coordinator/activity-fixtures.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/activity-process-fixture.ts": {
     "typescript(no-unsafe-return)": 1
   },
@@ -102,19 +99,10 @@
   "coordinator/codex-actions-file.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/codex-actions.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/codex-actions.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/continuation-seatbelt.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/direct-run.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/ended-run-text.mjs": {
     "typescript-only": 1
   },
   "coordinator/engine-failure-evidence.test.ts": {
@@ -147,9 +135,6 @@
     "typescript-only": 1
   },
   "coordinator/engine-run-records.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-run-repository-fixtures.mjs": {
     "typescript-only": 1
   },
   "coordinator/engine-run-repository-publication.test.mjs": {
@@ -197,9 +182,6 @@
     "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
-  "coordinator/fixture-runner.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/fixtures/barrier-process.mjs": {
     "typescript-only": 1
   },
@@ -230,9 +212,6 @@
   "coordinator/model-failure-surfaces.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/native-sandbox-options.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/observation-detail.mjs": {
     "typescript-only": 1
   },
@@ -255,9 +234,6 @@
     "typescript-only": 1
   },
   "coordinator/phase-observations.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/prompts.mjs": {
     "typescript-only": 1
   },
   "coordinator/readiness-retirement.test.mjs": {
@@ -401,12 +377,6 @@
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/status-inspection.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/status-ownership.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/status-ownership.test.mjs": {
     "typescript-only": 1
   },
   "coordinator/status.mjs": {

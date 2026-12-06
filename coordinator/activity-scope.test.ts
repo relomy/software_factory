@@ -5,7 +5,7 @@ import { chmod, mkdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.ts";
-import { SOURCE } from "./activity-fixtures.mjs";
+import { SOURCE } from "./activity-fixtures.ts";
 import { fakeTracker, operations } from "./activity-typed-fixtures.ts";
 import { savedRecord } from "./activity-record-fixtures.ts";
 // Which runs the engine manages: alternate and aliased state directories, skips, runs without a request, and

@@ -12,7 +12,7 @@ import {
   fakeTracker,
   scenario,
   taskNamed,
-} from "./activity-fixtures.mjs";
+} from "./activity-fixtures.ts";
 
 async function withState(body) {
   const root = await mkdtemp(join(tmpdir(), "factory-admission-"));

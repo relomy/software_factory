@@ -27,7 +27,7 @@ conditional prose.
 - Added `prTitle` and `prBody` to successful implementation results, with the pinned `/pr` template as `{{prTemplate}}`. The title must be one line and follow the source repository's own title or commit-subject convention; it is not validated against this coordinator repo's format. Missing or malformed PR text ends the run `needs-human` with the `invalid-pr-text` reason kind before creating a draft; it is a mechanical error in the model's own text, not a question. The `implemented` example in "Done" carries both fields, and `sandcastle-runner-prompt-examples.test.mjs` runs each phase prompt's result example through the real runner and the engine, so an example the engine would reject fails a test.
 - Commit message: PRD reference dropped.
 - Dropped "Pull in the parent PRD".
-- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.mjs`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
+- Step 6 "Close" kept in place; `{{CLOSE_TASK_COMMAND}}` is replaced by `{{closeStep}}`, defined once as `CLOSE_STEP` in `prompts.ts`: record the summary in the `<factory-result>` block; the coordinator posts the issue report and closes via PR merge. No push, merge, issue comments or closing by the agent.
 - Blocked rule: report the blocker in the result instead of commenting on the issue.
 - "Done" `<promise>COMPLETE</promise>` replaced by one `<factory-result>` JSON block
   (`implemented` with summary/choices, `blocked` with blocker, or `question` with questions and an optional blocker).

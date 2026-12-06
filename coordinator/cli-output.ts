@@ -5,7 +5,7 @@ import {
   quote,
   savedCommitCommands,
   unreadableReviewNote,
-} from "./ended-run-text.mjs";
+} from "./ended-run-text.ts";
 import { describeSandboxHooks } from "./sandbox-hooks.mjs";
 import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";

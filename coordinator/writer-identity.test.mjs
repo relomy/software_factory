@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
-import { buildPhasePrompt } from "./prompts.mjs";
+import { buildPhasePrompt } from "./prompts.ts";
 import { buildRunReport, createIssueReporter } from "./report.ts";
 import { createProductionPublication } from "./publication.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";

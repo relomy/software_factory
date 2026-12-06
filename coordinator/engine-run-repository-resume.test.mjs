@@ -9,7 +9,7 @@ import {
   resumeInterrupted,
   savedFailedRun,
   withEnvironment,
-} from "./engine-run-repository-fixtures.mjs";
+} from "./engine-run-repository-fixtures.ts";
 
 test("a run left running after its implementation result is recovered at checks, adopting a commit the state never recorded", () =>
   withEnvironment(async (environment) => {

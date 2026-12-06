@@ -11,7 +11,7 @@ import {
   existingFiles,
   hostDarwinTempDirectory,
   nativeSandboxOptions,
-} from "../native-sandbox-options.mjs";
+} from "../native-sandbox-options.ts";
 import { observeSetup } from "../phase-observations.mjs";
 import type { PhaseContext } from "../run-task-types.ts";
 import { openTaskSandboxes } from "../task-sandboxes.mjs";

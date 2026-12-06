@@ -1,4 +1,4 @@
-import { readCodexActions } from "./codex-actions.mjs";
+import { readCodexActions } from "./codex-actions.ts";
 
 const now = () => new Date().toISOString();
 
