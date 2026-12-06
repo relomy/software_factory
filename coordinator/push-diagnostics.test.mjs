@@ -213,6 +213,23 @@ test("a failed push whose hook passed leaves no output tail file", () =>
     }
   ));
 
+test("a rejected push retains redacted bounded Git stderr", () =>
+  pushFixture(
+    {
+      prePush: nodeHook("", 0),
+      preReceive: `#!/bin/sh\necho 'remote: rejected ${TOKEN} https://user:password@example.invalid/path' >&2\nexit 1\n`,
+    },
+    async ({ push }) => {
+      const error = await failure(push());
+      const output = await readFile(error.stderrOutputPath, "utf8");
+      assert.ok(Buffer.byteLength(output) <= 8192);
+      assert.match(output, /remote: rejected/u);
+      assert.ok(!output.includes(TOKEN));
+      assert.ok(!output.includes("user:password@"));
+      assert.match(output, /https:\/\/\[REDACTED\]@example\.invalid/u);
+    }
+  ));
+
 test("token prefixes are redacted in any letter case", () =>
   pushFixture(
     {

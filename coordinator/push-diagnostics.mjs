@@ -16,6 +16,7 @@ import { gitChildEnv } from "./git-env.ts";
 import {
   createOutputTail,
   failureReason,
+  writePrivateOutputTail,
   writeHookOutputTail,
 } from "./push-output.ts";
 
@@ -91,6 +92,7 @@ export async function runObservedPush({
     let wire = "";
     let oversized = false;
     const outputTail = createOutputTail();
+    const stderrTail = createOutputTail();
     const result = await new Promise((resolveResult) => {
       const child = spawn("git", args, {
         cwd,
@@ -98,7 +100,10 @@ export async function runObservedPush({
         stdio: ["ignore", "pipe", "pipe", "pipe"],
       });
       child.stdout.on("data", outputTail.retain);
-      child.stderr.on("data", outputTail.retain);
+      child.stderr.on("data", (chunk) => {
+        outputTail.retain(chunk);
+        stderrTail.retain(chunk);
+      });
       child.stdio[3].on("data", (chunk) => {
         if (oversized) return;
         if (wire.length + chunk.length > 128) {
@@ -141,11 +146,17 @@ export async function runObservedPush({
             outputTail.redacted(env)
           )
         : undefined;
+      const stderrOutputPath = await writePrivateOutputTail(
+        diagnosticsDirectory,
+        "push-output-tail.log",
+        stderrTail.redacted(env)
+      );
       throw Object.assign(new Error("Git push failed"), {
         code: result.code,
         signal: result.signal,
         prePush,
         hookOutputPath,
+        stderrOutputPath,
         reason: hookFailed ? "hook failure" : failureReason(outputTail.text()),
       });
     }
@@ -162,6 +173,7 @@ export async function runObservedPush({
       code,
       prePush,
       hookOutputPath: error.hookOutputPath,
+      stderrOutputPath: error.stderrOutputPath,
       reason: error.reason,
     });
   } finally {
