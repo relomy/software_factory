@@ -8,7 +8,7 @@ A behaviour change starts red: the new test fails, for the reason the change fix
 
 The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red: set the production files aside, run the new tests, paste that run, then put the files back.
 
-The `tdd` skill is the procedure (one slice per cycle, seams, what makes a test worth keeping). Where it is not installed, this section is the whole rule.
+The `tdd` skill is the procedure.
 
 ## Unit runner
 
