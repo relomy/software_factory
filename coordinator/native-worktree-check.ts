@@ -16,7 +16,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import type { RunnerSettings } from "./sandcastle-runner/runner-settings.ts";
 
 type PhaseContext = Parameters<SandcastlePhaseRunner["run"]>[1];
 
@@ -104,9 +103,9 @@ try {
   const runtimeDirectory = join(root, "runtime");
   const diagnosticsDirectory = join(root, "diagnostics");
   const checkCommand = `node -e "console.log(JSON.stringify({ node: process.version, tmpdir: process.env.TMPDIR }))"`;
-  // Typed against what the runner reads (`RunnerSettings["task"]`), not its looser constructor option: a missing
-  // `input` here is a type error. The seed branch comes from `input.head` when no run repository is adopted.
-  const task: RunnerSettings["task"] = {
+  // Typed as `SandcastlePhaseRunner["task"]` (the strict task the runner's `task` getter returns), not the looser
+  // constructor option: a missing `input` here is a type error. The seed branch comes from `input.head` when no run repository is adopted.
+  const task: SandcastlePhaseRunner["task"] = {
     id: "native-check",
     request: "model-free native worktree check",
     input: { head },
