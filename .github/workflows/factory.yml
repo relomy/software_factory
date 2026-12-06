@@ -31,10 +31,6 @@ on:
         description: Optional exact GitHub issue event ID for a forwarded request
         type: string
 
-concurrency:
-  group: factory
-  queue: max
-
 defaults:
   run:
     shell: bash
@@ -63,6 +59,13 @@ jobs:
         inputs.number }}
       TARGET_REPO: ${{ inputs.target_repo }}
       LABEL_EVENT_ID: ${{ inputs.label_event_id }}
+    # Job level, not workflow level: a run whose job `if:` is false (a label
+    # other than the three request labels) must not enter the group and queue
+    # behind a real run. Do not add `cancel-in-progress`; it is invalid with
+    # `queue: max`.
+    concurrency:
+      group: factory
+      queue: max
     runs-on: [self-hosted, macOS, ARM64, software-factory]
     # The workflow gives every coordinator operation a 30-minute deadline;
     # this backstops a stuck job beyond that plus cleanup.
