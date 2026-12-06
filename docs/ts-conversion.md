@@ -15,15 +15,15 @@ A leaf with no test file of its own adds none: the tests of its importers cover 
 
 A ticket for a conversion that a spec chose, not the planner, points its criteria at steps 1–6 above instead of restating them: restated, they drift (#773 asked for "no test edited", which contradicts steps 1 and 4: the module's own test file moves to `.ts`, and importers take erasable `!` or `as`). "No behaviour change" is proved by step 5 (`test-inventory --strip-types`, `RESULT: PASS`), not by "no test edited"; a spec's "the suite passes unchanged" means that proof plus a green suite.
 
-Before writing the ticket, run `node scripts/mjs-batch-plan.ts` and look up each of its files. A unit the planner holds back is split first, in its own ticket or commit ([Splitting before converting](#splitting-before-converting)); the usual reason is `over 230 lines`, which leaves no room for the annotations. A file that `waits on` an untyped `.mjs` stays untyped at that import: name the ratchet entry the ticket expects (for example `no-unsafe-assignment` on the converted file) rather than "no entry".
+Before writing the ticket, run `node scripts/mjs-batch-plan.ts` and look up each of its files. A unit the planner holds back is split first, in its own ticket or commit ([Splitting before converting](#splitting-before-converting)); the usual reason is `over 230 lines`, the planner's default cut-off (#623 leaves larger files for a later decision). A file that `waits on` an untyped `.mjs` stays untyped at that import: name the ratchet entry the ticket expects (for example `no-unsafe-assignment` on the converted file) rather than "no entry".
 
 ## Splitting before converting
 
-A file the planner excludes as `over 230 lines` is split along a seam in a commit of its own, before any rename; the conversion's step 5 then takes that commit as `--base`. Doing it the other way round costs a patch, reset and reapply cycle (#773).
+A file the planner excludes as `over 230 lines` is split in a commit of its own, before any rename, following [Splitting files](../CODING_STANDARDS.md#splitting-files) (a concept seam, and the PR body classifies each new file). The conversion's step 5 then takes the split commit as `--base` instead of `origin/main`. Doing it the other way round costs a patch, reset and reapply cycle (#773).
 
 1. Move the part that leaves into a new `.ts` file, named for what it tests. A new `.mjs` file cannot get a `typescript-only` entry, so the new file is TypeScript from the start.
-2. The pre-commit hook typechecks, so the split commit must compile on its own. The new file calls the module, which is still JavaScript, and TypeScript infers its signature from the body (an optional-looking argument can be required). Add a temporary assertion at the call site, `as Parameters<typeof fn>[0]`; the conversion types the module and removes it.
-3. A fixture that both files use moves to its own file, `<name>-fixture.ts`, and both files import it. Duplicating it fails the move proof (an added token has no source token). Prove it as a pair of the old file and the fixture file, selecting what moved with `--symbol`.
+2. The pre-commit hook typechecks, so the split commit must compile on its own. The new file calls the module, which is still JavaScript, and TypeScript infers its signature from the body (an optional-looking argument can be required). Add a temporary assertion at the call site, `as Parameters<typeof fn>[0]`; the conversion commit types the module and removes it.
+3. A fixture that both files use moves to its own file, `<name>-fixture.ts`, and both files import it. Duplicating it fails the move proof. Prove it as a pair of the old file and the fixture file, selecting what moved with `--symbol`.
 4. Prove the split before committing it. Select the moved tests by title with `--test`, one pair per new file, and the fixture by name with `--symbol`:
 
 ```sh
@@ -32,4 +32,4 @@ node scripts/test-inventory.ts --base <ref before the split> --strip-types \
   --pair <old>.test.mjs=<name>-fixture.ts --symbol <fixture const> --symbol <fixture function>
 ```
 
-`RESULT: PASS` lists the added fixture import and exports, and the imports the remainder of `<old>.test.mjs` no longer needs, as tolerated. `8e02e32c` split `retry.test.mjs` this way (three archive tests, and `id` and `record` as the fixture). [move-proof.md](move-proof.md) lists the options.
+`8e02e32c` split `retry.test.mjs` this way (three archive tests, and `id` and `record` as the fixture). [move-proof.md](move-proof.md) lists the options and what `RESULT: PASS` tolerates.
